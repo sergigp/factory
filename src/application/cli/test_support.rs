@@ -1,0 +1,116 @@
+//! Values shared by the command tests. Only builders of values live here:
+//! every test wires its own repositories, fakes and service.
+
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+
+use crate::domain::config::commands::Commands;
+use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::task::history_entry::HistoryEntry;
+use crate::domain::task::outcome::Outcome;
+use crate::domain::task::phase::Phase;
+use crate::domain::task::report::Report;
+use crate::domain::task::task::Task;
+use crate::domain::task::task_description::TaskDescription;
+use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_task_repository::{
+    FileTaskRepository, TaskRepository,
+};
+use crate::infrastructure::repositories::toml_config_repository::{
+    ConfigRepository, TomlConfigRepository,
+};
+use crate::infrastructure::shared::clock::FixedClock;
+use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+
+pub const SLUG: &str = "add-due-dates";
+
+pub fn now() -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+pub fn clock() -> Arc<FixedClock> {
+    Arc::new(FixedClock::new(now()))
+}
+
+pub fn slug() -> TaskSlug {
+    TaskSlug::new(SLUG).unwrap()
+}
+
+/// A task as `factory add "Add due dates"` leaves it.
+pub fn some_task() -> Task {
+    Task::create(
+        slug(),
+        TaskDescription::new("Add due dates").unwrap(),
+        now(),
+    )
+}
+
+pub fn task_in(phase: Phase) -> Task {
+    Task {
+        phase,
+        ..some_task()
+    }
+}
+
+pub fn reported_in(phase: Phase, outcome: Outcome, note: Option<&str>) -> Task {
+    Task {
+        reported: Some(Report {
+            outcome,
+            note: note.map(String::from),
+        }),
+        ..task_in(phase)
+    }
+}
+
+/// The task with one more history entry. A move to another phase also
+/// leaves its note on the task.
+pub fn after(task: Task, event: &str, from: Phase, to: Phase, note: Option<&str>) -> Task {
+    let entry = HistoryEntry {
+        at: now(),
+        event: event.to_string(),
+        from,
+        to,
+        note: note.map(String::from),
+    };
+    let moved = from != to;
+    Task {
+        history: [task.history, vec![entry]].concat(),
+        note: if moved {
+            note.map(String::from)
+        } else {
+            task.note
+        },
+        ..task
+    }
+}
+
+pub fn some_config() -> FactoryConfig {
+    FactoryConfig {
+        base_branch: "main".to_string(),
+        audit_command: None,
+        worktrees_dir: None,
+        commands: Commands {
+            build: Some("cargo build".to_string()),
+            test: Some("cargo test".to_string()),
+            lint: Some("cargo clippy".to_string()),
+        },
+    }
+}
+
+pub fn task_repository(dir: &TestFactoryDir, tasks: &[Task]) -> Arc<FileTaskRepository> {
+    let repository = Arc::new(FileTaskRepository::new(dir.paths()));
+    tasks.iter().for_each(|task| repository.save(task).unwrap());
+    repository
+}
+
+pub fn config_repository(
+    dir: &TestFactoryDir,
+    config: &FactoryConfig,
+) -> Arc<TomlConfigRepository> {
+    let repository = Arc::new(TomlConfigRepository::new(dir.paths()));
+    repository.save(config).unwrap();
+    repository
+}

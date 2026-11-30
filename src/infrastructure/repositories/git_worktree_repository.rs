@@ -1,0 +1,438 @@
+use std::path::Path;
+
+use anyhow::{Context, bail};
+
+use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::worktree::Worktree;
+use crate::domain::worktree::worktree_state::WorktreeState;
+use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::process;
+
+pub trait WorktreeRepository: Send + Sync {
+    /// Creates the worktree and its branch. Does nothing if it already exists.
+    fn create(&self, worktree: &Worktree) -> anyhow::Result<()>;
+    /// What is in the task's worktree, compared with its base branch.
+    fn find(&self, worktree: &Worktree) -> anyhow::Result<Option<WorktreeState>>;
+    /// Removes the worktree and its branch, for work that has been merged.
+    /// Fails if the worktree has uncommitted files.
+    fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()>;
+    /// Removes the worktree with whatever is in it, and keeps the branch.
+    fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()>;
+}
+
+/// Keeps each task's worktree under the factory's worktrees directory.
+pub struct GitWorktreeRepository {
+    paths: FactoryPaths,
+}
+
+impl GitWorktreeRepository {
+    pub fn new(paths: FactoryPaths) -> Self {
+        Self { paths }
+    }
+}
+
+impl WorktreeRepository for GitWorktreeRepository {
+    fn create(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        self.prune()?;
+        let path = self.paths.worktree(&worktree.slug);
+        if path.exists() {
+            return Ok(());
+        }
+        let path = path.to_string_lossy().into_owned();
+        let branch = worktree.slug.as_str();
+        if self.branch_exists(&worktree.slug)? {
+            self.git(&["worktree", "add", &path, branch])
+        } else {
+            self.git(&[
+                "worktree",
+                "add",
+                "-b",
+                branch,
+                &path,
+                &worktree.base_branch,
+            ])
+        }
+    }
+
+    fn find(&self, worktree: &Worktree) -> anyhow::Result<Option<WorktreeState>> {
+        let path = self.paths.worktree(&worktree.slug);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let status = git_in(&path, &["status", "--porcelain"])?;
+        let range = format!("{}..HEAD", worktree.base_branch);
+        let ahead = git_in(&path, &["rev-list", "--count", &range])?;
+
+        Ok(Some(WorktreeState {
+            path: path.to_string_lossy().into_owned(),
+            uncommitted_files: status.lines().filter(|line| !line.is_empty()).count() as u32,
+            commits_ahead: ahead
+                .trim()
+                .parse()
+                .with_context(|| format!("unexpected commit count '{}'", ahead.trim()))?,
+        }))
+    }
+
+    fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+        self.remove_worktree(slug, false)?;
+        if self.branch_exists(slug)? {
+            self.git(&["branch", "-D", slug.as_str()])?;
+        }
+        Ok(())
+    }
+
+    fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+        self.remove_worktree(slug, true)
+    }
+}
+
+impl GitWorktreeRepository {
+    fn remove_worktree(&self, slug: &TaskSlug, force: bool) -> anyhow::Result<()> {
+        let path = self.paths.worktree(slug);
+        if path.exists() {
+            let path = path.to_string_lossy().into_owned();
+            let args: Vec<&str> = ["worktree", "remove"]
+                .into_iter()
+                .chain(force.then_some("--force"))
+                .chain([path.as_str()])
+                .collect();
+            self.git(&args)?;
+        }
+        self.prune()
+    }
+
+    /// Forgets worktrees whose folder was deleted by hand, which would
+    /// otherwise keep their branch locked.
+    fn prune(&self) -> anyhow::Result<()> {
+        self.git(&["worktree", "prune"])
+    }
+
+    fn git(&self, args: &[&str]) -> anyhow::Result<()> {
+        git_in(self.paths.root(), args).map(|_| ())
+    }
+
+    fn branch_exists(&self, slug: &TaskSlug) -> anyhow::Result<bool> {
+        let reference = format!("refs/heads/{slug}");
+        process::run(
+            "git",
+            &["show-ref", "--verify", "--quiet", &reference],
+            self.paths.root(),
+        )
+        .map(|output| output.success)
+    }
+}
+
+fn git_in(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
+    let output = process::run("git", args, dir)?;
+    if !output.success {
+        bail!("`git {}` failed: {}", args.join(" "), output.stderr.trim());
+    }
+    Ok(output.stdout)
+}
+
+/// Worktrees and branches held in memory. A created worktree is clean and
+/// has no commits; `with` seeds one in any state.
+#[cfg(test)]
+pub struct InMemoryWorktreeRepository {
+    worktrees: std::sync::Mutex<Vec<(Worktree, WorktreeState)>>,
+    branches: std::sync::Mutex<Vec<TaskSlug>>,
+}
+
+#[cfg(test)]
+impl InMemoryWorktreeRepository {
+    pub fn empty() -> Self {
+        Self {
+            worktrees: std::sync::Mutex::new(vec![]),
+            branches: std::sync::Mutex::new(vec![]),
+        }
+    }
+
+    pub fn with(worktree: Worktree, uncommitted_files: u32, commits_ahead: u32) -> Self {
+        let state = WorktreeState {
+            path: fake_path(&worktree.slug),
+            uncommitted_files,
+            commits_ahead,
+        };
+        Self {
+            branches: std::sync::Mutex::new(vec![worktree.slug.clone()]),
+            worktrees: std::sync::Mutex::new(vec![(worktree, state)]),
+        }
+    }
+
+    pub fn list(&self) -> Vec<Worktree> {
+        self.worktrees
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(worktree, _)| worktree.clone())
+            .collect()
+    }
+
+    pub fn branches(&self) -> Vec<TaskSlug> {
+        self.branches.lock().unwrap().clone()
+    }
+
+    fn remove(&self, slug: &TaskSlug) {
+        self.worktrees
+            .lock()
+            .unwrap()
+            .retain(|(worktree, _)| &worktree.slug != slug);
+    }
+}
+
+#[cfg(test)]
+pub fn fake_path(slug: &TaskSlug) -> String {
+    format!("/worktrees/{slug}")
+}
+
+#[cfg(test)]
+impl WorktreeRepository for InMemoryWorktreeRepository {
+    fn create(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        let state = WorktreeState {
+            path: fake_path(&worktree.slug),
+            uncommitted_files: 0,
+            commits_ahead: 0,
+        };
+        self.worktrees
+            .lock()
+            .unwrap()
+            .push((worktree.clone(), state));
+        self.branches.lock().unwrap().push(worktree.slug.clone());
+        Ok(())
+    }
+
+    fn find(&self, worktree: &Worktree) -> anyhow::Result<Option<WorktreeState>> {
+        Ok(self
+            .worktrees
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(stored, _)| stored.slug == worktree.slug)
+            .map(|(_, state)| state.clone()))
+    }
+
+    fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+        self.remove(slug);
+        self.branches
+            .lock()
+            .unwrap()
+            .retain(|branch| branch != slug);
+        Ok(())
+    }
+
+    fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+        self.remove(slug);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+
+    #[test]
+    fn it_should_create_a_worktree_on_a_new_branch() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+
+        repository.create(&worktree()).unwrap();
+
+        assert_eq!(
+            (
+                dir.paths().worktree(&slug()).join("README.md").exists(),
+                current_branch(&dir.paths().worktree(&slug()))
+            ),
+            (true, "add-due-dates".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_skip_creating_a_worktree_that_exists() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+
+        assert!(repository.create(&worktree()).is_ok());
+    }
+
+    #[test]
+    fn it_should_create_a_worktree_again_after_its_folder_was_deleted() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+        std::fs::remove_dir_all(dir.paths().worktree(&slug())).unwrap();
+
+        repository.create(&worktree()).unwrap();
+
+        assert_eq!(
+            current_branch(&dir.paths().worktree(&slug())),
+            "add-due-dates".to_string()
+        );
+    }
+
+    #[test]
+    fn it_should_find_a_fresh_worktree_clean_and_without_commits() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+
+        assert_eq!(
+            repository.find(&worktree()).unwrap(),
+            Some(WorktreeState {
+                path: dir.paths().worktree(&slug()).to_string_lossy().into_owned(),
+                uncommitted_files: 0,
+                commits_ahead: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_count_uncommitted_files_and_commits_ahead() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+        let path = dir.paths().worktree(&slug());
+        std::fs::write(path.join("committed.txt"), "one\n").unwrap();
+        commit_all(&path);
+        std::fs::write(path.join("untracked.txt"), "two\n").unwrap();
+        std::fs::write(path.join("README.md"), "changed\n").unwrap();
+
+        assert_eq!(
+            repository.find(&worktree()).unwrap(),
+            Some(WorktreeState {
+                path: path.to_string_lossy().into_owned(),
+                uncommitted_files: 2,
+                commits_ahead: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_find_nothing_if_the_worktree_is_missing() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+
+        assert_eq!(repository.find(&worktree()).unwrap(), None);
+    }
+
+    #[test]
+    fn it_should_delete_the_worktree_and_its_branch() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+
+        repository.delete(&slug()).unwrap();
+
+        assert_eq!(
+            (
+                dir.paths().worktree(&slug()).exists(),
+                repository.branch_exists(&slug()).unwrap()
+            ),
+            (false, false)
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_delete_a_worktree_with_uncommitted_files() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+        std::fs::write(dir.paths().worktree(&slug()).join("draft.txt"), "wip\n").unwrap();
+
+        assert_eq!(
+            (
+                repository.delete(&slug()).is_err(),
+                dir.paths().worktree(&slug()).join("draft.txt").exists()
+            ),
+            (true, true)
+        );
+    }
+
+    #[test]
+    fn it_should_delete_the_branch_of_a_worktree_removed_by_hand() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+        std::fs::remove_dir_all(dir.paths().worktree(&slug())).unwrap();
+
+        repository.delete(&slug()).unwrap();
+
+        assert!(!repository.branch_exists(&slug()).unwrap());
+    }
+
+    #[test]
+    fn it_should_skip_deleting_a_worktree_that_is_gone() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+
+        assert!(repository.delete(&slug()).is_ok());
+    }
+
+    #[test]
+    fn it_should_detach_a_dirty_worktree_and_keep_its_branch() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+        std::fs::write(dir.paths().worktree(&slug()).join("draft.txt"), "wip\n").unwrap();
+
+        repository.detach(&slug()).unwrap();
+
+        assert_eq!(
+            (
+                dir.paths().worktree(&slug()).exists(),
+                repository.branch_exists(&slug()).unwrap()
+            ),
+            (false, true)
+        );
+    }
+
+    fn slug() -> TaskSlug {
+        TaskSlug::new("add-due-dates").unwrap()
+    }
+
+    fn worktree() -> Worktree {
+        Worktree::for_task(&slug(), "main")
+    }
+
+    fn repository_dir() -> TestFactoryDir {
+        let dir = TestFactoryDir::new();
+        let root = dir.paths().root().to_path_buf();
+        std::fs::write(root.join("README.md"), "sample\n").unwrap();
+        assert!(
+            process::run("git", &["init", "--quiet", "--initial-branch=main"], &root)
+                .unwrap()
+                .success
+        );
+        commit_all(&root);
+        dir
+    }
+
+    fn commit_all(dir: &Path) {
+        [
+            vec!["add", "."],
+            vec![
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.test",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "change",
+            ],
+        ]
+        .iter()
+        .for_each(|args| assert!(process::run("git", args, dir).unwrap().success));
+    }
+
+    fn current_branch(dir: &Path) -> String {
+        process::run("git", &["branch", "--show-current"], dir)
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string()
+    }
+}

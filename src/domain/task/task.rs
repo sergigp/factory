@@ -1,0 +1,340 @@
+use std::iter::once;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use super::errors::TaskError;
+use super::history_entry::HistoryEntry;
+use super::outcome::Outcome;
+use super::phase::Phase;
+use super::report::Report;
+use super::task_description::TaskDescription;
+use super::task_slug::TaskSlug;
+use crate::domain::gate::gate_report::GateReport;
+
+/// One deliverable moving through the factory. Every move is a transition
+/// here, so an illegal move cannot be represented by calling code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Task {
+    pub slug: TaskSlug,
+    pub description: TaskDescription,
+    pub phase: Phase,
+    /// The needs-human flag. While set, the task is paused in its phase.
+    pub needs_human: Option<String>,
+    /// Failed gates since the task entered its phase, or since a human answered.
+    pub failed_gates: u32,
+    pub reported: Option<Report>,
+    pub pull_request_url: Option<String>,
+    /// Where the task's worktree is, while it has one.
+    #[serde(default)]
+    pub worktree_path: Option<String>,
+    /// What the task entered its phase with: feedback on a plan, the reason
+    /// for a plan gap, what a reviewer asked for.
+    #[serde(default)]
+    pub note: Option<String>,
+    pub history: Vec<HistoryEntry>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl Task {
+    pub fn create(slug: TaskSlug, description: TaskDescription, now: DateTime<Utc>) -> Self {
+        Self {
+            slug,
+            description,
+            phase: Phase::Backlog,
+            needs_human: None,
+            failed_gates: 0,
+            reported: None,
+            pull_request_url: None,
+            worktree_path: None,
+            note: None,
+            history: vec![HistoryEntry {
+                at: now,
+                event: "created".to_string(),
+                from: Phase::Backlog,
+                to: Phase::Backlog,
+                note: None,
+            }],
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    pub fn start(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_phase(Phase::Backlog, "start")?;
+        Ok(self.moved_to(Phase::Planning, "started", None, now))
+    }
+
+    pub fn approve(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_phase(Phase::ReadyForDevelopment, "approve")?;
+        Ok(self.moved_to(Phase::Building, "approved", None, now))
+    }
+
+    pub fn give_feedback(self, feedback: String, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_phase(Phase::ReadyForDevelopment, "give feedback on")?;
+        Ok(self.moved_to(Phase::Planning, "feedback", Some(feedback), now))
+    }
+
+    /// Records the outcome an agent reports. Needs human raises the flag at
+    /// once; any other outcome waits for `advance`.
+    pub fn report(
+        self,
+        outcome: Outcome,
+        note: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, TaskError> {
+        self.ensure_not_waiting()?;
+        match outcome {
+            Outcome::NeedsHuman => self.raise_needs_human(note, now),
+            _ => self.record_report(outcome, note, now),
+        }
+    }
+
+    /// Acts on the reported outcome. A failed gate keeps the task in its
+    /// phase and counts a round; past the cap it raises needs human.
+    pub fn advance(self, gate: &GateReport, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_not_waiting()?;
+        let report = self
+            .reported
+            .clone()
+            .ok_or(TaskError::NoOutcomeReported(self.phase))?;
+        let to = self.next_phase(report.outcome)?;
+        if !gate.passed() {
+            return Ok(self.fail_gate(gate, now));
+        }
+
+        let moved = self.moved_to(to, report.outcome.as_str(), report.note.clone(), now);
+        Ok(match report.outcome {
+            Outcome::PlanGap => Self {
+                needs_human: Some(plan_gap_reason(report.note)),
+                ..moved
+            },
+            _ => moved,
+        })
+    }
+
+    pub fn answer(self, answer: Option<String>, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        if self.needs_human.is_none() {
+            return Err(TaskError::NotWaitingOnHuman);
+        }
+        Ok(Self {
+            needs_human: None,
+            failed_gates: 0,
+            ..self.recorded("answered", answer, now)
+        })
+    }
+
+    pub fn cancel(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        if self.phase.is_terminal() {
+            return Err(TaskError::IllegalMove {
+                action: "cancel",
+                phase: self.phase,
+            });
+        }
+        Ok(self.moved_to(Phase::Cancelled, "cancelled", None, now))
+    }
+
+    pub fn with_pull_request_url(self, url: String) -> Self {
+        Self {
+            pull_request_url: Some(url),
+            ..self
+        }
+    }
+
+    pub fn with_worktree_path(self, path: Option<String>) -> Self {
+        Self {
+            worktree_path: path,
+            ..self
+        }
+    }
+
+    /// Whether the next move is a human's: a decision, or an answer.
+    pub fn waits_on_human(&self) -> bool {
+        self.needs_human.is_some()
+            || matches!(self.phase, Phase::Backlog | Phase::ReadyForDevelopment)
+    }
+
+    /// A task record may only be removed once nothing is in flight for it.
+    pub fn ensure_removable(&self) -> Result<(), TaskError> {
+        if self.phase.is_terminal() || self.phase == Phase::Backlog {
+            Ok(())
+        } else {
+            Err(TaskError::IllegalMove {
+                action: "remove",
+                phase: self.phase,
+            })
+        }
+    }
+
+    /// Whether `advance` needs the phase's gate checked first.
+    pub fn requires_gate(&self) -> bool {
+        self.needs_human.is_none()
+            && self
+                .reported
+                .as_ref()
+                .is_some_and(|report| report.outcome.requires_gate())
+    }
+
+    /// The commands that are legal for this task right now.
+    pub fn next_steps(&self) -> Vec<String> {
+        let slug = &self.slug;
+        match (&self.needs_human, self.phase, &self.reported) {
+            (_, phase, _) if phase.is_terminal() => vec![],
+            (Some(_), _, _) => vec![format!("factory answer {slug}")],
+            (None, Phase::Backlog, _) => vec![format!("factory start {slug}")],
+            (None, Phase::ReadyForDevelopment, _) => vec![
+                format!("factory approve {slug}"),
+                format!("factory feedback {slug} \"<text>\""),
+            ],
+            (None, _, Some(_)) => vec![format!("factory advance {slug}")],
+            (None, phase, None) => vec![format!(
+                "factory report {slug} <{}>",
+                reportable_outcomes(phase).join("|")
+            )],
+        }
+    }
+
+    fn ensure_phase(&self, phase: Phase, action: &'static str) -> Result<(), TaskError> {
+        if self.phase == phase {
+            Ok(())
+        } else {
+            Err(TaskError::IllegalMove {
+                action,
+                phase: self.phase,
+            })
+        }
+    }
+
+    fn ensure_not_waiting(&self) -> Result<(), TaskError> {
+        match &self.needs_human {
+            Some(reason) => Err(TaskError::WaitingOnHuman(reason.clone())),
+            None => Ok(()),
+        }
+    }
+
+    fn next_phase(&self, outcome: Outcome) -> Result<Phase, TaskError> {
+        self.phase.after(outcome).ok_or(TaskError::InvalidOutcome {
+            outcome,
+            phase: self.phase,
+        })
+    }
+
+    fn raise_needs_human(
+        self,
+        reason: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, TaskError> {
+        if !self.phase.accepts_needs_human() {
+            return Err(TaskError::InvalidOutcome {
+                outcome: Outcome::NeedsHuman,
+                phase: self.phase,
+            });
+        }
+        let reason = given(reason).ok_or(TaskError::MissingReason(Outcome::NeedsHuman))?;
+        Ok(Self {
+            needs_human: Some(reason.clone()),
+            reported: None,
+            ..self.recorded(Outcome::NeedsHuman.as_str(), Some(reason), now)
+        })
+    }
+
+    fn record_report(
+        self,
+        outcome: Outcome,
+        note: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, TaskError> {
+        self.next_phase(outcome)?;
+        let note = given(note);
+        if outcome.requires_reason() && note.is_none() {
+            return Err(TaskError::MissingReason(outcome));
+        }
+        Ok(Self {
+            reported: Some(Report {
+                outcome,
+                note: note.clone(),
+            }),
+            ..self.recorded(&format!("reported {outcome}"), note, now)
+        })
+    }
+
+    fn fail_gate(self, gate: &GateReport, now: DateTime<Utc>) -> Self {
+        let phase = self.phase;
+        let failed_gates = self.failed_gates + 1;
+        let failures = gate.failures();
+        let needs_human = phase
+            .round_cap()
+            .filter(|cap| failed_gates > *cap)
+            .map(|_| format!("round cap reached in {phase}; gate failed: {failures}"));
+        Self {
+            failed_gates,
+            needs_human,
+            reported: None,
+            ..self.recorded("gate failed", Some(failures), now)
+        }
+    }
+
+    /// Moves to another phase, which starts with a clean slate.
+    fn moved_to(self, to: Phase, event: &str, note: Option<String>, now: DateTime<Utc>) -> Self {
+        let from = self.phase;
+        Self {
+            phase: to,
+            needs_human: None,
+            failed_gates: 0,
+            reported: None,
+            note: note.clone(),
+            worktree_path: self.worktree_path.clone().filter(|_| to.has_worktree()),
+            ..self.with_history(event, from, to, note, now)
+        }
+    }
+
+    /// Records something that happened without leaving the phase.
+    fn recorded(self, event: &str, note: Option<String>, now: DateTime<Utc>) -> Self {
+        let phase = self.phase;
+        self.with_history(event, phase, phase, note, now)
+    }
+
+    fn with_history(
+        self,
+        event: &str,
+        from: Phase,
+        to: Phase,
+        note: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let entry = HistoryEntry {
+            at: now,
+            event: event.to_string(),
+            from,
+            to,
+            note,
+        };
+        Self {
+            history: self.history.into_iter().chain(once(entry)).collect(),
+            updated_at: now,
+            ..self
+        }
+    }
+}
+
+fn given(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+}
+
+fn plan_gap_reason(note: Option<String>) -> String {
+    note.map(|note| format!("plan gap: {note}"))
+        .unwrap_or_else(|| "plan gap".to_string())
+}
+
+fn reportable_outcomes(phase: Phase) -> Vec<&'static str> {
+    Outcome::ALL
+        .into_iter()
+        .filter(|outcome| match outcome {
+            Outcome::NeedsHuman => phase.accepts_needs_human(),
+            _ => phase.after(*outcome).is_some(),
+        })
+        .map(Outcome::as_str)
+        .collect()
+}

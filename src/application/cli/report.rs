@@ -1,0 +1,255 @@
+use super::error::CliError;
+use super::task_view::TaskView;
+use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use crate::domain::task::outcome::Outcome;
+use crate::domain::task::task_slug::TaskSlug;
+
+pub fn run(
+    reporter: &OutcomeReporter,
+    task: String,
+    outcome: String,
+    reason: Option<String>,
+) -> Result<TaskView, CliError> {
+    let slug = TaskSlug::new(task)?;
+    let outcome = Outcome::parse(&outcome)?;
+    Ok(reporter.report(&slug, outcome, reason)?.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::cli::test_support::{
+        SLUG, after, clock, reported_in, task_in, task_repository,
+    };
+    use crate::domain::task::phase::Phase;
+    use crate::domain::task::task::Task;
+    use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+
+    #[test]
+    fn it_should_record_the_outcome_of_a_phase() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+        let expected = after(
+            reported_in(Phase::Building, Outcome::Done, None),
+            "reported done",
+            Phase::Building,
+            Phase::Building,
+            None,
+        );
+
+        let response = run(&reporter, SLUG.to_string(), "done".to_string(), None);
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_record_a_plan_gap_with_its_reason() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+        let expected = after(
+            reported_in(
+                Phase::Verification,
+                Outcome::PlanGap,
+                Some("no spec for overdue"),
+            ),
+            "reported plan-gap",
+            Phase::Verification,
+            Phase::Verification,
+            Some("no spec for overdue"),
+        );
+
+        let response = run(
+            &reporter,
+            SLUG.to_string(),
+            "plan-gap".to_string(),
+            Some("no spec for overdue".to_string()),
+        );
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_pause_the_task_if_it_needs_a_human() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+        let expected = Task {
+            needs_human: Some("which date format?".to_string()),
+            ..after(
+                task_in(Phase::Building),
+                "needs-human",
+                Phase::Building,
+                Phase::Building,
+                Some("which date format?"),
+            )
+        };
+
+        let response = run(
+            &reporter,
+            SLUG.to_string(),
+            "needs-human".to_string(),
+            Some("which date format?".to_string()),
+        );
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_fail_to_report_needs_human_without_a_reason() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+
+        let response = run(&reporter, SLUG.to_string(), "needs-human".to_string(), None);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "a needs-human report needs a reason; pass --reason"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_report_a_plan_gap_without_a_reason() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+
+        let responses = [
+            run(&reporter, SLUG.to_string(), "plan-gap".to_string(), None),
+            run(
+                &reporter,
+                SLUG.to_string(),
+                "plan-gap".to_string(),
+                Some("  ".to_string()),
+            ),
+        ];
+
+        assert_eq!(
+            responses,
+            [
+                Err(CliError::new(
+                    "a plan-gap report needs a reason; pass --reason"
+                )),
+                Err(CliError::new(
+                    "a plan-gap report needs a reason; pass --reason"
+                ))
+            ]
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_report_requested_changes_without_a_reason() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::ReadyToReview)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+
+        let response = run(
+            &reporter,
+            SLUG.to_string(),
+            "changes-requested".to_string(),
+            None,
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "a changes-requested report needs a reason; pass --reason"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::ReadyToReview)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_report_an_outcome_the_phase_does_not_have() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+
+        let responses = [
+            run(&reporter, SLUG.to_string(), "plan-gap".to_string(), None),
+            run(
+                &reporter,
+                SLUG.to_string(),
+                "review-approved".to_string(),
+                None,
+            ),
+        ];
+
+        assert_eq!(
+            responses,
+            [
+                Err(CliError::new("outcome 'plan-gap' is not valid in planning")),
+                Err(CliError::new(
+                    "outcome 'review-approved' is not valid in planning"
+                ))
+            ]
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_report_needs_human_in_a_waiting_phase() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::ReadyToReview)]);
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+
+        let response = run(
+            &reporter,
+            SLUG.to_string(),
+            "needs-human".to_string(),
+            Some("stuck".to_string()),
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "outcome 'needs-human' is not valid in ready-to-review"
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_report_if_task_is_waiting_on_a_human() {
+        let dir = TestFactoryDir::new();
+        let waiting = Task {
+            needs_human: Some("which date format?".to_string()),
+            ..task_in(Phase::Building)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+
+        let response = run(&reporter, SLUG.to_string(), "done".to_string(), None);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "task is waiting on a human: which date format?"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting]);
+    }
+
+    #[test]
+    fn it_should_fail_to_report_an_unknown_outcome() {
+        let dir = TestFactoryDir::new();
+        let reporter = OutcomeReporter::new(task_repository(&dir, &[]), clock());
+
+        assert_eq!(
+            run(&reporter, SLUG.to_string(), "finished".to_string(), None),
+            Err(CliError::new(
+                "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human, \
+                 review-approved, changes-requested, deploy-detected"
+            ))
+        );
+    }
+}

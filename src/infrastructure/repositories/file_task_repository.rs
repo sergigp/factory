@@ -1,0 +1,234 @@
+use std::fs;
+
+use anyhow::Context;
+
+use crate::domain::task::task::Task;
+use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::shared::factory_paths::FactoryPaths;
+
+pub trait TaskRepository: Send + Sync {
+    fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<Task>>;
+    /// Every task, oldest first.
+    fn list(&self) -> anyhow::Result<Vec<Task>>;
+    fn save(&self, task: &Task) -> anyhow::Result<()>;
+    fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()>;
+}
+
+/// Stores each task as `.factory/tasks/<slug>/task.json`.
+pub struct FileTaskRepository {
+    paths: FactoryPaths,
+}
+
+impl FileTaskRepository {
+    pub fn new(paths: FactoryPaths) -> Self {
+        Self { paths }
+    }
+}
+
+impl TaskRepository for FileTaskRepository {
+    fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<Task>> {
+        let path = self.paths.task_file(slug);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let content = fs::read_to_string(&path)
+            .with_context(|| format!("could not read {}", path.display()))?;
+        serde_json::from_str(&content)
+            .map(Some)
+            .with_context(|| format!("could not parse {}", path.display()))
+    }
+
+    fn list(&self) -> anyhow::Result<Vec<Task>> {
+        let dir = self.paths.tasks_dir();
+        if !dir.exists() {
+            return Ok(vec![]);
+        }
+        let slugs: Vec<TaskSlug> = fs::read_dir(&dir)
+            .with_context(|| format!("could not read {}", dir.display()))?
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter_map(|name| TaskSlug::new(name).ok())
+            .collect();
+        let mut tasks: Vec<Task> = slugs
+            .iter()
+            .filter_map(|slug| self.find_readable(slug))
+            .collect();
+        tasks.sort_by(|a, b| (a.created_at, a.slug.as_str()).cmp(&(b.created_at, b.slug.as_str())));
+        Ok(tasks)
+    }
+
+    /// Writes to a temporary file and renames it, so a reader watching the
+    /// file never sees it half written.
+    fn save(&self, task: &Task) -> anyhow::Result<()> {
+        let dir = self.paths.task_dir(&task.slug);
+        fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
+        let path = self.paths.task_file(&task.slug);
+        let temporary = path.with_extension("json.tmp");
+        let content = serde_json::to_string_pretty(task).context("could not serialise task")?;
+        fs::write(&temporary, content)
+            .with_context(|| format!("could not write {}", temporary.display()))?;
+        fs::rename(&temporary, &path)
+            .with_context(|| format!("could not replace {}", path.display()))
+    }
+
+    fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+        let dir = self.paths.task_dir(slug);
+        if !dir.exists() {
+            return Ok(());
+        }
+        fs::remove_dir_all(&dir).with_context(|| format!("could not remove {}", dir.display()))
+    }
+}
+
+impl FileTaskRepository {
+    /// One unreadable task file must not hide every other task, so a
+    /// listing warns about it and carries on.
+    fn find_readable(&self, slug: &TaskSlug) -> Option<Task> {
+        self.find(slug).unwrap_or_else(|error| {
+            eprintln!("warning: skipping task '{slug}': {error:#}");
+            None
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{DateTime, Duration, Utc};
+
+    use super::*;
+    use crate::domain::task::outcome::Outcome;
+    use crate::domain::task::task_description::TaskDescription;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+
+    #[test]
+    fn it_should_find_a_saved_task_with_all_its_state() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let task = task("add-due-dates", now())
+            .start(now())
+            .unwrap()
+            .report(
+                Outcome::NeedsHuman,
+                Some("which format?".to_string()),
+                now(),
+            )
+            .unwrap()
+            .with_pull_request_url("https://example.test/pr/1".to_string());
+
+        repository.save(&task).unwrap();
+
+        assert_eq!(repository.find(&task.slug).unwrap(), Some(task));
+    }
+
+    #[test]
+    fn it_should_find_nothing_if_task_is_missing() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+
+        assert_eq!(
+            repository.find(&TaskSlug::new("missing").unwrap()).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn it_should_list_tasks_oldest_first() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let newer = task("a-newer", now() + Duration::seconds(1));
+        let older = task("z-older", now());
+        repository.save(&newer).unwrap();
+        repository.save(&older).unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![older, newer]);
+    }
+
+    #[test]
+    fn it_should_replace_a_task_saved_again() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let created = task("add-due-dates", now());
+        let started = created.clone().start(now()).unwrap();
+        repository.save(&created).unwrap();
+
+        repository.save(&started).unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![started]);
+    }
+
+    #[test]
+    fn it_should_list_the_other_tasks_if_one_file_is_unreadable() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let readable = task("add-due-dates", now());
+        let broken = task("json-output", now());
+        repository.save(&readable).unwrap();
+        repository.save(&broken).unwrap();
+        fs::write(dir.paths().task_file(&broken.slug), "{").unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![readable]);
+    }
+
+    #[test]
+    fn it_should_fail_to_find_a_task_whose_file_is_unreadable() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let broken = task("json-output", now());
+        repository.save(&broken).unwrap();
+        fs::write(dir.paths().task_file(&broken.slug), "{").unwrap();
+
+        assert!(repository.find(&broken.slug).is_err());
+    }
+
+    #[test]
+    fn it_should_delete_a_task() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let kept = task("add-due-dates", now());
+        let removed = task("json-output", now());
+        repository.save(&kept).unwrap();
+        repository.save(&removed).unwrap();
+
+        repository.delete(&removed.slug).unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![kept]);
+    }
+
+    #[test]
+    fn it_should_skip_deleting_a_task_that_is_gone() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+
+        assert!(
+            repository
+                .delete(&TaskSlug::new("missing").unwrap())
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn it_should_ignore_files_that_are_not_tasks() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let saved = task("add-due-dates", now());
+        repository.save(&saved).unwrap();
+        fs::write(dir.paths().tasks_dir().join("add-due-dates.lock"), "").unwrap();
+        fs::create_dir_all(dir.paths().tasks_dir().join("empty-dir")).unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![saved]);
+    }
+
+    fn task(slug: &str, at: DateTime<Utc>) -> Task {
+        Task::create(
+            TaskSlug::new(slug).unwrap(),
+            TaskDescription::new("Add due dates").unwrap(),
+            at,
+        )
+    }
+
+    fn now() -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+}

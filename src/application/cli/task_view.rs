@@ -1,0 +1,94 @@
+use std::fmt;
+
+use serde::Serialize;
+
+use crate::domain::task::task::Task;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TaskView {
+    pub slug: String,
+    pub description: String,
+    pub phase: String,
+    pub needs_human: Option<String>,
+    pub failed_gates: u32,
+    pub round_cap: Option<u32>,
+    pub reported: Option<String>,
+    pub pull_request_url: Option<String>,
+    pub worktree: Option<String>,
+    pub note: Option<String>,
+    pub next_steps: Vec<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct TaskListView(pub Vec<TaskView>);
+
+impl From<Task> for TaskView {
+    fn from(task: Task) -> Self {
+        Self {
+            next_steps: task.next_steps(),
+            slug: task.slug.to_string(),
+            description: task.description.to_string(),
+            phase: task.phase.to_string(),
+            needs_human: task.needs_human,
+            failed_gates: task.failed_gates,
+            round_cap: task.phase.round_cap(),
+            reported: task.reported.map(|report| report.outcome.to_string()),
+            pull_request_url: task.pull_request_url,
+            worktree: task.worktree_path,
+            note: task.note,
+            updated_at: task.updated_at.to_rfc3339(),
+        }
+    }
+}
+
+impl From<Vec<Task>> for TaskListView {
+    fn from(tasks: Vec<Task>) -> Self {
+        Self(tasks.into_iter().map(TaskView::from).collect())
+    }
+}
+
+impl fmt::Display for TaskView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "{}  [{}]", self.slug, self.phase)?;
+        writeln!(f, "  description:  {}", self.description)?;
+        if let Some(note) = &self.note {
+            writeln!(f, "  note:         {note}")?;
+        }
+        if let Some(reason) = &self.needs_human {
+            writeln!(f, "  needs human:  {reason}")?;
+        }
+        if let Some(outcome) = &self.reported {
+            writeln!(f, "  reported:     {outcome}")?;
+        }
+        if let Some(cap) = self.round_cap {
+            writeln!(f, "  failed gates: {} (cap {cap})", self.failed_gates)?;
+        }
+        if let Some(url) = &self.pull_request_url {
+            writeln!(f, "  pull request: {url}")?;
+        }
+        if let Some(worktree) = &self.worktree {
+            writeln!(f, "  worktree:     {worktree}")?;
+        }
+        self.next_steps
+            .iter()
+            .try_for_each(|step| writeln!(f, "  next:         {step}"))
+    }
+}
+
+impl fmt::Display for TaskListView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_empty() {
+            return writeln!(f, "no tasks; add one with `factory add \"<description>\"`");
+        }
+        self.0.iter().try_for_each(|task| {
+            let flag = task
+                .needs_human
+                .as_ref()
+                .map(|reason| format!("needs human: {reason}"))
+                .unwrap_or_default();
+            writeln!(f, "{:<32} {:<22} {flag}", task.slug, task.phase)
+        })
+    }
+}

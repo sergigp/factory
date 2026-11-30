@@ -1,0 +1,153 @@
+# Implementation notes
+
+Early thinking on how the factory works. Nothing here is built yet, and all of it is open to change. The "what" is defined in [phase.md](phase.md), [phases.md](phases.md) and [flow.md](flow.md).
+
+## Binary, skills and driver
+
+The factory is packaged the way OpenSpec is: a binary for everything deterministic, plus commands and skills that agents use. It has three parts with strictly separate jobs.
+
+- **The binary** (`factory`) is deterministic code. It owns task state, the transition table, gates and round caps, and it refuses illegal moves. It never judges the work.
+- **Skills and commands**, one per phase, teach an agent how to do that phase. They wrap the existing tooling and end by reporting an outcome to the binary. The agent makes every decision inside the phase: which task to do next, how to fix a failing test, whether a finding is risky.
+- **The driver** is whatever says "do the next phase". It is swappable, because the rules live in the binary whoever drives.
+
+The binary routes; the agent decides. An agent is bad at limiting itself, so caps and gates belong to the binary. A script cannot judge code, so judgement belongs to the agent.
+
+### Binary verbs
+
+As built in the first slice.
+
+| Verb | What it does |
+|---|---|
+| `factory init` | Sets the factory up in a repository: writes `.factory/config.toml`. |
+| `factory add "<description>"` | Creates a task record in Backlog. The slug is derived from the description, or given with `--slug`. |
+| `factory list [--waiting]` | Lists tasks with their phase and needs-human flag. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
+| `factory status <task>` | Shows a task's phase, flag, failed gates, worktree, the note it entered its phase with, and the next legal commands. |
+| `factory history <task>` | Shows everything that happened to a task, oldest first. |
+| `factory start <task>` | Backlog to Planning: creates the task's worktree and branch. |
+| `factory approve <task>`, `factory feedback <task> "<text>"` | The human verdict on a plan. |
+| `factory report <task> <outcome> [--reason] [--advance]` | Records the outcome an agent reports for the current phase. `needs-human` raises the flag at once. `plan-gap`, `needs-human` and `changes-requested` need a reason. `--advance` acts on the outcome in the same command. |
+| `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
+| `factory advance <task>` | Acts on the reported outcome: checks the gate itself, then moves the task, or counts a failed round. |
+| `factory answer <task> ["<text>"]` | Clears the needs-human flag and resets the rounds. |
+| `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
+| `factory remove <task>` | Deletes the record of a backlog, cancelled or deployed task, which frees its slug. |
+
+Every verb accepts `--json`; with it, an error is printed as `{"error": "..."}`. Outcomes are `done`, `plan-gap`, `needs-human`, `review-approved`, `changes-requested` and `deploy-detected`; the binary refuses one that the task's phase does not have.
+
+Gates the binary checks today:
+
+| Phase | Gate |
+|---|---|
+| Planning | The OpenSpec change named after the task validates. |
+| Building | The work is committed (nothing uncommitted in the worktree, and commits ahead of the base branch); every task in the change is ticked; the build, test and lint commands pass. |
+| Verification | The work is committed; the build and test commands pass. |
+| Publishing | The branch has an open pull request. |
+| Ready to review | The pull request is merged. This stands in until review handling is built, when the factory will archive and merge itself. |
+
+### Drivers
+
+| Driver | How it works | When |
+|---|---|---|
+| A human in an agent session | Types the command for the next phase, as with OpenSpec today. | From the start. |
+| An orchestrating agent | Loops over `factory status` and starts a subagent per phase. | When typing the next command gets tedious. |
+| The binary itself (`factory run`) | Spawns a headless agent session per phase. | When tasks should move with nobody present. |
+
+An agent as driver is safe because it can only pick the next legal step. An agent never decides whether a gate passed or whether a cap applies.
+
+Later drivers reuse the same verbs and skills, so nothing built for an earlier driver is thrown away.
+
+## Stack
+
+- **Requirement:** the board UI is lightweight and native. No Electron.
+- **Decided:** the core in Rust, as a library plus the `factory` binary. Phases and outcomes as enums with exhaustive matching fit the transition table.
+- **Not decided:** the UI toolkit. Tauri is the current candidate, as a thin shell over the same library; it uses the system WebView rather than bundling a browser.
+- The UI holds no logic, so the toolkit can be chosen when the UI is built without changing the core.
+
+### How the UI talks to the core
+
+- **Reads:** the UI watches the task files and redraws when they change. Logs are shown by following the log files.
+- **Writes:** the UI never edits task files. It calls the same core functions as the binary's verbs (approve, feedback, answer, cancel), so every move passes the transition table and the gates.
+- **Several writers:** the binary and the UI can run at once, so the core writes each task file atomically and takes a lock per task.
+
+## State
+
+State is split into four layers, each with one owner.
+
+| Layer | What it holds | Lives in | Written by |
+|---|---|---|---|
+| Task state | phase, needs-human flag, round counters, PR link, session ids | task file | binary only |
+| Work state | code, commits, ticked tasks, the OpenSpec change | the worktree | agent |
+| Conversation | what the agent was thinking, questions it asked | the agent session | agent runtime |
+| Phase outcome | result of the phase, with reason, questions or verdict | task file, with the task's history | agent, through `factory report` |
+
+Consequences:
+
+- **A crash loses nothing.** The worktree has the work, the task file has the phase, and the session id lets a driver resume or start fresh in the same phase.
+- **The outcome is the contract** between agent and binary. The binary trusts only that and the gate results.
+- **Task files live in the repository's main checkout**, since there is one factory per repository.
+
+### Layout
+
+In a repository that uses the factory:
+
+- `.factory/config.toml`, committed: the repository's build, test and lint commands, its audit command, its base branch and optionally its worktrees directory.
+- `.factory/tasks/<slug>/task.json`, not committed, since round counters and session ids are local. It holds the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `questions.md` and `logs/` will sit next to it.
+- `.factory/.gitignore`, written by `factory init`, keeps the task records out of git.
+- Worktrees live outside the repository, in `~/.factory/worktrees/<repository>/<slug>/`, so the repository's tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
+- One slug names the task, its worktree, its branch and its OpenSpec change.
+
+In this repository, the phase skills and commands live under `skills/` in the root, where they can be reviewed. They are installed into `~/.claude/` to be used.
+
+## What happens per phase
+
+1. The driver starts the phase's skill in a fresh agent session, or resumes the session if the task was paused.
+2. The agent does the work and reports an outcome with `factory report`.
+3. The binary checks the gate itself.
+4. The binary applies the transition and updates the task file, or refuses.
+
+## Principles
+
+- **Rules in deterministic code, not in a prompt.** The transition table, gates and caps are enforced by the binary.
+- **Fresh session per phase.** Verification in particular must not share context with building. An orchestrating agent uses a subagent per phase.
+- **Objective gates before trust.** Build, tests, lint and change validation are checked by the binary. An agent saying "done" is not enough.
+- **Bounded loops.** Every loop has a cap, and reaching it raises needs human.
+- **Allowlisted permissions** for unattended runs, rather than skipping permission checks.
+- **Logs per phase:** transcript, duration, outcome. These are also the data for deciding later what can be trusted to run without review.
+- **Resumable.** Re-running a task skips what has already passed.
+
+## Starting a task
+
+A task starts from a description of what is wanted.
+
+1. `factory add "<description>"` creates the task record in Backlog.
+2. Starting the task creates its worktree and branch and opens the planning agent there with the description.
+3. Planning is interactive for now: the human talks to the agent directly. It uses the OpenSpec propose flow today; later it starts with OpenSpec explore and passes the task on from there.
+4. When the change validates, the task moves to Ready for development and waits for approval.
+
+## Needs human: the question loop
+
+An unattended agent cannot ask a question interactively. The proposed convention:
+
+1. The agent writes its questions to a file in the task folder and reports a needs-human outcome.
+2. The binary sets the flag and leaves the phase unchanged.
+3. A human answers.
+4. The driver resumes the same session with the answers.
+
+Planning does not need this while it is interactive. Whether it later runs unattended with question files is undecided; see [roadmap.md](roadmap.md).
+
+## Mapping to existing tooling
+
+What already exists and which phase it covers. Phase skills wrap these pieces rather than replace them.
+
+| Phase | Existing piece | Gap |
+|---|---|---|
+| Planning | OpenSpec propose flow; `/handoff` creates the worktree and starts an agent | no trigger from a task record; OpenSpec explore not used yet |
+| Building | `/opsx:apply` | must report an outcome |
+| Verification | `/rust:audit-change`, `/typescript:audit-change` | must report a structured outcome and a findings list; findings that need a decision must go to a human instead of being decided in place |
+| Publishing | `/openspec:finish`, `create-pull-request` skill | evidence requirements are not declared anywhere yet; `/openspec:finish` archives the change, which must move to after approval |
+| Ready to review | `pr:babysit` automation keeps CI green and merges | must wait for a GitHub review verdict before merging; must sync specs and archive the change after approval; changes requested must route back to building |
+| Merged, Deployed | nothing | deploy detection, per repository |
+
+## Evidence
+
+Publishing must know which evidence a task needs (screenshots, command output, diagrams). The proposal is that planning declares it in the change, so the publishing gate has something concrete to check.

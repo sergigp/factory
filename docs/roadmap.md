@@ -1,0 +1,68 @@
+# Roadmap
+
+Where the factory is going, the order to build it in, what has been decided and what is still open.
+
+## Vision
+
+A task board per repository. A human adds a task as a prompt. The factory turns it into an OpenSpec change, asking questions along the way, and once the plan is approved it builds, verifies and publishes the change, then follows it through review, merge and deploy. In any phase an agent can ask for human advice, which pauses the task until answered.
+
+The aim is not to automate everything. Automation grows step by step, and a human gate is removed only when the data shows it is no longer catching anything.
+
+## Starting point
+
+Today the flow is run by hand: create an OpenSpec change, apply it, run the language audit command, run the finish command, and let an automation babysit and merge the pull request. The human is the scheduler (typing the next command) and the judge (reading the audit output). The first goal is to put the rules into the binary, so that the scheduler role can then be handed to an agent or to the binary itself.
+
+## Iterations
+
+Each iteration is usable on its own.
+
+1. **Binary and phase skills.** The `factory` binary holds the task record, the transition table, gates and caps. One skill per phase covers planning, building, verification and publishing. A task starts from a description, is planned interactively, and after approval goes through to an open pull request. A human in an agent session drives it by running the next phase. A command-line listing of tasks is the first "board".
+2. **Question loop.** Agents can ask, a human answers, the task resumes in the same phase.
+3. **Planning with explore.** Planning starts with OpenSpec explore and passes the task on to a drafted change.
+4. **Review handling.** Poll GitHub reviews, merge on approval, route requested changes back to building.
+5. **Unattended driver and queue.** The binary spawns the agent sessions itself, and approved tasks are picked up without a human starting each run.
+6. **Deploy detection.** Merged to deployed.
+7. **Board UI.** Built last, once the phases have stopped changing. It only reads and writes task records.
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| One factory per repository | Keeps it simple. Multi-repository can come later. |
+| A task is one worktree, branch, OpenSpec change and pull request | A task is a deliverable; one name identifies all of them. |
+| Needs human is a flag, not a phase | The task must resume where it stopped, and a separate phase would lose that. |
+| Failures and reached caps raise the same flag | One place to look for everything that waits on a human. |
+| Planning ends when the change validates; approval happens in ready for development | Separates producing the plan from judging it. |
+| Verification may edit code | Small fixes should not need a trip back to building. Findings that need judgement go to a human, who decides what to fix. |
+| Publishing is its own phase | Preparing the pull request and its evidence is real work with its own deliverable. |
+| The change is archived after review approval, just before the merge | Building and planning always have a live change to work from when a task comes back, and the reviewer sees the proposal and spec deltas in the pull request. The cost is one more CI run on an approved pull request. |
+| Code review happens through GitHub reviews | No review interface to build; the factory reads the verdict from the pull request. |
+| The factory merges after approval | The human decides, the factory acts. |
+| Changes requested goes back to building | The task then passes verification and publishing again before review. |
+| Deployed is detected by polling after merge | How a repository reports a deploy is defined later. |
+| A deterministic binary holds the rules; agents work through commands and skills | The same split OpenSpec uses. Predictable routing, enforceable caps, resumable. |
+| The driver is swappable | The binary refuses illegal moves, so a human, an orchestrating agent or the binary itself can drive without changing the rules. |
+| A task starts from a description | The human says what is wanted; planning turns it into a change. |
+| Planning is interactive for now | It has the most question rounds, and talking to the agent directly needs nothing built. |
+| The core is written in Rust | A library plus the binary; the transition table maps onto enums, and a UI can link the library directly. |
+| The board UI is lightweight and native, no Electron | It is presentation only and should cost little to run. |
+
+## Open questions
+
+- **UI toolkit:** Tauri is the candidate. Decided when the UI is built.
+- **Planning mode later:** it is interactive for now. Should it eventually run unattended, with question files answered from the board?
+- **Stale approvals:** the archive commit lands after approval. In a repository that dismisses approvals on new commits, it would drop the approval.
+- **Plan approval interface:** code review has GitHub; approving a plan has nothing yet.
+- **Question loop mechanics:** where questions and answers live, and how a human is notified.
+- **Deploy detection:** how a repository tells the factory a change is live, and what happens in repositories with no deploy.
+- **Evidence:** how a task declares what publishing must attach.
+- **Review comments without a verdict:** treated as changes requested, or ignored until an explicit verdict?
+- **Review feedback that contradicts the plan:** should go to planning rather than building; who decides which?
+- **Concurrency:** slots are assumed unlimited for now.
+
+## Later ideas
+
+- **Plan pre-flight:** an agent reviews a plan for ambiguity before a human sees it. Most downstream failures are plan failures.
+- **Feedback into conventions:** findings that recur in verification become rules for planning and building, so they stop recurring.
+- **Auto-merge by risk class:** only once there is data, for example a long run of pull requests where review changed nothing.
+- **Multi-repository factory.**
