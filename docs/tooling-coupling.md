@@ -107,4 +107,7 @@ Found in the same run; small, and fixable on their own.
 - After a needs-human report, `reported` is `null` in the status. The flag is the record, but an agent expected the outcome there.
 - The plan lives in a worktree outside the repository, so a human cannot open it from a session's file pane. Plan review needs a way to show it.
 - The backlog confirmation in `factory-next` and "do not guess" in `factory-plan` both need a clearer rule for when to ask.
-- Not exercised yet: a failed gate round, a plan gap, publishing and everything after it.
+- The round counter reads oddly at the cap: `failed gates: 3 (cap 2)`. It means two more rounds after the first failure.
+- Lock files of removed tasks stay in the tasks folder.
+- Exercised by hand on 2026-11-30 and working: a failed gate up to the round cap in building and publishing, a plan gap back to planning, feedback on a plan, cancel refusing uncommitted files, and cancel closing a real pull request while keeping the branch.
+- Not exercised yet: changes requested on a real pull request.
