@@ -22,7 +22,7 @@ Each iteration is usable on its own.
 4. **Review handling.** Poll GitHub reviews, merge on approval, route requested changes back to building.
 5. **Unattended driver and queue.** The binary spawns the agent sessions itself, and approved tasks are picked up without a human starting each run.
 6. **Deploy detection.** Merged to deployed.
-7. **Board UI.** Built last, once the phases have stopped changing. It only reads and writes task records.
+7. **Board UI.** A desktop app, described in [desktop-app.md](desktop-app.md). It only reads task records and calls the core, so it can be built alongside the other iterations rather than last.
 
 ## Decisions
 
