@@ -7,8 +7,8 @@ argument-hint: "<task-slug>"
 # Factory: verification
 
 **Deliverable:** a verification report listing each finding and what was done about
-it; fixes committed. **Gate (checked by the binary):** work committed, and the build
-and test commands still pass.
+it; fixes committed. **Gate (checked by the binary):** work committed, and the build,
+test and lint commands still pass.
 
 You must not be the agent that built the code. Start from the change and the diff,
 not from anything said during building. You work without a human present.

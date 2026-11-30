@@ -81,7 +81,7 @@ Audits the implementation against the plan, the code conventions, correctness an
 | Input | The change and the implementation. |
 | Actor and mode | Agent, autonomous. |
 | Deliverable | A verification report listing each finding and what was done about it; fixes committed. |
-| Gate | No open findings; build and tests still pass. |
+| Gate | No open findings; build, tests and lint still pass. |
 | Outcomes | Verified → Publishing. Plan gap → Planning. |
 | Human points | Needs human: findings that need a judgement call. The human decides what to fix and what to leave. |
 | Limits | 2 fix rounds. |

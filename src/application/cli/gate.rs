@@ -103,6 +103,7 @@ mod tests {
                     check("work committed", true, "1 commit(s) ahead of main"),
                     check("build", true, "cargo build"),
                     check("test", true, "cargo test"),
+                    check("lint", true, "cargo clippy"),
                 ],
             })
         );

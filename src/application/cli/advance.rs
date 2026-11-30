@@ -457,7 +457,7 @@ mod tests {
             FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
-            FakeCheckRunner::failing(&["lint"]),
+            FakeCheckRunner::passing(),
         );
         let expected = Task {
             phase: Phase::Publishing,
@@ -481,6 +481,7 @@ mod tests {
                     check("work committed", true, "1 commit(s) ahead of main"),
                     check("build", true, "cargo build"),
                     check("test", true, "cargo test"),
+                    check("lint", true, "cargo clippy"),
                 ]
             ))
         );

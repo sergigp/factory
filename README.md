@@ -35,7 +35,7 @@ From there, an agent runs the `factory-next` skill to drive the task forward, an
 | `planning` | agent, with questions | Task becomes an OpenSpec change in its worktree. | Change validates |
 | `ready-for-development` | human | Plan waits for a verdict. | — (`approve` / `feedback`) |
 | `building` | agent | Change implemented. | Work committed, all change tasks ticked, `build`/`test`/`lint` pass |
-| `verification` | agent (fresh) | Implementation audited and fixed. | Work committed, `build`/`test` pass |
+| `verification` | agent (fresh) | Implementation audited and fixed. | Work committed, `build`/`test`/`lint` pass |
 | `publishing` | agent | Branch pushed, PR opened. | PR open |
 | `ready-to-review` | reviewers | Reviews awaited. | PR merged (for `review-approved`) |
 | `merged` | — | Waits for deploy. Worktree and branch removed on entry. | — |

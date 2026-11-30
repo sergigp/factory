@@ -43,12 +43,9 @@ impl FactoryConfig {
         ])
     }
 
-    /// Verification may edit code, so the build and the tests are run again.
+    /// Verification may edit code, so the same commands are run again.
     pub fn verification_checks(&self) -> Vec<Check> {
-        declared(&[
-            ("build", &self.commands.build),
-            ("test", &self.commands.test),
-        ])
+        self.building_checks()
     }
 }
 
