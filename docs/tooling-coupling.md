@@ -62,6 +62,17 @@ The build, test and lint commands are already declared by the user in the config
 | 16 | The format of `questions.md` is unspecified, as is whether it is overwritten or appended across rounds, and how an answer refers to a question or option. | verification |
 | 17 | The verify skill's gate text mentions build and test, not lint. What the binary checks and what the skill says should come from one place. | verification |
 
+### The question loop, seen when verification resumed after an answer
+
+| # | Problem |
+|---|---|
+| 18 | The status of a task that came back after an answer looks the same as a fresh one. Only the history shows the answer. The status should carry it. |
+| 19 | The answer is free text, not tied to a numbered question or option. Fine with one question, ambiguous with several. |
+| 20 | Nothing says what happens to `questions.md` once answered. It was left as is and still reads as open; publishing could pick it up. |
+| 21 | The verify skill says "update the report, commit", but the report lives outside the repository and cannot be committed. |
+| 22 | Applying a decision "exactly" can leave residue (here, three surviving mutants outside the decided scope). Whether that is a new question or a line in the report is not said. |
+| 23 | "Fresh view" and "do not audit again" conflict in the answered round; the driver's prompt settled it, not the skill. |
+
 ## Questions to settle
 
 - **What a user declares per phase.** One instruction per phase (a command, a skill, a file, free text)? Per repository, per user, or both? What is the default when nothing is declared?

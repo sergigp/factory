@@ -45,6 +45,6 @@ not from anything said during building. You work without a human present.
 
 If the status shows the task back in `verification` after an answer, read the answer
 with `factory history <task>`, apply exactly what was decided, update the report,
-commit, and report `done`.
+commit the code, and `factory report <task> done --advance`.
 
 The binary allows two fix rounds after a failed gate, then raises needs human itself.
