@@ -12,23 +12,20 @@ flowchart TD
     building[Building]
     verification[Verification]
     publishing[Publishing]
-    review[Ready to review]
-    merged[Merged]
-    deployed[Deployed]
+    published[Published]
+    closed[Closed]
     cancelled[Cancelled<br/>by a human, from any phase]
 
     backlog -. you start it .-> planning
-    planning -- change validates --> rfd
+    planning -- plan validates --> rfd
     rfd -. you approve .-> building
     rfd -. feedback .-> planning
     building -- gate passes --> verification
     building -- plan gap --> planning
     verification -- verified --> publishing
     verification -- plan gap --> planning
-    publishing -- PR ready --> review
-    review -. review approved .-> merged
-    review -. changes requested .-> building
-    merged -- deploy detected --> deployed
+    publishing -- PR open --> published
+    published -. you merged it .-> closed
 ```
 
 ## Transitions
@@ -36,22 +33,20 @@ flowchart TD
 | From | Outcome | To | Kind |
 |---|---|---|---|
 | Backlog | started | Planning | human |
-| Planning | change validates | Ready for development | automatic |
+| Planning | plan validates | Ready for development | automatic |
 | Ready for development | approved | Building | human |
 | Ready for development | feedback | Planning | human |
 | Building | gate passes | Verification | automatic |
 | Building | plan gap | Planning | automatic |
 | Verification | verified | Publishing | automatic |
 | Verification | plan gap | Planning | automatic |
-| Publishing | PR ready | Ready to review | automatic |
-| Ready to review | review approved | Merged | human |
-| Ready to review | changes requested | Building | human |
-| Merged | deploy detected | Deployed | automatic |
+| Publishing | PR open | Published | automatic |
+| Published | closed | Closed | human |
 | Any | cancelled | Cancelled | human |
 
 Notes:
 
-- **Review approved:** the decision is human. The factory then archives the change, waits for CI to be green and merges.
+- **Published:** the factory's part ends with an open pull request. Reviewing and merging it happens on GitHub, by a human. `factory close` then removes the worktree and the branch.
 - **Plan gap:** the move back to Planning is automatic, and the task arrives with needs human raised.
 
 ## Loops inside a phase
@@ -64,7 +59,6 @@ These do not change the phase, so they are not arrows.
 | Building | another round after a failed gate | 2 |
 | Verification | fix, then check again | 2 |
 | Publishing | retry | 1 |
-| Ready to review | fix red CI | none |
 
 Reaching a cap raises needs human.
 

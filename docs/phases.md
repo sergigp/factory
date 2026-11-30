@@ -10,9 +10,8 @@ Each phase is described with the contract from [phase.md](phase.md). The moves b
 | 4 | Building | agent, autonomous | The change is implemented. |
 | 5 | Verification | agent, autonomous | The implementation is audited and fixed. |
 | 6 | Publishing | agent, autonomous | The pull request is prepared and opened. |
-| 7 | Ready to review | factory, waiting | Reviews are awaited and acted on. |
-| 8 | Merged | factory, waiting | The factory waits for the deploy. |
-| 9 | Deployed | none | The task is closed. |
+| 7 | Published | none | The pull request is open; a human reviews and merges it. |
+| 8 | Closed | none | The task is over. |
 
 ## 1. Backlog
 
@@ -88,67 +87,44 @@ Audits the implementation against the plan, the code conventions, correctness an
 
 ## 6. Publishing
 
-Prepares everything a reviewer needs and opens the pull request. When a task comes back through this phase after requested changes, it updates the existing pull request instead of opening a new one.
+Prepares everything a reviewer needs and opens the pull request.
 
 | Part | Definition |
 |---|---|
 | Input | The verified branch and the verification report. |
 | Actor and mode | Agent, autonomous. |
 | Deliverable | Branch pushed; pull request open with title, description, verification report and evidence (screenshots, command output, diagrams where relevant). |
-| Gate | The pull request exists, its description is complete, and required evidence is attached. |
-| Outcomes | PR ready → Ready to review. |
+| Gate | The pull request is open. |
+| Outcomes | PR open → Published. |
 | Human points | Needs human: evidence cannot be produced, or the pull request cannot be opened. |
 | Limits | 1 retry. |
 
-## 7. Ready to review
+## 7. Published
 
-The pull request waits for a review verdict. A verdict is a GitHub review by someone other than the author, or a comment on the pull request whose first line is `/approve` or `/changes <what to change>`, since GitHub does not let an author review their own pull request. A comment command counts only from a trusted author and only if it is newer than the last commit; a comment without a command is discussion. The factory checks for a verdict periodically, keeps CI green, and acts on the verdict. On approval it syncs the specs, archives the change, pushes that commit, waits for CI and merges.
+The factory's part is done: the pull request is open. A human reviews and merges it on GitHub. The task keeps its worktree and branch until it is closed.
 
 | Part | Definition |
 |---|---|
 | Input | An open pull request. |
-| Actor and mode | Factory, waiting. |
-| Deliverable | A review verdict; on approval, specs synced, the change archived and the pull request merged. |
-| Gate | Review approved, the change archived, and CI green on the archive commit. The factory then merges. |
-| Outcomes | Review approved → Merged. Changes requested → Building. |
-| Human points | Decision: a reviewer approves or requests changes, with a GitHub review or a comment command. |
-| Limits | None. |
-
-After **changes requested**, the task goes through Building, Verification and Publishing again before returning here. The change is still live at that point, because it is archived only after approval.
-
-## 8. Merged
-
-The code is on the main branch. The factory checks periodically whether it has been deployed.
-
-| Part | Definition |
-|---|---|
-| Input | A merged pull request. |
-| Actor and mode | Factory, waiting. |
-| Deliverable | Worktree and branch removed. |
-| Gate | The deploy is detected. |
-| Outcomes | Deploy detected → Deployed. |
-| Human points | None. |
-| Limits | None. |
-
-## 9. Deployed
-
-The change is live. Terminal phase.
-
-| Part | Definition |
-|---|---|
-| Input | A detected deploy. |
 | Actor and mode | None. |
-| Deliverable | The task is closed. |
-| Gate | None. |
-| Outcomes | None. |
-| Human points | None. |
+| Deliverable | None. |
+| Gate | The pull request is merged, checked when a human closes the task. |
+| Outcomes | Closed → Closed. |
+| Human points | Decision: a human merges the pull request and closes the task. |
 | Limits | None. |
+
+## 8. Closed
+
+Terminal phase. The worktree and the branch are removed on entry.
 
 ## Cancelled
 
 Not a phase in the sequence. A human can cancel a task from any phase; its pull request is closed if one exists and its worktree is removed. Its branch is kept, so committed work can be recovered.
 
+## Not built
+
+Acting on a review verdict, merging, and detecting a deploy were removed from the factory for now: its output is a pull request. See [todo.md](todo.md).
+
 ## Open points
 
-- How a repository tells the factory that a change is deployed.
 - How a task declares which evidence Publishing must attach.

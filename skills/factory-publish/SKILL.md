@@ -1,6 +1,6 @@
 ---
 name: factory-publish
-description: Publishing phase of a factory task. Follows the project's publishing playbook to push the verified branch and open or update the pull request with its description, verification report and evidence. Use when a factory task is in `publishing`, or when factory-next sends you here.
+description: Publishing phase of a factory task. Follows the project's publishing playbook to push the verified branch and open the pull request with its description, verification report and evidence. Use when a factory task is in `publishing`, or when factory-next sends you here.
 argument-hint: "<task-slug>"
 ---
 
@@ -23,10 +23,8 @@ not here.
 3. Gather what the playbook needs from the factory:
    - the verification report: `factory finding list <task> --markdown`. It goes in
      the pull request as printed;
-   - `pull_request_url` in the status: if set, the task is back after requested
-     changes and the pull request exists. Update it; never open a second one;
-   - `review_request` and `review_round`: after requested changes, what the reviewer
-     asked for. It stays in the status until the task is back in review;
+   - `gh pr view <task>`: if an earlier try of this phase already opened the pull
+     request, update it; never open a second one;
    - `factory question list <task> --json`: what was asked in this phase and the
      answers, if the task resumed after one.
 4. Follow the playbook to push the branch and to create or update the pull request.
@@ -42,7 +40,7 @@ not here.
 The playbook is the file at `playbook` in the status. Read it whole and follow it;
 it says how this project does the work of this phase. You give it: the task slug, the
 `worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
-the `comment`, the `review_request` with its `review_round`, and `failed_checks`.
+the `comment`, and `failed_checks`.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
@@ -51,7 +49,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Push only the task's branch.** Never force-push without `--force-with-lease`, never push to the base branch, never merge.
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
-- **Stay inside the phase.** Do not change the code or the plan, beyond a mechanical fix the playbook allows. Anything that closes or archives the plan belongs to the review phase, after approval.
+- **Stay inside the phase.** Do not change the code or the plan, beyond a mechanical fix the playbook allows.
 - **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
   config to get through the gate.
 - If the playbook names a slash command you cannot run, read that command's file and
@@ -67,4 +65,5 @@ no fallback.
 `advance` prints each check. Fix what failed and report `done` again. The binary
 allows one retry, then raises needs human itself.
 
-Once the task is in `ready-to-review`, end with the pull request link.
+Once the task is in `published`, end with the pull request link. The factory's part
+ends there: a human reviews and merges it, then runs `factory close <task>`.

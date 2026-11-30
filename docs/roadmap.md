@@ -19,7 +19,7 @@ Each iteration is usable on its own.
 1. **Binary and phase skills.** The `factory` binary holds the task record, the transition table, gates and caps. One skill per phase covers planning, building, verification and publishing. A task starts from a description, is planned interactively, and after approval goes through to an open pull request. A human in an agent session drives it by running the next phase. A command-line listing of tasks is the first "board".
 2. **Question loop.** Agents can ask, a human answers, the task resumes in the same phase.
 3. **Planning with explore.** Planning starts with OpenSpec explore and passes the task on to a drafted change.
-4. **Review handling.** Poll GitHub reviews, merge on approval, route requested changes back to building.
+4. **Review handling.** Poll GitHub reviews, merge on approval, route requested changes back to building. A first version, driven by a skill, was built and then removed: for now the factory's output is an open pull request, and this is to be designed again.
 5. **Unattended driver and queue.** The binary spawns the agent sessions itself, and approved tasks are picked up without a human starting each run.
 6. **Deploy detection.** Merged to deployed.
 7. **Board UI.** A desktop app, described in [desktop-app.md](desktop-app.md). It only reads task records and calls the core, so it can be built alongside the other iterations rather than last.

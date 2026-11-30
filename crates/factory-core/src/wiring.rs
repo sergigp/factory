@@ -21,6 +21,7 @@ use crate::domain::services::question_finder::QuestionFinder;
 use crate::domain::services::question_recorder::QuestionRecorder;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_canceller::TaskCanceller;
+use crate::domain::services::task_closer::TaskCloser;
 use crate::domain::services::task_creator::TaskCreator;
 use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_planner::TaskPlanner;
@@ -73,6 +74,7 @@ pub struct Services {
     pub question_recorder: QuestionRecorder,
     pub question_finder: QuestionFinder,
     pub canceller: TaskCanceller,
+    pub closer: TaskCloser,
     pub remover: TaskRemover,
     pub finding_recorder: FindingRecorder,
     pub finding_finder: FindingFinder,
@@ -146,10 +148,8 @@ impl Services {
             reporter: OutcomeReporter::new(tasks.clone(), clock.clone()),
             advancer: TaskAdvancer::new(
                 tasks.clone(),
-                configs.clone(),
                 gate_checker.clone(),
                 pull_requests.clone(),
-                worktrees.clone(),
                 clock.clone(),
             ),
             gate_checker,
@@ -165,6 +165,12 @@ impl Services {
             finding_finder: FindingFinder::new(tasks.clone(), findings.clone()),
             finding_fixer: FindingFixer::new(tasks.clone(), findings.clone()),
             finding_decider: FindingDecider::new(tasks.clone(), findings, clock.clone()),
+            closer: TaskCloser::new(
+                tasks.clone(),
+                pull_requests.clone(),
+                worktrees.clone(),
+                clock.clone(),
+            ),
             canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
             remover: TaskRemover::new(tasks),
             locks: TaskLocks::new(paths.clone()),

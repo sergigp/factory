@@ -27,9 +27,6 @@ Beyond what every playbook receives:
 
 - The change: `openspec status --change "<task>" --json`, then `proposal.md`,
   `design.md` and `tasks.md` from `artifactPaths.*.existingOutputPaths`.
-- The commit verification last passed at, when the task has been verified before
-  (after requested changes). See step 2: it limits what is audited.
-- The review request, when there is one: what the reviewer asked for.
 - The findings already recorded for the task (`factory finding list <task> --json`).
   Never record again something that is already there as `fixed` or `left`: a human
   or an earlier round settled it. A finding still `plan-gap` is from an earlier
@@ -77,17 +74,8 @@ Beyond what every playbook receives:
 2. **Determine the code in scope.**
    - The declared scope is the files `design.md` names: the path comments in
      `## Types & Signatures`, and any file its other sections name.
-   - **First verification of the task**: the diff range is the task's branch against
-     the base branch: `git merge-base <base-branch> HEAD`, then
-     `git diff <merge-base>...HEAD`.
-   - **The task was verified before** (you were given the commit verification last
-     passed at): the range is only what came after, `git diff <that commit>...HEAD`.
-     Everything before it was audited and its findings are settled: do not audit it
-     again, do not raise findings about it, and do not refactor it. The earlier
-     findings are context, to recognise what is already known. The mutation run,
-     the passes and the automatic lanes all work on this range only. If the range
-     has no code changes (the plan alone was revised), there is nothing to audit
-     beyond step 1.
+   - The diff range is the task's branch against the base branch:
+     `git merge-base <base-branch> HEAD`, then `git diff <merge-base>...HEAD`.
    - The work is committed, so never rely on "the current diff", which is empty.
    - Write the diff **once** to a patch file in a temporary directory outside the
      repository (`git diff <merge-base>...HEAD > "$TMPDIR/<task>.patch"`). Every later
@@ -280,9 +268,6 @@ Record every finding that survived, with the factory's words:
   Never recommend `leave` for a plan that contradicts the code: left like that, the
   plan is kept as a record of behaviour the code does not have. For `undecided`,
   recommend what is cheaper to undo.
-- After requested changes, building has amended the plan for the reviewer's points.
-  Pass a checks that it did: a requested change that is in the code and not in the
-  plan is a `contract` finding with action `plan-gap`.
 - A real defect that the change did not introduce (it is in code the patch does not
   touch) is not this task's to fix: record it as `left`, `low`, with `[pre-existing]`
   at the start of its summary, so a human sees it and can overrule.

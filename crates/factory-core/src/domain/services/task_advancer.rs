@@ -7,11 +7,8 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
-use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
-use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
 
 /// What `advance` did: where the task was, where it is now, and what the
@@ -26,29 +23,23 @@ pub struct Advancement {
 pub struct TaskAdvancer {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
-    configs: Arc<dyn ConfigRepository>,
     gate_checker: GateChecker,
     pull_requests: Arc<dyn PullRequestRepository>,
-    worktrees: Arc<dyn WorktreeRepository>,
     clock: Arc<dyn Clock>,
 }
 
 impl TaskAdvancer {
     pub fn new(
         tasks: Arc<dyn TaskRepository>,
-        configs: Arc<dyn ConfigRepository>,
         gate_checker: GateChecker,
         pull_requests: Arc<dyn PullRequestRepository>,
-        worktrees: Arc<dyn WorktreeRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks.clone()),
             tasks,
-            configs,
             gate_checker,
             pull_requests,
-            worktrees,
             clock,
         }
     }
@@ -69,8 +60,6 @@ impl TaskAdvancerApi for TaskAdvancer {
         let gate = self.check_gate(&task)?;
         let advanced = task.advance(&gate, self.clock.now())?;
         let advanced = self.attach_pull_request(from, advanced)?;
-        let advanced = self.remember_verified_commit(from, advanced)?;
-        self.remove_worktree_if_merged(from, &advanced)?;
         self.tasks.save(&advanced)?;
         Ok(Advancement {
             from,
@@ -91,32 +80,12 @@ impl TaskAdvancer {
 
     /// Publishing ends with an open pull request; the task remembers it.
     fn attach_pull_request(&self, from: Phase, task: Task) -> Result<Task, TaskError> {
-        if from != Phase::Publishing || task.phase != Phase::ReadyToReview {
+        if from != Phase::Publishing || task.phase != Phase::Published {
             return Ok(task);
         }
         Ok(match self.pull_requests.find(&task.slug)? {
             Some(pull_request) => task.with_pull_request_url(pull_request.url),
             None => task,
         })
-    }
-
-    /// Where verification passed, so that a later round after requested
-    /// changes can audit only what came after.
-    fn remember_verified_commit(&self, from: Phase, task: Task) -> Result<Task, TaskError> {
-        if from != Phase::Verification || task.phase != Phase::Publishing {
-            return Ok(task);
-        }
-        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
-        let worktree = Worktree::for_task(&task.slug, &config.base_branch);
-        let state = self.worktrees.find(&worktree)?;
-        Ok(task.with_verified_commit(state.map(|state| state.head)))
-    }
-
-    /// Once merged, the worktree and branch have nothing left to do.
-    fn remove_worktree_if_merged(&self, from: Phase, task: &Task) -> Result<(), TaskError> {
-        if from == Phase::ReadyToReview && task.phase == Phase::Merged {
-            self.worktrees.delete(&task.slug)?;
-        }
-        Ok(())
     }
 }

@@ -45,7 +45,7 @@ One developer, on their own machine, running the factory on several repositories
 | A3 | Approve a plan, or send it back with feedback. |
 | A4 | Answer a task that needs a human. |
 | A5 | Cancel a task, with the same protection against losing uncommitted work as the command line. |
-| A6 | Remove the record of a backlog, cancelled or deployed task. |
+| A6 | Remove the record of a backlog, cancelled or closed task. |
 | A7 | Refuse what the core refuses, and show the core's message as it is. |
 
 ### Tell
@@ -92,11 +92,10 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView, with the cor
 
 ## What depends on work not done yet
 
-The app shows what the factory records, so three things wait on the decoupling work in [tooling-coupling.md](tooling-coupling.md):
+The app shows what the factory records, so two things wait on the decoupling work in [tooling-coupling.md](tooling-coupling.md):
 
 - **Questions (S7, A4):** the format of a question, its options, and how an answer refers to them are not settled. Until they are, the app shows the question file as text and takes a free-text answer.
 - **The plan (S6):** it is an OpenSpec change today. If planning stops depending on OpenSpec, what "the plan" is will change.
-- **The review verdict:** a verdict can come from a comment on the pull request. Giving it from the app is a natural addition once the core, not a skill, receives verdicts.
 
 Everything else (projects, the board, task detail, the human verbs, notifications) rests on parts that are stable.
 
@@ -143,4 +142,4 @@ Each step is usable on its own.
 3. **Task detail:** fields, history, the plan and the reports as text.
 4. **Human verbs:** add, plan, approve, feedback, answer, cancel, remove.
 5. **Notifications** when a task starts waiting on the human.
-6. **After the decoupling work:** structured questions and answers, verdicts from the app, starting phases.
+6. **After the decoupling work:** structured questions and answers, starting phases.

@@ -4,7 +4,7 @@ How a project tells the factory how to do the work of a phase, and what a playbo
 
 The factory knows phases, gates and outcomes ([phase.md](phase.md), [phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**. The problems that led here are in [tooling-coupling.md](tooling-coupling.md).
 
-> **Status:** built: declaring playbooks, findings, questions, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks). Not decided: where the step that closes a plan before the merge goes (see "Not covered here").
+> **Status:** built: declaring playbooks, findings, questions, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks).
 
 ## What a playbook is
 
@@ -103,10 +103,8 @@ The phase skill hands these over. A playbook must not look them up or ask for th
 | Worktree | Where to work. Never the main checkout. |
 | Task folder | Where the factory keeps the task's files, outside the repository. |
 | Base branch | What the task's branch is compared with. |
-| Note | What the task entered the phase with: feedback on a plan, the plan gap that sent it back, what a reviewer asked for, or `plan revised after: …` when the plan was written again since the last build. Absent on a first pass. |
+| Note | What the task entered the phase with: feedback on a plan, the plan gap that sent it back, or `plan revised after: …` when the plan was written again since the last build. Absent on a first pass. |
 | Comment | What the human wrote, beyond their answers or decisions, when they last resumed the task in this phase. |
-| Review request | What a reviewer asked for, and which review round this is. It stays on the task from the verdict until the task is back in review, so building, verification and publishing all see it. |
-| Verified commit | Verification only: the commit verification last passed at. A later round audits only what came after it. |
 | Failed checks | The checks that failed the last time the gate was tried in this phase. |
 | Failed rounds | How many times the gate failed in this phase, and the history of which checks failed. |
 | Open decisions | Verification only, after a human decided: the findings to fix. |
@@ -118,7 +116,7 @@ Every playbook follows these. Where a playbook and these rules disagree, the rul
 1. **Nobody is present.** Never ask a question in the conversation, never wait for direction, never present something and stop. What you would ask becomes a recorded question (see [Questions](#questions)). This holds for planning too: it works in rounds, and a round that has something to ask ends with a batch of questions (see [Planning in rounds](#planning-in-rounds)).
 2. **Commit, do not push.** Work that is not committed fails the gate. Only the publishing playbook pushes. Never force-push.
 3. **Do not move the task.** A playbook does not run `factory report`, `advance`, `approve` or `answer`. The phase skill reports the outcome.
-4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it. One exception: after a reviewer requested changes, building amends the plan for exactly the requested points. A reviewer is a human with the plan's authority, and sending every review back through planning and a second approval costs more than it protects.
+4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it.
 5. **Use the factory's words.** Results are findings with the statuses below and questions in the format below, not a vocabulary of your own.
 6. **Do not weaken the checks.** No disabled tests, relaxed lint rules or edited config to get through a gate.
 7. **Be invocable anywhere.** A playbook is read as text by whichever agent runs the phase, often a subagent. It must not depend on slash commands. It may tell the agent to load a skill by name or read a file by path, and it must say what to do if that skill is not available.
@@ -252,7 +250,7 @@ Questions and answers are structured; the notes are markdown, since prose and di
 | Planning | Each round: either questions asked and the notes written, or a plan in the worktree, committed, in the format its set expects, and complete enough to build without further questions. | Start implementing; ask in a conversation. |
 | Building | The plan implemented, with tests, committed. Whatever the plan format uses to mark progress (ticked tasks) brought up to date. | Change the plan; push. |
 | Verification | Every finding recorded; fixes committed. | Decide a `needs-decision` finding; re-audit from scratch when it comes back only to apply decisions. |
-| Publishing | The branch pushed and a pull request open against the base branch, with its description and evidence. On a returning task, the same pull request updated. | Open a second pull request; merge. |
+| Publishing | The branch pushed and a pull request open against the base branch, with its description and evidence. | Open a second pull request; merge. |
 
 Whatever a phase's gate runs (build, test, lint, and the checks declared per phase) is the factory's business: a playbook should run the same commands before finishing, but the gate decides.
 
@@ -286,7 +284,7 @@ Most playbooks start as a command written for a human at the keyboard. Convertin
 
 ## Not covered here
 
-- **Closing the plan before the merge.** With OpenSpec the change is archived after approval. That step is still written in the `factory-review` skill, the one place a skill names a tool. It is optional by nature (a project without OpenSpec has nothing to archive), which does not fit "a phase without a playbook does not run", so it needs its own decision.
+- **Closing the plan.** With OpenSpec a change is archived once it is merged. The factory stops at the pull request, so nothing does that today.
 - **A human who wants the plan updated instead of the code.** A decision on a finding is `fix` or `leave`. "The code is right, update the plan" has no decision of its own: today it is `leave`, with the stale plan noted in the finding's risk.
 - **A missing playbook is not checked by the gate.** The phase skill refuses to run and raises needs human; nothing in the binary stops a task from being reported done without one.
-- The round a task is in after requested changes, evidence, and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).
+- Evidence and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).

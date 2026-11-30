@@ -5,6 +5,7 @@ pub mod advance;
 pub mod answer;
 pub mod approve;
 pub mod cancel;
+pub mod close;
 pub mod config;
 pub mod decide;
 pub mod error;
@@ -75,10 +76,9 @@ pub enum Commands {
     /// Record the outcome of the task's current phase.
     Report {
         task: String,
-        /// done, plan-gap, needs-human, review-approved, changes-requested or
-        /// deploy-detected.
+        /// done, plan-gap or needs-human.
         outcome: String,
-        /// Why. Required for needs-human, plan-gap and changes-requested.
+        /// Why. Required for needs-human and plan-gap.
         #[arg(long)]
         reason: Option<String>,
         /// Act on the outcome at once, as `factory advance` would.
@@ -118,6 +118,9 @@ pub enum Commands {
         #[arg(required = true)]
         decisions: Vec<String>,
     },
+    /// Close a published task once its pull request is merged: remove its
+    /// worktree and branch.
+    Close { task: String },
     /// Cancel a task: close its pull request and remove its worktree. The
     /// branch is kept.
     Cancel {

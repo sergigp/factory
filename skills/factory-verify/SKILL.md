@@ -31,8 +31,6 @@ it is in the playbook, not here.
       round that applies decisions does not audit.
    3. **Otherwise**: follow the playbook to audit the implementation. Findings
       already recorded as `fixed` or `left` are settled: do not record them again.
-      If the status has `verified_commit`, the task was verified before: give it to
-      the playbook, which audits only what came after it.
 4. Record every finding the playbook produces, one command each:
 
    ```bash
@@ -83,7 +81,7 @@ as in step 6. Otherwise `factory report <task> done --advance`.
 The playbook is the file at `playbook` in the status. Read it whole and follow it;
 it says how this project does the work of this phase. You give it: the task slug, the
 `worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
-the `comment`, the `review_request`, the `verified_commit`, and `failed_checks`.
+the `comment`, and `failed_checks`.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 

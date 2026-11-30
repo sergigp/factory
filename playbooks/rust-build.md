@@ -38,29 +38,6 @@ Beyond what every playbook receives:
 2. **When the task has been built before.** The apply instructions do nothing when
    every task is ticked, so a second pass must add its tasks first, then get the
    apply instructions again.
-   - **After requested changes** (the task has a review request; its review round
-     is `<n>`). A reviewer is a human with the plan's authority, so their request
-     changes the plan, and you are the one who changes it, for exactly the points
-     requested and nothing else:
-     1. For each point that asks for a change, bring the plan in line first: the
-        spec, the design (its `## Review`, `## Types & Signatures`, `## Call Stack`
-        and `## Test Plan`) and the proposal, wherever they say otherwise. A test the
-        request invalidates is changed in the `## Test Plan`; a new one is added
-        there. Keep the artifacts agreeing with each other, validate the plan, and
-        commit it on its own.
-     2. Add one unticked task to `tasks.md` for each such point, in a new section at
-        the end named `Review round <n>`. Leave the earlier ticked tasks ticked; where
-        one is superseded, add "(changed in review round <n>)" to it.
-     3. A point that asks a question and requests no change gets no task. Write the
-        answer under the `Review round <n>` heading as a plain line starting with
-        "Answer:", quoting the question: publishing sends it to the reviewer.
-     4. Then build the tasks. Where the request changes behaviour an existing test
-        asserts, that test is the cycle: change its assertion to the new behaviour,
-        see it fail, then change the code.
-
-     If a point is too large or too unclear to amend the plan for with confidence
-     (it reopens the approach, or contradicts something a human decided in
-     planning), that is a plan gap, not something to guess.
    - **After the plan was revised** (the note starts with `plan revised after:`):
      the plan changed since the code was written. Compare what the plan says now
      with what was built: `git log` shows the commits that touched

@@ -1,6 +1,6 @@
 ---
 name: factory-build
-description: Building phase of a factory task. Follows the project's building playbook to implement the approved plan in the task's worktree, or to rework it after requested changes. Use when a factory task is in `building`, or when factory-next sends you here.
+description: Building phase of a factory task. Follows the project's building playbook to implement the approved plan in the task's worktree. Use when a factory task is in `building`, or when factory-next sends you here.
 argument-hint: "<task-slug>"
 ---
 
@@ -21,9 +21,6 @@ here.
    is null.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input:
-   - `review_request` and `review_round`, if present: a reviewer requested changes,
-     and this is that round. Every point must be addressed. They stay in the status
-     for the whole round, so later phases see them too.
    - `note`, if it starts with `plan revised after:`: the plan was written again
      after the code was built. This is a second pass, and the playbook says how to
      find what changed.
@@ -52,7 +49,7 @@ here.
 The playbook is the file at `playbook` in the status. Read it whole and follow it;
 it says how this project does the work of this phase. You give it: the task slug, the
 `worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
-the `comment`, the `review_request` with its `review_round`, and `failed_checks`.
+the `comment`, and `failed_checks`.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
@@ -62,9 +59,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
 - **Stay inside the phase.** Never rewrite the plan to fit the code. A plan that is
-  wrong is a plan gap. The one exception is a reviewer's request: a reviewer has
-  the plan's authority, so after requested changes you amend the plan for exactly
-  the points requested, as the playbook says, and nothing beyond them.
+  wrong is a plan gap.
 - **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
   config to get through the gate.
 - If the playbook names a slash command you cannot run, read that command's file and

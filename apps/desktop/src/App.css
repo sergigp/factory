@@ -301,12 +301,6 @@ code,
   background: var(--agent-soft);
 }
 
-.badge-reviewer,
-.badge-factory {
-  color: var(--waiting);
-  background: var(--waiting-soft);
-}
-
 .badge-rounds {
   color: var(--danger);
   border: 1px solid currentColor;

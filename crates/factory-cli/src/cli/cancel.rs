@@ -33,7 +33,7 @@ mod tests {
         let waiting = Task {
             needs_human: Some("stuck".to_string()),
             worktree_path: Some("/worktrees/add-due-dates".to_string()),
-            ..task_in(Phase::ReadyToReview)
+            ..task_in(Phase::Published)
         };
         let tasks = task_repository(&dir, &[waiting]);
         let pull_requests = Arc::new(FakePullRequestRepository::with(
@@ -51,9 +51,9 @@ mod tests {
         let expected = Task {
             phase: Phase::Cancelled,
             ..after(
-                task_in(Phase::ReadyToReview),
+                task_in(Phase::Published),
                 "cancelled",
-                Phase::ReadyToReview,
+                Phase::Published,
                 Phase::Cancelled,
                 None,
             )
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn it_should_leave_a_merged_pull_request_alone() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::ReadyToReview)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
         let pull_requests = Arc::new(FakePullRequestRepository::with(
             &slug(),
             pull_request(PullRequestState::Merged),
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_cancel_a_closed_task() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Deployed)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Closed)]);
         let canceller = TaskCanceller::new(
             tasks.clone(),
             config_repository(&dir, &some_config()),
@@ -231,9 +231,9 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot cancel a task in deployed"))
+            Err(CliError::new("cannot cancel a task in closed"))
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Deployed)]);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Closed)]);
     }
 
     fn worktree() -> Worktree {

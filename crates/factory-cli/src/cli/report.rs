@@ -146,59 +146,24 @@ mod tests {
     }
 
     #[test]
-    fn it_should_fail_to_report_requested_changes_without_a_reason() {
-        let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::ReadyToReview)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
-
-        let response = run(
-            &reporter,
-            SLUG.to_string(),
-            "changes-requested".to_string(),
-            None,
-        );
-
-        assert_eq!(
-            response,
-            Err(CliError::new(
-                "a changes-requested report needs a reason; pass --reason"
-            ))
-        );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::ReadyToReview)]);
-    }
-
-    #[test]
     fn it_should_fail_to_report_an_outcome_the_phase_does_not_have() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
-        let responses = [
-            run(&reporter, SLUG.to_string(), "plan-gap".to_string(), None),
-            run(
-                &reporter,
-                SLUG.to_string(),
-                "review-approved".to_string(),
-                None,
-            ),
-        ];
+        let response = run(&reporter, SLUG.to_string(), "plan-gap".to_string(), None);
 
         assert_eq!(
-            responses,
-            [
-                Err(CliError::new("outcome 'plan-gap' is not valid in planning")),
-                Err(CliError::new(
-                    "outcome 'review-approved' is not valid in planning"
-                ))
-            ]
+            response,
+            Err(CliError::new("outcome 'plan-gap' is not valid in planning"))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
     }
 
     #[test]
-    fn it_should_fail_to_report_needs_human_in_a_waiting_phase() {
+    fn it_should_fail_to_report_needs_human_if_no_agent_works_in_the_phase() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::ReadyToReview)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
         let response = run(
@@ -211,7 +176,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "outcome 'needs-human' is not valid in ready-to-review"
+                "outcome 'needs-human' is not valid in published"
             ))
         );
     }
@@ -245,8 +210,7 @@ mod tests {
         assert_eq!(
             run(&reporter, SLUG.to_string(), "finished".to_string(), None),
             Err(CliError::new(
-                "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human, \
-                 review-approved, changes-requested, deploy-detected"
+                "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
             ))
         );
     }

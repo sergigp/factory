@@ -55,8 +55,8 @@ mod tests {
                 ..task_in(Phase::Building)
             },
         );
-        let review = named("e-review", task_in(Phase::ReadyToReview));
-        let done = named("f-done", task_in(Phase::Deployed));
+        let published = named("e-published", task_in(Phase::Published));
+        let done = named("f-done", task_in(Phase::Closed));
         let finder = TaskFinder::new(task_repository(
             &dir,
             &[
@@ -64,7 +64,7 @@ mod tests {
                 planning,
                 ready.clone(),
                 stuck.clone(),
-                review,
+                published,
                 done,
             ],
         ));
@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn it_should_say_nothing_is_waiting_if_no_task_waits_on_a_human() {
         let dir = TestFactoryDir::new();
-        let finder = TaskFinder::new(task_repository(&dir, &[task_in(Phase::Deployed)]));
+        let finder = TaskFinder::new(task_repository(&dir, &[task_in(Phase::Closed)]));
 
         let response = run(&finder, true);
 

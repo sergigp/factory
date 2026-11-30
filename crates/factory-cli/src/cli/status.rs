@@ -139,9 +139,6 @@ mod tests {
                 waits_on: "agent".to_string(),
                 note: None,
                 comment: None,
-                review_request: None,
-                review_round: 0,
-                verified_commit: None,
                 failed_checks: None,
                 next_steps: vec![
                     "factory report add-due-dates done --advance".to_string(),
@@ -166,9 +163,8 @@ mod tests {
                 needs_human: Some("which format?".to_string()),
                 ..task_in(Phase::Verification)
             },
-            task_in(Phase::ReadyToReview),
-            task_in(Phase::Merged),
-            task_in(Phase::Deployed),
+            task_in(Phase::Published),
+            task_in(Phase::Closed),
             task_in(Phase::Cancelled),
         ];
 
@@ -203,12 +199,7 @@ mod tests {
                 ],
                 vec!["factory advance add-due-dates".to_string()],
                 vec!["factory answer add-due-dates".to_string()],
-                vec![
-                    "factory report add-due-dates review-approved --advance".to_string(),
-                    "factory report add-due-dates changes-requested --reason \"<why>\" --advance"
-                        .to_string(),
-                ],
-                vec!["factory report add-due-dates deploy-detected --advance".to_string()],
+                vec!["factory close add-due-dates".to_string()],
                 vec![],
                 vec![],
             ]
@@ -268,7 +259,6 @@ mod tests {
                 path("rust-build"),
                 path("rust-audit"),
                 path("pr-with-evidence"),
-                (None, None),
                 (None, None),
                 (None, None),
                 (None, None),

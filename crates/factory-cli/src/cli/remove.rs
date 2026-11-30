@@ -60,10 +60,10 @@ mod tests {
     }
 
     #[test]
-    fn it_should_remove_backlog_and_deployed_tasks() {
+    fn it_should_remove_backlog_and_closed_tasks() {
         let dir = TestFactoryDir::new();
 
-        let phases: Vec<String> = [Phase::Backlog, Phase::Deployed]
+        let phases: Vec<String> = [Phase::Backlog, Phase::Closed]
             .into_iter()
             .map(|phase| {
                 let remover = TaskRemover::new(task_repository(&dir, &[task_in(phase)]));
@@ -71,7 +71,7 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(phases, vec!["backlog".to_string(), "deployed".to_string()]);
+        assert_eq!(phases, vec!["backlog".to_string(), "closed".to_string()]);
     }
 
     #[test]

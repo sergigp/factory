@@ -30,12 +30,13 @@ As built in the first slice.
 | `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
 | `factory advance <task>` | Acts on the reported outcome: checks the gate itself, then moves the task, or counts a failed round. |
 | `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions, clears the needs-human flag and resets the rounds. |
+| `factory close <task>` | Published to Closed, once the pull request is merged: removes the worktree and the branch. |
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
-| `factory remove <task>` | Deletes the record of a backlog, cancelled or deployed task, which frees its slug. |
+| `factory remove <task>` | Deletes the record of a backlog, cancelled or closed task, which frees its slug. |
 
-Commands are named after phases where a command means "run this phase". Today that is only `factory plan`. `build`, `verify`, `publish` and `review` are reserved for the unattended driver, where they will start the agent for that phase; until then they would wrongly suggest that the binary does the work. `approve`, `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
+Commands are named after phases where a command means "run this phase". Today that is only `factory plan`. `build`, `verify` and `publish` are reserved for the unattended driver, where they will start the agent for that phase; until then they would wrongly suggest that the binary does the work. `approve`, `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
 
-Every verb accepts `--json`; with it, an error is printed as `{"error": "..."}`. Outcomes are `done`, `plan-gap`, `needs-human`, `review-approved`, `changes-requested` and `deploy-detected`; the binary refuses one that the task's phase does not have.
+Every verb accepts `--json`; with it, an error is printed as `{"error": "..."}`. Outcomes are `done`, `plan-gap` and `needs-human`; the binary refuses one that the task's phase does not have.
 
 Gates the binary checks today:
 
@@ -45,7 +46,6 @@ Gates the binary checks today:
 | Building | The work is committed (nothing uncommitted in the worktree, and commits ahead of the base branch); the checks declared for building (for example, that every task of the plan is ticked); the build, test and lint commands pass. |
 | Verification | The work is committed; no finding waits for a human's decision or for a decided fix; the checks declared for verification; the build, test and lint commands pass again, since verification may edit code. |
 | Publishing | The branch has an open pull request; the checks declared for publishing (for example, that CI is green). |
-| Ready to review | The pull request is merged. This stands in until review handling is built, when the factory will archive and merge itself. |
 
 ### Drivers
 
@@ -112,7 +112,7 @@ In this repository, the phase skills live under `skills/` in the root, where the
 
 ### Skills, not commands
 
-Phase instructions are skills, one per phase and named after it: `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-review`, plus the driver `factory-next`. OpenSpec made the same move, from per-tool command files to skills, because skills are read by many agents while commands need a different format and location per tool. A narrow description ("use when a factory task is in `building`") keeps a skill from starting on its own.
+Phase instructions are skills, one per phase and named after it: `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, plus the driver `factory-next`. OpenSpec made the same move, from per-tool command files to skills, because skills are read by many agents while commands need a different format and location per tool. A narrow description ("use when a factory task is in `building`") keeps a skill from starting on its own.
 
 ## What happens per phase
 
@@ -161,8 +161,6 @@ What already exists and which phase it covers. Phase skills wrap these pieces ra
 | Building | `/opsx:apply` | must report an outcome |
 | Verification | `/rust:audit-change`, `/typescript:audit-change` | must report a structured outcome and a findings list; findings that need a decision must go to a human instead of being decided in place |
 | Publishing | `/openspec:finish`, `create-pull-request` skill | evidence requirements are not declared anywhere yet; `/openspec:finish` archives the change, which must move to after approval |
-| Ready to review | `pr:babysit` automation keeps CI green and merges | must wait for a GitHub review verdict before merging; must sync specs and archive the change after approval; changes requested must route back to building |
-| Merged, Deployed | nothing | deploy detection, per repository |
 
 ## Evidence
 

@@ -11,20 +11,10 @@ pub enum Outcome {
     Done,
     PlanGap,
     NeedsHuman,
-    ReviewApproved,
-    ChangesRequested,
-    DeployDetected,
 }
 
 impl Outcome {
-    pub const ALL: [Outcome; 6] = [
-        Outcome::Done,
-        Outcome::PlanGap,
-        Outcome::NeedsHuman,
-        Outcome::ReviewApproved,
-        Outcome::ChangesRequested,
-        Outcome::DeployDetected,
-    ];
+    pub const ALL: [Outcome; 3] = [Outcome::Done, Outcome::PlanGap, Outcome::NeedsHuman];
 
     pub fn parse(value: &str) -> Result<Self, ValidationError> {
         Self::ALL
@@ -43,23 +33,17 @@ impl Outcome {
             Outcome::Done => "done",
             Outcome::PlanGap => "plan-gap",
             Outcome::NeedsHuman => "needs-human",
-            Outcome::ReviewApproved => "review-approved",
-            Outcome::ChangesRequested => "changes-requested",
-            Outcome::DeployDetected => "deploy-detected",
         }
     }
 
     /// Whether whoever acts on the outcome needs to be told why.
     pub fn requires_reason(self) -> bool {
-        matches!(
-            self,
-            Outcome::PlanGap | Outcome::NeedsHuman | Outcome::ChangesRequested
-        )
+        matches!(self, Outcome::PlanGap | Outcome::NeedsHuman)
     }
 
     /// Whether the factory must check the phase's gate before acting on it.
     pub fn requires_gate(self) -> bool {
-        matches!(self, Outcome::Done | Outcome::ReviewApproved)
+        self == Outcome::Done
     }
 }
 
@@ -75,17 +59,10 @@ mod tests {
 
     #[test]
     fn it_should_parse_every_outcome() {
-        let parsed: Vec<Result<Outcome, ValidationError>> = [
-            "done",
-            "plan-gap",
-            "needs-human",
-            "review-approved",
-            "changes-requested",
-            "deploy-detected",
-        ]
-        .into_iter()
-        .map(Outcome::parse)
-        .collect();
+        let parsed: Vec<Result<Outcome, ValidationError>> = ["done", "plan-gap", "needs-human"]
+            .into_iter()
+            .map(Outcome::parse)
+            .collect();
 
         assert_eq!(parsed, Outcome::ALL.map(Ok).to_vec());
     }
@@ -95,8 +72,7 @@ mod tests {
         assert_eq!(
             Outcome::parse("finished"),
             Err(ValidationError(
-                "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human, \
-                 review-approved, changes-requested, deploy-detected"
+                "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
                     .to_string()
             ))
         );

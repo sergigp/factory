@@ -18,7 +18,6 @@ use crate::infrastructure::repositories::toml_config_repository::ConfigRepositor
 const WORK_COMMITTED: &str = "work committed";
 const FINDINGS_SETTLED: &str = "findings settled";
 const PULL_REQUEST_OPEN: &str = "pull request open";
-const PULL_REQUEST_MERGED: &str = "pull request merged";
 
 #[derive(Clone)]
 pub struct GateChecker {
@@ -56,13 +55,11 @@ pub trait GateCheckerApi: Send + Sync {
 
 impl GateCheckerApi for GateChecker {
     fn check(&self, task: &Task) -> Result<GateReport, TaskError> {
-        let slug = &task.slug;
         let checks = match task.phase {
             Phase::Planning => self.declared_checks(task)?,
             Phase::Building => self.building_checks(task)?,
             Phase::Verification => self.verification_checks(task)?,
             Phase::Publishing => self.publishing_checks(task)?,
-            Phase::ReadyToReview => vec![self.pull_request_merged(slug)?],
             _ => vec![],
         };
         Ok(GateReport::new(checks))
@@ -169,19 +166,6 @@ impl GateChecker {
                 format!("{} is not open", pull_request.url),
             ),
             None => GateCheck::fail(PULL_REQUEST_OPEN, missing_pull_request(slug)),
-        })
-    }
-
-    fn pull_request_merged(&self, slug: &TaskSlug) -> Result<GateCheck, TaskError> {
-        Ok(match self.pull_requests.find(slug)? {
-            Some(pull_request) if pull_request.is_merged() => {
-                GateCheck::pass(PULL_REQUEST_MERGED, pull_request.url)
-            }
-            Some(pull_request) => GateCheck::fail(
-                PULL_REQUEST_MERGED,
-                format!("{} is not merged", pull_request.url),
-            ),
-            None => GateCheck::fail(PULL_REQUEST_MERGED, missing_pull_request(slug)),
         })
     }
 }

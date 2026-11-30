@@ -14,6 +14,7 @@ pub mod question_finder;
 pub mod question_recorder;
 pub mod task_advancer;
 pub mod task_canceller;
+pub mod task_closer;
 pub mod task_creator;
 pub mod task_finder;
 pub mod task_planner;

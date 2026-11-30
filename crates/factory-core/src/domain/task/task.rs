@@ -32,24 +32,13 @@ pub struct Task {
     #[serde(default)]
     pub worktree_path: Option<String>,
     /// What the task entered its phase with: feedback on a plan, the reason
-    /// for a plan gap, what a reviewer asked for.
+    /// for a plan gap.
     #[serde(default)]
     pub note: Option<String>,
     /// What a human wrote, beyond their answers, when they last resumed the
     /// task in this phase.
     #[serde(default)]
     pub comment: Option<String>,
-    /// What the reviewer asked for, from the verdict until the task is back
-    /// in review: every phase of the round needs it, not only building.
-    #[serde(default)]
-    pub review_request: Option<String>,
-    /// How many times a reviewer has requested changes.
-    #[serde(default)]
-    pub review_round: u32,
-    /// The commit verification last passed at, so a later round can audit
-    /// only what came after it.
-    #[serde(default)]
-    pub verified_commit: Option<String>,
     pub history: Vec<HistoryEntry>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -68,9 +57,6 @@ impl Task {
             worktree_path: None,
             note: None,
             comment: None,
-            review_request: None,
-            review_round: 0,
-            verified_commit: None,
             history: vec![HistoryEntry {
                 at: now,
                 event: "created".to_string(),
@@ -134,11 +120,6 @@ impl Task {
                 needs_human: Some(plan_gap_reason(report.note)),
                 ..moved
             },
-            Outcome::ChangesRequested => Self {
-                review_request: report.note,
-                review_round: moved.review_round + 1,
-                ..moved
-            },
             _ => moved,
         })
     }
@@ -189,6 +170,12 @@ impl Task {
         }
     }
 
+    /// The pull request was merged: the task has nothing left to do.
+    pub fn close(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_phase(Phase::Published, "close")?;
+        Ok(self.moved_to(Phase::Closed, "closed", None, now))
+    }
+
     pub fn cancel(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
         if self.phase.is_terminal() {
             return Err(TaskError::IllegalMove {
@@ -206,13 +193,6 @@ impl Task {
         }
     }
 
-    pub fn with_verified_commit(self, commit: Option<String>) -> Self {
-        Self {
-            verified_commit: commit,
-            ..self
-        }
-    }
-
     pub fn with_worktree_path(self, path: Option<String>) -> Self {
         Self {
             worktree_path: path,
@@ -226,15 +206,14 @@ impl Task {
             || matches!(self.phase, Phase::Backlog | Phase::ReadyForDevelopment)
     }
 
-    /// Who makes the next move: a human answering or deciding, a reviewer
-    /// giving a verdict on the pull request, an agent doing the phase's
-    /// work, the factory waiting on a deploy, or nobody.
+    /// Who makes the next move: a human answering or deciding, an agent
+    /// doing the phase's work, or nobody: the factory's part ends with the
+    /// pull request.
     pub fn waits_on(&self) -> &'static str {
         match self.phase {
             phase if phase.is_terminal() => "nobody",
             _ if self.waits_on_human() => "human",
-            Phase::ReadyToReview => "reviewer",
-            Phase::Merged => "factory",
+            Phase::Published => "nobody",
             _ => "agent",
         }
     }
@@ -285,6 +264,7 @@ impl Task {
             (_, phase, _) if phase.is_terminal() => vec![],
             (Some(_), _, _) => vec![format!("factory answer {slug}")],
             (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
+            (None, Phase::Published, _) => vec![format!("factory close {slug}")],
             (None, Phase::ReadyForDevelopment, _) => vec![
                 format!("factory approve {slug}"),
                 format!("factory feedback {slug} \"<text>\""),
@@ -405,7 +385,6 @@ impl Task {
             reported: None,
             note: note.clone(),
             comment: None,
-            review_request: self.review_request.clone().filter(|_| in_review_round(to)),
             worktree_path: self.worktree_path.clone().filter(|_| to.has_worktree()),
             ..self.with_history(event, from, to, note, now)
         }
@@ -443,19 +422,6 @@ impl Task {
 fn given(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty())
-}
-
-/// The phases a task goes through between a reviewer's request and being
-/// back in review.
-fn in_review_round(phase: Phase) -> bool {
-    matches!(
-        phase,
-        Phase::Planning
-            | Phase::ReadyForDevelopment
-            | Phase::Building
-            | Phase::Verification
-            | Phase::Publishing
-    )
 }
 
 fn plan_gap_reason(note: Option<String>) -> String {

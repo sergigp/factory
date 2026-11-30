@@ -14,25 +14,23 @@ pub enum Phase {
     Building,
     Verification,
     Publishing,
-    ReadyToReview,
-    Merged,
-    Deployed,
+    Published,
+    Closed,
     Cancelled,
 }
 
 impl Phase {
     /// Every phase in the order a task goes through them, with cancelled,
     /// which is outside the sequence, last.
-    pub const ALL: [Phase; 10] = [
+    pub const ALL: [Phase; 9] = [
         Phase::Backlog,
         Phase::Planning,
         Phase::ReadyForDevelopment,
         Phase::Building,
         Phase::Verification,
         Phase::Publishing,
-        Phase::ReadyToReview,
-        Phase::Merged,
-        Phase::Deployed,
+        Phase::Published,
+        Phase::Closed,
         Phase::Cancelled,
     ];
 
@@ -44,9 +42,8 @@ impl Phase {
             Phase::Building => "building",
             Phase::Verification => "verification",
             Phase::Publishing => "publishing",
-            Phase::ReadyToReview => "ready-to-review",
-            Phase::Merged => "merged",
-            Phase::Deployed => "deployed",
+            Phase::Published => "published",
+            Phase::Closed => "closed",
             Phase::Cancelled => "cancelled",
         }
     }
@@ -57,7 +54,7 @@ impl Phase {
 
     /// The transition table for reported outcomes. `None` means the outcome
     /// is not valid in this phase. Human decisions (start, approve, feedback,
-    /// cancel) are transitions on the task itself.
+    /// close, cancel) are transitions on the task itself.
     pub fn after(self, outcome: Outcome) -> Option<Phase> {
         match (self, outcome) {
             (Phase::Planning, Outcome::Done) => Some(Phase::ReadyForDevelopment),
@@ -65,10 +62,7 @@ impl Phase {
             (Phase::Building, Outcome::PlanGap) => Some(Phase::Planning),
             (Phase::Verification, Outcome::Done) => Some(Phase::Publishing),
             (Phase::Verification, Outcome::PlanGap) => Some(Phase::Planning),
-            (Phase::Publishing, Outcome::Done) => Some(Phase::ReadyToReview),
-            (Phase::ReadyToReview, Outcome::ReviewApproved) => Some(Phase::Merged),
-            (Phase::ReadyToReview, Outcome::ChangesRequested) => Some(Phase::Building),
-            (Phase::Merged, Outcome::DeployDetected) => Some(Phase::Deployed),
+            (Phase::Publishing, Outcome::Done) => Some(Phase::Published),
             _ => None,
         }
     }
@@ -99,15 +93,12 @@ impl Phase {
     }
 
     pub fn is_terminal(self) -> bool {
-        matches!(self, Phase::Deployed | Phase::Cancelled)
+        matches!(self, Phase::Closed | Phase::Cancelled)
     }
 
     /// Whether a task in this phase has a worktree and branch.
     pub fn has_worktree(self) -> bool {
-        !matches!(
-            self,
-            Phase::Backlog | Phase::Merged | Phase::Deployed | Phase::Cancelled
-        )
+        !matches!(self, Phase::Backlog | Phase::Closed | Phase::Cancelled)
     }
 }
 
@@ -121,16 +112,15 @@ impl fmt::Display for Phase {
 mod tests {
     use super::*;
 
-    const PHASES: [Phase; 10] = [
+    const PHASES: [Phase; 9] = [
         Phase::Backlog,
         Phase::Planning,
         Phase::ReadyForDevelopment,
         Phase::Building,
         Phase::Verification,
         Phase::Publishing,
-        Phase::ReadyToReview,
-        Phase::Merged,
-        Phase::Deployed,
+        Phase::Published,
+        Phase::Closed,
         Phase::Cancelled,
     ];
 
@@ -153,14 +143,7 @@ mod tests {
                 (Phase::Building, Outcome::PlanGap, Phase::Planning),
                 (Phase::Verification, Outcome::Done, Phase::Publishing),
                 (Phase::Verification, Outcome::PlanGap, Phase::Planning),
-                (Phase::Publishing, Outcome::Done, Phase::ReadyToReview),
-                (Phase::ReadyToReview, Outcome::ReviewApproved, Phase::Merged),
-                (
-                    Phase::ReadyToReview,
-                    Outcome::ChangesRequested,
-                    Phase::Building
-                ),
-                (Phase::Merged, Outcome::DeployDetected, Phase::Deployed),
+                (Phase::Publishing, Outcome::Done, Phase::Published),
             ]
         );
     }

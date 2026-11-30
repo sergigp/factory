@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use cli::error::CliError;
 use cli::{
-    Cli, Commands, FindingCommands, QuestionCommands, add, advance, answer, approve, cancel,
+    Cli, Commands, FindingCommands, QuestionCommands, add, advance, answer, approve, cancel, close,
     config, decide, feedback, finding_add, finding_fixed, finding_list, gate, history, init, list,
     plan, question_add, question_list, remove, report, status,
 };
@@ -134,6 +134,10 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
                 json,
                 &decide::run(&services.finding_decider, task, decisions)?,
             )
+        }
+        Commands::Close { task } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &close::run(&services.closer, task)?)
         }
         Commands::Cancel { task, force } => {
             let _lock = lock(&services, &task)?;

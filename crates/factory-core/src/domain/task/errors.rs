@@ -24,6 +24,10 @@ pub enum TaskError {
         "the task's worktree has {0} uncommitted file(s) that would be lost; commit them or pass --force"
     )]
     WorkWouldBeLost(u32),
+    #[error(
+        "the pull request of '{0}' is not merged; merge it first, or drop the task with `factory cancel {0}`"
+    )]
+    PullRequestNotMerged(TaskSlug),
     #[error("the factory is not initialised in this repository; run `factory init`")]
     NotInitialised,
     #[error(transparent)]

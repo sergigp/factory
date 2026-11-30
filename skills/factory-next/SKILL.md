@@ -23,10 +23,10 @@ this task's are.
 ## 2. Read its state
 
 `factory status <task> --json`. Use `phase`, `needs_human`, `reported`, `note`,
-`comment`, `review_request`, `worktree`, `task_dir`, `plan`, `playbook`, `waits_on`
+`comment`, `worktree`, `task_dir`, `plan`, `playbook`, `waits_on`
 and `next_steps`. `next_steps` lists the only
-commands that are legal now; `waits_on` says whose move it is (human, agent, factory
-or nobody).
+commands that are legal now; `waits_on` says whose move it is (human, agent or
+nobody).
 
 ## 3. Act on the phase
 
@@ -42,13 +42,12 @@ or nobody).
 | `building` | Run `factory-build` in a fresh subagent. |
 | `verification` | Run `factory-verify` in a fresh subagent. It must not share context with the build. |
 | `publishing` | Run `factory-publish` in a fresh subagent. |
-| `ready-to-review` | Run the `factory-review` skill here, in this conversation: merging needs the user. |
-| `merged` | Nothing to do until the change is deployed. When the user confirms it is live: `factory report <task> deploy-detected --advance`. |
-| `deployed`, `cancelled` | Say so and stop. |
+| `published` | The pull request is open; show its link. Reviewing and merging it is the user's. Once they say it is merged: `factory close <task>`, which removes the worktree and the branch. |
+| `closed`, `cancelled` | Say so and stop. |
 
 When you start a subagent, give it the task slug and the worktree path, and tell it
 to follow the named skill exactly and to end by reporting to the factory. The skill
-reads everything else (the note, the comment, the review request) from the status. The
+reads everything else (the note, the comment) from the status. The
 skill reads the phase's playbook itself; do not paste the playbook into the prompt.
 
 ## 4. After each step

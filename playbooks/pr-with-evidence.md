@@ -22,11 +22,8 @@ Beyond what every playbook receives:
   must show) and, if present, its `## Manual checks for the reviewer`.
 - The verification report: the output of `factory finding list <task> --markdown`.
   Paste it as it is; never write that section by hand.
-- `pull_request_url` in the task's status: set when the task came back after
-  requested changes, and the pull request already exists.
-- The review request, when the task came back after requested changes: every point
-  the reviewer made. The answers to their questions are in the plan's task list,
-  under `Review round <n>`, as lines starting with "Answer:".
+- `pull_request_url` in the task's status: set when an earlier try of this phase
+  already opened the pull request.
 - The `create-pull-request` skill, for the title, the template and the rules of each
   section. If it is not available: a Conventional Commits title, and a body with
   Why, What changes, Evidence and Verification sections.
@@ -73,14 +70,7 @@ Beyond what every playbook receives:
      output in the body as text; for images or videos that cannot be attached, that
      is a question for a human.
 
-5. **After requested changes, tell the reviewer.** Editing the description notifies
-   nobody. Add one comment (`gh pr comment`) that goes through every point of the
-   review request: for a change, how it was addressed, with the commit and the test
-   that shows it; for a question, the answer. If verification changed something the
-   reviewer did not ask for, say so too. That list goes in the comment, not in the
-   description.
-
-6. **Wait for CI** on the pushed commit. Right after creating the pull request there
+5. **Wait for CI** on the pushed commit. Right after creating the pull request there
    may be no checks yet: wait until `gh pr checks` lists some (or a minute passes
    with none, which means the repository has no CI), then `gh pr checks --watch`. Red CI caused by
    the change is fixed here only when the fix is mechanical (formatting, a lint the

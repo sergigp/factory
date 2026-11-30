@@ -34,18 +34,12 @@ pub struct TaskView {
     /// its plans go. Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    /// human, reviewer, agent, factory or nobody.
+    /// human, agent or nobody.
     pub waits_on: String,
     pub note: Option<String>,
     /// What a human wrote, beyond their answers, when they last resumed the
     /// task in this phase.
     pub comment: Option<String>,
-    /// What the reviewer asked for, while the task works on it.
-    pub review_request: Option<String>,
-    /// How many times a reviewer has requested changes.
-    pub review_round: u32,
-    /// The commit verification last passed at.
-    pub verified_commit: Option<String>,
     /// The checks that failed the last time the gate was tried in this
     /// phase, if it has failed.
     pub failed_checks: Option<String>,
@@ -68,9 +62,6 @@ impl From<Task> for TaskView {
         Self {
             next_steps: task.next_steps(),
             failed_checks: task.failed_checks(),
-            review_request: task.review_request.clone(),
-            review_round: task.review_round,
-            verified_commit: task.verified_commit.clone(),
             branch: task.branch(),
             task_dir: None,
             playbook: None,
@@ -115,9 +106,6 @@ impl fmt::Display for TaskView {
         writeln!(f, "  description:  {}", self.description)?;
         if let Some(note) = &self.note {
             writeln!(f, "  note:         {note}")?;
-        }
-        if let Some(request) = &self.review_request {
-            writeln!(f, "  review:       round {}: {request}", self.review_round)?;
         }
         if let Some(comment) = &self.comment {
             writeln!(f, "  comment:      {comment}")?;

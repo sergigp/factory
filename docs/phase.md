@@ -1,6 +1,6 @@
 # What a phase is
 
-A software factory takes a task from an idea to deployed code. A **phase** is where a task is at a given moment. A task is in exactly one phase at a time, and every phase is described with the same contract.
+A software factory takes a task from an idea to an open pull request. A **phase** is where a task is at a given moment. A task is in exactly one phase at a time, and every phase is described with the same contract.
 
 This document defines the vocabulary and the contract. [phases.md](phases.md) fills the contract in for each phase, and [flow.md](flow.md) shows how tasks move between them.
 
@@ -51,7 +51,7 @@ The possible results of the phase. Each outcome maps to exactly one transition.
 
 Where a human is involved. There are two kinds:
 
-- **Decision:** the phase cannot end without a human verdict (approve, give feedback, request changes).
+- **Decision:** the phase cannot end without a human verdict (approve, give feedback).
 - **Needs human:** the agent is blocked or unsure and raises the flag. The task pauses in its phase and resumes there after the answer.
 
 ### Limits

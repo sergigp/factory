@@ -106,9 +106,7 @@ mod tests {
     use factory_core::infrastructure::repositories::file_task_repository::{
         FileTaskRepository, TaskRepository,
     };
-    use factory_core::infrastructure::repositories::git_worktree_repository::{
-        FAKE_HEAD, InMemoryWorktreeRepository,
-    };
+    use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -527,7 +525,6 @@ mod tests {
         );
         let expected = Task {
             phase: Phase::Publishing,
-            verified_commit: Some(FAKE_HEAD.to_string()),
             ..after(
                 task_in(Phase::Verification),
                 "done",
@@ -571,13 +568,13 @@ mod tests {
             FakeCheckRunner::passing(),
         );
         let expected = Task {
-            phase: Phase::ReadyToReview,
+            phase: Phase::Published,
             pull_request_url: Some("https://example.test/pr/1".to_string()),
             ..after(
                 task_in(Phase::Publishing),
                 "done",
                 Phase::Publishing,
-                Phase::ReadyToReview,
+                Phase::Published,
                 None,
             )
         };
@@ -596,184 +593,6 @@ mod tests {
                 )]
             ))
         );
-        assert_eq!(tasks.list().unwrap(), vec![expected]);
-    }
-
-    #[test]
-    fn it_should_remove_the_worktree_of_a_merged_task() {
-        let dir = TestFactoryDir::new();
-        let tasks = task_repository(
-            &dir,
-            &[reported_in(
-                Phase::ReadyToReview,
-                Outcome::ReviewApproved,
-                None,
-            )],
-        );
-        let worktrees = Arc::new(committed_worktree());
-        let advancer = task_advancer(
-            &dir,
-            tasks.clone(),
-            Arc::new(FakePullRequestRepository::with(
-                &slug(),
-                pull_request(PullRequestState::Merged),
-            )),
-            worktrees.clone(),
-            FakeCheckRunner::passing(),
-        );
-        let expected = Task {
-            phase: Phase::Merged,
-            ..after(
-                task_in(Phase::ReadyToReview),
-                "review-approved",
-                Phase::ReadyToReview,
-                Phase::Merged,
-                None,
-            )
-        };
-
-        let response = run(&advancer, SLUG.to_string());
-
-        assert_eq!(
-            response,
-            Ok(advance_view(
-                Phase::ReadyToReview,
-                &expected,
-                vec![check(
-                    "pull request merged",
-                    true,
-                    "https://example.test/pr/1"
-                )]
-            ))
-        );
-        assert_eq!(tasks.list().unwrap(), vec![expected]);
-        assert_eq!(worktrees.list(), vec![]);
-    }
-
-    #[test]
-    fn it_should_keep_an_approved_task_in_review_until_it_is_merged() {
-        let dir = TestFactoryDir::new();
-        let tasks = task_repository(
-            &dir,
-            &[reported_in(
-                Phase::ReadyToReview,
-                Outcome::ReviewApproved,
-                None,
-            )],
-        );
-        let worktrees = Arc::new(committed_worktree());
-        let advancer = task_advancer(
-            &dir,
-            tasks.clone(),
-            Arc::new(FakePullRequestRepository::with(
-                &slug(),
-                pull_request(PullRequestState::Open),
-            )),
-            worktrees.clone(),
-            FakeCheckRunner::passing(),
-        );
-        let expected = Task {
-            failed_gates: 1,
-            ..after(
-                task_in(Phase::ReadyToReview),
-                "gate failed",
-                Phase::ReadyToReview,
-                Phase::ReadyToReview,
-                Some("pull request merged"),
-            )
-        };
-
-        let response = run(&advancer, SLUG.to_string());
-
-        assert_eq!(
-            response,
-            Ok(advance_view(
-                Phase::ReadyToReview,
-                &expected,
-                vec![check(
-                    "pull request merged",
-                    false,
-                    "https://example.test/pr/1 is not merged"
-                )]
-            ))
-        );
-        assert_eq!(tasks.list().unwrap(), vec![expected]);
-        assert_eq!(worktrees.list(), vec![Worktree::for_task(&slug(), "main")]);
-    }
-
-    #[test]
-    fn it_should_send_requested_changes_back_to_building() {
-        let dir = TestFactoryDir::new();
-        let reviewed = Task {
-            pull_request_url: Some("https://example.test/pr/1".to_string()),
-            ..reported_in(
-                Phase::ReadyToReview,
-                Outcome::ChangesRequested,
-                Some("rename the flag"),
-            )
-        };
-        let tasks = task_repository(&dir, &[reviewed]);
-        let advancer = task_advancer(
-            &dir,
-            tasks.clone(),
-            Arc::new(FakePullRequestRepository::with(
-                &slug(),
-                pull_request(PullRequestState::Open),
-            )),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            FakeCheckRunner::passing(),
-        );
-        let expected = Task {
-            phase: Phase::Building,
-            pull_request_url: Some("https://example.test/pr/1".to_string()),
-            review_request: Some("rename the flag".to_string()),
-            review_round: 1,
-            ..after(
-                task_in(Phase::ReadyToReview),
-                "changes-requested",
-                Phase::ReadyToReview,
-                Phase::Building,
-                Some("rename the flag"),
-            )
-        };
-
-        let response = run(&advancer, SLUG.to_string());
-
-        assert_eq!(
-            response,
-            Ok(advance_view(Phase::ReadyToReview, &expected, vec![]))
-        );
-        assert_eq!(tasks.list().unwrap(), vec![expected]);
-    }
-
-    #[test]
-    fn it_should_close_a_task_once_deployed() {
-        let dir = TestFactoryDir::new();
-        let tasks = task_repository(
-            &dir,
-            &[reported_in(Phase::Merged, Outcome::DeployDetected, None)],
-        );
-        let advancer = task_advancer(
-            &dir,
-            tasks.clone(),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            FakeCheckRunner::passing(),
-        );
-        let expected = Task {
-            phase: Phase::Deployed,
-            ..after(
-                task_in(Phase::Merged),
-                "deploy-detected",
-                Phase::Merged,
-                Phase::Deployed,
-                None,
-            )
-        };
-
-        let response = run(&advancer, SLUG.to_string());
-
-        assert_eq!(response, Ok(advance_view(Phase::Merged, &expected, vec![])));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
 
@@ -858,14 +677,7 @@ mod tests {
             Arc::new(check_runner),
             finding_repository(dir, &[]),
         );
-        TaskAdvancer::new(
-            tasks,
-            configs,
-            gate_checker,
-            pull_requests,
-            worktrees,
-            clock(),
-        )
+        TaskAdvancer::new(tasks, gate_checker, pull_requests, clock())
     }
 
     fn committed_worktree() -> InMemoryWorktreeRepository {

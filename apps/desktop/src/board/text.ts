@@ -8,9 +8,7 @@ export function phaseLabel(phase: string): string {
 
 export const waitsOnLabel: Record<WaitsOn, string> = {
   human: "Needs you",
-  reviewer: "In review",
   agent: "Agent working",
-  factory: "Waiting",
   nobody: "",
 };
 

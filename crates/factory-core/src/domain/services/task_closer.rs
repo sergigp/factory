@@ -1,0 +1,60 @@
+use std::sync::Arc;
+
+use super::task_finder::{TaskFinder, TaskFinderApi};
+use crate::domain::task::errors::TaskError;
+use crate::domain::task::task::Task;
+use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
+use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
+use crate::infrastructure::shared::clock::Clock;
+
+pub struct TaskCloser {
+    finder: TaskFinder,
+    tasks: Arc<dyn TaskRepository>,
+    pull_requests: Arc<dyn PullRequestRepository>,
+    worktrees: Arc<dyn WorktreeRepository>,
+    clock: Arc<dyn Clock>,
+}
+
+impl TaskCloser {
+    pub fn new(
+        tasks: Arc<dyn TaskRepository>,
+        pull_requests: Arc<dyn PullRequestRepository>,
+        worktrees: Arc<dyn WorktreeRepository>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            finder: TaskFinder::new(tasks.clone()),
+            tasks,
+            pull_requests,
+            worktrees,
+            clock,
+        }
+    }
+}
+
+pub trait TaskCloserApi: Send + Sync {
+    /// A human closes a published task once its pull request is merged: the
+    /// worktree and the branch have nothing left to do and are removed.
+    fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
+}
+
+impl TaskCloserApi for TaskCloser {
+    fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+        let closed = self.finder.find(slug)?.close(self.clock.now())?;
+        self.ensure_merged(slug)?;
+        self.worktrees.delete(slug)?;
+        self.tasks.save(&closed)?;
+        Ok(closed)
+    }
+}
+
+impl TaskCloser {
+    fn ensure_merged(&self, slug: &TaskSlug) -> Result<(), TaskError> {
+        match self.pull_requests.find(slug)? {
+            Some(pull_request) if pull_request.is_merged() => Ok(()),
+            _ => Err(TaskError::PullRequestNotMerged(slug.clone())),
+        }
+    }
+}

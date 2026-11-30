@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_ask_in_a_phase_where_no_agent_works() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::ReadyToReview)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
         let questions = question_repository(&dir, &[]);
         let recorder = QuestionRecorder::new(tasks, questions.clone());
 
@@ -147,7 +147,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "a task in ready-to-review cannot ask a human: no agent works in that phase"
+                "a task in published cannot ask a human: no agent works in that phase"
             ))
         );
         assert_eq!(questions.list(&slug()).unwrap(), vec![]);

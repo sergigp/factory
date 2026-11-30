@@ -1,6 +1,6 @@
 # factory
 
-A CLI that moves tasks through the phases of a software factory: from an idea in the backlog, through planning, building, verification and publishing, to a merged and deployed pull request.
+A CLI that moves tasks through the phases of a software factory: from an idea in the backlog, through planning, building, verification and publishing, to an open pull request.
 
 The binary owns the rules: task state, legal moves, gates and round caps. Agents (via the [skills](skills/README.md)) do the work of a phase and report its outcome; the factory checks the gate itself and decides whether the task may move. Nothing an agent says is trusted without the gate.
 
@@ -8,7 +8,7 @@ The binary owns the rules: task state, legal moves, gates and round caps. Agents
 
 - `git`: every task gets its own worktree and branch.
 - [`openspec`](https://github.com/Fission-AI/OpenSpec): plans are OpenSpec changes, validated by the planning gate.
-- [`gh`](https://cli.github.com/), authenticated: pull requests are found, checked and closed through it.
+- [`gh`](https://cli.github.com/), authenticated: pull requests are opened, found and closed through it.
 
 ## Install
 
@@ -48,9 +48,8 @@ From there, an agent runs the `factory-next` skill to drive the task forward, an
 | `building` | agent | Change implemented. | Work committed, all change tasks ticked, `build`/`test`/`lint` pass |
 | `verification` | agent (fresh) | Implementation audited and fixed. | Work committed, `build`/`test`/`lint` pass |
 | `publishing` | agent | Branch pushed, PR opened. | PR open |
-| `ready-to-review` | reviewers | Reviews awaited. | PR merged (for `review-approved`) |
-| `merged` | — | Waits for deploy. Worktree and branch removed on entry. | — |
-| `deployed` | — | Terminal. | — |
+| `published` | — | The factory's part is done. You review and merge the PR on GitHub. | — (`close`, once the PR is merged) |
+| `closed` | — | Terminal. Worktree and branch removed on entry. | — |
 | `cancelled` | — | Terminal, reachable from any non-terminal phase. | — |
 
 ### Outcomes
@@ -63,17 +62,14 @@ An agent ends a phase with `factory report <task> <outcome>`; `factory advance` 
 | building | `done` | verification |
 | building, verification | `plan-gap` | planning (with needs-human raised) |
 | verification | `done` | publishing |
-| publishing | `done` | ready-to-review |
-| ready-to-review | `review-approved` | merged |
-| ready-to-review | `changes-requested` | building |
-| merged | `deploy-detected` | deployed |
+| publishing | `done` | published |
 | planning, building, verification, publishing | `needs-human` | stays; paused until `factory answer` |
 
-`plan-gap`, `needs-human` and `changes-requested` require `--reason`.
+`plan-gap` and `needs-human` require `--reason`.
 
 ### Gates and round caps
 
-`done` and `review-approved` are gated: on `advance`, the factory runs the phase's checks itself. If they pass, the task moves. If they fail, the task stays in its phase and a round is counted. Past the cap the task is flagged as needing a human:
+`done` is gated: on `advance`, the factory runs the phase's checks itself. If they pass, the task moves. If they fail, the task stays in its phase and a round is counted. Past the cap the task is flagged as needing a human:
 
 | Phase | Failed gates allowed |
 |---|---|
@@ -108,8 +104,9 @@ All commands accept `--json` for machine-readable output.
 | `finding list <task> [--markdown]` | List a task's findings, the worst first. `--markdown` prints the verification report for the pull request. |
 | `finding fixed <task> <id>…` | Mark findings a human decided to fix as fixed. |
 | `decide <task> <id>=fix\|leave…` | Decide the findings left for a human. Once none waits, the task resumes. |
+| `close <task>` | Published → closed, once its pull request is merged: remove the task's worktree and branch. |
 | `cancel <task> [--force]` | Close the task's open PR and remove its worktree; the branch is kept. Refuses if there are uncommitted files, unless `--force`. |
-| `remove <task>` | Delete the record of a backlog, cancelled or deployed task, freeing its slug. |
+| `remove <task>` | Delete the record of a backlog, cancelled or closed task, freeing its slug. |
 
 ## Configuration
 
@@ -157,7 +154,7 @@ Nothing is written inside the repository. Each repository is a project under `~/
 
 ## Agent skills
 
-The `skills/` directory holds the Claude Code skills that run each phase by following the project's playbook (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-review`). See [skills/README.md](skills/README.md).
+The `skills/` directory holds the Claude Code skills that run each phase by following the project's playbook (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`). See [skills/README.md](skills/README.md).
 
 ## Further reading
 

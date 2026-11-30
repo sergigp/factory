@@ -23,7 +23,7 @@ A **playbook** is a markdown file of instructions for one phase of one kind of p
 
 That work settles #1 to #11, #16 and #19, and most of #13. Everything below is outside it.
 
-**State on 2026-11-30:** steps 0 to 4 are done, except the archive step of review, which is still in the `factory-review` skill. Structured questions are built, and planning runs in rounds with nobody present (see [playbooks.md](playbooks.md#planning-in-rounds)). Step 5 is done: the gates run the checks each phase declares, and the binary no longer knows OpenSpec. The first run on the new design is in section 8. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
+**State on 2026-11-30:** steps 0 to 4 are done; the review phase and its archive step were later removed (section 3). Structured questions are built, and planning runs in rounds with nobody present (see [playbooks.md](playbooks.md#planning-in-rounds)). Step 5 is done: the gates run the checks each phase declares, and the binary no longer knows OpenSpec. The first run on the new design is in section 8. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
 
 Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `/approve` or `/changes` comment counts as a verdict).
 
@@ -48,36 +48,15 @@ The format of `questions.md` and how an answer refers to a numbered question (#1
 - **#26 The base branch to target.** Addressed in a playbook: the skill hands over the base branch and `pr-with-evidence` targets it. The status still does not print it.
 - **#27 A moved base branch.** Addressed in a playbook: `pr-with-evidence` rebases on the base branch and runs the checks again. Still open: whether verification should run again after a rebase that brought in other people's code.
 - **#29: done.** The verification report is rendered by `factory finding list <task> --markdown` and pasted in the pull request; the playbook runs the checks again only after a rebase.
+- **The publishing gate does not check that the pull request is mergeable.** It only checks that one is open. To add in the binary: the pull request's head is the worktree's `HEAD` (#39), GitHub reports no conflicts, and its checks are green (today only if the project declares a `ci green` check).
 - **#39 The gate passes trivially on a returning task.** The pull request is already open, so the gate cannot tell that nothing was pushed. It should check that the remote branch is at the local commit.
 - **#14 Evidence has no handoff.** The proposal asks for command output in the pull request; the build agent produced it by hand and it survived only in its final message. Evidence needs a place in the task folder, and a way for a task to declare what is required (also an open point in [phases.md](phases.md) and [roadmap.md](roadmap.md)).
 - **The docs promise more than the binary checks.** [phases.md](phases.md) says the gate is "description complete and required evidence attached"; `gate_checker.rs` checks only that the pull request is open. Make one match the other.
 - **#28 and #41: addressed in a playbook.** `pr-with-evidence` adds no agent label, falls back when `gh` cannot attach, and puts the answer to each review point in a comment instead of the description.
 
-## 3. Ready to review, merge and after
+## 3. Review, merge and deploy: removed
 
-**Motivation:** this is where the factory acts on a human verdict and then merges. Mistakes here are the costly ones: merging on a stale approval, or asking the human twice for the same thing.
-
-- **#43 "Not stale" uses the wrong time.** The review skill compares the comment's time with the last commit's date, which is when it was committed, not when it was pushed. A commit made earlier and pushed after the approval would look covered. Use the push time, or the commit the comment was made on.
-- **#44 The review skill asks the user to confirm before archiving and merging**, even when the verdict is a trusted `/approve`. That is a second approval of the same thing. Decide whether the confirmation stays.
-- **#30: done.** `ready-to-review` waits on a `reviewer`.
-- **#31 After the merge, the remote branch is left on GitHub and the main checkout is not updated.** Who cleans up is not said.
-- **#32 A repository without a deploy has nothing to detect.** Merged needs a way to say "there is no deploy step" so the task closes on its own. Deploy detection itself is not built: the binary has no gate for Merged (roadmap iteration 6).
-- **Stale approvals** (from the roadmap): the archive commit lands after approval; a repository that dismisses approvals on new commits would drop it.
-
-## 4. The changes-requested loop
-
-**Motivation:** a task that comes back from review goes through building, verification and publishing again. Nothing in the task record marks it as a second round, so every phase treats it as new: the request gets lost, old reports are stale, and the plan no longer matches the code.
-
-- **#33 to #36 and #38: done after the second run** (section 9): building amends the plan for the requested points, the request and its round stay on the task, and a second verification audits only what came after the last one.
-- **#33 A review change that adds behaviour makes the plan stale.** The build skill only says to add a task per point. Nothing says to update the proposal, specs and design, or when the request is large enough to go back to planning. In the run the builder updated them on its own, with no plan approval in between.
-- **#34 Whether a review note has the plan's authority is not said.** It conflicts with "never work around a plan gap": a review note is a requirement the plan did not have. Also an open question in the roadmap ("review feedback that contradicts the plan").
-- **#35 The review request is lost before verification.** It is the task's note in building and is cleared when the task moves on, so the verifier and the publisher find it only in the history. It should stay on the task for the whole round.
-- **#36 The status does not say a task is in a second round, and the request is one flat string.** Several review points are not separate items, and inline comments lose their file and line.
-- **#37 `verification.md` and the evidence from the first round are stale in the second.** Say whether a report is overwritten, appended or kept per round, and that evidence must be produced again.
-- **#38 What verification audits in a second round is not said:** the whole branch or only the rework. Nothing records the last verified commit.
-- **#40 and #42: addressed in a playbook.** `pr-with-evidence` comments on the pull request when rework lands, and `rust-build` adds the rework tasks before it asks OpenSpec what is pending.
-
-A likely common fix for #35 to #38: a round number and a structured review request on the task record, with per-round reports.
+The factory's output is now an open pull request (`published`); a human reviews and merges it, then runs `factory close`. Everything that acted on a review verdict was removed, to be designed again: reading a verdict from a GitHub review or a `/approve`, `/changes` comment, sending requested changes back to building with the request kept on the task, auditing only what came after the last verified commit, archiving the plan and merging after approval, and detecting a deploy. The problems found with that design are #24, #30 to #38, #40 and #42 to #44 in [tooling-coupling.md](tooling-coupling.md).
 
 ## 5. Things the phase skills leave unsaid
 

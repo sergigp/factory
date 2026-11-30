@@ -139,9 +139,8 @@ mod tests {
             "building",
             "verification",
             "publishing",
-            "ready-to-review",
-            "merged",
-            "deployed",
+            "published",
+            "closed",
             "cancelled",
         ]
         .map(String::from)
