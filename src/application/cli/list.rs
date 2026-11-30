@@ -3,12 +3,11 @@ use super::task_view::TaskListView;
 use crate::domain::services::task_finder::{TaskFinder, TaskFinderApi};
 
 pub fn run(finder: &TaskFinder, waiting: bool) -> Result<TaskListView, CliError> {
-    let tasks = if waiting {
-        finder.list_waiting_on_human()?
+    Ok(if waiting {
+        TaskListView::waiting(finder.list_waiting_on_human()?)
     } else {
-        finder.list()?
-    };
-    Ok(tasks.into())
+        TaskListView::all(finder.list()?)
+    })
 }
 
 #[cfg(test)]
@@ -16,7 +15,6 @@ mod tests {
     use chrono::Duration;
 
     use super::*;
-    use crate::application::cli::task_view::TaskView;
     use crate::application::cli::test_support::{now, some_task, task_in, task_repository};
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task::Task;
@@ -37,13 +35,7 @@ mod tests {
 
         let response = run(&finder, false);
 
-        assert_eq!(
-            response,
-            Ok(TaskListView(vec![
-                TaskView::from(older),
-                TaskView::from(newer)
-            ]))
-        );
+        assert_eq!(response, Ok(TaskListView::all(vec![older, newer])));
     }
 
     #[test]
@@ -81,11 +73,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Ok(TaskListView(vec![
-                TaskView::from(backlog),
-                TaskView::from(ready),
-                TaskView::from(stuck)
-            ]))
+            Ok(TaskListView::waiting(vec![backlog, ready, stuck]))
         );
     }
 
@@ -94,6 +82,17 @@ mod tests {
         let dir = TestFactoryDir::new();
         let finder = TaskFinder::new(task_repository(&dir, &[]));
 
-        assert_eq!(run(&finder, false), Ok(TaskListView(vec![])));
+        assert_eq!(run(&finder, false), Ok(TaskListView::all(vec![])));
+    }
+
+    #[test]
+    fn it_should_say_nothing_is_waiting_if_no_task_waits_on_a_human() {
+        let dir = TestFactoryDir::new();
+        let finder = TaskFinder::new(task_repository(&dir, &[task_in(Phase::Deployed)]));
+
+        let response = run(&finder, true);
+
+        assert_eq!(response, Ok(TaskListView::waiting(vec![])));
+        assert_eq!(response.unwrap().to_string(), "no task is waiting on you\n");
     }
 }

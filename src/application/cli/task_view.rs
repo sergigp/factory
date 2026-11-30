@@ -29,7 +29,13 @@ pub struct TaskView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
-pub struct TaskListView(pub Vec<TaskView>);
+pub struct TaskListView {
+    pub tasks: Vec<TaskView>,
+    /// Whether only the tasks waiting on a human were asked for, which
+    /// changes what an empty list means.
+    #[serde(skip)]
+    pub waiting_only: bool,
+}
 
 impl From<Task> for TaskView {
     fn from(task: Task) -> Self {
@@ -53,9 +59,19 @@ impl From<Task> for TaskView {
     }
 }
 
-impl From<Vec<Task>> for TaskListView {
-    fn from(tasks: Vec<Task>) -> Self {
-        Self(tasks.into_iter().map(TaskView::from).collect())
+impl TaskListView {
+    pub fn all(tasks: Vec<Task>) -> Self {
+        Self {
+            tasks: tasks.into_iter().map(TaskView::from).collect(),
+            waiting_only: false,
+        }
+    }
+
+    pub fn waiting(tasks: Vec<Task>) -> Self {
+        Self {
+            waiting_only: true,
+            ..Self::all(tasks)
+        }
     }
 }
 
@@ -96,10 +112,13 @@ impl fmt::Display for TaskView {
 
 impl fmt::Display for TaskListView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0.is_empty() {
+        if self.tasks.is_empty() && self.waiting_only {
+            return writeln!(f, "no task is waiting on you");
+        }
+        if self.tasks.is_empty() {
             return writeln!(f, "no tasks; add one with `factory add \"<description>\"`");
         }
-        self.0.iter().try_for_each(|task| {
+        self.tasks.iter().try_for_each(|task| {
             let flag = task
                 .needs_human
                 .as_ref()
