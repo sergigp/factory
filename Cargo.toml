@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/factory-core", "crates/factory-cli"]
-# The desktop app will join the workspace without slowing these down.
+members = ["crates/factory-core", "crates/factory-cli", "apps/desktop/src-tauri"]
+# The desktop app is left out, so building and testing these stays fast.
 default-members = ["crates/factory-core", "crates/factory-cli"]
 
 [workspace.package]

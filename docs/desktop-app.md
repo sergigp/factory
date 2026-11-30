@@ -72,7 +72,7 @@ One developer, on their own machine, running the factory on several repositories
 | Works next to the command line and agents | They all write the same task files at any time. The core writes atomically and locks per task; the app must expect a file to change under it. |
 | Local only | No server, no account, no network of its own. Task state is on disk in `~/.factory/`. |
 
-Tauri is the candidate toolkit: a small Rust shell over the system WebView, with the core linked into it.
+The toolkit is Tauri 2: a small Rust shell over the system WebView, with the core linked into it. The front end inside it is React with TypeScript, built with Vite.
 
 ## How it fits the core
 
@@ -84,7 +84,7 @@ Tauri is the candidate toolkit: a small Rust shell over the system WebView, with
 
 | Need | For |
 |---|---|
-| List the projects under `~/.factory/`, each with its repository path | S1, S4. The command line only knows the repository it is run in. |
+| ~~List the projects under `~/.factory/`, each with its repository path~~ | Done: `wiring::project_finder()`. |
 | Open the services for a given project, not only from a path inside its repository | Everything. |
 | Read a task's plan, questions and verification report as data | S6, S7. Today agents read these files themselves. |
 | The history as a read model in the core | S5. It is in the command line crate today. |
@@ -104,7 +104,6 @@ Everything else (projects, the board, task detail, the human verbs, notification
 
 | Decision | Notes |
 |---|---|
-| The front end inside the WebView | Framework and language. Not chosen. Needed before the app is scaffolded. |
 | Platforms | macOS first is assumed. Whether Linux and Windows matter is not decided. |
 | Where a human reviews a plan | Rendered in the app, or opened in an editor, or both. |
 | How notifications are delivered | System notifications, a menu bar item, or both. |
@@ -113,11 +112,30 @@ Everything else (projects, the board, task detail, the human verbs, notification
 | Pull request and CI state on a card | Needs `gh` calls, which are slow and need the network. Whether the app shows them, and how often it asks. |
 | Distribution | Built from source at first. Signing and updates are undecided. |
 
+## Where the code is
+
+`apps/desktop`, a member of the workspace that is left out of its default members, so `cargo build` and `cargo test` at the root do not compile it.
+
+| Path | What it holds |
+|---|---|
+| `src-tauri/src/commands/` | The app's entry points: one thin Tauri command per thing the front end asks for. A command validates its input, calls the core and returns one of the core's views. Its tests call the command's logic with real files in a temp directory. |
+| `src-tauri/src/lib.rs` | Registers the commands and starts the app. |
+| `src/api/` | Typed wrappers over the commands. The only place the front end calls the back end. |
+| `src/<area>/` | One folder per screen or area (`projects/` today). |
+
+To run it:
+
+```bash
+cd apps/desktop && npm install && npm run tauri dev
+```
+
+To test its Rust side: `cargo test -p factory-desktop`.
+
 ## A possible order
 
 Each step is usable on its own.
 
-1. **Skeleton:** the app opens and lists the projects.
+1. **Skeleton:** the app opens and lists the projects. Done.
 2. **Read-only board:** columns per phase, cards, live updates; the waiting list across projects.
 3. **Task detail:** fields, history, the plan and the reports as text.
 4. **Human verbs:** add, plan, approve, feedback, answer, cancel, remove.
