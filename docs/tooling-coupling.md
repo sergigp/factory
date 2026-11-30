@@ -101,6 +101,8 @@ The build, test and lint commands are already declared by the user in the config
 | 40 | The reviewer is not told that the rework landed: editing the description sends no notification, and no skill asks for a comment. |
 | 41 | The `create-pull-request` skill says not to list changes since the last review; the publish skill requires saying how each requested point was addressed. |
 | 42 | `/opsx:apply` does nothing when every task is already ticked, so the rework tasks must be added before it is called. |
+| 43 | "Not stale" compares the comment's time with the last commit's date, which is when it was committed, not when it was pushed. A commit made earlier and pushed after the approval would look covered. The push time, or the commit the comment was made on, is the right reference. |
+| 44 | The review skill asks the user to confirm before archiving and merging, even when the verdict is a trusted `/approve`. That is a second approval of the same thing. |
 
 ## Questions to settle
 
