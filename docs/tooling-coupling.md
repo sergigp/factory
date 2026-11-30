@@ -84,6 +84,8 @@ The build, test and lint commands are already declared by the user in the config
 | 28 | The `create-pull-request` skill adds an agent label when the repository has such labels, which conflicts with a no-attribution rule; and its attachments need a newer `gh` than the one installed. Both are examples of a wrapped tool bringing its own rules. |
 | 29 | Where the verification report goes in the pull request template, and whether publishing runs build and tests again, is not said. |
 | 30 | In ready to review the status says the task waits on the factory, while it really waits on a human reviewer. |
+| 31 | After the merge, the task's remote branch is left on GitHub and the main checkout is not updated. Who cleans up is not said. |
+| 32 | A repository without a deploy has nothing to detect. Merged needs a way to say "there is no deploy step" so the task closes on its own. |
 
 ## Questions to settle
 
