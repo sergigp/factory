@@ -10,6 +10,7 @@ use crate::domain::services::factory_initialiser::FactoryInitialiser;
 use crate::domain::services::gate_checker::GateChecker;
 use crate::domain::services::outcome_reporter::OutcomeReporter;
 use crate::domain::services::plan_reviewer::PlanReviewer;
+use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::project_finder::ProjectFinder;
 use crate::domain::services::question_answerer::QuestionAnswerer;
 use crate::domain::services::task_advancer::TaskAdvancer;
@@ -19,6 +20,7 @@ use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use crate::infrastructure::repositories::file_project_repository::FileProjectRepository;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
@@ -39,11 +41,16 @@ use crate::infrastructure::shared::factory_paths::{FactoryPaths, factory_home};
 use crate::infrastructure::shared::repository_root;
 use crate::infrastructure::shared::task_lock::{TaskLockGuard, TaskLocks};
 
+/// The one library of playbooks, shared by every project, in the factory's
+/// home.
+const PLAYBOOKS_DIR: &str = "playbooks";
+
 /// Everything a caller needs to act on one repository's tasks.
 pub struct Services {
     pub paths: FactoryPaths,
     pub initialiser: FactoryInitialiser,
     pub config_finder: ConfigFinder,
+    pub playbook_finder: PlaybookFinder,
     pub creator: TaskCreator,
     pub finder: TaskFinder,
     pub planner: TaskPlanner,
@@ -95,6 +102,12 @@ impl Services {
         Self {
             initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
             config_finder: ConfigFinder::new(configs.clone()),
+            playbook_finder: PlaybookFinder::new(
+                configs.clone(),
+                Arc::new(FilePlaybookRepository::new(
+                    factory_home().join(PLAYBOOKS_DIR),
+                )),
+            ),
             creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
             planner: TaskPlanner::new(

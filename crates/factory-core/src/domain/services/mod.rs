@@ -3,6 +3,7 @@ pub mod factory_initialiser;
 pub mod gate_checker;
 pub mod outcome_reporter;
 pub mod plan_reviewer;
+pub mod playbook_finder;
 pub mod project_finder;
 pub mod question_answerer;
 pub mod task_advancer;

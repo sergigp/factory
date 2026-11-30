@@ -1,0 +1,100 @@
+use std::fmt;
+
+use crate::domain::shared::errors::ValidationError;
+
+const MAX_LENGTH: usize = 50;
+
+/// The name a project's config declares a playbook by. It is also the
+/// playbook's file name, so it can never be a path.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PlaybookName(String);
+
+impl PlaybookName {
+    pub fn new(value: impl Into<String>) -> Result<Self, ValidationError> {
+        let value = value.into();
+        if Self::is_valid(&value) {
+            Ok(Self(value))
+        } else {
+            Err(ValidationError(format!(
+                "playbook name must be kebab-case, start with a letter and be at most \
+                 {MAX_LENGTH} characters: '{value}'"
+            )))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn is_valid(value: &str) -> bool {
+        value.len() <= MAX_LENGTH
+            && value.starts_with(|first: char| first.is_ascii_lowercase())
+            && !value.ends_with('-')
+            && !value.contains("--")
+            && value.chars().all(|character| {
+                character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+            })
+    }
+}
+
+impl fmt::Display for PlaybookName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_accept_kebab_case_names() {
+        let names: Vec<Result<String, ValidationError>> = ["a", "rust-audit", "pr-v2", "x1"]
+            .into_iter()
+            .map(|value| PlaybookName::new(value).map(|name| name.as_str().to_string()))
+            .collect();
+
+        assert_eq!(
+            names,
+            vec![
+                Ok("a".to_string()),
+                Ok("rust-audit".to_string()),
+                Ok("pr-v2".to_string()),
+                Ok("x1".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_name_is_not_kebab_case() {
+        let too_long = "a".repeat(51);
+        let values = [
+            "",
+            "Rust",
+            "rust_audit",
+            "rust audit",
+            "1-audit",
+            "-audit",
+            "audit-",
+            "rust--audit",
+            "../audit",
+            "audit.md",
+            "/tmp/audit",
+            too_long.as_str(),
+        ];
+
+        let rejected: Vec<Result<PlaybookName, ValidationError>> =
+            values.into_iter().map(PlaybookName::new).collect();
+
+        let expected: Vec<Result<PlaybookName, ValidationError>> = values
+            .into_iter()
+            .map(|value| {
+                Err(ValidationError(format!(
+                    "playbook name must be kebab-case, start with a letter and be at most 50 \
+                     characters: '{value}'"
+                )))
+            })
+            .collect();
+        assert_eq!(rejected, expected);
+    }
+}

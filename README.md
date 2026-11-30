@@ -111,8 +111,17 @@ All commands accept `--json` for machine-readable output.
 ```toml
 repository = "/path/to/the/repository"   # the project's identity
 base_branch = "main"
-# audit_command = "..."            # read by the verification skill; the binary never runs it
 # worktrees_dir = "~/somewhere"    # absolute, ~/..., or relative to the repo root
+
+# The playbook each phase's agent follows. A phase without one does not run.
+[planning]
+playbook = "openspec-plan"
+[building]
+playbook = "rust-build"
+[verification]
+playbook = "rust-audit"
+[publishing]
+playbook = "pr-with-evidence"
 
 # Commands the factory runs in the task's worktree to check gates.
 [commands]
@@ -123,10 +132,13 @@ lint = "cargo clippy -- -D warnings"
 
 Undeclared commands are simply not checked.
 
+A playbook is a markdown file of instructions, `~/.factory/playbooks/<name>.md`, shared by every project. `factory status <task>` shows the file for the task's phase, or why the phase has none it can use. See [docs/playbooks.md](docs/playbooks.md).
+
 ## Where things live
 
 Nothing is written inside the repository. Each repository is a project under `~/.factory/` (`FACTORY_HOME` changes the place):
 
+- `~/.factory/playbooks/<name>.md`: the playbooks, shared by every project.
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
 - `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `questions.md` and `verification.md` next to it. Writes are serialised with per-task file locks.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
@@ -141,4 +153,6 @@ The `skills/` directory holds the Claude Code skills that do each phase's work (
 - [docs/phases.md](docs/phases.md): each phase's contract.
 - [docs/flow.md](docs/flow.md): transition diagram.
 - [docs/phase.md](docs/phase.md): the terms used to define a phase.
+- [docs/playbooks.md](docs/playbooks.md): how a project declares how each phase's work is done (design, not built yet).
 - [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
+- [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.

@@ -122,6 +122,11 @@ impl TestFactoryDir {
         std::fs::create_dir_all(&root).expect("create repository dir");
         FactoryPaths::at(root, self.dir.path().join("home"))
     }
+
+    /// Where the playbooks every project shares would be.
+    pub fn playbooks_dir(&self) -> PathBuf {
+        self.dir.path().join("playbooks")
+    }
 }
 
 #[cfg(test)]

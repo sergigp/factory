@@ -1,6 +1,8 @@
 # Decoupling the factory from user-defined tooling
 
-Problems found in the first real run (task `mark-todo-done` in the `todo-cli` sample repository, 2026-11-30), to be handled in a later session. Nothing here is decided.
+Problems found in the first real run (task `mark-todo-done` in the `todo-cli` sample repository, 2026-11-30), to be handled in a later session.
+
+**Update:** the coupling part is now designed: see [playbooks.md](playbooks.md), which settles the "Questions to settle" below. The problems that are not about coupling are tracked in [todo.md](todo.md). This file stays as the record of what was seen.
 
 ## The goal
 

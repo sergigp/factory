@@ -1,0 +1,230 @@
+# Playbooks
+
+How a project tells the factory how to do the work of a phase, and what a playbook must look like.
+
+The factory knows phases, gates and outcomes ([phase.md](phase.md), [phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**. The problems that led here are in [tooling-coupling.md](tooling-coupling.md).
+
+> **Status:** declaring playbooks is built: the config tables, the lookup, the frontmatter check and the status output. The parts marked *(to build)* are not: findings, questions, their commands and gate, and the phase skills following a playbook.
+
+## What a playbook is
+
+A playbook is a markdown file of instructions for **one phase** of **one kind of project**: for example, how to audit a Rust change in verification.
+
+Three parts work together in a phase:
+
+| Part | Owns |
+|---|---|
+| The binary (`factory`) | Task state, transitions, gates, round caps, and every structured file (findings, questions). |
+| The phase skill (`factory-verify`, …) | The shell around the work: checks the task's status, goes to the worktree, follows the playbook, reports the outcome. The same for every project. |
+| The playbook | The work itself. Different per project. |
+
+A playbook never names a factory phase transition, and a phase skill never names a tool.
+
+## Declaring playbooks
+
+In the project's `config.toml`, one table per phase:
+
+```toml
+[planning]
+playbook = "openspec-plan"
+
+[building]
+playbook = "rust-build"
+
+[verification]
+playbook = "rust-audit"
+
+[publishing]
+playbook = "pr-with-evidence"
+```
+
+- A name resolves to `~/.factory/playbooks/<name>.md`. There is one library, at user level; a repository does not carry playbooks.
+- **A phase with no playbook declared does not run.** The task raises needs human with `no playbook declared for <phase>`. There is no built-in fallback.
+- A declared playbook whose file is missing is the same error.
+- `factory status <task> --json` shows the file of the current phase's playbook as `playbook`, so the phase skill does no lookup of its own. When the phase has none it can use, it shows `playbook_problem` instead, with the reason.
+- `factory config` shows the name declared for each phase.
+
+A Rust and a TypeScript project differ only in which names they declare.
+
+### Playbooks come in sets
+
+The planning playbook decides what a plan looks like and where it lives. The building and verification playbooks read that plan. So the three must agree on the plan format: `openspec-plan`, `rust-build` and `rust-audit` are one set. A playbook says which plan format it expects in its `Applies to` section, and mixing sets is the user's responsibility.
+
+## The file
+
+```markdown
+---
+name: rust-audit
+phase: verification
+description: Audits a Rust change against its design, the conventions, correctness and test strength.
+---
+
+# rust-audit
+
+## Applies to
+Which projects (language, framework) and which plan format it expects.
+
+## Inputs
+What it reads, beyond what every playbook receives.
+
+## Steps
+The work, numbered.
+
+## Results
+Verification only: which findings get which status. Other phases: what is left behind.
+
+## When to stop for a human
+What this playbook cannot decide on its own.
+```
+
+The frontmatter is `key: value` lines. The binary checks it: `phase` is required and must match the table the playbook is declared in.
+
+## What a playbook receives
+
+The phase skill hands these over. A playbook must not look them up or ask for them.
+
+| Input | Meaning |
+|---|---|
+| Task slug | The task's name. It is also the branch name. |
+| Worktree | Where to work. Never the main checkout. |
+| Task folder | Where the factory keeps the task's files, outside the repository. |
+| Base branch | What the task's branch is compared with. |
+| Note | Feedback on a plan, or what a reviewer asked for. Absent on a first pass. |
+| Failed rounds | How many times the gate failed in this phase, and the history of which checks failed. |
+| Open decisions | Verification only, after a human decided: the findings to fix. |
+
+## Rules
+
+Every playbook follows these. Where a playbook and these rules disagree, the rules win.
+
+1. **Nobody is present.** Never ask a question in the conversation, never wait for direction, never present something and stop. What you would ask becomes a recorded question (see [Questions](#questions)). **Planning is the exception for now:** it runs in a conversation with the user, and its playbook may ask there.
+2. **Commit, do not push.** Work that is not committed fails the gate. Only the publishing playbook pushes. Never force-push.
+3. **Do not move the task.** A playbook does not run `factory report`, `advance`, `approve` or `answer`. The phase skill reports the outcome.
+4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it.
+5. **Use the factory's words.** Results are findings with the statuses below and questions in the format below, not a vocabulary of your own.
+6. **Do not weaken the checks.** No disabled tests, relaxed lint rules or edited config to get through a gate.
+7. **Be invocable anywhere.** A playbook is read as text by whichever agent runs the phase, often a subagent. It must not depend on slash commands. It may tell the agent to load a skill by name or read a file by path, and it must say what to do if that skill is not available.
+8. **Scale to the change.** If a playbook uses parallel subagents, it says when (for example, above a diff size) and works without them when the agent cannot spawn any.
+
+## What a playbook hands back
+
+The phase skill needs one of three answers from a playbook, and turns it into the outcome it reports:
+
+| The playbook ends with | Phase skill reports |
+|---|---|
+| The work is complete | `done` |
+| Something a human must decide (open questions, or findings that need a decision) | `needs-human` |
+| The plan is wrong or incomplete | `plan-gap` |
+
+Structured files are written **only through the binary**, never by hand. The binary validates every write.
+
+### Findings
+
+Verification's deliverable. One record per finding, kept in the task folder, ordered by severity.
+
+```json
+{
+  "id": "F2",
+  "severity": "high",
+  "category": "correctness",
+  "location": "src/todo.rs:42",
+  "summary": "done flag not persisted on error",
+  "status": "needs-decision",
+  "risk": "changes the error path",
+  "recommendation": "fix"
+}
+```
+
+| Field | Values |
+|---|---|
+| `id` | Given by the binary: `F1`, `F2`, … Stable across rounds. |
+| `severity` | `critical`, `high`, `medium`, `low`. |
+| `category` | `plan`, `conventions`, `correctness`, `tests`. |
+| `location` | File and line. |
+| `summary` | One line. |
+| `status` | See below. |
+| `risk`, `recommendation` | Required when the status is `needs-decision`. The recommendation is `fix` or `leave`. |
+
+Statuses:
+
+| Status | Meaning | Set by |
+|---|---|---|
+| `fixed` | The agent fixed it and committed the fix. | agent |
+| `needs-decision` | A human must choose between fix and leave. | agent |
+| `plan-gap` | The plan is wrong; the task goes back to planning. | agent |
+| `left` | Recorded, not fixed. | agent (if the playbook allows it), or a human's `leave` |
+| `to-fix` | A human decided `fix`; the agent has not done it yet. | human |
+
+**Which finding gets which status is the playbook's decision**, not the factory's: whether the agent may fix anything on its own, what counts as safe to fix, and whether low-severity findings are recorded as `left` or raised. The playbook states this in its `Results` section. The factory only requires that every finding is recorded: nothing is dropped silently.
+
+The gate *(to build)*: verification cannot end while any finding is `needs-decision` or `to-fix`.
+
+Commands *(to build)*:
+
+- `factory finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]`: the agent records a finding.
+- `factory finding fixed <task> F2`: the agent marks a `to-fix` finding as fixed.
+- `factory decide <task> F2=fix F3=leave`: the human decides. This is the answer to a needs-human raised by verification.
+- The report for the pull request is rendered from the findings by the binary, not written by an agent.
+
+### Questions
+
+For everything that is not a verification finding: a blocked build, missing evidence, an unclear requirement. One record per question, kept in the task folder; all rounds stay in one file.
+
+```json
+{
+  "id": "Q1",
+  "phase": "building",
+  "question": "The plan does not say what happens to a todo that is already done.",
+  "options": { "a": "no-op, exit 0", "b": "error, exit 1" },
+  "recommendation": "a",
+  "status": "open",
+  "answer": null
+}
+```
+
+- Each question has options where there are any, and always a recommendation.
+- A human answers by id (`factory answer <task> Q1=a "optional text"`, *to build*). The answer is stored on the question and its status becomes `answered`, so an answered question never reads as open.
+- The agent that resumes reads the answered questions for the current phase and applies them exactly.
+
+## Per phase
+
+| Phase | The playbook must leave | It must not |
+|---|---|---|
+| Planning | A plan in the worktree, committed, in the format its set expects, and complete enough to build without further questions. | Start implementing. |
+| Building | The plan implemented, with tests, committed. Whatever the plan format uses to mark progress (ticked tasks) brought up to date. | Change the plan; push. |
+| Verification | Every finding recorded; fixes committed. | Decide a `needs-decision` finding; re-audit from scratch when it comes back only to apply decisions. |
+| Publishing | The branch pushed and a pull request open against the base branch, with its description and evidence. On a returning task, the same pull request updated. | Open a second pull request; merge. |
+
+Whatever a phase's gate runs (build, test, lint, and later the checks declared per phase) is the factory's business: a playbook should run the same commands before finishing, but the gate decides.
+
+## Adapting an existing command
+
+Most playbooks start as a command written for a human at the keyboard. Converting one is the same handful of edits each time:
+
+| The command says | The playbook says |
+|---|---|
+| "Ask the user", "stop and wait", "present the report" | Record a question or a `needs-decision` finding, and end. |
+| "Never commit, the user reviews the diff" | Commit. |
+| "Which change? ask" | The task slug is given. |
+| Its own result vocabulary | The factory's statuses. |
+| "Hand this to another command" (update the plan, open the pull request) | End with the matching answer (plan gap, done). The next phase does it. |
+| "Run `/some:command`" | The steps themselves, or "load skill X". |
+| Fixed fan-out of subagents | A rule for when, and a path without them. |
+
+### Worked example: `/rust:audit-change` → `rust-audit`
+
+| In `/rust:audit-change` | In `rust-audit` |
+|---|---|
+| Step 0: if no change is given, list them and ask. | The change is the task slug. |
+| A failing test: "stop the audit and ask the user". | A `critical` finding, `needs-decision`. |
+| Lanes: decide, auto-fix, auto-test, plan-gap. | `needs-decision`, `fixed` (after the fix is applied and committed), `fixed`, `plan-gap`. |
+| "Drop `low` findings entirely." | Record them as `left`. |
+| "Never commit. The user reviews automatic fixes with `git diff`." | Commit each automatic fix. |
+| Step 7: "Present the report. Stop here and wait for direction." | Record the findings and end. The human decides with `factory decide`. |
+| Step 8: apply the chosen fixes; hand plan gaps to `/opsx:update`. | Fix the `to-fix` findings when the task comes back; a plan gap ends the phase. |
+| A design without its contract sections is a plan-gap finding. | Unchanged, which is why `rust-audit` belongs to a set whose planning playbook writes those sections. |
+| Four parallel passes plus one verifier per finding, always. | The same passes; in parallel only when the agent can spawn subagents and the diff is large enough to be worth it. |
+
+## Not covered here
+
+The round a task is in after requested changes, evidence, and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).

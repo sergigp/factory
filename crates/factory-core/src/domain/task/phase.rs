@@ -51,6 +51,10 @@ impl Phase {
         }
     }
 
+    pub fn parse(value: &str) -> Option<Phase> {
+        Phase::ALL.into_iter().find(|phase| phase.as_str() == value)
+    }
+
     /// The transition table for reported outcomes. `None` means the outcome
     /// is not valid in this phase. Human decisions (start, approve, feedback,
     /// cancel) are transitions on the task itself.
@@ -79,6 +83,15 @@ impl Phase {
     }
 
     pub fn accepts_needs_human(self) -> bool {
+        matches!(
+            self,
+            Phase::Planning | Phase::Building | Phase::Verification | Phase::Publishing
+        )
+    }
+
+    /// Whether an agent does the phase's work, following the playbook the
+    /// project declared for it.
+    pub fn has_playbook(self) -> bool {
         matches!(
             self,
             Phase::Planning | Phase::Building | Phase::Verification | Phase::Publishing

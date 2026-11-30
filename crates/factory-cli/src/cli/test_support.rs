@@ -7,6 +7,9 @@ use chrono::{DateTime, Utc};
 
 use factory_core::domain::config::commands::Commands;
 use factory_core::domain::config::factory_config::FactoryConfig;
+use factory_core::domain::config::phase_config::PhaseConfig;
+use factory_core::domain::playbook::playbook::Playbook;
+use factory_core::domain::playbook::playbook_name::PlaybookName;
 use factory_core::domain::task::history_entry::HistoryEntry;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
@@ -14,6 +17,7 @@ use factory_core::domain::task::report::Report;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_description::TaskDescription;
 use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use factory_core::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
@@ -91,14 +95,38 @@ pub fn some_config() -> FactoryConfig {
     FactoryConfig {
         repository: None,
         base_branch: "main".to_string(),
-        audit_command: None,
         worktrees_dir: None,
+        planning: PhaseConfig::default(),
+        building: PhaseConfig::default(),
+        verification: PhaseConfig::default(),
+        publishing: PhaseConfig::default(),
         commands: Commands {
             build: Some("cargo build".to_string()),
             test: Some("cargo test".to_string()),
             lint: Some("cargo clippy".to_string()),
         },
     }
+}
+
+/// A playbook as it would be in the playbooks library.
+pub fn playbook(dir: &TestFactoryDir, name: &str, phase: Phase) -> Playbook {
+    Playbook {
+        name: PlaybookName::new(name).unwrap(),
+        phase,
+        description: format!("How to do {phase}."),
+        path: dir.playbooks_dir().join(format!("{name}.md")),
+    }
+}
+
+pub fn playbook_repository(
+    dir: &TestFactoryDir,
+    playbooks: &[Playbook],
+) -> Arc<FilePlaybookRepository> {
+    let repository = Arc::new(FilePlaybookRepository::new(dir.playbooks_dir()));
+    playbooks
+        .iter()
+        .for_each(|playbook| repository.write(playbook));
+    repository
 }
 
 pub fn task_repository(dir: &TestFactoryDir, tasks: &[Task]) -> Arc<FileTaskRepository> {

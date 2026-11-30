@@ -4,8 +4,10 @@ use std::path::Path;
 use anyhow::{Context, bail};
 
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::task::phase::Phase;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
+const PLAYBOOKS_HINT: &str = "\n# The playbook each phase's agent follows: <name>.md in ~/.factory/playbooks.\n# A phase without one does not run.\n# [planning]\n# playbook = \"...\"\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
 const COMMANDS_HINT: &str = "\n# Commands the factory runs itself to check a task's gates, in the task's worktree.\n# [commands]\n# build = \"cargo build\"\n# test = \"cargo test\"\n# lint = \"cargo clippy -- -D warnings\"\n";
 
 pub trait ConfigRepository: Send + Sync {
@@ -37,14 +39,26 @@ impl ConfigRepository for TomlConfigRepository {
         let dir = self.paths.home();
         fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
         let content = toml::to_string_pretty(config).context("could not serialise config")?;
-        let hint = if config.commands.is_empty() {
-            COMMANDS_HINT
-        } else {
-            ""
-        };
-        fs::write(self.paths.config_file(), format!("{content}{hint}"))
-            .with_context(|| format!("could not write {}", self.paths.config_file().display()))
+        fs::write(
+            self.paths.config_file(),
+            format!("{content}{}", hints(config)),
+        )
+        .with_context(|| format!("could not write {}", self.paths.config_file().display()))
     }
+}
+
+/// Commented examples of the tables the user has not declared yet.
+fn hints(config: &FactoryConfig) -> String {
+    let playbooks = Phase::ALL
+        .into_iter()
+        .all(|phase| config.playbook_for(phase).is_none());
+    [
+        (playbooks, PLAYBOOKS_HINT),
+        (config.commands.is_empty(), COMMANDS_HINT),
+    ]
+    .into_iter()
+    .filter_map(|(missing, hint)| missing.then_some(hint))
+    .collect()
 }
 
 impl TomlConfigRepository {
@@ -78,6 +92,7 @@ impl TomlConfigRepository {
 mod tests {
     use super::*;
     use crate::domain::config::commands::Commands;
+    use crate::domain::config::phase_config::PhaseConfig;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 
     #[test]
@@ -87,13 +102,15 @@ mod tests {
         let config = FactoryConfig {
             repository: None,
             base_branch: "trunk".to_string(),
-            audit_command: Some("/rust:audit-change".to_string()),
             worktrees_dir: Some("~/.herdr/worktrees/todo-cli".to_string()),
+            planning: PhaseConfig::with_playbook("openspec-plan"),
+            verification: PhaseConfig::with_playbook("rust-audit"),
             commands: Commands {
                 build: Some("cargo build".to_string()),
                 test: Some("cargo test".to_string()),
                 lint: None,
             },
+            ..FactoryConfig::initial(Path::new("/code/todo-cli"))
         };
 
         repository.save(&config).unwrap();
@@ -121,7 +138,7 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.paths().config_file()).unwrap(),
             format!(
-                "repository = \"{}\"\nbase_branch = \"main\"\n{COMMANDS_HINT}",
+                "repository = \"{}\"\nbase_branch = \"main\"\n{PLAYBOOKS_HINT}{COMMANDS_HINT}",
                 dir.paths().root().display()
             )
         );
@@ -141,9 +158,7 @@ mod tests {
             Some(FactoryConfig {
                 repository: None,
                 base_branch: "trunk".to_string(),
-                audit_command: None,
-                worktrees_dir: None,
-                commands: Commands::default(),
+                ..initial(&dir)
             })
         );
     }

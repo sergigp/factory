@@ -44,7 +44,13 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         }
         Commands::List { waiting } => show(json, &list::run(&services.finder, waiting)?),
         Commands::Status { task } => {
-            show(json, &status::run(&services.finder, &services.paths, task)?)
+            let view = status::run(
+                &services.finder,
+                &services.playbook_finder,
+                &services.paths,
+                task,
+            )?;
+            show(json, &view)
         }
         Commands::History { task } => show(json, &history::run(&services.finder, task)?),
         Commands::Plan { task } => {

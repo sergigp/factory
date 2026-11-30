@@ -20,6 +20,13 @@ pub struct TaskView {
     /// Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task_dir: Option<String>,
+    /// The file with the instructions the phase's agent follows. Only
+    /// `factory status` fills it in, for a phase where an agent works.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playbook: Option<String>,
+    /// Why the phase has no usable playbook, so it cannot run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playbook_problem: Option<String>,
     /// human, agent, factory or nobody.
     pub waits_on: String,
     pub note: Option<String>,
@@ -43,6 +50,8 @@ impl From<Task> for TaskView {
             next_steps: task.next_steps(),
             branch: task.branch(),
             task_dir: None,
+            playbook: None,
+            playbook_problem: None,
             waits_on: task.waits_on().to_string(),
             slug: task.slug.to_string(),
             description: task.description.to_string(),
@@ -102,6 +111,12 @@ impl fmt::Display for TaskView {
         }
         if let Some(task_dir) = &self.task_dir {
             writeln!(f, "  task files:   {task_dir}")?;
+        }
+        if let Some(playbook) = &self.playbook {
+            writeln!(f, "  playbook:     {playbook}")?;
+        }
+        if let Some(problem) = &self.playbook_problem {
+            writeln!(f, "  playbook:     none, the phase cannot run: {problem}")?;
         }
         writeln!(f, "  waits on:     {}", self.waits_on)?;
         self.next_steps

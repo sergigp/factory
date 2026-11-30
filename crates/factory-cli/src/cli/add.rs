@@ -55,6 +55,8 @@ mod tests {
                 worktree: None,
                 branch: None,
                 task_dir: None,
+                playbook: None,
+                playbook_problem: None,
                 waits_on: "human".to_string(),
                 note: None,
                 next_steps: vec!["factory plan add-due-dates".to_string()],
