@@ -1,0 +1,129 @@
+//! The composition root: builds every service on the real adapters, so the
+//! command line and the desktop app share one wiring and one locking rule.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use crate::domain::services::config_finder::ConfigFinder;
+use crate::domain::services::factory_initialiser::FactoryInitialiser;
+use crate::domain::services::gate_checker::GateChecker;
+use crate::domain::services::outcome_reporter::OutcomeReporter;
+use crate::domain::services::plan_reviewer::PlanReviewer;
+use crate::domain::services::question_answerer::QuestionAnswerer;
+use crate::domain::services::task_advancer::TaskAdvancer;
+use crate::domain::services::task_canceller::TaskCanceller;
+use crate::domain::services::task_creator::TaskCreator;
+use crate::domain::services::task_finder::TaskFinder;
+use crate::domain::services::task_planner::TaskPlanner;
+use crate::domain::services::task_remover::TaskRemover;
+use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_task_repository::{
+    FileTaskRepository, TaskRepository,
+};
+use crate::infrastructure::repositories::git_worktree_repository::{
+    GitWorktreeRepository, WorktreeRepository,
+};
+use crate::infrastructure::repositories::github_pull_request_repository::{
+    GithubPullRequestRepository, PullRequestRepository,
+};
+use crate::infrastructure::repositories::openspec_change_repository::OpenspecChangeRepository;
+use crate::infrastructure::repositories::shell_check_runner::ShellCheckRunner;
+use crate::infrastructure::repositories::toml_config_repository::{
+    ConfigRepository, TomlConfigRepository,
+};
+use crate::infrastructure::shared::clock::{Clock, SystemClock};
+use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::repository_root;
+use crate::infrastructure::shared::task_lock::{TaskLockGuard, TaskLocks};
+
+/// Everything a caller needs to act on one repository's tasks.
+pub struct Services {
+    pub paths: FactoryPaths,
+    pub initialiser: FactoryInitialiser,
+    pub config_finder: ConfigFinder,
+    pub creator: TaskCreator,
+    pub finder: TaskFinder,
+    pub planner: TaskPlanner,
+    pub reviewer: PlanReviewer,
+    pub reporter: OutcomeReporter,
+    pub gate_checker: GateChecker,
+    pub advancer: TaskAdvancer,
+    pub answerer: QuestionAnswerer,
+    pub canceller: TaskCanceller,
+    pub remover: TaskRemover,
+    locks: TaskLocks,
+}
+
+impl Services {
+    /// Opens the factory for the repository that contains `from`: its main
+    /// checkout or any of its worktrees.
+    pub fn open(from: &Path) -> anyhow::Result<Self> {
+        let root = repository_root::find(from)?;
+        Ok(Self::wire(locate(FactoryPaths::new(root))?))
+    }
+
+    /// Holds the task's lock while a caller reads, changes and saves it.
+    /// Every command that changes a task takes it first.
+    pub fn lock(&self, slug: &TaskSlug) -> anyhow::Result<TaskLockGuard> {
+        self.locks.acquire(slug)
+    }
+
+    /// Serialises task creation, where the slug may not exist yet.
+    pub fn lock_creation(&self) -> anyhow::Result<TaskLockGuard> {
+        self.locks.acquire_creation()
+    }
+
+    fn wire(paths: FactoryPaths) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
+        let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
+        let worktrees: Arc<dyn WorktreeRepository> =
+            Arc::new(GitWorktreeRepository::new(paths.clone()));
+        let pull_requests: Arc<dyn PullRequestRepository> =
+            Arc::new(GithubPullRequestRepository::new(paths.clone()));
+        let gate_checker = GateChecker::new(
+            configs.clone(),
+            Arc::new(OpenspecChangeRepository::new(paths.clone())),
+            pull_requests.clone(),
+            worktrees.clone(),
+            Arc::new(ShellCheckRunner::new(paths.clone())),
+        );
+
+        Self {
+            initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
+            config_finder: ConfigFinder::new(configs.clone()),
+            creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
+            finder: TaskFinder::new(tasks.clone()),
+            planner: TaskPlanner::new(
+                tasks.clone(),
+                configs.clone(),
+                worktrees.clone(),
+                clock.clone(),
+            ),
+            reviewer: PlanReviewer::new(tasks.clone(), clock.clone()),
+            reporter: OutcomeReporter::new(tasks.clone(), clock.clone()),
+            advancer: TaskAdvancer::new(
+                tasks.clone(),
+                gate_checker.clone(),
+                pull_requests.clone(),
+                worktrees.clone(),
+                clock.clone(),
+            ),
+            gate_checker,
+            answerer: QuestionAnswerer::new(tasks.clone(), clock.clone()),
+            canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
+            remover: TaskRemover::new(tasks),
+            locks: TaskLocks::new(paths.clone()),
+            paths,
+        }
+    }
+}
+
+/// Applies the worktrees directory the project configured, if any.
+fn locate(paths: FactoryPaths) -> anyhow::Result<FactoryPaths> {
+    let config = TomlConfigRepository::new(paths.clone()).find()?;
+    Ok(match config.and_then(|config| config.worktrees_dir) {
+        Some(configured) => paths.with_worktrees_dir(&configured),
+        None => paths,
+    })
+}

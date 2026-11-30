@@ -13,8 +13,18 @@ The binary owns the rules: task state, legal moves, gates and round caps. Agents
 ## Install
 
 ```bash
-cargo install --path .
+cargo install --path crates/factory-cli
 ```
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the wiring every front end shares. |
+| `crates/factory-cli` | The `factory` binary: one thin command per verb over the core. |
+| `apps/desktop` | The desktop board (planned, see [docs/desktop-app.md](docs/desktop-app.md)). |
+| `skills/` | The agent skills, one per phase. |
+| `docs/` | What the factory is and how it is built. |
 
 ## Quick start
 

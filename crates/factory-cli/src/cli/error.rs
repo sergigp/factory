@@ -1,0 +1,37 @@
+use factory_core::domain::shared::errors::ValidationError;
+use factory_core::domain::task::errors::TaskError;
+
+/// Every failure a command can end with: a message for the terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliError {
+    pub message: String,
+}
+
+impl CliError {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+impl From<ValidationError> for CliError {
+    fn from(error: ValidationError) -> Self {
+        Self::new(error.0)
+    }
+}
+
+impl From<TaskError> for CliError {
+    fn from(error: TaskError) -> Self {
+        match error {
+            TaskError::Infrastructure(cause) => Self::new(format!("{cause:#}")),
+            other => Self::new(other.to_string()),
+        }
+    }
+}
+
+impl From<anyhow::Error> for CliError {
+    fn from(error: anyhow::Error) -> Self {
+        Self::new(format!("{error:#}"))
+    }
+}

@@ -1,18 +1,16 @@
-[package]
-name = "factory"
+[workspace]
+resolver = "3"
+members = ["crates/factory-core", "crates/factory-cli"]
+# The desktop app will join the workspace without slowing these down.
+default-members = ["crates/factory-core", "crates/factory-cli"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
-description = "Moves tasks through the phases of a software factory"
 
-[dependencies]
+[workspace.dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
-clap = { version = "4", features = ["derive"] }
-deunicode = "1.6.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-thiserror = "2"
-toml = "0.8"
-
-[dev-dependencies]
 tempfile = "3"

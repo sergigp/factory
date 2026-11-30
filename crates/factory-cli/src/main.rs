@@ -1,0 +1,118 @@
+mod cli;
+
+use std::fmt::Display;
+use std::process::ExitCode;
+
+use clap::Parser;
+use serde::Serialize;
+
+use cli::error::CliError;
+use cli::{
+    Cli, Commands, add, advance, answer, approve, cancel, config, feedback, gate, history, init,
+    list, plan, remove, report, status,
+};
+use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::infrastructure::shared::task_lock::TaskLockGuard;
+use factory_core::wiring::Services;
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let json = cli.json;
+    match execute(cli) {
+        Ok(code) => code,
+        Err(error) => {
+            if json {
+                println!("{}", serde_json::json!({ "error": error.message }));
+            } else {
+                eprintln!("error: {}", error.message);
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn execute(cli: Cli) -> Result<ExitCode, CliError> {
+    let services = Services::open(&std::env::current_dir().map_err(anyhow::Error::from)?)?;
+    let json = cli.json;
+
+    match cli.command {
+        Commands::Init => show(json, &init::run(&services.initialiser, &services.paths)?),
+        Commands::Config => show(json, &config::run(&services.config_finder)?),
+        Commands::Add { description, slug } => {
+            let _lock = services.lock_creation()?;
+            show(json, &add::run(&services.creator, description, slug)?)
+        }
+        Commands::List { waiting } => show(json, &list::run(&services.finder, waiting)?),
+        Commands::Status { task } => {
+            show(json, &status::run(&services.finder, &services.paths, task)?)
+        }
+        Commands::History { task } => show(json, &history::run(&services.finder, task)?),
+        Commands::Plan { task } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &plan::run(&services.planner, task)?)
+        }
+        Commands::Approve { task } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &approve::run(&services.reviewer, task)?)
+        }
+        Commands::Feedback { task, text } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &feedback::run(&services.reviewer, task, text)?)
+        }
+        Commands::Report {
+            task,
+            outcome,
+            reason,
+            advance,
+        } => {
+            let _lock = lock(&services, &task)?;
+            let reported = report::run(&services.reporter, task.clone(), outcome, reason)?;
+            if advance && reported.needs_human.is_none() {
+                show(json, &advance::run(&services.advancer, task)?)
+            } else {
+                show(json, &reported)
+            }
+        }
+        Commands::Gate { task } => {
+            let view = gate::run(&services.finder, &services.gate_checker, task)?;
+            show(json, &view)?;
+            Ok(if view.passed {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        Commands::Advance { task } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &advance::run(&services.advancer, task)?)
+        }
+        Commands::Answer { task, text } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &answer::run(&services.answerer, task, text)?)
+        }
+        Commands::Cancel { task, force } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &cancel::run(&services.canceller, task, force)?)
+        }
+        Commands::Remove { task } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &remove::run(&services.remover, task)?)
+        }
+    }
+}
+
+/// Holds the task's lock while a command reads, changes and saves it.
+fn lock(services: &Services, task: &str) -> Result<TaskLockGuard, CliError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(services.lock(&slug)?)
+}
+
+fn show<T: Serialize + Display>(json: bool, view: &T) -> Result<ExitCode, CliError> {
+    if json {
+        let rendered = serde_json::to_string_pretty(view).map_err(anyhow::Error::from)?;
+        println!("{rendered}");
+    } else {
+        print!("{view}");
+    }
+    Ok(ExitCode::SUCCESS)
+}

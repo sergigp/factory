@@ -66,6 +66,15 @@ Later drivers reuse the same verbs and skills, so nothing built for an earlier d
 - **Not decided:** the UI toolkit. Tauri is the current candidate, as a thin shell over the same library; it uses the system WebView rather than bundling a browser.
 - The UI holds no logic, so the toolkit can be chosen when the UI is built without changing the core.
 
+### Repository layout
+
+One Cargo workspace holds every front end, so the command line and the desktop app are built on the same code and can be worked on in parallel.
+
+- `crates/factory-core`: the library. Domain, storage and adapters, the read models both front ends show (`views`), and the composition root (`wiring::Services`), which builds every service and owns the per-task lock.
+- `crates/factory-cli`: the `factory` binary. It parses arguments, calls the core and prints.
+- `apps/desktop`: the desktop board, described in [desktop-app.md](desktop-app.md). It will join the workspace without being a default member, so building and testing the core and the command line stay fast.
+- The core's fakes and temp-directory helpers are behind its `test-support` feature, for the tests of the crates built on it.
+
 ### How the UI talks to the core
 
 - **Reads:** the UI watches the task files and redraws when they change. Logs are shown by following the log files.

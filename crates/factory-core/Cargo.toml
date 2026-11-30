@@ -1,0 +1,22 @@
+[package]
+name = "factory-core"
+version.workspace = true
+edition.workspace = true
+description = "Task state, transitions, gates and round caps of a software factory"
+
+[features]
+# Fakes and temp-dir helpers, for the tests of the crates built on the core.
+test-support = ["dep:tempfile"]
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+deunicode = "1.6.2"
+serde.workspace = true
+serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+thiserror = "2"
+toml = "0.8"
+
+[dev-dependencies]
+tempfile.workspace = true

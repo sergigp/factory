@@ -188,12 +188,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "factory"
+name = "factory-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "factory-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "factory-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
  "deunicode",
  "serde",
  "serde_json",
