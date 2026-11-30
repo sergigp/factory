@@ -24,7 +24,10 @@ here.
    - `note`, if present: after requested changes it holds what the reviewer asked
      for. Every point must be addressed.
    - `factory history <task>` if `failed_gates` is above 0, to see which checks
-     failed in earlier rounds, and for the answer if the task resumed after one.
+     failed in earlier rounds.
+   - `factory question list <task> --json`: what was asked in this phase and the
+     answers. `answered` is a decision; `defaulted` means the human left it to you,
+     so go with your recommendation.
 4. Follow the playbook to implement the plan.
 5. Run the build, test and lint commands that `factory config --json` shows, in the
    worktree, and fix what fails. `factory gate <task>` runs the whole gate without
@@ -35,10 +38,9 @@ here.
    - The plan is wrong or incomplete, so that building it would mean inventing
      requirements: `factory report <task> plan-gap --reason "<what is missing>" --advance`.
      Do not work around a plan gap.
-   - Blocked or unsure about something a human must decide: write the questions to
-     `<task_dir>/questions.md` (`task_dir` is in the status), numbered, each with its
-     options and your recommendation, then
-     `factory report <task> needs-human --reason "<one-line summary>"`.
+   - Blocked or unsure about something a human must decide: ask each question (see
+     "Asking a human"), then
+     `factory report <task> needs-human --reason "<n> questions: factory question list <task> --open"`.
 
 ## Following the playbook
 
@@ -50,7 +52,7 @@ and `failed_gates` with `factory history <task>` when it is above 0.
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
-  never present something and stop. What you would ask becomes a question in `<task_dir>/questions.md`.
+  never present something and stop. What you would ask becomes a question recorded with `factory question add`.
 - **Commit, do not push, and do not open a pull request.** Publishing does both.**
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
@@ -64,6 +66,22 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 If the status has `playbook_problem` instead of `playbook`, the phase cannot run:
 `factory report <task> needs-human --reason "<playbook_problem>"` and stop. There is
 no fallback.
+
+## Asking a human
+
+One command per question:
+
+```bash
+factory question add <task> --question "<the question>" \
+  --context "<why it matters, which decision it unlocks>" \
+  --option "<an answer>" --option "<another>" \
+  --recommendation <the letter of the option you would choose>
+```
+
+Options are lettered a, b, c in the order given. An open-ended question has no
+`--option`, and its `--recommendation` is your own answer in words. Every question
+has a recommendation: a human may leave a question to you, and then you go with
+it.
 
 ## If the gate fails
 

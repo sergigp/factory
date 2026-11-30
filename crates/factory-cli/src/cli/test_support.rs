@@ -16,6 +16,10 @@ use factory_core::domain::finding::finding_status::FindingStatus;
 use factory_core::domain::finding::severity::Severity;
 use factory_core::domain::playbook::playbook::Playbook;
 use factory_core::domain::playbook::playbook_name::PlaybookName;
+use factory_core::domain::question::question::Question;
+use factory_core::domain::question::question_id::QuestionId;
+use factory_core::domain::question::question_option::QuestionOption;
+use factory_core::domain::question::question_status::QuestionStatus;
 use factory_core::domain::task::history_entry::HistoryEntry;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
@@ -27,6 +31,9 @@ use factory_core::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
 use factory_core::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
+use factory_core::infrastructure::repositories::file_question_repository::{
+    FileQuestionRepository, QuestionRepository,
+};
 use factory_core::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
@@ -140,6 +147,35 @@ pub fn finding_repository(
     findings
         .iter()
         .for_each(|finding| repository.save(&slug(), finding).unwrap());
+    repository
+}
+
+/// A question asked in planning, with two options and no answer yet.
+pub fn question(id: &str, status: QuestionStatus) -> Question {
+    Question {
+        id: QuestionId::new(id).unwrap(),
+        phase: Phase::Planning,
+        question: "What happens to a todo that is already done?".to_string(),
+        context: Some("It decides the exit code scripts rely on.".to_string()),
+        options: QuestionOption::lettered(vec![
+            "no-op, exit 0".to_string(),
+            "error, exit 1".to_string(),
+        ]),
+        recommendation: "a".to_string(),
+        status,
+        answer: None,
+    }
+}
+
+/// The questions of the task every test uses.
+pub fn question_repository(
+    dir: &TestFactoryDir,
+    questions: &[Question],
+) -> Arc<FileQuestionRepository> {
+    let repository = Arc::new(FileQuestionRepository::new(dir.paths()));
+    questions
+        .iter()
+        .for_each(|question| repository.save(&slug(), question).unwrap());
     repository
 }
 

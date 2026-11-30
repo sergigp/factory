@@ -43,14 +43,13 @@ Each iteration is usable on its own.
 | A deterministic binary holds the rules; agents work through commands and skills | The same split OpenSpec uses. Predictable routing, enforceable caps, resumable. |
 | The driver is swappable | The binary refuses illegal moves, so a human, an orchestrating agent or the binary itself can drive without changing the rules. |
 | A task starts from a description | The human says what is wanted; planning turns it into a change. |
-| Planning is interactive for now | It has the most question rounds, and talking to the agent directly needs nothing built. |
+| Planning runs in rounds, with nobody present | A human answers from a board, not in a chat. Each round ends with a batch of questions or with the plan, so planning works like every other phase. |
 | The core is written in Rust | A library plus the binary; the transition table maps onto enums, and a UI can link the library directly. |
 | The board UI is lightweight and native, no Electron | It is presentation only and should cost little to run. |
 
 ## Open questions
 
 - **UI toolkit:** Tauri is the candidate. Decided when the UI is built.
-- **Planning mode later:** it is interactive for now. Should it eventually run unattended, with question files answered from the board?
 - **Stale approvals:** the archive commit lands after approval. In a repository that dismisses approvals on new commits, it would drop the approval.
 - **Plan approval interface:** code review has GitHub; approving a plan has nothing yet.
 - **Question loop mechanics:** where questions and answers live, and how a human is notified.

@@ -86,6 +86,11 @@ impl FactoryPaths {
         self.task_dir(slug).join("findings.json")
     }
 
+    /// What the task asked a human, and the answers, next to its record.
+    pub fn questions_file(&self, slug: &TaskSlug) -> PathBuf {
+        self.task_dir(slug).join("questions.json")
+    }
+
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
         self.worktrees_dir.join(slug.as_str())
     }

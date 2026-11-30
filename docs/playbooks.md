@@ -4,7 +4,7 @@ How a project tells the factory how to do the work of a phase, and what a playbo
 
 The factory knows phases, gates and outcomes ([phase.md](phase.md), [phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**. The problems that led here are in [tooling-coupling.md](tooling-coupling.md).
 
-> **Status:** built: declaring playbooks, findings, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks). Not built, marked *(to build)*: structured questions, so the other phases still write a `questions.md`. Not decided: where the step that closes a plan before the merge goes (see "Not covered here").
+> **Status:** built: declaring playbooks, findings, questions, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks). Not decided: where the step that closes a plan before the merge goes (see "Not covered here").
 
 ## What a playbook is
 
@@ -97,7 +97,7 @@ The phase skill hands these over. A playbook must not look them up or ask for th
 
 Every playbook follows these. Where a playbook and these rules disagree, the rules win.
 
-1. **Nobody is present.** Never ask a question in the conversation, never wait for direction, never present something and stop. What you would ask becomes a recorded question (see [Questions](#questions)). **Planning is the exception for now:** it runs in a conversation with the user, and its playbook may ask there.
+1. **Nobody is present.** Never ask a question in the conversation, never wait for direction, never present something and stop. What you would ask becomes a recorded question (see [Questions](#questions)). This holds for planning too: it works in rounds, and a round that has something to ask ends with a batch of questions (see [Planning in rounds](#planning-in-rounds)).
 2. **Commit, do not push.** Work that is not committed fails the gate. Only the publishing playbook pushes. Never force-push.
 3. **Do not move the task.** A playbook does not run `factory report`, `advance`, `approve` or `answer`. The phase skill reports the outcome.
 4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it.
@@ -170,29 +170,68 @@ Findings are kept in `findings.json` in the task folder and can only be recorded
 
 ### Questions
 
-For everything that is not a verification finding: a blocked build, missing evidence, an unclear requirement. One record per question, kept in the task folder; all rounds stay in one file.
+For everything that is not a verification finding: a requirement that is unclear, a blocked build, evidence that cannot be produced. One record per question, kept in `questions.json` in the task folder. A task keeps every question it ever asked.
 
 ```json
 {
   "id": "Q1",
-  "phase": "building",
-  "question": "The plan does not say what happens to a todo that is already done.",
-  "options": { "a": "no-op, exit 0", "b": "error, exit 1" },
+  "phase": "planning",
+  "question": "What happens to a todo that is already done?",
+  "context": "It decides the exit code scripts rely on.",
+  "options": [
+    { "key": "a", "text": "no-op, exit 0" },
+    { "key": "b", "text": "error, exit 1" }
+  ],
   "recommendation": "a",
   "status": "open",
   "answer": null
 }
 ```
 
-- Each question has options where there are any, and always a recommendation.
-- A human answers by id (`factory answer <task> Q1=a "optional text"`, *to build*). The answer is stored on the question and its status becomes `answered`, so an answered question never reads as open.
-- The agent that resumes reads the answered questions for the current phase and applies them exactly.
+| Field | Meaning |
+|---|---|
+| `id` | Given by the binary: `Q1`, `Q2`, … |
+| `phase` | The phase the task was in when it asked. |
+| `question`, `context` | The question, and why it matters: which decision it unlocks. |
+| `options` | The answers offered, lettered by the binary in the order given. Empty for an open-ended question; never just one. |
+| `recommendation` | Always present: the letter of an option, or the agent's own answer in words for an open-ended question. |
+| `status` | `open`, `answered`, or `defaulted`. |
+| `answer` | An option's letter, or the human's own words. |
+
+A question must stand on its own: a human answers it from a board, not from a conversation, so the context, the options and what each one costs have to be in it.
+
+Commands:
+
+- `factory question add <task> --question … [--context …] [--option … --option …] --recommendation …`: the agent asks. Asking does not pause the task; the phase skill reports needs human once everything is asked.
+- `factory question list <task> [--open]`: what the task asked, with the answers. `--json` for an agent.
+- `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, kept in the task's history. The task resumes in its phase.
+
+**Answering always resumes the task.** A question the human did not answer becomes `defaulted`: it is left to the agent, who goes with its recommendation and records it as an assumption. So "stop asking and get on with it" needs no special answer, and a resumed task never has a question still waiting.
+
+## Planning in rounds
+
+Planning has the most questions, and a human answers them from a board, not in a chat. So planning is a loop of rounds, each run with nobody present:
+
+1. The agent reads the task, the earlier answers and its own earlier notes, and explores: the code, the specs, the approaches, the risks.
+2. The round ends one of two ways:
+   - **Questions**: something that changes the plan is open. The agent writes its notes to `exploration.md` in the task folder, asks a small batch of questions, and the task needs a human.
+   - **The plan**: nothing material is open. The agent writes the plan and the task moves to ready for development.
+3. The human reads the notes, answers, and the next round starts from the answers.
+
+What replaces the back and forth of a conversation:
+
+- **Dependencies become rounds.** A batch only holds what can be answered now; a question that depends on another's answer waits for the next round.
+- **The notes** carry what a conversation would have: what was found, the options compared, diagrams, risks, and the agent's reply to anything the human asked or pushed back on. They are rewritten each round to be current, so they also survive between rounds.
+- **A comment** next to the answers is the human's free-form side.
+- **A clear task has no question round**: the first round may end with the plan.
+
+Questions and answers are structured; the notes are markdown, since prose and diagrams do not fit a schema.
 
 ## Per phase
 
 | Phase | The playbook must leave | It must not |
 |---|---|---|
-| Planning | A plan in the worktree, committed, in the format its set expects, and complete enough to build without further questions. | Start implementing. |
+| Planning | Each round: either questions asked and the notes written, or a plan in the worktree, committed, in the format its set expects, and complete enough to build without further questions. | Start implementing; ask in a conversation. |
 | Building | The plan implemented, with tests, committed. Whatever the plan format uses to mark progress (ticked tasks) brought up to date. | Change the plan; push. |
 | Verification | Every finding recorded; fixes committed. | Decide a `needs-decision` finding; re-audit from scratch when it comes back only to apply decisions. |
 | Publishing | The branch pushed and a pull request open against the base branch, with its description and evidence. On a returning task, the same pull request updated. | Open a second pull request; merge. |

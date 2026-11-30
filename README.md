@@ -101,7 +101,9 @@ All commands accept `--json` for machine-readable output.
 | `report <task> <outcome> [--reason <text>] [--advance]` | Record the outcome of the current phase. `--advance` acts on it at once. |
 | `gate <task>` | Check the current phase's gate without moving the task. |
 | `advance <task>` | Act on the reported outcome: check the gate and move the task. |
-| `answer <task> [text]` | Answer a task that needs a human so it resumes in its phase. |
+| `answer <task> [Q1=<answer>…] [comment]` | Answer a task that needs a human so it resumes in its phase: its questions by id, with an option's letter or your own words. A question left unanswered goes to the agent's recommendation. |
+| `question add <task> --question … [--context …] [--option …]… --recommendation …` | Ask a human something. |
+| `question list <task> [--open]` | List what a task asked, with the answers. |
 | `finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]` | Record something verification found. |
 | `finding list <task> [--markdown]` | List a task's findings, the worst first. `--markdown` prints the verification report for the pull request. |
 | `finding fixed <task> <id>…` | Mark findings a human decided to fix as fixed. |
@@ -145,7 +147,7 @@ Nothing is written inside the repository. Each repository is a project under `~/
 
 - `~/.factory/playbooks/<name>.md`: the playbooks, shared by every project.
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
-- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found) and `questions.md` next to it. Writes are serialised with per-task file locks.
+- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers) and `exploration.md` (planning's notes) next to it. Writes are serialised with per-task file locks.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
 - A team that wants to share the config can commit `.factory/config.toml` in the repository; it is read instead of the project's own.
 

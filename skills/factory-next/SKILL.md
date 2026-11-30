@@ -32,10 +32,10 @@ or nobody).
 | State | What to do |
 |---|---|
 | `needs_human` is not null, in `verification` | Show `factory finding list <task>`: the findings that wait for a decision, each with its risk and the recommendation. Get the user's decision on each one, then `factory decide <task> F2=fix F3=leave`. The task resumes once none is left to decide; continue from step 2. If no finding waits for a decision, the reason is something else: handle it as the next row. |
-| `needs_human` is not null, elsewhere | Show the reason and `<task_dir>/questions.md` if it exists. Get the user's answer, then `factory answer <task> "<answer>"` and continue from step 2. |
+| `needs_human` is not null, elsewhere | Show the reason and `factory question list <task> --open`: each question with why it matters, its options and the recommendation. In planning, show `<task_dir>/exploration.md` first: the notes the questions come from. Get the user's answers, then `factory answer <task> Q1=b Q2="<their words>" "<any comment>"`: a letter picks an option, anything else is their own answer, and a question they skip is left to the recommendation. With no questions, `factory answer <task> "<answer>"`. Continue from step 2. |
 | `playbook_problem` is in the status | The phase has no playbook it can use, so it cannot run. Show the problem and stop: the user declares the playbook in the config, or adds the file. |
 | `backlog` | Ask the user to confirm, then `factory plan <task>` and continue with planning. |
-| `planning` | Run the `factory-plan` skill here, in this conversation: planning is interactive. |
+| `planning` | Run `factory-plan` in a fresh subagent. A round ends with the plan, or with questions for the user: then the task needs a human, and the row above applies. |
 | `ready-for-development` | Show the plan, which is in the task's `worktree`: the planning playbook (`factory config` names it) says where and in which files. The verdict is the user's: `factory approve <task>` or `factory feedback <task> "<text>"`. Never approve on your own. |
 | `building` | Run `factory-build` in a fresh subagent. |
 | `verification` | Run `factory-verify` in a fresh subagent. It must not share context with the build. |
@@ -52,5 +52,6 @@ skill reads the phase's playbook itself; do not paste the playbook into the prom
 
 Read `factory status <task> --json` again and report in two or three lines: where the
 task is, what the gate said, and whose move it is. Carry on to the next phase without
-asking only when the next step is an agent's (building, verification, publishing).
+asking only when the next step is an agent's (planning, building, verification,
+publishing).
 Stop when the next move is the user's.

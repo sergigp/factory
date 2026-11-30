@@ -29,7 +29,7 @@ As built in the first slice.
 | `factory report <task> <outcome> [--reason] [--advance]` | Records the outcome an agent reports for the current phase. `needs-human` raises the flag at once. `plan-gap`, `needs-human` and `changes-requested` need a reason. `--advance` acts on the outcome in the same command. |
 | `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
 | `factory advance <task>` | Acts on the reported outcome: checks the gate itself, then moves the task, or counts a failed round. |
-| `factory answer <task> ["<text>"]` | Clears the needs-human flag and resets the rounds. |
+| `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions, clears the needs-human flag and resets the rounds. |
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or deployed task, which frees its slug. |
 
@@ -103,7 +103,7 @@ Consequences:
 The factory writes nothing inside a repository, so a team is not made to see it. Each repository is a project in the factory's home, `~/.factory/<project>/`, named after the repository's directory. `FACTORY_HOME` replaces `~/.factory`.
 
 - `config.toml`: the repository's absolute path, its build, test and lint commands, the playbook of each phase, its base branch and optionally its worktrees directory. The path is the project's identity: a second repository with the same directory name is refused.
-- `tasks/<slug>/task.json`: the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.md` and `logs/` sit next to it.
+- `tasks/<slug>/task.json`: the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.json` (what the task asked and the answers), `exploration.md` (planning's notes) and `logs/` sit next to it.
 - `worktrees/<slug>/`: the task's worktree, outside the repository so its tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
 - A team that wants to share the configuration can commit `.factory/config.toml` in the repository. It is read instead of the project's own when it exists.
 - One slug names the task, its worktree, its branch and its OpenSpec change.
@@ -137,19 +137,19 @@ A task starts from a description of what is wanted.
 
 1. `factory add "<description>"` creates the task record in Backlog.
 2. Starting the task creates its worktree and branch and opens the planning agent there with the description.
-3. Planning is interactive for now: the human talks to the agent directly. It uses the OpenSpec propose flow today; later it starts with OpenSpec explore and passes the task on from there.
-4. When the change validates, the task moves to Ready for development and waits for approval.
+3. Planning runs in rounds with nobody present. A round explores the task and ends with a batch of questions for a human, or with the plan. How a round is done is the project's planning playbook; the first one starts from the OpenSpec explore and propose flows.
+4. When the plan validates, the task moves to Ready for development and waits for approval.
 
 ## Needs human: the question loop
 
-An unattended agent cannot ask a question interactively. The proposed convention:
+An unattended agent cannot ask a question interactively:
 
-1. The agent writes its questions to a file in the task folder and reports a needs-human outcome.
+1. The agent records each question with `factory question add` and reports a needs-human outcome.
 2. The binary sets the flag and leaves the phase unchanged.
-3. A human answers.
-4. The driver resumes the same session with the answers.
+3. A human answers by id with `factory answer`. A question they skip is left to the agent's recommendation.
+4. The driver runs the phase again; the agent reads the answers from the factory.
 
-Planning does not need this while it is interactive. Whether it later runs unattended with question files is undecided; see [roadmap.md](roadmap.md).
+Every agent phase works this way, planning included. Verification asks through its findings instead (`factory decide`). The shapes are in [playbooks.md](playbooks.md).
 
 ## Mapping to existing tooling
 

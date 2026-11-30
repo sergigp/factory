@@ -17,6 +17,8 @@ use crate::domain::services::plan_reviewer::PlanReviewer;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::project_finder::ProjectFinder;
 use crate::domain::services::question_answerer::QuestionAnswerer;
+use crate::domain::services::question_finder::QuestionFinder;
+use crate::domain::services::question_recorder::QuestionRecorder;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_canceller::TaskCanceller;
 use crate::domain::services::task_creator::TaskCreator;
@@ -29,6 +31,9 @@ use crate::infrastructure::repositories::file_finding_repository::{
 };
 use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use crate::infrastructure::repositories::file_project_repository::FileProjectRepository;
+use crate::infrastructure::repositories::file_question_repository::{
+    FileQuestionRepository, QuestionRepository,
+};
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
@@ -66,6 +71,8 @@ pub struct Services {
     pub gate_checker: GateChecker,
     pub advancer: TaskAdvancer,
     pub answerer: QuestionAnswerer,
+    pub question_recorder: QuestionRecorder,
+    pub question_finder: QuestionFinder,
     pub canceller: TaskCanceller,
     pub remover: TaskRemover,
     pub finding_recorder: FindingRecorder,
@@ -100,6 +107,8 @@ impl Services {
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
         let findings: Arc<dyn FindingRepository> =
             Arc::new(FileFindingRepository::new(paths.clone()));
+        let questions: Arc<dyn QuestionRepository> =
+            Arc::new(FileQuestionRepository::new(paths.clone()));
         let worktrees: Arc<dyn WorktreeRepository> =
             Arc::new(GitWorktreeRepository::new(paths.clone()));
         let pull_requests: Arc<dyn PullRequestRepository> =
@@ -140,7 +149,9 @@ impl Services {
                 clock.clone(),
             ),
             gate_checker,
-            answerer: QuestionAnswerer::new(tasks.clone(), clock.clone()),
+            answerer: QuestionAnswerer::new(tasks.clone(), questions.clone(), clock.clone()),
+            question_recorder: QuestionRecorder::new(tasks.clone(), questions.clone()),
+            question_finder: QuestionFinder::new(tasks.clone(), questions),
             finding_recorder: FindingRecorder::new(tasks.clone(), findings.clone()),
             finding_finder: FindingFinder::new(tasks.clone(), findings.clone()),
             finding_fixer: FindingFixer::new(tasks.clone(), findings.clone()),

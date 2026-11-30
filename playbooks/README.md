@@ -6,7 +6,7 @@ are in [docs/playbooks.md](../docs/playbooks.md).
 
 | Playbook | Phase | Built from |
 |---|---|---|
-| `openspec-plan` | Planning | The OpenSpec propose and update workflows. |
+| `openspec-plan` | Planning | The OpenSpec explore, propose and update workflows, as rounds with nobody present: each ends with questions for a human or with the plan. |
 | `rust-build` | Building | The OpenSpec apply workflow, with the `rust-architect` conventions. |
 | `rust-audit` | Verification | The `/rust:audit-change` command. |
 | `pr-with-evidence` | Publishing | The `create-pull-request` skill. |

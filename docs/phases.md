@@ -30,7 +30,7 @@ Where tasks wait before any work starts.
 
 ## 2. Planning
 
-Turns the prompt into a plan that can be built without further questions. This is the phase with the most human interaction: several rounds of questions and answers are expected.
+Turns the prompt into a plan that can be built without further questions. This is the phase with the most human interaction: several rounds of questions and answers are expected. Each round runs with nobody present and ends with a batch of questions for a human, or with the plan (see [playbooks.md](playbooks.md#planning-in-rounds)).
 
 | Part | Definition |
 |---|---|
@@ -39,7 +39,7 @@ Turns the prompt into a plan that can be built without further questions. This i
 | Deliverable | A worktree and branch for the task, and an OpenSpec change. |
 | Gate | The change validates. |
 | Outcomes | Change validates → Ready for development. |
-| Human points | Needs human: the agent asks questions while drafting. |
+| Human points | Needs human: a round ends with a batch of questions, answered by id. |
 | Limits | None on question rounds. |
 
 ## 3. Ready for development

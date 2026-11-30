@@ -5,6 +5,7 @@ pub mod gate;
 pub mod playbook;
 pub mod project;
 pub mod pull_request;
+pub mod question;
 pub mod services;
 pub mod shared;
 pub mod task;

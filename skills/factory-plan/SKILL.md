@@ -1,6 +1,6 @@
 ---
 name: factory-plan
-description: Planning phase of a factory task. Follows the project's planning playbook to turn the task's description into a plan in the task's worktree, asking the user questions along the way. Use when a factory task is in `planning`, or when factory-next sends you here.
+description: Planning phase of a factory task. Follows the project's planning playbook to turn the task's description into a plan in the task's worktree, in rounds - each round ends with a batch of questions for a human or with the plan. Use when a factory task is in `planning`, or when factory-next sends you here.
 argument-hint: "<task-slug>"
 ---
 
@@ -9,53 +9,84 @@ argument-hint: "<task-slug>"
 **Deliverable:** a plan in the task's worktree, committed, complete enough to be built
 without further questions. **Gate (checked by the binary):** the plan validates.
 
-Planning is interactive. Ask the user whenever something is unclear; several rounds
-are expected. A plan that leaves questions open fails later, in building. What a plan
-looks like and how it is written is the project's business: it is in the playbook,
-not here.
+Planning works in rounds, with nobody present. A round ends with questions for a human
+or with the plan. Several rounds are expected: a plan that leaves questions open fails
+later, in building. What a plan looks like, how it is written and when to ask is the
+project's business: it is in the playbook, not here.
 
 `factory` commands work from the main checkout and from any of its worktrees.
 
 ## Steps
 
-1. `factory status <task> --json`. Stop unless `phase` is `planning`. If `needs_human`
-   is not null, the task came back with a plan gap: show the reason, agree the fix
-   with the user, then `factory answer <task> "<what was decided>"`.
+1. `factory status <task> --json`. Stop unless `phase` is `planning` and `needs_human`
+   is null. A task that needs a human waits for an answer; it is not yours to move.
 2. Work in the `worktree` path from the status, never in the main checkout.
-3. Read the input: `description`, and `note` if present. `note` is feedback on an
-   earlier plan or the plan gap that sent the task back; it must be addressed.
-4. Follow the playbook to write the plan, or to revise the one that exists.
+3. Read the input:
+   - `description`, and `note` if present. `note` is feedback on an earlier plan or
+     the plan gap that sent the task back; it must be addressed.
+   - `factory question list <task> --json`: every question asked so far. `answered`
+     is a decision. `defaulted` means the human left it to you: go with your
+     recommendation and record it as an assumption.
+   - `factory history <task>`: the last `answered` entry holds the human's comment,
+     if they wrote one.
+   - `<task_dir>/exploration.md`, if it exists: the notes of the earlier rounds.
+4. Follow the playbook for one round. It ends in one of two ways.
+
+### The round ends with questions
+
+5. Write the round's notes to `<task_dir>/exploration.md` (`task_dir` is in the
+   status), replacing what was there. The human reads them next to the questions.
+6. Ask each question, one command each:
+
+   ```bash
+   factory question add <task> --question "<the question>" \
+     --context "<why it matters, which decision it unlocks>" \
+     --option "<an answer>" --option "<another>" \
+     --recommendation <the letter of the option you would choose>
+   ```
+
+   Options are lettered a, b, c in the order given. An open-ended question has no
+   `--option`, and its `--recommendation` is your own answer in words. Every question
+   has a recommendation: a human may leave a question to you, and then you go with
+   it.
+7. `factory report <task> needs-human --reason "<n> questions: factory question list <task> --open"`.
+   The task waits. When a human answers, planning runs again from step 1.
+
+### The round ends with the plan
+
 5. `factory gate <task>` until it passes: it runs the same check the binary will.
-6. Commit the plan on the task's branch.
+6. Commit the plan on the task's branch. Update `<task_dir>/exploration.md` with
+   what was decided.
 7. `factory report <task> done --advance`.
+
+The task is now in `ready-for-development`. End with a summary of the plan in a few
+lines. Approving it is a human's decision.
 
 ## Following the playbook
 
 The playbook is the file at `playbook` in the status. Read it whole and follow it.
 You give it: the task slug, the `worktree`, the `task_dir`, the base branch
-(`factory config --json`), the `description` and the `note`.
+(`factory config --json`), the `description`, the `note`, the questions with their
+answers, the human's comment, and the earlier notes.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
-- **Ask here, in the conversation.** Planning is the one phase where the user is
-  present. Ask what changes the plan; do not guess requirements, and do not ask what
-  the code already answers.
+- **Nobody is present.** Never ask in the conversation, never wait for direction,
+  never present something and stop. What you would ask becomes a question recorded
+  with `factory question add`, and the round ends.
 - **Planning artifacts only.** Never edit the project's code, and do not start
   implementing once the plan is written.
 - **Commit, do not push.**
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
 - If the playbook names a slash command you cannot run, read that command's file and
-  follow it under these rules.
+  follow it under these rules. If it names a skill that is not available, do what
+  the playbook says for that case.
 
 If the status has `playbook_problem` instead of `playbook`, the phase cannot run:
-tell the user what it says and stop. There is no fallback.
+`factory report <task> needs-human --reason "<playbook_problem>"` and stop. There is
+no fallback.
 
 ## If the gate fails
 
-Read the check's detail, fix the plan and report again. If you are blocked on
-something only the user can decide and they are not answering:
-`factory report <task> needs-human --reason "<the question>"`.
-
-The task is now in `ready-for-development`. Summarise the plan for the user in a few
-lines. Approving it is their decision.
+Read the check's detail, fix the plan and report again.

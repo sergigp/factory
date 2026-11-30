@@ -12,7 +12,7 @@ before merging; that step has no playbook slot yet.
 | Skill | Phase | Runs |
 |---|---|---|
 | `factory-next` | any | The driver: reads the task's phase and runs the right skill. |
-| `factory-plan` | Planning | In the conversation, with the user. |
+| `factory-plan` | Planning | In a fresh subagent, one round at a time: it ends with questions or with the plan. |
 | `factory-build` | Building | In a fresh subagent. |
 | `factory-verify` | Verification | In a fresh subagent, never the one that built. |
 | `factory-publish` | Publishing | In a fresh subagent. |

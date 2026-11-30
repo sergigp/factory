@@ -25,14 +25,16 @@ not here.
      the pull request as printed;
    - `pull_request_url` in the status: if set, the task is back after requested
      changes and the pull request exists. Update it; never open a second one;
-   - `note`: after requested changes, what the reviewer asked for.
+   - `note`: after requested changes, what the reviewer asked for;
+   - `factory question list <task> --json`: what was asked in this phase and the
+     answers, if the task resumed after one.
 4. Follow the playbook to push the branch and to create or update the pull request.
 5. Report one outcome:
    - Pull request open and complete: `factory report <task> done --advance`.
    - Something only a human can resolve (evidence that cannot be produced, no remote
-     or no permission, a conflict with the base branch, CI that stays red): write it
-     to `<task_dir>/questions.md`, then
-     `factory report <task> needs-human --reason "<what failed>"`.
+     or no permission, a conflict with the base branch, CI that stays red): ask it
+     with `factory question add <task> --question "<what failed and what you tried>" [--option "…" --option "…"] --recommendation <letter, or your own words>`,
+     then `factory report <task> needs-human --reason "<what failed>"`.
 
 ## Following the playbook
 
@@ -44,7 +46,7 @@ and `failed_gates` with `factory history <task>` when it is above 0.
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
-  never present something and stop. What you would ask becomes a question in `<task_dir>/questions.md`.
+  never present something and stop. What you would ask becomes a question recorded with `factory question add`.
 - **Push only the task's branch.** Never force-push without `--force-with-lease`, never push to the base branch, never merge.**
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.

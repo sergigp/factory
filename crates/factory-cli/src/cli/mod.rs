@@ -17,6 +17,8 @@ pub mod history;
 pub mod init;
 pub mod list;
 pub mod plan;
+pub mod question_add;
+pub mod question_list;
 pub mod remove;
 pub mod report;
 pub mod status;
@@ -87,8 +89,19 @@ pub enum Commands {
     Gate { task: String },
     /// Act on the reported outcome: check the gate and move the task.
     Advance { task: String },
-    /// Answer a task that needs a human, so it resumes in its phase.
-    Answer { task: String, text: Option<String> },
+    /// Answer a task that needs a human, so it resumes in its phase. A
+    /// question left unanswered is handed to the agent's recommendation.
+    Answer {
+        task: String,
+        /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`), and
+        /// anything else as a comment.
+        answers: Vec<String>,
+    },
+    /// Ask a human something, and see what a task asked.
+    Question {
+        #[command(subcommand)]
+        command: QuestionCommands,
+    },
     /// Record and follow what verification found in a task.
     Finding {
         #[command(subcommand)]
@@ -160,4 +173,40 @@ pub struct FindingArgs {
     /// fix or leave. Required with needs-decision.
     #[arg(long)]
     pub recommendation: Option<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum QuestionCommands {
+    /// Ask a question. The factory gives it the task's next id. Report
+    /// needs-human once every question is asked.
+    Add {
+        task: String,
+        #[command(flatten)]
+        question: QuestionArgs,
+    },
+    /// List what a task asked, with the answers.
+    List {
+        task: String,
+        /// Only the questions that wait for a human.
+        #[arg(long)]
+        open: bool,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct QuestionArgs {
+    /// The question.
+    #[arg(long)]
+    pub question: String,
+    /// Why it matters and which decision it unlocks.
+    #[arg(long)]
+    pub context: Option<String>,
+    /// An answer to choose from. Repeat it; options are lettered a, b, c in
+    /// the order given. Leave it out for an open-ended question.
+    #[arg(long)]
+    pub option: Vec<String>,
+    /// What you would answer: an option's letter, or your own words for an
+    /// open-ended question.
+    #[arg(long)]
+    pub recommendation: String,
 }

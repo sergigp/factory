@@ -23,7 +23,7 @@ A **playbook** is a markdown file of instructions for one phase of one kind of p
 
 That work settles #1 to #11, #16 and #19, and most of #13. Everything below is outside it.
 
-**State on 2026-11-30:** steps 0 to 4 are done, except structured questions (the other phases still write `questions.md`) and the archive step of review, which is still in the `factory-review` skill. Step 5 is not started. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
+**State on 2026-11-30:** steps 0 to 4 are done, except the archive step of review, which is still in the `factory-review` skill. Structured questions are built, and planning runs in rounds with nobody present (see [playbooks.md](playbooks.md#planning-in-rounds)). Step 5 is not started. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
 
 Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `/approve` or `/changes` comment counts as a verdict).
 
@@ -33,9 +33,10 @@ Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `
 
 The format of `questions.md` and how an answer refers to a numbered question (#16, #19) are settled in step 0 of the playbooks work. Still open:
 
-- **Structured questions are not built.** Decided in [playbooks.md](playbooks.md) ("Questions"): a `questions.json` with ids, options and stored answers, written through the binary, and `factory answer` taking ids. Verification no longer needs it, since its questions are findings; planning, building and publishing still write `questions.md`.
+- **#16, #19, #20: done.** Questions are records in `questions.json`, asked and answered through the binary by id; an answered question never reads as open, and one left unanswered is handed to the agent's recommendation.
+- **Open questions are not checked by the gate.** An agent that asks a question and then reports done, without raising needs human, is not stopped.
+- **The board cannot answer yet.** The core has the questions, the answers and the notes; the desktop app is still read-only and shows none of them.
 - **#18 The status does not show that a task resumed after an answer.** It looks like a fresh task; only `factory history` shows the answer. The status should carry the answer, or at least say there is one.
-- **#20 Nothing says what happens to `questions.md` once answered.** It was left as is and still reads as open, so publishing could pick it up. Decide: delete, archive per round, or mark answered.
 - **#21, #22, #23: done for verification.** There is no hand-written report any more (it is rendered from the findings); residue from a decided fix is a new finding; and the verify skill says the decided round applies the decisions without auditing again.
 - **`reported` is `null` in the status after a needs-human report.** The flag is the record, but an agent expected the outcome there.
 
