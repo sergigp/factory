@@ -81,6 +81,11 @@ impl FactoryPaths {
         self.task_dir(slug).join("task.json")
     }
 
+    /// What verification found in the task, next to its record.
+    pub fn findings_file(&self, slug: &TaskSlug) -> PathBuf {
+        self.task_dir(slug).join("findings.json")
+    }
+
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
         self.worktrees_dir.join(slug.as_str())
     }

@@ -8,6 +8,12 @@ use chrono::{DateTime, Utc};
 use factory_core::domain::config::commands::Commands;
 use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
+use factory_core::domain::finding::category::Category;
+use factory_core::domain::finding::decision::Decision;
+use factory_core::domain::finding::finding::Finding;
+use factory_core::domain::finding::finding_id::FindingId;
+use factory_core::domain::finding::finding_status::FindingStatus;
+use factory_core::domain::finding::severity::Severity;
 use factory_core::domain::playbook::playbook::Playbook;
 use factory_core::domain::playbook::playbook_name::PlaybookName;
 use factory_core::domain::task::history_entry::HistoryEntry;
@@ -17,6 +23,9 @@ use factory_core::domain::task::report::Report;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_description::TaskDescription;
 use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::infrastructure::repositories::file_finding_repository::{
+    FileFindingRepository, FindingRepository,
+};
 use factory_core::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use factory_core::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
@@ -106,6 +115,32 @@ pub fn some_config() -> FactoryConfig {
             lint: Some("cargo clippy".to_string()),
         },
     }
+}
+
+/// A finding of the task, with the assessment a human needs to decide it.
+pub fn finding(id: &str, status: FindingStatus) -> Finding {
+    Finding {
+        id: FindingId::new(id).unwrap(),
+        severity: Severity::High,
+        category: Category::Correctness,
+        location: "src/todo.rs:42".to_string(),
+        summary: "done flag not persisted on error".to_string(),
+        status,
+        risk: Some("changes the error path".to_string()),
+        recommendation: Some(Decision::Fix),
+    }
+}
+
+/// The findings of the task every test uses.
+pub fn finding_repository(
+    dir: &TestFactoryDir,
+    findings: &[Finding],
+) -> Arc<FileFindingRepository> {
+    let repository = Arc::new(FileFindingRepository::new(dir.paths()));
+    findings
+        .iter()
+        .for_each(|finding| repository.save(&slug(), finding).unwrap());
+    repository
 }
 
 /// A playbook as it would be in the playbooks library.

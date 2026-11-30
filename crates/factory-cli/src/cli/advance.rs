@@ -66,8 +66,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, reported_in, slug, some_config, task_in,
-        task_repository,
+        SLUG, after, clock, config_repository, finding_repository, reported_in, slug, some_config,
+        task_in, task_repository,
     };
     use factory_core::domain::change::change::Change;
     use factory_core::domain::pull_request::pull_request::PullRequest;
@@ -479,6 +479,7 @@ mod tests {
                 &expected,
                 vec![
                     check("work committed", true, "1 commit(s) ahead of main"),
+                    check("findings settled", true, "no findings"),
                     check("build", true, "cargo build"),
                     check("test", true, "cargo test"),
                     check("lint", true, "cargo clippy"),
@@ -795,6 +796,7 @@ mod tests {
             pull_requests.clone(),
             worktrees.clone(),
             Arc::new(check_runner),
+            finding_repository(dir, &[]),
         );
         TaskAdvancer::new(tasks, gate_checker, pull_requests, worktrees, clock())
     }

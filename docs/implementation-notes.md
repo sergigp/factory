@@ -43,7 +43,7 @@ Gates the binary checks today:
 |---|---|
 | Planning | The OpenSpec change named after the task validates. |
 | Building | The work is committed (nothing uncommitted in the worktree, and commits ahead of the base branch); every task in the change is ticked; the build, test and lint commands pass. |
-| Verification | The work is committed; the build, test and lint commands pass again, since verification may edit code. |
+| Verification | The work is committed; no finding waits for a human's decision or for a decided fix; the build, test and lint commands pass again, since verification may edit code. |
 | Publishing | The branch has an open pull request. |
 | Ready to review | The pull request is merged. This stands in until review handling is built, when the factory will archive and merge itself. |
 
@@ -103,7 +103,7 @@ Consequences:
 The factory writes nothing inside a repository, so a team is not made to see it. Each repository is a project in the factory's home, `~/.factory/<project>/`, named after the repository's directory. `FACTORY_HOME` replaces `~/.factory`.
 
 - `config.toml`: the repository's absolute path, its build, test and lint commands, the playbook of each phase, its base branch and optionally its worktrees directory. The path is the project's identity: a second repository with the same directory name is refused.
-- `tasks/<slug>/task.json`: the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `questions.md`, `verification.md` and `logs/` sit next to it.
+- `tasks/<slug>/task.json`: the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.md` and `logs/` sit next to it.
 - `worktrees/<slug>/`: the task's worktree, outside the repository so its tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
 - A team that wants to share the configuration can commit `.factory/config.toml` in the repository. It is read instead of the project's own when it exists.
 - One slug names the task, its worktree, its branch and its OpenSpec change.

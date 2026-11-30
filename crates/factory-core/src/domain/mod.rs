@@ -1,5 +1,6 @@
 pub mod change;
 pub mod config;
+pub mod finding;
 pub mod gate;
 pub mod playbook;
 pub mod project;

@@ -8,8 +8,9 @@ use serde::Serialize;
 
 use cli::error::CliError;
 use cli::{
-    Cli, Commands, add, advance, answer, approve, cancel, config, feedback, gate, history, init,
-    list, plan, remove, report, status,
+    Cli, Commands, FindingCommands, add, advance, answer, approve, cancel, config, decide,
+    feedback, finding_add, finding_fixed, finding_list, gate, history, init, list, plan, remove,
+    report, status,
 };
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::task_lock::TaskLockGuard;
@@ -95,6 +96,31 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Answer { task, text } => {
             let _lock = lock(&services, &task)?;
             show(json, &answer::run(&services.answerer, task, text)?)
+        }
+        Commands::Finding { command } => match command {
+            FindingCommands::Add { task, finding } => {
+                let _lock = lock(&services, &task)?;
+                let view = finding_add::run(&services.finding_recorder, task, finding)?;
+                show(json, &view)
+            }
+            FindingCommands::Fixed { task, ids } => {
+                let _lock = lock(&services, &task)?;
+                show(
+                    json,
+                    &finding_fixed::run(&services.finding_fixer, task, ids)?,
+                )
+            }
+            FindingCommands::List { task, markdown } => show(
+                json,
+                &finding_list::run(&services.finding_finder, task, markdown)?,
+            ),
+        },
+        Commands::Decide { task, decisions } => {
+            let _lock = lock(&services, &task)?;
+            show(
+                json,
+                &decide::run(&services.finding_decider, task, decisions)?,
+            )
         }
         Commands::Cancel { task, force } => {
             let _lock = lock(&services, &task)?;

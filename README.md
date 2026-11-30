@@ -101,6 +101,10 @@ All commands accept `--json` for machine-readable output.
 | `gate <task>` | Check the current phase's gate without moving the task. |
 | `advance <task>` | Act on the reported outcome: check the gate and move the task. |
 | `answer <task> [text]` | Answer a task that needs a human so it resumes in its phase. |
+| `finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]` | Record something verification found. |
+| `finding list <task> [--markdown]` | List a task's findings, the worst first. `--markdown` prints the verification report for the pull request. |
+| `finding fixed <task> <id>…` | Mark findings a human decided to fix as fixed. |
+| `decide <task> <id>=fix\|leave…` | Decide the findings left for a human. Once none waits, the task resumes. |
 | `cancel <task> [--force]` | Close the task's open PR and remove its worktree; the branch is kept. Refuses if there are uncommitted files, unless `--force`. |
 | `remove <task>` | Delete the record of a backlog, cancelled or deployed task, freeing its slug. |
 
@@ -140,7 +144,7 @@ Nothing is written inside the repository. Each repository is a project under `~/
 
 - `~/.factory/playbooks/<name>.md`: the playbooks, shared by every project.
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
-- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `questions.md` and `verification.md` next to it. Writes are serialised with per-task file locks.
+- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found) and `questions.md` next to it. Writes are serialised with per-task file locks.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
 - A team that wants to share the config can commit `.factory/config.toml` in the repository; it is read instead of the project's own.
 

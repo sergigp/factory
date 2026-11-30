@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
 pub mod add;
 pub mod advance;
@@ -6,8 +6,12 @@ pub mod answer;
 pub mod approve;
 pub mod cancel;
 pub mod config;
+pub mod decide;
 pub mod error;
 pub mod feedback;
+pub mod finding_add;
+pub mod finding_fixed;
+pub mod finding_list;
 pub mod gate;
 pub mod history;
 pub mod init;
@@ -85,6 +89,19 @@ pub enum Commands {
     Advance { task: String },
     /// Answer a task that needs a human, so it resumes in its phase.
     Answer { task: String, text: Option<String> },
+    /// Record and follow what verification found in a task.
+    Finding {
+        #[command(subcommand)]
+        command: FindingCommands,
+    },
+    /// Decide the findings that verification left for a human. Once none
+    /// waits for a decision, the task resumes.
+    Decide {
+        task: String,
+        /// One per finding: `F2=fix` or `F2=leave`.
+        #[arg(required = true)]
+        decisions: Vec<String>,
+    },
     /// Cancel a task: close its pull request and remove its worktree. The
     /// branch is kept.
     Cancel {
@@ -95,4 +112,52 @@ pub enum Commands {
     },
     /// Delete the record of a backlog, cancelled or deployed task.
     Remove { task: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum FindingCommands {
+    /// Record a finding. The factory gives it the task's next id.
+    Add {
+        task: String,
+        #[command(flatten)]
+        finding: FindingArgs,
+    },
+    /// Mark findings a human decided to fix as fixed.
+    Fixed {
+        task: String,
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
+    /// List a task's findings, the worst first.
+    List {
+        task: String,
+        /// Print the verification report that goes in the pull request.
+        #[arg(long)]
+        markdown: bool,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct FindingArgs {
+    /// critical, high, medium or low.
+    #[arg(long)]
+    pub severity: String,
+    /// plan, conventions, correctness or tests.
+    #[arg(long)]
+    pub category: String,
+    /// File and line, like src/todo.rs:42.
+    #[arg(long)]
+    pub location: String,
+    /// The finding in one line.
+    #[arg(long)]
+    pub summary: String,
+    /// fixed, needs-decision, plan-gap or left.
+    #[arg(long)]
+    pub status: String,
+    /// What fixing it would put at risk. Required with needs-decision.
+    #[arg(long)]
+    pub risk: Option<String>,
+    /// fix or leave. Required with needs-decision.
+    #[arg(long)]
+    pub recommendation: Option<String>,
 }

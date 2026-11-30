@@ -21,9 +21,11 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, config_repository, slug, some_config, some_task, task_in, task_repository,
+        SLUG, config_repository, finding, finding_repository, slug, some_config, some_task,
+        task_in, task_repository,
     };
     use factory_core::domain::change::change::Change;
+    use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::worktree::worktree::Worktree;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -49,6 +51,7 @@ mod tests {
                 1,
             )),
             Arc::new(FakeCheckRunner::failing(&["lint"])),
+            finding_repository(&dir, &[]),
         );
 
         let response = run(
@@ -89,6 +92,7 @@ mod tests {
                 1,
             )),
             Arc::new(FakeCheckRunner::passing()),
+            finding_repository(&dir, &[]),
         );
 
         let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
@@ -101,6 +105,7 @@ mod tests {
                 passed: true,
                 checks: vec![
                     check("work committed", true, "1 commit(s) ahead of main"),
+                    check("findings settled", true, "no findings"),
                     check("build", true, "cargo build"),
                     check("test", true, "cargo test"),
                     check("lint", true, "cargo clippy"),
@@ -120,6 +125,7 @@ mod tests {
                 Arc::new(FakePullRequestRepository::empty()),
                 Arc::new(worktrees),
                 Arc::new(FakeCheckRunner::passing()),
+                finding_repository(&dir, &[]),
             );
             run(
                 &TaskFinder::new(tasks.clone()),
@@ -153,6 +159,60 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_the_verification_gate_while_a_finding_is_open() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let recorded = [
+            vec![
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::NeedsDecision),
+                finding("F3", FindingStatus::ToFix),
+            ],
+            vec![
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::Left),
+                finding("F3", FindingStatus::Fixed),
+                finding("F4", FindingStatus::PlanGap),
+            ],
+        ];
+
+        let checks = recorded.map(|findings| {
+            let gate_checker = GateChecker::new(
+                config_repository(&dir, &some_config()),
+                Arc::new(FakeChangeRepository::empty()),
+                Arc::new(FakePullRequestRepository::empty()),
+                Arc::new(InMemoryWorktreeRepository::with(
+                    Worktree::for_task(&slug(), "main"),
+                    0,
+                    1,
+                )),
+                Arc::new(FakeCheckRunner::passing()),
+                finding_repository(&dir, &findings),
+            );
+            run(
+                &TaskFinder::new(tasks.clone()),
+                &gate_checker,
+                SLUG.to_string(),
+            )
+            .unwrap()
+            .checks
+            .remove(1)
+        });
+
+        assert_eq!(
+            checks,
+            [
+                check(
+                    "findings settled",
+                    false,
+                    "open: F2 (needs-decision), F3 (to-fix)"
+                ),
+                check("findings settled", true, "4 finding(s), none open"),
+            ]
+        );
+    }
+
+    #[test]
     fn it_should_fail_the_planning_gate_if_there_is_no_change() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
@@ -166,6 +226,7 @@ mod tests {
                 1,
             )),
             Arc::new(FakeCheckRunner::passing()),
+            finding_repository(&dir, &[]),
         );
 
         let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
@@ -199,6 +260,7 @@ mod tests {
                 1,
             )),
             Arc::new(FakeCheckRunner::passing()),
+            finding_repository(&dir, &[]),
         );
 
         let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
@@ -228,6 +290,7 @@ mod tests {
                 1,
             )),
             Arc::new(FakeCheckRunner::passing()),
+            finding_repository(&dir, &[]),
         );
 
         let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());

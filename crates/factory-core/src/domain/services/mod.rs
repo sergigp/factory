@@ -1,5 +1,9 @@
 pub mod config_finder;
 pub mod factory_initialiser;
+pub mod finding_decider;
+pub mod finding_finder;
+pub mod finding_fixer;
+pub mod finding_recorder;
 pub mod gate_checker;
 pub mod outcome_reporter;
 pub mod plan_reviewer;

@@ -7,6 +7,10 @@ use std::sync::Arc;
 use crate::domain::project::project::Project;
 use crate::domain::services::config_finder::ConfigFinder;
 use crate::domain::services::factory_initialiser::FactoryInitialiser;
+use crate::domain::services::finding_decider::FindingDecider;
+use crate::domain::services::finding_finder::FindingFinder;
+use crate::domain::services::finding_fixer::FindingFixer;
+use crate::domain::services::finding_recorder::FindingRecorder;
 use crate::domain::services::gate_checker::GateChecker;
 use crate::domain::services::outcome_reporter::OutcomeReporter;
 use crate::domain::services::plan_reviewer::PlanReviewer;
@@ -20,6 +24,9 @@ use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_finding_repository::{
+    FileFindingRepository, FindingRepository,
+};
 use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use crate::infrastructure::repositories::file_project_repository::FileProjectRepository;
 use crate::infrastructure::repositories::file_task_repository::{
@@ -61,6 +68,10 @@ pub struct Services {
     pub answerer: QuestionAnswerer,
     pub canceller: TaskCanceller,
     pub remover: TaskRemover,
+    pub finding_recorder: FindingRecorder,
+    pub finding_finder: FindingFinder,
+    pub finding_fixer: FindingFixer,
+    pub finding_decider: FindingDecider,
     locks: TaskLocks,
 }
 
@@ -87,6 +98,8 @@ impl Services {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
+        let findings: Arc<dyn FindingRepository> =
+            Arc::new(FileFindingRepository::new(paths.clone()));
         let worktrees: Arc<dyn WorktreeRepository> =
             Arc::new(GitWorktreeRepository::new(paths.clone()));
         let pull_requests: Arc<dyn PullRequestRepository> =
@@ -97,6 +110,7 @@ impl Services {
             pull_requests.clone(),
             worktrees.clone(),
             Arc::new(ShellCheckRunner::new(paths.clone())),
+            findings.clone(),
         );
 
         Self {
@@ -127,6 +141,10 @@ impl Services {
             ),
             gate_checker,
             answerer: QuestionAnswerer::new(tasks.clone(), clock.clone()),
+            finding_recorder: FindingRecorder::new(tasks.clone(), findings.clone()),
+            finding_finder: FindingFinder::new(tasks.clone(), findings.clone()),
+            finding_fixer: FindingFixer::new(tasks.clone(), findings.clone()),
+            finding_decider: FindingDecider::new(tasks.clone(), findings, clock.clone()),
             canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
             remover: TaskRemover::new(tasks),
             locks: TaskLocks::new(paths.clone()),

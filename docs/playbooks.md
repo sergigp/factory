@@ -4,7 +4,7 @@ How a project tells the factory how to do the work of a phase, and what a playbo
 
 The factory knows phases, gates and outcomes ([phase.md](phase.md), [phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**. The problems that led here are in [tooling-coupling.md](tooling-coupling.md).
 
-> **Status:** declaring playbooks is built: the config tables, the lookup, the frontmatter check and the status output. The parts marked *(to build)* are not: findings, questions, their commands and gate, and the phase skills following a playbook.
+> **Status:** declaring playbooks and findings are built. The parts marked *(to build)* are not: structured questions.
 
 ## What a playbook is
 
@@ -157,14 +157,16 @@ Statuses:
 
 **Which finding gets which status is the playbook's decision**, not the factory's: whether the agent may fix anything on its own, what counts as safe to fix, and whether low-severity findings are recorded as `left` or raised. The playbook states this in its `Results` section. The factory only requires that every finding is recorded: nothing is dropped silently.
 
-The gate *(to build)*: verification cannot end while any finding is `needs-decision` or `to-fix`.
+The gate: verification cannot end while any finding is `needs-decision` or `to-fix`.
 
-Commands *(to build)*:
+Commands:
 
-- `factory finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]`: the agent records a finding.
+- `factory finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]`: the agent records a finding. It can be recorded as `fixed`, `needs-decision`, `plan-gap` or `left`, never as `to-fix`.
+- `factory finding list <task>`: every finding, the worst first. With `--json` for an agent; with `--markdown` it prints the verification report that goes in the pull request, so no agent writes that report by hand.
+- `factory decide <task> F2=fix F3=leave`: the human decides. Once no finding waits for a decision, a task that needed a human resumes in verification, with the decisions as the answer.
 - `factory finding fixed <task> F2`: the agent marks a `to-fix` finding as fixed.
-- `factory decide <task> F2=fix F3=leave`: the human decides. This is the answer to a needs-human raised by verification.
-- The report for the pull request is rendered from the findings by the binary, not written by an agent.
+
+Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification. They keep their ids when a task comes back for another round.
 
 ### Questions
 

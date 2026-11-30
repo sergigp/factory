@@ -1,0 +1,121 @@
+use serde::{Deserialize, Serialize};
+
+use super::category::Category;
+use super::decision::Decision;
+use super::errors::FindingError;
+use super::finding_draft::FindingDraft;
+use super::finding_id::FindingId;
+use super::finding_status::FindingStatus;
+use super::severity::Severity;
+use crate::domain::shared::errors::ValidationError;
+use crate::domain::task::phase::Phase;
+
+/// Something verification found in a task's implementation, and what became
+/// of it. Every change of status is a transition here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    pub id: FindingId,
+    pub severity: Severity,
+    pub category: Category,
+    /// File and line.
+    pub location: String,
+    pub summary: String,
+    pub status: FindingStatus,
+    /// What fixing it would put at risk. Present when a human must decide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<String>,
+    /// What the agent would do. Present when a human must decide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommendation: Option<Decision>,
+}
+
+impl Finding {
+    /// An agent records what it found. Which status a finding gets is the
+    /// playbook's decision, except to-fix, which only a human's decision
+    /// gives. A finding left for a human must say what is at stake.
+    pub fn record(id: FindingId, draft: FindingDraft) -> Result<Self, FindingError> {
+        let risk = given(draft.risk);
+        match draft.status {
+            FindingStatus::ToFix => return Err(FindingError::RecordedAsToFix),
+            FindingStatus::NeedsDecision if risk.is_none() || draft.recommendation.is_none() => {
+                return Err(FindingError::MissingAssessment);
+            }
+            _ => {}
+        }
+        Ok(Self {
+            id,
+            severity: draft.severity,
+            category: draft.category,
+            location: required(draft.location, "location")?,
+            summary: required(draft.summary, "summary")?,
+            status: draft.status,
+            risk,
+            recommendation: draft.recommendation,
+        })
+    }
+
+    /// Findings exist only while a task is being verified.
+    pub fn ensure_phase(phase: Phase) -> Result<(), FindingError> {
+        if phase == Phase::Verification {
+            Ok(())
+        } else {
+            Err(FindingError::NotInVerification(phase))
+        }
+    }
+
+    /// The finding with that id among a task's findings.
+    pub fn find_in(findings: &[Finding], id: FindingId) -> Result<Self, FindingError> {
+        findings
+            .iter()
+            .find(|finding| finding.id == id)
+            .cloned()
+            .ok_or(FindingError::NotFound(id))
+    }
+
+    /// A human decides a finding that was left for them: fix it, which hands
+    /// it back to the agent, or leave it, which closes it.
+    pub fn decide(self, decision: Decision) -> Result<Self, FindingError> {
+        if self.status != FindingStatus::NeedsDecision {
+            return Err(FindingError::NothingToDecide {
+                id: self.id,
+                status: self.status,
+            });
+        }
+        let status = match decision {
+            Decision::Fix => FindingStatus::ToFix,
+            Decision::Leave => FindingStatus::Left,
+        };
+        Ok(Self { status, ..self })
+    }
+
+    /// The agent did the fix a human decided on.
+    pub fn mark_fixed(self) -> Result<Self, FindingError> {
+        if self.status != FindingStatus::ToFix {
+            return Err(FindingError::NotToFix {
+                id: self.id,
+                status: self.status,
+            });
+        }
+        Ok(Self {
+            status: FindingStatus::Fixed,
+            ..self
+        })
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.status.is_open()
+    }
+
+    pub fn awaits_decision(&self) -> bool {
+        self.status == FindingStatus::NeedsDecision
+    }
+}
+
+fn given(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+}
+
+fn required(text: String, field: &str) -> Result<String, ValidationError> {
+    given(Some(text)).ok_or_else(|| ValidationError(format!("a finding's {field} cannot be empty")))
+}

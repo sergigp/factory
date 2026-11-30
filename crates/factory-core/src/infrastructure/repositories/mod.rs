@@ -1,3 +1,4 @@
+pub mod file_finding_repository;
 pub mod file_playbook_repository;
 pub mod file_project_repository;
 pub mod file_task_repository;

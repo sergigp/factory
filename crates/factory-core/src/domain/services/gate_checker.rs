@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::domain::change::change::Change;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::finding::finding::Finding;
 use crate::domain::gate::check::Check;
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::gate::gate_report::GateReport;
@@ -10,6 +11,7 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::worktree::Worktree;
+use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::openspec_change_repository::ChangeRepository;
@@ -19,6 +21,7 @@ use crate::infrastructure::repositories::toml_config_repository::ConfigRepositor
 const WORK_COMMITTED: &str = "work committed";
 const CHANGE_VALIDATES: &str = "change validates";
 const TASKS_TICKED: &str = "all tasks ticked";
+const FINDINGS_SETTLED: &str = "findings settled";
 const PULL_REQUEST_OPEN: &str = "pull request open";
 const PULL_REQUEST_MERGED: &str = "pull request merged";
 
@@ -29,6 +32,7 @@ pub struct GateChecker {
     pull_requests: Arc<dyn PullRequestRepository>,
     worktrees: Arc<dyn WorktreeRepository>,
     check_runner: Arc<dyn CheckRunner>,
+    findings: Arc<dyn FindingRepository>,
 }
 
 impl GateChecker {
@@ -38,6 +42,7 @@ impl GateChecker {
         pull_requests: Arc<dyn PullRequestRepository>,
         worktrees: Arc<dyn WorktreeRepository>,
         check_runner: Arc<dyn CheckRunner>,
+        findings: Arc<dyn FindingRepository>,
     ) -> Self {
         Self {
             configs,
@@ -45,6 +50,7 @@ impl GateChecker {
             pull_requests,
             worktrees,
             check_runner,
+            findings,
         }
     }
 }
@@ -87,7 +93,7 @@ impl GateChecker {
         let config = self.find_config()?;
         let committed = self.work_committed(slug, &config)?;
         let commands = self.run_checks(slug, config.verification_checks())?;
-        Ok([vec![committed], commands].concat())
+        Ok([vec![committed, self.findings_settled(slug)?], commands].concat())
     }
 
     /// Ticked tasks and green commands prove nothing if the work only exists
@@ -115,6 +121,22 @@ impl GateChecker {
                 WORK_COMMITTED,
                 format!("{} commit(s) ahead of {base}", state.commits_ahead),
             ),
+        })
+    }
+
+    /// Verification is not over while a finding waits for a human's
+    /// decision, or for the fix a human decided on.
+    fn findings_settled(&self, slug: &TaskSlug) -> Result<GateCheck, TaskError> {
+        let findings = self.findings.list(slug)?;
+        let open: Vec<String> = findings
+            .iter()
+            .filter(|finding| finding.is_open())
+            .map(|finding| format!("{} ({})", finding.id, finding.status))
+            .collect();
+        Ok(if open.is_empty() {
+            GateCheck::pass(FINDINGS_SETTLED, recorded(&findings))
+        } else {
+            GateCheck::fail(FINDINGS_SETTLED, format!("open: {}", open.join(", ")))
         })
     }
 
@@ -169,6 +191,13 @@ impl GateChecker {
             ),
             None => GateCheck::fail(PULL_REQUEST_MERGED, missing_pull_request(slug)),
         })
+    }
+}
+
+fn recorded(findings: &[Finding]) -> String {
+    match findings.len() {
+        0 => "no findings".to_string(),
+        total => format!("{total} finding(s), none open"),
     }
 }
 
