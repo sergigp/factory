@@ -1,2 +1,3 @@
 pub mod gate_view;
+pub mod project_view;
 pub mod task_view;

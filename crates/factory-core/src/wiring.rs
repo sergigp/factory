@@ -9,6 +9,7 @@ use crate::domain::services::factory_initialiser::FactoryInitialiser;
 use crate::domain::services::gate_checker::GateChecker;
 use crate::domain::services::outcome_reporter::OutcomeReporter;
 use crate::domain::services::plan_reviewer::PlanReviewer;
+use crate::domain::services::project_finder::ProjectFinder;
 use crate::domain::services::question_answerer::QuestionAnswerer;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_canceller::TaskCanceller;
@@ -17,6 +18,7 @@ use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_project_repository::FileProjectRepository;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
@@ -32,7 +34,7 @@ use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use crate::infrastructure::shared::clock::{Clock, SystemClock};
-use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::factory_paths::{FactoryPaths, factory_home};
 use crate::infrastructure::shared::repository_root;
 use crate::infrastructure::shared::task_lock::{TaskLockGuard, TaskLocks};
 
@@ -117,6 +119,12 @@ impl Services {
             paths,
         }
     }
+}
+
+/// Finds the projects across repositories, which no single repository's
+/// services can do.
+pub fn project_finder() -> ProjectFinder {
+    ProjectFinder::new(Arc::new(FileProjectRepository::new(factory_home())))
 }
 
 /// Applies the worktrees directory the project configured, if any.

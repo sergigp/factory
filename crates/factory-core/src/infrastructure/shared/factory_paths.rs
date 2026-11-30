@@ -86,7 +86,8 @@ impl FactoryPaths {
     }
 }
 
-fn factory_home() -> PathBuf {
+/// Where every project keeps its files: `FACTORY_HOME`, or `~/.factory`.
+pub fn factory_home() -> PathBuf {
     std::env::var_os("FACTORY_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home_dir().join(".factory"))

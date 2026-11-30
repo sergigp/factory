@@ -1,6 +1,7 @@
 pub mod change;
 pub mod config;
 pub mod gate;
+pub mod project;
 pub mod pull_request;
 pub mod services;
 pub mod shared;
