@@ -50,7 +50,7 @@ pub enum Commands {
     Add {
         /// What is wanted, in your own words.
         description: String,
-        /// Name for the task, its branch and its OpenSpec change. Derived
+        /// Name for the task, its branch and its plan. Derived
         /// from the description when omitted.
         #[arg(long)]
         slug: Option<String>,

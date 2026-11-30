@@ -69,7 +69,8 @@ mod tests {
         SLUG, after, clock, config_repository, finding_repository, reported_in, slug, some_config,
         task_in, task_repository,
     };
-    use factory_core::domain::change::change::Change;
+    use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
     use factory_core::domain::services::gate_checker::GateChecker;
@@ -82,7 +83,6 @@ mod tests {
     };
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
-    use factory_core::infrastructure::repositories::openspec_change_repository::FakeChangeRepository;
     use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -93,7 +93,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(true, 4, 0)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -119,7 +118,11 @@ mod tests {
                 to: "ready-for-development".to_string(),
                 moved: true,
                 needs_human: None,
-                checks: vec![check("change validates", true, "change is valid")],
+                checks: vec![check(
+                    "plan validates",
+                    true,
+                    "openspec validate add-due-dates"
+                )],
                 next_steps: vec![
                     "factory approve add-due-dates".to_string(),
                     "factory feedback add-due-dates \"<text>\"".to_string()
@@ -136,10 +139,9 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(false, 4, 0)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
-            FakeCheckRunner::passing(),
+            FakeCheckRunner::failing(&["plan validates"]),
         );
         let expected = Task {
             failed_gates: 1,
@@ -148,7 +150,7 @@ mod tests {
                 "gate failed",
                 Phase::Planning,
                 Phase::Planning,
-                Some("change validates"),
+                Some("plan validates"),
             )
         };
 
@@ -159,7 +161,11 @@ mod tests {
             Ok(advance_view(
                 Phase::Planning,
                 &expected,
-                vec![check("change validates", false, "change is invalid")]
+                vec![check(
+                    "plan validates",
+                    false,
+                    "`openspec validate add-due-dates` failed"
+                )]
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -179,7 +185,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(true, 4, 4)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
             FakeCheckRunner::passing(),
@@ -204,7 +209,7 @@ mod tests {
                 &expected,
                 vec![
                     check("work committed", true, "1 commit(s) ahead of main"),
-                    check("all tasks ticked", true, "4/4 tasks ticked"),
+                    check("tasks done", true, "scripts/tasks-done add-due-dates"),
                     check("build", true, "cargo build"),
                     check("test", true, "cargo test"),
                     check("lint", true, "cargo clippy"),
@@ -221,10 +226,9 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(true, 4, 3)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
-            FakeCheckRunner::failing(&["test"]),
+            FakeCheckRunner::failing(&["tasks done", "test"]),
         );
         let expected = Task {
             failed_gates: 1,
@@ -233,7 +237,7 @@ mod tests {
                 "gate failed",
                 Phase::Building,
                 Phase::Building,
-                Some("all tasks ticked, test"),
+                Some("tasks done, test"),
             )
         };
 
@@ -246,7 +250,11 @@ mod tests {
                 &expected,
                 vec![
                     check("work committed", true, "1 commit(s) ahead of main"),
-                    check("all tasks ticked", false, "3/4 tasks ticked"),
+                    check(
+                        "tasks done",
+                        false,
+                        "`scripts/tasks-done add-due-dates` failed"
+                    ),
                     check("build", true, "cargo build"),
                     check("test", false, "`cargo test` failed"),
                     check("lint", true, "cargo clippy"),
@@ -267,7 +275,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(true, 4, 4)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
             FakeCheckRunner::failing(&["test"]),
@@ -296,7 +303,7 @@ mod tests {
                 needs_human: Some("round cap reached in building; gate failed: test".to_string()),
                 checks: vec![
                     check("work committed", true, "1 commit(s) ahead of main"),
-                    check("all tasks ticked", true, "4/4 tasks ticked"),
+                    check("tasks done", true, "scripts/tasks-done add-due-dates"),
                     check("build", true, "cargo build"),
                     check("test", false, "`cargo test` failed"),
                     check("lint", true, "cargo clippy"),
@@ -314,7 +321,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(true, 4, 4)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::with(
                 Worktree::for_task(&slug(), "main"),
@@ -347,7 +353,7 @@ mod tests {
                         false,
                         "2 uncommitted file(s) in /worktrees/add-due-dates"
                     ),
-                    check("all tasks ticked", true, "4/4 tasks ticked"),
+                    check("tasks done", true, "scripts/tasks-done add-due-dates"),
                     check("build", true, "cargo build"),
                     check("test", true, "cargo test"),
                     check("lint", true, "cargo clippy"),
@@ -368,7 +374,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -418,7 +423,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::failing(&["build", "test", "lint"]),
@@ -454,7 +458,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
             FakeCheckRunner::passing(),
@@ -496,7 +499,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::with(
                 &slug(),
                 pull_request(PullRequestState::Open),
@@ -548,7 +550,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::with(
                 &slug(),
                 pull_request(PullRequestState::Merged),
@@ -600,7 +601,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::with(
                 &slug(),
                 pull_request(PullRequestState::Open),
@@ -652,7 +652,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::with(
                 &slug(),
                 pull_request(PullRequestState::Open),
@@ -691,7 +690,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -720,7 +718,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(true, 4, 4)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -748,7 +745,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             tasks.clone(),
-            FakeChangeRepository::with(&slug(), change(true, 4, 4)),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -769,7 +765,6 @@ mod tests {
         let advancer = task_advancer(
             &dir,
             task_repository(&dir, &[]),
-            FakeChangeRepository::empty(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -785,14 +780,12 @@ mod tests {
     fn task_advancer(
         dir: &TestFactoryDir,
         tasks: Arc<FileTaskRepository>,
-        changes: FakeChangeRepository,
         pull_requests: Arc<FakePullRequestRepository>,
         worktrees: Arc<InMemoryWorktreeRepository>,
         check_runner: FakeCheckRunner,
     ) -> TaskAdvancer {
         let gate_checker = GateChecker::new(
-            config_repository(dir, &some_config()),
-            Arc::new(changes),
+            config_repository(dir, &checked_config()),
             pull_requests.clone(),
             worktrees.clone(),
             Arc::new(check_runner),
@@ -817,16 +810,13 @@ mod tests {
         }
     }
 
-    fn change(valid: bool, tasks_total: u32, tasks_done: u32) -> Change {
-        Change {
-            valid,
-            validation_detail: if valid {
-                "change is valid".to_string()
-            } else {
-                "change is invalid".to_string()
-            },
-            tasks_total,
-            tasks_done,
+    /// A project that declares what a plan and a finished build must pass.
+    fn checked_config() -> FactoryConfig {
+        FactoryConfig {
+            planning: PhaseConfig::default()
+                .with_check("plan validates", "openspec validate {task}"),
+            building: PhaseConfig::default().with_check("tasks done", "scripts/tasks-done {task}"),
+            ..some_config()
         }
     }
 

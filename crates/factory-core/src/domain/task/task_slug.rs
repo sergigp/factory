@@ -8,8 +8,8 @@ use crate::domain::shared::errors::ValidationError;
 const MAX_LENGTH: usize = 50;
 const DERIVED_WORDS: usize = 6;
 
-/// The one name that identifies a task, its worktree, its branch and its
-/// OpenSpec change.
+/// The one name that identifies a task, its worktree, its branch and, by
+/// convention, its plan.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct TaskSlug(String);

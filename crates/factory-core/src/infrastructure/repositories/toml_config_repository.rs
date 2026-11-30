@@ -7,7 +7,7 @@ use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::phase::Phase;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
-const PLAYBOOKS_HINT: &str = "\n# The playbook each phase's agent follows: <name>.md in ~/.factory/playbooks.\n# A phase without one does not run.\n# [planning]\n# playbook = \"...\"\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
+const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows (<name>.md in ~/.factory/playbooks; a\n# phase without one does not run), and commands the factory runs itself before the\n# task may leave the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
 const COMMANDS_HINT: &str = "\n# Commands the factory runs itself to check a task's gates, in the task's worktree.\n# [commands]\n# build = \"cargo build\"\n# test = \"cargo test\"\n# lint = \"cargo clippy -- -D warnings\"\n";
 
 pub trait ConfigRepository: Send + Sync {
@@ -103,7 +103,9 @@ mod tests {
             repository: None,
             base_branch: "trunk".to_string(),
             worktrees_dir: Some("~/.herdr/worktrees/todo-cli".to_string()),
-            planning: PhaseConfig::with_playbook("openspec-plan"),
+            planning: PhaseConfig::with_playbook("openspec-plan")
+                .with_check("plan validates", "openspec validate {task} --type change"),
+            building: PhaseConfig::default().with_check("tasks done", "scripts/tasks-done {task}"),
             verification: PhaseConfig::with_playbook("rust-audit"),
             commands: Commands {
                 build: Some("cargo build".to_string()),

@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
-use crate::domain::change::change::Change;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::finding::finding::Finding;
-use crate::domain::gate::check::Check;
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::task::errors::TaskError;
@@ -14,13 +12,10 @@ use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
-use crate::infrastructure::repositories::openspec_change_repository::ChangeRepository;
 use crate::infrastructure::repositories::shell_check_runner::CheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 
 const WORK_COMMITTED: &str = "work committed";
-const CHANGE_VALIDATES: &str = "change validates";
-const TASKS_TICKED: &str = "all tasks ticked";
 const FINDINGS_SETTLED: &str = "findings settled";
 const PULL_REQUEST_OPEN: &str = "pull request open";
 const PULL_REQUEST_MERGED: &str = "pull request merged";
@@ -28,7 +23,6 @@ const PULL_REQUEST_MERGED: &str = "pull request merged";
 #[derive(Clone)]
 pub struct GateChecker {
     configs: Arc<dyn ConfigRepository>,
-    changes: Arc<dyn ChangeRepository>,
     pull_requests: Arc<dyn PullRequestRepository>,
     worktrees: Arc<dyn WorktreeRepository>,
     check_runner: Arc<dyn CheckRunner>,
@@ -38,7 +32,6 @@ pub struct GateChecker {
 impl GateChecker {
     pub fn new(
         configs: Arc<dyn ConfigRepository>,
-        changes: Arc<dyn ChangeRepository>,
         pull_requests: Arc<dyn PullRequestRepository>,
         worktrees: Arc<dyn WorktreeRepository>,
         check_runner: Arc<dyn CheckRunner>,
@@ -46,7 +39,6 @@ impl GateChecker {
     ) -> Self {
         Self {
             configs,
-            changes,
             pull_requests,
             worktrees,
             check_runner,
@@ -66,10 +58,10 @@ impl GateCheckerApi for GateChecker {
     fn check(&self, task: &Task) -> Result<GateReport, TaskError> {
         let slug = &task.slug;
         let checks = match task.phase {
-            Phase::Planning => vec![self.change_validates(slug)?],
-            Phase::Building => self.building_checks(slug)?,
-            Phase::Verification => self.verification_checks(slug)?,
-            Phase::Publishing => vec![self.pull_request_open(slug)?],
+            Phase::Planning => self.declared_checks(task)?,
+            Phase::Building => self.building_checks(task)?,
+            Phase::Verification => self.verification_checks(task)?,
+            Phase::Publishing => self.publishing_checks(task)?,
             Phase::ReadyToReview => vec![self.pull_request_merged(slug)?],
             _ => vec![],
         };
@@ -82,18 +74,30 @@ impl GateChecker {
         self.configs.find()?.ok_or(TaskError::NotInitialised)
     }
 
-    fn building_checks(&self, slug: &TaskSlug) -> Result<Vec<GateCheck>, TaskError> {
+    /// What a plan must satisfy is the project's to say: the factory knows
+    /// no plan format, so planning's gate is only the declared checks.
+    fn declared_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
         let config = self.find_config()?;
-        let committed = self.work_committed(slug, &config)?;
-        let commands = self.run_checks(slug, config.building_checks())?;
-        Ok([vec![committed, self.tasks_ticked(slug)?], commands].concat())
+        self.run_checks(task, &config)
     }
 
-    fn verification_checks(&self, slug: &TaskSlug) -> Result<Vec<GateCheck>, TaskError> {
+    fn building_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
         let config = self.find_config()?;
-        let committed = self.work_committed(slug, &config)?;
-        let commands = self.run_checks(slug, config.verification_checks())?;
-        Ok([vec![committed, self.findings_settled(slug)?], commands].concat())
+        let committed = self.work_committed(&task.slug, &config)?;
+        Ok([vec![committed], self.run_checks(task, &config)?].concat())
+    }
+
+    fn verification_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
+        let config = self.find_config()?;
+        let committed = self.work_committed(&task.slug, &config)?;
+        let settled = self.findings_settled(&task.slug)?;
+        Ok([vec![committed, settled], self.run_checks(task, &config)?].concat())
+    }
+
+    fn publishing_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
+        let config = self.find_config()?;
+        let open = self.pull_request_open(&task.slug)?;
+        Ok([vec![open], self.run_checks(task, &config)?].concat())
     }
 
     /// Ticked tasks and green commands prove nothing if the work only exists
@@ -140,31 +144,18 @@ impl GateChecker {
         })
     }
 
-    fn run_checks(&self, slug: &TaskSlug, checks: Vec<Check>) -> Result<Vec<GateCheck>, TaskError> {
-        checks
+    /// Runs the commands the project declared for the task's phase, in the
+    /// task's worktree.
+    fn run_checks(&self, task: &Task, config: &FactoryConfig) -> Result<Vec<GateCheck>, TaskError> {
+        config
+            .checks_for(task.phase, &task.slug)
             .iter()
-            .map(|check| self.check_runner.run(slug, check).map_err(TaskError::from))
+            .map(|check| {
+                self.check_runner
+                    .run(&task.slug, check)
+                    .map_err(TaskError::from)
+            })
             .collect()
-    }
-
-    fn change_validates(&self, slug: &TaskSlug) -> Result<GateCheck, TaskError> {
-        Ok(match self.changes.find(slug)? {
-            Some(change) if change.valid => {
-                GateCheck::pass(CHANGE_VALIDATES, change.validation_detail)
-            }
-            Some(change) => GateCheck::fail(CHANGE_VALIDATES, change.validation_detail),
-            None => GateCheck::fail(CHANGE_VALIDATES, missing_change(slug)),
-        })
-    }
-
-    fn tasks_ticked(&self, slug: &TaskSlug) -> Result<GateCheck, TaskError> {
-        Ok(match self.changes.find(slug)? {
-            Some(change) if change.all_tasks_ticked() => {
-                GateCheck::pass(TASKS_TICKED, ticked(&change))
-            }
-            Some(change) => GateCheck::fail(TASKS_TICKED, ticked(&change)),
-            None => GateCheck::fail(TASKS_TICKED, missing_change(slug)),
-        })
     }
 
     fn pull_request_open(&self, slug: &TaskSlug) -> Result<GateCheck, TaskError> {
@@ -199,14 +190,6 @@ fn recorded(findings: &[Finding]) -> String {
         0 => "no findings".to_string(),
         total => format!("{total} finding(s), none open"),
     }
-}
-
-fn ticked(change: &Change) -> String {
-    format!("{}/{} tasks ticked", change.tasks_done, change.tasks_total)
-}
-
-fn missing_change(slug: &TaskSlug) -> String {
-    format!("no OpenSpec change named '{slug}' in the task's worktree")
 }
 
 fn missing_pull_request(slug: &TaskSlug) -> String {

@@ -6,6 +6,7 @@ use super::commands::Commands;
 use super::phase_config::PhaseConfig;
 use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
+use crate::domain::task::task_slug::TaskSlug;
 
 /// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,28 +47,44 @@ impl FactoryConfig {
 
     /// The name of the playbook declared for the phase, if any.
     pub fn playbook_for(&self, phase: Phase) -> Option<&str> {
-        let declared = match phase {
-            Phase::Planning => &self.planning,
-            Phase::Building => &self.building,
-            Phase::Verification => &self.verification,
-            Phase::Publishing => &self.publishing,
-            _ => return None,
-        };
-        declared.playbook.as_deref()
+        self.phase_config(phase)?.playbook.as_deref()
     }
 
-    /// Building must leave the build, the tests and the lint passing.
-    pub fn building_checks(&self) -> Vec<Check> {
+    /// The commands the factory runs before a task may leave the phase:
+    /// the ones declared for the phase, then, where code may have changed
+    /// (building and verification), the build, the tests and the lint.
+    pub fn checks_for(&self, phase: Phase, slug: &TaskSlug) -> Vec<Check> {
+        let declared_for_phase = self
+            .phase_config(phase)
+            .into_iter()
+            .flat_map(|config| &config.checks)
+            .map(|(name, command)| Check::new(name, command));
+        let commands = match phase {
+            Phase::Building | Phase::Verification => self.command_checks(),
+            _ => vec![],
+        };
+        declared_for_phase
+            .chain(commands)
+            .map(|check| check.for_task(slug))
+            .collect()
+    }
+
+    fn phase_config(&self, phase: Phase) -> Option<&PhaseConfig> {
+        match phase {
+            Phase::Planning => Some(&self.planning),
+            Phase::Building => Some(&self.building),
+            Phase::Verification => Some(&self.verification),
+            Phase::Publishing => Some(&self.publishing),
+            _ => None,
+        }
+    }
+
+    fn command_checks(&self) -> Vec<Check> {
         declared(&[
             ("build", &self.commands.build),
             ("test", &self.commands.test),
             ("lint", &self.commands.lint),
         ])
-    }
-
-    /// Verification may edit code, so the same commands are run again.
-    pub fn verification_checks(&self) -> Vec<Check> {
-        self.building_checks()
     }
 }
 

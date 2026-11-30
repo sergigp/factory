@@ -22,18 +22,35 @@ mkdir -p ~/.factory/playbooks
 ln -s "$PWD"/playbooks/{openspec-plan,rust-build,rust-audit,pr-with-evidence}.md ~/.factory/playbooks/
 ```
 
-and declare them in the project's config (`factory init` shows where it is):
+and declare them in the project's config (`factory init` shows where it is), with
+the checks this set needs. The factory knows no plan format, so "the plan validates"
+and "every task is ticked" are commands the project declares; without them those
+gates check nothing.
 
 ```toml
 [planning]
 playbook = "openspec-plan"
+checks = { "plan validates" = "openspec validate {task} --type change --no-interactive" }
+
 [building]
 playbook = "rust-build"
+checks = { "all tasks ticked" = "test -f openspec/changes/{task}/tasks.md && ! grep -Eq '^[[:space:]]*[-*] \\[ \\]' openspec/changes/{task}/tasks.md" }
+
 [verification]
 playbook = "rust-audit"
+
 [publishing]
 playbook = "pr-with-evidence"
+checks = { "ci green" = "gh pr checks {task}" }
+
+[commands]
+build = "cargo build"
+test = "cargo test"
+lint = "cargo clippy --all-targets -- -D warnings"
 ```
+
+`{task}` stands for the task's slug, which also names its branch and its OpenSpec
+change. The `[commands]` are added to the gates of building and verification.
 
 `factory status <task>` then shows the playbook of the task's phase, or why the phase
 has none it can use.

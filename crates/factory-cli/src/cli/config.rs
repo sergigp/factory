@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::Serialize;
@@ -15,6 +16,12 @@ pub struct ConfigView {
     pub building_playbook: Option<String>,
     pub verification_playbook: Option<String>,
     pub publishing_playbook: Option<String>,
+    /// The commands declared for each phase's gate, by name. The build, test
+    /// and lint commands below are added to building and verification.
+    pub planning_checks: BTreeMap<String, String>,
+    pub building_checks: BTreeMap<String, String>,
+    pub verification_checks: BTreeMap<String, String>,
+    pub publishing_checks: BTreeMap<String, String>,
     pub build: Option<String>,
     pub test: Option<String>,
     pub lint: Option<String>,
@@ -32,6 +39,10 @@ impl From<FactoryConfig> for ConfigView {
             building_playbook: config.building.playbook,
             verification_playbook: config.verification.playbook,
             publishing_playbook: config.publishing.playbook,
+            planning_checks: config.planning.checks,
+            building_checks: config.building.checks,
+            verification_checks: config.verification.checks,
+            publishing_checks: config.publishing.checks,
             build: config.commands.build,
             test: config.commands.test,
             lint: config.commands.lint,
@@ -63,6 +74,17 @@ impl fmt::Display for ConfigView {
             "publishing playbook:   {}",
             declared(&self.publishing_playbook)
         )?;
+        [
+            ("planning", &self.planning_checks),
+            ("building", &self.building_checks),
+            ("verification", &self.verification_checks),
+            ("publishing", &self.publishing_checks),
+        ]
+        .into_iter()
+        .flat_map(|(phase, checks)| checks.iter().map(move |check| (phase, check)))
+        .try_for_each(|(phase, (name, command))| {
+            writeln!(f, "{phase} check:  {name}: {command}")
+        })?;
         writeln!(f, "build:                 {}", declared(&self.build))?;
         writeln!(f, "test:                  {}", declared(&self.test))?;
         writeln!(f, "lint:                  {}", declared(&self.lint))
@@ -82,7 +104,8 @@ mod tests {
     fn it_should_show_the_configuration_in_effect() {
         let dir = TestFactoryDir::new();
         let config = FactoryConfig {
-            building: PhaseConfig::with_playbook("rust-build"),
+            building: PhaseConfig::with_playbook("rust-build")
+                .with_check("tasks done", "scripts/tasks-done {task}"),
             verification: PhaseConfig::with_playbook("rust-audit"),
             ..some_config()
         };
@@ -98,6 +121,13 @@ mod tests {
                 building_playbook: Some("rust-build".to_string()),
                 verification_playbook: Some("rust-audit".to_string()),
                 publishing_playbook: None,
+                planning_checks: BTreeMap::new(),
+                building_checks: BTreeMap::from([(
+                    "tasks done".to_string(),
+                    "scripts/tasks-done {task}".to_string()
+                )]),
+                verification_checks: BTreeMap::new(),
+                publishing_checks: BTreeMap::new(),
                 build: Some("cargo build".to_string()),
                 test: Some("cargo test".to_string()),
                 lint: Some("cargo clippy".to_string()),

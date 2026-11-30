@@ -43,7 +43,6 @@ use crate::infrastructure::repositories::git_worktree_repository::{
 use crate::infrastructure::repositories::github_pull_request_repository::{
     GithubPullRequestRepository, PullRequestRepository,
 };
-use crate::infrastructure::repositories::openspec_change_repository::OpenspecChangeRepository;
 use crate::infrastructure::repositories::shell_check_runner::ShellCheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
@@ -115,7 +114,6 @@ impl Services {
             Arc::new(GithubPullRequestRepository::new(paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
-            Arc::new(OpenspecChangeRepository::new(paths.clone())),
             pull_requests.clone(),
             worktrees.clone(),
             Arc::new(ShellCheckRunner::new(paths.clone())),

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// What a project declares for one phase.
@@ -6,16 +8,33 @@ pub struct PhaseConfig {
     /// The name of the playbook the phase's agent follows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playbook: Option<String>,
+    /// Commands the factory runs itself before the task may leave the
+    /// phase, by the name the gate shows them with. `{task}` in a command
+    /// stands for the task's slug.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checks: BTreeMap<String, String>,
 }
 
 impl PhaseConfig {
     pub fn with_playbook(playbook: &str) -> Self {
         Self {
             playbook: Some(playbook.to_string()),
+            ..Self::default()
+        }
+    }
+
+    pub fn with_check(self, name: &str, command: &str) -> Self {
+        Self {
+            checks: self
+                .checks
+                .into_iter()
+                .chain([(name.to_string(), command.to_string())])
+                .collect(),
+            ..self
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.playbook.is_none()
+        self.playbook.is_none() && self.checks.is_empty()
     }
 }

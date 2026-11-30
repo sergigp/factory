@@ -38,6 +38,15 @@ playbook = "rust-audit"
 playbook = "pr-with-evidence"
 ```
 
+- A phase's table also takes `checks`: commands the factory runs itself before the task may leave the phase, named as the gate will show them. `{task}` in a command stands for the task's slug. The factory knows no plan format, so "the plan validates" and "every task is done" are checks a project declares, not something the binary knows how to do:
+
+  ```toml
+  [planning]
+  playbook = "openspec-plan"
+  checks = { "plan validates" = "openspec validate {task} --type change --no-interactive" }
+  ```
+
+  A set of playbooks says which checks it needs; [../playbooks/README.md](../playbooks/README.md) has them for the OpenSpec set.
 - A name resolves to `~/.factory/playbooks/<name>.md`. There is one library, at user level; a repository does not carry playbooks.
 - **A phase with no playbook declared does not run.** The task raises needs human with `no playbook declared for <phase>`. There is no built-in fallback.
 - A declared playbook whose file is missing is the same error.
@@ -236,7 +245,7 @@ Questions and answers are structured; the notes are markdown, since prose and di
 | Verification | Every finding recorded; fixes committed. | Decide a `needs-decision` finding; re-audit from scratch when it comes back only to apply decisions. |
 | Publishing | The branch pushed and a pull request open against the base branch, with its description and evidence. On a returning task, the same pull request updated. | Open a second pull request; merge. |
 
-Whatever a phase's gate runs (build, test, lint, and later the checks declared per phase) is the factory's business: a playbook should run the same commands before finishing, but the gate decides.
+Whatever a phase's gate runs (build, test, lint, and the checks declared per phase) is the factory's business: a playbook should run the same commands before finishing, but the gate decides.
 
 ## Adapting an existing command
 

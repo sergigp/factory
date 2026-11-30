@@ -23,7 +23,7 @@ A **playbook** is a markdown file of instructions for one phase of one kind of p
 
 That work settles #1 to #11, #16 and #19, and most of #13. Everything below is outside it.
 
-**State on 2026-11-30:** steps 0 to 4 are done, except the archive step of review, which is still in the `factory-review` skill. Structured questions are built, and planning runs in rounds with nobody present (see [playbooks.md](playbooks.md#planning-in-rounds)). Step 5 is not started. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
+**State on 2026-11-30:** steps 0 to 4 are done, except the archive step of review, which is still in the `factory-review` skill. Structured questions are built, and planning runs in rounds with nobody present (see [playbooks.md](playbooks.md#planning-in-rounds)). Step 5 is done: the gates run the checks each phase declares, and the binary no longer knows OpenSpec. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
 
 Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `/approve` or `/changes` comment counts as a verdict).
 
@@ -44,7 +44,7 @@ The format of `questions.md` and how an answer refers to a numbered question (#1
 
 **Motivation:** the publishing gate only checks that a pull request is open, so a task can reach review with red CI, a stale branch or nothing new pushed. Publishing is the last autonomous phase, so what it lets through lands on a human.
 
-- **#25 The task advanced while CI was still running.** Addressed in a playbook: `pr-with-evidence` waits for CI. The gate still only checks that the pull request is open, so it should wait for CI itself, or at least fail when it is red.
+- **#25 The task advanced while CI was still running.** Done, if the project declares it: a publishing check such as `"ci green" = "gh pr checks {task}"` fails the gate while CI is red or running, and `pr-with-evidence` waits for CI.
 - **#26 The base branch to target.** Addressed in a playbook: the skill hands over the base branch and `pr-with-evidence` targets it. The status still does not print it.
 - **#27 A moved base branch.** Addressed in a playbook: `pr-with-evidence` rebases on the base branch and runs the checks again. Still open: whether verification should run again after a rebase that brought in other people's code.
 - **#29: done.** The verification report is rendered by `factory finding list <task> --markdown` and pasted in the pull request; the playbook runs the checks again only after a rebase.
@@ -80,7 +80,8 @@ A likely common fix for #35 to #38: a round number and a structured review reque
 
 ## 5. Things the phase skills leave unsaid
 
-- **#12 Formatting is not a declared command, and the gate is not compared with what CI runs.** A gate can pass while CI fails. Declared gate checks (playbooks step 5) make a format check possible; nothing yet makes the gate match CI.
+- **#12 Formatting is not a declared command, and the gate is not compared with what CI runs.** A project can now declare a format check for building (`checks = { "format" = "cargo fmt --check" }`). Nothing yet makes the gate match CI.
+- **A phase with no checks declared has no gate for its plan.** Before, the binary always validated the OpenSpec change and counted ticked tasks. Now a project that forgets to declare those checks passes planning and building on committed work and the build alone. `factory init` could warn, or a playbook could list the checks it requires in its frontmatter.
 - **#13 Commit guidance.** The playbook convention covers "commit, do not push". Still unsaid: the commit convention, and one commit or several.
 - **#15 Whether documentation outside the task list (the README) is in scope for building.**
 - **Verification's gate for findings: done.** The gate fails while a finding waits for a decision or for a decided fix. What it cannot check is that the agent recorded everything it found.

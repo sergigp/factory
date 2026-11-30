@@ -41,10 +41,10 @@ Gates the binary checks today:
 
 | Phase | Gate |
 |---|---|
-| Planning | The OpenSpec change named after the task validates. |
-| Building | The work is committed (nothing uncommitted in the worktree, and commits ahead of the base branch); every task in the change is ticked; the build, test and lint commands pass. |
-| Verification | The work is committed; no finding waits for a human's decision or for a decided fix; the build, test and lint commands pass again, since verification may edit code. |
-| Publishing | The branch has an open pull request. |
+| Planning | The checks the project declared for planning (for example, that the plan validates). None declared, no gate. |
+| Building | The work is committed (nothing uncommitted in the worktree, and commits ahead of the base branch); the checks declared for building (for example, that every task of the plan is ticked); the build, test and lint commands pass. |
+| Verification | The work is committed; no finding waits for a human's decision or for a decided fix; the checks declared for verification; the build, test and lint commands pass again, since verification may edit code. |
+| Publishing | The branch has an open pull request; the checks declared for publishing (for example, that CI is green). |
 | Ready to review | The pull request is merged. This stands in until review handling is built, when the factory will archive and merge itself. |
 
 ### Drivers

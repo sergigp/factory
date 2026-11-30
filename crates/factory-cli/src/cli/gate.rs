@@ -24,14 +24,14 @@ mod tests {
         SLUG, config_repository, finding, finding_repository, slug, some_config, some_task,
         task_in, task_repository,
     };
-    use factory_core::domain::change::change::Change;
+    use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::worktree::worktree::Worktree;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
-    use factory_core::infrastructure::repositories::openspec_change_repository::FakeChangeRepository;
     use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use factory_core::infrastructure::repositories::toml_config_repository::TomlConfigRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -41,16 +41,19 @@ mod tests {
     fn it_should_report_every_check_of_a_failing_gate() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_check("tasks done", "scripts/tasks-done {task}"),
+            ..some_config()
+        };
         let gate_checker = GateChecker::new(
-            config_repository(&dir, &some_config()),
-            Arc::new(FakeChangeRepository::with(&slug(), change(5, 3))),
+            config_repository(&dir, &config),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::with(
                 Worktree::for_task(&slug(), "main"),
                 0,
                 1,
             )),
-            Arc::new(FakeCheckRunner::failing(&["lint"])),
+            Arc::new(FakeCheckRunner::failing(&["tasks done", "lint"])),
             finding_repository(&dir, &[]),
         );
 
@@ -68,7 +71,11 @@ mod tests {
                 passed: false,
                 checks: vec![
                     check("work committed", true, "1 commit(s) ahead of main"),
-                    check("all tasks ticked", false, "3/5 tasks ticked"),
+                    check(
+                        "tasks done",
+                        false,
+                        "`scripts/tasks-done add-due-dates` failed"
+                    ),
                     check("build", true, "cargo build"),
                     check("test", true, "cargo test"),
                     check("lint", false, "`cargo clippy` failed"),
@@ -84,7 +91,6 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
         let gate_checker = GateChecker::new(
             config_repository(&dir, &some_config()),
-            Arc::new(FakeChangeRepository::empty()),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::with(
                 Worktree::for_task(&slug(), "main"),
@@ -121,7 +127,6 @@ mod tests {
         let work_committed = |worktrees: InMemoryWorktreeRepository| {
             let gate_checker = GateChecker::new(
                 config_repository(&dir, &some_config()),
-                Arc::new(FakeChangeRepository::empty()),
                 Arc::new(FakePullRequestRepository::empty()),
                 Arc::new(worktrees),
                 Arc::new(FakeCheckRunner::passing()),
@@ -179,7 +184,6 @@ mod tests {
         let checks = recorded.map(|findings| {
             let gate_checker = GateChecker::new(
                 config_repository(&dir, &some_config()),
-                Arc::new(FakeChangeRepository::empty()),
                 Arc::new(FakePullRequestRepository::empty()),
                 Arc::new(InMemoryWorktreeRepository::with(
                     Worktree::for_task(&slug(), "main"),
@@ -213,18 +217,66 @@ mod tests {
     }
 
     #[test]
-    fn it_should_fail_the_planning_gate_if_there_is_no_change() {
+    fn it_should_run_the_checks_a_project_declares_for_each_phase() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            planning: PhaseConfig::default()
+                .with_check("plan validates", "openspec validate {task} --type change")
+                .with_check("a plan exists", "test -d openspec/changes/{task}"),
+            publishing: PhaseConfig::default().with_check("ci green", "gh pr checks {task}"),
+            ..some_config()
+        };
+        let configs = config_repository(&dir, &config);
+
+        let checks = [Phase::Planning, Phase::Publishing].map(|phase| {
+            let gate_checker = GateChecker::new(
+                configs.clone(),
+                Arc::new(FakePullRequestRepository::empty()),
+                Arc::new(InMemoryWorktreeRepository::empty()),
+                Arc::new(FakeCheckRunner::failing(&["plan validates"])),
+                finding_repository(&dir, &[]),
+            );
+            let tasks = task_repository(&dir, &[task_in(phase)]);
+            run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string())
+                .unwrap()
+                .checks
+        });
+
+        assert_eq!(
+            checks,
+            [
+                vec![
+                    check(
+                        "a plan exists",
+                        true,
+                        "test -d openspec/changes/add-due-dates"
+                    ),
+                    check(
+                        "plan validates",
+                        false,
+                        "`openspec validate add-due-dates --type change` failed"
+                    ),
+                ],
+                vec![
+                    check(
+                        "pull request open",
+                        false,
+                        "no pull request for branch 'add-due-dates'"
+                    ),
+                    check("ci green", true, "gh pr checks add-due-dates"),
+                ],
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_report_no_checks_for_planning_if_the_project_declares_none() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
         let gate_checker = GateChecker::new(
             config_repository(&dir, &some_config()),
-            Arc::new(FakeChangeRepository::empty()),
             Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::with(
-                Worktree::for_task(&slug(), "main"),
-                0,
-                1,
-            )),
+            Arc::new(InMemoryWorktreeRepository::empty()),
             Arc::new(FakeCheckRunner::passing()),
             finding_repository(&dir, &[]),
         );
@@ -236,12 +288,8 @@ mod tests {
             Ok(GateView {
                 slug: "add-due-dates".to_string(),
                 phase: "planning".to_string(),
-                passed: false,
-                checks: vec![check(
-                    "change validates",
-                    false,
-                    "no OpenSpec change named 'add-due-dates' in the task's worktree"
-                )],
+                passed: true,
+                checks: vec![],
             })
         );
     }
@@ -252,7 +300,6 @@ mod tests {
         let tasks = task_repository(&dir, &[some_task()]);
         let gate_checker = GateChecker::new(
             config_repository(&dir, &some_config()),
-            Arc::new(FakeChangeRepository::empty()),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::with(
                 Worktree::for_task(&slug(), "main"),
@@ -282,7 +329,6 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let gate_checker = GateChecker::new(
             Arc::new(TomlConfigRepository::new(dir.paths())),
-            Arc::new(FakeChangeRepository::with(&slug(), change(1, 1))),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::with(
                 Worktree::for_task(&slug(), "main"),
@@ -301,15 +347,6 @@ mod tests {
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
-    }
-
-    fn change(tasks_total: u32, tasks_done: u32) -> Change {
-        Change {
-            valid: true,
-            validation_detail: "change is valid".to_string(),
-            tasks_total,
-            tasks_done,
-        }
     }
 
     fn check(name: &str, passed: bool, detail: &str) -> GateCheckView {

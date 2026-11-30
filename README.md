@@ -120,9 +120,12 @@ repository = "/path/to/the/repository"   # the project's identity
 base_branch = "main"
 # worktrees_dir = "~/somewhere"    # absolute, ~/..., or relative to the repo root
 
-# The playbook each phase's agent follows. A phase without one does not run.
+# Per phase: the playbook its agent follows (a phase without one does not run), and
+# checks, commands the factory runs before the task may leave the phase. {task}
+# stands for the task's slug.
 [planning]
 playbook = "openspec-plan"
+checks = { "plan validates" = "openspec validate {task} --type change --no-interactive" }
 [building]
 playbook = "rust-build"
 [verification]
@@ -130,14 +133,14 @@ playbook = "rust-audit"
 [publishing]
 playbook = "pr-with-evidence"
 
-# Commands the factory runs in the task's worktree to check gates.
+# Commands added to the gates of building and verification, where code may have changed.
 [commands]
 build = "cargo build"
 test = "cargo test"
 lint = "cargo clippy -- -D warnings"
 ```
 
-Undeclared commands are simply not checked.
+Undeclared commands are simply not checked. That includes a phase's `checks`: the factory knows no plan format, so whether a plan validates or its tasks are done is checked only if the project declares a command for it. [playbooks/README.md](playbooks/README.md) has the checks for the OpenSpec set.
 
 A playbook is a markdown file of instructions, `~/.factory/playbooks/<name>.md`, shared by every project. `factory status <task>` shows the file for the task's phase, or why the phase has none it can use. See [docs/playbooks.md](docs/playbooks.md).
 
