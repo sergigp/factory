@@ -2,6 +2,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::agent_config::AgentConfig;
 use super::commands::Commands;
 use super::phase_config::PhaseConfig;
 use crate::domain::gate::check::Check;
@@ -31,6 +32,8 @@ pub struct FactoryConfig {
     pub publishing: PhaseConfig,
     #[serde(default, skip_serializing_if = "Commands::is_empty")]
     pub commands: Commands,
+    #[serde(default)]
+    pub agent: AgentConfig,
 }
 
 impl FactoryConfig {
@@ -44,6 +47,7 @@ impl FactoryConfig {
             verification: PhaseConfig::default(),
             publishing: PhaseConfig::default(),
             commands: Commands::default(),
+            agent: AgentConfig::default(),
         }
     }
 
@@ -78,6 +82,31 @@ impl FactoryConfig {
             .chain(commands)
             .map(|check| check.for_task(slug))
             .collect()
+    }
+
+    /// What a phase's agent may use without asking: the tools the project
+    /// allows, and the programs of the commands it declared, since the agent
+    /// runs those to check its own work.
+    pub fn allowed_tools(&self) -> Vec<String> {
+        let declared = Phase::ALL
+            .into_iter()
+            .filter_map(|phase| self.phase_config(phase))
+            .flat_map(|config| config.checks.values().cloned())
+            .chain(self.command_checks().into_iter().map(|check| check.command));
+        let programs = declared
+            .filter_map(|command| command.split_whitespace().next().map(String::from))
+            .map(|program| format!("Bash({program} *)"));
+        self.agent
+            .allowed_tools
+            .iter()
+            .cloned()
+            .chain(programs)
+            .fold(vec![], |mut tools, tool| {
+                if !tools.contains(&tool) {
+                    tools.push(tool);
+                }
+                tools
+            })
     }
 
     fn phase_config(&self, phase: Phase) -> Option<&PhaseConfig> {

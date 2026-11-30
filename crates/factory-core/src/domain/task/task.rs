@@ -13,6 +13,8 @@ use super::task_slug::TaskSlug;
 use crate::domain::gate::gate_report::GateReport;
 
 const GATE_FAILED: &str = "gate failed";
+const AGENT_STARTED: &str = "agent started";
+const AGENT_STALLED: &str = "agent stalled";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -170,6 +172,29 @@ impl Task {
         }
     }
 
+    /// The factory started an agent for the task's phase.
+    pub fn agent_started(self, now: DateTime<Utc>) -> Self {
+        self.recorded(AGENT_STARTED, None, now)
+    }
+
+    /// The phase's agent ended and left nothing for the factory to act on.
+    /// It counts as a round, like a failed gate; past the cap the task
+    /// needs a human.
+    pub fn stall(self, reason: String, now: DateTime<Utc>) -> Self {
+        let phase = self.phase;
+        let failed_gates = self.failed_gates + 1;
+        let needs_human = phase
+            .round_cap()
+            .filter(|cap| failed_gates > *cap)
+            .map(|_| format!("round cap reached in {phase}; {reason}"));
+        Self {
+            failed_gates,
+            needs_human,
+            reported: None,
+            ..self.recorded(AGENT_STALLED, Some(reason), now)
+        }
+    }
+
     /// The pull request was merged: the task has nothing left to do.
     pub fn close(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_phase(Phase::Published, "close")?;
@@ -216,6 +241,12 @@ impl Task {
             Phase::Published => "nobody",
             _ => "agent",
         }
+    }
+
+    /// Whether the next move is an agent's: the phase has work to do and
+    /// nothing waits on a human.
+    pub fn waits_on_agent(&self) -> bool {
+        self.waits_on() == "agent"
     }
 
     /// The checks that failed the last time the gate was tried, while the

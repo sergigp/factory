@@ -59,6 +59,7 @@ mod tests {
                 playbook_problem: None,
                 plan: None,
                 waits_on: "human".to_string(),
+                agent_running: false,
                 note: None,
                 comment: None,
                 failed_checks: None,

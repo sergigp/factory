@@ -11,6 +11,7 @@ use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::factory_paths::FactoryPaths;
+use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::views::task_view::TaskView;
 
 pub fn run(
@@ -18,6 +19,7 @@ pub fn run(
     configs: &ConfigFinder,
     playbooks: &PlaybookFinder,
     findings: &FindingFinder,
+    locks: &TaskLocks,
     paths: &FactoryPaths,
     task: String,
 ) -> Result<TaskView, CliError> {
@@ -27,6 +29,7 @@ pub fn run(
     let decide = decide_step(findings, &task)?;
     let view = TaskView {
         task_dir: Some(paths.task_dir(&slug).display().to_string()),
+        agent_running: locks.is_running(&slug)?,
         plan: plan_in_worktree(configs, &task),
         playbook,
         playbook_problem,
@@ -115,6 +118,7 @@ mod tests {
             &any_configs(&dir),
             &playbooks,
             &any_findings(&dir),
+            &TaskLocks::new(dir.paths()),
             &dir.paths(),
             SLUG.to_string(),
         );
@@ -137,6 +141,7 @@ mod tests {
                 playbook_problem: None,
                 plan: None,
                 waits_on: "agent".to_string(),
+                agent_running: false,
                 note: None,
                 comment: None,
                 failed_checks: None,
@@ -149,6 +154,34 @@ mod tests {
                 updated_at: "2026-01-01T00:00:00+00:00".to_string(),
             })
         );
+    }
+
+    #[test]
+    fn it_should_say_whether_an_agent_is_running_the_task() {
+        let dir = TestFactoryDir::new();
+        let finder = TaskFinder::new(task_repository(&dir, &[task_in(Phase::Building)]));
+        let locks = TaskLocks::new(dir.paths());
+        let running = |locks: &TaskLocks| {
+            run(
+                &finder,
+                &any_configs(&dir),
+                &any_playbooks(&dir),
+                &any_findings(&dir),
+                locks,
+                &dir.paths(),
+                SLUG.to_string(),
+            )
+            .unwrap()
+            .agent_running
+        };
+
+        let idle = running(&locks);
+        let held = locks.try_acquire_run(&slug()).unwrap();
+        let busy = running(&locks);
+        drop(held);
+        let idle_again = running(&locks);
+
+        assert_eq!((idle, busy, idle_again), (false, true, false));
     }
 
     #[test]
@@ -177,6 +210,7 @@ mod tests {
                     &any_configs(&dir),
                     &any_playbooks(&dir),
                     &any_findings(&dir),
+                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )
@@ -238,6 +272,7 @@ mod tests {
                     &any_configs(&dir),
                     &playbooks,
                     &any_findings(&dir),
+                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )
@@ -297,6 +332,7 @@ mod tests {
                     &any_configs(&dir),
                     &playbooks,
                     &any_findings(&dir),
+                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )
@@ -365,6 +401,7 @@ mod tests {
             &any_configs(&dir),
             &playbooks,
             &any_findings(&dir),
+            &TaskLocks::new(dir.paths()),
             &dir.paths(),
             SLUG.to_string(),
         )
@@ -393,6 +430,7 @@ mod tests {
                 &any_configs(&dir),
                 &any_playbooks(&dir),
                 &any_findings(&dir),
+                &TaskLocks::new(dir.paths()),
                 &dir.paths(),
                 SLUG.to_string()
             ),
@@ -411,6 +449,7 @@ mod tests {
                 &any_configs(&dir),
                 &any_playbooks(&dir),
                 &any_findings(&dir),
+                &TaskLocks::new(dir.paths()),
                 &dir.paths(),
                 "../etc".to_string()
             ),
@@ -458,6 +497,7 @@ mod tests {
             &any_configs(&dir),
             &any_playbooks(&dir),
             &findings,
+            &TaskLocks::new(dir.paths()),
             &dir.paths(),
             SLUG.to_string(),
         )
@@ -504,6 +544,7 @@ mod tests {
                     &configs,
                     &playbooks,
                     &any_findings(&dir),
+                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )

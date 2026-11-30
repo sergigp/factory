@@ -10,6 +10,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
+use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::shell_check_runner::CheckRunner;
@@ -17,6 +18,7 @@ use crate::infrastructure::repositories::toml_config_repository::ConfigRepositor
 
 const WORK_COMMITTED: &str = "work committed";
 const FINDINGS_SETTLED: &str = "findings settled";
+const QUESTIONS_ANSWERED: &str = "questions answered";
 const PULL_REQUEST_OPEN: &str = "pull request open";
 
 #[derive(Clone)]
@@ -26,6 +28,7 @@ pub struct GateChecker {
     worktrees: Arc<dyn WorktreeRepository>,
     check_runner: Arc<dyn CheckRunner>,
     findings: Arc<dyn FindingRepository>,
+    questions: Arc<dyn QuestionRepository>,
 }
 
 impl GateChecker {
@@ -35,6 +38,7 @@ impl GateChecker {
         worktrees: Arc<dyn WorktreeRepository>,
         check_runner: Arc<dyn CheckRunner>,
         findings: Arc<dyn FindingRepository>,
+        questions: Arc<dyn QuestionRepository>,
     ) -> Self {
         Self {
             configs,
@@ -42,6 +46,7 @@ impl GateChecker {
             worktrees,
             check_runner,
             findings,
+            questions,
         }
     }
 }
@@ -60,9 +65,10 @@ impl GateCheckerApi for GateChecker {
             Phase::Building => self.building_checks(task)?,
             Phase::Verification => self.verification_checks(task)?,
             Phase::Publishing => self.publishing_checks(task)?,
-            _ => vec![],
+            _ => return Ok(GateReport::new(vec![])),
         };
-        Ok(GateReport::new(checks))
+        let answered = self.questions_answered(&task.slug)?;
+        Ok(GateReport::new([vec![answered], checks].concat()))
     }
 }
 
@@ -125,6 +131,25 @@ impl GateChecker {
         })
     }
 
+    /// A phase is not over while something the agent asked waits for a
+    /// human: an agent that asks must stop and report that it needs one.
+    fn questions_answered(&self, slug: &TaskSlug) -> Result<GateCheck, TaskError> {
+        let questions = self.questions.list(slug)?;
+        let open: Vec<String> = questions
+            .iter()
+            .filter(|question| question.is_open())
+            .map(|question| question.id.to_string())
+            .collect();
+        Ok(if open.is_empty() {
+            GateCheck::pass(QUESTIONS_ANSWERED, asked(questions.len()))
+        } else {
+            GateCheck::fail(
+                QUESTIONS_ANSWERED,
+                format!("open: {}; report needs-human instead", open.join(", ")),
+            )
+        })
+    }
+
     /// Verification is not over while a finding waits for a human's
     /// decision, for the fix a human decided on, or for the plan to close a
     /// gap.
@@ -167,6 +192,13 @@ impl GateChecker {
             ),
             None => GateCheck::fail(PULL_REQUEST_OPEN, missing_pull_request(slug)),
         })
+    }
+}
+
+fn asked(total: usize) -> String {
+    match total {
+        0 => "no questions".to_string(),
+        total => format!("{total} question(s), none open"),
     }
 }
 

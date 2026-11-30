@@ -16,7 +16,19 @@ skills name no tool: no OpenSpec, no language, no pull request skill.
 
 Each skill is named after its phase, like the binary's `factory plan`.
 
-They are kept here to be reviewed. To use them, link them into `~/.claude/skills/`:
+## Two ways they are used
+
+- **By the binary.** `factory run` starts a fresh `claude -p` for each phase and sends
+  that phase's skill as the prompt: the four phase skills are compiled into the binary,
+  so this needs nothing installed. `factory instructions <task>` prints the prompt.
+  `factory-next` is not used here: the binary is the driver.
+- **By hand, in a conversation.** Linked into `~/.claude/skills/`, they let an agent
+  session run a phase, with `factory-next` as the driver that picks the phase and starts
+  a subagent for it.
+
+A change to a phase skill reaches `factory run` when the binary is built again.
+
+To use them in a conversation, link them into `~/.claude/skills/`:
 
 ```bash
 ln -s "$PWD"/skills/factory-* ~/.claude/skills/

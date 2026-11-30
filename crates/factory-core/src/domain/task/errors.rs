@@ -28,6 +28,10 @@ pub enum TaskError {
         "the pull request of '{0}' is not merged; merge it first, or drop the task with `factory cancel {0}`"
     )]
     PullRequestNotMerged(TaskSlug),
+    #[error("no agent works in {0}: there is nothing to run")]
+    NoAgentWorks(Phase),
+    #[error("an agent is already running task '{0}'")]
+    AlreadyRunning(TaskSlug),
     #[error("the factory is not initialised in this repository; run `factory init`")]
     NotInitialised,
     #[error(transparent)]

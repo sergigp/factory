@@ -91,8 +91,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, finding_repository, reported_in, slug, some_config,
-        task_in, task_repository,
+        SLUG, after, clock, config_repository, finding_repository, question_repository,
+        reported_in, slug, some_config, task_in, task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
@@ -144,11 +144,10 @@ mod tests {
                 moved: true,
                 needs_human: None,
                 waits_on: "human".to_string(),
-                checks: vec![check(
-                    "plan validates",
-                    true,
-                    "openspec validate add-due-dates"
-                )],
+                checks: vec![
+                    check("questions answered", true, "no questions"),
+                    check("plan validates", true, "openspec validate add-due-dates")
+                ],
                 next_steps: vec![
                     "factory approve add-due-dates".to_string(),
                     "factory feedback add-due-dates \"<text>\"".to_string()
@@ -221,11 +220,14 @@ mod tests {
             Ok(advance_view(
                 Phase::Planning,
                 &expected,
-                vec![check(
-                    "plan validates",
-                    false,
-                    "`openspec validate add-due-dates` failed"
-                )]
+                vec![
+                    check("questions answered", true, "no questions"),
+                    check(
+                        "plan validates",
+                        false,
+                        "`openspec validate add-due-dates` failed"
+                    )
+                ]
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -268,6 +270,7 @@ mod tests {
                 Phase::Building,
                 &expected,
                 vec![
+                    check("questions answered", true, "no questions"),
                     check("work committed", true, "1 commit(s) ahead of main"),
                     check("tasks done", true, "scripts/tasks-done add-due-dates"),
                     check("build", true, "cargo build"),
@@ -309,6 +312,7 @@ mod tests {
                 Phase::Building,
                 &expected,
                 vec![
+                    check("questions answered", true, "no questions"),
                     check("work committed", true, "1 commit(s) ahead of main"),
                     check(
                         "tasks done",
@@ -363,6 +367,7 @@ mod tests {
                 needs_human: Some("round cap reached in building; gate failed: test".to_string()),
                 waits_on: "human".to_string(),
                 checks: vec![
+                    check("questions answered", true, "no questions"),
                     check("work committed", true, "1 commit(s) ahead of main"),
                     check("tasks done", true, "scripts/tasks-done add-due-dates"),
                     check("build", true, "cargo build"),
@@ -409,6 +414,7 @@ mod tests {
                 Phase::Building,
                 &expected,
                 vec![
+                    check("questions answered", true, "no questions"),
                     check(
                         "work committed",
                         false,
@@ -460,11 +466,14 @@ mod tests {
             Ok(advance_view(
                 Phase::Publishing,
                 &expected,
-                vec![check(
-                    "pull request open",
-                    false,
-                    "no pull request for branch 'add-due-dates'"
-                )]
+                vec![
+                    check("questions answered", true, "no questions"),
+                    check(
+                        "pull request open",
+                        false,
+                        "no pull request for branch 'add-due-dates'"
+                    )
+                ]
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -542,6 +551,7 @@ mod tests {
                 Phase::Verification,
                 &expected,
                 vec![
+                    check("questions answered", true, "no questions"),
                     check("work committed", true, "1 commit(s) ahead of main"),
                     check("findings settled", true, "no findings"),
                     check("build", true, "cargo build"),
@@ -586,11 +596,10 @@ mod tests {
             Ok(advance_view(
                 Phase::Publishing,
                 &expected,
-                vec![check(
-                    "pull request open",
-                    true,
-                    "https://example.test/pr/1"
-                )]
+                vec![
+                    check("questions answered", true, "no questions"),
+                    check("pull request open", true, "https://example.test/pr/1")
+                ]
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -676,6 +685,7 @@ mod tests {
             worktrees.clone(),
             Arc::new(check_runner),
             finding_repository(dir, &[]),
+            question_repository(dir, &[]),
         );
         TaskAdvancer::new(tasks, gate_checker, pull_requests, clock())
     }

@@ -20,6 +20,7 @@ pub struct Advancement {
     pub gate: GateReport,
 }
 
+#[derive(Clone)]
 pub struct TaskAdvancer {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,

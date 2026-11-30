@@ -67,10 +67,11 @@ impl Phase {
         }
     }
 
-    /// How many times the gate may fail before the task needs a human.
+    /// How many times the gate may fail, or the phase's agent may end
+    /// without an outcome, before the task needs a human.
     pub fn round_cap(self) -> Option<u32> {
         match self {
-            Phase::Building | Phase::Verification => Some(2),
+            Phase::Planning | Phase::Building | Phase::Verification => Some(2),
             Phase::Publishing => Some(1),
             _ => None,
         }
@@ -149,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_cap_rounds_only_in_autonomous_phases() {
+    fn it_should_cap_rounds_only_where_an_agent_works() {
         let caps: Vec<(Phase, u32)> = PHASES
             .iter()
             .filter_map(|phase| phase.round_cap().map(|cap| (*phase, cap)))
@@ -158,6 +159,7 @@ mod tests {
         assert_eq!(
             caps,
             vec![
+                (Phase::Planning, 2),
                 (Phase::Building, 2),
                 (Phase::Verification, 2),
                 (Phase::Publishing, 1)

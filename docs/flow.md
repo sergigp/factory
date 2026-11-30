@@ -56,11 +56,12 @@ These do not change the phase, so they are not arrows.
 | Phase | Loop | Cap |
 |---|---|---|
 | Planning | question and answer rounds with a human | none |
+| Planning | another round after a failed gate | 2 |
 | Building | another round after a failed gate | 2 |
 | Verification | fix, then check again | 2 |
 | Publishing | retry | 1 |
 
-Reaching a cap raises needs human.
+An agent that ends without reporting an outcome counts as a round too. Reaching a cap raises needs human.
 
 ## Needs human
 

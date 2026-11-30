@@ -13,6 +13,7 @@ use crate::domain::services::finding_fixer::FindingFixer;
 use crate::domain::services::finding_recorder::FindingRecorder;
 use crate::domain::services::gate_checker::GateChecker;
 use crate::domain::services::outcome_reporter::OutcomeReporter;
+use crate::domain::services::phase_instructions::PhaseInstructions;
 use crate::domain::services::plan_reviewer::PlanReviewer;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::project_finder::ProjectFinder;
@@ -26,7 +27,9 @@ use crate::domain::services::task_creator::TaskCreator;
 use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
+use crate::domain::services::task_runner::TaskRunner;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::claude_agent_runner::ClaudeAgentRunner;
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
@@ -65,11 +68,13 @@ pub struct Services {
     pub playbook_finder: PlaybookFinder,
     pub creator: TaskCreator,
     pub finder: TaskFinder,
+    pub instructions: PhaseInstructions,
     pub planner: TaskPlanner,
     pub reviewer: PlanReviewer,
     pub reporter: OutcomeReporter,
     pub gate_checker: GateChecker,
     pub advancer: TaskAdvancer,
+    pub runner: TaskRunner,
     pub answerer: QuestionAnswerer,
     pub question_recorder: QuestionRecorder,
     pub question_finder: QuestionFinder,
@@ -95,6 +100,11 @@ impl Services {
     /// Every command that changes a task takes it first.
     pub fn lock(&self, slug: &TaskSlug) -> anyhow::Result<TaskLockGuard> {
         self.locks.acquire(slug)
+    }
+
+    /// The locks, for whoever only asks whether an agent is running a task.
+    pub fn locks(&self) -> &TaskLocks {
+        &self.locks
     }
 
     /// Forgets the lock of a task whose record was removed.
@@ -125,19 +135,36 @@ impl Services {
             worktrees.clone(),
             Arc::new(ShellCheckRunner::new(paths.clone())),
             findings.clone(),
+            questions.clone(),
         );
+
+        let playbook_finder = PlaybookFinder::new(
+            configs.clone(),
+            Arc::new(FilePlaybookRepository::new(
+                factory_home().join(PLAYBOOKS_DIR),
+            )),
+        );
+        let advancer = TaskAdvancer::new(
+            tasks.clone(),
+            gate_checker.clone(),
+            pull_requests.clone(),
+            clock.clone(),
+        );
+        let agent = configs
+            .find()
+            .ok()
+            .flatten()
+            .map(|config| config.agent)
+            .unwrap_or_default();
+        let locks = TaskLocks::new(paths.clone());
 
         Self {
             initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
             config_finder: ConfigFinder::new(configs.clone()),
-            playbook_finder: PlaybookFinder::new(
-                configs.clone(),
-                Arc::new(FilePlaybookRepository::new(
-                    factory_home().join(PLAYBOOKS_DIR),
-                )),
-            ),
+            playbook_finder: playbook_finder.clone(),
             creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
+            instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone())),
             planner: TaskPlanner::new(
                 tasks.clone(),
                 configs.clone(),
@@ -146,10 +173,15 @@ impl Services {
             ),
             reviewer: PlanReviewer::new(tasks.clone(), clock.clone()),
             reporter: OutcomeReporter::new(tasks.clone(), clock.clone()),
-            advancer: TaskAdvancer::new(
+            advancer: advancer.clone(),
+            runner: TaskRunner::new(
                 tasks.clone(),
-                gate_checker.clone(),
-                pull_requests.clone(),
+                configs.clone(),
+                playbook_finder,
+                advancer,
+                Arc::new(ClaudeAgentRunner::new(agent.command, agent.model)),
+                locks.clone(),
+                paths.clone(),
                 clock.clone(),
             ),
             gate_checker,
@@ -173,7 +205,7 @@ impl Services {
             ),
             canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
             remover: TaskRemover::new(tasks),
-            locks: TaskLocks::new(paths.clone()),
+            locks,
             paths,
         }
     }

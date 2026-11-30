@@ -1,6 +1,6 @@
 # Implementation notes
 
-Early thinking on how the factory works. Nothing here is built yet, and all of it is open to change. The "what" is defined in [phase.md](phase.md), [phases.md](phases.md) and [flow.md](flow.md).
+Early thinking on how the factory works, kept up to date as it is built. [how-it-works.md](how-it-works.md) describes what exists, with diagrams. The "what" is defined in [phase.md](phase.md), [phases.md](phases.md) and [flow.md](flow.md).
 
 ## Binary, skills and driver
 
@@ -24,6 +24,8 @@ As built in the first slice.
 | `factory list [--waiting]` | Lists tasks with their phase and needs-human flag. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
 | `factory status <task>` | Shows a task's phase, flag, failed gates, worktree, branch, the folder with its files, the note it entered its phase with, who makes the next move, and the next legal commands, written out in full. |
 | `factory history <task>` | Shows everything that happened to a task, oldest first. |
+| `factory run <task>` | Drives the task while the next move is an agent's: starts a fresh agent for its phase, waits for it, acts on what it reported, and goes on. `plan`, `approve`, `feedback`, `answer` and `decide` take `--run` to do the same after the human's move. |
+| `factory instructions <task>` | Prints what the agent of the task's current phase is told. |
 | `factory plan <task>` | Backlog to Planning: creates the task's worktree and branch. |
 | `factory approve <task>`, `factory feedback <task> "<text>"` | The human verdict on a plan. |
 | `factory report <task> <outcome> [--reason] [--advance]` | Records the outcome an agent reports for the current phase. `needs-human` raises the flag at once. `plan-gap`, `needs-human` and `changes-requested` need a reason. `--advance` acts on the outcome in the same command. |
@@ -34,7 +36,7 @@ As built in the first slice.
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or closed task, which frees its slug. |
 
-Commands are named after phases where a command means "run this phase". Today that is only `factory plan`. `build`, `verify` and `publish` are reserved for the unattended driver, where they will start the agent for that phase; until then they would wrongly suggest that the binary does the work. `approve`, `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
+`factory plan` is named after its phase because it starts it. The agents' phases have no verb of their own: `factory run` starts whichever one the task is in. `approve`, `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
 
 Every verb accepts `--json`; with it, an error is printed as `{"error": "..."}`. Outcomes are `done`, `plan-gap` and `needs-human`; the binary refuses one that the task's phase does not have.
 
@@ -53,7 +55,7 @@ Gates the binary checks today:
 |---|---|---|
 | A human in an agent session | Types the command for the next phase, as with OpenSpec today. | From the start. |
 | An orchestrating agent | Loops over `factory status` and starts a subagent per phase. | When typing the next command gets tedious. |
-| The binary itself (`factory build <task>` and the other phase verbs) | Spawns a headless agent session for that phase. | When tasks should move with nobody present. |
+| The binary itself (`factory run <task>`, or `--run` on a human verb) | Spawns a headless agent session per phase, in the foreground, until the task waits on a human. | Built. A loop over every task, with nobody starting each run, is the next step. |
 
 An agent as driver is safe because it can only pick the next legal step. An agent never decides whether a gate passed or whether a cap applies.
 

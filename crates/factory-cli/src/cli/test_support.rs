@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 
+use factory_core::domain::config::agent_config::AgentConfig;
 use factory_core::domain::config::commands::Commands;
 use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
@@ -121,6 +122,7 @@ pub fn some_config() -> FactoryConfig {
             test: Some("cargo test".to_string()),
             lint: Some("cargo clippy".to_string()),
         },
+        agent: AgentConfig::default(),
     }
 }
 

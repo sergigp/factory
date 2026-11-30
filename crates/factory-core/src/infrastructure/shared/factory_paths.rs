@@ -91,6 +91,11 @@ impl FactoryPaths {
         self.task_dir(slug).join("questions.json")
     }
 
+    /// What the task's agents printed, one file per session.
+    pub fn logs_dir(&self, slug: &TaskSlug) -> PathBuf {
+        self.task_dir(slug).join("logs")
+    }
+
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
         self.worktrees_dir.join(slug.as_str())
     }

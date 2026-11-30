@@ -16,12 +16,14 @@ pub mod finding_list;
 pub mod gate;
 pub mod history;
 pub mod init;
+pub mod instructions;
 pub mod list;
 pub mod plan;
 pub mod question_add;
 pub mod question_list;
 pub mod remove;
 pub mod report;
+pub mod run;
 pub mod status;
 #[cfg(test)]
 pub mod test_support;
@@ -65,14 +67,32 @@ pub enum Commands {
     },
     /// Show a task and the commands that are legal for it now.
     Status { task: String },
+    /// Print what the agent of the task's current phase is told.
+    Instructions { task: String },
     /// Show everything that happened to a task, oldest first.
     History { task: String },
     /// Move a backlog task to planning: create its worktree and branch.
-    Plan { task: String },
+    Plan {
+        task: String,
+        /// Go on with the agents' phases at once, as `factory run` would.
+        #[arg(long)]
+        run: bool,
+    },
     /// Approve the plan of a task that is ready for development.
-    Approve { task: String },
+    Approve {
+        task: String,
+        /// Go on with the agents' phases at once, as `factory run` would.
+        #[arg(long)]
+        run: bool,
+    },
     /// Send the plan of a task back to planning with feedback.
-    Feedback { task: String, text: String },
+    Feedback {
+        task: String,
+        text: String,
+        /// Go on with the agents' phases at once, as `factory run` would.
+        #[arg(long)]
+        run: bool,
+    },
     /// Record the outcome of the task's current phase.
     Report {
         task: String,
@@ -85,6 +105,10 @@ pub enum Commands {
         #[arg(long)]
         advance: bool,
     },
+    /// Drive a task for as long as the next move is an agent's: start a
+    /// fresh agent for its phase, wait for it, act on what it reported, and
+    /// go on with the next phase. Stops when the task waits on you.
+    Run { task: String },
     /// Check the gate of the task's current phase without moving the task.
     Gate { task: String },
     /// Act on the reported outcome: check the gate and move the task.
@@ -96,6 +120,9 @@ pub enum Commands {
         /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`), and
         /// anything else as a comment.
         answers: Vec<String>,
+        /// Go on with the agents' phases at once, as `factory run` would.
+        #[arg(long)]
+        run: bool,
     },
     /// Ask a human something, and see what a task asked.
     Question {
@@ -117,6 +144,9 @@ pub enum Commands {
         /// the agent that resumes.
         #[arg(required = true)]
         decisions: Vec<String>,
+        /// Go on with the agents' phases at once, as `factory run` would.
+        #[arg(long)]
+        run: bool,
     },
     /// Close a published task once its pull request is merged: remove its
     /// worktree and branch.

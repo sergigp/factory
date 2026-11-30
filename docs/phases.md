@@ -39,7 +39,7 @@ Turns the prompt into a plan that can be built without further questions. This i
 | Gate | The change validates. |
 | Outcomes | Change validates → Ready for development. |
 | Human points | Needs human: a round ends with a batch of questions, answered by id. |
-| Limits | None on question rounds. |
+| Limits | None on question rounds; 2 rounds after a failed gate. |
 
 ## 3. Ready for development
 

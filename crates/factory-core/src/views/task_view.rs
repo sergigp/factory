@@ -36,6 +36,9 @@ pub struct TaskView {
     pub plan: Option<String>,
     /// human, agent or nobody.
     pub waits_on: String,
+    /// Whether an agent is working on the task right now. Only `factory
+    /// status` fills it in.
+    pub agent_running: bool,
     pub note: Option<String>,
     /// What a human wrote, beyond their answers, when they last resumed the
     /// task in this phase.
@@ -68,6 +71,7 @@ impl From<Task> for TaskView {
             playbook_problem: None,
             plan: None,
             waits_on: task.waits_on().to_string(),
+            agent_running: false,
             slug: task.slug.to_string(),
             description: task.description.to_string(),
             phase: task.phase.to_string(),
@@ -149,6 +153,9 @@ impl fmt::Display for TaskView {
             writeln!(f, "  playbook:     none, the phase cannot run: {problem}")?;
         }
         writeln!(f, "  waits on:     {}", self.waits_on)?;
+        if self.agent_running {
+            writeln!(f, "  agent:        running")?;
+        }
         self.next_steps
             .iter()
             .try_for_each(|step| writeln!(f, "  next:         {step}"))

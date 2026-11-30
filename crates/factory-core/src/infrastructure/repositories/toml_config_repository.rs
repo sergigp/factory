@@ -140,7 +140,11 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.paths().config_file()).unwrap(),
             format!(
-                "repository = \"{}\"\nbase_branch = \"main\"\n{PLAYBOOKS_HINT}{COMMANDS_HINT}",
+                "repository = \"{}\"\nbase_branch = \"main\"\n\n[agent]\ncommand = \"claude\"\n\
+                 timeout_minutes = 60\nallowed_tools = [\n    \"Read\",\n    \"Edit\",\n    \
+                 \"Write\",\n    \"Glob\",\n    \"Grep\",\n    \"Bash(git *)\",\n    \
+                 \"Bash(gh *)\",\n    \"Bash(factory *)\",\n    \"Bash(openspec *)\",\n]\n\
+                 {PLAYBOOKS_HINT}{COMMANDS_HINT}",
                 dir.paths().root().display()
             )
         );

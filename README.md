@@ -2,12 +2,15 @@
 
 A CLI that moves tasks through the phases of a software factory: from an idea in the backlog, through planning, building, verification and publishing, to an open pull request.
 
-The binary owns the rules: task state, legal moves, gates and round caps. Agents (via the [skills](skills/README.md)) do the work of a phase and report its outcome; the factory checks the gate itself and decides whether the task may move. Nothing an agent says is trusted without the gate.
+The binary owns the rules: task state, legal moves, gates and round caps. Agents do the work of a phase and report its outcome; the factory checks the gate itself and decides whether the task may move. Nothing an agent says is trusted without the gate.
+
+The binary also starts the agents: `factory run` spawns a fresh headless agent for each phase, waits for it, and goes on until the task waits on you. [docs/how-it-works.md](docs/how-it-works.md) walks through it with diagrams.
 
 ## Requirements
 
 - `git`: every task gets its own worktree and branch.
 - [`openspec`](https://github.com/Fission-AI/OpenSpec): plans are OpenSpec changes, validated by the planning gate.
+- [`claude`](https://claude.com/claude-code) (Claude Code): the agent of each phase is a `claude -p` process. Another program can be declared in the config.
 - [`gh`](https://cli.github.com/), authenticated: pull requests are opened, found and closed through it.
 
 ## Install
@@ -32,11 +35,13 @@ cargo install --path crates/factory-cli
 ```bash
 factory init                                   # create ~/.factory/<project>/config.toml
 factory add "Add rate limiting to the API"     # capture a task in the backlog
-factory plan add-rate-limiting-to-the-api      # create worktree + branch, move to planning
-factory status add-rate-limiting-to-the-api    # see the phase and the legal next commands
+factory plan add-rate-limiting-to-the-api --run     # worktree + branch, then an agent plans
+factory answer add-rate-limiting-to-the-api Q1=a --run   # if it asked: answer, and it plans on
+factory approve add-rate-limiting-to-the-api --run  # agents build, verify and open the pull request
+factory close add-rate-limiting-to-the-api          # once you merged it: remove worktree + branch
 ```
 
-From there, an agent runs the `factory-next` skill to drive the task forward, and you step in when the task waits on you (`factory list --waiting`).
+`--run` goes on with the agents' phases after your move; `factory run <task>` does the same from wherever the task is. It stops whenever the task waits on you (`factory list --waiting`), and `factory status <task>` shows the phase and the legal next commands. The phases need playbooks declared first: see [Configuration](#configuration).
 
 ## Phases
 
@@ -71,17 +76,20 @@ An agent ends a phase with `factory report <task> <outcome>`; `factory advance` 
 
 `done` is gated: on `advance`, the factory runs the phase's checks itself. If they pass, the task moves. If they fail, the task stays in its phase and a round is counted. Past the cap the task is flagged as needing a human:
 
-| Phase | Failed gates allowed |
+| Phase | Failed rounds allowed |
 |---|---|
+| planning | 2 |
 | building | 2 |
 | verification | 2 |
 | publishing | 1 |
 
-`factory answer` clears the flag and resets the count.
+An agent that ends without reporting anything (it crashed, ran out of time, or just stopped) counts as a failed round too. `factory answer` clears the flag and resets the count.
+
+Every gate of a phase where an agent works also checks that no question the agent asked is still open: an agent that asks must report `needs-human`, not `done`.
 
 ## Commands
 
-All commands accept `--json` for machine-readable output.
+All commands accept `--json` for machine-readable output. `plan`, `approve`, `feedback`, `answer` and `decide` accept `--run`, which goes on with the agents' phases after your move, as `factory run` would.
 
 | Command | What it does |
 |---|---|
@@ -91,6 +99,8 @@ All commands accept `--json` for machine-readable output.
 | `list [--waiting]` | List tasks with their phase. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or needs human. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
+| `run <task>` | Drive the task for as long as the next move is an agent's: start a fresh agent for its phase, wait for it, act on what it reported, go on with the next phase. Stops when the task waits on you. |
+| `instructions <task>` | Print what the agent of the task's current phase is told. |
 | `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
 | `approve <task>` | Ready-for-development → building. |
 | `feedback <task> <text>` | Ready-for-development → planning, with feedback on the plan. |
@@ -136,7 +146,18 @@ playbook = "pr-with-evidence"
 build = "cargo build"
 test = "cargo test"
 lint = "cargo clippy -- -D warnings"
+
+# How the factory starts the agent of a phase, and what it may use with nobody
+# present to approve it. `factory init` writes these defaults.
+[agent]
+command = "claude"
+timeout_minutes = 60
+allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep",
+                 "Bash(git *)", "Bash(gh *)", "Bash(factory *)", "Bash(openspec *)"]
+# model = "opus"
 ```
+
+An agent may also run the program of every command the project declared (`Bash(cargo *)` for the commands above). A tool outside the list is refused without asking; `factory config` shows the list in effect.
 
 Undeclared commands are simply not checked. That includes a phase's `checks`: the factory knows no plan format, so whether a plan validates or its tasks are done is checked only if the project declares a command for it. [playbooks/README.md](playbooks/README.md) has the checks for the OpenSpec set.
 
@@ -148,16 +169,17 @@ Nothing is written inside the repository. Each repository is a project under `~/
 
 - `~/.factory/playbooks/<name>.md`: the playbooks, shared by every project.
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
-- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers) and `exploration.md` (planning's notes) next to it. Writes are serialised with per-task file locks.
+- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `exploration.md` (planning's notes) and `logs/` (what each agent printed, one file per session) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
 - A team that wants to share the config can commit `.factory/config.toml` in the repository; it is read instead of the project's own.
 
 ## Agent skills
 
-The `skills/` directory holds the Claude Code skills that run each phase by following the project's playbook (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`). See [skills/README.md](skills/README.md).
+The `skills/` directory holds the instructions of each phase (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`): the protocol an agent follows around the project's playbook. They are compiled into the binary, which sends the phase's skill as the prompt of the agent it starts, so nothing has to be installed. They are also Claude Code skills, with `factory-next` as a driver, for running a phase by hand in a conversation. See [skills/README.md](skills/README.md).
 
 ## Further reading
 
+- [docs/how-it-works.md](docs/how-it-works.md): what a command does, how the binary drives a task with agents, what an agent is told and what is checked, with diagrams.
 - [docs/phases.md](docs/phases.md): each phase's contract.
 - [docs/flow.md](docs/flow.md): transition diagram.
 - [docs/phase.md](docs/phase.md): the terms used to define a phase.

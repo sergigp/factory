@@ -1,0 +1,269 @@
+use std::ffi::OsString;
+use std::fs::{self, File, OpenOptions};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::Context;
+
+use crate::domain::agent::agent_exit::AgentExit;
+use crate::domain::agent::agent_session::AgentSession;
+
+const POLL: Duration = Duration::from_millis(200);
+
+pub trait AgentRunner: Send + Sync {
+    /// Runs the agent to its end and says how its session ended.
+    fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit>;
+}
+
+/// Runs each session as a headless Claude Code process in the task's
+/// worktree, writing everything it prints to the session's log.
+pub struct ClaudeAgentRunner {
+    command: String,
+    model: Option<String>,
+}
+
+impl ClaudeAgentRunner {
+    pub fn new(command: impl Into<String>, model: Option<String>) -> Self {
+        Self {
+            command: command.into(),
+            model,
+        }
+    }
+}
+
+impl AgentRunner for ClaudeAgentRunner {
+    fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+        let child = self.spawn(session)?;
+        wait(child, session.timeout)
+    }
+}
+
+impl ClaudeAgentRunner {
+    fn spawn(&self, session: &AgentSession) -> anyhow::Result<Child> {
+        let log = create_log(session)?;
+        let errors = log.try_clone().context("could not open the agent's log")?;
+        Command::new(&self.command)
+            .args(self.arguments(session))
+            .current_dir(&session.worktree)
+            .env("PATH", path_with_this_binary())
+            .stdin(Stdio::null())
+            .stdout(log)
+            .stderr(errors)
+            .spawn()
+            .with_context(|| {
+                format!(
+                    "could not start the agent with `{}` in {}",
+                    self.command,
+                    session.worktree.display()
+                )
+            })
+    }
+
+    /// Nobody is present to approve a tool, so the session only gets the
+    /// tools the project allows and is refused the rest without asking.
+    fn arguments(&self, session: &AgentSession) -> Vec<OsString> {
+        let fixed = [
+            "--print".into(),
+            session.prompt.clone().into(),
+            "--output-format".into(),
+            "stream-json".into(),
+            "--verbose".into(),
+            "--permission-mode".into(),
+            "dontAsk".into(),
+            "--allowedTools".into(),
+            session.allowed_tools.join(",").into(),
+            "--add-dir".into(),
+            session.task_dir.clone().into_os_string(),
+        ];
+        let model = self
+            .model
+            .iter()
+            .flat_map(|model| ["--model".into(), OsString::from(model)]);
+        fixed.into_iter().chain(model).collect()
+    }
+}
+
+/// Two sessions of a phase started within the same second share a log:
+/// the second is added to it, so nothing an agent printed is lost.
+fn create_log(session: &AgentSession) -> anyhow::Result<File> {
+    if let Some(dir) = session.log.parent() {
+        fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
+    }
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&session.log)
+        .with_context(|| format!("could not open {}", session.log.display()))
+}
+
+/// The agent calls `factory` to read its task and report: it must find this
+/// same binary, wherever it was installed.
+fn path_with_this_binary() -> OsString {
+    let current = std::env::var_os("PATH").unwrap_or_default();
+    let own = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+    std::env::join_paths(own.into_iter().chain(std::env::split_paths(&current))).unwrap_or(current)
+}
+
+fn wait(mut child: Child, timeout: Duration) -> anyhow::Result<AgentExit> {
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().context("could not wait for the agent")? {
+            return Ok(if status.success() {
+                AgentExit::Completed
+            } else {
+                AgentExit::Failed(status.code())
+            });
+        }
+        if started.elapsed() >= timeout {
+            child.kill().context("could not stop the agent")?;
+            child.wait().context("could not wait for the agent")?;
+            return Ok(AgentExit::TimedOut);
+        }
+        thread::sleep(POLL.min(timeout));
+    }
+}
+
+/// What a test has the agent do in place of a real session.
+#[cfg(any(test, feature = "test-support"))]
+pub type AgentScript = Box<dyn Fn(&AgentSession) -> AgentExit + Send + Sync>;
+
+/// Agents held in memory: each session runs the next script, which acts on
+/// the factory as a real agent would, and every session is remembered.
+#[cfg(any(test, feature = "test-support"))]
+pub struct InMemoryAgentRunner {
+    scripts: std::sync::Mutex<std::collections::VecDeque<AgentScript>>,
+    sessions: std::sync::Mutex<Vec<AgentSession>>,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl InMemoryAgentRunner {
+    pub fn with(scripts: Vec<AgentScript>) -> Self {
+        Self {
+            scripts: std::sync::Mutex::new(scripts.into()),
+            sessions: std::sync::Mutex::new(vec![]),
+        }
+    }
+
+    /// The sessions that were started, in order.
+    pub fn sessions(&self) -> Vec<AgentSession> {
+        self.sessions.lock().unwrap().clone()
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl AgentRunner for InMemoryAgentRunner {
+    fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+        self.sessions.lock().unwrap().push(session.clone());
+        let script = self.scripts.lock().unwrap().pop_front();
+        match script {
+            Some(script) => Ok(script(session)),
+            None => anyhow::bail!(
+                "an agent was started for {} with no script left",
+                session.phase
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+    use crate::domain::task::phase::Phase;
+    use crate::domain::task::task_slug::TaskSlug;
+
+    #[test]
+    fn it_should_run_the_agent_in_the_worktree_and_log_what_it_prints() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(
+            dir.path(),
+            "pwd; for argument in \"$@\"; do echo \"$argument\"; done",
+        );
+        let session = session(dir.path(), Duration::from_secs(10));
+        let runner = ClaudeAgentRunner::new(agent, Some("opus".to_string()));
+
+        let exit = runner.run(&session).unwrap();
+
+        assert_eq!(exit, AgentExit::Completed);
+        assert_eq!(
+            fs::read_to_string(&session.log).unwrap(),
+            format!(
+                "{}\n--print\ndo the phase\n--output-format\nstream-json\n--verbose\n\
+                 --permission-mode\ndontAsk\n--allowedTools\nRead,Bash(git *)\n--add-dir\n{}\n\
+                 --model\nopus\n",
+                session.worktree.canonicalize().unwrap().display(),
+                session.task_dir.display()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_say_the_agent_failed_if_it_exits_with_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo broken >&2; exit 3");
+        let session = session(dir.path(), Duration::from_secs(10));
+        let runner = ClaudeAgentRunner::new(agent, None);
+
+        let exit = runner.run(&session).unwrap();
+
+        assert_eq!(exit, AgentExit::Failed(Some(3)));
+        assert_eq!(fs::read_to_string(&session.log).unwrap(), "broken\n");
+    }
+
+    #[test]
+    fn it_should_stop_an_agent_that_runs_past_its_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "sleep 30");
+        let session = session(dir.path(), Duration::from_millis(50));
+        let runner = ClaudeAgentRunner::new(agent, None);
+
+        let exit = runner.run(&session).unwrap();
+
+        assert_eq!(exit, AgentExit::TimedOut);
+    }
+
+    #[test]
+    fn it_should_fail_if_the_agent_cannot_be_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = session(dir.path(), Duration::from_secs(10));
+        let runner = ClaudeAgentRunner::new("no-such-agent-program", None);
+
+        let error = runner.run(&session).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "could not start the agent with `no-such-agent-program` in {}",
+                session.worktree.display()
+            )
+        );
+    }
+
+    fn session(dir: &Path, timeout: Duration) -> AgentSession {
+        let worktree = dir.join("worktree");
+        fs::create_dir_all(&worktree).unwrap();
+        AgentSession {
+            slug: TaskSlug::new("add-due-dates").unwrap(),
+            phase: Phase::Building,
+            worktree,
+            task_dir: dir.join("task"),
+            prompt: "do the phase".to_string(),
+            allowed_tools: vec!["Read".to_string(), "Bash(git *)".to_string()],
+            timeout,
+            log: dir.join("task").join("logs").join("building.jsonl"),
+        }
+    }
+
+    /// A program standing in for the agent's command.
+    fn script(dir: &Path, body: &str) -> String {
+        let path: PathBuf = dir.join("agent.sh");
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.display().to_string()
+    }
+}

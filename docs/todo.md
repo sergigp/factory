@@ -34,7 +34,7 @@ Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `
 The format of `questions.md` and how an answer refers to a numbered question (#16, #19) are settled in step 0 of the playbooks work. Still open:
 
 - **#16, #19, #20: done.** Questions are records in `questions.json`, asked and answered through the binary by id; an answered question never reads as open, and one left unanswered is handed to the agent's recommendation.
-- **Open questions are not checked by the gate.** An agent that asks a question and then reports done, without raising needs human, is not stopped.
+- **Open questions are checked by the gate: done.** Every gate of an agent's phase fails while a question is open.
 - **The board cannot answer yet.** The core has the questions, the answers and the notes; the desktop app is still read-only and shows none of them.
 - **#18 The status does not show that a task resumed after an answer.** It looks like a fresh task; only `factory history` shows the answer. The status should carry the answer, or at least say there is one.
 - **#21, #22, #23: done for verification.** There is no hand-written report any more (it is rendered from the findings); residue from a decided fix is a new finding; and the verify skill says the decided round applies the decisions without auditing again.
@@ -65,7 +65,7 @@ The factory's output is now an open pull request (`published`); a human reviews 
 - **#13 Commit guidance.** The playbook convention covers "commit, do not push". Still unsaid: the commit convention, and one commit or several.
 - **#15 Whether documentation outside the task list (the README) is in scope for building.**
 - **Verification's gate for findings: done.** The gate fails while a finding waits for a decision or for a decided fix. What it cannot check is that the agent recorded everything it found.
-- **A missing playbook is not checked by the gate.** The phase skill refuses to run, but the binary would still let a task be reported done in a phase without a playbook.
+- **A missing playbook: done for `factory run`,** which starts no agent for a phase without one and raises needs human. An agent driven by hand could still report done there.
 - **"Update the plan" is not a decision.** A finding is decided `fix` or `leave`. When the code is right and the plan is stale, the only choice is `leave`.
 
 ## 6. Playbook follow-ups, deferred
@@ -74,7 +74,7 @@ Part of the playbooks idea, but not needed for the first version.
 
 - **Profiles:** `factory init --profile rust-openspec` writes a matched set of playbooks and checks. Motivation: the planning, building and verification playbooks share a plan format, so they only work as a set.
 - **TypeScript playbooks**, from `/typescript:audit-change` and the `typescript-architect` skill.
-- **`factory instructions <phase> <task>`:** the binary prints the phase's instructions with the task's paths, note and playbook filled in, as `openspec instructions` does. Motivation: installed skills depend on where a session starts and on the agent runtime (#9, #10). Only worth building if generic phase skills that read the config are not enough.
+- **`factory instructions <task>`: done.** The phase skills are compiled into the binary, which sends them as the agent's prompt. The original idea, for the record: the binary prints the phase's instructions with the task's paths, note and playbook filled in, as `openspec instructions` does. Motivation: installed skills depend on where a session starts and on the agent runtime (#9, #10). Only worth building if generic phase skills that read the config are not enough.
 - **Scaling hints:** whether a playbook may be told the size of the change, or that it runs as a subagent (#8).
 - **A tool-neutral way to show the plan** in `factory-next` and for plan approval. The skill no longer names OpenSpec, but it only says "the planning playbook says where the plan is"; and the plan is in a worktree outside the repository, which a human cannot open from a session's file pane.
 - **The step that closes the plan before the merge** (`openspec archive`) is still in the `factory-review` skill. It needs a slot: an optional playbook for the review phase, or a section of the planning playbook.

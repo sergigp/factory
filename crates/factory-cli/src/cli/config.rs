@@ -27,6 +27,13 @@ pub struct ConfigView {
     pub build: Option<String>,
     pub test: Option<String>,
     pub lint: Option<String>,
+    /// The program that runs the agent of a phase.
+    pub agent_command: String,
+    pub agent_model: Option<String>,
+    pub agent_timeout_minutes: u64,
+    /// What a phase's agent may use without asking: the tools the project
+    /// allows, and the programs of the commands it declared.
+    pub agent_allowed_tools: Vec<String>,
 }
 
 pub fn run(finder: &ConfigFinder) -> Result<ConfigView, CliError> {
@@ -35,7 +42,12 @@ pub fn run(finder: &ConfigFinder) -> Result<ConfigView, CliError> {
 
 impl From<FactoryConfig> for ConfigView {
     fn from(config: FactoryConfig) -> Self {
+        let agent_allowed_tools = config.allowed_tools();
         Self {
+            agent_allowed_tools,
+            agent_command: config.agent.command,
+            agent_model: config.agent.model,
+            agent_timeout_minutes: config.agent.timeout_minutes,
             base_branch: config.base_branch,
             plan: config.planning.plan,
             planning_playbook: config.planning.playbook,
@@ -91,7 +103,21 @@ impl fmt::Display for ConfigView {
         })?;
         writeln!(f, "build:                 {}", declared(&self.build))?;
         writeln!(f, "test:                  {}", declared(&self.test))?;
-        writeln!(f, "lint:                  {}", declared(&self.lint))
+        writeln!(f, "lint:                  {}", declared(&self.lint))?;
+        writeln!(f, "agent command:         {}", self.agent_command)?;
+        if let Some(model) = &self.agent_model {
+            writeln!(f, "agent model:           {model}")?;
+        }
+        writeln!(
+            f,
+            "agent timeout:         {} minutes",
+            self.agent_timeout_minutes
+        )?;
+        writeln!(
+            f,
+            "agent may use:         {}",
+            self.agent_allowed_tools.join(", ")
+        )
     }
 }
 
@@ -140,6 +166,24 @@ mod tests {
                 build: Some("cargo build".to_string()),
                 test: Some("cargo test".to_string()),
                 lint: Some("cargo clippy".to_string()),
+                agent_command: "claude".to_string(),
+                agent_model: None,
+                agent_timeout_minutes: 60,
+                agent_allowed_tools: [
+                    "Read",
+                    "Edit",
+                    "Write",
+                    "Glob",
+                    "Grep",
+                    "Bash(git *)",
+                    "Bash(gh *)",
+                    "Bash(factory *)",
+                    "Bash(openspec *)",
+                    "Bash(scripts/tasks-done *)",
+                    "Bash(cargo *)",
+                ]
+                .map(String::from)
+                .to_vec(),
             })
         );
     }
