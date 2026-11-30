@@ -2,16 +2,22 @@ use super::error::CliError;
 use super::task_view::TaskView;
 use crate::domain::services::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
-pub fn run(finder: &TaskFinder, task: String) -> Result<TaskView, CliError> {
+pub fn run(finder: &TaskFinder, paths: &FactoryPaths, task: String) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
-    Ok(finder.find(&slug)?.into())
+    Ok(TaskView {
+        task_dir: Some(paths.task_dir(&slug).display().to_string()),
+        ..finder.find(&slug)?.into()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::cli::test_support::{SLUG, reported_in, task_in, task_repository};
+    use crate::application::cli::test_support::{
+        SLUG, reported_in, slug, task_in, task_repository,
+    };
     use crate::domain::task::outcome::Outcome;
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task::Task;
@@ -27,7 +33,7 @@ mod tests {
         };
         let finder = TaskFinder::new(task_repository(&dir, &[task]));
 
-        let response = run(&finder, SLUG.to_string());
+        let response = run(&finder, &dir.paths(), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -41,9 +47,15 @@ mod tests {
                 reported: None,
                 pull_request_url: Some("https://example.test/pr/1".to_string()),
                 worktree: None,
+                branch: Some("add-due-dates".to_string()),
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                waits_on: "agent".to_string(),
                 note: None,
                 next_steps: vec![
-                    "factory report add-due-dates <done|plan-gap|needs-human>".to_string()
+                    "factory report add-due-dates done --advance".to_string(),
+                    "factory report add-due-dates plan-gap --reason \"<why>\" --advance"
+                        .to_string(),
+                    "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
                 ],
                 updated_at: "2026-01-01T00:00:00+00:00".to_string(),
             })
@@ -72,15 +84,20 @@ mod tests {
             .into_iter()
             .map(|task| {
                 let finder = TaskFinder::new(task_repository(&dir, &[task]));
-                run(&finder, SLUG.to_string()).unwrap().next_steps
+                run(&finder, &dir.paths(), SLUG.to_string())
+                    .unwrap()
+                    .next_steps
             })
             .collect();
 
         assert_eq!(
             next_steps,
             vec![
-                vec!["factory start add-due-dates".to_string()],
-                vec!["factory report add-due-dates <done|needs-human>".to_string()],
+                vec!["factory plan add-due-dates".to_string()],
+                vec![
+                    "factory report add-due-dates done --advance".to_string(),
+                    "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+                ],
                 vec![
                     "factory approve add-due-dates".to_string(),
                     "factory feedback add-due-dates \"<text>\"".to_string()
@@ -88,9 +105,11 @@ mod tests {
                 vec!["factory advance add-due-dates".to_string()],
                 vec!["factory answer add-due-dates".to_string()],
                 vec![
-                    "factory report add-due-dates <review-approved|changes-requested>".to_string()
+                    "factory report add-due-dates review-approved --advance".to_string(),
+                    "factory report add-due-dates changes-requested --reason \"<why>\" --advance"
+                        .to_string(),
                 ],
-                vec!["factory report add-due-dates <deploy-detected>".to_string()],
+                vec!["factory report add-due-dates deploy-detected --advance".to_string()],
                 vec![],
                 vec![],
             ]
@@ -103,7 +122,7 @@ mod tests {
         let finder = TaskFinder::new(task_repository(&dir, &[]));
 
         assert_eq!(
-            run(&finder, SLUG.to_string()),
+            run(&finder, &dir.paths(), SLUG.to_string()),
             Err(CliError::new("task 'add-due-dates' not found"))
         );
     }
@@ -114,7 +133,7 @@ mod tests {
         let finder = TaskFinder::new(task_repository(&dir, &[]));
 
         assert_eq!(
-            run(&finder, "../etc".to_string()),
+            run(&finder, &dir.paths(), "../etc".to_string()),
             Err(CliError::new(
                 "task slug must be kebab-case, start with a letter and be at most 50 \
                  characters: '../etc'"

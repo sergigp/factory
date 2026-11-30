@@ -15,6 +15,13 @@ pub struct TaskView {
     pub reported: Option<String>,
     pub pull_request_url: Option<String>,
     pub worktree: Option<String>,
+    pub branch: Option<String>,
+    /// Where the task's record, questions and verification report live.
+    /// Only `factory status` fills it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_dir: Option<String>,
+    /// human, agent, factory or nobody.
+    pub waits_on: String,
     pub note: Option<String>,
     pub next_steps: Vec<String>,
     pub updated_at: String,
@@ -28,6 +35,9 @@ impl From<Task> for TaskView {
     fn from(task: Task) -> Self {
         Self {
             next_steps: task.next_steps(),
+            branch: task.branch(),
+            task_dir: None,
+            waits_on: task.waits_on().to_string(),
             slug: task.slug.to_string(),
             description: task.description.to_string(),
             phase: task.phase.to_string(),
@@ -71,6 +81,13 @@ impl fmt::Display for TaskView {
         if let Some(worktree) = &self.worktree {
             writeln!(f, "  worktree:     {worktree}")?;
         }
+        if let Some(branch) = &self.branch {
+            writeln!(f, "  branch:       {branch}")?;
+        }
+        if let Some(task_dir) = &self.task_dir {
+            writeln!(f, "  task files:   {task_dir}")?;
+        }
+        writeln!(f, "  waits on:     {}", self.waits_on)?;
         self.next_steps
             .iter()
             .try_for_each(|step| writeln!(f, "  next:         {step}"))

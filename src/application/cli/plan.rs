@@ -1,11 +1,11 @@
 use super::error::CliError;
 use super::task_view::TaskView;
-use crate::domain::services::task_starter::{TaskStarter, TaskStarterApi};
+use crate::domain::services::task_planner::{TaskPlanner, TaskPlannerApi};
 use crate::domain::task::task_slug::TaskSlug;
 
-pub fn run(starter: &TaskStarter, task: String) -> Result<TaskView, CliError> {
+pub fn run(starter: &TaskPlanner, task: String) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
-    Ok(starter.start(&slug)?.into())
+    Ok(starter.plan(&slug)?.into())
 }
 
 #[cfg(test)]
@@ -27,7 +27,7 @@ mod tests {
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 
     #[test]
-    fn it_should_start_a_task() {
+    fn it_should_move_a_task_to_planning() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[some_task()]);
         let config = FactoryConfig {
@@ -35,7 +35,7 @@ mod tests {
             ..some_config()
         };
         let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
-        let starter = TaskStarter::new(
+        let starter = TaskPlanner::new(
             tasks.clone(),
             config_repository(&dir, &config),
             worktrees.clone(),
@@ -65,7 +65,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
-        let starter = TaskStarter::new(
+        let starter = TaskPlanner::new(
             tasks.clone(),
             config_repository(&dir, &some_config()),
             worktrees.clone(),
@@ -76,7 +76,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot start a task in building"))
+            Err(CliError::new("cannot plan a task in building"))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
         assert_eq!(worktrees.list(), vec![]);
@@ -87,7 +87,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[some_task()]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
-        let starter = TaskStarter::new(
+        let starter = TaskPlanner::new(
             tasks.clone(),
             Arc::new(TomlConfigRepository::new(dir.paths())),
             worktrees.clone(),
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_start_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let starter = TaskStarter::new(
+        let starter = TaskPlanner::new(
             task_repository(&dir, &[]),
             config_repository(&dir, &some_config()),
             Arc::new(InMemoryWorktreeRepository::empty()),

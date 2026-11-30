@@ -1,11 +1,11 @@
 use std::fs;
+use std::path::Path;
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
-const GITIGNORE: &str = "# Local factory state: task records.\ntasks/\n";
 const COMMANDS_HINT: &str = "\n# Commands the factory runs itself to check a task's gates, in the task's worktree.\n# [commands]\n# build = \"cargo build\"\n# test = \"cargo test\"\n# lint = \"cargo clippy -- -D warnings\"\n";
 
 pub trait ConfigRepository: Send + Sync {
@@ -13,7 +13,9 @@ pub trait ConfigRepository: Send + Sync {
     fn save(&self, config: &FactoryConfig) -> anyhow::Result<()>;
 }
 
-/// Stores the configuration as `.factory/config.toml`, which is committed.
+/// Stores the configuration as `config.toml` in the project's home. A
+/// `.factory/config.toml` committed in the repository is read instead when
+/// it exists.
 pub struct TomlConfigRepository {
     paths: FactoryPaths,
 }
@@ -26,22 +28,14 @@ impl TomlConfigRepository {
 
 impl ConfigRepository for TomlConfigRepository {
     fn find(&self) -> anyhow::Result<Option<FactoryConfig>> {
-        let path = self.paths.config_file();
-        if !path.exists() {
-            return Ok(None);
-        }
-        let content = fs::read_to_string(&path)
-            .with_context(|| format!("could not read {}", path.display()))?;
-        toml::from_str(&content)
-            .map(Some)
-            .with_context(|| format!("could not parse {}", path.display()))
+        let own = self.read(&self.paths.config_file())?;
+        self.ensure_same_repository(own.as_ref())?;
+        Ok(self.read(&self.paths.repository_config_file())?.or(own))
     }
 
-    /// Also writes `.factory/.gitignore`, so the local state next to the
-    /// configuration stays out of git.
     fn save(&self, config: &FactoryConfig) -> anyhow::Result<()> {
-        let dir = self.paths.factory_dir();
-        fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
+        let dir = self.paths.home();
+        fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
         let content = toml::to_string_pretty(config).context("could not serialise config")?;
         let hint = if config.commands.is_empty() {
             COMMANDS_HINT
@@ -49,9 +43,34 @@ impl ConfigRepository for TomlConfigRepository {
             ""
         };
         fs::write(self.paths.config_file(), format!("{content}{hint}"))
-            .with_context(|| format!("could not write {}", self.paths.config_file().display()))?;
-        fs::write(self.paths.gitignore_file(), GITIGNORE)
-            .with_context(|| format!("could not write {}", self.paths.gitignore_file().display()))
+            .with_context(|| format!("could not write {}", self.paths.config_file().display()))
+    }
+}
+
+impl TomlConfigRepository {
+    fn read(&self, path: &Path) -> anyhow::Result<Option<FactoryConfig>> {
+        if !path.exists() {
+            return Ok(None);
+        }
+        let content = fs::read_to_string(path)
+            .with_context(|| format!("could not read {}", path.display()))?;
+        toml::from_str(&content)
+            .map(Some)
+            .with_context(|| format!("could not parse {}", path.display()))
+    }
+
+    /// Projects are named after the repository's directory, so two
+    /// repositories with the same name would share one home.
+    fn ensure_same_repository(&self, own: Option<&FactoryConfig>) -> anyhow::Result<()> {
+        let root = self.paths.root().display().to_string();
+        match own.and_then(|config| config.repository.as_ref()) {
+            Some(repository) if *repository != root => bail!(
+                "{} belongs to the repository at {repository}, not to {root}; set \
+                 FACTORY_HOME to keep this repository's tasks elsewhere",
+                self.paths.home().display()
+            ),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -66,6 +85,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let repository = TomlConfigRepository::new(dir.paths());
         let config = FactoryConfig {
+            repository: None,
             base_branch: "trunk".to_string(),
             audit_command: Some("/rust:audit-change".to_string()),
             worktrees_dir: Some("~/.herdr/worktrees/todo-cli".to_string()),
@@ -86,9 +106,9 @@ mod tests {
         let dir = TestFactoryDir::new();
         let repository = TomlConfigRepository::new(dir.paths());
 
-        repository.save(&FactoryConfig::initial()).unwrap();
+        repository.save(&initial(&dir)).unwrap();
 
-        assert_eq!(repository.find().unwrap(), Some(FactoryConfig::initial()));
+        assert_eq!(repository.find().unwrap(), Some(initial(&dir)));
     }
 
     #[test]
@@ -96,11 +116,54 @@ mod tests {
         let dir = TestFactoryDir::new();
         let repository = TomlConfigRepository::new(dir.paths());
 
-        repository.save(&FactoryConfig::initial()).unwrap();
+        repository.save(&initial(&dir)).unwrap();
 
         assert_eq!(
             fs::read_to_string(dir.paths().config_file()).unwrap(),
-            format!("base_branch = \"main\"\n{COMMANDS_HINT}")
+            format!(
+                "repository = \"{}\"\nbase_branch = \"main\"\n{COMMANDS_HINT}",
+                dir.paths().root().display()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_prefer_a_config_committed_in_the_repository() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        repository.save(&initial(&dir)).unwrap();
+        let committed = dir.paths().repository_config_file();
+        fs::create_dir_all(committed.parent().unwrap()).unwrap();
+        fs::write(&committed, "base_branch = \"trunk\"\n").unwrap();
+
+        assert_eq!(
+            repository.find().unwrap(),
+            Some(FactoryConfig {
+                repository: None,
+                base_branch: "trunk".to_string(),
+                audit_command: None,
+                worktrees_dir: None,
+                commands: Commands::default(),
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_the_project_home_belongs_to_another_repository() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        repository
+            .save(&FactoryConfig::initial(Path::new("/code/other/todo-cli")))
+            .unwrap();
+
+        assert_eq!(
+            repository.find().map_err(|error| error.to_string()),
+            Err(format!(
+                "{} belongs to the repository at /code/other/todo-cli, not to {}; set \
+                 FACTORY_HOME to keep this repository's tasks elsewhere",
+                dir.paths().home().display(),
+                dir.paths().root().display()
+            ))
         );
     }
 
@@ -112,16 +175,7 @@ mod tests {
         assert_eq!(repository.find().unwrap(), None);
     }
 
-    #[test]
-    fn it_should_keep_local_state_out_of_git() {
-        let dir = TestFactoryDir::new();
-        let repository = TomlConfigRepository::new(dir.paths());
-
-        repository.save(&FactoryConfig::initial()).unwrap();
-
-        assert_eq!(
-            fs::read_to_string(dir.paths().gitignore_file()).unwrap(),
-            GITIGNORE
-        );
+    fn initial(dir: &TestFactoryDir) -> FactoryConfig {
+        FactoryConfig::initial(dir.paths().root())
     }
 }

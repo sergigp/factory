@@ -12,10 +12,12 @@ worktree, that validates. **Gate (checked by the binary):** `openspec validate`.
 Planning is interactive. Ask the user whenever something is unclear; several rounds
 are expected. A plan that leaves questions open fails later, in building.
 
+`factory` commands work from the main checkout and from any of its worktrees.
+
 ## Steps
 
 1. `factory status <task> --json`. Stop unless `phase` is `planning`. If `needs_human`
-   is set, the task came back with a plan gap: show the reason, agree the fix with the
+   is not null, the task came back with a plan gap: show the reason, agree the fix with the
    user, then `factory answer <task> "<what was decided>"`.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input: `description`, and `note` if present. `note` is feedback on an

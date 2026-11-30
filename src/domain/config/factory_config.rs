@@ -1,16 +1,22 @@
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 
 use super::commands::Commands;
 use crate::domain::gate::check::Check;
 
-/// What a repository tells the factory about itself.
+/// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FactoryConfig {
+    /// The main checkout this configuration belongs to. Two repositories
+    /// with the same directory name would otherwise share a project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
     pub base_branch: String,
     /// Read by the verification skill; the binary never runs it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audit_command: Option<String>,
-    /// Where task worktrees go. Defaults to `~/.factory/worktrees/<repository>`.
+    /// Where task worktrees go. Defaults to `~/.factory/<project>/worktrees`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktrees_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Commands::is_empty")]
@@ -18,8 +24,9 @@ pub struct FactoryConfig {
 }
 
 impl FactoryConfig {
-    pub fn initial() -> Self {
+    pub fn initial(repository: &Path) -> Self {
         Self {
+            repository: Some(repository.display().to_string()),
             base_branch: "main".to_string(),
             audit_command: None,
             worktrees_dir: None,

@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::domain::config::factory_config::FactoryConfig;
@@ -12,16 +13,20 @@ pub enum Initialisation {
 
 pub struct FactoryInitialiser {
     configs: Arc<dyn ConfigRepository>,
+    repository: PathBuf,
 }
 
 impl FactoryInitialiser {
-    pub fn new(configs: Arc<dyn ConfigRepository>) -> Self {
-        Self { configs }
+    pub fn new(configs: Arc<dyn ConfigRepository>, repository: impl Into<PathBuf>) -> Self {
+        Self {
+            configs,
+            repository: repository.into(),
+        }
     }
 }
 
 pub trait FactoryInitialiserApi: Send + Sync {
-    /// Sets the factory up in a repository. An existing configuration is kept.
+    /// Sets the factory up for a repository. An existing configuration is kept.
     fn initialise(&self) -> Result<Initialisation, TaskError>;
 }
 
@@ -30,7 +35,7 @@ impl FactoryInitialiserApi for FactoryInitialiser {
         match self.configs.find()? {
             Some(existing) => Ok(Initialisation::AlreadyInitialised(existing)),
             None => {
-                let config = FactoryConfig::initial();
+                let config = FactoryConfig::initial(&self.repository);
                 self.configs.save(&config)?;
                 Ok(Initialisation::Created(config))
             }

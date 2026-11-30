@@ -2,33 +2,41 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::task::task_slug::TaskSlug;
 
-/// Where the factory keeps its files inside a repository's main checkout.
+/// Where the factory keeps a project's files: everything lives in the
+/// project's home, `~/.factory/<project>/`, so nothing is added to the
+/// repository.
 #[derive(Debug, Clone)]
 pub struct FactoryPaths {
     root: PathBuf,
+    home: PathBuf,
     worktrees_dir: PathBuf,
 }
 
 impl FactoryPaths {
-    /// Worktrees default to `~/.factory/worktrees/<repository>`, outside the
-    /// repository, so its tools never see a second copy of the code.
+    /// The project is named after the repository's directory. `FACTORY_HOME`
+    /// replaces `~/.factory`.
     pub fn new(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
-        let repository = root
+        let project = root
             .file_name()
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("repository"));
-        let worktrees_dir = home_dir()
-            .join(".factory")
-            .join("worktrees")
-            .join(repository);
+        let home = factory_home().join(project);
+        Self::at(root, home)
+    }
+
+    /// Worktrees default to the project's home, outside the repository, so
+    /// its tools never see a second copy of the code.
+    pub fn at(root: impl Into<PathBuf>, home: impl Into<PathBuf>) -> Self {
+        let home = home.into();
         Self {
-            root,
-            worktrees_dir,
+            root: root.into(),
+            worktrees_dir: home.join("worktrees"),
+            home,
         }
     }
 
-    /// Uses the directory a repository configured: absolute, starting with
+    /// Uses the directory a project configured: absolute, starting with
     /// `~/`, or relative to the repository root.
     pub fn with_worktrees_dir(self, configured: &str) -> Self {
         let worktrees_dir = match configured.strip_prefix("~/") {
@@ -41,24 +49,28 @@ impl FactoryPaths {
         }
     }
 
+    /// The repository's main checkout.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    pub fn factory_dir(&self) -> PathBuf {
-        self.root.join(".factory")
+    pub fn home(&self) -> &Path {
+        &self.home
     }
 
+    /// The project's own configuration, which `factory init` writes.
     pub fn config_file(&self) -> PathBuf {
-        self.factory_dir().join("config.toml")
+        self.home.join("config.toml")
     }
 
-    pub fn gitignore_file(&self) -> PathBuf {
-        self.factory_dir().join(".gitignore")
+    /// A configuration a team chose to commit. It wins over the project's
+    /// own when it exists.
+    pub fn repository_config_file(&self) -> PathBuf {
+        self.root.join(".factory").join("config.toml")
     }
 
     pub fn tasks_dir(&self) -> PathBuf {
-        self.factory_dir().join("tasks")
+        self.home.join("tasks")
     }
 
     pub fn task_dir(&self, slug: &TaskSlug) -> PathBuf {
@@ -72,6 +84,12 @@ impl FactoryPaths {
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
         self.worktrees_dir.join(slug.as_str())
     }
+}
+
+fn factory_home() -> PathBuf {
+    std::env::var_os("FACTORY_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home_dir().join(".factory"))
 }
 
 fn home_dir() -> PathBuf {
@@ -96,12 +114,12 @@ impl TestFactoryDir {
         }
     }
 
-    /// The repository root and the worktrees both live in the temp
+    /// The repository root and the project's home both live in the temp
     /// directory, as siblings.
     pub fn paths(&self) -> FactoryPaths {
         let root = self.dir.path().join("repository");
         std::fs::create_dir_all(&root).expect("create repository dir");
-        FactoryPaths::new(root).with_worktrees_dir("../worktrees")
+        FactoryPaths::at(root, self.dir.path().join("home"))
     }
 }
 
@@ -110,13 +128,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_should_put_worktrees_outside_the_repository_by_default() {
-        let paths = FactoryPaths::new("/code/todo-cli");
+    fn it_should_keep_every_file_in_the_project_home() {
+        let paths = FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli");
+        let slug = TaskSlug::new("add-due-dates").unwrap();
 
         assert_eq!(
-            paths.worktree(&TaskSlug::new("add-due-dates").unwrap()),
-            home_dir().join(".factory/worktrees/todo-cli/add-due-dates")
+            (
+                paths.config_file(),
+                paths.task_file(&slug),
+                paths.worktree(&slug)
+            ),
+            (
+                PathBuf::from("/home/me/.factory/todo-cli/config.toml"),
+                PathBuf::from("/home/me/.factory/todo-cli/tasks/add-due-dates/task.json"),
+                PathBuf::from("/home/me/.factory/todo-cli/worktrees/add-due-dates"),
+            )
         );
+    }
+
+    #[test]
+    fn it_should_name_the_project_after_the_repository_directory() {
+        let paths = FactoryPaths::new("/code/todo-cli");
+
+        assert_eq!(paths.home(), factory_home().join("todo-cli"));
     }
 
     #[test]
@@ -125,7 +159,7 @@ mod tests {
         let worktrees: Vec<PathBuf> = ["/tmp/trees", "~/.herdr/worktrees/todo-cli", ".trees"]
             .into_iter()
             .map(|configured| {
-                FactoryPaths::new("/code/todo-cli")
+                FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli")
                     .with_worktrees_dir(configured)
                     .worktree(&slug)
             })

@@ -61,8 +61,8 @@ impl Task {
         }
     }
 
-    pub fn start(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        self.ensure_phase(Phase::Backlog, "start")?;
+    pub fn plan(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_phase(Phase::Backlog, "plan")?;
         Ok(self.moved_to(Phase::Planning, "started", None, now))
     }
 
@@ -155,6 +155,22 @@ impl Task {
             || matches!(self.phase, Phase::Backlog | Phase::ReadyForDevelopment)
     }
 
+    /// Who makes the next move: a human, an agent doing the phase's work,
+    /// the factory waiting on a review or a deploy, or nobody.
+    pub fn waits_on(&self) -> &'static str {
+        match self.phase {
+            phase if phase.is_terminal() => "nobody",
+            _ if self.waits_on_human() => "human",
+            Phase::ReadyToReview | Phase::Merged => "factory",
+            _ => "agent",
+        }
+    }
+
+    /// The task's branch, named after it, while the task has a worktree.
+    pub fn branch(&self) -> Option<String> {
+        self.phase.has_worktree().then(|| self.slug.to_string())
+    }
+
     /// A task record may only be removed once nothing is in flight for it.
     pub fn ensure_removable(&self) -> Result<(), TaskError> {
         if self.phase.is_terminal() || self.phase == Phase::Backlog {
@@ -182,16 +198,16 @@ impl Task {
         match (&self.needs_human, self.phase, &self.reported) {
             (_, phase, _) if phase.is_terminal() => vec![],
             (Some(_), _, _) => vec![format!("factory answer {slug}")],
-            (None, Phase::Backlog, _) => vec![format!("factory start {slug}")],
+            (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
             (None, Phase::ReadyForDevelopment, _) => vec![
                 format!("factory approve {slug}"),
                 format!("factory feedback {slug} \"<text>\""),
             ],
             (None, _, Some(_)) => vec![format!("factory advance {slug}")],
-            (None, phase, None) => vec![format!(
-                "factory report {slug} <{}>",
-                reportable_outcomes(phase).join("|")
-            )],
+            (None, phase, None) => reportable_outcomes(phase)
+                .into_iter()
+                .map(|outcome| report_command(slug, outcome))
+                .collect(),
         }
     }
 
@@ -328,13 +344,28 @@ fn plan_gap_reason(note: Option<String>) -> String {
         .unwrap_or_else(|| "plan gap".to_string())
 }
 
-fn reportable_outcomes(phase: Phase) -> Vec<&'static str> {
+fn reportable_outcomes(phase: Phase) -> Vec<Outcome> {
     Outcome::ALL
         .into_iter()
         .filter(|outcome| match outcome {
             Outcome::NeedsHuman => phase.accepts_needs_human(),
             _ => phase.after(*outcome).is_some(),
         })
-        .map(Outcome::as_str)
         .collect()
+}
+
+/// The whole command an agent types to report an outcome and act on it.
+/// Needs human takes effect at once, so it has nothing to advance.
+fn report_command(slug: &TaskSlug, outcome: Outcome) -> String {
+    let reason = if outcome.requires_reason() {
+        " --reason \"<why>\""
+    } else {
+        ""
+    };
+    let advance = if outcome == Outcome::NeedsHuman {
+        ""
+    } else {
+        " --advance"
+    };
+    format!("factory report {slug} {outcome}{reason}{advance}")
 }

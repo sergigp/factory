@@ -6,22 +6,27 @@ use super::error::CliError;
 use crate::domain::services::factory_initialiser::{
     FactoryInitialiser, FactoryInitialiserApi, Initialisation,
 };
+use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct InitView {
     pub created: bool,
     pub base_branch: String,
+    pub config_file: String,
 }
 
-pub fn run(initialiser: &FactoryInitialiser) -> Result<InitView, CliError> {
+pub fn run(initialiser: &FactoryInitialiser, paths: &FactoryPaths) -> Result<InitView, CliError> {
+    let config_file = paths.config_file().display().to_string();
     Ok(match initialiser.initialise()? {
         Initialisation::Created(config) => InitView {
             created: true,
             base_branch: config.base_branch,
+            config_file,
         },
         Initialisation::AlreadyInitialised(config) => InitView {
             created: false,
             base_branch: config.base_branch,
+            config_file,
         },
     })
 }
@@ -32,8 +37,8 @@ impl fmt::Display for InitView {
             writeln!(
                 f,
                 "initialised with base branch '{}'; declare the build, test and lint \
-                 commands in .factory/config.toml",
-                self.base_branch
+                 commands in {}",
+                self.base_branch, self.config_file
             )
         } else {
             writeln!(
@@ -61,18 +66,22 @@ mod tests {
     fn it_should_initialise_the_factory() {
         let dir = TestFactoryDir::new();
         let configs = Arc::new(TomlConfigRepository::new(dir.paths()));
-        let initialiser = FactoryInitialiser::new(configs.clone());
+        let initialiser = FactoryInitialiser::new(configs.clone(), dir.paths().root());
 
-        let response = run(&initialiser);
+        let response = run(&initialiser, &dir.paths());
 
         assert_eq!(
             response,
             Ok(InitView {
                 created: true,
-                base_branch: "main".to_string()
+                base_branch: "main".to_string(),
+                config_file: dir.paths().config_file().display().to_string(),
             })
         );
-        assert_eq!(configs.find().unwrap(), Some(FactoryConfig::initial()));
+        assert_eq!(
+            configs.find().unwrap(),
+            Some(FactoryConfig::initial(dir.paths().root()))
+        );
     }
 
     #[test]
@@ -83,15 +92,16 @@ mod tests {
             ..some_config()
         };
         let configs = config_repository(&dir, &existing);
-        let initialiser = FactoryInitialiser::new(configs.clone());
+        let initialiser = FactoryInitialiser::new(configs.clone(), dir.paths().root());
 
-        let response = run(&initialiser);
+        let response = run(&initialiser, &dir.paths());
 
         assert_eq!(
             response,
             Ok(InitView {
                 created: false,
-                base_branch: "trunk".to_string()
+                base_branch: "trunk".to_string(),
+                config_file: dir.paths().config_file().display().to_string(),
             })
         );
         assert_eq!(configs.find().unwrap(), Some(existing));

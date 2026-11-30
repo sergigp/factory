@@ -11,6 +11,9 @@ work and how to report it.
 | `factory-build` | Building | In a fresh subagent. |
 | `factory-verify` | Verification | In a fresh subagent, never the one that built. |
 | `factory-publish` | Publishing | In a fresh subagent. |
+| `factory-review` | Ready to review | In the conversation: merging needs the user. |
+
+Each skill is named after its phase, like the binary's `factory plan`.
 
 They are kept here to be reviewed. To use them, link them into `~/.claude/skills/`:
 

@@ -1,3 +1,4 @@
+pub mod config_finder;
 pub mod factory_initialiser;
 pub mod gate_checker;
 pub mod outcome_reporter;
@@ -7,5 +8,5 @@ pub mod task_advancer;
 pub mod task_canceller;
 pub mod task_creator;
 pub mod task_finder;
+pub mod task_planner;
 pub mod task_remover;
-pub mod task_starter;

@@ -11,7 +11,7 @@ use crate::infrastructure::repositories::git_worktree_repository::WorktreeReposi
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
 
-pub struct TaskStarter {
+pub struct TaskPlanner {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
     configs: Arc<dyn ConfigRepository>,
@@ -19,7 +19,7 @@ pub struct TaskStarter {
     clock: Arc<dyn Clock>,
 }
 
-impl TaskStarter {
+impl TaskPlanner {
     pub fn new(
         tasks: Arc<dyn TaskRepository>,
         configs: Arc<dyn ConfigRepository>,
@@ -36,26 +36,26 @@ impl TaskStarter {
     }
 }
 
-pub trait TaskStarterApi: Send + Sync {
+pub trait TaskPlannerApi: Send + Sync {
     /// Moves a task from Backlog to Planning and creates its worktree and
     /// branch from the repository's base branch.
-    fn start(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
+    fn plan(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
 }
 
-impl TaskStarterApi for TaskStarter {
-    fn start(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+impl TaskPlannerApi for TaskPlanner {
+    fn plan(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
         let config = self.find_config()?;
-        let started = self.finder.find(slug)?.start(self.clock.now())?;
+        let planned = self.finder.find(slug)?.plan(self.clock.now())?;
         let worktree = Worktree::for_task(slug, &config.base_branch);
         self.worktrees.create(&worktree)?;
         let path = self.worktrees.find(&worktree)?.map(|state| state.path);
-        let started = started.with_worktree_path(path);
-        self.tasks.save(&started)?;
-        Ok(started)
+        let planned = planned.with_worktree_path(path);
+        self.tasks.save(&planned)?;
+        Ok(planned)
     }
 }
 
-impl TaskStarter {
+impl TaskPlanner {
     fn find_config(&self) -> Result<FactoryConfig, TaskError> {
         self.configs.find()?.ok_or(TaskError::NotInitialised)
     }

@@ -5,6 +5,7 @@ pub mod advance;
 pub mod answer;
 pub mod approve;
 pub mod cancel;
+pub mod config;
 pub mod error;
 pub mod feedback;
 pub mod gate;
@@ -12,9 +13,9 @@ pub mod gate_view;
 pub mod history;
 pub mod init;
 pub mod list;
+pub mod plan;
 pub mod remove;
 pub mod report;
-pub mod start;
 pub mod status;
 pub mod task_view;
 #[cfg(test)]
@@ -37,8 +38,10 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Commands {
-    /// Set the factory up in this repository.
+    /// Set the factory up for this repository. Nothing is written inside it.
     Init,
+    /// Show the configuration in effect for this repository.
+    Config,
     /// Capture a task in the backlog.
     Add {
         /// What is wanted, in your own words.
@@ -59,8 +62,8 @@ pub enum Commands {
     Status { task: String },
     /// Show everything that happened to a task, oldest first.
     History { task: String },
-    /// Start a backlog task: create its worktree and branch, move to planning.
-    Start { task: String },
+    /// Move a backlog task to planning: create its worktree and branch.
+    Plan { task: String },
     /// Approve the plan of a task that is ready for development.
     Approve { task: String },
     /// Send the plan of a task back to planning with feedback.

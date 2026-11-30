@@ -89,6 +89,7 @@ pub fn after(task: Task, event: &str, from: Phase, to: Phase, note: Option<&str>
 
 pub fn some_config() -> FactoryConfig {
     FactoryConfig {
+        repository: None,
         base_branch: "main".to_string(),
         audit_command: None,
         worktrees_dir: None,

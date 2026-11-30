@@ -14,7 +14,7 @@ pub trait TaskRepository: Send + Sync {
     fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()>;
 }
 
-/// Stores each task as `.factory/tasks/<slug>/task.json`.
+/// Stores each task as `tasks/<slug>/task.json` in the project's home.
 pub struct FileTaskRepository {
     paths: FactoryPaths,
 }
@@ -105,7 +105,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let repository = FileTaskRepository::new(dir.paths());
         let task = task("add-due-dates", now())
-            .start(now())
+            .plan(now())
             .unwrap()
             .report(
                 Outcome::NeedsHuman,
@@ -148,7 +148,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let repository = FileTaskRepository::new(dir.paths());
         let created = task("add-due-dates", now());
-        let started = created.clone().start(now()).unwrap();
+        let started = created.clone().plan(now()).unwrap();
         repository.save(&created).unwrap();
 
         repository.save(&started).unwrap();

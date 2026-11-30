@@ -13,10 +13,12 @@ repository's build, test and lint commands pass.
 You work without a human present. Do not ask questions in the conversation: decide,
 or raise needs human.
 
+`factory` commands work from the main checkout and from any of its worktrees.
+
 ## Steps
 
 1. `factory status <task> --json`. Stop unless `phase` is `building` and `needs_human`
-   is empty.
+   is null.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input:
    - `openspec/changes/<task>/` (proposal, design, specs, tasks).
@@ -26,8 +28,9 @@ or raise needs human.
      in earlier rounds.
 4. Implement the change with `/opsx:apply <task>`. Tick each task in `tasks.md` as it
    is done. Follow the repository's conventions (its `CLAUDE.md`, its architect skill).
-5. Run the commands under `[commands]` in `.factory/config.toml` of the main checkout
-   and fix what fails. The binary will run the same ones.
+5. Run the build, test and lint commands that `factory config --json` shows, in the
+   worktree, and fix what fails. `factory gate <task>` runs the whole gate without
+   moving the task.
 6. Commit everything on the task's branch. Uncommitted files fail the gate.
 7. Report one outcome:
    - Done: `factory report <task> done --advance`.
@@ -35,7 +38,7 @@ or raise needs human.
      requirements: `factory report <task> plan-gap --reason "<what is missing>" --advance`.
      Do not work around a plan gap.
    - Blocked or unsure about something a human must decide: write the questions to
-     `.factory/tasks/<task>/questions.md` in the main checkout, then
+     `<task_dir>/questions.md` (`task_dir` is in the status), then
      `factory report <task> needs-human --reason "<one-line summary>"`.
 
 ## If the gate fails

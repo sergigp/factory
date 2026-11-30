@@ -7,9 +7,10 @@ use serde::Serialize;
 
 use factory::application::cli::error::CliError;
 use factory::application::cli::{
-    Cli, Commands, add, advance, answer, approve, cancel, feedback, gate, history, init, list,
-    remove, report, start, status,
+    Cli, Commands, add, advance, answer, approve, cancel, config, feedback, gate, history, init,
+    list, plan, remove, report, status,
 };
+use factory::domain::services::config_finder::ConfigFinder;
 use factory::domain::services::factory_initialiser::FactoryInitialiser;
 use factory::domain::services::gate_checker::GateChecker;
 use factory::domain::services::outcome_reporter::OutcomeReporter;
@@ -19,8 +20,8 @@ use factory::domain::services::task_advancer::TaskAdvancer;
 use factory::domain::services::task_canceller::TaskCanceller;
 use factory::domain::services::task_creator::TaskCreator;
 use factory::domain::services::task_finder::TaskFinder;
+use factory::domain::services::task_planner::TaskPlanner;
 use factory::domain::services::task_remover::TaskRemover;
-use factory::domain::services::task_starter::TaskStarter;
 use factory::domain::task::task_slug::TaskSlug;
 use factory::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
@@ -43,9 +44,10 @@ use factory::infrastructure::shared::task_lock::{TaskLockGuard, TaskLocks};
 
 struct Services {
     initialiser: FactoryInitialiser,
+    config_finder: ConfigFinder,
     creator: TaskCreator,
     finder: TaskFinder,
-    starter: TaskStarter,
+    planner: TaskPlanner,
     reviewer: PlanReviewer,
     reporter: OutcomeReporter,
     gate_checker: GateChecker,
@@ -74,21 +76,23 @@ fn main() -> ExitCode {
 
 fn execute(cli: Cli) -> Result<ExitCode, CliError> {
     let root = repository_root::find(&std::env::current_dir().map_err(anyhow::Error::from)?)?;
-    let services = wire(locate(FactoryPaths::new(root))?);
+    let paths = locate(FactoryPaths::new(root))?;
+    let services = wire(paths.clone());
     let json = cli.json;
 
     match cli.command {
-        Commands::Init => show(json, &init::run(&services.initialiser)?),
+        Commands::Init => show(json, &init::run(&services.initialiser, &paths)?),
+        Commands::Config => show(json, &config::run(&services.config_finder)?),
         Commands::Add { description, slug } => {
             let _lock = services.locks.acquire_creation()?;
             show(json, &add::run(&services.creator, description, slug)?)
         }
         Commands::List { waiting } => show(json, &list::run(&services.finder, waiting)?),
-        Commands::Status { task } => show(json, &status::run(&services.finder, task)?),
+        Commands::Status { task } => show(json, &status::run(&services.finder, &paths, task)?),
         Commands::History { task } => show(json, &history::run(&services.finder, task)?),
-        Commands::Start { task } => {
+        Commands::Plan { task } => {
             let _lock = lock(&services.locks, &task)?;
-            show(json, &start::run(&services.starter, task)?)
+            show(json, &plan::run(&services.planner, task)?)
         }
         Commands::Approve { task } => {
             let _lock = lock(&services.locks, &task)?;
@@ -157,10 +161,11 @@ fn wire(paths: FactoryPaths) -> Services {
     );
 
     Services {
-        initialiser: FactoryInitialiser::new(configs.clone()),
+        initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
+        config_finder: ConfigFinder::new(configs.clone()),
         creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
         finder: TaskFinder::new(tasks.clone()),
-        starter: TaskStarter::new(
+        planner: TaskPlanner::new(
             tasks.clone(),
             configs.clone(),
             worktrees.clone(),

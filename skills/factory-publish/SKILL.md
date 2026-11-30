@@ -16,10 +16,12 @@ one step of `/openspec:finish` that publishing leaves out.
 
 You work without a human present.
 
+`factory` commands work from the main checkout and from any of its worktrees.
+
 ## Steps
 
 1. `factory status <task> --json`. Stop unless `phase` is `publishing` and
-   `needs_human` is empty.
+   `needs_human` is null.
 2. Work in the `worktree` path from the status.
 3. Make sure nothing is uncommitted, then `git push -u origin HEAD`. If the remote
    moved, `git pull --rebase` and push again. Never force-push.
@@ -30,8 +32,8 @@ You work without a human present.
    changes: never open a second one). The description contains:
    - why, from the change's proposal;
    - what changed;
-   - the verification report from `.factory/tasks/<task>/verification.md` in the main
-     checkout;
+   - the verification report from `<task_dir>/verification.md` (`task_dir` is in the
+     status);
    - the evidence;
    - after requested changes, how each requested point was addressed.
 6. Report one outcome:

@@ -53,8 +53,11 @@ mod tests {
                 reported: None,
                 pull_request_url: None,
                 worktree: None,
+                branch: None,
+                task_dir: None,
+                waits_on: "human".to_string(),
                 note: None,
-                next_steps: vec!["factory start add-due-dates".to_string()],
+                next_steps: vec!["factory plan add-due-dates".to_string()],
                 updated_at: "2026-01-01T00:00:00+00:00".to_string(),
             })
         );
