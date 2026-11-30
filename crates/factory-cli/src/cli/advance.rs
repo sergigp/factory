@@ -133,6 +133,40 @@ mod tests {
     }
 
     #[test]
+    fn it_should_say_that_a_plan_written_again_was_revised() {
+        let dir = TestFactoryDir::new();
+        let sent_back = Task {
+            note: Some("the design has no test plan".to_string()),
+            comment: Some("add it, change nothing else".to_string()),
+            ..reported_in(Phase::Planning, Outcome::Done, None)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&sent_back));
+        let advancer = task_advancer(
+            &dir,
+            tasks.clone(),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(InMemoryWorktreeRepository::empty()),
+            FakeCheckRunner::passing(),
+        );
+        let expected = Task {
+            phase: Phase::ReadyForDevelopment,
+            reported: None,
+            comment: None,
+            ..after(
+                sent_back,
+                "done",
+                Phase::Planning,
+                Phase::ReadyForDevelopment,
+                Some("plan revised after: the design has no test plan"),
+            )
+        };
+
+        run(&advancer, SLUG.to_string()).unwrap();
+
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
     fn it_should_keep_a_task_in_planning_if_change_does_not_validate() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);

@@ -24,7 +24,12 @@ it is in the playbook, not here.
 3. `factory finding list <task> --json`: what earlier rounds found.
    - **A finding is `to-fix`**: a human decided. Go to "After a human decided";
      do not audit again.
-   - **Otherwise**: follow the playbook to audit the implementation.
+   - **A finding is `plan-gap`**: an earlier round sent the task back to planning
+     for it. Check first, as the playbook says, whether the plan now closes it. If it
+     does: `factory finding fixed <task> <id>`, then audit. If it does not: report a
+     plan gap again (step 6) without auditing.
+   - **Otherwise**: follow the playbook to audit the implementation. Findings
+     already recorded as `fixed` or `left` are settled: do not record them again.
 4. Record every finding the playbook produces, one command each:
 
    ```bash
@@ -43,8 +48,10 @@ it is in the playbook, not here.
 6. Report one outcome:
    - A finding is `plan-gap`:
      `factory report <task> plan-gap --reason "<what is wrong with the plan>" --advance`.
+     The task goes back to planning and waits for a human there, who says how to
+     close the gap. The finding stays open until a later round finds it closed.
    - Findings are `needs-decision`:
-     `factory report <task> needs-human --reason "<n> findings need a decision: factory finding list <task>"`.
+     `factory report <task> needs-human --reason "<n> finding(s) need a decision: factory finding list <task>"`.
      The human decides each one with `factory decide <task> F2=fix F3=leave`.
    - Neither: `factory report <task> done --advance`.
 
@@ -71,7 +78,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
   never present something and stop. What you would ask becomes a finding recorded as `needs-decision`.
-- **Commit, do not push.** Work that is not committed fails the gate.**
+- **Commit, do not push.** Work that is not committed fails the gate.
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
 - **Stay inside the phase.** Never edit the plan. A plan that is wrong is a `plan-gap` finding.

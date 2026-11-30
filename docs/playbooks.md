@@ -59,6 +59,10 @@ A Rust and a TypeScript project differ only in which names they declare.
 
 The planning playbook decides what a plan looks like and where it lives. The building and verification playbooks read that plan. So the three must agree on the plan format: `openspec-plan`, `rust-build` and `rust-audit` are one set. A playbook says which plan format it expects in its `Applies to` section, and mixing sets is the user's responsibility.
 
+**The planning playbook states the plan's contract itself**: which sections a design has, how tasks are shaped, what the proposal says about evidence. It must not leave that to a project's own configuration of the planning tool. The first real run showed why: the audit needed sections that only one project's configuration asked for, so in another project the plan validated, was approved and built, and failed in verification. What a later playbook depends on belongs in the set; a project's configuration adds only what is specific to that project.
+
+**A set also says which checks it needs** (see `checks` above), so that a plan missing its contract fails at the plan's gate.
+
 ## The file
 
 ```markdown
@@ -98,7 +102,8 @@ The phase skill hands these over. A playbook must not look them up or ask for th
 | Worktree | Where to work. Never the main checkout. |
 | Task folder | Where the factory keeps the task's files, outside the repository. |
 | Base branch | What the task's branch is compared with. |
-| Note | Feedback on a plan, or what a reviewer asked for. Absent on a first pass. |
+| Note | What the task entered the phase with: feedback on a plan, the plan gap that sent it back, what a reviewer asked for, or `plan revised after: …` when the plan was written again since the last build. Absent on a first pass. |
+| Comment | What the human wrote, beyond their answers, when they last resumed the task in this phase. |
 | Failed rounds | How many times the gate failed in this phase, and the history of which checks failed. |
 | Open decisions | Verification only, after a human decided: the findings to fix. |
 
@@ -123,7 +128,7 @@ The phase skill needs one of three answers from a playbook, and turns it into th
 |---|---|
 | The work is complete | `done` |
 | Something a human must decide (open questions, or findings that need a decision) | `needs-human` |
-| The plan is wrong or incomplete | `plan-gap` |
+| The plan is wrong or incomplete | `plan-gap`. The task goes back to planning and needs a human there, who says how to close the gap; their answer is the comment planning starts from. |
 
 Structured files are written **only through the binary**, never by hand. The binary validates every write.
 
@@ -160,20 +165,20 @@ Statuses:
 |---|---|---|
 | `fixed` | The agent fixed it and committed the fix. | agent |
 | `needs-decision` | A human must choose between fix and leave. | agent |
-| `plan-gap` | The plan is wrong; the task goes back to planning. | agent |
+| `plan-gap` | The plan is wrong; the task goes back to planning. It stays open until a later verification round finds the revised plan closes it, and marks it `fixed`. | agent |
 | `left` | Recorded, not fixed. | agent (if the playbook allows it), or a human's `leave` |
 | `to-fix` | A human decided `fix`; the agent has not done it yet. | human |
 
 **Which finding gets which status is the playbook's decision**, not the factory's: whether the agent may fix anything on its own, what counts as safe to fix, and whether low-severity findings are recorded as `left` or raised. The playbook states this in its `Results` section. The factory only requires that every finding is recorded: nothing is dropped silently.
 
-The gate: verification cannot end while any finding is `needs-decision` or `to-fix`.
+The gate: verification cannot end as done while any finding is `needs-decision`, `to-fix` or `plan-gap`. A plan gap leaves the phase by its own outcome, which has no gate.
 
 Commands:
 
 - `factory finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]`: the agent records a finding. It can be recorded as `fixed`, `needs-decision`, `plan-gap` or `left`, never as `to-fix`.
 - `factory finding list <task>`: every finding, the worst first. With `--json` for an agent; with `--markdown` it prints the verification report that goes in the pull request, so no agent writes that report by hand.
 - `factory decide <task> F2=fix F3=leave`: the human decides. Once no finding waits for a decision, a task that needed a human resumes in verification, with the decisions as the answer.
-- `factory finding fixed <task> F2`: the agent marks a `to-fix` finding as fixed.
+- `factory finding fixed <task> F2`: the agent marks as fixed a `to-fix` finding it fixed, or a `plan-gap` finding that the revised plan closes.
 
 Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification. They keep their ids when a task comes back for another round.
 
@@ -213,7 +218,7 @@ Commands:
 
 - `factory question add <task> --question … [--context …] [--option … --option …] --recommendation …`: the agent asks. Asking does not pause the task; the phase skill reports needs human once everything is asked.
 - `factory question list <task> [--open]`: what the task asked, with the answers. `--json` for an agent.
-- `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, kept in the task's history. The task resumes in its phase.
+- `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, shown as `comment` in the task's status until the phase ends. The task resumes in its phase.
 
 **Answering always resumes the task.** A question the human did not answer becomes `defaulted`: it is left to the agent, who goes with its recommendation and records it as an assumption. So "stop asking and get on with it" needs no special answer, and a resumed task never has a question still waiting.
 

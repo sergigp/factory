@@ -172,12 +172,13 @@ mod tests {
                 finding("F1", FindingStatus::Fixed),
                 finding("F2", FindingStatus::NeedsDecision),
                 finding("F3", FindingStatus::ToFix),
+                finding("F4", FindingStatus::PlanGap),
             ],
             vec![
                 finding("F1", FindingStatus::Fixed),
                 finding("F2", FindingStatus::Left),
                 finding("F3", FindingStatus::Fixed),
-                finding("F4", FindingStatus::PlanGap),
+                finding("F4", FindingStatus::Fixed),
             ],
         ];
 
@@ -209,7 +210,7 @@ mod tests {
                 check(
                     "findings settled",
                     false,
-                    "open: F2 (needs-decision), F3 (to-fix)"
+                    "open: F2 (needs-decision), F3 (to-fix), F4 (plan-gap)"
                 ),
                 check("findings settled", true, "4 finding(s), none open"),
             ]

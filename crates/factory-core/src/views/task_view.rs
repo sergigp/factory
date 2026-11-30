@@ -30,6 +30,9 @@ pub struct TaskView {
     /// human, agent, factory or nobody.
     pub waits_on: String,
     pub note: Option<String>,
+    /// What a human wrote, beyond their answers, when they last resumed the
+    /// task in this phase.
+    pub comment: Option<String>,
     pub next_steps: Vec<String>,
     pub updated_at: String,
 }
@@ -63,6 +66,7 @@ impl From<Task> for TaskView {
             pull_request_url: task.pull_request_url,
             worktree: task.worktree_path,
             note: task.note,
+            comment: task.comment,
             updated_at: task.updated_at.to_rfc3339(),
         }
     }
@@ -90,6 +94,9 @@ impl fmt::Display for TaskView {
         writeln!(f, "  description:  {}", self.description)?;
         if let Some(note) = &self.note {
             writeln!(f, "  note:         {note}")?;
+        }
+        if let Some(comment) = &self.comment {
+            writeln!(f, "  comment:      {comment}")?;
         }
         if let Some(reason) = &self.needs_human {
             writeln!(f, "  needs human:  {reason}")?;

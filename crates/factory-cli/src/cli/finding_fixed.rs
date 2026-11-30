@@ -30,7 +30,7 @@ mod tests {
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
     #[test]
-    fn it_should_mark_the_findings_a_human_decided_to_fix_as_fixed() {
+    fn it_should_mark_a_decided_fix_and_a_closed_plan_gap_as_fixed() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
         let findings = finding_repository(
@@ -38,7 +38,7 @@ mod tests {
             &[
                 finding("F1", FindingStatus::ToFix),
                 finding("F2", FindingStatus::ToFix),
-                finding("F3", FindingStatus::ToFix),
+                finding("F3", FindingStatus::PlanGap),
             ],
         );
         let fixer = FindingFixer::new(tasks, findings.clone());
@@ -84,8 +84,8 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
-                    "F2 is needs-decision; only a finding a human decided to fix can be marked \
-                     fixed"
+                    "F2 is needs-decision; only a finding a human decided to fix, or a plan gap \
+                     the plan now closes, can be marked fixed"
                 )),
                 Err(CliError::new("finding 'F9' not found")),
                 Err(CliError::new(

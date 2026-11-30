@@ -23,8 +23,9 @@ impl FindingFixer {
 }
 
 pub trait FindingFixerApi: Send + Sync {
-    /// An agent says it did the fixes a human decided on. Nothing is marked
-    /// if any of the findings was not waiting for a fix. Returns every
+    /// An agent says it did the fixes a human decided on, or that the
+    /// revised plan closes a plan gap. Nothing is marked if any of the
+    /// findings was not waiting for either. Returns every
     /// finding of the task.
     fn mark_fixed(&self, slug: &TaskSlug, ids: &[FindingId]) -> Result<Vec<Finding>, FindingError>;
 }

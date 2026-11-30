@@ -56,13 +56,16 @@ mod tests {
         let tasks = task_repository(&dir, &[waiting]);
         let answerer =
             QuestionAnswerer::new(tasks.clone(), question_repository(&dir, &[]), clock());
-        let expected = after(
-            task_in(Phase::Building),
-            "answered",
-            Phase::Building,
-            Phase::Building,
-            Some("the fixture was stale, try again"),
-        );
+        let expected = Task {
+            comment: Some("the fixture was stale, try again".to_string()),
+            ..after(
+                task_in(Phase::Building),
+                "answered",
+                Phase::Building,
+                Phase::Building,
+                Some("the fixture was stale, try again"),
+            )
+        };
 
         let response = run(
             &answerer,
@@ -88,13 +91,16 @@ mod tests {
             ],
         );
         let answerer = QuestionAnswerer::new(tasks.clone(), questions.clone(), clock());
-        let resumed = after(
-            task_in(Phase::Planning),
-            "answered",
-            Phase::Planning,
-            Phase::Planning,
-            Some("Q2=b, Q3=warn = fine, but exit 0; and keep it small"),
-        );
+        let resumed = Task {
+            comment: Some("and keep it small".to_string()),
+            ..after(
+                task_in(Phase::Planning),
+                "answered",
+                Phase::Planning,
+                Phase::Planning,
+                Some("Q2=b, Q3=warn = fine, but exit 0; and keep it small"),
+            )
+        };
 
         let response = run(
             &answerer,
@@ -137,13 +143,16 @@ mod tests {
             ],
         );
         let answerer = QuestionAnswerer::new(tasks.clone(), questions.clone(), clock());
-        let resumed = after(
-            task_in(Phase::Planning),
-            "answered",
-            Phase::Planning,
-            Phase::Planning,
-            Some("Q2=a; write the plan now"),
-        );
+        let resumed = Task {
+            comment: Some("write the plan now".to_string()),
+            ..after(
+                task_in(Phase::Planning),
+                "answered",
+                Phase::Planning,
+                Phase::Planning,
+                Some("Q2=a, Q1 left to the recommendation; write the plan now"),
+            )
+        };
 
         let response = run(
             &answerer,

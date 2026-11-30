@@ -40,6 +40,32 @@ mod tests {
     }
 
     #[test]
+    fn it_should_tell_building_that_the_plan_was_revised() {
+        let dir = TestFactoryDir::new();
+        let revised = Task {
+            note: Some("plan revised after: plan gap: the design has no test plan".to_string()),
+            ..task_in(Phase::ReadyForDevelopment)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&revised));
+        let reviewer = PlanReviewer::new(tasks.clone(), clock());
+        let expected = Task {
+            phase: Phase::Building,
+            ..after(
+                revised,
+                "approved",
+                Phase::ReadyForDevelopment,
+                Phase::Building,
+                Some("plan revised after: plan gap: the design has no test plan"),
+            )
+        };
+
+        let response = run(&reviewer, SLUG.to_string());
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
     fn it_should_fail_to_approve_if_plan_is_not_ready() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);

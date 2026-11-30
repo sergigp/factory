@@ -19,6 +19,8 @@ export interface Task {
   branch: string | null;
   waits_on: WaitsOn;
   note: string | null;
+  /** What a human wrote, beyond their answers, when they last resumed the task. */
+  comment: string | null;
   next_steps: string[];
   updated_at: string;
 }

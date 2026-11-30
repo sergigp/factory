@@ -21,8 +21,11 @@ here.
    is null.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input:
-   - `note`, if present: after requested changes it holds what the reviewer asked
-     for. Every point must be addressed.
+   - `note`, if present. After requested changes it holds what the reviewer asked
+     for: every point must be addressed. If it starts with `plan revised after:`,
+     the plan was written again after the code was built: this is a second pass,
+     and the playbook says how to find what changed.
+   - `comment`, if present: what the human wrote when they last resumed the task.
    - `factory history <task>` if `failed_gates` is above 0, to see which checks
      failed in earlier rounds.
    - `factory question list <task> --json`: what was asked in this phase and the
@@ -40,7 +43,7 @@ here.
      Do not work around a plan gap.
    - Blocked or unsure about something a human must decide: ask each question (see
      "Asking a human"), then
-     `factory report <task> needs-human --reason "<n> questions: factory question list <task> --open"`.
+     `factory report <task> needs-human --reason "<n> question(s): factory question list <task> --open"`.
 
 ## Following the playbook
 
@@ -53,7 +56,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
   never present something and stop. What you would ask becomes a question recorded with `factory question add`.
-- **Commit, do not push, and do not open a pull request.** Publishing does both.**
+- **Commit, do not push, and do not open a pull request.** Publishing does both.
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
 - **Stay inside the phase.** Never rewrite the plan to fit the code. A plan that is wrong is a plan gap.

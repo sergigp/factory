@@ -87,6 +87,7 @@ mod tests {
                 playbook_problem: None,
                 waits_on: "agent".to_string(),
                 note: None,
+                comment: None,
                 next_steps: vec![
                     "factory report add-due-dates done --advance".to_string(),
                     "factory report add-due-dates plan-gap --reason \"<why>\" --advance"

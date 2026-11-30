@@ -18,7 +18,8 @@ Built on the `create-pull-request` skill, for a run with nobody present.
 
 Beyond what every playbook receives:
 
-- The plan's proposal: the why, and the evidence asked for.
+- The plan's proposal: the why, its `## Evidence` section (what the pull request
+  must show) and, if present, its `## Manual checks for the reviewer`.
 - The verification report: the output of `factory finding list <task> --markdown`.
   Paste it as it is; never write that section by hand.
 - `pull_request_url` in the task's status: set when the task came back after
@@ -39,24 +40,30 @@ Beyond what every playbook receives:
    - `git push -u origin HEAD`. After a rebase of a branch that was already pushed,
      `git push --force-with-lease`; never a plain force.
 
-2. **Produce the evidence** the proposal asks for, in a temporary directory outside
-   the repository. Command output is run for real, never written from memory.
-   Screenshots and videos follow the skill's rules. If the proposal asks for none,
-   skip this.
+2. **Produce the evidence** the proposal's `## Evidence` asks for, in a temporary
+   directory outside the repository. Command output is run for real, here, on the
+   pushed commit: never written from memory and never taken from a file an earlier
+   phase left. What the proposal asks for decides what is produced: where the skill
+   asks for more (a before and after from the base branch), add it only when it
+   helps a reviewer. Screenshots and videos follow the skill's rules. If the proposal
+   says "None", skip this.
 
 3. **Write the body** from the repository's pull request template, or the skill's,
    in a temporary file:
    - why, from the proposal: the problem, not the solution;
    - what changed: decisions and non-obvious effects, not the commit list;
    - the evidence;
-   - the verification report, pasted;
-   - what you ran and what you did not check.
+   - how it was verified: in the template's section for that ("How I verified it"),
+     put what you ran and what you did not check, then the verification report
+     pasted below it with its own heading removed. One section, not two;
+   - the proposal's manual checks for the reviewer, as a checklist.
 
    The body always describes the current state of the whole pull request.
 
 4. **Create or update the pull request.**
    - No pull request yet: `gh pr create --base <base-branch> --title … --body-file …`.
-     Not as a draft: the task is ready for review.
+     Not as a draft: the task is ready for review. The title is a Conventional
+     Commits summary, with a scope only if the repository restricts scopes.
    - It exists: `gh pr edit --title … --body-file …`. Never open a second one. Keep
      what someone else wrote in the body.
    - Attachments (`--attach`) need gh 2.99 or later. With an older gh, put command
@@ -67,7 +74,9 @@ Beyond what every playbook receives:
    nobody. Add one comment (`gh pr comment`) that lists each point of the request
    and how it was addressed. That list goes in the comment, not in the description.
 
-6. **Wait for CI** on the pushed commit (`gh pr checks --watch`). Red CI caused by
+6. **Wait for CI** on the pushed commit. Right after creating the pull request there
+   may be no checks yet: wait until `gh pr checks` lists some (or a minute passes
+   with none, which means the repository has no CI), then `gh pr checks --watch`. Red CI caused by
    the change is fixed here only when the fix is mechanical (formatting, a lint the
    local checks do not run); commit, push and wait again. Anything else is a question
    for a human.

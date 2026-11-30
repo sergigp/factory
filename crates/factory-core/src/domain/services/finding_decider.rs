@@ -80,7 +80,7 @@ impl FindingDecider {
         if task.needs_human.is_none() || findings.iter().any(Finding::awaits_decision) {
             return Ok(());
         }
-        let resumed = task.answer(Some(answer(decisions)), self.clock.now())?;
+        let resumed = task.answer(Some(answer(decisions)), None, self.clock.now())?;
         Ok(self.tasks.save(&resumed)?)
     }
 }

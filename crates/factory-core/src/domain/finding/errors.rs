@@ -19,7 +19,10 @@ pub enum FindingError {
         id: FindingId,
         status: FindingStatus,
     },
-    #[error("{id} is {status}; only a finding a human decided to fix can be marked fixed")]
+    #[error(
+        "{id} is {status}; only a finding a human decided to fix, or a plan gap the plan now \
+         closes, can be marked fixed"
+    )]
     NotToFix {
         id: FindingId,
         status: FindingStatus,

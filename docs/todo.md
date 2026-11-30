@@ -23,7 +23,7 @@ A **playbook** is a markdown file of instructions for one phase of one kind of p
 
 That work settles #1 to #11, #16 and #19, and most of #13. Everything below is outside it.
 
-**State on 2026-11-30:** steps 0 to 4 are done, except the archive step of review, which is still in the `factory-review` skill. Structured questions are built, and planning runs in rounds with nobody present (see [playbooks.md](playbooks.md#planning-in-rounds)). Step 5 is done: the gates run the checks each phase declares, and the binary no longer knows OpenSpec. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
+**State on 2026-11-30:** steps 0 to 4 are done, except the archive step of review, which is still in the `factory-review` skill. Structured questions are built, and planning runs in rounds with nobody present (see [playbooks.md](playbooks.md#planning-in-rounds)). Step 5 is done: the gates run the checks each phase declares, and the binary no longer knows OpenSpec. The first run on the new design is in section 8. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
 
 Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `/approve` or `/changes` comment counts as a verdict).
 
@@ -105,3 +105,29 @@ Part of the playbooks idea, but not needed for the first version.
 - The round counter reads oddly at the cap: `failed gates: 3 (cap 2)`. It means two more rounds after the first failure.
 - Lock files of removed tasks stay in the tasks folder.
 - The backlog confirmation in `factory-next` and "do not guess" in `factory-plan` both need a clearer rule for when to ask (related to #4).
+
+## 8. From the first run on the new design
+
+Task `let-me-fix-a-typo-in` in `todo-cli`, 2026-11-30: every phase in a fresh subagent, up to an open pull request. The full report is not kept; these are its findings.
+
+**Fixed right after the run**
+
+- The plan lacked the design sections the audit needs, because only another project's OpenSpec configuration asked for them; that cost a whole planning, building and verification loop. The plan's contract is now in the `openspec-plan` playbook, the build cycle in `rust-build`, and a planning check fails a design without it.
+- A `plan-gap` finding could never be closed and stayed in the pull request's report. It is now open until a later round marks it fixed.
+- A second pass through building after a revised plan looked like a first one. The note now carries `plan revised after: …` to the plan's approval and to building.
+- The human's comment could only be found by parsing a history line. It is now `comment` in the status, and a question left to the agent is named in the history.
+- Wording: whether a missing contract ends the audit (it does), what "left the questions unanswered" means, what a pushback comment does, scope-drift exemptions, how the review skills are used in the audit, evidence produced only by publishing, no human-only tasks in the task list, no commits that only tick a box.
+
+**Still open**
+
+- **Not exercised at all:** `factory decide` and `factory finding fixed` (no finding needed a decision), `factory feedback`, a failed gate, the round caps, the review phase.
+- **The planning gate cannot tell whether a plan gap was addressed.** It runs the same checks the old plan already passed. The note now tells the approver what to look for; nothing checks that the plan changed.
+- **The derived slug is cut mid-phrase** (`let-me-fix-a-typo-in`) and becomes the branch and the plan's name. Drop stop words, or cut where it reads well.
+- **The `next:` line after `--advance` reads like "do it again"**: it shows the next phase's commands with no sign that the phase changed hands.
+- **`ready-to-review` says it waits on the factory** (#30).
+- **The round cap is not explained in the status**: `failed gates: 0 (cap 2)`.
+- **Where the plan is, for a driver**: `factory-next` still has to open the planning playbook to find it. A `plan_path` in the status would remove that.
+- **Notes can be older than the questions for a moment**: an agent whose first write of `exploration.md` failed wrote it after reporting needs human.
+- **The recommendation is printed in full** next to each option in `factory question list`, which doubles its length.
+- **`gh` older than 2.99 cannot attach images**, so any task that needs one stops for a human on that machine.
+- **The conventions skill on a tiny program**: `rust-architect` assumes layers a single-file program does not have. The audit now says not to raise their absence, but the two automatic fixes of the run rested on soft readings of it.

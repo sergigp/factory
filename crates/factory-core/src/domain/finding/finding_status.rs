@@ -51,9 +51,14 @@ impl FindingStatus {
         }
     }
 
-    /// Whether verification cannot end while a finding stands here.
+    /// Whether verification cannot end as done while a finding stands
+    /// here. A plan gap is open too: it ends the phase as a plan gap, and
+    /// stays open until a later round finds the plan closes it.
     pub fn is_open(self) -> bool {
-        matches!(self, FindingStatus::NeedsDecision | FindingStatus::ToFix)
+        matches!(
+            self,
+            FindingStatus::NeedsDecision | FindingStatus::ToFix | FindingStatus::PlanGap
+        )
     }
 }
 

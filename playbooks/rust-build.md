@@ -23,6 +23,9 @@ Beyond what every playbook receives:
   the task list with each task's source path and line, and the project's own apply
   guidance (from `openspec/config.yaml`). That guidance is part of this playbook:
   follow it, except where it tells you to ask, pause, push or open a pull request.
+- The plan follows the contract in `openspec-plan`: `design.md` has
+  `## Types & Signatures`, `## Call Stack` and `## Test Plan`, and `tasks.md` is a
+  walking skeleton followed by one task per test.
 - The `rust-architect` skill, for the conventions. If it is not available, use the
   repository's `CLAUDE.md` and the conventions the surrounding code follows.
 
@@ -32,11 +35,20 @@ Beyond what every playbook receives:
    specs, design, tasks). If the instructions report the change as blocked or an
    artifact as missing, that is a plan gap: end with it.
 
-2. **After requested changes** (the note holds what a reviewer asked for): before
-   anything else, add one unticked task to `tasks.md` for each point of the request,
-   in a new section at the end named `Review round <n>`. The apply instructions do
-   nothing when every task is ticked, so the tasks must exist first. Then get the
+2. **When the task has been built before.** The apply instructions do nothing when
+   every task is ticked, so a second pass must add its tasks first, then get the
    apply instructions again.
+   - **After requested changes** (the note holds what a reviewer asked for): add one
+     unticked task to `tasks.md` for each point of the request, in a new section at
+     the end named `Review round <n>`.
+   - **After the plan was revised** (the note starts with `plan revised after:`):
+     the plan changed since the code was written. Compare what the plan says now
+     with what was built: `git log` shows the commits that touched
+     `openspec/changes/<task>/` after the last code commit, and `git diff` what they
+     changed. For each difference in behaviour, types or tests, add an unticked task
+     in a new section `Plan revision <n>`. If the revision only documents what is
+     already built, there is nothing to add: say so when you finish, and do not make
+     an empty commit.
 
 3. **After a failed gate** (failed rounds above 0): read which checks failed in the
    task's history and fix those first.
@@ -44,23 +56,51 @@ Beyond what every playbook receives:
 4. **Implement the pending tasks in order.** For each:
    - Confirm the checkbox at the task's source path and line still matches its
      description; if not, get the apply instructions again.
-   - Make the change, minimal and scoped to the task, following the conventions and
-     the project's apply guidance (for example, one red-green-refactor cycle per TDD
-     task).
+   - Make the change, minimal and scoped to the task, following the conventions.
    - Tick it: `- [ ]` to `- [x]`. Only when its behaviour is fully implemented, never
      when it is partial or deferred.
    - Commit, with the repository's commit convention (`git log --oneline -20` shows
-     it). The ticked `tasks.md` is part of the commit.
+     it). The tick goes in the same commit as the work: never a commit that only
+     ticks a box. A task with nothing to commit but its tick (a check you ran) is
+     ticked in the next commit, or in one last commit for the remaining ticks.
 
-5. **Tasks an agent cannot do.** A manual check the task list reserves for a human
-   (a native control, a real device, visual judgement) stays unticked only if the
-   plan's format allows the gate to pass with it; otherwise it is a question for a
-   human. Never tick a check you did not perform exactly as written, and never
-   replace it with an equivalent action.
+   **The walking skeleton task**: create only the structure and wiring the task
+   describes. No real logic yet, even if it looks trivial. If building it shows that
+   the design's types, signatures or call stack are wrong, that is a plan gap.
 
-6. **Run the checks** the factory's gate will run (`factory config --json` shows the
-   build, test and lint commands) plus `cargo fmt --check`, in the worktree. Fix what
-   fails. `factory gate <task>` runs the gate without moving the task.
+   **Each test task is exactly one red-green-refactor cycle**, in this order:
+   1. **Red**: write only the one test the task names, following the testing
+      conventions. Run it and confirm it fails on an assertion. A compile error or a
+      panic is not a valid red: add the compiling stub the test needs and run it
+      again. If it passes at once, the behaviour already exists: keep the test as a
+      regression test, skip green and refactor, tick the task, and list every such
+      test when you finish.
+   2. **Green**: the smallest change to production code that makes this test pass.
+      No behaviour that no failing test requires yet; later tasks drive it. Run the
+      whole suite: everything passes.
+   3. **Refactor**: clean up only the code this cycle touched, without changing
+      behaviour. Run the whole suite again. Skip it if nothing needs cleaning.
+
+   Never write production logic before a failing test that requires it, and never
+   more than one new test per cycle.
+
+   Every commit builds and passes the tests. With the skeleton wired end to end
+   nothing is left unused, so the lint passes too; if a commit must leave a lint
+   warning for a later task to resolve, say which in its message.
+
+5. **Checks against the real program.** Run them yourself, exactly as the task
+   describes, and tick one only if you did what it says and saw the expected result.
+   Never replace a check with an equivalent action and tick it. The plan's contract
+   keeps human-only checks out of `tasks.md`; if you find one there, or a task asks
+   you to produce evidence for the pull request, that is a plan gap in a plan that
+   otherwise builds: finish the other tasks, then raise it as a question for a human
+   with "move it to the proposal" as your recommendation.
+
+6. **Run the checks** the factory's gate will run: `factory gate <task>` runs them
+   all without moving the task, and `factory config --json` shows the commands. Use
+   those commands as declared, not variants of your own. Also run what the project's
+   CI runs and the gate does not (`cargo fmt --check` is the usual one). Fix what
+   fails.
 
 7. **Leave nothing uncommitted.** Do not push and do not open a pull request:
    publishing does both.

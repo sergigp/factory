@@ -12,6 +12,8 @@ use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use crate::domain::gate::gate_report::GateReport;
 
+const PLAN_REVISED: &str = "plan revised after: ";
+
 /// One deliverable moving through the factory. Every move is a transition
 /// here, so an illegal move cannot be represented by calling code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +34,10 @@ pub struct Task {
     /// for a plan gap, what a reviewer asked for.
     #[serde(default)]
     pub note: Option<String>,
+    /// What a human wrote, beyond their answers, when they last resumed the
+    /// task in this phase.
+    #[serde(default)]
+    pub comment: Option<String>,
     pub history: Vec<HistoryEntry>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -49,6 +55,7 @@ impl Task {
             pull_request_url: None,
             worktree_path: None,
             note: None,
+            comment: None,
             history: vec![HistoryEntry {
                 at: now,
                 event: "created".to_string(),
@@ -68,7 +75,8 @@ impl Task {
 
     pub fn approve(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_phase(Phase::ReadyForDevelopment, "approve")?;
-        Ok(self.moved_to(Phase::Building, "approved", None, now))
+        let revised = self.note.clone();
+        Ok(self.moved_to(Phase::Building, "approved", revised, now))
     }
 
     pub fn give_feedback(self, feedback: String, now: DateTime<Utc>) -> Result<Self, TaskError> {
@@ -104,7 +112,8 @@ impl Task {
             return Ok(self.fail_gate(gate, now));
         }
 
-        let moved = self.moved_to(to, report.outcome.as_str(), report.note.clone(), now);
+        let note = report.note.clone().or_else(|| self.revised_plan_note(to));
+        let moved = self.moved_to(to, report.outcome.as_str(), note, now);
         Ok(match report.outcome {
             Outcome::PlanGap => Self {
                 needs_human: Some(plan_gap_reason(report.note)),
@@ -114,13 +123,21 @@ impl Task {
         })
     }
 
-    pub fn answer(self, answer: Option<String>, now: DateTime<Utc>) -> Result<Self, TaskError> {
+    /// A human resumes the task. The answer goes to the history; what they
+    /// wrote beyond answering stays on the task for the agent that resumes.
+    pub fn answer(
+        self,
+        answer: Option<String>,
+        comment: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, TaskError> {
         if self.needs_human.is_none() {
             return Err(TaskError::NotWaitingOnHuman);
         }
         Ok(Self {
             needs_human: None,
             failed_gates: 0,
+            comment: given(comment),
             ..self.recorded("answered", answer, now)
         })
     }
@@ -229,6 +246,18 @@ impl Task {
         }
     }
 
+    /// A plan written again, after feedback or a plan gap, says so to
+    /// whoever judges it and to whoever builds it: without it a second pass
+    /// looks like a first.
+    fn revised_plan_note(&self, to: Phase) -> Option<String> {
+        match (self.phase, to, &self.note) {
+            (Phase::Planning, Phase::ReadyForDevelopment, Some(note)) => {
+                Some(format!("{PLAN_REVISED}{note}"))
+            }
+            _ => None,
+        }
+    }
+
     fn next_phase(&self, outcome: Outcome) -> Result<Phase, TaskError> {
         self.phase.after(outcome).ok_or(TaskError::InvalidOutcome {
             outcome,
@@ -300,6 +329,7 @@ impl Task {
             failed_gates: 0,
             reported: None,
             note: note.clone(),
+            comment: None,
             worktree_path: self.worktree_path.clone().filter(|_| to.has_worktree()),
             ..self.with_history(event, from, to, note, now)
         }

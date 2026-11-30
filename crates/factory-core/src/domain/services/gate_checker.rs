@@ -129,7 +129,8 @@ impl GateChecker {
     }
 
     /// Verification is not over while a finding waits for a human's
-    /// decision, or for the fix a human decided on.
+    /// decision, for the fix a human decided on, or for the plan to close a
+    /// gap.
     fn findings_settled(&self, slug: &TaskSlug) -> Result<GateCheck, TaskError> {
         let findings = self.findings.list(slug)?;
         let open: Vec<String> = findings

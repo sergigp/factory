@@ -54,12 +54,13 @@ impl QuestionAnswererApi for QuestionAnswerer {
         comment: Option<String>,
     ) -> Result<Task, QuestionError> {
         let task = self.finder.find(slug)?;
-        let resumed = task.answer(note(answers, comment), self.clock.now())?;
         let questions = self.questions.list(slug)?;
         let answered = answers
             .iter()
             .map(|(id, answer)| Question::find_in(&questions, *id)?.answer(answer.clone()))
             .collect::<Result<Vec<Question>, QuestionError>>()?;
+        let left = left_to_the_agent(&questions, answers);
+        let resumed = task.answer(note(answers, &left, &comment), comment, self.clock.now())?;
 
         self.save_all(slug, &answered)?;
         self.leave_the_rest_to_the_agent(slug)?;
@@ -87,15 +88,33 @@ impl QuestionAnswerer {
     }
 }
 
-/// The answer as the task's history keeps it: `Q1=a, Q2=only on weekdays;
-/// and keep it small`.
-fn note(answers: &[(QuestionId, String)], comment: Option<String>) -> Option<String> {
+/// The open questions a human resumed the task without answering.
+fn left_to_the_agent(questions: &[Question], answers: &[(QuestionId, String)]) -> Vec<QuestionId> {
+    questions
+        .iter()
+        .filter(|question| question.is_open())
+        .map(|question| question.id)
+        .filter(|id| answers.iter().all(|(answered, _)| answered != id))
+        .collect()
+}
+
+/// The answer as the task's history keeps it: `Q1=a, Q2 left to the
+/// recommendation; and keep it small`.
+fn note(
+    answers: &[(QuestionId, String)],
+    left: &[QuestionId],
+    comment: &Option<String>,
+) -> Option<String> {
     let by_id = answers
         .iter()
         .map(|(id, answer)| format!("{id}={}", answer.trim()))
+        .chain(
+            left.iter()
+                .map(|id| format!("{id} left to the recommendation")),
+        )
         .collect::<Vec<_>>()
         .join(", ");
-    let parts: Vec<String> = [Some(by_id), comment]
+    let parts: Vec<String> = [Some(by_id), comment.clone()]
         .into_iter()
         .flatten()
         .map(|part| part.trim().to_string())

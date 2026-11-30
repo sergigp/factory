@@ -16,10 +16,10 @@ fast. Never pad the findings: an honest short list beats a thorough-looking one.
 ## Applies to
 
 - Rust projects built with cargo.
-- Plans written by the `openspec-plan` playbook: an OpenSpec change named after the
-  task, whose `design.md` has the contract sections `## Types & Signatures`,
-  `## Call Stack` and `## Test Plan` (the project's `openspec/config.yaml` asks for
-  them under `rules.design`).
+- Plans written by the `openspec-plan` playbook, which states the contract: an
+  OpenSpec change named after the task, whose `design.md` has `## Review` and
+  `## Test Plan` always, and `## Types & Signatures` and `## Call Stack` when the
+  change adds or changes types, ports or flows.
 
 ## Inputs
 
@@ -29,12 +29,17 @@ Beyond what every playbook receives:
   `design.md` and `tasks.md` from `artifactPaths.*.existingOutputPaths`.
 - The findings already recorded for the task (`factory finding list <task> --json`).
   Never record again something that is already there as `fixed` or `left`: a human
-  or an earlier round settled it.
+  or an earlier round settled it. A finding still `plan-gap` is from an earlier
+  round that sent the task back to planning: see step 1.
 - The `rust-architect` skill, for the conventions. If it is not available, use the
   repository's `CLAUDE.md` and the conventions the surrounding code follows, and say
-  so in a finding's summary where it mattered.
-- The `code-review` and `simplify` skills, for passes c and d. If one is not
-  available, do that pass yourself by reading the patch.
+  so in a finding's summary where it mattered. Apply what fits the size of the
+  project: a single-file program has no layers or ports to check, and their absence
+  is not a finding.
+- The `code-review` and `simplify` skills, as checklists for passes c and d: read
+  what they look for and apply it yourself to the patch. Do not run them as they
+  are: they pick their own diff with git, and `simplify` edits code. If one is not
+  available, do the pass from your own judgement.
 - `cargo mutants`. If it is not installed, skip pass e, apply no automatic fix (gate
   1 cannot be checked) and record one `tests` finding, `medium`, `left`: "mutation
   testing not run: cargo-mutants is not installed".
@@ -48,27 +53,42 @@ Beyond what every playbook receives:
    as `needs-decision` with what fails and why, and end: nothing is audited on a
    red suite.
 
-1. **Check the contract exists.** If `design.md` does not have the contract sections,
-   record a `no-contract` finding (plan-gap lane) and skip pass a: there is no
-   contract to audit against. Do not fabricate a contract comparison.
+1. **Check the contract exists**, before anything else that takes time.
+   - `design.md` has no `## Test Plan`, or it adds types, ports or flows and has no
+     `## Types & Signatures` or `## Call Stack`: record a `no-contract` finding
+     (plan-gap lane) and **end the audit here**. Do not run the passes, do not fix
+     anything, do not fabricate a contract comparison: the task goes back to
+     planning, and whatever you did would be done again.
+   - An earlier round left a finding as `plan-gap`: check whether the plan now closes
+     it. If it does, it is settled (the phase skill marks it fixed) and the audit goes
+     on. If it does not, end the audit: it is still a plan gap.
+   - A contract written after the code, to match it, proves nothing by comparison.
+     If the task's history shows the plan was revised after building, say so in the
+     summary of any `contract` finding, and do not treat "the design names it" as a
+     reason to leave a convention finding (gate 3) for something the first plan did
+     not name.
 
 2. **Determine the code in scope.**
-   - Start from the files `design.md` names: that is the declared scope.
+   - The declared scope is the files `design.md` names: the path comments in
+     `## Types & Signatures`, and any file its other sections name.
    - The diff range is the task's branch against the base branch:
      `git merge-base <base-branch> HEAD`, then `git diff <merge-base>...HEAD`. The
      work is committed, so never rely on "the current diff", which is empty.
    - Write the diff **once** to a patch file in a temporary directory outside the
      repository (`git diff <merge-base>...HEAD > "$TMPDIR/<task>.patch"`). Every later
      step reads this file; nobody re-derives the range.
-   - A file touched by git but absent from the design, or the reverse, is a
-     `scope-drift` finding (decide lane).
+   - A source file touched by git but absent from the design, or the reverse, is a
+     `scope-drift` finding (decide lane). These are never scope drift: the plan's own
+     files under `openspec/`, the test files that hold the tests of `## Test Plan`,
+     and documentation that the proposal or a task names.
 
 3. **Run the review passes.** Each returns findings as
    `{file, line_or_area, category, summary}`. Passes a and c also fill the risk
    fields of step 4 (`trigger, likelihood, impact, self_heals, consequence`);
    `confidence` is set by step 5, never self-reported.
 
-   **When you can start subagents and the patch is over ~150 changed lines:** start
+   **When you can start subagents and the patch is over ~150 changed lines of code
+   and tests (the plan's markdown does not count):** start
    pass e as a background command first, then run passes a to d as separate
    subagents at once. Give each the task, the artifacts read above, the file scope
    and the **patch file path**: the patch is the review target, they must not run
@@ -96,11 +116,11 @@ Beyond what every playbook receives:
       (layering, naming, fn ordering, port and repository conventions, functional
       style, the deliberate-deviations list). `category: convention`.
 
-   c. **Correctness**: review the patch with `code-review` at high effort, on the
-      explicit range from step 2. `category: correctness`.
+   c. **Correctness**: review the patch for bugs, with what `code-review` looks for
+      at high effort. `category: correctness`.
 
-   d. **Simplification and efficiency**: review the same range with `simplify`, in
-      review-only mode: it must not apply fixes, step 6 owns that.
+   d. **Simplification and efficiency**: review the patch with what `simplify` looks
+      for. Review only: nothing is applied here, step 6 owns that.
       `category: simplification`.
 
    e. **Test strength (mutation testing)**, as a background command, not a subagent:
@@ -199,13 +219,15 @@ Beyond what every playbook receives:
       above) in the code being changed. Unprotected code is never refactored
       automatically.
    2. **No existing test edited**: the fix may add tests but must not change an
-      existing assertion. Needing to means behaviour changed: skip it and reclassify
-      it as a decide finding.
+      assertion that is there before the fix, whether this task wrote it or an
+      earlier one. Needing to means behaviour changed: skip it and reclassify it as
+      a decide finding. A finding that is about a test's own assertion (it asserts
+      nothing, or the wrong thing) is not an automatic fix: it is a `test-gap`.
    3. **Not a decision**: not on the deliberate-deviations list of `rust-architect`,
       not a type or signature named in `design.md` (that is a plan gap, not a fix),
       and the resulting code follows the conventions.
-   4. **Still green**: `cargo test`,
-      `cargo clippy --all-targets --all-features -- -D warnings` and
+   4. **Still green**: the test and lint commands the factory's gate runs
+      (`factory config --json` shows them; use them as declared) and
       `cargo fmt --check` pass after the fix.
 
    Gates 1 to 3 are checked per finding. Gate 4 is batched: apply every finding that
@@ -221,7 +243,7 @@ Record every finding that survived, with the factory's words:
 
 | From | Severity | Category | Status |
 |---|---|---|---|
-| auto-fix lane, applied | `low` | `conventions` | `fixed` |
+| auto-fix lane (`convention` or `simplification`), applied | `low` | `conventions` | `fixed` |
 | auto-fix lane, skipped at a gate | `low` | `conventions` | `left`, with the gate in the summary |
 | auto-test lane, test added | `medium` | `tests` | `fixed` |
 | auto-test lane, could not be killed within the conventions | `medium` | `tests` | `needs-decision` |
@@ -235,6 +257,8 @@ Record every finding that survived, with the factory's words:
   than the factory's: `[scope-drift] src/cli.rs is not in the design`.
 - For `needs-decision`, the risk is the assessment in one line:
   `L2 realistic · I3 permanent · self-heals: never · confirmed. Trigger: given …, when …, then …. If left: …`.
+- A `low` decide finding recorded as `left` has no risk field: put the trigger in
+  its summary, in one clause.
 - The recommendation is `fix` for action `code-fix`. For action `plan-gap` it is
   `leave`, and the risk says the design is stale and what it would take to bring the
   code back to it. For `undecided`, recommend what is cheaper to undo.
@@ -254,5 +278,5 @@ a new finding by the table above.
 - A check in gate 4 that fails before any automatic fix was applied: the branch
   arrived broken, which building's gate should have caught.
 
-A `plan-gap` finding ends the phase as a plan gap. This playbook never edits
-`design.md`, `tasks.md` or the specs.
+A `plan-gap` finding ends the audit at once and the phase as a plan gap (step 1).
+This playbook never edits `design.md`, `tasks.md` or the specs.

@@ -47,7 +47,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
   never present something and stop. What you would ask becomes a question recorded with `factory question add`.
-- **Push only the task's branch.** Never force-push without `--force-with-lease`, never push to the base branch, never merge.**
+- **Push only the task's branch.** Never force-push without `--force-with-lease`, never push to the base branch, never merge.
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
 - **Stay inside the phase.** Do not change the code or the plan, beyond a mechanical fix the playbook allows. Anything that closes or archives the plan belongs to the review phase, after approval.
@@ -61,6 +61,9 @@ If the status has `playbook_problem` instead of `playbook`, the phase cannot run
 `factory report <task> needs-human --reason "<playbook_problem>"` and stop. There is
 no fallback.
 
-The binary allows one retry after a failed gate, then raises needs human itself.
+## If the gate fails
 
-The task is now in `ready-to-review`. End with the pull request link.
+`advance` prints each check. Fix what failed and report `done` again. The binary
+allows one retry, then raises needs human itself.
+
+Once the task is in `ready-to-review`, end with the pull request link.

@@ -88,9 +88,10 @@ impl Finding {
         Ok(Self { status, ..self })
     }
 
-    /// The agent did the fix a human decided on.
+    /// The agent did the fix a human decided on, or found that the revised
+    /// plan closes a plan gap.
     pub fn mark_fixed(self) -> Result<Self, FindingError> {
-        if self.status != FindingStatus::ToFix {
+        if !matches!(self.status, FindingStatus::ToFix | FindingStatus::PlanGap) {
             return Err(FindingError::NotToFix {
                 id: self.id,
                 status: self.status,
