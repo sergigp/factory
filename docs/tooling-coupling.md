@@ -73,6 +73,18 @@ The build, test and lint commands are already declared by the user in the config
 | 22 | Applying a decision "exactly" can leave residue (here, three surviving mutants outside the decided scope). Whether that is a new question or a line in the report is not said. |
 | 23 | "Fresh view" and "do not audit again" conflict in the answered round; the driver's prompt settled it, not the skill. |
 
+### Publishing and review, seen when the trial reached a real pull request
+
+| # | Problem |
+|---|---|
+| 24 | A solo developer cannot get a GitHub verdict: the author of a pull request cannot approve it or request changes on it. Ready to review needs a second way to receive the verdict, for example from the human through the factory. |
+| 25 | The publishing gate only checks that the pull request is open. The task advanced while CI was still running. |
+| 26 | The publish skill does not say which base branch to target, and the status does not show it. |
+| 27 | The publish skill handles a moved task branch, not a moved base branch. The task branch was one commit behind `main`. |
+| 28 | The `create-pull-request` skill adds an agent label when the repository has such labels, which conflicts with a no-attribution rule; and its attachments need a newer `gh` than the one installed. Both are examples of a wrapped tool bringing its own rules. |
+| 29 | Where the verification report goes in the pull request template, and whether publishing runs build and tests again, is not said. |
+| 30 | In ready to review the status says the task waits on the factory, while it really waits on a human reviewer. |
+
 ## Questions to settle
 
 - **What a user declares per phase.** One instruction per phase (a command, a skill, a file, free text)? Per repository, per user, or both? What is the default when nothing is declared?
