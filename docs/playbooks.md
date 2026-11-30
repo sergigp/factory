@@ -4,7 +4,7 @@ How a project tells the factory how to do the work of a phase, and what a playbo
 
 The factory knows phases, gates and outcomes ([phase.md](phase.md), [phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**. The problems that led here are in [tooling-coupling.md](tooling-coupling.md).
 
-> **Status:** declaring playbooks and findings are built. The parts marked *(to build)* are not: structured questions.
+> **Status:** built: declaring playbooks, findings, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks). Not built, marked *(to build)*: structured questions, so the other phases still write a `questions.md`. Not decided: where the step that closes a plan before the merge goes (see "Not covered here").
 
 ## What a playbook is
 
@@ -229,4 +229,7 @@ Most playbooks start as a command written for a human at the keyboard. Convertin
 
 ## Not covered here
 
-The round a task is in after requested changes, evidence, and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).
+- **Closing the plan before the merge.** With OpenSpec the change is archived after approval. That step is still written in the `factory-review` skill, the one place a skill names a tool. It is optional by nature (a project without OpenSpec has nothing to archive), which does not fit "a phase without a playbook does not run", so it needs its own decision.
+- **A human who wants the plan updated instead of the code.** A decision on a finding is `fix` or `leave`. "The code is right, update the plan" has no decision of its own: today it is `leave`, with the stale plan noted in the finding's risk.
+- **A missing playbook is not checked by the gate.** The phase skill refuses to run and raises needs human; nothing in the binary stops a task from being reported done without one.
+- The round a task is in after requested changes, evidence, and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).

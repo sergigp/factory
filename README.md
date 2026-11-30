@@ -25,6 +25,7 @@ cargo install --path crates/factory-cli
 | `apps/desktop` | The desktop board: Tauri with React and TypeScript, on the same core. Early: a read-only board with live updates. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
+| `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
 
 ## Quick start
 
@@ -150,7 +151,7 @@ Nothing is written inside the repository. Each repository is a project under `~/
 
 ## Agent skills
 
-The `skills/` directory holds the Claude Code skills that do each phase's work (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-review`). See [skills/README.md](skills/README.md).
+The `skills/` directory holds the Claude Code skills that run each phase by following the project's playbook (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-review`). See [skills/README.md](skills/README.md).
 
 ## Further reading
 

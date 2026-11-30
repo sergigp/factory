@@ -23,6 +23,8 @@ A **playbook** is a markdown file of instructions for one phase of one kind of p
 
 That work settles #1 to #11, #16 and #19, and most of #13. Everything below is outside it.
 
+**State on 2026-11-30:** steps 0 to 4 are done, except structured questions (the other phases still write `questions.md`) and the archive step of review, which is still in the `factory-review` skill. Step 5 is not started. Writing the playbooks also answered some items below; they are marked "addressed in a playbook", which means the instruction exists, not that the binary checks it.
+
 Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `/approve` or `/changes` comment counts as a verdict).
 
 ## 1. Question loop
@@ -31,25 +33,24 @@ Already fixed, so not listed: #17 (the verify skill now names lint) and #24 (a `
 
 The format of `questions.md` and how an answer refers to a numbered question (#16, #19) are settled in step 0 of the playbooks work. Still open:
 
+- **Structured questions are not built.** Decided in [playbooks.md](playbooks.md) ("Questions"): a `questions.json` with ids, options and stored answers, written through the binary, and `factory answer` taking ids. Verification no longer needs it, since its questions are findings; planning, building and publishing still write `questions.md`.
 - **#18 The status does not show that a task resumed after an answer.** It looks like a fresh task; only `factory history` shows the answer. The status should carry the answer, or at least say there is one.
 - **#20 Nothing says what happens to `questions.md` once answered.** It was left as is and still reads as open, so publishing could pick it up. Decide: delete, archive per round, or mark answered.
-- **#21 The verify skill says "update the report, commit", but the report cannot be committed.** `verification.md` lives in the task folder under `~/.factory/<project>/tasks/<task>/`, outside the repository. Fix the wording; only code is committed.
-- **#22 Applying a decision exactly can leave residue.** In the run, three surviving mutants were outside the decided scope. Say whether that is a new question or a line in the report.
-- **#23 "Fresh view" and "do not audit again" conflict in the answered round.** The driver's prompt settled it, not the skill. The skill should say that the answered round applies the decision and does not start a new audit.
+- **#21, #22, #23: done for verification.** There is no hand-written report any more (it is rendered from the findings); residue from a decided fix is a new finding; and the verify skill says the decided round applies the decisions without auditing again.
 - **`reported` is `null` in the status after a needs-human report.** The flag is the record, but an agent expected the outcome there.
 
 ## 2. Publishing
 
 **Motivation:** the publishing gate only checks that a pull request is open, so a task can reach review with red CI, a stale branch or nothing new pushed. Publishing is the last autonomous phase, so what it lets through lands on a human.
 
-- **#25 The task advanced while CI was still running.** The gate should wait for CI, or at least fail when it is red.
-- **#26 The base branch to target is not said**, and the status does not show it. The config has `base_branch`; the skill should use it and the status should print it.
-- **#27 A moved base branch is not handled.** The skill handles a moved task branch only. In the run the task branch was one commit behind `main`. Decide whether publishing rebases or merges, and whether verification runs again afterwards.
-- **#29 Where the verification report goes in the pull request, and whether publishing runs build and tests again, is not said.**
+- **#25 The task advanced while CI was still running.** Addressed in a playbook: `pr-with-evidence` waits for CI. The gate still only checks that the pull request is open, so it should wait for CI itself, or at least fail when it is red.
+- **#26 The base branch to target.** Addressed in a playbook: the skill hands over the base branch and `pr-with-evidence` targets it. The status still does not print it.
+- **#27 A moved base branch.** Addressed in a playbook: `pr-with-evidence` rebases on the base branch and runs the checks again. Still open: whether verification should run again after a rebase that brought in other people's code.
+- **#29: done.** The verification report is rendered by `factory finding list <task> --markdown` and pasted in the pull request; the playbook runs the checks again only after a rebase.
 - **#39 The gate passes trivially on a returning task.** The pull request is already open, so the gate cannot tell that nothing was pushed. It should check that the remote branch is at the local commit.
 - **#14 Evidence has no handoff.** The proposal asks for command output in the pull request; the build agent produced it by hand and it survived only in its final message. Evidence needs a place in the task folder, and a way for a task to declare what is required (also an open point in [phases.md](phases.md) and [roadmap.md](roadmap.md)).
 - **The docs promise more than the binary checks.** [phases.md](phases.md) says the gate is "description complete and required evidence attached"; `gate_checker.rs` checks only that the pull request is open. Make one match the other.
-- **#28 and #41 are examples of a wrapped tool bringing its own rules** (an agent label against a no-attribution rule, attachments needing a newer `gh`, "do not list changes since the last review"). They are handled when `create-pull-request` becomes a publishing playbook; listed here so they are checked then.
+- **#28 and #41: addressed in a playbook.** `pr-with-evidence` adds no agent label, falls back when `gh` cannot attach, and puts the answer to each review point in a comment instead of the description.
 
 ## 3. Ready to review, merge and after
 
@@ -72,8 +73,7 @@ The format of `questions.md` and how an answer refers to a numbered question (#1
 - **#36 The status does not say a task is in a second round, and the request is one flat string.** Several review points are not separate items, and inline comments lose their file and line.
 - **#37 `verification.md` and the evidence from the first round are stale in the second.** Say whether a report is overwritten, appended or kept per round, and that evidence must be produced again.
 - **#38 What verification audits in a second round is not said:** the whole branch or only the rework. Nothing records the last verified commit.
-- **#40 The reviewer is not told that the rework landed.** Editing the description sends no notification, and no skill asks for a comment.
-- **#42 `/opsx:apply` does nothing when every task is already ticked**, so rework tasks must be added before it is called. Check this when building gets its playbook.
+- **#40 and #42: addressed in a playbook.** `pr-with-evidence` comments on the pull request when rework lands, and `rust-build` adds the rework tasks before it asks OpenSpec what is pending.
 
 A likely common fix for #35 to #38: a round number and a structured review request on the task record, with per-round reports.
 
@@ -82,7 +82,9 @@ A likely common fix for #35 to #38: a round number and a structured review reque
 - **#12 Formatting is not a declared command, and the gate is not compared with what CI runs.** A gate can pass while CI fails. Declared gate checks (playbooks step 5) make a format check possible; nothing yet makes the gate match CI.
 - **#13 Commit guidance.** The playbook convention covers "commit, do not push". Still unsaid: the commit convention, and one commit or several.
 - **#15 Whether documentation outside the task list (the README) is in scope for building.**
-- **Verification has no real gate for findings.** [phases.md](phases.md) says "no open findings"; the binary checks only committed work and build, test and lint. Whether findings are closed is the agent's word. A structured report (playbooks step 0) would let the binary check it.
+- **Verification's gate for findings: done.** The gate fails while a finding waits for a decision or for a decided fix. What it cannot check is that the agent recorded everything it found.
+- **A missing playbook is not checked by the gate.** The phase skill refuses to run, but the binary would still let a task be reported done in a phase without a playbook.
+- **"Update the plan" is not a decision.** A finding is decided `fix` or `leave`. When the code is right and the plan is stale, the only choice is `leave`.
 
 ## 6. Playbook follow-ups, deferred
 
@@ -92,7 +94,9 @@ Part of the playbooks idea, but not needed for the first version.
 - **TypeScript playbooks**, from `/typescript:audit-change` and the `typescript-architect` skill.
 - **`factory instructions <phase> <task>`:** the binary prints the phase's instructions with the task's paths, note and playbook filled in, as `openspec instructions` does. Motivation: installed skills depend on where a session starts and on the agent runtime (#9, #10). Only worth building if generic phase skills that read the config are not enough.
 - **Scaling hints:** whether a playbook may be told the size of the change, or that it runs as a subagent (#8).
-- **A tool-neutral way to show the plan** in `factory-next` and for plan approval. Today it reads `openspec/changes/<task>/` in a worktree outside the repository, which a human cannot open from a session's file pane.
+- **A tool-neutral way to show the plan** in `factory-next` and for plan approval. The skill no longer names OpenSpec, but it only says "the planning playbook says where the plan is"; and the plan is in a worktree outside the repository, which a human cannot open from a session's file pane.
+- **The step that closes the plan before the merge** (`openspec archive`) is still in the `factory-review` skill. It needs a slot: an optional playbook for the review phase, or a section of the planning playbook.
+- **Where playbooks are kept.** They are in this repository's `playbooks/` and linked into `~/.factory/playbooks`. Whether they belong here or with the user's other tooling is open.
 
 ## 7. Small, independent fixes
 

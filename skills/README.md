@@ -1,8 +1,13 @@
 # Factory skills
 
-What an agent follows to do the work of a phase. The rules themselves (legal moves,
-gates, round caps) live in the `factory` binary; these skills only say how to do the
-work and how to report it.
+The shell around the work of a phase: check the task's status, follow the project's
+playbook, report the outcome. The rules themselves (legal moves, gates, round caps)
+live in the `factory` binary, and how a project does the work lives in its playbooks
+([../playbooks](../playbooks), [../docs/playbooks.md](../docs/playbooks.md)). So these
+skills name no tool: no OpenSpec, no language, no pull request skill.
+
+The one exception is `factory-review`, which still archives the OpenSpec change
+before merging; that step has no playbook slot yet.
 
 | Skill | Phase | Runs |
 |---|---|---|

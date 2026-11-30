@@ -1,17 +1,17 @@
 ---
 name: factory-build
-description: Building phase of a factory task. Implements the approved OpenSpec change in the task's worktree, or reworks it after requested changes. Use when a factory task is in `building`, or when factory-next sends you here.
+description: Building phase of a factory task. Follows the project's building playbook to implement the approved plan in the task's worktree, or to rework it after requested changes. Use when a factory task is in `building`, or when factory-next sends you here.
 argument-hint: "<task-slug>"
 ---
 
 # Factory: building
 
-**Deliverable:** code and tests committed; every task in the change ticked.
-**Gate (checked by the binary):** work committed, all tasks ticked, and the
-repository's build, test and lint commands pass.
+**Deliverable:** the plan implemented, with tests, committed.
+**Gate (checked by the binary):** work committed, every task of the plan done, and
+the repository's build, test and lint commands pass.
 
-You work without a human present. Do not ask questions in the conversation: decide,
-or raise needs human.
+How the plan is implemented is the project's business: it is in the playbook, not
+here.
 
 `factory` commands work from the main checkout and from any of its worktrees.
 
@@ -21,13 +21,11 @@ or raise needs human.
    is null.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input:
-   - `openspec/changes/<task>/` (proposal, design, specs, tasks).
-   - `note`, if present: after requested changes it holds what the reviewer asked for.
-     Address every point. Add a task to `tasks.md` for each one and tick it when done.
-   - `factory history <task>` if `failed_gates` is above 0, to see which checks failed
-     in earlier rounds.
-4. Implement the change with `/opsx:apply <task>`. Tick each task in `tasks.md` as it
-   is done. Follow the repository's conventions (its `CLAUDE.md`, its architect skill).
+   - `note`, if present: after requested changes it holds what the reviewer asked
+     for. Every point must be addressed.
+   - `factory history <task>` if `failed_gates` is above 0, to see which checks
+     failed in earlier rounds, and for the answer if the task resumed after one.
+4. Follow the playbook to implement the plan.
 5. Run the build, test and lint commands that `factory config --json` shows, in the
    worktree, and fix what fails. `factory gate <task>` runs the whole gate without
    moving the task.
@@ -38,13 +36,38 @@ or raise needs human.
      requirements: `factory report <task> plan-gap --reason "<what is missing>" --advance`.
      Do not work around a plan gap.
    - Blocked or unsure about something a human must decide: write the questions to
-     `<task_dir>/questions.md` (`task_dir` is in the status), then
+     `<task_dir>/questions.md` (`task_dir` is in the status), numbered, each with its
+     options and your recommendation, then
      `factory report <task> needs-human --reason "<one-line summary>"`.
+
+## Following the playbook
+
+The playbook is the file at `playbook` in the status. Read it whole and follow it;
+it says how this project does the work of this phase. You give it: the task slug, the
+`worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
+and `failed_gates` with `factory history <task>` when it is above 0.
+
+These rules hold whatever the playbook says. Where it disagrees, the rules win:
+
+- **Nobody is present.** Never ask in the conversation, never wait for direction,
+  never present something and stop. What you would ask becomes a question in `<task_dir>/questions.md`.
+- **Commit, do not push, and do not open a pull request.** Publishing does both.**
+- **Do not move the task from inside the playbook.** Only the steps of this skill
+  run `factory report`.
+- **Stay inside the phase.** Never rewrite the plan to fit the code. A plan that is wrong is a plan gap.
+- **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
+  config to get through the gate.
+- If the playbook names a slash command you cannot run, read that command's file and
+  follow it under these rules. If it names a skill that is not available, do what
+  the playbook says for that case.
+
+If the status has `playbook_problem` instead of `playbook`, the phase cannot run:
+`factory report <task> needs-human --reason "<playbook_problem>"` and stop. There is
+no fallback.
 
 ## If the gate fails
 
 `advance` prints each check. Fix the failing ones, commit, and report `done` again.
-The binary allows two more rounds; after that it raises needs human on its own. Do
-not weaken tests, lint rules or the config to get through.
+The binary allows two more rounds; after that it raises needs human on its own.
 
 Finish with what `factory status <task>` says now.

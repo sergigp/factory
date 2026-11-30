@@ -1,0 +1,91 @@
+---
+name: pr-with-evidence
+phase: publishing
+description: Pushes the task's branch and opens or updates its pull request, with the verification report and the evidence the plan asks for.
+---
+
+# pr-with-evidence
+
+Built on the `create-pull-request` skill, for a run with nobody present.
+
+## Applies to
+
+- Repositories hosted on GitHub, with `gh` authenticated.
+- Any plan format whose proposal says which evidence the pull request must carry.
+  With the `openspec-plan` set, that is `openspec/changes/<task>/proposal.md`.
+
+## Inputs
+
+Beyond what every playbook receives:
+
+- The plan's proposal: the why, and the evidence asked for.
+- The verification report: the output of `factory finding list <task> --markdown`.
+  Paste it as it is; never write that section by hand.
+- `pull_request_url` in the task's status: set when the task came back after
+  requested changes, and the pull request already exists.
+- The `create-pull-request` skill, for the title, the template and the rules of each
+  section. If it is not available: a Conventional Commits title, and a body with
+  Why, What changes, Evidence and Verification sections.
+
+## Steps
+
+1. **Bring the branch up to date and push.**
+   - Nothing may be uncommitted.
+   - `git fetch origin`. If the base branch moved, rebase the task's branch on
+     `origin/<base-branch>`. A conflict you cannot resolve mechanically is a question
+     for a human. After a rebase, run the build, test and lint commands again
+     (`factory config --json`): a red result is a question for a human, not
+     something to fix here.
+   - `git push -u origin HEAD`. After a rebase of a branch that was already pushed,
+     `git push --force-with-lease`; never a plain force.
+
+2. **Produce the evidence** the proposal asks for, in a temporary directory outside
+   the repository. Command output is run for real, never written from memory.
+   Screenshots and videos follow the skill's rules. If the proposal asks for none,
+   skip this.
+
+3. **Write the body** from the repository's pull request template, or the skill's,
+   in a temporary file:
+   - why, from the proposal: the problem, not the solution;
+   - what changed: decisions and non-obvious effects, not the commit list;
+   - the evidence;
+   - the verification report, pasted;
+   - what you ran and what you did not check.
+
+   The body always describes the current state of the whole pull request.
+
+4. **Create or update the pull request.**
+   - No pull request yet: `gh pr create --base <base-branch> --title … --body-file …`.
+     Not as a draft: the task is ready for review.
+   - It exists: `gh pr edit --title … --body-file …`. Never open a second one. Keep
+     what someone else wrote in the body.
+   - Attachments (`--attach`) need gh 2.99 or later. With an older gh, put command
+     output in the body as text; for images or videos that cannot be attached, that
+     is a question for a human.
+
+5. **After requested changes, tell the reviewer.** Editing the description notifies
+   nobody. Add one comment (`gh pr comment`) that lists each point of the request
+   and how it was addressed. That list goes in the comment, not in the description.
+
+6. **Wait for CI** on the pushed commit (`gh pr checks --watch`). Red CI caused by
+   the change is fixed here only when the fix is mechanical (formatting, a lint the
+   local checks do not run); commit, push and wait again. Anything else is a question
+   for a human.
+
+## Results
+
+The branch is pushed and at the local commit, the pull request is open against the
+base branch with its description, evidence and verification report, and CI is green.
+
+## When to stop for a human
+
+- No remote, or no permission to push or to open the pull request.
+- Evidence that cannot be produced, or cannot be attached.
+- A rebase conflict, or checks that go red after the rebase.
+- CI that stays red for a reason that is not mechanical.
+
+## Differences from the `create-pull-request` skill
+
+- **No agent label and no AI attribution**, whatever labels the repository has.
+- **Never a draft**, and never merge.
+- No assignee unless `gh` runs with a person's own credentials (`--assignee @me`).

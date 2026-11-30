@@ -23,7 +23,7 @@ this task's are.
 ## 2. Read its state
 
 `factory status <task> --json`. Use `phase`, `needs_human`, `reported`, `note`,
-`worktree`, `task_dir`, `waits_on` and `next_steps`. `next_steps` lists the only
+`worktree`, `task_dir`, `playbook`, `waits_on` and `next_steps`. `next_steps` lists the only
 commands that are legal now; `waits_on` says whose move it is (human, agent, factory
 or nobody).
 
@@ -31,10 +31,12 @@ or nobody).
 
 | State | What to do |
 |---|---|
-| `needs_human` is not null | Show the reason and `<task_dir>/questions.md` if it exists. Get the user's answer, then `factory answer <task> "<answer>"` and continue from step 2. |
+| `needs_human` is not null, in `verification` | Show `factory finding list <task>`: the findings that wait for a decision, each with its risk and the recommendation. Get the user's decision on each one, then `factory decide <task> F2=fix F3=leave`. The task resumes once none is left to decide; continue from step 2. If no finding waits for a decision, the reason is something else: handle it as the next row. |
+| `needs_human` is not null, elsewhere | Show the reason and `<task_dir>/questions.md` if it exists. Get the user's answer, then `factory answer <task> "<answer>"` and continue from step 2. |
+| `playbook_problem` is in the status | The phase has no playbook it can use, so it cannot run. Show the problem and stop: the user declares the playbook in the config, or adds the file. |
 | `backlog` | Ask the user to confirm, then `factory plan <task>` and continue with planning. |
 | `planning` | Run the `factory-plan` skill here, in this conversation: planning is interactive. |
-| `ready-for-development` | Show the plan (proposal, design, tasks in the worktree's `openspec/changes/<task>/`). The verdict is the user's: `factory approve <task>` or `factory feedback <task> "<text>"`. Never approve on your own. |
+| `ready-for-development` | Show the plan, which is in the task's `worktree`: the planning playbook (`factory config` names it) says where and in which files. The verdict is the user's: `factory approve <task>` or `factory feedback <task> "<text>"`. Never approve on your own. |
 | `building` | Run `factory-build` in a fresh subagent. |
 | `verification` | Run `factory-verify` in a fresh subagent. It must not share context with the build. |
 | `publishing` | Run `factory-publish` in a fresh subagent. |
@@ -43,7 +45,8 @@ or nobody).
 | `deployed`, `cancelled` | Say so and stop. |
 
 When you start a subagent, give it the task slug, the worktree path, the `note`, and
-tell it to follow the named skill exactly and to end by reporting to the factory.
+tell it to follow the named skill exactly and to end by reporting to the factory. The
+skill reads the phase's playbook itself; do not paste the playbook into the prompt.
 
 ## 4. After each step
 

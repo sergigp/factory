@@ -1,6 +1,6 @@
 ---
 name: factory-publish
-description: Publishing phase of a factory task. Pushes the verified branch and opens or updates the pull request with its description, verification report and evidence. Use when a factory task is in `publishing`, or when factory-next sends you here.
+description: Publishing phase of a factory task. Follows the project's publishing playbook to push the verified branch and open or update the pull request with its description, verification report and evidence. Use when a factory task is in `publishing`, or when factory-next sends you here.
 argument-hint: "<task-slug>"
 ---
 
@@ -10,11 +10,8 @@ argument-hint: "<task-slug>"
 verification report and evidence. **Gate (checked by the binary):** the task's branch
 has an open pull request.
 
-Do not archive the OpenSpec change here. It stays live until the review is approved,
-so that building has something to work from if changes are requested. This is the
-one step of `/openspec:finish` that publishing leaves out.
-
-You work without a human present.
+How the pull request is prepared is the project's business: it is in the playbook,
+not here.
 
 `factory` commands work from the main checkout and from any of its worktrees.
 
@@ -23,23 +20,44 @@ You work without a human present.
 1. `factory status <task> --json`. Stop unless `phase` is `publishing` and
    `needs_human` is null.
 2. Work in the `worktree` path from the status.
-3. Make sure nothing is uncommitted, then `git push -u origin HEAD`. If the remote
-   moved, `git pull --rebase` and push again. Never force-push.
-4. Produce the evidence the change's proposal asks for (screenshots, command output,
-   diagrams). Command output is run for real, never written from memory.
-5. Create the pull request with the `create-pull-request` skill, or update it if
-   `pull_request_url` is already set in the status (the task is back after requested
-   changes: never open a second one). The description contains:
-   - why, from the change's proposal;
-   - what changed;
-   - the verification report from `<task_dir>/verification.md` (`task_dir` is in the
-     status);
-   - the evidence;
-   - after requested changes, how each requested point was addressed.
-6. Report one outcome:
+3. Gather what the playbook needs from the factory:
+   - the verification report: `factory finding list <task> --markdown`. It goes in
+     the pull request as printed;
+   - `pull_request_url` in the status: if set, the task is back after requested
+     changes and the pull request exists. Update it; never open a second one;
+   - `note`: after requested changes, what the reviewer asked for.
+4. Follow the playbook to push the branch and to create or update the pull request.
+5. Report one outcome:
    - Pull request open and complete: `factory report <task> done --advance`.
-   - Evidence cannot be produced, or the pull request cannot be opened (no remote, no
-     permission): `factory report <task> needs-human --reason "<what failed>"`.
+   - Something only a human can resolve (evidence that cannot be produced, no remote
+     or no permission, a conflict with the base branch, CI that stays red): write it
+     to `<task_dir>/questions.md`, then
+     `factory report <task> needs-human --reason "<what failed>"`.
+
+## Following the playbook
+
+The playbook is the file at `playbook` in the status. Read it whole and follow it;
+it says how this project does the work of this phase. You give it: the task slug, the
+`worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
+and `failed_gates` with `factory history <task>` when it is above 0.
+
+These rules hold whatever the playbook says. Where it disagrees, the rules win:
+
+- **Nobody is present.** Never ask in the conversation, never wait for direction,
+  never present something and stop. What you would ask becomes a question in `<task_dir>/questions.md`.
+- **Push only the task's branch.** Never force-push without `--force-with-lease`, never push to the base branch, never merge.**
+- **Do not move the task from inside the playbook.** Only the steps of this skill
+  run `factory report`.
+- **Stay inside the phase.** Do not change the code or the plan, beyond a mechanical fix the playbook allows. Anything that closes or archives the plan belongs to the review phase, after approval.
+- **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
+  config to get through the gate.
+- If the playbook names a slash command you cannot run, read that command's file and
+  follow it under these rules. If it names a skill that is not available, do what
+  the playbook says for that case.
+
+If the status has `playbook_problem` instead of `playbook`, the phase cannot run:
+`factory report <task> needs-human --reason "<playbook_problem>"` and stop. There is
+no fallback.
 
 The binary allows one retry after a failed gate, then raises needs human itself.
 
