@@ -13,6 +13,10 @@ pub struct PhaseConfig {
     /// stands for the task's slug.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub checks: BTreeMap<String, String>,
+    /// Planning only: where a task's plan goes, relative to the task's
+    /// worktree. `{task}` stands for the task's slug.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
 }
 
 impl PhaseConfig {
@@ -35,6 +39,6 @@ impl PhaseConfig {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.playbook.is_none() && self.checks.is_empty()
+        self.playbook.is_none() && self.checks.is_empty() && self.plan.is_none()
     }
 }

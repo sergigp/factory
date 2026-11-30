@@ -6,6 +6,7 @@ use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::clock::Clock;
@@ -14,6 +15,7 @@ pub struct QuestionAnswerer {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
     questions: Arc<dyn QuestionRepository>,
+    findings: Arc<dyn FindingRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -21,12 +23,14 @@ impl QuestionAnswerer {
     pub fn new(
         tasks: Arc<dyn TaskRepository>,
         questions: Arc<dyn QuestionRepository>,
+        findings: Arc<dyn FindingRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks.clone()),
             tasks,
             questions,
+            findings,
             clock,
         }
     }
@@ -37,7 +41,8 @@ pub trait QuestionAnswererApi: Send + Sync {
     /// anything else in their own words. The task resumes in the same phase
     /// with its rounds reset. A question left open is handed to the agent's
     /// recommendation, so resuming never leaves a question waiting. Nothing
-    /// is answered if any answer is not valid.
+    /// is answered if any answer is not valid. A task whose findings wait
+    /// for a decision is not answered: deciding them is what resumes it.
     fn answer(
         &self,
         slug: &TaskSlug,
@@ -54,6 +59,7 @@ impl QuestionAnswererApi for QuestionAnswerer {
         comment: Option<String>,
     ) -> Result<Task, QuestionError> {
         let task = self.finder.find(slug)?;
+        self.ensure_no_decision_pending(slug)?;
         let questions = self.questions.list(slug)?;
         let answered = answers
             .iter()
@@ -70,6 +76,28 @@ impl QuestionAnswererApi for QuestionAnswerer {
 }
 
 impl QuestionAnswerer {
+    fn ensure_no_decision_pending(&self, slug: &TaskSlug) -> Result<(), QuestionError> {
+        let waiting: Vec<String> = self
+            .findings
+            .list(slug)?
+            .iter()
+            .filter(|finding| finding.awaits_decision())
+            .map(|finding| finding.id.to_string())
+            .collect();
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        Err(QuestionError::DecisionsPending {
+            slug: slug.clone(),
+            decisions: waiting
+                .iter()
+                .map(|id| format!("{id}=<fix|leave|plan>"))
+                .collect::<Vec<_>>()
+                .join(" "),
+            waiting: waiting.join(", "),
+        })
+    }
+
     fn save_all(&self, slug: &TaskSlug, questions: &[Question]) -> Result<(), QuestionError> {
         Ok(questions
             .iter()

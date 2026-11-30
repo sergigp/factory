@@ -59,7 +59,7 @@ The format of `questions.md` and how an answer refers to a numbered question (#1
 
 - **#43 "Not stale" uses the wrong time.** The review skill compares the comment's time with the last commit's date, which is when it was committed, not when it was pushed. A commit made earlier and pushed after the approval would look covered. Use the push time, or the commit the comment was made on.
 - **#44 The review skill asks the user to confirm before archiving and merging**, even when the verdict is a trusted `/approve`. That is a second approval of the same thing. Decide whether the confirmation stays.
-- **#30 The status says the task waits on the factory** while it really waits on a human reviewer.
+- **#30: done.** `ready-to-review` waits on a `reviewer`.
 - **#31 After the merge, the remote branch is left on GitHub and the main checkout is not updated.** Who cleans up is not said.
 - **#32 A repository without a deploy has nothing to detect.** Merged needs a way to say "there is no deploy step" so the task closes on its own. Deploy detection itself is not built: the binary has no gate for Merged (roadmap iteration 6).
 - **Stale approvals** (from the roadmap): the archive commit lands after approval; a repository that dismisses approvals on new commits would drop it.
@@ -68,6 +68,7 @@ The format of `questions.md` and how an answer refers to a numbered question (#1
 
 **Motivation:** a task that comes back from review goes through building, verification and publishing again. Nothing in the task record marks it as a second round, so every phase treats it as new: the request gets lost, old reports are stale, and the plan no longer matches the code.
 
+- **#33 to #36 and #38: done after the second run** (section 9): building amends the plan for the requested points, the request and its round stay on the task, and a second verification audits only what came after the last one.
 - **#33 A review change that adds behaviour makes the plan stale.** The build skill only says to add a task per point. Nothing says to update the proposal, specs and design, or when the request is large enough to go back to planning. In the run the builder updated them on its own, with no plan approval in between.
 - **#34 Whether a review note has the plan's authority is not said.** It conflicts with "never work around a plan gap": a review note is a requirement the plan did not have. Also an open question in the roadmap ("review feedback that contradicts the plan").
 - **#35 The review request is lost before verification.** It is the task's note in building and is cleared when the task moves on, so the verifier and the publisher find it only in the history. It should stay on the task for the whole round.
@@ -102,7 +103,6 @@ Part of the playbooks idea, but not needed for the first version.
 
 ## 7. Small, independent fixes
 
-- The round counter reads oddly at the cap: `failed gates: 3 (cap 2)`. It means two more rounds after the first failure.
 - Lock files of removed tasks stay in the tasks folder.
 - The backlog confirmation in `factory-next` and "do not guess" in `factory-plan` both need a clearer rule for when to ask (related to #4).
 
@@ -118,16 +118,47 @@ Task `let-me-fix-a-typo-in` in `todo-cli`, 2026-11-30: every phase in a fresh su
 - The human's comment could only be found by parsing a history line. It is now `comment` in the status, and a question left to the agent is named in the history.
 - Wording: whether a missing contract ends the audit (it does), what "left the questions unanswered" means, what a pushback comment does, scope-drift exemptions, how the review skills are used in the audit, evidence produced only by publishing, no human-only tasks in the task list, no commits that only tick a box.
 
+**Fixed afterwards, in the binary**
+
+- The derived slug skips filler words and never cuts a word in half (`fix-typo-todo-removing-adding`).
+- After `--advance`, the output says which phase the task is in now and whose move it is, so the `next:` commands no longer read as "do it again".
+- `ready-to-review` waits on a `reviewer`, not on the factory (#30).
+- The status says at how many failed gates a human is needed, instead of `(cap 2)`.
+- A project can say where its plans go (`plan` under `[planning]`), and the status shows the path as `plan`. The `factory-next` skill does not use it yet.
+- `factory question list` marks the recommended option instead of printing it twice.
+
 **Still open**
 
 - **Not exercised at all:** `factory decide` and `factory finding fixed` (no finding needed a decision), `factory feedback`, a failed gate, the round caps, the review phase.
 - **The planning gate cannot tell whether a plan gap was addressed.** It runs the same checks the old plan already passed. The note now tells the approver what to look for; nothing checks that the plan changed.
-- **The derived slug is cut mid-phrase** (`let-me-fix-a-typo-in`) and becomes the branch and the plan's name. Drop stop words, or cut where it reads well.
-- **The `next:` line after `--advance` reads like "do it again"**: it shows the next phase's commands with no sign that the phase changed hands.
-- **`ready-to-review` says it waits on the factory** (#30).
-- **The round cap is not explained in the status**: `failed gates: 0 (cap 2)`.
-- **Where the plan is, for a driver**: `factory-next` still has to open the planning playbook to find it. A `plan_path` in the status would remove that.
 - **Notes can be older than the questions for a moment**: an agent whose first write of `exploration.md` failed wrote it after reporting needs human.
-- **The recommendation is printed in full** next to each option in `factory question list`, which doubles its length.
 - **`gh` older than 2.99 cannot attach images**, so any task that needs one stops for a human on that machine.
 - **The conventions skill on a tiny program**: `rust-architect` assumes layers a single-file program does not have. The audit now says not to raise their absence, but the two automatic fixes of the run rested on soft readings of it.
+
+## 9. From the second run
+
+Task `todos-should-have-priorities-or-something` in `todo-cli`, 2026-11-30: a vague task, a difficult product owner, a rejected plan, a deliberate early report, and the first pass through the changes-requested loop, up to pull request #5. All the fixes from the first run held.
+
+**Fixed right after the run**
+
+- **A review request that changes behaviour had no owner for the plan** (#33, #34). Building changed the code and left the plan saying the opposite; closing that properly cost seven agent rounds and three human steps. Decided: building amends the plan for exactly the requested points, since a reviewer has the plan's authority.
+- **The review request was lost between phases** (#35, #36). It is now `review_request` and `review_round` on the task, from the verdict until the task is back in review.
+- **A second verification audited the whole branch again** (#38). The task now records the commit verification last passed at, and the audit covers only what came after.
+- **`factory answer` resumed a task that was waiting for `factory decide`.** It is refused while a finding waits for a decision, and the status shows the `decide` command.
+- **`factory decide` took no comment and left no trace.** It takes one, and every decision is in the history.
+- **A decided fix that was really a plan edit could not be applied.** There is a third decision, `plan`, which turns the finding into a plan gap. The audit recommends it for a stale plan, instead of `leave`.
+- **A human could not overrule a finding the agent left.** `factory decide` now accepts those too.
+- **A failed gate exited 0 and said nothing.** It exits 1, a check that fails silently shows its command, and the status says which checks failed.
+- **`plan revised after:` appeared in building for a plan that was never built.** It is carried to building only when the code exists.
+- Lock files of removed tasks are deleted; `factory list` fits long slugs; the walking skeleton no longer claims the lint passes on every commit; diagrams are drawn one condition at a time; task list headings carry no numbers; a review point that is a question gets an answer, not a task.
+
+**Still open**
+
+- **Not exercised:** the approval path (archive and merge), a GitHub review instead of a comment command, inline comments, a second `/changes`, a `leave` decision, a request from an untrusted author, the round cap.
+- **"design has the contract" cannot require `## Types & Signatures`**: a design that needs it and lacks it passes the plan's gate and fails in verification.
+- **Tests added by verification are not in the Test Plan.** The contract now says they are recorded in the findings; whether the plan should be updated is open.
+- **`ci green` does not check which commit**: `gh pr checks` right after a push can report the previous run.
+- **`factory cancel` says nothing about the worktree it removed or the branch it kept.**
+- **`factory finding fixed` and `factory decide` print the whole finding list** on every call.
+- **Whether the red run of each test cycle happened** rests on the builder's word: 14 of 23 test tasks passed at once in this run.
+- **The reviewer sees findings about the factory's own bookkeeping** (a stale plan, a plan gap) in the pull request's verification table.

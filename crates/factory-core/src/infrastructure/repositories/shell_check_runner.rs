@@ -28,8 +28,18 @@ impl CheckRunner for ShellCheckRunner {
         Ok(if output.success {
             GateCheck::pass(&check.name, check.command.as_str())
         } else {
-            GateCheck::fail(&check.name, output.tail(DETAIL_LINES))
+            GateCheck::fail(&check.name, detail(check, &output.tail(DETAIL_LINES)))
         })
+    }
+}
+
+/// What a failed check printed, after the command that was run: a check
+/// such as `grep -q` fails without a word.
+fn detail(check: &Check, output: &str) -> String {
+    if output.trim().is_empty() {
+        format!("`{}` failed, printing nothing", check.command)
+    } else {
+        format!("`{}` failed:\n{output}", check.command)
     }
 }
 
@@ -90,7 +100,7 @@ mod tests {
             runner
                 .run(&slug, &Check::new("test", "echo one; echo two >&2; exit 3"))
                 .unwrap(),
-            GateCheck::fail("test", "one\ntwo")
+            GateCheck::fail("test", "`echo one; echo two >&2; exit 3` failed:\none\ntwo")
         );
     }
 

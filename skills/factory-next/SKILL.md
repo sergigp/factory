@@ -23,7 +23,8 @@ this task's are.
 ## 2. Read its state
 
 `factory status <task> --json`. Use `phase`, `needs_human`, `reported`, `note`,
-`comment`, `worktree`, `task_dir`, `playbook`, `waits_on` and `next_steps`. `next_steps` lists the only
+`comment`, `review_request`, `worktree`, `task_dir`, `plan`, `playbook`, `waits_on`
+and `next_steps`. `next_steps` lists the only
 commands that are legal now; `waits_on` says whose move it is (human, agent, factory
 or nobody).
 
@@ -31,13 +32,13 @@ or nobody).
 
 | State | What to do |
 |---|---|
-| `needs_human` is not null, in `verification` | Show `factory finding list <task>`: the findings that wait for a decision, each with its risk and the recommendation. Get the user's decision on each one, then `factory decide <task> F2=fix F3=leave`. The task resumes once none is left to decide; continue from step 2. If no finding waits for a decision, the reason is something else: handle it as the next row. |
+| `needs_human` is not null, in `verification` | Show `factory finding list <task>`: the findings that wait for a decision, each with its risk and the recommendation. Get the user's decision on each one, then `factory decide <task> F2=fix F3=leave F4=plan "<any comment>"`: `fix` changes the code, `leave` accepts it, `plan` says the code is right and the plan must change. The user may also overrule a finding the agent left (`F6=fix`). The task resumes once none is left to decide; `factory answer` is refused until then. Continue from step 2. If no finding waits for a decision, the reason is something else: handle it as the next row. |
 | `needs_human` is not null, elsewhere | Show the reason and `factory question list <task> --open`: each question with why it matters, its options and the recommendation. In planning, show `<task_dir>/exploration.md` first: the notes the questions come from. Get the user's answers, then `factory answer <task> Q1=b Q2="<their words>" "<any comment>"`: a letter picks an option, anything else is their own answer, and a question they skip is left to the recommendation. With no questions, `factory answer <task> "<answer>"`. Continue from step 2. |
 | `needs_human` starts with `plan gap:`, in `planning` | Building or verification found the plan wrong or incomplete and sent the task back. Show the reason (and, from verification, the `plan-gap` finding in `factory finding list <task>`). The user says how to close it, or that the plan should be left as it is: `factory answer <task> "<what to do>"`. Planning then runs with that as its `comment`. |
 | `playbook_problem` is in the status | The phase has no playbook it can use, so it cannot run. Show the problem and stop: the user declares the playbook in the config, or adds the file. |
 | `backlog` | Ask the user to confirm, then `factory plan <task>` and continue with planning. |
 | `planning` | Run `factory-plan` in a fresh subagent. A round ends with the plan, or with questions for the user: then the task needs a human, and the row above applies. |
-| `ready-for-development` | Show the plan, which is in the task's `worktree`: the planning playbook (`factory config` names it) says where and in which files. If `note` starts with `plan revised after:`, say so and show what changed since the last plan. The verdict is the user's: `factory approve <task>` or `factory feedback <task> "<text>"`. Never approve on your own. |
+| `ready-for-development` | Show the plan: `plan` in the status is where it is. If `note` starts with `plan revised after:`, say so and show what changed since the last plan. The verdict is the user's: `factory approve <task>` or `factory feedback <task> "<text>"`. Never approve on your own. |
 | `building` | Run `factory-build` in a fresh subagent. |
 | `verification` | Run `factory-verify` in a fresh subagent. It must not share context with the build. |
 | `publishing` | Run `factory-publish` in a fresh subagent. |
@@ -45,8 +46,9 @@ or nobody).
 | `merged` | Nothing to do until the change is deployed. When the user confirms it is live: `factory report <task> deploy-detected --advance`. |
 | `deployed`, `cancelled` | Say so and stop. |
 
-When you start a subagent, give it the task slug, the worktree path, the `note`, and
-tell it to follow the named skill exactly and to end by reporting to the factory. The
+When you start a subagent, give it the task slug and the worktree path, and tell it
+to follow the named skill exactly and to end by reporting to the factory. The skill
+reads everything else (the note, the comment, the review request) from the status. The
 skill reads the phase's playbook itself; do not paste the playbook into the prompt.
 
 ## 4. After each step

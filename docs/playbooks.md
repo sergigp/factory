@@ -47,6 +47,7 @@ playbook = "pr-with-evidence"
   ```
 
   A set of playbooks says which checks it needs; [../playbooks/README.md](../playbooks/README.md) has them for the OpenSpec set.
+- The planning table also takes `plan`: where a task's plan goes, relative to its worktree (`plan = "openspec/changes/{task}"`). The factory never reads the plan. It shows the path as `plan` in `factory status`, so a driver or a board can open it without knowing the planning tool.
 - A name resolves to `~/.factory/playbooks/<name>.md`. There is one library, at user level; a repository does not carry playbooks.
 - **A phase with no playbook declared does not run.** The task raises needs human with `no playbook declared for <phase>`. There is no built-in fallback.
 - A declared playbook whose file is missing is the same error.
@@ -103,7 +104,10 @@ The phase skill hands these over. A playbook must not look them up or ask for th
 | Task folder | Where the factory keeps the task's files, outside the repository. |
 | Base branch | What the task's branch is compared with. |
 | Note | What the task entered the phase with: feedback on a plan, the plan gap that sent it back, what a reviewer asked for, or `plan revised after: …` when the plan was written again since the last build. Absent on a first pass. |
-| Comment | What the human wrote, beyond their answers, when they last resumed the task in this phase. |
+| Comment | What the human wrote, beyond their answers or decisions, when they last resumed the task in this phase. |
+| Review request | What a reviewer asked for, and which review round this is. It stays on the task from the verdict until the task is back in review, so building, verification and publishing all see it. |
+| Verified commit | Verification only: the commit verification last passed at. A later round audits only what came after it. |
+| Failed checks | The checks that failed the last time the gate was tried in this phase. |
 | Failed rounds | How many times the gate failed in this phase, and the history of which checks failed. |
 | Open decisions | Verification only, after a human decided: the findings to fix. |
 
@@ -114,7 +118,7 @@ Every playbook follows these. Where a playbook and these rules disagree, the rul
 1. **Nobody is present.** Never ask a question in the conversation, never wait for direction, never present something and stop. What you would ask becomes a recorded question (see [Questions](#questions)). This holds for planning too: it works in rounds, and a round that has something to ask ends with a batch of questions (see [Planning in rounds](#planning-in-rounds)).
 2. **Commit, do not push.** Work that is not committed fails the gate. Only the publishing playbook pushes. Never force-push.
 3. **Do not move the task.** A playbook does not run `factory report`, `advance`, `approve` or `answer`. The phase skill reports the outcome.
-4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it.
+4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it. One exception: after a reviewer requested changes, building amends the plan for exactly the requested points. A reviewer is a human with the plan's authority, and sending every review back through planning and a second approval costs more than it protects.
 5. **Use the factory's words.** Results are findings with the statuses below and questions in the format below, not a vocabulary of your own.
 6. **Do not weaken the checks.** No disabled tests, relaxed lint rules or edited config to get through a gate.
 7. **Be invocable anywhere.** A playbook is read as text by whichever agent runs the phase, often a subagent. It must not depend on slash commands. It may tell the agent to load a skill by name or read a file by path, and it must say what to do if that skill is not available.
@@ -157,16 +161,16 @@ Verification's deliverable. One record per finding, kept in the task folder, ord
 | `location` | File and line. |
 | `summary` | One line. |
 | `status` | See below. |
-| `risk`, `recommendation` | Required when the status is `needs-decision`. The recommendation is `fix` or `leave`. |
+| `risk`, `recommendation` | Required when the status is `needs-decision`. The recommendation is `fix`, `leave` or `plan`. |
 
 Statuses:
 
 | Status | Meaning | Set by |
 |---|---|---|
 | `fixed` | The agent fixed it and committed the fix. | agent |
-| `needs-decision` | A human must choose between fix and leave. | agent |
+| `needs-decision` | A human must decide: `fix` (change the code), `leave` (accept it) or `plan` (the code is right, the plan must change). | agent |
 | `plan-gap` | The plan is wrong; the task goes back to planning. It stays open until a later verification round finds the revised plan closes it, and marks it `fixed`. | agent |
-| `left` | Recorded, not fixed. | agent (if the playbook allows it), or a human's `leave` |
+| `left` | Recorded, not fixed. A human can overrule it with `fix` or `plan`. | agent (if the playbook allows it), or a human's `leave` |
 | `to-fix` | A human decided `fix`; the agent has not done it yet. | human |
 
 **Which finding gets which status is the playbook's decision**, not the factory's: whether the agent may fix anything on its own, what counts as safe to fix, and whether low-severity findings are recorded as `left` or raised. The playbook states this in its `Results` section. The factory only requires that every finding is recorded: nothing is dropped silently.
@@ -177,7 +181,7 @@ Commands:
 
 - `factory finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]`: the agent records a finding. It can be recorded as `fixed`, `needs-decision`, `plan-gap` or `left`, never as `to-fix`.
 - `factory finding list <task>`: every finding, the worst first. With `--json` for an agent; with `--markdown` it prints the verification report that goes in the pull request, so no agent writes that report by hand.
-- `factory decide <task> F2=fix F3=leave`: the human decides. Once no finding waits for a decision, a task that needed a human resumes in verification, with the decisions as the answer.
+- `factory decide <task> F2=fix F3=leave F4=plan "any comment"`: the human decides. `plan` turns the finding into a plan gap. A finding the agent left can be decided too, which overrules it. The decisions go to the task's history and the comment to its status. Once no finding waits for a decision, a task that needed a human resumes in verification. Until then `factory answer` is refused: deciding is what resumes it.
 - `factory finding fixed <task> F2`: the agent marks as fixed a `to-fix` finding it fixed, or a `plan-gap` finding that the revised plan closes.
 
 Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification. They keep their ids when a task comes back for another round.
@@ -218,7 +222,7 @@ Commands:
 
 - `factory question add <task> --question … [--context …] [--option … --option …] --recommendation …`: the agent asks. Asking does not pause the task; the phase skill reports needs human once everything is asked.
 - `factory question list <task> [--open]`: what the task asked, with the answers. `--json` for an agent.
-- `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, shown as `comment` in the task's status until the phase ends. The task resumes in its phase.
+- `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, shown as `comment` in the task's status until the next answer or the end of the phase. The task resumes in its phase.
 
 **Answering always resumes the task.** A question the human did not answer becomes `defaulted`: it is left to the agent, who goes with its recommendation and records it as an assumption. So "stop asking and get on with it" needs no special answer, and a resumed task never has a question still waiting.
 

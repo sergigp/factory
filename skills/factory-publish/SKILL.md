@@ -25,7 +25,8 @@ not here.
      the pull request as printed;
    - `pull_request_url` in the status: if set, the task is back after requested
      changes and the pull request exists. Update it; never open a second one;
-   - `note`: after requested changes, what the reviewer asked for;
+   - `review_request` and `review_round`: after requested changes, what the reviewer
+     asked for. It stays in the status until the task is back in review;
    - `factory question list <task> --json`: what was asked in this phase and the
      answers, if the task resumed after one.
 4. Follow the playbook to push the branch and to create or update the pull request.
@@ -41,7 +42,7 @@ not here.
 The playbook is the file at `playbook` in the status. Read it whole and follow it;
 it says how this project does the work of this phase. You give it: the task slug, the
 `worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
-and `failed_gates` with `factory history <task>` when it is above 0.
+the `comment`, the `review_request` with its `review_round`, and `failed_checks`.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 

@@ -30,6 +30,7 @@ gates check nothing.
 ```toml
 [planning]
 playbook = "openspec-plan"
+plan = "openspec/changes/{task}"
 
 [planning.checks]
 "plan validates" = "openspec validate {task} --type change --no-interactive"
@@ -44,6 +45,7 @@ playbook = "rust-build"
 
 [verification]
 playbook = "rust-audit"
+checks = { "format" = "cargo fmt --check" }
 
 [publishing]
 playbook = "pr-with-evidence"
@@ -58,10 +60,17 @@ lint = "cargo clippy --all-targets -- -D warnings"
 `{task}` stands for the task's slug, which also names its branch and its OpenSpec
 change. The `[commands]` are added to the gates of building and verification.
 
+- **`plan`** says where a task's plan goes, relative to its worktree. The factory
+  never reads the plan; it only shows the path in `factory status`, so a driver or a
+  board can open it without knowing the planning tool.
 - **"design has the contract"** is what makes a plan without a test plan fail at the
   plan's gate, before anyone approves or builds it, instead of in verification.
 - **"format"** is there because CI usually checks formatting and the lint command
-  does not. Make the gate run whatever your CI runs.
+  does not. It is declared for building and for verification, since both commit
+  code. Make the gate run whatever your CI runs.
+- **"design has the contract"** cannot know whether a change adds types, so it does
+  not require `## Types & Signatures`: a design that needs it and lacks it is still
+  caught in verification, as a plan gap.
 
 The plan's contract (what `design.md`, `tasks.md` and the proposal must contain) is
 in the `openspec-plan` playbook, so a project's `openspec/config.yaml` does not need

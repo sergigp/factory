@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { sampleBoard } from "./sample";
 
 /** Who makes a task's next move. Decided by the core. */
-export type WaitsOn = "human" | "agent" | "factory" | "nobody";
+export type WaitsOn = "human" | "reviewer" | "agent" | "factory" | "nobody";
 
 /** A task as the core shows it. Mirrors the core's TaskView. */
 export interface Task {

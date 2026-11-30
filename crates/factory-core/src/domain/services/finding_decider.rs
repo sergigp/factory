@@ -5,8 +5,6 @@ use crate::domain::finding::decision::Decision;
 use crate::domain::finding::errors::FindingError;
 use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
-use crate::domain::task::errors::TaskError;
-use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -35,15 +33,16 @@ impl FindingDecider {
 }
 
 pub trait FindingDeciderApi: Send + Sync {
-    /// A human decides findings that were left for them: fix or leave.
-    /// Nothing is decided if any of them had nothing to decide. Once no
-    /// finding waits for a decision, a task that needed a human resumes in
-    /// verification, the decisions being the answer. Returns every finding
-    /// of the task.
+    /// A human decides findings: fix, leave, or change the plan. Nothing is
+    /// decided if any decision changes nothing. The decisions and the
+    /// human's comment are recorded on the task; once no finding waits for a
+    /// decision, a task that needed a human resumes in verification. Returns
+    /// every finding of the task.
     fn decide(
         &self,
         slug: &TaskSlug,
         decisions: &[(FindingId, Decision)],
+        comment: Option<String>,
     ) -> Result<Vec<Finding>, FindingError>;
 }
 
@@ -52,6 +51,7 @@ impl FindingDeciderApi for FindingDecider {
         &self,
         slug: &TaskSlug,
         decisions: &[(FindingId, Decision)],
+        comment: Option<String>,
     ) -> Result<Vec<Finding>, FindingError> {
         let task = self.finder.find(slug)?;
         Finding::ensure_phase(task.phase)?;
@@ -65,23 +65,10 @@ impl FindingDeciderApi for FindingDecider {
             .try_for_each(|finding| self.findings.save(slug, finding))?;
 
         let findings = self.findings.list(slug)?;
-        self.resume_if_all_decided(task, &findings, decisions)?;
+        let all_decided = !findings.iter().any(Finding::awaits_decision);
+        let decided = task.decide(answer(decisions), comment, all_decided, self.clock.now());
+        self.tasks.save(&decided)?;
         Ok(findings)
-    }
-}
-
-impl FindingDecider {
-    fn resume_if_all_decided(
-        &self,
-        task: Task,
-        findings: &[Finding],
-        decisions: &[(FindingId, Decision)],
-    ) -> Result<(), TaskError> {
-        if task.needs_human.is_none() || findings.iter().any(Finding::awaits_decision) {
-            return Ok(());
-        }
-        let resumed = task.answer(Some(answer(decisions)), None, self.clock.now())?;
-        Ok(self.tasks.save(&resumed)?)
     }
 }
 

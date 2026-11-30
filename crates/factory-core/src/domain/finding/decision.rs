@@ -8,12 +8,16 @@ use crate::domain::shared::errors::ValidationError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Decision {
+    /// Change the code.
     Fix,
+    /// Accept it as it is.
     Leave,
+    /// The code is right and the plan is not: update the plan.
+    Plan,
 }
 
 impl Decision {
-    pub const ALL: [Decision; 2] = [Decision::Fix, Decision::Leave];
+    pub const ALL: [Decision; 3] = [Decision::Fix, Decision::Leave, Decision::Plan];
 
     pub fn parse(value: &str) -> Result<Self, ValidationError> {
         Self::ALL
@@ -31,6 +35,7 @@ impl Decision {
         match self {
             Decision::Fix => "fix",
             Decision::Leave => "leave",
+            Decision::Plan => "plan",
         }
     }
 }
@@ -47,10 +52,15 @@ mod tests {
 
     #[test]
     fn it_should_parse_every_decision() {
-        let parsed: Vec<Result<Decision, ValidationError>> =
-            ["fix", "leave"].into_iter().map(Decision::parse).collect();
+        let parsed: Vec<Result<Decision, ValidationError>> = ["fix", "leave", "plan"]
+            .into_iter()
+            .map(Decision::parse)
+            .collect();
 
-        assert_eq!(parsed, vec![Ok(Decision::Fix), Ok(Decision::Leave)]);
+        assert_eq!(
+            parsed,
+            vec![Ok(Decision::Fix), Ok(Decision::Leave), Ok(Decision::Plan)]
+        );
     }
 
     #[test]
@@ -58,7 +68,7 @@ mod tests {
         assert_eq!(
             Decision::parse("Unknown"),
             Err(ValidationError(
-                "unknown decision 'Unknown'; expected one of: fix, leave".to_string()
+                "unknown decision 'Unknown'; expected one of: fix, leave, plan".to_string()
             ))
         );
     }

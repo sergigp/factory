@@ -6,6 +6,8 @@ pub struct WorktreeState {
     pub uncommitted_files: u32,
     /// Commits on the task's branch that its base branch does not have.
     pub commits_ahead: u32,
+    /// The commit the task's branch is at.
+    pub head: String,
 }
 
 impl WorktreeState {

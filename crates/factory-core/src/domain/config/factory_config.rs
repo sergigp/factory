@@ -8,6 +8,8 @@ use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task_slug::TaskSlug;
 
+const TASK: &str = "{task}";
+
 /// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FactoryConfig {
@@ -48,6 +50,15 @@ impl FactoryConfig {
     /// The name of the playbook declared for the phase, if any.
     pub fn playbook_for(&self, phase: Phase) -> Option<&str> {
         self.phase_config(phase)?.playbook.as_deref()
+    }
+
+    /// Where the task's plan is, relative to its worktree, if the project
+    /// declared where its plans go.
+    pub fn plan_path(&self, slug: &TaskSlug) -> Option<String> {
+        self.planning
+            .plan
+            .as_ref()
+            .map(|plan| plan.replace(TASK, slug.as_str()))
     }
 
     /// The commands the factory runs before a task may leave the phase:

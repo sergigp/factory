@@ -74,27 +74,26 @@ mod tests {
              Q1   [planning, answered]\n       \
              What happens to a todo that is already done?\n       \
              why: It decides the exit code scripts rely on.\n         \
-             a) no-op, exit 0\n         \
+             a) no-op, exit 0  <- recommended\n         \
              b) error, exit 1\n       \
              answer: b) error, exit 1\n  \
              Q2   [planning, answered]\n       \
              What happens to a todo that is already done?\n       \
              why: It decides the exit code scripts rely on.\n         \
-             a) no-op, exit 0\n         \
+             a) no-op, exit 0  <- recommended\n         \
              b) error, exit 1\n       \
              answer: warn, but exit 0\n  \
              Q3   [planning, defaulted]\n       \
              What happens to a todo that is already done?\n       \
              why: It decides the exit code scripts rely on.\n         \
-             a) no-op, exit 0\n         \
+             a) no-op, exit 0  <- recommended\n         \
              b) error, exit 1\n       \
              left to the recommendation: a) no-op, exit 0\n  \
              Q4   [planning, open]\n       \
              What happens to a todo that is already done?\n       \
              why: It decides the exit code scripts rely on.\n         \
-             a) no-op, exit 0\n         \
-             b) error, exit 1\n       \
-             recommended: a) no-op, exit 0\n  \
+             a) no-op, exit 0  <- recommended\n         \
+             b) error, exit 1\n  \
              answer:  factory answer add-due-dates Q4=<answer>\n"
         );
     }

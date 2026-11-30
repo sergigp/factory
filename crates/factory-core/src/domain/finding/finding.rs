@@ -72,18 +72,25 @@ impl Finding {
             .ok_or(FindingError::NotFound(id))
     }
 
-    /// A human decides a finding that was left for them: fix it, which hands
-    /// it back to the agent, or leave it, which closes it.
+    /// A human decides a finding that was left for them, or overrules one
+    /// the agent chose to leave: fix it, which hands it back to the agent;
+    /// leave it, which closes it; or say the plan is what must change, which
+    /// makes it a plan gap.
     pub fn decide(self, decision: Decision) -> Result<Self, FindingError> {
-        if self.status != FindingStatus::NeedsDecision {
-            return Err(FindingError::NothingToDecide {
-                id: self.id,
-                status: self.status,
-            });
-        }
-        let status = match decision {
-            Decision::Fix => FindingStatus::ToFix,
-            Decision::Leave => FindingStatus::Left,
+        let status = match (self.status, decision) {
+            (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Fix) => {
+                FindingStatus::ToFix
+            }
+            (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Plan) => {
+                FindingStatus::PlanGap
+            }
+            (FindingStatus::NeedsDecision, Decision::Leave) => FindingStatus::Left,
+            _ => {
+                return Err(FindingError::NothingToDecide {
+                    id: self.id,
+                    status: self.status,
+                });
+            }
         };
         Ok(Self { status, ..self })
     }

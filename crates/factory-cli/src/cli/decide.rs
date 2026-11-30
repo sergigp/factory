@@ -5,31 +5,45 @@ use factory_core::domain::services::finding_decider::{FindingDecider, FindingDec
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::finding_view::FindingListView;
 
+/// What a human typed after the task: decisions by finding (`F2=fix`,
+/// `F3=leave`, `F4=plan`) and, in any other argument, a comment.
 pub fn run(
     decider: &FindingDecider,
     task: String,
     decisions: Vec<String>,
 ) -> Result<FindingListView, CliError> {
     let slug = TaskSlug::new(task)?;
-    let decisions = decisions
+    let (decided, comments): (Vec<_>, Vec<_>) = decisions
         .iter()
-        .map(|decision| parse(decision))
-        .collect::<Result<Vec<(FindingId, Decision)>, CliError>>()?;
+        .map(|text| parse(text))
+        .collect::<Result<Vec<_>, CliError>>()?
+        .into_iter()
+        .unzip();
+    let decided: Vec<(FindingId, Decision)> = decided.into_iter().flatten().collect();
+    if decided.is_empty() {
+        return Err(CliError::new(
+            "decide at least one finding, like F2=fix, F2=leave or F2=plan",
+        ));
+    }
+    let comment = comments.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let comment = (!comment.is_empty()).then_some(comment);
     Ok(FindingListView::new(
         &slug,
-        decider.decide(&slug, &decisions)?,
+        decider.decide(&slug, &decided, comment)?,
     ))
 }
 
-/// One decision as it is typed: `F2=fix`.
-fn parse(decision: &str) -> Result<(FindingId, Decision), CliError> {
-    let (id, verdict) = decision.split_once('=').ok_or_else(|| {
-        CliError::new(format!(
-            "a decision is a finding and what to do with it, like F2=fix or F2=leave: \
-             '{decision}'"
-        ))
-    })?;
-    Ok((FindingId::new(id)?, Decision::parse(verdict)?))
+/// An argument that starts with a finding's id and `=` decides that finding,
+/// and must then name a decision. Anything else is a comment.
+#[allow(clippy::type_complexity)]
+fn parse(text: &str) -> Result<(Option<(FindingId, Decision)>, Option<String>), CliError> {
+    let decision = text
+        .split_once('=')
+        .and_then(|(id, verdict)| Some((FindingId::new(id).ok()?, verdict)));
+    Ok(match decision {
+        Some((id, verdict)) => (Some((id, Decision::parse(verdict)?)), None),
+        None => (None, Some(text.to_string())),
+    })
 }
 
 #[cfg(test)]
@@ -63,18 +77,26 @@ mod tests {
             finding("F2", FindingStatus::ToFix),
             finding("F3", FindingStatus::Left),
         ];
-        let resumed = after(
-            task_in(Phase::Verification),
-            "answered",
-            Phase::Verification,
-            Phase::Verification,
-            Some("F2=fix, F3=leave"),
-        );
+        let resumed = Task {
+            comment: Some("keep the fix small".to_string()),
+            ..after(
+                task_in(Phase::Verification),
+                "decided",
+                Phase::Verification,
+                Phase::Verification,
+                Some("F2=fix, F3=leave"),
+            )
+        };
 
         let response = run(
             &decider,
             SLUG.to_string(),
-            vec!["F2=fix".to_string(), "F3=leave".to_string()],
+            vec![
+                "F2=fix".to_string(),
+                "keep the fix".to_string(),
+                "F3=leave".to_string(),
+                "small".to_string(),
+            ],
         );
 
         assert_eq!(response, Ok(FindingListView::new(&slug(), decided.clone())));
@@ -103,7 +125,16 @@ mod tests {
 
         assert_eq!(response, Ok(FindingListView::new(&slug(), decided.clone())));
         assert_eq!(findings.list(&slug()).unwrap(), decided);
-        assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
+        assert_eq!(
+            tasks.list().unwrap(),
+            vec![after(
+                waiting_on_decisions(),
+                "decided",
+                Phase::Verification,
+                Phase::Verification,
+                Some("F1=leave"),
+            )]
+        );
     }
 
     #[test]
@@ -119,7 +150,51 @@ mod tests {
             findings.list(&slug()).unwrap(),
             vec![finding("F1", FindingStatus::ToFix)]
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Verification)]);
+        assert_eq!(
+            tasks.list().unwrap(),
+            vec![after(
+                task_in(Phase::Verification),
+                "decided",
+                Phase::Verification,
+                Phase::Verification,
+                Some("F1=fix"),
+            )]
+        );
+    }
+
+    #[test]
+    fn it_should_let_a_human_overrule_what_the_agent_left_or_send_it_to_the_plan() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let findings = finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::Left),
+                finding("F2", FindingStatus::Left),
+                finding("F3", FindingStatus::NeedsDecision),
+            ],
+        );
+        let decider = FindingDecider::new(tasks, findings.clone(), clock());
+
+        run(
+            &decider,
+            SLUG.to_string(),
+            vec![
+                "F1=fix".to_string(),
+                "F2=plan".to_string(),
+                "F3=plan".to_string(),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![
+                finding("F1", FindingStatus::ToFix),
+                finding("F2", FindingStatus::PlanGap),
+                finding("F3", FindingStatus::PlanGap),
+            ]
+        );
     }
 
     #[test]
@@ -129,6 +204,7 @@ mod tests {
         let recorded = vec![
             finding("F1", FindingStatus::NeedsDecision),
             finding("F2", FindingStatus::Fixed),
+            finding("F3", FindingStatus::Left),
         ];
         let findings = finding_repository(&dir, &recorded);
         let decider = FindingDecider::new(tasks.clone(), findings.clone(), clock());
@@ -136,8 +212,8 @@ mod tests {
         let responses = [
             vec!["F1=fix", "F2=leave"],
             vec!["F1=fix", "F9=fix"],
-            vec!["F1=fix", "F1"],
-            vec!["F1=fix", "one=fix"],
+            vec!["F1=fix", "F3=leave"],
+            vec!["just a comment"],
             vec!["F1=fix", "F1=maybe"],
         ]
         .map(|decisions| {
@@ -151,17 +227,18 @@ mod tests {
         assert_eq!(
             responses,
             [
-                Err(CliError::new("F2 is fixed, so there is nothing to decide")),
+                Err(CliError::new(
+                    "F2 is fixed, so that decision changes nothing"
+                )),
                 Err(CliError::new("finding 'F9' not found")),
                 Err(CliError::new(
-                    "a decision is a finding and what to do with it, like F2=fix or F2=leave: \
-                     'F1'"
+                    "F3 is left, so that decision changes nothing"
                 )),
                 Err(CliError::new(
-                    "a finding id is F followed by its number, like F2: 'one'"
+                    "decide at least one finding, like F2=fix, F2=leave or F2=plan"
                 )),
                 Err(CliError::new(
-                    "unknown decision 'maybe'; expected one of: fix, leave"
+                    "unknown decision 'maybe'; expected one of: fix, leave, plan"
                 )),
             ]
         );

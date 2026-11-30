@@ -4,6 +4,9 @@ use serde::Serialize;
 
 use crate::domain::task::task::Task;
 
+/// The narrowest the slug column of a task list gets.
+const SLUG_COLUMN: usize = 32;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TaskView {
     pub slug: String,
@@ -27,12 +30,25 @@ pub struct TaskView {
     /// Why the phase has no usable playbook, so it cannot run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playbook_problem: Option<String>,
-    /// human, agent, factory or nobody.
+    /// Where the plan is, in the task's worktree, if the project says where
+    /// its plans go. Only `factory status` fills it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    /// human, reviewer, agent, factory or nobody.
     pub waits_on: String,
     pub note: Option<String>,
     /// What a human wrote, beyond their answers, when they last resumed the
     /// task in this phase.
     pub comment: Option<String>,
+    /// What the reviewer asked for, while the task works on it.
+    pub review_request: Option<String>,
+    /// How many times a reviewer has requested changes.
+    pub review_round: u32,
+    /// The commit verification last passed at.
+    pub verified_commit: Option<String>,
+    /// The checks that failed the last time the gate was tried in this
+    /// phase, if it has failed.
+    pub failed_checks: Option<String>,
     pub next_steps: Vec<String>,
     pub updated_at: String,
 }
@@ -51,10 +67,15 @@ impl From<Task> for TaskView {
     fn from(task: Task) -> Self {
         Self {
             next_steps: task.next_steps(),
+            failed_checks: task.failed_checks(),
+            review_request: task.review_request.clone(),
+            review_round: task.review_round,
+            verified_commit: task.verified_commit.clone(),
             branch: task.branch(),
             task_dir: None,
             playbook: None,
             playbook_problem: None,
+            plan: None,
             waits_on: task.waits_on().to_string(),
             slug: task.slug.to_string(),
             description: task.description.to_string(),
@@ -95,6 +116,9 @@ impl fmt::Display for TaskView {
         if let Some(note) = &self.note {
             writeln!(f, "  note:         {note}")?;
         }
+        if let Some(request) = &self.review_request {
+            writeln!(f, "  review:       round {}: {request}", self.review_round)?;
+        }
         if let Some(comment) = &self.comment {
             writeln!(f, "  comment:      {comment}")?;
         }
@@ -105,7 +129,15 @@ impl fmt::Display for TaskView {
             writeln!(f, "  reported:     {outcome}")?;
         }
         if let Some(cap) = self.round_cap {
-            writeln!(f, "  failed gates: {} (cap {cap})", self.failed_gates)?;
+            writeln!(
+                f,
+                "  failed gates: {} (a human is needed at {})",
+                self.failed_gates,
+                cap + 1
+            )?;
+        }
+        if let Some(checks) = &self.failed_checks {
+            writeln!(f, "  failed on:    {checks}")?;
         }
         if let Some(url) = &self.pull_request_url {
             writeln!(f, "  pull request: {url}")?;
@@ -118,6 +150,9 @@ impl fmt::Display for TaskView {
         }
         if let Some(task_dir) = &self.task_dir {
             writeln!(f, "  task files:   {task_dir}")?;
+        }
+        if let Some(plan) = &self.plan {
+            writeln!(f, "  plan:         {plan}")?;
         }
         if let Some(playbook) = &self.playbook {
             writeln!(f, "  playbook:     {playbook}")?;
@@ -140,13 +175,20 @@ impl fmt::Display for TaskListView {
         if self.tasks.is_empty() {
             return writeln!(f, "no tasks; add one with `factory add \"<description>\"`");
         }
+        let width = self
+            .tasks
+            .iter()
+            .map(|task| task.slug.len())
+            .max()
+            .unwrap_or(0)
+            .max(SLUG_COLUMN);
         self.tasks.iter().try_for_each(|task| {
             let flag = task
                 .needs_human
                 .as_ref()
                 .map(|reason| format!("needs human: {reason}"))
                 .unwrap_or_default();
-            writeln!(f, "{:<32} {:<22} {flag}", task.slug, task.phase)
+            writeln!(f, "{:<width$} {:<22} {flag}", task.slug, task.phase)
         })
     }
 }

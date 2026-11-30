@@ -46,9 +46,8 @@ Beyond what every playbook receives:
 - Every question the task asked so far, with its answer. An answered question is a
   decision. A question left to your recommendation is an assumption: go with what
   you recommended and say so in the plan.
-- The human's comment on the last round, if any (it is in the task's history, with
-  the answers). It may answer something you did not ask, push back on a direction,
-  or ask you something.
+- The human's comment on the last round, if any. It may answer something you did
+  not ask, push back on a direction, or ask you something.
 - The notes of the earlier rounds.
 
 Planning creates planning artifacts only. Never edit the project's code.
@@ -140,6 +139,8 @@ Planning creates planning artifacts only. Never edit the project's code.
    4. **When revising**, read every artifact that exists and reconcile them: a
       change in the specs usually means a change in the design and the tasks. Leave
       no artifact disagreeing with another. Address every point of the note.
+      `openspec status` reports every artifact as done on a revision, which only
+      means the files exist: still get the instructions of each artifact you touch.
    5. **Validate**: `openspec validate "<task>" --type change`, until it passes.
    6. **Commit** the change on the task's branch.
    7. Update the notes: keep Decided, Assumed and Risks current, drop the options
@@ -180,7 +181,8 @@ The sections OpenSpec's instruction asks for, plus:
 Exactly these sections, in this order, and nothing else. The human is expected to
 read only the first; the rest is the contract building and verification work from.
 
-- **`## Review`**: always first, at most about ten lines, one line per item:
+- **`## Review`**: always first, at most about ten lines, one sentence per item,
+  never a paragraph:
   - each non-obvious decision, naming the alternative it discarded ("X, not Y");
   - new or changed public types and ports: names only;
   - storage or schema changes, or "none";
@@ -189,16 +191,23 @@ read only the first; the rest is the contract building and verification work fro
   - risks;
   - last line: "Check: the test names in ## Test Plan are the behaviour contract;
     review those and the verification report, not the prose below."
-- **`## Diagrams`**: only when the change has more than about three new or changed
-  types, changes stored data, or changes a status or lifecycle. Mermaid, drawn from
-  the sections below and adding nothing to them: a `classDiagram` of the new and
-  changed types and their relationships; one `sequenceDiagram` per flow in
-  `## Call Stack`, with the parameters on the arrows and error paths as `alt` blocks;
-  a `stateDiagram-v2` only when a lifecycle changes; an `erDiagram` only when stored
-  tables change. Title each one as Mermaid frontmatter, start the section with
-  "Colours: green = new, yellow = changed, red = removed, plain = unchanged.", and
-  mark elements with the classes used in the proposal. At most about 15 nodes per
-  diagram; split one rather than grow it.
+- **`## Diagrams`**: Mermaid, drawn from the sections below and adding nothing to
+  them. Each diagram has its own condition, and only the ones whose condition holds
+  are drawn; with none, the section is omitted:
+  - a `classDiagram` of the new and changed types and their relationships, only
+    when there are more than about three of them;
+  - a `sequenceDiagram` of a flow in `## Call Stack`, with the parameters on the
+    arrows and error paths as `alt` blocks, only for a flow with more than about
+    four calls or with error paths that are hard to follow in the text;
+  - a `stateDiagram-v2`, only when a status or lifecycle changes;
+  - an `erDiagram`, only when stored tables change.
+
+  Title each one as Mermaid frontmatter and start the section with "Colours: green =
+  new, yellow = changed, red = removed, plain = unchanged." In class, state and ER
+  diagrams, mark what the change adds, changes or removes with the `classDef` lines
+  given for the proposal, repeated in the diagram; sequence diagrams take no
+  colours. At most about 15 nodes per diagram; split one rather than grow it. The
+  diagrams together should not be longer than the rest of the design.
 - **`## Types & Signatures`**: code blocks with the new and changed types and method
   signatures only, no bodies. Start each block with its file path as a comment
   (`// src/application/http/foo/handler.rs`). These paths are the declared scope of
@@ -209,7 +218,9 @@ read only the first; the rest is the contract building and verification work fro
   project's naming convention and what it asserts. Two groups, in this order:
   behaviour tests, entering through the application's entry point, from the happy
   path to the edge cases and errors; then tests of real adapters, one group per
-  adapter the change adds or changes. One test is one build cycle.
+  adapter the change adds or changes. A third group, unit tests, only for pure
+  logic too intricate to cover through the entry point. One test is one build
+  cycle. Tests that verification adds later are recorded in its findings, not here.
 
 Keep it proportional. A change that adds no types, ports or flows has only
 `## Review` and `## Test Plan`, and its `design.md` fits in well under 80 lines.
@@ -220,19 +231,23 @@ files, types and methods by the project's conventions.
 ### tasks.md
 
 A vertical slice built outside-in. Do not group tasks by layer. These sections, in
-order, leaving out one that would be empty:
+order, leaving out one that would be empty. The headings carry no numbers, so that
+leaving one out leaves no hole:
 
-1. **`## 1. Walking skeleton`**: one task that creates every type and signature of
+1. **`## Walking skeleton`**: one task that creates every type and signature of
    `## Types & Signatures`, in the files it names, wired end to end (the entry point
    registered, the dependencies constructed), plus the fakes for new or changed
    ports. Bodies return trivial fixed values, never a "not implemented" panic. Done
    when the project builds and every existing test passes. No new behaviour and no
    new tests.
-2. **`## 2. Behaviour`**: one task per behaviour test of the Test Plan, in the same
-   order: the test name and the behaviour it drives.
-3. **`## 3. Adapters`**: one task per adapter test of the Test Plan, grouped by
+2. **`## Behaviour`**: one task per behaviour test of the Test Plan, in the same
+   order: the test name and the behaviour it drives. Unit tests of the Test Plan, if
+   any, go here too, next to the behaviour they support.
+3. **`## Adapters`**: one task per adapter test of the Test Plan, grouped by
    adapter.
-4. **`## 4. Verification`**: the project's fast checks (its build, test and lint
+4. **`## Documentation`**: one task for the documentation the change needs (the
+   README, help text), if any.
+5. **`## Verification`**: the project's fast checks (its build, test and lint
    commands), and, when the change is user-visible, one task for the checks an agent
    can run itself against the real program, with concrete evidence to assert.
 

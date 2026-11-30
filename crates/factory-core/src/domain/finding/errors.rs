@@ -14,7 +14,7 @@ pub enum FindingError {
     RecordedAsToFix,
     #[error("a finding that needs a decision must come with --risk and --recommendation")]
     MissingAssessment,
-    #[error("{id} is {status}, so there is nothing to decide")]
+    #[error("{id} is {status}, so that decision changes nothing")]
     NothingToDecide {
         id: FindingId,
         status: FindingStatus,

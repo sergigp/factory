@@ -62,6 +62,7 @@ impl WorktreeRepository for GitWorktreeRepository {
         let status = git_in(&path, &["status", "--porcelain"])?;
         let range = format!("{}..HEAD", worktree.base_branch);
         let ahead = git_in(&path, &["rev-list", "--count", &range])?;
+        let head = git_in(&path, &["rev-parse", "HEAD"])?;
 
         Ok(Some(WorktreeState {
             path: path.to_string_lossy().into_owned(),
@@ -70,6 +71,7 @@ impl WorktreeRepository for GitWorktreeRepository {
                 .trim()
                 .parse()
                 .with_context(|| format!("unexpected commit count '{}'", ahead.trim()))?,
+            head: head.trim().to_string(),
         }))
     }
 
@@ -130,6 +132,10 @@ fn git_in(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     Ok(output.stdout)
 }
 
+/// The commit every worktree held in memory is at.
+#[cfg(any(test, feature = "test-support"))]
+pub const FAKE_HEAD: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
+
 /// Worktrees and branches held in memory. A created worktree is clean and
 /// has no commits; `with` seeds one in any state.
 #[cfg(any(test, feature = "test-support"))]
@@ -152,6 +158,7 @@ impl InMemoryWorktreeRepository {
             path: fake_path(&worktree.slug),
             uncommitted_files,
             commits_ahead,
+            head: FAKE_HEAD.to_string(),
         };
         Self {
             branches: std::sync::Mutex::new(vec![worktree.slug.clone()]),
@@ -192,6 +199,7 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
             path: fake_path(&worktree.slug),
             uncommitted_files: 0,
             commits_ahead: 0,
+            head: FAKE_HEAD.to_string(),
         };
         self.worktrees
             .lock()
@@ -283,6 +291,7 @@ mod tests {
                 path: dir.paths().worktree(&slug()).to_string_lossy().into_owned(),
                 uncommitted_files: 0,
                 commits_ahead: 0,
+                head: head_of(&dir.paths().worktree(&slug())),
             })
         );
     }
@@ -304,6 +313,7 @@ mod tests {
                 path: path.to_string_lossy().into_owned(),
                 uncommitted_files: 2,
                 commits_ahead: 1,
+                head: head_of(&path),
             })
         );
     }
@@ -426,6 +436,13 @@ mod tests {
         ]
         .iter()
         .for_each(|args| assert!(process::run("git", args, dir).unwrap().success));
+    }
+
+    fn head_of(path: &Path) -> String {
+        git_in(path, &["rev-parse", "HEAD"])
+            .unwrap()
+            .trim()
+            .to_string()
     }
 
     fn current_branch(dir: &Path) -> String {

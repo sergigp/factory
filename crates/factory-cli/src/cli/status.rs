@@ -1,27 +1,70 @@
+use std::path::Path;
+
 use super::error::CliError;
 use factory_core::domain::playbook::errors::PlaybookError;
 use factory_core::domain::playbook::playbook::Playbook;
+use factory_core::domain::services::config_finder::{ConfigFinder, ConfigFinderApi};
+use factory_core::domain::services::finding_finder::{FindingFinder, FindingFinderApi};
 use factory_core::domain::services::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
 use factory_core::domain::services::task_finder::{TaskFinder, TaskFinderApi};
+use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::factory_paths::FactoryPaths;
 use factory_core::views::task_view::TaskView;
 
 pub fn run(
     finder: &TaskFinder,
+    configs: &ConfigFinder,
     playbooks: &PlaybookFinder,
+    findings: &FindingFinder,
     paths: &FactoryPaths,
     task: String,
 ) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
     let task = finder.find(&slug)?;
     let (playbook, playbook_problem) = shown(playbooks.find(task.phase));
-    Ok(TaskView {
+    let decide = decide_step(findings, &task)?;
+    let view = TaskView {
         task_dir: Some(paths.task_dir(&slug).display().to_string()),
+        plan: plan_in_worktree(configs, &task),
         playbook,
         playbook_problem,
         ..task.into()
+    };
+    Ok(match decide {
+        Some(step) => TaskView {
+            next_steps: vec![step],
+            ..view
+        },
+        None => view,
     })
+}
+
+/// A task that needs a human because findings wait for a decision resumes
+/// by deciding them, not by answering.
+fn decide_step(findings: &FindingFinder, task: &Task) -> Result<Option<String>, CliError> {
+    if task.needs_human.is_none() || task.phase != Phase::Verification {
+        return Ok(None);
+    }
+    let waiting: Vec<String> = findings
+        .list(&task.slug)?
+        .iter()
+        .filter(|finding| finding.awaits_decision())
+        .map(|finding| format!("{}=<fix|leave|plan>", finding.id))
+        .collect();
+    Ok(
+        (!waiting.is_empty())
+            .then(|| format!("factory decide {} {}", task.slug, waiting.join(" "))),
+    )
+}
+
+/// Where the task's plan is, while the task has a worktree and if the
+/// project said where its plans go.
+fn plan_in_worktree(configs: &ConfigFinder, task: &Task) -> Option<String> {
+    let worktree = task.worktree_path.as_ref()?;
+    let plan = configs.find().ok()?.plan_path(&task.slug)?;
+    Some(Path::new(worktree).join(plan).display().to_string())
 }
 
 /// A phase without a usable playbook is still shown: the problem is part of
@@ -40,13 +83,13 @@ fn shown(found: Result<Option<Playbook>, PlaybookError>) -> (Option<String>, Opt
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, config_repository, playbook, playbook_repository, reported_in, slug, some_config,
-        task_in, task_repository,
+        SLUG, config_repository, finding, finding_repository, playbook, playbook_repository,
+        reported_in, slug, some_config, task_in, task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
+    use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::task::outcome::Outcome;
-    use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::repositories::toml_config_repository::TomlConfigRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -67,7 +110,14 @@ mod tests {
             playbook_repository(&dir, std::slice::from_ref(&rust_build)),
         );
 
-        let response = run(&finder, &playbooks, &dir.paths(), SLUG.to_string());
+        let response = run(
+            &finder,
+            &any_configs(&dir),
+            &playbooks,
+            &any_findings(&dir),
+            &dir.paths(),
+            SLUG.to_string(),
+        );
 
         assert_eq!(
             response,
@@ -85,9 +135,14 @@ mod tests {
                 task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
                 playbook: Some(rust_build.path.display().to_string()),
                 playbook_problem: None,
+                plan: None,
                 waits_on: "agent".to_string(),
                 note: None,
                 comment: None,
+                review_request: None,
+                review_round: 0,
+                verified_commit: None,
+                failed_checks: None,
                 next_steps: vec![
                     "factory report add-due-dates done --advance".to_string(),
                     "factory report add-due-dates plan-gap --reason \"<why>\" --advance"
@@ -123,7 +178,9 @@ mod tests {
                 let finder = TaskFinder::new(task_repository(&dir, &[task]));
                 run(
                     &finder,
+                    &any_configs(&dir),
                     &any_playbooks(&dir),
+                    &any_findings(&dir),
                     &dir.paths(),
                     SLUG.to_string(),
                 )
@@ -185,7 +242,15 @@ mod tests {
             .into_iter()
             .map(|phase| {
                 let finder = TaskFinder::new(task_repository(&dir, &[task_in(phase)]));
-                let view = run(&finder, &playbooks, &dir.paths(), SLUG.to_string()).unwrap();
+                let view = run(
+                    &finder,
+                    &any_configs(&dir),
+                    &playbooks,
+                    &any_findings(&dir),
+                    &dir.paths(),
+                    SLUG.to_string(),
+                )
+                .unwrap();
                 (view.playbook, view.playbook_problem)
             })
             .collect();
@@ -237,7 +302,15 @@ mod tests {
             .map(|config| {
                 let playbooks =
                     PlaybookFinder::new(config_repository(&dir, &config), written.clone());
-                let view = run(&finder, &playbooks, &dir.paths(), SLUG.to_string()).unwrap();
+                let view = run(
+                    &finder,
+                    &any_configs(&dir),
+                    &playbooks,
+                    &any_findings(&dir),
+                    &dir.paths(),
+                    SLUG.to_string(),
+                )
+                .unwrap();
                 (view.playbook, view.playbook_problem)
             })
             .collect();
@@ -297,7 +370,15 @@ mod tests {
             playbook_repository(&dir, &[]),
         );
 
-        let view = run(&finder, &playbooks, &dir.paths(), SLUG.to_string()).unwrap();
+        let view = run(
+            &finder,
+            &any_configs(&dir),
+            &playbooks,
+            &any_findings(&dir),
+            &dir.paths(),
+            SLUG.to_string(),
+        )
+        .unwrap();
 
         assert_eq!(
             (view.playbook, view.playbook_problem),
@@ -319,7 +400,9 @@ mod tests {
         assert_eq!(
             run(
                 &finder,
+                &any_configs(&dir),
                 &any_playbooks(&dir),
+                &any_findings(&dir),
                 &dir.paths(),
                 SLUG.to_string()
             ),
@@ -335,7 +418,9 @@ mod tests {
         assert_eq!(
             run(
                 &finder,
+                &any_configs(&dir),
                 &any_playbooks(&dir),
+                &any_findings(&dir),
                 &dir.paths(),
                 "../etc".to_string()
             ),
@@ -351,6 +436,99 @@ mod tests {
             building: PhaseConfig::with_playbook(playbook),
             ..some_config()
         }
+    }
+
+    /// The findings of the task, read as they are when asked.
+    fn any_findings(dir: &TestFactoryDir) -> FindingFinder {
+        FindingFinder::new(task_repository(dir, &[]), finding_repository(dir, &[]))
+    }
+
+    #[test]
+    fn it_should_say_to_decide_if_findings_wait_for_a_decision() {
+        let dir = TestFactoryDir::new();
+        let waiting = Task {
+            needs_human: Some("2 findings need a decision".to_string()),
+            ..task_in(Phase::Verification)
+        };
+        let tasks = task_repository(&dir, &[waiting]);
+        let findings = FindingFinder::new(
+            tasks.clone(),
+            finding_repository(
+                &dir,
+                &[
+                    finding("F1", FindingStatus::Fixed),
+                    finding("F2", FindingStatus::NeedsDecision),
+                    finding("F3", FindingStatus::NeedsDecision),
+                ],
+            ),
+        );
+
+        let view = run(
+            &TaskFinder::new(tasks),
+            &any_configs(&dir),
+            &any_playbooks(&dir),
+            &findings,
+            &dir.paths(),
+            SLUG.to_string(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            view.next_steps,
+            vec![
+                "factory decide add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>".to_string()
+            ]
+        );
+    }
+
+    /// Reads whatever configuration the test saved last, or none.
+    fn any_configs(dir: &TestFactoryDir) -> ConfigFinder {
+        ConfigFinder::new(Arc::new(TomlConfigRepository::new(dir.paths())))
+    }
+
+    #[test]
+    fn it_should_show_where_the_plan_is_if_the_project_says_where_plans_go() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            planning: PhaseConfig {
+                plan: Some("openspec/changes/{task}".to_string()),
+                ..PhaseConfig::default()
+            },
+            ..some_config()
+        };
+        let saved = config_repository(&dir, &config);
+        let configs = ConfigFinder::new(saved.clone());
+        let playbooks = PlaybookFinder::new(saved, playbook_repository(&dir, &[]));
+        let in_worktree = Task {
+            worktree_path: Some("/worktrees/add-due-dates".to_string()),
+            ..task_in(Phase::ReadyForDevelopment)
+        };
+        let tasks = [in_worktree, task_in(Phase::Backlog)];
+
+        let plans: Vec<Option<String>> = tasks
+            .into_iter()
+            .map(|task| {
+                let finder = TaskFinder::new(task_repository(&dir, &[task]));
+                run(
+                    &finder,
+                    &configs,
+                    &playbooks,
+                    &any_findings(&dir),
+                    &dir.paths(),
+                    SLUG.to_string(),
+                )
+                .unwrap()
+                .plan
+            })
+            .collect();
+
+        assert_eq!(
+            plans,
+            vec![
+                Some("/worktrees/add-due-dates/openspec/changes/add-due-dates".to_string()),
+                None
+            ]
+        );
     }
 
     /// For the tests that do not look at the playbook.

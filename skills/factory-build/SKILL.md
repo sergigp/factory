@@ -21,13 +21,15 @@ here.
    is null.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input:
-   - `note`, if present. After requested changes it holds what the reviewer asked
-     for: every point must be addressed. If it starts with `plan revised after:`,
-     the plan was written again after the code was built: this is a second pass,
-     and the playbook says how to find what changed.
+   - `review_request` and `review_round`, if present: a reviewer requested changes,
+     and this is that round. Every point must be addressed. They stay in the status
+     for the whole round, so later phases see them too.
+   - `note`, if it starts with `plan revised after:`: the plan was written again
+     after the code was built. This is a second pass, and the playbook says how to
+     find what changed.
+   - `failed_checks`, if present: the checks that failed the last time the gate was
+     tried in this phase.
    - `comment`, if present: what the human wrote when they last resumed the task.
-   - `factory history <task>` if `failed_gates` is above 0, to see which checks
-     failed in earlier rounds.
    - `factory question list <task> --json`: what was asked in this phase and the
      answers. `answered` is a decision; `defaulted` means the human left it to you,
      so go with your recommendation.
@@ -50,7 +52,7 @@ here.
 The playbook is the file at `playbook` in the status. Read it whole and follow it;
 it says how this project does the work of this phase. You give it: the task slug, the
 `worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
-and `failed_gates` with `factory history <task>` when it is above 0.
+the `comment`, the `review_request` with its `review_round`, and `failed_checks`.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 
@@ -59,7 +61,10 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Commit, do not push, and do not open a pull request.** Publishing does both.
 - **Do not move the task from inside the playbook.** Only the steps of this skill
   run `factory report`.
-- **Stay inside the phase.** Never rewrite the plan to fit the code. A plan that is wrong is a plan gap.
+- **Stay inside the phase.** Never rewrite the plan to fit the code. A plan that is
+  wrong is a plan gap. The one exception is a reviewer's request: a reviewer has
+  the plan's authority, so after requested changes you amend the plan for exactly
+  the points requested, as the playbook says, and nothing beyond them.
 - **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
   config to get through the gate.
 - If the playbook names a slash command you cannot run, read that command's file and

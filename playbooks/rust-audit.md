@@ -27,6 +27,9 @@ Beyond what every playbook receives:
 
 - The change: `openspec status --change "<task>" --json`, then `proposal.md`,
   `design.md` and `tasks.md` from `artifactPaths.*.existingOutputPaths`.
+- The commit verification last passed at, when the task has been verified before
+  (after requested changes). See step 2: it limits what is audited.
+- The review request, when there is one: what the reviewer asked for.
 - The findings already recorded for the task (`factory finding list <task> --json`).
   Never record again something that is already there as `fixed` or `left`: a human
   or an earlier round settled it. A finding still `plan-gap` is from an earlier
@@ -36,10 +39,13 @@ Beyond what every playbook receives:
   so in a finding's summary where it mattered. Apply what fits the size of the
   project: a single-file program has no layers or ports to check, and their absence
   is not a finding.
-- The `code-review` and `simplify` skills, as checklists for passes c and d: read
-  what they look for and apply it yourself to the patch. Do not run them as they
-  are: they pick their own diff with git, and `simplify` edits code. If one is not
-  available, do the pass from your own judgement.
+- The `code-review` and `simplify` skills name what passes c and d look for: bugs,
+  and code that can be simpler or cheaper. Do those passes yourself, on the patch.
+  Do not run the skills as they are: they pick their own diff with git, and
+  `simplify` edits code.
+- Where `rust-architect` and the repository disagree on a convention the repository
+  already follows consistently (how tests are named, for example), the repository
+  wins, and it is not a finding.
 - `cargo mutants`. If it is not installed, skip pass e, apply no automatic fix (gate
   1 cannot be checked) and record one `tests` finding, `medium`, `left`: "mutation
   testing not run: cargo-mutants is not installed".
@@ -71,9 +77,18 @@ Beyond what every playbook receives:
 2. **Determine the code in scope.**
    - The declared scope is the files `design.md` names: the path comments in
      `## Types & Signatures`, and any file its other sections name.
-   - The diff range is the task's branch against the base branch:
-     `git merge-base <base-branch> HEAD`, then `git diff <merge-base>...HEAD`. The
-     work is committed, so never rely on "the current diff", which is empty.
+   - **First verification of the task**: the diff range is the task's branch against
+     the base branch: `git merge-base <base-branch> HEAD`, then
+     `git diff <merge-base>...HEAD`.
+   - **The task was verified before** (you were given the commit verification last
+     passed at): the range is only what came after, `git diff <that commit>...HEAD`.
+     Everything before it was audited and its findings are settled: do not audit it
+     again, do not raise findings about it, and do not refactor it. The earlier
+     findings are context, to recognise what is already known. The mutation run,
+     the passes and the automatic lanes all work on this range only. If the range
+     has no code changes (the plan alone was revised), there is nothing to audit
+     beyond step 1.
+   - The work is committed, so never rely on "the current diff", which is empty.
    - Write the diff **once** to a patch file in a temporary directory outside the
      repository (`git diff <merge-base>...HEAD > "$TMPDIR/<task>.patch"`). Every later
      step reads this file; nobody re-derives the range.
@@ -260,14 +275,26 @@ Record every finding that survived, with the factory's words:
 - A `low` decide finding recorded as `left` has no risk field: put the trigger in
   its summary, in one clause.
 - The recommendation is `fix` for action `code-fix`. For action `plan-gap` it is
-  `leave`, and the risk says the design is stale and what it would take to bring the
-  code back to it. For `undecided`, recommend what is cheaper to undo.
+  `plan`: the code is right and the plan is what must change, and the risk says what
+  the plan says today and what it would take to bring the code back to it instead.
+  Never recommend `leave` for a plan that contradicts the code: left like that, the
+  plan is kept as a record of behaviour the code does not have. For `undecided`,
+  recommend what is cheaper to undo.
+- After requested changes, building has amended the plan for the reviewer's points.
+  Pass a checks that it did: a requested change that is in the code and not in the
+  plan is a `contract` finding with action `plan-gap`.
+- A real defect that the change did not introduce (it is in code the patch does not
+  touch) is not this task's to fix: record it as `left`, `low`, with `[pre-existing]`
+  at the start of its summary, so a human sees it and can overrule.
+- A test gap found by reading, with no surviving mutant behind it, goes through the
+  auto-test lane like one found by a mutant.
 - A false positive is not recorded. Nothing else is dropped: a `low` finding is
   recorded as `left`, not hidden.
 
 When the task comes back with findings a human decided to fix (`to-fix`), apply each
 one directly, minimal and scoped to the finding, without unrelated cleanup, run the
-gate-4 checks and commit. Do not run the passes again. If a fix leaves something new
+gate-4 checks and commit. Do not run the passes again. A human may also have
+overruled a finding you left: it is `to-fix` like any other. If a fix leaves something new
 behind (a surviving mutant outside the decided scope, a new deviation), record it as
 a new finding by the table above.
 

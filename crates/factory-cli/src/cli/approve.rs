@@ -44,7 +44,13 @@ mod tests {
         let dir = TestFactoryDir::new();
         let revised = Task {
             note: Some("plan revised after: plan gap: the design has no test plan".to_string()),
-            ..task_in(Phase::ReadyForDevelopment)
+            ..after(
+                task_in(Phase::ReadyForDevelopment),
+                "approved",
+                Phase::ReadyForDevelopment,
+                Phase::Building,
+                None,
+            )
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&revised));
         let reviewer = PlanReviewer::new(tasks.clone(), clock());
@@ -62,6 +68,31 @@ mod tests {
         let response = run(&reviewer, SLUG.to_string());
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_not_tell_building_about_a_revision_made_before_anything_was_built() {
+        let dir = TestFactoryDir::new();
+        let revised = Task {
+            note: Some("plan revised after: name the error".to_string()),
+            ..task_in(Phase::ReadyForDevelopment)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&revised));
+        let reviewer = PlanReviewer::new(tasks.clone(), clock());
+        let expected = Task {
+            phase: Phase::Building,
+            ..after(
+                revised,
+                "approved",
+                Phase::ReadyForDevelopment,
+                Phase::Building,
+                None,
+            )
+        };
+
+        run(&reviewer, SLUG.to_string()).unwrap();
+
         assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
 

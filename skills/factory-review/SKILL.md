@@ -42,10 +42,13 @@ When there are several, the newest valid verdict wins.
    - **No verdict yet:** say the pull request is waiting for review, and how to give
      one (`/approve` or `/changes ...` in a comment), then stop.
    - **Changes requested:** build one summary from the text after `/changes` (or the
-     review's body) and every inline comment since the last verdict, each with its
-     file and line. Then
+     review's body), the rest of that comment, and every inline comment since the
+     last verdict, each with its file and line. Number the points. A point that asks
+     something and requests no change goes in too, marked "(question)": the reviewer
+     gets an answer, not a change. Then
      `factory report <task> changes-requested --reason "<summary>" --advance`. The
-     task returns to building.
+     task returns to building, and the summary stays on it as `review_request` until
+     it is back in review.
    - **Approved:** show the user what will happen and ask before doing it. In the
      `worktree` from the status: `openspec archive <task> -y`, commit it as
      `openspec: archive <task>`, push, wait for CI to be green, merge the pull

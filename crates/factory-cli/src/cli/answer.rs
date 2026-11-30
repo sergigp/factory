@@ -35,8 +35,10 @@ fn parse(text: &str) -> (Option<(QuestionId, String)>, Option<String>) {
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, question, question_repository, slug, task_in, task_repository,
+        SLUG, after, clock, finding, finding_repository, question, question_repository, slug,
+        task_in, task_repository,
     };
+    use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
@@ -54,8 +56,12 @@ mod tests {
             ..task_in(Phase::Building)
         };
         let tasks = task_repository(&dir, &[waiting]);
-        let answerer =
-            QuestionAnswerer::new(tasks.clone(), question_repository(&dir, &[]), clock());
+        let answerer = QuestionAnswerer::new(
+            tasks.clone(),
+            question_repository(&dir, &[]),
+            finding_repository(&dir, &[]),
+            clock(),
+        );
         let expected = Task {
             comment: Some("the fixture was stale, try again".to_string()),
             ..after(
@@ -90,7 +96,12 @@ mod tests {
                 question("Q3", QuestionStatus::Open),
             ],
         );
-        let answerer = QuestionAnswerer::new(tasks.clone(), questions.clone(), clock());
+        let answerer = QuestionAnswerer::new(
+            tasks.clone(),
+            questions.clone(),
+            finding_repository(&dir, &[]),
+            clock(),
+        );
         let resumed = Task {
             comment: Some("and keep it small".to_string()),
             ..after(
@@ -142,7 +153,12 @@ mod tests {
                 question("Q2", QuestionStatus::Open),
             ],
         );
-        let answerer = QuestionAnswerer::new(tasks.clone(), questions.clone(), clock());
+        let answerer = QuestionAnswerer::new(
+            tasks.clone(),
+            questions.clone(),
+            finding_repository(&dir, &[]),
+            clock(),
+        );
         let resumed = Task {
             comment: Some("write the plan now".to_string()),
             ..after(
@@ -186,7 +202,12 @@ mod tests {
             question("Q2", QuestionStatus::Open),
         ];
         let questions = question_repository(&dir, &asked);
-        let answerer = QuestionAnswerer::new(tasks.clone(), questions.clone(), clock());
+        let answerer = QuestionAnswerer::new(
+            tasks.clone(),
+            questions.clone(),
+            finding_repository(&dir, &[]),
+            clock(),
+        );
 
         let responses = [
             vec!["Q2=a", "Q1=b"],
@@ -221,7 +242,12 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let asked = vec![question("Q1", QuestionStatus::Open)];
         let questions = question_repository(&dir, &asked);
-        let answerer = QuestionAnswerer::new(tasks.clone(), questions.clone(), clock());
+        let answerer = QuestionAnswerer::new(
+            tasks.clone(),
+            questions.clone(),
+            finding_repository(&dir, &[]),
+            clock(),
+        );
 
         let response = run(&answerer, SLUG.to_string(), vec!["Q1=a".to_string()]);
 
@@ -231,6 +257,41 @@ mod tests {
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_answer_while_findings_wait_for_a_decision() {
+        let dir = TestFactoryDir::new();
+        let waiting = Task {
+            needs_human: Some("2 findings need a decision".to_string()),
+            ..task_in(Phase::Verification)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+        let findings = finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::NeedsDecision),
+                finding("F3", FindingStatus::NeedsDecision),
+            ],
+        );
+        let answerer = QuestionAnswerer::new(
+            tasks.clone(),
+            question_repository(&dir, &[]),
+            findings,
+            clock(),
+        );
+
+        let response = run(&answerer, SLUG.to_string(), vec!["fix both".to_string()]);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "F2, F3 wait(s) for a decision, not an answer: factory decide add-due-dates \
+                 F2=<fix|leave|plan> F3=<fix|leave|plan>"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }
 
     fn waiting_on_questions() -> Task {

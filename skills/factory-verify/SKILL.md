@@ -21,15 +21,18 @@ it is in the playbook, not here.
 1. `factory status <task> --json`. Stop unless `phase` is `verification` and
    `needs_human` is null.
 2. Work in the `worktree` path from the status.
-3. `factory finding list <task> --json`: what earlier rounds found.
-   - **A finding is `to-fix`**: a human decided. Go to "After a human decided";
-     do not audit again.
-   - **A finding is `plan-gap`**: an earlier round sent the task back to planning
-     for it. Check first, as the playbook says, whether the plan now closes it. If it
-     does: `factory finding fixed <task> <id>`, then audit. If it does not: report a
-     plan gap again (step 6) without auditing.
-   - **Otherwise**: follow the playbook to audit the implementation. Findings
-     already recorded as `fixed` or `left` are settled: do not record them again.
+3. `factory finding list <task> --json`: what earlier rounds found. Take these in
+   order; more than one can apply.
+   1. **A finding is `plan-gap`**: an earlier round, or a human's decision, says the
+      plan must change. Check, as the playbook says, whether the plan now closes it.
+      If it does: `factory finding fixed <task> <id>`. If it does not: report a plan
+      gap (step 6) and stop here; do nothing else this round.
+   2. **A finding is `to-fix`**: a human decided. Go to "After a human decided". A
+      round that applies decisions does not audit.
+   3. **Otherwise**: follow the playbook to audit the implementation. Findings
+      already recorded as `fixed` or `left` are settled: do not record them again.
+      If the status has `verified_commit`, the task was verified before: give it to
+      the playbook, which audits only what came after it.
 4. Record every finding the playbook produces, one command each:
 
    ```bash
@@ -52,7 +55,9 @@ it is in the playbook, not here.
      close the gap. The finding stays open until a later round finds it closed.
    - Findings are `needs-decision`:
      `factory report <task> needs-human --reason "<n> finding(s) need a decision: factory finding list <task>"`.
-     The human decides each one with `factory decide <task> F2=fix F3=leave`.
+     The human decides each one with `factory decide <task> F2=fix F3=leave F4=plan`
+     (`plan`: the code is right, the plan must change; that finding becomes a plan
+     gap). The task resumes once none is left to decide.
    - Neither: `factory report <task> done --advance`.
 
 No report is written by hand: publishing renders it with
@@ -60,9 +65,15 @@ No report is written by hand: publishing renders it with
 
 ## After a human decided
 
-The task is back in `verification` with findings in `to-fix`. Apply exactly what was
-decided, as the playbook says to apply a decided fix: each fix minimal and scoped to
-its finding. Commit, then `factory finding fixed <task> <id>...`.
+The task is back in `verification` with findings in `to-fix`. Read `comment` in the
+status: the human may have said how. Apply exactly what was decided, as the playbook
+says to apply a decided fix: each fix minimal and scoped to its finding. Commit, then
+`factory finding fixed <task> <id>...`.
+
+A decided fix is always a change to the code. If what was asked for can only be done
+by changing the plan, do not edit the plan and do not record a second finding: say
+so with a question (`factory question add`) recommending the `plan` decision, and
+report needs human.
 
 If a fix leaves something new behind, record it as a new finding (step 4) and report
 as in step 6. Otherwise `factory report <task> done --advance`.
@@ -72,7 +83,7 @@ as in step 6. Otherwise `factory report <task> done --advance`.
 The playbook is the file at `playbook` in the status. Read it whole and follow it;
 it says how this project does the work of this phase. You give it: the task slug, the
 `worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
-and `failed_gates` with `factory history <task>` when it is above 0.
+the `comment`, the `review_request`, the `verified_commit`, and `failed_checks`.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 

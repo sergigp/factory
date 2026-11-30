@@ -101,12 +101,31 @@ impl QuestionView {
             .unwrap_or_else(|| answer.to_string())
     }
 
+    fn fmt_options(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.options.iter().try_for_each(|option| {
+            let mark = if option.key == self.recommendation {
+                "  <- recommended"
+            } else {
+                ""
+            };
+            writeln!(f, "         {}) {}{mark}", option.key, option.text)
+        })
+    }
+
+    /// An open question with options already shows its recommendation on
+    /// the option; an open-ended one says it here.
     fn fmt_outcome(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let recommended = self.answer_in_words(&self.recommendation);
         match (self.status.as_str(), &self.answer) {
-            (OPEN, _) => writeln!(f, "       recommended: {recommended}"),
+            (OPEN, _) if self.options.is_empty() => {
+                writeln!(f, "       recommended: {}", self.recommendation)
+            }
+            (OPEN, _) => Ok(()),
             (_, Some(answer)) => writeln!(f, "       answer: {}", self.answer_in_words(answer)),
-            (_, None) => writeln!(f, "       left to the recommendation: {recommended}"),
+            (_, None) => writeln!(
+                f,
+                "       left to the recommendation: {}",
+                self.answer_in_words(&self.recommendation)
+            ),
         }
     }
 }
@@ -118,9 +137,7 @@ impl fmt::Display for QuestionView {
         if let Some(context) = &self.context {
             writeln!(f, "       why: {context}")?;
         }
-        self.options
-            .iter()
-            .try_for_each(|option| writeln!(f, "         {}) {}", option.key, option.text))?;
+        self.fmt_options(f)?;
         self.fmt_outcome(f)
     }
 }

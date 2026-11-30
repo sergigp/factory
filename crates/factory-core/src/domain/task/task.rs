@@ -12,6 +12,7 @@ use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use crate::domain::gate::gate_report::GateReport;
 
+const GATE_FAILED: &str = "gate failed";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -38,6 +39,17 @@ pub struct Task {
     /// task in this phase.
     #[serde(default)]
     pub comment: Option<String>,
+    /// What the reviewer asked for, from the verdict until the task is back
+    /// in review: every phase of the round needs it, not only building.
+    #[serde(default)]
+    pub review_request: Option<String>,
+    /// How many times a reviewer has requested changes.
+    #[serde(default)]
+    pub review_round: u32,
+    /// The commit verification last passed at, so a later round can audit
+    /// only what came after it.
+    #[serde(default)]
+    pub verified_commit: Option<String>,
     pub history: Vec<HistoryEntry>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -56,6 +68,9 @@ impl Task {
             worktree_path: None,
             note: None,
             comment: None,
+            review_request: None,
+            review_round: 0,
+            verified_commit: None,
             history: vec![HistoryEntry {
                 at: now,
                 event: "created".to_string(),
@@ -75,7 +90,7 @@ impl Task {
 
     pub fn approve(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_phase(Phase::ReadyForDevelopment, "approve")?;
-        let revised = self.note.clone();
+        let revised = self.note.clone().filter(|_| self.was_built());
         Ok(self.moved_to(Phase::Building, "approved", revised, now))
     }
 
@@ -119,6 +134,11 @@ impl Task {
                 needs_human: Some(plan_gap_reason(report.note)),
                 ..moved
             },
+            Outcome::ChangesRequested => Self {
+                review_request: report.note,
+                review_round: moved.review_round + 1,
+                ..moved
+            },
             _ => moved,
         })
     }
@@ -142,6 +162,33 @@ impl Task {
         })
     }
 
+    /// A human decides findings. It is recorded even when the task does not
+    /// resume yet, and it resumes the task once nothing waits for a
+    /// decision.
+    pub fn decide(
+        self,
+        decisions: String,
+        comment: Option<String>,
+        resumes: bool,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let comment = given(comment).or_else(|| self.comment.clone());
+        let recorded = self.recorded("decided", Some(decisions), now);
+        if resumes && recorded.needs_human.is_some() {
+            Self {
+                needs_human: None,
+                failed_gates: 0,
+                comment,
+                ..recorded
+            }
+        } else {
+            Self {
+                comment,
+                ..recorded
+            }
+        }
+    }
+
     pub fn cancel(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
         if self.phase.is_terminal() {
             return Err(TaskError::IllegalMove {
@@ -159,6 +206,13 @@ impl Task {
         }
     }
 
+    pub fn with_verified_commit(self, commit: Option<String>) -> Self {
+        Self {
+            verified_commit: commit,
+            ..self
+        }
+    }
+
     pub fn with_worktree_path(self, path: Option<String>) -> Self {
         Self {
             worktree_path: path,
@@ -172,15 +226,30 @@ impl Task {
             || matches!(self.phase, Phase::Backlog | Phase::ReadyForDevelopment)
     }
 
-    /// Who makes the next move: a human, an agent doing the phase's work,
-    /// the factory waiting on a review or a deploy, or nobody.
+    /// Who makes the next move: a human answering or deciding, a reviewer
+    /// giving a verdict on the pull request, an agent doing the phase's
+    /// work, the factory waiting on a deploy, or nobody.
     pub fn waits_on(&self) -> &'static str {
         match self.phase {
             phase if phase.is_terminal() => "nobody",
             _ if self.waits_on_human() => "human",
-            Phase::ReadyToReview | Phase::Merged => "factory",
+            Phase::ReadyToReview => "reviewer",
+            Phase::Merged => "factory",
             _ => "agent",
         }
+    }
+
+    /// The checks that failed the last time the gate was tried, while the
+    /// task is still in the phase where it failed.
+    pub fn failed_checks(&self) -> Option<String> {
+        if self.failed_gates == 0 {
+            return None;
+        }
+        self.history
+            .iter()
+            .rev()
+            .find(|entry| entry.event == GATE_FAILED)
+            .and_then(|entry| entry.note.clone())
     }
 
     /// The task's branch, named after it, while the task has a worktree.
@@ -244,6 +313,12 @@ impl Task {
             Some(reason) => Err(TaskError::WaitingOnHuman(reason.clone())),
             None => Ok(()),
         }
+    }
+
+    /// Whether the task has ever been in building: a plan revised after
+    /// that is a plan whose code already exists.
+    fn was_built(&self) -> bool {
+        self.history.iter().any(|entry| entry.to == Phase::Building)
     }
 
     /// A plan written again, after feedback or a plan gap, says so to
@@ -316,7 +391,7 @@ impl Task {
             failed_gates,
             needs_human,
             reported: None,
-            ..self.recorded("gate failed", Some(failures), now)
+            ..self.recorded(GATE_FAILED, Some(failures), now)
         }
     }
 
@@ -330,6 +405,7 @@ impl Task {
             reported: None,
             note: note.clone(),
             comment: None,
+            review_request: self.review_request.clone().filter(|_| in_review_round(to)),
             worktree_path: self.worktree_path.clone().filter(|_| to.has_worktree()),
             ..self.with_history(event, from, to, note, now)
         }
@@ -367,6 +443,19 @@ impl Task {
 fn given(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty())
+}
+
+/// The phases a task goes through between a reviewer's request and being
+/// back in review.
+fn in_review_round(phase: Phase) -> bool {
+    matches!(
+        phase,
+        Phase::Planning
+            | Phase::ReadyForDevelopment
+            | Phase::Building
+            | Phase::Verification
+            | Phase::Publishing
+    )
 }
 
 fn plan_gap_reason(note: Option<String>) -> String {

@@ -125,6 +125,7 @@ base_branch = "main"
 # stands for the task's slug.
 [planning]
 playbook = "openspec-plan"
+plan = "openspec/changes/{task}"   # where a task's plan goes, shown in `factory status`
 checks = { "plan validates" = "openspec validate {task} --type change --no-interactive" }
 [building]
 playbook = "rust-build"

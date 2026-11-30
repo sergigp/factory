@@ -12,6 +12,8 @@ use factory_core::domain::services::config_finder::{ConfigFinder, ConfigFinderAp
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConfigView {
     pub base_branch: String,
+    /// Where a task's plan goes, relative to its worktree.
+    pub plan: Option<String>,
     pub planning_playbook: Option<String>,
     pub building_playbook: Option<String>,
     pub verification_playbook: Option<String>,
@@ -35,6 +37,7 @@ impl From<FactoryConfig> for ConfigView {
     fn from(config: FactoryConfig) -> Self {
         Self {
             base_branch: config.base_branch,
+            plan: config.planning.plan,
             planning_playbook: config.planning.playbook,
             building_playbook: config.building.playbook,
             verification_playbook: config.verification.playbook,
@@ -54,6 +57,7 @@ impl fmt::Display for ConfigView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let declared = |value: &Option<String>| value.clone().unwrap_or("(not declared)".into());
         writeln!(f, "base branch:           {}", self.base_branch)?;
+        writeln!(f, "plan:                  {}", declared(&self.plan))?;
         writeln!(
             f,
             "planning playbook:     {}",
@@ -104,6 +108,10 @@ mod tests {
     fn it_should_show_the_configuration_in_effect() {
         let dir = TestFactoryDir::new();
         let config = FactoryConfig {
+            planning: PhaseConfig {
+                plan: Some("openspec/changes/{task}".to_string()),
+                ..PhaseConfig::default()
+            },
             building: PhaseConfig::with_playbook("rust-build")
                 .with_check("tasks done", "scripts/tasks-done {task}"),
             verification: PhaseConfig::with_playbook("rust-audit"),
@@ -117,6 +125,7 @@ mod tests {
             response,
             Ok(ConfigView {
                 base_branch: "main".to_string(),
+                plan: Some("openspec/changes/{task}".to_string()),
                 planning_playbook: None,
                 building_playbook: Some("rust-build".to_string()),
                 verification_playbook: Some("rust-audit".to_string()),

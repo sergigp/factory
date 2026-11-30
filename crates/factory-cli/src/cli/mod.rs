@@ -107,11 +107,14 @@ pub enum Commands {
         #[command(subcommand)]
         command: FindingCommands,
     },
-    /// Decide the findings that verification left for a human. Once none
-    /// waits for a decision, the task resumes.
+    /// Decide the findings of verification: the ones left for a human, or
+    /// one the agent chose to leave. Once none waits for a decision, the
+    /// task resumes.
     Decide {
         task: String,
-        /// One per finding: `F2=fix` or `F2=leave`.
+        /// One per finding: `F2=fix`, `F2=leave`, or `F2=plan` when the code is
+        /// right and the plan must change. Anything else is a comment for
+        /// the agent that resumes.
         #[arg(required = true)]
         decisions: Vec<String>,
     },
@@ -167,10 +170,12 @@ pub struct FindingArgs {
     /// fixed, needs-decision, plan-gap or left.
     #[arg(long)]
     pub status: String,
-    /// What fixing it would put at risk. Required with needs-decision.
+    /// What is at stake: what happens if it is left, and what fixing it would
+    /// put at risk. Required with needs-decision.
     #[arg(long)]
     pub risk: Option<String>,
-    /// fix or leave. Required with needs-decision.
+    /// fix, leave or plan (the code is right, the plan must change). Required
+    /// with needs-decision.
     #[arg(long)]
     pub recommendation: Option<String>,
 }

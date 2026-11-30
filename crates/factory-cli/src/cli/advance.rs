@@ -14,7 +14,11 @@ pub struct AdvanceView {
     pub to: String,
     pub moved: bool,
     pub needs_human: Option<String>,
+    /// Who makes the next move now: human, reviewer, agent, factory or
+    /// nobody.
+    pub waits_on: String,
     pub checks: Vec<GateCheckView>,
+    /// The commands that are legal now, for whoever makes the next move.
     pub next_steps: Vec<String>,
 }
 
@@ -28,6 +32,7 @@ impl From<Advancement> for AdvanceView {
         let task = advancement.task;
         Self {
             next_steps: task.next_steps(),
+            waits_on: task.waits_on().to_string(),
             slug: task.slug.to_string(),
             from: advancement.from.to_string(),
             to: task.phase.to_string(),
@@ -54,9 +59,29 @@ impl fmt::Display for AdvanceView {
         if let Some(reason) = &self.needs_human {
             writeln!(f, "  needs human:  {reason}")?;
         }
+        if self.moved {
+            writeln!(
+                f,
+                "  now:          in {}, the next move is {}",
+                self.to,
+                whose(&self.waits_on)
+            )?;
+        }
         self.next_steps
             .iter()
             .try_for_each(|step| writeln!(f, "  next:         {step}"))
+    }
+}
+
+/// Who moves next, in words. After a move the commands listed belong to
+/// the new phase, usually to someone other than whoever just reported.
+fn whose(waits_on: &str) -> &'static str {
+    match waits_on {
+        "human" => "a human's",
+        "reviewer" => "a reviewer's",
+        "agent" => "the agent's that works this phase",
+        "factory" => "the factory's",
+        _ => "nobody's",
     }
 }
 
@@ -81,7 +106,9 @@ mod tests {
     use factory_core::infrastructure::repositories::file_task_repository::{
         FileTaskRepository, TaskRepository,
     };
-    use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+    use factory_core::infrastructure::repositories::git_worktree_repository::{
+        FAKE_HEAD, InMemoryWorktreeRepository,
+    };
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -118,6 +145,7 @@ mod tests {
                 to: "ready-for-development".to_string(),
                 moved: true,
                 needs_human: None,
+                waits_on: "human".to_string(),
                 checks: vec![check(
                     "plan validates",
                     true,
@@ -335,6 +363,7 @@ mod tests {
                 to: "building".to_string(),
                 moved: false,
                 needs_human: Some("round cap reached in building; gate failed: test".to_string()),
+                waits_on: "human".to_string(),
                 checks: vec![
                     check("work committed", true, "1 commit(s) ahead of main"),
                     check("tasks done", true, "scripts/tasks-done add-due-dates"),
@@ -498,6 +527,7 @@ mod tests {
         );
         let expected = Task {
             phase: Phase::Publishing,
+            verified_commit: Some(FAKE_HEAD.to_string()),
             ..after(
                 task_in(Phase::Verification),
                 "done",
@@ -696,6 +726,8 @@ mod tests {
         let expected = Task {
             phase: Phase::Building,
             pull_request_url: Some("https://example.test/pr/1".to_string()),
+            review_request: Some("rename the flag".to_string()),
+            review_round: 1,
             ..after(
                 task_in(Phase::ReadyToReview),
                 "changes-requested",
@@ -818,14 +850,22 @@ mod tests {
         worktrees: Arc<InMemoryWorktreeRepository>,
         check_runner: FakeCheckRunner,
     ) -> TaskAdvancer {
+        let configs = config_repository(dir, &checked_config());
         let gate_checker = GateChecker::new(
-            config_repository(dir, &checked_config()),
+            configs.clone(),
             pull_requests.clone(),
             worktrees.clone(),
             Arc::new(check_runner),
             finding_repository(dir, &[]),
         );
-        TaskAdvancer::new(tasks, gate_checker, pull_requests, worktrees, clock())
+        TaskAdvancer::new(
+            tasks,
+            configs,
+            gate_checker,
+            pull_requests,
+            worktrees,
+            clock(),
+        )
     }
 
     fn committed_worktree() -> InMemoryWorktreeRepository {
@@ -839,6 +879,7 @@ mod tests {
             to: task.phase.to_string(),
             moved: from != task.phase,
             needs_human: task.needs_human.clone(),
+            waits_on: task.waits_on().to_string(),
             checks,
             next_steps: task.next_steps(),
         }

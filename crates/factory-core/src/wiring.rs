@@ -95,6 +95,11 @@ impl Services {
         self.locks.acquire(slug)
     }
 
+    /// Forgets the lock of a task whose record was removed.
+    pub fn forget_lock(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+        self.locks.forget(slug)
+    }
+
     /// Serialises task creation, where the slug may not exist yet.
     pub fn lock_creation(&self) -> anyhow::Result<TaskLockGuard> {
         self.locks.acquire_creation()
@@ -141,13 +146,19 @@ impl Services {
             reporter: OutcomeReporter::new(tasks.clone(), clock.clone()),
             advancer: TaskAdvancer::new(
                 tasks.clone(),
+                configs.clone(),
                 gate_checker.clone(),
                 pull_requests.clone(),
                 worktrees.clone(),
                 clock.clone(),
             ),
             gate_checker,
-            answerer: QuestionAnswerer::new(tasks.clone(), questions.clone(), clock.clone()),
+            answerer: QuestionAnswerer::new(
+                tasks.clone(),
+                questions.clone(),
+                findings.clone(),
+                clock.clone(),
+            ),
             question_recorder: QuestionRecorder::new(tasks.clone(), questions.clone()),
             question_finder: QuestionFinder::new(tasks.clone(), questions),
             finding_recorder: FindingRecorder::new(tasks.clone(), findings.clone()),

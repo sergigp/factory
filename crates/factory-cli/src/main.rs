@@ -47,7 +47,9 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Status { task } => {
             let view = status::run(
                 &services.finder,
+                &services.config_finder,
                 &services.playbook_finder,
+                &services.finding_finder,
                 &services.paths,
                 task,
             )?;
@@ -75,7 +77,7 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
             let _lock = lock(&services, &task)?;
             let reported = report::run(&services.reporter, task.clone(), outcome, reason)?;
             if advance && reported.needs_human.is_none() {
-                show(json, &advance::run(&services.advancer, task)?)
+                show_advance(json, &advance::run(&services.advancer, task)?)
             } else {
                 show(json, &reported)
             }
@@ -91,7 +93,7 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         }
         Commands::Advance { task } => {
             let _lock = lock(&services, &task)?;
-            show(json, &advance::run(&services.advancer, task)?)
+            show_advance(json, &advance::run(&services.advancer, task)?)
         }
         Commands::Answer { task, answers } => {
             let _lock = lock(&services, &task)?;
@@ -139,7 +141,9 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         }
         Commands::Remove { task } => {
             let _lock = lock(&services, &task)?;
-            show(json, &remove::run(&services.remover, task)?)
+            let view = remove::run(&services.remover, task.clone())?;
+            services.forget_lock(&TaskSlug::new(task)?)?;
+            show(json, &view)
         }
     }
 }
@@ -148,6 +152,17 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
 fn lock(services: &Services, task: &str) -> Result<TaskLockGuard, CliError> {
     let slug = TaskSlug::new(task)?;
     Ok(services.lock(&slug)?)
+}
+
+/// A task that stays where it was because its gate failed is a failure
+/// for whoever asked to move it.
+fn show_advance(json: bool, view: &advance::AdvanceView) -> Result<ExitCode, CliError> {
+    show(json, view)?;
+    Ok(if view.moved {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }
 
 fn show<T: Serialize + Display>(json: bool, view: &T) -> Result<ExitCode, CliError> {
