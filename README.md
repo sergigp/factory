@@ -19,9 +19,9 @@ cargo install --path .
 ## Quick start
 
 ```bash
-factory init                                   # create .factory/config.toml
+factory init                                   # create ~/.factory/<project>/config.toml
 factory add "Add rate limiting to the API"     # capture a task in the backlog
-factory start add-rate-limiting-to-the-api     # create worktree + branch, move to planning
+factory plan add-rate-limiting-to-the-api      # create worktree + branch, move to planning
 factory status add-rate-limiting-to-the-api    # see the phase and the legal next commands
 ```
 
@@ -31,7 +31,7 @@ From there, an agent runs the `factory-next` skill to drive the task forward, an
 
 | Phase | Who acts | What happens | Gate to leave |
 |---|---|---|---|
-| `backlog` | human | Task captured. | — (`start`) |
+| `backlog` | human | Task captured. | — (`plan`) |
 | `planning` | agent, with questions | Task becomes an OpenSpec change in its worktree. | Change validates |
 | `ready-for-development` | human | Plan waits for a verdict. | — (`approve` / `feedback`) |
 | `building` | agent | Change implemented. | Work committed, all change tasks ticked, `build`/`test`/`lint` pass |
@@ -78,12 +78,13 @@ All commands accept `--json` for machine-readable output.
 
 | Command | What it does |
 |---|---|
-| `init` | Set the factory up in the current repository (keeps an existing config). |
+| `init` | Set the factory up for the current repository (keeps an existing config). Nothing is written inside the repository. |
+| `config` | Show the configuration in effect. |
 | `add <description> [--slug <slug>]` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). |
 | `list [--waiting]` | List tasks with their phase. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or needs human. |
-| `status <task>` | Show a task and the commands that are legal for it now. |
+| `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
-| `start <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
+| `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
 | `approve <task>` | Ready-for-development → building. |
 | `feedback <task> <text>` | Ready-for-development → planning, with feedback on the plan. |
 | `report <task> <outcome> [--reason <text>] [--advance]` | Record the outcome of the current phase. `--advance` acts on it at once. |
@@ -95,9 +96,10 @@ All commands accept `--json` for machine-readable output.
 
 ## Configuration
 
-`factory init` writes `.factory/config.toml` at the repository root:
+`factory init` writes `~/.factory/<project>/config.toml`, where the project is named after the repository's directory:
 
 ```toml
+repository = "/path/to/the/repository"   # the project's identity
 base_branch = "main"
 # audit_command = "..."            # read by the verification skill; the binary never runs it
 # worktrees_dir = "~/somewhere"    # absolute, ~/..., or relative to the repo root
@@ -113,13 +115,16 @@ Undeclared commands are simply not checked.
 
 ## Where things live
 
-- `.factory/config.toml`: repository config (commit it).
-- `.factory/tasks/<slug>/task.json`: task records, ignored by git via `.factory/.gitignore`. Writes are serialised with per-task file locks.
-- `~/.factory/worktrees/<repository>/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
+Nothing is written inside the repository. Each repository is a project under `~/.factory/` (`FACTORY_HOME` changes the place):
+
+- `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
+- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `questions.md` and `verification.md` next to it. Writes are serialised with per-task file locks.
+- `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
+- A team that wants to share the config can commit `.factory/config.toml` in the repository; it is read instead of the project's own.
 
 ## Agent skills
 
-The `skills/` directory holds the Claude Code skills that do each phase's work (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`). See [skills/README.md](skills/README.md).
+The `skills/` directory holds the Claude Code skills that do each phase's work (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-review`). See [skills/README.md](skills/README.md).
 
 ## Further reading
 

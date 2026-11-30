@@ -18,12 +18,13 @@ As built in the first slice.
 
 | Verb | What it does |
 |---|---|
-| `factory init` | Sets the factory up in a repository: writes `.factory/config.toml`. |
+| `factory init` | Sets the factory up for a repository: writes the project's `config.toml` in the factory's home. Nothing is written inside the repository. |
+| `factory config` | Shows the configuration in effect, so an agent never needs to know where it is stored. |
 | `factory add "<description>"` | Creates a task record in Backlog. The slug is derived from the description, or given with `--slug`. |
 | `factory list [--waiting]` | Lists tasks with their phase and needs-human flag. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
-| `factory status <task>` | Shows a task's phase, flag, failed gates, worktree, the note it entered its phase with, and the next legal commands. |
+| `factory status <task>` | Shows a task's phase, flag, failed gates, worktree, branch, the folder with its files, the note it entered its phase with, who makes the next move, and the next legal commands, written out in full. |
 | `factory history <task>` | Shows everything that happened to a task, oldest first. |
-| `factory start <task>` | Backlog to Planning: creates the task's worktree and branch. |
+| `factory plan <task>` | Backlog to Planning: creates the task's worktree and branch. |
 | `factory approve <task>`, `factory feedback <task> "<text>"` | The human verdict on a plan. |
 | `factory report <task> <outcome> [--reason] [--advance]` | Records the outcome an agent reports for the current phase. `needs-human` raises the flag at once. `plan-gap`, `needs-human` and `changes-requested` need a reason. `--advance` acts on the outcome in the same command. |
 | `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
@@ -31,6 +32,8 @@ As built in the first slice.
 | `factory answer <task> ["<text>"]` | Clears the needs-human flag and resets the rounds. |
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or deployed task, which frees its slug. |
+
+Commands are named after phases where a command means "run this phase". Today that is only `factory plan`. `build`, `verify`, `publish` and `review` are reserved for the unattended driver, where they will start the agent for that phase; until then they would wrongly suggest that the binary does the work. `approve`, `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
 
 Every verb accepts `--json`; with it, an error is printed as `{"error": "..."}`. Outcomes are `done`, `plan-gap`, `needs-human`, `review-approved`, `changes-requested` and `deploy-detected`; the binary refuses one that the task's phase does not have.
 
@@ -50,7 +53,7 @@ Gates the binary checks today:
 |---|---|---|
 | A human in an agent session | Types the command for the next phase, as with OpenSpec today. | From the start. |
 | An orchestrating agent | Loops over `factory status` and starts a subagent per phase. | When typing the next command gets tedious. |
-| The binary itself (`factory run`) | Spawns a headless agent session per phase. | When tasks should move with nobody present. |
+| The binary itself (`factory build <task>` and the other phase verbs) | Spawns a headless agent session for that phase. | When tasks should move with nobody present. |
 
 An agent as driver is safe because it can only pick the next legal step. An agent never decides whether a gate passed or whether a cap applies.
 
@@ -84,19 +87,23 @@ Consequences:
 
 - **A crash loses nothing.** The worktree has the work, the task file has the phase, and the session id lets a driver resume or start fresh in the same phase.
 - **The outcome is the contract** between agent and binary. The binary trusts only that and the gate results.
-- **Task files live in the repository's main checkout**, since there is one factory per repository.
+- **Task files live outside the repository**, in the factory's home, one project per repository.
 
 ### Layout
 
-In a repository that uses the factory:
+The factory writes nothing inside a repository, so a team is not made to see it. Each repository is a project in the factory's home, `~/.factory/<project>/`, named after the repository's directory. `FACTORY_HOME` replaces `~/.factory`.
 
-- `.factory/config.toml`, committed: the repository's build, test and lint commands, its audit command, its base branch and optionally its worktrees directory.
-- `.factory/tasks/<slug>/task.json`, not committed, since round counters and session ids are local. It holds the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `questions.md` and `logs/` will sit next to it.
-- `.factory/.gitignore`, written by `factory init`, keeps the task records out of git.
-- Worktrees live outside the repository, in `~/.factory/worktrees/<repository>/<slug>/`, so the repository's tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
+- `config.toml`: the repository's absolute path, its build, test and lint commands, its audit command, its base branch and optionally its worktrees directory. The path is the project's identity: a second repository with the same directory name is refused.
+- `tasks/<slug>/task.json`: the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `questions.md`, `verification.md` and `logs/` sit next to it.
+- `worktrees/<slug>/`: the task's worktree, outside the repository so its tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
+- A team that wants to share the configuration can commit `.factory/config.toml` in the repository. It is read instead of the project's own when it exists.
 - One slug names the task, its worktree, its branch and its OpenSpec change.
 
-In this repository, the phase skills and commands live under `skills/` in the root, where they can be reviewed. They are installed into `~/.claude/` to be used.
+In this repository, the phase skills live under `skills/` in the root, where they can be reviewed. They are installed into `~/.claude/skills/` to be used.
+
+### Skills, not commands
+
+Phase instructions are skills, one per phase and named after it: `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-review`, plus the driver `factory-next`. OpenSpec made the same move, from per-tool command files to skills, because skills are read by many agents while commands need a different format and location per tool. A narrow description ("use when a factory task is in `building`") keeps a skill from starting on its own.
 
 ## What happens per phase
 

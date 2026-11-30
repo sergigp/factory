@@ -24,7 +24,7 @@ Where tasks wait before any work starts.
 | Actor and mode | Human. |
 | Deliverable | A task record. |
 | Gate | None. |
-| Outcomes | Started → Planning. |
+| Outcomes | Planned → Planning. |
 | Human points | Decision: a human starts the task. |
 | Limits | None. |
 

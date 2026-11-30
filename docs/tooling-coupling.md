@@ -1,0 +1,85 @@
+# Decoupling the factory from user-defined tooling
+
+Problems found in the first real run (task `mark-todo-done` in the `todo-cli` sample repository, 2026-11-30), to be handled in a later session. Nothing here is decided.
+
+## The goal
+
+The factory should know phases, gates and outcomes, and nothing about how a given user or repository does the work inside a phase. Today the phase skills name specific tools: the OpenSpec commands, `/rust:audit-change`, an "architect skill", the `create-pull-request` skill. Those tools were written for a human at the keyboard and for one language, so the phase skills inherit both assumptions.
+
+Two things need a design:
+
+1. **How a user declares what runs in each phase**, without the factory knowing the tool (no Rust, and eventually no OpenSpec).
+2. **The contract a declared tool must meet** to run inside a phase with nobody present.
+
+## Where the factory is coupled today
+
+| Phase | Names this tool | Declared where |
+|---|---|---|
+| Planning | `/opsx:propose`, `/opsx:update`, `openspec validate` | hard-coded in `factory-plan`; the validate call is hard-coded in the binary's gate |
+| Building | `/opsx:apply`, "its architect skill", ticked tasks in `tasks.md` | hard-coded in `factory-build`; the ticked-tasks check is hard-coded in the binary's gate |
+| Verification | the audit command | `audit_command` in the config: the only tool a user can declare today |
+| Publishing | `create-pull-request` skill, `gh` | hard-coded in `factory-publish` and in the binary's gate |
+| Ready to review | `openspec archive`, `gh` | hard-coded in `factory-next` |
+
+The build, test and lint commands are already declared by the user in the config, and are the model to follow.
+
+## Problems seen in the run
+
+### The wrapped tools assume a human is present
+
+| # | Problem | Seen in |
+|---|---|---|
+| 1 | `/opsx:apply` says "pause and ask", "wait for guidance", "MUST prompt" in several places. The build skill says nobody is present. Neither says which wins. | building |
+| 2 | `/rust:audit-change` says "stop and wait for direction" and "ask the user" (its steps 0, 7, 8). Same conflict. | verification |
+| 3 | `/rust:audit-change` says "never commit". The verify skill says fix and commit, and the gate requires the work to be committed. | verification |
+| 4 | `/opsx:propose` says to assume minor details and record them. The plan skill says "do not guess requirements". The threshold for asking is not stated. | planning |
+
+### The wrapped tools use their own vocabulary
+
+| # | Problem | Seen in |
+|---|---|---|
+| 5 | The audit sorts findings into lanes (decide, auto-fix, auto-test, plan-gap). The verify skill has three buckets (fixed, needs a decision, plan gap). There is no mapping; a test gap that cannot be closed within the conventions has no bucket. | verification |
+| 6 | The audit treats a design without its four contract sections (`Files`, `Types & Signatures`, `Call Stack`, `Test Plan`) as a plan gap. The plan skill produces the OpenSpec default design. Followed literally, every task returns to planning. | verification |
+| 7 | The audit says to drop low-severity findings. The verify skill says one line per finding. | verification |
+| 8 | The audit prescribes four parallel subagents plus a verifier per finding, whatever the size of the diff. The verify skill does not say whether that applies when it already runs as a subagent, or for a small diff. | verification |
+
+### The tools cannot be invoked the way the skills say
+
+| # | Problem | Seen in |
+|---|---|---|
+| 9 | A subagent could not run `/opsx:apply` or the audit command as a slash command. The fallback ("read the command file and follow it by hand") came from the driver's prompt, not from the skills. | building, verification |
+| 10 | Project-level commands (`.claude/commands/opsx/`) are only available to a session started in that repository. A driver started elsewhere does not have them. | planning |
+| 11 | "Its architect skill" is not resolvable: nothing says which skill, how to find it, or whether it is mandatory. The build agent did not load one. | building |
+
+### Things the phase skills leave unsaid
+
+| # | Problem | Seen in |
+|---|---|---|
+| 12 | Formatting is not a declared command, and the gate is not compared with what CI runs. A gate can pass while CI fails. | building |
+| 13 | No commit guidance: convention, one commit or several, that the ticked `tasks.md` must be in the commit, and not to push. | building |
+| 14 | Evidence has no handoff. The proposal asks for command output in the pull request; the build agent produced it by hand and it survived only in its final message. | building → publishing |
+| 15 | Whether documentation outside the task list (the README) is in scope is not said. | building |
+| 16 | The format of `questions.md` is unspecified, as is whether it is overwritten or appended across rounds, and how an answer refers to a question or option. | verification |
+| 17 | The verify skill's gate text mentions build and test, not lint. What the binary checks and what the skill says should come from one place. | verification |
+
+## Questions to settle
+
+- **What a user declares per phase.** One instruction per phase (a command, a skill, a file, free text)? Per repository, per user, or both? What is the default when nothing is declared?
+- **The contract for a declared tool.** A proposal to start from: it never asks a question interactively; anything it would ask becomes a needs-human outcome with a written question; it may commit; it reports findings in a structure the factory defines. A tool that does not meet the contract needs an adapter, or cannot run unattended.
+- **Who owns the vocabulary.** The factory defines outcomes and the shape of a finding; the declared tool maps to them, not the other way round.
+- **Gates that name OpenSpec.** "The change validates" and "all tasks ticked" are OpenSpec checks inside the binary. They could become declared commands like build, test and lint, which is also the path to dropping the OpenSpec dependency.
+- **How instructions reach the agent.** Installed skills or commands depend on where a session starts and on the agent runtime. An alternative is the binary serving them, as OpenSpec does with `openspec instructions`: `factory instructions <phase> <task>` would print the phase's instructions with the task's paths, note and declared tools filled in. That works for a subagent, for a headless run and for any agent.
+- **Scaling.** Whether a declared tool may be told the size of the change, or that it runs as a subagent.
+
+## Already fixed
+
+Done right after the run, so they are not repeated above: factory state moved out of the repository (which settled where `factory` runs and which config wins), `factory config` shows the declared commands, the status carries the branch, the task's folder and who makes the next move, and the next-step hints are whole commands with `--reason` and `--advance`.
+
+## Noted, but not about coupling
+
+Found in the same run; small, and fixable on their own.
+
+- After a needs-human report, `reported` is `null` in the status. The flag is the record, but an agent expected the outcome there.
+- The plan lives in a worktree outside the repository, so a human cannot open it from a session's file pane. Plan review needs a way to show it.
+- The backlog confirmation in `factory-next` and "do not guess" in `factory-plan` both need a clearer rule for when to ask.
+- Not exercised yet: a failed gate round, a plan gap, publishing and everything after it.
