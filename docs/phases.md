@@ -102,7 +102,7 @@ Prepares everything a reviewer needs and opens the pull request. When a task com
 
 ## 7. Ready to review
 
-The pull request waits for GitHub reviews. The factory checks for reviews periodically, keeps CI green, and acts on the verdict. On approval it syncs the specs, archives the change, pushes that commit, waits for CI and merges.
+The pull request waits for a review verdict. A verdict is a GitHub review by someone other than the author, or a comment on the pull request whose first line is `/approve` or `/changes <what to change>`, since GitHub does not let an author review their own pull request. A comment command counts only from a trusted author and only if it is newer than the last commit; a comment without a command is discussion. The factory checks for a verdict periodically, keeps CI green, and acts on the verdict. On approval it syncs the specs, archives the change, pushes that commit, waits for CI and merges.
 
 | Part | Definition |
 |---|---|
@@ -111,7 +111,7 @@ The pull request waits for GitHub reviews. The factory checks for reviews period
 | Deliverable | A review verdict; on approval, specs synced, the change archived and the pull request merged. |
 | Gate | Review approved, the change archived, and CI green on the archive commit. The factory then merges. |
 | Outcomes | Review approved → Merged. Changes requested → Building. |
-| Human points | Decision: a reviewer approves or requests changes. |
+| Human points | Decision: a reviewer approves or requests changes, with a GitHub review or a comment command. |
 | Limits | None. |
 
 After **changes requested**, the task goes through Building, Verification and Publishing again before returning here. The change is still live at that point, because it is archived only after approval.
@@ -152,4 +152,3 @@ Not a phase in the sequence. A human can cancel a task from any phase; its pull 
 
 - How a repository tells the factory that a change is deployed.
 - How a task declares which evidence Publishing must attach.
-- Whether a review comment without an explicit verdict counts as changes requested.

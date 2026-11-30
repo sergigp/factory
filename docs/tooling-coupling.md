@@ -87,6 +87,21 @@ The build, test and lint commands are already declared by the user in the config
 | 31 | After the merge, the task's remote branch is left on GitHub and the main checkout is not updated. Who cleans up is not said. |
 | 32 | A repository without a deploy has nothing to detect. Merged needs a way to say "there is no deploy step" so the task closes on its own. |
 
+### The changes-requested loop, seen on the second task
+
+| # | Problem |
+|---|---|
+| 33 | A review change that adds behaviour makes the plan stale. The build skill only says to add a task per point; nothing says to update the proposal, specs and design, or when the request is large enough to go back to planning. The builder updated them on its own, with no plan approval in between. |
+| 34 | That is in tension with "never work around a plan gap": a review note is a requirement the plan did not have. Whether the note has the plan's authority is not said. |
+| 35 | The review request is lost before verification. It is the task's note in building and is cleared when the task moves on, so the verifier and the publisher find it only in the history. The request should stay on the task for the whole round. |
+| 36 | The status does not say that a task is in a second round, and the request is one flat string: several review points are not separate items, and inline comments lose their file and line. |
+| 37 | `verification.md` and the evidence from the first round are stale in the second. Whether a report is overwritten, appended or kept per round is not said, nor that evidence must be produced again. |
+| 38 | What verification audits in a second round is not said: the whole branch or only the rework. Nothing records the last verified commit. |
+| 39 | The publishing gate passes trivially on a returning task, because the pull request is already open. It cannot tell that nothing was pushed. |
+| 40 | The reviewer is not told that the rework landed: editing the description sends no notification, and no skill asks for a comment. |
+| 41 | The `create-pull-request` skill says not to list changes since the last review; the publish skill requires saying how each requested point was addressed. |
+| 42 | `/opsx:apply` does nothing when every task is already ticked, so the rework tasks must be added before it is called. |
+
 ## Questions to settle
 
 - **What a user declares per phase.** One instruction per phase (a command, a skill, a file, free text)? Per repository, per user, or both? What is the default when nothing is declared?
@@ -110,4 +125,4 @@ Found in the same run; small, and fixable on their own.
 - The round counter reads oddly at the cap: `failed gates: 3 (cap 2)`. It means two more rounds after the first failure.
 - Lock files of removed tasks stay in the tasks folder.
 - Exercised by hand on 2026-11-30 and working: a failed gate up to the round cap in building and publishing, a plan gap back to planning, feedback on a plan, cancel refusing uncommitted files, and cancel closing a real pull request while keeping the branch.
-- Not exercised yet: changes requested on a real pull request.
+- Exercised on 2026-11-30: changes requested on a real pull request, through building, verification and publishing again, updating the same pull request.
