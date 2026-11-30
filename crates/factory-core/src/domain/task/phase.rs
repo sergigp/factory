@@ -21,6 +21,21 @@ pub enum Phase {
 }
 
 impl Phase {
+    /// Every phase in the order a task goes through them, with cancelled,
+    /// which is outside the sequence, last.
+    pub const ALL: [Phase; 10] = [
+        Phase::Backlog,
+        Phase::Planning,
+        Phase::ReadyForDevelopment,
+        Phase::Building,
+        Phase::Verification,
+        Phase::Publishing,
+        Phase::ReadyToReview,
+        Phase::Merged,
+        Phase::Deployed,
+        Phase::Cancelled,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Phase::Backlog => "backlog",

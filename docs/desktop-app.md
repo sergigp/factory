@@ -85,10 +85,10 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView, with the cor
 | Need | For |
 |---|---|
 | ~~List the projects under `~/.factory/`, each with its repository path~~ | Done: `wiring::project_finder()`. |
-| Open the services for a given project, not only from a path inside its repository | Everything. |
+| ~~Read a project's tasks without being inside its repository~~ | Done: `wiring::task_finder(project)`. Acting on a project (the human verbs) still needs its full services. |
 | Read a task's plan, questions and verification report as data | S6, S7. Today agents read these files themselves. |
 | The history as a read model in the core | S5. It is in the command line crate today. |
-| A stable event to watch for, or a rule for which files to watch | S8. |
+| ~~A rule for which files to watch~~ | Done: each project's tasks folder. |
 
 ## What depends on work not done yet
 
@@ -119,9 +119,10 @@ Everything else (projects, the board, task detail, the human verbs, notification
 | Path | What it holds |
 |---|---|
 | `src-tauri/src/commands/` | The app's entry points: one thin Tauri command per thing the front end asks for. A command validates its input, calls the core and returns one of the core's views. Its tests call the command's logic with real files in a temp directory. |
-| `src-tauri/src/lib.rs` | Registers the commands and starts the app. |
+| `src-tauri/src/watcher.rs` | Watches every project's tasks folder and tells the front end when something changed. It does not watch the worktrees next to them, which change constantly while agents build. |
+| `src-tauri/src/lib.rs` | Registers the commands, starts the watcher and the app. |
 | `src/api/` | Typed wrappers over the commands. The only place the front end calls the back end. |
-| `src/<area>/` | One folder per screen or area (`projects/` today). |
+| `src/board/` | The screens: the list of tasks waiting on the human, and a project's board with a column per phase. |
 
 To run it:
 
@@ -131,12 +132,14 @@ cd apps/desktop && npm install && npm run tauri dev
 
 To test its Rust side: `cargo test -p factory-desktop`.
 
+To work on the screens without the app, run `npm run dev` and open the page in a browser: outside the app's window the front end shows a fixed sample board.
+
 ## A possible order
 
 Each step is usable on its own.
 
 1. **Skeleton:** the app opens and lists the projects. Done.
-2. **Read-only board:** columns per phase, cards, live updates; the waiting list across projects.
+2. **Read-only board:** columns per phase, cards, live updates; the waiting list across projects. Done. The waiting list shows the commands to type, since the app cannot act yet.
 3. **Task detail:** fields, history, the plan and the reports as text.
 4. **Human verbs:** add, plan, approve, feedback, answer, cancel, remove.
 5. **Notifications** when a task starts waiting on the human.

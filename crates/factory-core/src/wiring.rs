@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::domain::project::project::Project;
 use crate::domain::services::config_finder::ConfigFinder;
 use crate::domain::services::factory_initialiser::FactoryInitialiser;
 use crate::domain::services::gate_checker::GateChecker;
@@ -125,6 +126,17 @@ impl Services {
 /// services can do.
 pub fn project_finder() -> ProjectFinder {
     ProjectFinder::new(Arc::new(FileProjectRepository::new(factory_home())))
+}
+
+/// Where a project keeps its files, without asking git: a board reads many
+/// projects and must not depend on each repository being reachable.
+pub fn project_paths(project: &Project) -> FactoryPaths {
+    FactoryPaths::at(&project.repository, factory_home().join(&project.name))
+}
+
+/// Reads one project's tasks.
+pub fn task_finder(project: &Project) -> TaskFinder {
+    TaskFinder::new(Arc::new(FileTaskRepository::new(project_paths(project))))
 }
 
 /// Applies the worktrees directory the project configured, if any.

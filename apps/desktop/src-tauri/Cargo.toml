@@ -15,11 +15,13 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 factory-core = { path = "../../../crates/factory-core" }
+notify = "9"
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 
 [dev-dependencies]
+chrono.workspace = true
 factory-core = { path = "../../../crates/factory-core", features = ["test-support"] }
 tempfile.workspace = true
