@@ -1,1 +1,129 @@
 # factory
+
+A CLI that moves tasks through the phases of a software factory: from an idea in the backlog, through planning, building, verification and publishing, to a merged and deployed pull request.
+
+The binary owns the rules: task state, legal moves, gates and round caps. Agents (via the [skills](skills/README.md)) do the work of a phase and report its outcome; the factory checks the gate itself and decides whether the task may move. Nothing an agent says is trusted without the gate.
+
+## Requirements
+
+- `git`: every task gets its own worktree and branch.
+- [`openspec`](https://github.com/Fission-AI/OpenSpec): plans are OpenSpec changes, validated by the planning gate.
+- [`gh`](https://cli.github.com/), authenticated: pull requests are found, checked and closed through it.
+
+## Install
+
+```bash
+cargo install --path .
+```
+
+## Quick start
+
+```bash
+factory init                                   # create .factory/config.toml
+factory add "Add rate limiting to the API"     # capture a task in the backlog
+factory start add-rate-limiting-to-the-api     # create worktree + branch, move to planning
+factory status add-rate-limiting-to-the-api    # see the phase and the legal next commands
+```
+
+From there, an agent runs the `factory-next` skill to drive the task forward, and you step in when the task waits on you (`factory list --waiting`).
+
+## Phases
+
+| Phase | Who acts | What happens | Gate to leave |
+|---|---|---|---|
+| `backlog` | human | Task captured. | — (`start`) |
+| `planning` | agent, with questions | Task becomes an OpenSpec change in its worktree. | Change validates |
+| `ready-for-development` | human | Plan waits for a verdict. | — (`approve` / `feedback`) |
+| `building` | agent | Change implemented. | Work committed, all change tasks ticked, `build`/`test`/`lint` pass |
+| `verification` | agent (fresh) | Implementation audited and fixed. | Work committed, `build`/`test` pass |
+| `publishing` | agent | Branch pushed, PR opened. | PR open |
+| `ready-to-review` | reviewers | Reviews awaited. | PR merged (for `review-approved`) |
+| `merged` | — | Waits for deploy. Worktree and branch removed on entry. | — |
+| `deployed` | — | Terminal. | — |
+| `cancelled` | — | Terminal, reachable from any non-terminal phase. | — |
+
+### Outcomes
+
+An agent ends a phase with `factory report <task> <outcome>`; `factory advance` then acts on it.
+
+| From | Outcome | To |
+|---|---|---|
+| planning | `done` | ready-for-development |
+| building | `done` | verification |
+| building, verification | `plan-gap` | planning (with needs-human raised) |
+| verification | `done` | publishing |
+| publishing | `done` | ready-to-review |
+| ready-to-review | `review-approved` | merged |
+| ready-to-review | `changes-requested` | building |
+| merged | `deploy-detected` | deployed |
+| planning, building, verification, publishing | `needs-human` | stays; paused until `factory answer` |
+
+`plan-gap`, `needs-human` and `changes-requested` require `--reason`.
+
+### Gates and round caps
+
+`done` and `review-approved` are gated: on `advance`, the factory runs the phase's checks itself. If they pass, the task moves. If they fail, the task stays in its phase and a round is counted. Past the cap the task is flagged as needing a human:
+
+| Phase | Failed gates allowed |
+|---|---|
+| building | 2 |
+| verification | 2 |
+| publishing | 1 |
+
+`factory answer` clears the flag and resets the count.
+
+## Commands
+
+All commands accept `--json` for machine-readable output.
+
+| Command | What it does |
+|---|---|
+| `init` | Set the factory up in the current repository (keeps an existing config). |
+| `add <description> [--slug <slug>]` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). |
+| `list [--waiting]` | List tasks with their phase. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or needs human. |
+| `status <task>` | Show a task and the commands that are legal for it now. |
+| `history <task>` | Show everything that happened to a task, oldest first. |
+| `start <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
+| `approve <task>` | Ready-for-development → building. |
+| `feedback <task> <text>` | Ready-for-development → planning, with feedback on the plan. |
+| `report <task> <outcome> [--reason <text>] [--advance]` | Record the outcome of the current phase. `--advance` acts on it at once. |
+| `gate <task>` | Check the current phase's gate without moving the task. |
+| `advance <task>` | Act on the reported outcome: check the gate and move the task. |
+| `answer <task> [text]` | Answer a task that needs a human so it resumes in its phase. |
+| `cancel <task> [--force]` | Close the task's open PR and remove its worktree; the branch is kept. Refuses if there are uncommitted files, unless `--force`. |
+| `remove <task>` | Delete the record of a backlog, cancelled or deployed task, freeing its slug. |
+
+## Configuration
+
+`factory init` writes `.factory/config.toml` at the repository root:
+
+```toml
+base_branch = "main"
+# audit_command = "..."            # read by the verification skill; the binary never runs it
+# worktrees_dir = "~/somewhere"    # absolute, ~/..., or relative to the repo root
+
+# Commands the factory runs in the task's worktree to check gates.
+[commands]
+build = "cargo build"
+test = "cargo test"
+lint = "cargo clippy -- -D warnings"
+```
+
+Undeclared commands are simply not checked.
+
+## Where things live
+
+- `.factory/config.toml`: repository config (commit it).
+- `.factory/tasks/<slug>/task.json`: task records, ignored by git via `.factory/.gitignore`. Writes are serialised with per-task file locks.
+- `~/.factory/worktrees/<repository>/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
+
+## Agent skills
+
+The `skills/` directory holds the Claude Code skills that do each phase's work (`factory-next`, `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`). See [skills/README.md](skills/README.md).
+
+## Further reading
+
+- [docs/phases.md](docs/phases.md): each phase's contract.
+- [docs/flow.md](docs/flow.md): transition diagram.
+- [docs/phase.md](docs/phase.md): the terms used to define a phase.
+- [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
