@@ -40,3 +40,7 @@ The suites by hand:
 ## CI
 
 `.github/workflows/ci.yml` runs `scripts/run-tests.sh --ci` (lint, rust, web-ui, web and e2e, with `CI=true`) on every push to `main` and every pull request, on `ubuntu-latest`. A newer push cancels the run it supersedes. When it fails, the phases' logs are uploaded as the `test-logs` artifact.
+
+## How strong the tests are
+
+Line coverage says what runs, not what is checked. `cargo mutants` changes the code one mutant at a time and fails when no test notices: [mutation-testing.md](mutation-testing.md) has the commands for the domain and the scheduler, the scores and the mutants left on purpose. It is slow and not part of CI: run it on what you changed (`--in-diff`) before changing the rules.
