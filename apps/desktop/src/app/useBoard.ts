@@ -1,30 +1,42 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
 import type { ProjectBoard, TaskDetail } from "../api/factory";
 import { coalesced } from "./coalesced";
 
 export type Loaded<T> = { status: "loading" } | { status: "failed"; message: string } | { status: "loaded"; value: T };
 
+const LOADING = { status: "loading" } as const;
+
 /** Every project with its tasks, kept up to date as they change. */
 export function useBoard(): Loaded<ProjectBoard[]> {
-  return useFactory(() => factory.board(), "board");
+  return useFactory(readBoard);
 }
 
 /** One task with its questions, findings, plan and history, kept up to date. */
 export function useTaskDetail(project: string, slug: string): Loaded<TaskDetail> {
-  return useFactory(() => factory.task(project, slug), `${project}/${slug}`);
+  const read = useCallback(() => factory.task(project, slug), [project, slug]);
+  return useFactory(read);
 }
 
-function useFactory<T>(read: () => Promise<T>, key: string): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ status: "loading" });
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function readBoard(): Promise<ProjectBoard[]> {
+  return factory.board();
+}
+
+/** What `read` answers, read again whenever the factory changes. What an
+ * earlier `read` answered is not shown once `read` asks something else. */
+function useFactory<T>(read: () => Promise<T>): Loaded<T> {
+  const [state, setState] = useState<{ read: () => Promise<T>; loaded: Loaded<T> }>({ read, loaded: LOADING });
 
   useEffect(() => {
     let current = true;
-    setState({ status: "loading" });
     const load = coalesced(() =>
       read()
-        .then((value) => current && setState({ status: "loaded", value }))
-        .catch((error) => current && setState({ status: "failed", message: messageOf(error) })),
+        .then((value) => current && setState({ read, loaded: { status: "loaded", value } }))
+        .catch((error) => current && setState({ read, loaded: { status: "failed", message: messageOf(error) } })),
     );
     load();
     const stop = factory.onChange(load);
@@ -32,12 +44,7 @@ function useFactory<T>(read: () => Promise<T>, key: string): Loaded<T> {
       current = false;
       stop();
     };
-    // `read` is rebuilt on every render; `key` says when it reads something else.
-  }, [key]);
+  }, [read]);
 
-  return state;
-}
-
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return state.read === read ? state.loaded : LOADING;
 }
