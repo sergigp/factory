@@ -1,3 +1,0 @@
-# Nothing of this folder is needed to build Dockerfile.rust, and `.env`
-# holds tokens: send the builder no file at all.
-*

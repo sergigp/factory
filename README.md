@@ -36,7 +36,8 @@ cargo build --release --locked -p factory-cli --features web-ui    # or: cargo i
 | `crates/factory-server` | `factory serve`: the core's API over HTTP, the stream of what changed, the scheduler that starts the agents, and, with the `web-ui` feature, the board as a web page. |
 | `crates/factory-cli` | The `factory` binary: `serve`, and one thin command per verb, which parses arguments, sends the verb to the server and prints. |
 | `apps/desktop` | The board: Tauri with React and TypeScript, a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
-| `deploy/` | The server in a container, for an always-on machine: the image, a project image for Rust, and the Compose file. See [Running on a server](#running-on-a-server). |
+| `deploy/` | The server as a systemd user service, for an always-on machine. See [Running on a server](#running-on-a-server). |
+| `scripts/` | Scripts for working on the factory: `update-factory.sh` builds it and (re)installs the service. |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
 | `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
@@ -59,58 +60,30 @@ Your commands only change the task's state; the server's scheduler starts the ag
 
 ## Running on a server
 
-The factory can run on a machine that is always on (a home lab), in a container, and be reached over [Tailscale](https://tailscale.com) from a laptop and a phone. The machine needs Docker with Compose, and Tailscale up. [docs/server.md](docs/server.md#running-on-the-lab) says why it is made this way.
+The factory can run on a machine that is always on (a home lab), as a systemd user service, and be reached over [Tailscale](https://tailscale.com) from a laptop and a phone. The machine needs systemd, Tailscale up, and what the agents use: `git`, `gh`, `claude`, `openspec`, and whatever your projects' checks need (a toolchain, say). [docs/server.md](docs/server.md#running-on-the-lab) says why it is made this way.
 
-On the server, in a clone of this repository:
-
-```bash
-cd deploy
-cp .env.example .env        # then fill it in: every variable is explained there
-```
-
-`.env` (git-ignored) names the machine's tailnet address (`TAILNET_IP`, from `tailscale ip -4`), two folders of the machine, `FACTORY_HOME` and `REPOS_DIR`, the ids of the user who owns them (`FACTORY_UID`, `FACTORY_GID`, from `id -u` and `id -g`), the agents' Claude token (`CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token`), GitHub's token (`GH_TOKEN`), who the agents' commits are by (`GIT_USER_NAME`, `GIT_USER_EMAIL`) and the versions of `claude` and `openspec` in the image, which change only when you change them there. Then, with the values of your `.env` in place of the variables:
+On the server, as the user the factory runs as, in a clone of this repository:
 
 ```bash
-mkdir -p "$FACTORY_HOME/playbooks" "$REPOS_DIR"                 # as the user of FACTORY_UID, before Docker makes them root's
-git clone https://github.com/<you>/<repository> "$REPOS_DIR/<repository>"   # over HTTPS: the container pushes with GH_TOKEN
-cp ../playbooks/{openspec-plan,rust-build,rust-audit,pr-with-evidence}.md "$FACTORY_HOME/playbooks/"   # copies, not links
+claude                                                             # log in once (/login): the agents' login
+gh auth login && gh auth setup-git                                 # git pushes over HTTPS with gh's login
+mkdir -p ~/.factory/playbooks
+cp playbooks/{openspec-plan,rust-build,rust-audit,pr-with-evidence}.md ~/.factory/playbooks/
 
-docker compose up -d                                             # builds the image the first time
-docker compose exec factory factory init --repository "$REPOS_DIR/<repository>"
+scripts/update-factory.sh                                          # builds, installs factory and its service, starts it
+sudo loginctl enable-linger "$USER"                                # start at boot, without a login
+
+factory init --repository <path of a clone>
 ```
 
-Both folders are mounted in the container at the paths they have on the machine, so a path means the same in both: `--repository` takes the repository's path on the machine. The project's config is then `$FACTORY_HOME/<repository>/config.toml`, edited on the machine as in [Configuration](#configuration). The server is published on the tailnet address and on `127.0.0.1` only. `docker compose up` refuses to start while a variable it needs is missing from `.env`, naming it.
-
-The container comes back after a reboot (`restart: unless-stopped`) only if Tailscale has the machine's address before Docker starts it: Docker cannot publish a port on an address the machine does not have yet, and it does not try again a container it could not start. With systemd, make Docker wait for Tailscale, in `/etc/systemd/system/docker.service.d/after-tailscale.conf`:
-
-```ini
-[Unit]
-After=tailscaled.service
-Wants=tailscaled.service
-
-[Service]
-# tailscaled being started is not the address being there: wait for it, a minute at most.
-ExecStartPre=-/usr/bin/timeout 60 /bin/sh -c 'until tailscale ip -4 >/dev/null 2>&1; do sleep 1; done'
-```
-
-then `sudo systemctl daemon-reload`. If the server is not there after a reboot all the same (`docker compose ps`), `docker compose up -d` starts it.
-
-The image has `git`, `gh`, `claude` and `openspec`. A project whose checks need more (a toolchain, say) runs an image built on top of it. `deploy/Dockerfile.rust` is the example, adding the Rust toolchain:
-
-```bash
-docker compose build                                             # the base: factory:local
-docker build -f Dockerfile.rust -t factory-rust:local .         # sends no file: Dockerfile.rust.dockerignore keeps .env out
-echo FACTORY_IMAGE=factory-rust:local >> .env && docker compose up -d
-```
-
-(With `FACTORY_IMAGE` set, `docker compose build` would build the base under that name: rebuild the base with `FACTORY_IMAGE= docker compose build`, then the project image again.)
+The service waits for the tailnet address (`tailscale ip -4`) and listens on it and on `127.0.0.1:7777`, nowhere else. It comes back when it fails and after a reboot. Logs: `journalctl --user -u factory -f`. Its `PATH` is `~/.cargo/bin`, `~/.local/bin` and the system's: if `claude`, `openspec` or a toolchain live elsewhere, or to set `FACTORY_HOME`, put `PATH=…` / `FACTORY_HOME=…` in `~/.config/factory/factory.env` and `systemctl --user restart factory`. To upgrade, pull and run `scripts/update-factory.sh` again: it builds first (a failed build leaves the running server alone), then stops the service, replaces the binary and the unit, and starts it.
 
 From elsewhere on the tailnet:
 
 - **The laptop:** `export FACTORY_SERVER=http://<tailnet address>:7777` (or `server` in `~/.config/factory/client.toml`), and name the project: `factory --project <repository> list`. The desktop app takes the same address in its settings.
 - **The phone:** open `http://<tailnet address>:7777`: the board, with what waits on you first.
 
-By its tailnet IP address the server answers as it is. To reach it by its MagicDNS name (`http://lab:7777`), list the name first, in `$FACTORY_HOME/server.toml` on the machine, and restart (`docker compose restart`); otherwise it refuses with `host-not-allowed`:
+By its tailnet IP address the server answers as it is. To reach it by its MagicDNS name (`http://lab:7777`), list the name first, in `~/.factory/server.toml` on the machine, and restart (`systemctl --user restart factory`); otherwise it refuses with `host-not-allowed`:
 
 ```toml
 [server]
