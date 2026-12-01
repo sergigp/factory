@@ -151,6 +151,32 @@ mod tests {
     }
 
     #[test]
+    fn it_should_leave_no_hint_for_a_table_the_user_declared() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        let declared = FactoryConfig {
+            building: PhaseConfig::with_playbook("rust-build"),
+            commands: Commands {
+                build: None,
+                test: Some("cargo test".to_string()),
+                lint: None,
+            },
+            ..initial(&dir)
+        };
+
+        repository.save(&declared).unwrap();
+
+        let saved = fs::read_to_string(dir.paths().config_file()).unwrap();
+        assert_eq!(
+            (
+                saved.contains(PLAYBOOKS_HINT),
+                saved.contains(COMMANDS_HINT)
+            ),
+            (false, false)
+        );
+    }
+
+    #[test]
     fn it_should_prefer_a_config_committed_in_the_repository() {
         let dir = TestFactoryDir::new();
         let repository = TomlConfigRepository::new(dir.paths());
