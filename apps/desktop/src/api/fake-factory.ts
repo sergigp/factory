@@ -20,7 +20,9 @@ const LINT_OUTPUT = `error: unused import: \`clap_complete::Shell\`
   = note: \`-D unused-imports\` implied by \`-D warnings\``;
 
 /** A factory in memory, with sample data and agents that are only timers.
- * It stands in for the `factory` binary while the screens are built. */
+ * It stands in for the factory server while the screens are worked on. As
+ * the server does, it starts the agent of a task whose next move became an
+ * agent's. */
 export function createFakeFactory(now: () => Date = () => new Date()): Factory {
   let projects: FakeProject[] = seedProjects(now());
   const listeners = new Set<() => void>();
@@ -79,6 +81,16 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
     }, AGENT_MS);
   };
 
+  /** A human's move, then what the server's scheduler does after it. */
+  const move = (project: string, slug: string, transition: (task: FakeTask) => FakeTask) => {
+    change(project, slug, transition);
+    const after = find(project, slug).task;
+    if (after.waits_on === "agent" && !after.agent_running) {
+      change(project, slug, (current) => fakeTask.startAgent(current, now()));
+      drive(project, slug);
+    }
+  };
+
   projects.forEach((project) =>
     project.tasks.filter((task) => task.task.agent_running).forEach((task) => drive(project.name, task.task.slug)),
   );
@@ -101,12 +113,12 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
         replaceTasks(project, (tasks) => [...tasks, created]);
         return created.task;
       }),
-    plan: (project, slug) => answerLater(() => change(project, slug, (task) => fakeTask.plan(task, project, now()))),
-    build: (project, slug) => answerLater(() => change(project, slug, (task) => fakeTask.build(task, now()))),
+    plan: (project, slug) => answerLater(() => move(project, slug, (task) => fakeTask.plan(task, project, now()))),
+    build: (project, slug) => answerLater(() => move(project, slug, (task) => fakeTask.build(task, now()))),
     feedback: (project, slug, text) =>
-      answerLater(() => change(project, slug, (task) => fakeTask.feedback(task, text, now()))),
+      answerLater(() => move(project, slug, (task) => fakeTask.feedback(task, text, now()))),
     answer: (project, slug, given) =>
-      answerLater(() => change(project, slug, (task) => fakeTask.answer(task, given, now()))),
+      answerLater(() => move(project, slug, (task) => fakeTask.answer(task, given, now()))),
     close: (project, slug) => answerLater(() => change(project, slug, (task) => fakeTask.close(task, now()))),
     cancel: (project, slug, discardWork) =>
       answerLater(() => change(project, slug, (task) => fakeTask.cancel(task, discardWork, now()))),
@@ -132,6 +144,14 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
           detail: failed.includes(name) ? LINT_OUTPUT : "",
         }));
       }, CHECKS_MS),
+    log: (project, slug, name) =>
+      answerLater(() => {
+        const session = find(project, slug).sessions.find((candidate) => candidate.log === name);
+        if (!session) {
+          throw new Refusal(`log '${name}' not found for task '${slug}'`);
+        }
+        return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
+      }),
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);

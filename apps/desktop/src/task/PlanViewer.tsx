@@ -2,6 +2,8 @@ import { useState } from "react";
 import Markdown from "react-markdown";
 import type { PlanFile, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { openInEditor, planFilePath } from "../app/open-outside";
+import { messageOf } from "../app/useBoard";
 
 /** The plan as its markdown files, one at a time. */
 export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
@@ -30,7 +32,11 @@ export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
           </button>
         ))}
         <span className="grow" />
-        <button type="button" className="button compact" onClick={() => app.notify(`Would open ${file.path} in VS Code`)}>
+        <button
+          type="button"
+          className="button compact"
+          onClick={() => openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
+        >
           Open in VS Code
         </button>
       </div>

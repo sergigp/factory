@@ -1,52 +1,35 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::task_creator::{TaskCreator, TaskCreatorApi};
-use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
-use factory_core::domain::task::task_description::TaskDescription;
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
 pub fn run(
-    creator: &TaskCreator,
-    lister: &TaskLister,
+    client: &Client,
     description: String,
     slug: Option<String>,
 ) -> Result<TaskView, CliError> {
-    let description = TaskDescription::new(description)?;
-    let slug = match slug {
-        Some(slug) => TaskSlug::new(slug)?,
-        None => TaskSlug::from_description(&description)?,
-    };
-    Ok(lister.summarise(creator.create(slug, description)?)?.into())
+    client.execute(Command::Add { description, slug })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        clock, config_repository, slug, some_config, some_task, task_lister, task_repository,
+        client, config_repository, slug, some_config, some_task, task_repository,
     };
     use factory_core::domain::task::task::Task;
+    use factory_core::domain::task::task_slug::TaskSlug;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
-    use factory_core::infrastructure::repositories::toml_config_repository::TomlConfigRepository;
+
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
-    use std::sync::Arc;
 
     #[test]
     fn it_should_add_a_task_to_the_backlog() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
-        let creator = TaskCreator::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
 
-        let response = run(
-            &creator,
-            &task_lister(&dir, &[]),
-            "Add due dates".to_string(),
-            None,
-        );
+        let response = run(&client(&dir), "Add due dates".to_string(), None);
 
         assert_eq!(
             response,
@@ -83,19 +66,14 @@ mod tests {
     fn it_should_add_a_task_with_the_given_slug() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
-        let creator = TaskCreator::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
         let expected = Task {
             slug: TaskSlug::new("due-dates").unwrap(),
             ..some_task()
         };
 
         let response = run(
-            &creator,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             "Add due dates".to_string(),
             Some("due-dates".to_string()),
         );
@@ -108,15 +86,10 @@ mod tests {
     fn it_should_fail_to_add_if_slug_is_taken() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[some_task()]);
-        let creator = TaskCreator::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
 
         let response = run(
-            &creator,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             "Add due dates again".to_string(),
             Some(slug().to_string()),
         );
@@ -142,18 +115,8 @@ mod tests {
     fn it_should_fail_to_add_if_factory_is_not_initialised() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
-        let creator = TaskCreator::new(
-            tasks.clone(),
-            Arc::new(TomlConfigRepository::new(dir.paths())),
-            clock(),
-        );
 
-        let response = run(
-            &creator,
-            &task_lister(&dir, &[]),
-            "Add due dates".to_string(),
-            None,
-        );
+        let response = run(&client(&dir), "Add due dates".to_string(), None);
 
         assert_eq!(
             response,
@@ -168,13 +131,9 @@ mod tests {
     #[test]
     fn it_should_fail_to_add_if_description_is_empty() {
         let dir = TestFactoryDir::new();
-        let creator = TaskCreator::new(
-            task_repository(&dir, &[]),
-            config_repository(&dir, &some_config()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
 
-        let response = run(&creator, &task_lister(&dir, &[]), "  ".to_string(), None);
+        let response = run(&client(&dir), "  ".to_string(), None);
 
         assert_eq!(
             response,
@@ -188,15 +147,10 @@ mod tests {
     #[test]
     fn it_should_fail_to_add_if_slug_is_invalid() {
         let dir = TestFactoryDir::new();
-        let creator = TaskCreator::new(
-            task_repository(&dir, &[]),
-            config_repository(&dir, &some_config()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
 
         let response = run(
-            &creator,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             "Add due dates".to_string(),
             Some("Due Dates".to_string()),
         );

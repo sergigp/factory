@@ -1,0 +1,107 @@
+use factory_core::api::Api;
+use factory_core::api::command::Command;
+use factory_core::api::error::ApiError;
+use factory_core::api::project_selector::ProjectSelector;
+use factory_core::api::query::Query;
+use factory_core::api::reply::Reply;
+
+use crate::events::{Event, EventBus, EventKind};
+
+const HUMAN: &str = "human";
+
+/// The factory as the server runs it: the core's API, telling every
+/// listener what each command changed.
+#[derive(Clone)]
+pub struct Factory {
+    api: Api,
+    events: EventBus,
+}
+
+impl Factory {
+    pub fn new(api: Api, events: EventBus) -> Self {
+        Self { api, events }
+    }
+
+    /// Where the factory says what changed.
+    pub fn events(&self) -> EventBus {
+        self.events.clone()
+    }
+
+    /// Runs a command and, when it succeeds, publishes `changed` for its
+    /// task, then `waits-on-human` if the task's next move became a
+    /// human's. A task that is created waiting on a human did not become
+    /// so: only `changed` is published for it. The wait is said once: a
+    /// run that then finds the task waiting does not say it again.
+    pub fn execute(&self, project: &ProjectSelector, command: Command) -> Result<Reply, ApiError> {
+        let project = match command {
+            Command::Init => ProjectSelector::directory(&project.directory),
+            _ => project.clone(),
+        };
+        let named = command.task().map(String::from);
+        let waited_on = named
+            .as_deref()
+            .and_then(|task| self.waits_on(&project, task));
+        let reply = self.api.execute(&project, command)?;
+        self.announce(&project, named, waited_on, &reply);
+        Ok(reply)
+    }
+
+    pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
+        self.api.query(project, query)
+    }
+
+    /// The name of the project a request is about, as events carry it.
+    pub fn project_name(&self, project: &ProjectSelector) -> Result<String, ApiError> {
+        self.api.project_name(project)
+    }
+
+    fn announce(
+        &self,
+        project: &ProjectSelector,
+        named: Option<String>,
+        waited_on: Option<String>,
+        reply: &Reply,
+    ) {
+        let Ok(project) = self.api.project_name(project) else {
+            return;
+        };
+        let (shown, waits_on) = shown_task(reply);
+        let waited_on_other = waited_on.is_some_and(|before| before != HUMAN);
+        let task = named.or(shown);
+        self.events.publish(Event {
+            project: project.clone(),
+            task: task.clone(),
+            kind: EventKind::Changed,
+        });
+        let Some(task) = task else {
+            return;
+        };
+        if waited_on_other || waits_on.is_some_and(|now| now != HUMAN) {
+            self.events.wait_on_human_ended(&project, &task);
+        }
+        if waited_on_other && waits_on == Some(HUMAN) {
+            self.events.publish_wait_on_human(&project, &task);
+        }
+    }
+
+    /// Whose move the task's next one is, if the task can be read.
+    fn waits_on(&self, project: &ProjectSelector, task: &str) -> Option<String> {
+        let status = Query::Status {
+            task: task.to_string(),
+        };
+        match self.api.query(project, status) {
+            Ok(Reply::Task(view)) => Some(view.waits_on),
+            _ => None,
+        }
+    }
+}
+
+/// The task a reply shows and whose move its next one is, for the replies
+/// that say so.
+fn shown_task(reply: &Reply) -> (Option<String>, Option<&str>) {
+    match reply {
+        Reply::Task(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
+        Reply::Advance(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
+        _ => (None, None),
+    }
+}

@@ -1,0 +1,95 @@
+/** What the server says happened, as it happens. */
+export interface ServerEvent {
+  project: string;
+  /** Null for what is about a project and no task of it. */
+  task: string | null;
+  kind: "changed" | "waits-on-human" | "agent-started" | "agent-finished";
+}
+
+/** The part of the browser's `EventSource` the app uses. */
+export interface EventStream {
+  onmessage: ((message: { data: string }) => void) | null;
+  onopen: (() => void) | null;
+  onerror: (() => void) | null;
+  readonly readyState: number;
+  close(): void;
+}
+
+export interface EventListener {
+  onEvent(event: ServerEvent): void;
+  /** The stream is connected, for the first time or again. Whatever
+   * happened before that was not heard: ask the server for the state. */
+  onConnect?(): void;
+}
+
+/** The server's event stream, shared by whoever listens. */
+export interface ServerEvents {
+  /** Listens from now on. Returns how to stop. */
+  subscribe(listener: EventListener): () => void;
+}
+
+const CLOSED = 2;
+/** How long until a stream the browser gave up on is opened again. */
+const RETRY_MS = 5000;
+
+/** The events of the server at `address`: one connection, open while
+ * somebody listens. The browser reconnects by itself when the connection
+ * drops; a stream it gave up on (the server refused it) is opened again. */
+export function createServerEvents(
+  address: string,
+  open: (url: string) => EventStream = (url) => new EventSource(url) as EventStream,
+): ServerEvents {
+  const listeners = new Set<EventListener>();
+  let stream: EventStream | null = null;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+
+  const connect = () => {
+    const opened = open(`${address}/api/v1/events`);
+    stream = opened;
+    opened.onopen = () => listeners.forEach((listener) => listener.onConnect?.());
+    opened.onmessage = (message) => {
+      const event = parse(message.data);
+      if (event) {
+        listeners.forEach((listener) => listener.onEvent(event));
+      }
+    };
+    opened.onerror = () => {
+      if (opened.readyState === CLOSED && stream === opened) {
+        retry = setTimeout(connect, RETRY_MS);
+      }
+    };
+  };
+
+  const disconnect = () => {
+    if (retry !== null) {
+      clearTimeout(retry);
+      retry = null;
+    }
+    stream?.close();
+    stream = null;
+  };
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      if (stream === null) {
+        connect();
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) {
+          disconnect();
+        }
+      };
+    },
+  };
+}
+
+function parse(data: string): ServerEvent | null {
+  try {
+    const event = JSON.parse(data) as ServerEvent;
+    return typeof event.kind === "string" ? event : null;
+  } catch {
+    return null;
+  }
+}

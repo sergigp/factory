@@ -1,0 +1,27 @@
+[package]
+name = "factory-server"
+version.workspace = true
+edition.workspace = true
+description = "The factory server: the core's API over HTTP, with an event stream"
+
+[features]
+# Embeds the front end's build (apps/desktop/dist) and serves it at `/`.
+# Off by default, so that building the server never needs npm.
+web-ui = ["dep:rust-embed"]
+
+[dependencies]
+anyhow.workspace = true
+axum = "0.8"
+chrono.workspace = true
+factory-core = { path = "../factory-core" }
+rust-embed = { version = "8", optional = true, features = ["debug-embed"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "signal", "macros", "time", "fs", "io-util"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+toml = "0.8"
+
+[dev-dependencies]
+factory-core = { path = "../factory-core", features = ["test-support"] }
+tempfile.workspace = true
+ureq.workspace = true

@@ -1,10 +1,10 @@
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::domain::task::history_entry::HistoryEntry;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryEntryView {
     pub at: String,
     pub event: String,
@@ -14,7 +14,7 @@ pub struct HistoryEntryView {
 }
 
 /// Everything that happened to a task, oldest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct HistoryView(pub Vec<HistoryEntryView>);
 

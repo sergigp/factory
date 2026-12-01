@@ -5,7 +5,9 @@ export type Route = { name: "board" } | { name: "task"; slug: string };
 export type DialogRequest =
   | { name: "new-task" }
   | { name: "cancel"; slug: string }
-  | { name: "cancelled" };
+  | { name: "cancelled" }
+  | { name: "settings" }
+  | { name: "log"; slug: string; log: string };
 
 /** A refusal as the app says it. `detail` is the factory's own message,
  * shown only when the app has no words of its own for it. */

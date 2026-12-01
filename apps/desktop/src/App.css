@@ -761,6 +761,13 @@ textarea.input {
   border-radius: 8px;
 }
 
+.output.log {
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .rows {
   display: flex;
   flex-direction: column;
@@ -998,5 +1005,76 @@ textarea.input {
   .split-aside {
     flex: none;
     overflow: visible;
+  }
+}
+
+/* A phone: the page scrolls down as one, what waits on the human first and
+   whole, each waiting task under the last; the board comes after and
+   scrolls sideways, a phase at a time. */
+@media (max-width: 600px) {
+  .screen {
+    overflow-y: auto;
+  }
+
+  .topbar {
+    gap: 8px 12px;
+    padding: 10px 12px;
+  }
+
+  .strip,
+  .strip-empty {
+    flex: none;
+    padding: 12px;
+  }
+
+  .strip-cards {
+    grid-auto-columns: auto;
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
+  }
+
+  .strip-card,
+  .card {
+    overflow-wrap: anywhere;
+  }
+
+  .columns {
+    flex: none;
+    padding: 12px;
+    overflow-x: auto;
+    overflow-y: visible;
+    overscroll-behavior-x: contain;
+  }
+
+  .column {
+    flex: 0 0 240px;
+  }
+
+  .column.folded {
+    flex: 0 0 36px;
+  }
+
+  /* Every phase keeps its whole name: the bar scrolls sideways instead. */
+  .phasebar {
+    grid-template-columns: repeat(8, max-content);
+    padding: 12px;
+    overflow-x: auto;
+  }
+
+  .phasebar li {
+    padding: 4px 8px;
+  }
+
+  .split-aside {
+    padding: 16px 12px;
+  }
+
+  .dialog {
+    width: calc(100vw - 24px);
+  }
+
+  .dialog-foot {
+    flex-wrap: wrap;
   }
 }

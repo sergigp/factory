@@ -2,7 +2,7 @@
 
 How a task moves between phases. The phases are defined in [phases.md](phases.md) and the terms in [phase.md](phase.md).
 
-Solid arrows are automatic: an agent reports, the factory checks the gate and makes the move. Dotted arrows are a human's command, named on the arrow. Agents only work while `factory run` is running.
+Solid arrows are automatic: an agent reports, the factory checks the gate and makes the move. Dotted arrows are a human's command, named on the arrow. Agents only work while the factory server is running: it starts them.
 
 ```mermaid
 flowchart TD

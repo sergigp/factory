@@ -1,8 +1,8 @@
 import { factory } from "../api/current-factory";
 import type { Answer, Task } from "../api/factory";
 
-/** The human's moves. Each one changes the task and then starts the agents,
- * which is what `factory <verb>` followed by `factory run` does. */
+/** The human's moves. Each one changes the task; when that leaves the next
+ * move to an agent, the factory starts it by itself. */
 
 export async function addTask(project: string, description: string, slug: string | null, start: boolean): Promise<Task> {
   const task = await factory.add(project, description, slug);
@@ -12,22 +12,18 @@ export async function addTask(project: string, description: string, slug: string
   return task;
 }
 
-export async function startPlanning(project: string, slug: string): Promise<void> {
-  await factory.plan(project, slug);
-  await factory.run(project, slug);
+export function startPlanning(project: string, slug: string): Promise<void> {
+  return factory.plan(project, slug);
 }
 
-export async function approvePlan(project: string, slug: string): Promise<void> {
-  await factory.build(project, slug);
-  await factory.run(project, slug);
+export function approvePlan(project: string, slug: string): Promise<void> {
+  return factory.build(project, slug);
 }
 
-export async function sendFeedback(project: string, slug: string, text: string): Promise<void> {
-  await factory.feedback(project, slug, text);
-  await factory.run(project, slug);
+export function sendFeedback(project: string, slug: string, text: string): Promise<void> {
+  return factory.feedback(project, slug, text);
 }
 
-export async function sendAnswer(project: string, slug: string, answer: Answer): Promise<void> {
-  await factory.answer(project, slug, answer);
-  await factory.run(project, slug);
+export function sendAnswer(project: string, slug: string, answer: Answer): Promise<void> {
+  return factory.answer(project, slug, answer);
 }

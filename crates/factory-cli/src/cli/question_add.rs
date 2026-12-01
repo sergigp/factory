@@ -1,30 +1,24 @@
 use super::QuestionArgs;
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::question::question_draft::QuestionDraft;
-use factory_core::domain::services::question_recorder::{QuestionRecorder, QuestionRecorderApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::{Command, QuestionInput};
 use factory_core::views::question_view::QuestionView;
 
-pub fn run(
-    recorder: &QuestionRecorder,
-    task: String,
-    args: QuestionArgs,
-) -> Result<QuestionView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let draft = QuestionDraft {
+pub fn run(client: &Client, task: String, args: QuestionArgs) -> Result<QuestionView, CliError> {
+    let question = QuestionInput {
         question: args.question,
         context: args.context,
         options: args.option,
         recommendation: args.recommendation,
     };
-    Ok(recorder.ask(&slug, draft)?.into())
+    client.execute(Command::QuestionAdd { task, question })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, question, question_repository, slug, task_in, task_repository,
+        SLUG, client, question, question_repository, slug, task_in, task_repository,
     };
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_status::QuestionStatus;
@@ -35,19 +29,18 @@ mod tests {
     #[test]
     fn it_should_ask_a_question_with_the_next_id_in_the_tasks_phase() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        task_repository(&dir, &[task_in(Phase::Building)]);
         let earlier = Question {
             answer: Some("a".to_string()),
             ..question("Q1", QuestionStatus::Answered)
         };
         let questions = question_repository(&dir, std::slice::from_ref(&earlier));
-        let recorder = QuestionRecorder::new(tasks, questions.clone());
         let expected = Question {
             phase: Phase::Building,
             ..question("Q2", QuestionStatus::Open)
         };
 
-        let response = run(&recorder, SLUG.to_string(), with_options());
+        let response = run(&client(&dir), SLUG.to_string(), with_options());
 
         assert_eq!(response, Ok(QuestionView::from(expected.clone())));
         assert_eq!(questions.list(&slug()).unwrap(), vec![earlier, expected]);
@@ -56,9 +49,8 @@ mod tests {
     #[test]
     fn it_should_ask_an_open_ended_question() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+        task_repository(&dir, &[task_in(Phase::Planning)]);
         let questions = question_repository(&dir, &[]);
-        let recorder = QuestionRecorder::new(tasks, questions.clone());
         let args = QuestionArgs {
             context: None,
             option: vec![],
@@ -72,7 +64,7 @@ mod tests {
             ..question("Q1", QuestionStatus::Open)
         };
 
-        let response = run(&recorder, SLUG.to_string(), args);
+        let response = run(&client(&dir), SLUG.to_string(), args);
 
         assert_eq!(response, Ok(QuestionView::from(expected.clone())));
         assert_eq!(questions.list(&slug()).unwrap(), vec![expected]);
@@ -81,9 +73,8 @@ mod tests {
     #[test]
     fn it_should_fail_to_ask_a_question_the_factory_cannot_accept() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+        task_repository(&dir, &[task_in(Phase::Planning)]);
         let questions = question_repository(&dir, &[]);
-        let recorder = QuestionRecorder::new(tasks, questions.clone());
         let rejected = [
             QuestionArgs {
                 question: " ".to_string(),
@@ -113,7 +104,7 @@ mod tests {
 
         let responses: Vec<Result<QuestionView, CliError>> = rejected
             .into_iter()
-            .map(|args| run(&recorder, SLUG.to_string(), args))
+            .map(|args| run(&client(&dir), SLUG.to_string(), args))
             .collect();
 
         assert_eq!(
@@ -152,11 +143,10 @@ mod tests {
     #[test]
     fn it_should_fail_to_ask_in_a_phase_where_no_agent_works() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        task_repository(&dir, &[task_in(Phase::Published)]);
         let questions = question_repository(&dir, &[]);
-        let recorder = QuestionRecorder::new(tasks, questions.clone());
 
-        let response = run(&recorder, SLUG.to_string(), with_options());
+        let response = run(&client(&dir), SLUG.to_string(), with_options());
 
         assert_eq!(
             response,
@@ -171,11 +161,9 @@ mod tests {
     #[test]
     fn it_should_fail_to_ask_for_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let recorder =
-            QuestionRecorder::new(task_repository(&dir, &[]), question_repository(&dir, &[]));
 
         assert_eq!(
-            run(&recorder, SLUG.to_string(), with_options()),
+            run(&client(&dir), SLUG.to_string(), with_options()),
             Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }

@@ -1,36 +1,16 @@
-use std::fmt;
-
-use serde::Serialize;
-
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::task_remover::{TaskRemover, TaskRemoverApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::Command;
+use factory_core::views::remove_view::RemoveView;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RemoveView {
-    pub slug: String,
-    pub phase: String,
-}
-
-pub fn run(remover: &TaskRemover, task: String) -> Result<RemoveView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let removed = remover.remove(&slug)?;
-    Ok(RemoveView {
-        slug: removed.slug.to_string(),
-        phase: removed.phase.to_string(),
-    })
-}
-
-impl fmt::Display for RemoveView {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "removed {}  [{}]", self.slug, self.phase)
-    }
+pub fn run(client: &Client, task: String) -> Result<RemoveView, CliError> {
+    client.execute(Command::Remove { task })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, some_task, task_in, task_repository};
+    use crate::cli::test_support::{SLUG, client, some_task, task_in, task_repository};
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
@@ -45,9 +25,8 @@ mod tests {
             ..some_task()
         };
         let tasks = task_repository(&dir, &[task_in(Phase::Cancelled), other.clone()]);
-        let remover = TaskRemover::new(tasks.clone());
 
-        let response = run(&remover, SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -66,8 +45,8 @@ mod tests {
         let phases: Vec<String> = [Phase::Backlog, Phase::Closed]
             .into_iter()
             .map(|phase| {
-                let remover = TaskRemover::new(task_repository(&dir, &[task_in(phase)]));
-                run(&remover, SLUG.to_string()).unwrap().phase
+                task_repository(&dir, &[task_in(phase)]);
+                run(&client(&dir), SLUG.to_string()).unwrap().phase
             })
             .collect();
 
@@ -78,9 +57,8 @@ mod tests {
     fn it_should_fail_to_remove_a_task_in_flight() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
-        let remover = TaskRemover::new(tasks.clone());
 
-        let response = run(&remover, SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -95,10 +73,9 @@ mod tests {
     #[test]
     fn it_should_fail_to_remove_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let remover = TaskRemover::new(task_repository(&dir, &[]));
 
         assert_eq!(
-            run(&remover, SLUG.to_string()),
+            run(&client(&dir), SLUG.to_string()),
             Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }

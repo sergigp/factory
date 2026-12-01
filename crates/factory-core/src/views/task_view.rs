@@ -1,6 +1,6 @@
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
@@ -8,7 +8,7 @@ use crate::domain::task::task_summary::TaskSummary;
 /// The narrowest the slug column of a task list gets.
 const SLUG_COLUMN: usize = 32;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskView {
     pub slug: String,
     pub description: String,
@@ -57,7 +57,7 @@ pub struct TaskView {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct TaskListView {
     pub tasks: Vec<TaskView>,

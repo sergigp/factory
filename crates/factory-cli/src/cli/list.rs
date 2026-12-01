@@ -1,77 +1,38 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::project::project::Project;
-use factory_core::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
-use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
-use factory_core::domain::shared::errors::ValidationError;
-use factory_core::domain::task::errors::TaskError;
-use factory_core::domain::task::task_summary::TaskSummary;
-use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
+use factory_core::api::query::Query;
+use factory_core::views::project_board_view::ProjectBoardListView;
 use factory_core::views::task_view::TaskListView;
 
-pub fn run(lister: &TaskLister, waiting: bool) -> Result<TaskListView, CliError> {
-    Ok(if waiting {
-        TaskListView::waiting(lister.list_waiting_on_human()?)
-    } else {
-        TaskListView::all(lister.list()?)
-    })
+pub fn run(client: &Client, waiting: bool) -> Result<TaskListView, CliError> {
+    client.query(Query::List { waiting })
 }
 
-/// Lists the tasks of every project. A project whose tasks cannot be read
-/// is listed with why, and the others still are.
-pub fn run_all(
-    projects: &ProjectFinder,
-    lister_for: impl Fn(&Project) -> TaskLister,
-    project: Option<&str>,
-    waiting: bool,
-) -> Result<ProjectBoardListView, CliError> {
-    if project.is_some() {
-        return Err(ValidationError(
-            "--all lists every project; it cannot be combined with --project".to_string(),
-        )
-        .into());
-    }
-    Ok(ProjectBoardListView {
-        projects: projects
-            .list()?
-            .into_iter()
-            .map(|project| {
-                let tasks = read(&lister_for(&project), waiting);
-                ProjectBoardView::new(project, tasks)
-            })
-            .collect(),
-        waiting_only: waiting,
-    })
-}
-
-fn read(lister: &TaskLister, waiting: bool) -> Result<Vec<TaskSummary>, TaskError> {
-    if waiting {
-        lister.list_waiting_on_human()
-    } else {
-        lister.list()
-    }
+/// Lists the tasks of every project.
+pub fn run_all(client: &Client, waiting: bool) -> Result<ProjectBoardListView, CliError> {
+    client.query(Query::ListAll { waiting })
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
     use std::path::Path;
-    use std::sync::Arc;
 
     use chrono::Duration;
 
     use super::*;
     use crate::cli::test_support::{
-        finding, finding_repository, idle, initialise_project, now, question, question_repository,
-        slug, some_task, task_in, task_lister,
+        client, client_outside, finding, finding_repository, idle, initialise_project, now,
+        question, question_repository, slug, some_task, task_in, task_repository,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
-    use factory_core::infrastructure::repositories::file_finding_repository::FileFindingRepository;
-    use factory_core::infrastructure::repositories::file_project_repository::FileProjectRepository;
-    use factory_core::infrastructure::repositories::file_question_repository::FileQuestionRepository;
+    use factory_core::domain::task::task_summary::TaskSummary;
+    use factory_core::views::project_board_view::ProjectBoardView;
+
     use factory_core::infrastructure::repositories::file_task_repository::{
         FileTaskRepository, TaskRepository,
     };
@@ -89,9 +50,9 @@ mod tests {
             blocked: Some("which format?".to_string()),
             ..task_in(Phase::Building)
         };
-        let lister = task_lister(&dir, &[newer.clone(), older.clone()]);
+        task_repository(&dir, &[newer.clone(), older.clone()]);
 
-        let response = run(&lister, false);
+        let response = run(&client(&dir), false);
 
         assert_eq!(
             response,
@@ -118,7 +79,7 @@ mod tests {
         );
         let published = named("e-published", task_in(Phase::Published));
         let done = named("f-done", task_in(Phase::Closed));
-        let lister = task_lister(
+        task_repository(
             &dir,
             &[
                 backlog.clone(),
@@ -130,7 +91,7 @@ mod tests {
             ],
         );
 
-        let response = run(&lister, true);
+        let response = run(&client(&dir), true);
 
         assert_eq!(
             response,
@@ -145,17 +106,16 @@ mod tests {
     #[test]
     fn it_should_list_nothing_if_there_are_no_tasks() {
         let dir = TestFactoryDir::new();
-        let lister = task_lister(&dir, &[]);
 
-        assert_eq!(run(&lister, false), Ok(TaskListView::all(vec![])));
+        assert_eq!(run(&client(&dir), false), Ok(TaskListView::all(vec![])));
     }
 
     #[test]
     fn it_should_say_nothing_is_waiting_if_no_task_waits_on_a_human() {
         let dir = TestFactoryDir::new();
-        let lister = task_lister(&dir, &[task_in(Phase::Closed)]);
+        task_repository(&dir, &[task_in(Phase::Closed)]);
 
-        let response = run(&lister, true);
+        let response = run(&client(&dir), true);
 
         assert_eq!(response, Ok(TaskListView::waiting(vec![])));
         assert_eq!(response.unwrap().to_string(), "no task is waiting on you\n");
@@ -165,13 +125,13 @@ mod tests {
     fn it_should_say_an_agent_is_running_while_it_holds_the_run_lock() {
         let dir = TestFactoryDir::new();
         let task = task_in(Phase::Building);
-        let lister = task_lister(&dir, std::slice::from_ref(&task));
+        task_repository(&dir, std::slice::from_ref(&task));
         let locks = TaskLocks::new(dir.paths());
 
         let held = locks.try_acquire_run(&slug()).unwrap();
-        let busy = run(&lister, false);
+        let busy = run(&client(&dir), false);
         drop(held);
-        let idle_again = run(&lister, false);
+        let idle_again = run(&client(&dir), false);
 
         let running = TaskSummary {
             agent_running: true,
@@ -212,9 +172,9 @@ mod tests {
                 finding("F2", FindingStatus::Fixed),
             ],
         );
-        let lister = task_lister(&dir, std::slice::from_ref(&task));
+        task_repository(&dir, std::slice::from_ref(&task));
 
-        let response = run(&lister, false);
+        let response = run(&client(&dir), false);
 
         assert_eq!(
             response,
@@ -242,7 +202,7 @@ mod tests {
             &[backlog.clone(), building.clone()],
         );
 
-        let response = run_all(&projects(home.path()), lister_in(home.path()), None, false);
+        let response = run_all(&client_outside(home.path(), None), false);
 
         assert_eq!(
             response,
@@ -272,7 +232,7 @@ mod tests {
         };
         save(home.path(), "todo-cli", &[backlog.clone(), building]);
 
-        let response = run_all(&projects(home.path()), lister_in(home.path()), None, true);
+        let response = run_all(&client_outside(home.path(), None), true);
 
         assert_eq!(
             response,
@@ -297,7 +257,7 @@ mod tests {
         fs::write(&tasks_dir, "not a folder").unwrap();
         save(home.path(), "todo-cli", &[some_task()]);
 
-        let response = run_all(&projects(home.path()), lister_in(home.path()), None, false);
+        let response = run_all(&client_outside(home.path(), None), false);
 
         assert_eq!(
             response,
@@ -329,12 +289,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         initialise_project(home.path(), "todo-cli", "/code/todo-cli");
 
-        let response = run_all(
-            &projects(home.path()),
-            lister_in(home.path()),
-            Some("todo-cli"),
-            false,
-        );
+        let response = run_all(&client_outside(home.path(), Some("todo-cli")), false);
 
         assert_eq!(
             response,
@@ -356,23 +311,6 @@ mod tests {
             repository: repository.to_string(),
             tasks,
             error: error.map(String::from),
-        }
-    }
-
-    fn projects(home: &Path) -> ProjectFinder {
-        ProjectFinder::new(Arc::new(FileProjectRepository::new(home)))
-    }
-
-    fn lister_in(home: &Path) -> impl Fn(&Project) -> TaskLister {
-        let home = home.to_path_buf();
-        move |project| {
-            let paths = FactoryPaths::at(&project.repository, home.join(&project.name));
-            TaskLister::new(
-                Arc::new(FileTaskRepository::new(paths.clone())),
-                Arc::new(FileQuestionRepository::new(paths.clone())),
-                Arc::new(FileFindingRepository::new(paths.clone())),
-                TaskLocks::new(paths),
-            )
         }
     }
 

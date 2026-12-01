@@ -1,1 +1,3 @@
 /target
+# The lab's settings and tokens (deploy/.env.example is the template).
+.env

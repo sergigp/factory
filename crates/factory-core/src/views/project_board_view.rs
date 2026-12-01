@@ -1,6 +1,6 @@
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::task_view::{TaskListView, TaskView};
 use crate::domain::project::project::Project;
@@ -8,7 +8,7 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::task_summary::TaskSummary;
 
 /// A project with its tasks, as a board shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectBoardView {
     pub name: String,
     pub repository: String,
@@ -19,7 +19,7 @@ pub struct ProjectBoardView {
 }
 
 /// Every project with its tasks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProjectBoardListView {
     pub projects: Vec<ProjectBoardView>,

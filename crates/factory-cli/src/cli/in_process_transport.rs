@@ -1,0 +1,47 @@
+use super::error::CliError;
+use super::transport::{SchedulerRequest, TaskEvents, Transport};
+use factory_core::api::Api;
+use factory_core::api::command::Command;
+use factory_core::api::project_selector::ProjectSelector;
+use factory_core::api::query::Query;
+use factory_core::api::reply::Reply;
+use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::views::scheduler_view::SchedulerView;
+use factory_core::views::task_view::TaskView;
+
+const NO_SERVER: &str = "only a factory server runs agents: there is none in this process";
+
+/// Calls the core's API in this process, with no server. The command
+/// tests use it: they stay fast and need no port. The commands that ask
+/// the server to run agents are tested against a server.
+pub struct InProcessTransport {
+    api: Api,
+}
+
+impl InProcessTransport {
+    pub fn new(api: Api) -> Self {
+        Self { api }
+    }
+}
+
+impl Transport for InProcessTransport {
+    fn execute(&self, project: &ProjectSelector, command: Command) -> Result<Reply, CliError> {
+        self.api.execute(project, command)
+    }
+
+    fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, CliError> {
+        self.api.query(project, query)
+    }
+
+    fn run(&self, _project: &ProjectSelector, _task: &str) -> Result<TaskView, CliError> {
+        Err(CliError::new(INTERNAL, NO_SERVER))
+    }
+
+    fn scheduler(&self, _request: SchedulerRequest) -> Result<SchedulerView, CliError> {
+        Err(CliError::new(INTERNAL, NO_SERVER))
+    }
+
+    fn events(&self, _project: &ProjectSelector, _task: &str) -> Result<TaskEvents, CliError> {
+        Err(CliError::new(INTERNAL, NO_SERVER))
+    }
+}

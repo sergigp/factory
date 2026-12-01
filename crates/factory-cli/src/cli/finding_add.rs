@@ -1,43 +1,30 @@
 use super::FindingArgs;
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::finding::category::Category;
-use factory_core::domain::finding::decision::Decision;
-use factory_core::domain::finding::finding_draft::FindingDraft;
-use factory_core::domain::finding::finding_status::FindingStatus;
-use factory_core::domain::finding::severity::Severity;
-use factory_core::domain::services::finding_recorder::{FindingRecorder, FindingRecorderApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::{Command, FindingInput};
 use factory_core::views::finding_view::FindingView;
 
-pub fn run(
-    recorder: &FindingRecorder,
-    task: String,
-    args: FindingArgs,
-) -> Result<FindingView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let draft = FindingDraft {
-        severity: Severity::parse(&args.severity)?,
-        category: Category::parse(&args.category)?,
+pub fn run(client: &Client, task: String, args: FindingArgs) -> Result<FindingView, CliError> {
+    let finding = FindingInput {
+        severity: args.severity,
+        category: args.category,
         location: args.location,
         summary: args.summary,
-        status: FindingStatus::parse(&args.status)?,
+        status: args.status,
         risk: args.risk,
-        recommendation: args
-            .recommendation
-            .as_deref()
-            .map(Decision::parse)
-            .transpose()?,
+        recommendation: args.recommendation,
     };
-    Ok(recorder.record(&slug, draft)?.into())
+    client.execute(Command::FindingAdd { task, finding })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, finding, finding_repository, slug, task_in, task_repository,
+        SLUG, client, finding, finding_repository, slug, task_in, task_repository,
     };
     use factory_core::domain::finding::finding::Finding;
+    use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::repositories::file_finding_repository::FindingRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -45,13 +32,12 @@ mod tests {
     #[test]
     fn it_should_record_a_finding_with_the_next_id() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        task_repository(&dir, &[task_in(Phase::Verification)]);
         let existing = finding("F1", FindingStatus::Fixed);
         let findings = finding_repository(&dir, std::slice::from_ref(&existing));
-        let recorder = FindingRecorder::new(tasks, findings.clone());
         let expected = finding("F2", FindingStatus::NeedsDecision);
 
-        let response = run(&recorder, SLUG.to_string(), needing_a_decision());
+        let response = run(&client(&dir), SLUG.to_string(), needing_a_decision());
 
         assert_eq!(response, Ok(FindingView::from(expected.clone())));
         assert_eq!(findings.list(&slug()).unwrap(), vec![existing, expected]);
@@ -60,9 +46,8 @@ mod tests {
     #[test]
     fn it_should_record_a_finding_that_needs_no_decision() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        task_repository(&dir, &[task_in(Phase::Verification)]);
         let findings = finding_repository(&dir, &[]);
-        let recorder = FindingRecorder::new(tasks, findings.clone());
         let args = FindingArgs {
             status: "fixed".to_string(),
             risk: None,
@@ -75,7 +60,7 @@ mod tests {
             ..finding("F1", FindingStatus::Fixed)
         };
 
-        let response = run(&recorder, SLUG.to_string(), args);
+        let response = run(&client(&dir), SLUG.to_string(), args);
 
         assert_eq!(response, Ok(FindingView::from(expected.clone())));
         assert_eq!(findings.list(&slug()).unwrap(), vec![expected]);
@@ -84,11 +69,10 @@ mod tests {
     #[test]
     fn it_should_fail_to_record_if_the_task_is_not_in_verification() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        task_repository(&dir, &[task_in(Phase::Building)]);
         let findings = finding_repository(&dir, &[]);
-        let recorder = FindingRecorder::new(tasks, findings.clone());
 
-        let response = run(&recorder, SLUG.to_string(), needing_a_decision());
+        let response = run(&client(&dir), SLUG.to_string(), needing_a_decision());
 
         assert_eq!(
             response,
@@ -103,9 +87,8 @@ mod tests {
     #[test]
     fn it_should_fail_to_record_a_finding_the_factory_cannot_accept() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        task_repository(&dir, &[task_in(Phase::Verification)]);
         let findings = finding_repository(&dir, &[]);
-        let recorder = FindingRecorder::new(tasks, findings.clone());
         let rejected = [
             FindingArgs {
                 risk: None,
@@ -131,7 +114,7 @@ mod tests {
 
         let responses: Vec<Result<FindingView, CliError>> = rejected
             .into_iter()
-            .map(|args| run(&recorder, SLUG.to_string(), args))
+            .map(|args| run(&client(&dir), SLUG.to_string(), args))
             .collect();
 
         let needs_assessment =
@@ -161,15 +144,14 @@ mod tests {
     #[test]
     fn it_should_fail_to_record_if_a_word_is_unknown() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
-        let recorder = FindingRecorder::new(tasks, finding_repository(&dir, &[]));
+        task_repository(&dir, &[task_in(Phase::Verification)]);
         let args = FindingArgs {
             severity: "urgent".to_string(),
             ..needing_a_decision()
         };
 
         assert_eq!(
-            run(&recorder, SLUG.to_string(), args),
+            run(&client(&dir), SLUG.to_string(), args),
             Err(CliError::new(
                 "invalid-input",
                 "unknown severity 'urgent'; expected one of: critical, high, medium, low"
@@ -180,11 +162,9 @@ mod tests {
     #[test]
     fn it_should_fail_to_record_for_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let recorder =
-            FindingRecorder::new(task_repository(&dir, &[]), finding_repository(&dir, &[]));
 
         assert_eq!(
-            run(&recorder, SLUG.to_string(), needing_a_decision()),
+            run(&client(&dir), SLUG.to_string(), needing_a_decision()),
             Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }

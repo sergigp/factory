@@ -21,10 +21,10 @@ export function seedProjects(now: Date): FakeProject[] {
         asked: true,
         questions: configQuestions,
         history: [
-          entry(days(1), "added", "backlog", "backlog"),
-          entry(ago(40), "plan", "backlog", "planning"),
+          entry(days(1), "created", "backlog", "backlog"),
+          entry(ago(40), "started", "backlog", "planning"),
           entry(ago(30), "needs-human", "planning", "planning", "the planner has questions"),
-          entry(ago(18), "answer", "planning", "planning", "Q1"),
+          entry(ago(18), "answered", "planning", "planning", "Q1"),
           entry(ago(12), "needs-human", "planning", "planning", "the planner has questions"),
         ],
       },
@@ -35,10 +35,10 @@ export function seedProjects(now: Date): FakeProject[] {
         asked: true,
         plan_files: dueDatesPlan,
         history: [
-          entry(days(2), "added", "backlog", "backlog"),
-          entry(ago(60), "plan", "backlog", "planning"),
+          entry(days(2), "created", "backlog", "backlog"),
+          entry(ago(60), "started", "backlog", "planning"),
           entry(ago(52), "needs-human", "planning", "planning", "the planner has questions"),
-          entry(ago(49), "answer", "planning", "planning", "Q1"),
+          entry(ago(49), "answered", "planning", "planning", "Q1"),
           entry(ago(25), "done", "planning", "ready-to-build", "checks passed"),
         ],
         questions: [
@@ -60,7 +60,7 @@ export function seedProjects(now: Date): FakeProject[] {
     ),
     seeded(
       { slug: "export-list-as-json", description: "A --json flag on the list command, for scripts.", phase: "building", agent_running: true, plan: "openspec/changes/export-list-as-json", updated_at: ago(14) },
-      { asked: true, history: [entry(days(1), "added", "backlog", "backlog"), entry(ago(90), "plan", "backlog", "planning"), entry(ago(15), "build", "ready-to-build", "building", "plan approved")] },
+      { asked: true, history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")] },
     ),
     seeded(
       { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
@@ -73,8 +73,8 @@ export function seedProjects(now: Date): FakeProject[] {
           { at: ago(4), phase: "building", outcome: "check failed: lint", log: "logs/20261201T115800-building.jsonl" },
         ],
         history: [
-          entry(days(1), "added", "backlog", "backlog"),
-          entry(ago(45), "build", "ready-to-build", "building", "plan approved"),
+          entry(days(1), "created", "backlog", "backlog"),
+          entry(ago(45), "approved", "ready-to-build", "building"),
           entry(ago(16), "gate failed", "building", "building", "test, lint"),
           entry(ago(7), "gate failed", "building", "building", "lint"),
           entry(ago(4), "gate failed", "building", "building", "lint"),
@@ -89,8 +89,8 @@ export function seedProjects(now: Date): FakeProject[] {
         audited: true,
         findings: priorityFindings,
         history: [
-          entry(days(1), "added", "backlog", "backlog"),
-          entry(ago(55), "build", "ready-to-build", "building", "plan approved"),
+          entry(days(1), "created", "backlog", "backlog"),
+          entry(ago(55), "approved", "ready-to-build", "building"),
           entry(ago(27), "done", "building", "verification", "checks passed"),
           entry(ago(9), "needs-human", "verification", "verification", "2 findings need a decision"),
         ],
@@ -98,13 +98,13 @@ export function seedProjects(now: Date): FakeProject[] {
     ),
     seeded(
       { slug: "sort-by-created-date", description: "A --sort created option on the list command.", phase: "published", pull_request_url: "https://github.com/sample/todo-cli/pull/14", updated_at: ago(60) },
-      { asked: true, audited: true, history: [entry(days(2), "added", "backlog", "backlog"), entry(ago(60), "done", "publishing", "published", "pull request open")] },
+      { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(60), "done", "publishing", "published", "pull request open")] },
     ),
     closed("add-done-command", "Add a done command.", days(3)),
     closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)),
     closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)),
-    seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "added", "backlog", "backlog"), entry(days(4), "cancel", "planning", "cancelled")] }),
-    seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "added", "backlog", "backlog"), entry(days(7), "cancel", "building", "cancelled")] }),
+    seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }),
+    seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }),
   ];
 
   const yarrtube: FakeTask[] = [
@@ -228,7 +228,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
   return settle({
     questions: [],
     findings: [],
-    history: [entry(task.updated_at, "added", "backlog", "backlog")],
+    history: [entry(task.updated_at, "created", "backlog", "backlog")],
     plan_files: [],
     sessions: [],
     uncommitted_files: 0,
@@ -254,7 +254,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
 }
 
 function closed(slug: string, description: string, at: string): FakeTask {
-  return seeded({ slug, description, phase: "closed", updated_at: at }, { history: [entry(at, "close", "published", "closed")] });
+  return seeded({ slug, description, phase: "closed", updated_at: at }, { history: [entry(at, "closed", "published", "closed")] });
 }
 
 function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {

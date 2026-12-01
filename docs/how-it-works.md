@@ -11,6 +11,7 @@ flowchart TD
     human["You<br/>add, plan, answer, build, close, run"]
     agent["Agent of a phase<br/>status, question, finding, report"]
     cli["factory-cli<br/>one thin command per verb"]
+    server["factory serve<br/>the API over HTTP"]
     core["factory-core<br/>phases, transitions, gates, round caps"]
     store["Task store<br/>JSON in ~/.factory"]
     git["git<br/>worktree and branch"]
@@ -20,17 +21,20 @@ flowchart TD
 
     human --> cli
     agent --> cli
-    cli --> core
+    cli -- HTTP --> server
+    server --> core
     core --> store
     core --> git
     core --> checks
     core --> gh
-    core -- factory run --> claude
+    server -- "scheduler, through the core" --> claude
     claude -. is .-> agent
 ```
 
-- `crates/factory-cli/src/main.rs` parses the verb and calls one service of the core.
-- `crates/factory-core/src/wiring.rs` builds every service for the repository you are in.
+- `crates/factory-cli/src/main.rs` parses the verb, sends it to the factory server as one HTTP request, and prints the view it answers with.
+- `crates/factory-server` is `factory serve`: it turns each request into a command or a query of the core's API, answers with the view or the refusal, and tells whoever listens to `GET /events` what changed. Its scheduler starts the agents.
+- `crates/factory-core/src/api` is the one way in: it finds the project (the repository you are in, or the one named with `--project`) and calls one service. A command that changes a task holds that task's lock while it does; `add` holds the creation lock, since the task does not exist yet; a query takes no lock.
+- `crates/factory-core/src/wiring.rs` builds every service for that project.
 - Nothing is written inside the repository: a project lives in `~/.factory/<project>/`.
 
 ## What a command does
@@ -41,19 +45,27 @@ Every command that changes a task has the same shape: lock, load, a pure transit
 sequenceDiagram
     participant You
     participant CLI as factory-cli
+    participant Server as factory serve
+    participant Api as core API
     participant Core as TaskPlanner
     participant Disk as ~/.factory
     participant Git as git
 
     You->>CLI: factory plan add-due-dates
-    CLI->>Git: git rev-parse (find the main checkout)
-    CLI->>Disk: lock tasks/add-due-dates.lock
-    CLI->>Core: plan(slug)
+    CLI->>Server: POST …/tasks/add-due-dates/plan, with your directory
+    Server->>Api: Command::Plan
+    Api->>Git: git rev-parse (find the main checkout)
+    Api->>Disk: lock tasks/add-due-dates.lock
+    Api->>Core: plan(slug)
     Core->>Disk: read config.toml
     Core->>Disk: read tasks/add-due-dates/task.json
     Note over Core: Task::plan, in memory:<br/>must be in backlog, moves to planning,<br/>adds a history entry
     Core->>Git: git worktree add -b add-due-dates
     Core->>Disk: write task.json.tmp, rename over task.json
+    Core-->>Api: the task
+    Api-->>Server: the task's view
+    Server-->>CLI: the view, as JSON
+    Note over Server: event: changed
     CLI-->>You: the task's status
 ```
 
@@ -61,7 +73,7 @@ Nothing is saved before the last step. If git fails, the task is still in the ba
 
 ## What you type, and what runs
 
-Your commands only change the task's state. `factory run <task>` is the only one that starts agents: it drives a task for as long as the next move is an agent's, and without a task it does so for every task that waits on one.
+Your commands only change the task's state. The server starts the agents: whenever a task's next move is an agent's, its scheduler starts one and drives the task for as long as the next move stays an agent's. Nothing has to be typed for that, and nothing has to stay open in a terminal.
 
 ```mermaid
 stateDiagram-v2
@@ -81,29 +93,26 @@ stateDiagram-v2
     ready_to_build: ready-to-build
 ```
 
-In planning, building, verification and publishing an agent works, started by `factory run`. Any of them can also stop **blocked**: the task stays in its phase with a reason, until you run `factory answer`.
+In planning, building, verification and publishing an agent works, started by the server. Any of them can also stop **blocked**: the task stays in its phase with a reason, until you run `factory answer`.
 
 ```mermaid
 sequenceDiagram
     actor You
-    participant F as factory
+    participant F as factory serve
     participant A as claude -p (a fresh one each time)
 
     You->>F: factory plan <task>
-    You->>F: factory run <task>
     F->>A: planning, round 1
     A-->>F: questions, report needs-human
     F-->>You: stops: blocked, questions to answer
 
     You->>F: factory answer <task> Q1=a
-    You->>F: factory run <task>
     F->>A: planning, round 2
     A-->>F: plan committed, report done
     Note over F: gate: plan validates
     F-->>You: stops: ready-to-build
 
     You->>F: factory build <task>
-    You->>F: factory run <task>
     F->>A: building
     A-->>F: report done
     Note over F: gate: committed, build, test, lint
@@ -120,16 +129,33 @@ sequenceDiagram
 
 Each agent is a separate process with an empty context. It knows nothing of the previous one: everything it needs is on disk, in the task's record, its worktree and its files.
 
+### The scheduler
+
+The scheduler is part of the server (`crates/factory-server/src/scheduler`). When the server starts and after every event, it lists the tasks whose next move is an agent's and that no agent runs, the one whose last change is oldest first, and starts a run for each while fewer than `max_agents` are at work (`[server] max_agents` in `~/.factory/server.toml`, 3 by default). A run is one task driven on a thread of its own, as described below, until its next move is not an agent's.
+
+| You type | What the scheduler does |
+|---|---|
+| nothing | Starts an agent for every task that waits on one. |
+| `factory scheduler status` | Says whether it is paused, what runs and what waits. |
+| `factory scheduler pause [--project <p>]` | Starts no agent, for every project or for one. An agent at work finishes its phase, and the task's next phase waits. Kept in `~/.factory/scheduler.json`, so a restart does not forget it. |
+| `factory scheduler resume [--project <p>]` | Starts agents again. |
+| `factory run <task>` | Starts that task now: ahead of the others, past `max_agents`, and whatever is paused. With `--follow` it stays and prints what happens to the task until its next move is not an agent's. |
+| `factory run` | The same as `factory scheduler resume`. |
+
+A task whose agent cannot be started (the preflight below), or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again.
+
+Each run says what it does as events (`GET /api/v1/events`): `agent-started` and `agent-finished` around each session, `changed` after every move it makes on the task, and `waits-on-human` when it leaves the task to you. `GET …/tasks/<task>/logs?follow=true` sends a session's log line by line while the agent writes it.
+
 ## One phase run
 
-What `factory run` does for each phase (`TaskRunner` in `crates/factory-core/src/domain/services/task_runner.rs`):
+What a run does for each phase (`TaskRunner` in `crates/factory-core/src/domain/services/task_runner.rs`):
 
 ```mermaid
 flowchart TD
     preflight{"Preflight, once:<br/>agent command, gh login,<br/>a playbook for every phase left"}
     refuse["Fail with what is missing<br/>nothing is started"]
     whose{"Whose move is it?"}
-    stop["Print the status and exit"]
+    stop["The run ends:<br/>the task is yours, or done"]
     start["Record 'agent started'<br/>(short task lock)"]
     spawn["Spawn claude -p in the worktree<br/>prompt, allowlist, timeout, log file"]
     work["The agent works, runs factory gate<br/>to check itself, then<br/>factory report done, and exits"]
@@ -151,7 +177,7 @@ flowchart TD
     stall --> whose
 ```
 
-The agent only says how its phase ended (`factory report`). Checking that and moving the task is the binary's, after the agent is gone. An outcome that was reported and never acted on, as when a run was stopped right after its agent, is acted on by the next `factory run` without starting an agent.
+The agent only says how its phase ended (`factory report`). Checking that and moving the task is the binary's, after the agent is gone. An outcome that was reported and never acted on, as when a run was stopped right after its agent, is acted on by the task's next run without starting an agent. A run also ends between two phases when the scheduler was paused meanwhile, unless `factory run <task>` asked for it.
 
 Whose move it is comes from the task alone (`Task::waits_on`):
 
@@ -166,13 +192,15 @@ Two locks, both files next to the task's folder:
 | Lock | Held | Why |
 |---|---|---|
 | `tasks/<slug>.lock` | only while a command changes `task.json` | Two writers never overwrite each other. |
-| `tasks/<slug>.run.lock` | for the whole of `factory run` | One agent per task. The system frees it when the process ends, however it ends. |
+| `tasks/<slug>.run.lock` | for the whole of a run | One agent per task. The system frees it when the server's process ends, however it ends. |
 
 The task lock is not held while an agent works, which is why the agent's own `factory report` is not kept waiting.
 
 **The preflight** runs before the first agent of a run, so a task does not get three phases in and then stop on something that was knowable at the start. It fails, naming everything missing, unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a usable playbook.
 
-**Ctrl-C** stops `factory run` and its agent. The work stays in the worktree, the task stays in its phase, and the next `factory run` starts a fresh agent for it.
+**Each agent** runs with `FACTORY_SERVER` set to the server's own address on its machine, so its `factory report` reaches the server that started it, and in a process group of its own, so only the server stops it.
+
+**Stopping the server** (SIGTERM, Ctrl-C in its terminal, or closing that terminal) stops its agents: each is asked to end, with whatever it started, and what is left of them after a few seconds is killed. The work stays in the worktree, the task stays in its phase with nothing counted against it, and the scheduler starts a fresh agent for it when the server is back.
 
 ## What an agent is told
 
@@ -248,7 +276,7 @@ The checks are all run by the binary, in the worktree, when an outcome of `done`
 | Building or verification found a plan gap | blocked in planning | `factory answer <task> "…"`, and planning runs again |
 | Published | in published | review and merge on GitHub, then `factory close <task>` |
 
-After each of them except the last, `factory run <task>` starts the agents again. `factory list --waiting` shows every task that waits on you, and `factory run` with no task picks up every task that waits on an agent.
+After each of them except the last, the server starts the agents again by itself. `factory list --waiting` shows every task that waits on you, and `factory scheduler status` every task that waits on an agent.
 
 ## Where things are
 

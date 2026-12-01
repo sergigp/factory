@@ -1,22 +1,19 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::finding_finder::{FindingFinder, FindingFinderApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::query::Query;
 use factory_core::views::finding_view::FindingListView;
 
-pub fn run(
-    finder: &FindingFinder,
-    task: String,
-    markdown: bool,
-) -> Result<FindingListView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let view = FindingListView::new(&slug, finder.list(&slug)?);
-    Ok(if markdown { view.as_markdown() } else { view })
+pub fn run(client: &Client, task: String, markdown: bool) -> Result<FindingListView, CliError> {
+    client.query(Query::FindingList { task, markdown })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, finding, finding_repository, task_in, task_repository};
+
+    use crate::cli::test_support::{
+        SLUG, client, finding, finding_repository, task_in, task_repository,
+    };
     use factory_core::domain::finding::finding::Finding;
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::finding::severity::Severity;
@@ -27,11 +24,11 @@ mod tests {
     #[test]
     fn it_should_list_the_findings_with_the_worst_first() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
-        let finder = FindingFinder::new(tasks, finding_repository(&dir, &some_findings()));
+        task_repository(&dir, &[task_in(Phase::Publishing)]);
+        finding_repository(&dir, &some_findings());
         let [low, critical, high, to_fix] = some_findings();
 
-        let response = run(&finder, SLUG.to_string(), false);
+        let response = run(&client(&dir), SLUG.to_string(), false);
 
         assert_eq!(
             response,
@@ -52,10 +49,12 @@ mod tests {
     #[test]
     fn it_should_print_the_findings_and_how_to_decide_them() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
-        let finder = FindingFinder::new(tasks, finding_repository(&dir, &some_findings()));
+        task_repository(&dir, &[task_in(Phase::Verification)]);
+        finding_repository(&dir, &some_findings());
 
-        let printed = run(&finder, SLUG.to_string(), false).unwrap().to_string();
+        let printed = run(&client(&dir), SLUG.to_string(), false)
+            .unwrap()
+            .to_string();
 
         assert_eq!(
             printed,
@@ -76,7 +75,7 @@ mod tests {
     #[test]
     fn it_should_print_the_report_for_the_pull_request() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+        task_repository(&dir, &[task_in(Phase::Publishing)]);
         let findings = [
             Finding {
                 severity: Severity::Low,
@@ -85,9 +84,11 @@ mod tests {
             },
             finding("F2", FindingStatus::Fixed),
         ];
-        let finder = FindingFinder::new(tasks, finding_repository(&dir, &findings));
+        finding_repository(&dir, &findings);
 
-        let printed = run(&finder, SLUG.to_string(), true).unwrap().to_string();
+        let printed = run(&client(&dir), SLUG.to_string(), true)
+            .unwrap()
+            .to_string();
 
         assert_eq!(
             printed,
@@ -103,11 +104,10 @@ mod tests {
     #[test]
     fn it_should_say_so_if_there_are_no_findings() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
-        let finder = FindingFinder::new(tasks, finding_repository(&dir, &[]));
+        task_repository(&dir, &[task_in(Phase::Publishing)]);
 
         let printed = [false, true].map(|markdown| {
-            run(&finder, SLUG.to_string(), markdown)
+            run(&client(&dir), SLUG.to_string(), markdown)
                 .unwrap()
                 .to_string()
         });
@@ -124,10 +124,9 @@ mod tests {
     #[test]
     fn it_should_fail_to_list_for_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let finder = FindingFinder::new(task_repository(&dir, &[]), finding_repository(&dir, &[]));
 
         assert_eq!(
-            run(&finder, SLUG.to_string(), false),
+            run(&client(&dir), SLUG.to_string(), false),
             Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }

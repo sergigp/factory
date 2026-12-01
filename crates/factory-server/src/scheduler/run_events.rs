@@ -1,0 +1,106 @@
+use std::cell::Cell;
+use std::path::Path;
+use std::sync::mpsc::Sender;
+
+use factory_core::api::error::ApiError;
+use factory_core::domain::agent::phase_run::PhaseRun;
+use factory_core::domain::agent::run_observer::RunObserver;
+use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::task::Task;
+use factory_core::domain::task::task_slug::TaskSlug;
+
+use super::{Scheduler, TaskKey};
+use crate::events::EventKind;
+
+const HUMAN: &str = "human";
+
+/// Follows one run for the scheduler: gives whoever started it its first
+/// word, publishes what the run does as events, and asks the scheduler
+/// before each phase whether the run may go on.
+pub struct RunEvents<'a> {
+    scheduler: &'a Scheduler,
+    key: &'a TaskKey,
+    /// Where the first word goes; taken once it was given.
+    accepted: Cell<Option<Sender<Result<(), ApiError>>>>,
+}
+
+impl<'a> RunEvents<'a> {
+    pub fn new(
+        scheduler: &'a Scheduler,
+        key: &'a TaskKey,
+        accepted: Sender<Result<(), ApiError>>,
+    ) -> Self {
+        Self {
+            scheduler,
+            key,
+            accepted: Cell::new(Some(accepted)),
+        }
+    }
+
+    /// The run is over. If it never said it was accepted, how it ended is
+    /// its first word.
+    pub fn run_ended(&self, ended: Result<(), ApiError>) {
+        self.answer(ended);
+    }
+
+    /// The run failed. A session it left at work ended with it, and
+    /// whoever follows a run that was accepted is told to look again: the
+    /// task is nobody's now.
+    pub fn run_failed(&self) {
+        if self.scheduler.session_ended(self.key) {
+            self.publish(EventKind::AgentFinished);
+        }
+        if self.was_accepted() {
+            self.publish(EventKind::Changed);
+        }
+    }
+
+    fn was_accepted(&self) -> bool {
+        let waiting = self.accepted.take();
+        let accepted = waiting.is_none();
+        self.accepted.set(waiting);
+        accepted
+    }
+
+    fn answer(&self, word: Result<(), ApiError>) {
+        if let Some(accepted) = self.accepted.take() {
+            // Nobody waits for the word of a run whose starter is gone.
+            let _ = accepted.send(word);
+        }
+    }
+
+    fn publish(&self, kind: EventKind) {
+        self.scheduler.publish(self.key, kind);
+    }
+}
+
+impl RunObserver for RunEvents<'_> {
+    fn run_accepted(&self, _slug: &TaskSlug) {
+        self.scheduler.forget_problem(self.key);
+        self.answer(Ok(()));
+    }
+
+    /// Starting an agent is recorded on the task, so the task changed.
+    fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, log: &Path) {
+        self.scheduler.session_started(self.key, log.to_path_buf());
+        self.publish(EventKind::Changed);
+        self.publish(EventKind::AgentStarted);
+    }
+
+    /// The task may be a human's now by the agent's own word, which the
+    /// command it sent already said: the wait is said once.
+    fn phase_ended(&self, run: &PhaseRun) {
+        if self.scheduler.session_ended(self.key) {
+            self.publish(EventKind::AgentFinished);
+        }
+        self.publish(EventKind::Changed);
+        self.scheduler
+            .publish_wait(self.key, run.task.waits_on() == HUMAN);
+    }
+
+    /// Asked before each phase: the scheduler says no once it is paused
+    /// for the project or stopping, and the run ends where it is.
+    fn goes_on(&self, task: &Task) -> bool {
+        self.scheduler.may_go_on(self.key, task.reported.is_none())
+    }
+}

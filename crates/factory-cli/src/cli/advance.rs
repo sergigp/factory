@@ -1,88 +1,10 @@
-use std::fmt;
-
-use serde::Serialize;
-
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::task_advancer::{Advancement, TaskAdvancer, TaskAdvancerApi};
-use factory_core::domain::task::task_slug::TaskSlug;
-use factory_core::views::gate_view::GateCheckView;
+use factory_core::api::command::Command;
+use factory_core::views::advance_view::AdvanceView;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct AdvanceView {
-    pub slug: String,
-    pub from: String,
-    pub to: String,
-    pub moved: bool,
-    pub blocked: Option<String>,
-    /// Who makes the next move now: human, reviewer, agent, factory or
-    /// nobody.
-    pub waits_on: String,
-    pub checks: Vec<GateCheckView>,
-    /// The commands that are legal now, for whoever makes the next move.
-    pub next_steps: Vec<String>,
-}
-
-pub fn run(advancer: &TaskAdvancer, task: String) -> Result<AdvanceView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    Ok(advancer.advance(&slug)?.into())
-}
-
-impl From<Advancement> for AdvanceView {
-    fn from(advancement: Advancement) -> Self {
-        let task = advancement.task;
-        Self {
-            next_steps: task.next_steps(),
-            waits_on: task.waits_on().to_string(),
-            slug: task.slug.to_string(),
-            from: advancement.from.to_string(),
-            to: task.phase.to_string(),
-            moved: advancement.from != task.phase,
-            blocked: task.blocked,
-            checks: advancement
-                .gate
-                .checks
-                .into_iter()
-                .map(GateCheckView::from)
-                .collect(),
-        }
-    }
-}
-
-impl fmt::Display for AdvanceView {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.moved {
-            writeln!(f, "{}  [{}] -> [{}]", self.slug, self.from, self.to)?;
-        } else {
-            writeln!(f, "{}  stays in [{}]: gate failed", self.slug, self.from)?;
-        }
-        self.checks.iter().try_for_each(|check| check.fmt(f))?;
-        if let Some(reason) = &self.blocked {
-            writeln!(f, "  blocked:      {reason}")?;
-        }
-        if self.moved {
-            writeln!(
-                f,
-                "  now:          in {}, the next move is {}",
-                self.to,
-                whose(&self.waits_on)
-            )?;
-        }
-        self.next_steps
-            .iter()
-            .try_for_each(|step| writeln!(f, "  next:         {step}"))
-    }
-}
-
-/// Who moves next, in words. After a move the commands listed belong to
-/// the new phase, usually to someone other than whoever just reported.
-fn whose(waits_on: &str) -> &'static str {
-    match waits_on {
-        "human" => "a human's",
-        "reviewer" => "a reviewer's",
-        "agent" => "the agent's that works this phase",
-        "factory" => "the factory's",
-        _ => "nobody's",
-    }
+pub fn run(client: &Client, task: String) -> Result<AdvanceView, CliError> {
+    client.execute(Command::Advance { task })
 }
 
 #[cfg(test)]
@@ -91,21 +13,21 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, finding_repository, question_repository,
-        reported_in, slug, some_config, task_in, task_repository,
+        SLUG, after, client_over, config_repository, ports, reported_in, slug, some_config,
+        task_in, task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
-    use factory_core::domain::services::gate_checker::GateChecker;
+    use factory_core::views::gate_view::GateCheckView;
+    use factory_core::wiring::Ports;
+
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::worktree::worktree::Worktree;
-    use factory_core::infrastructure::repositories::file_task_repository::{
-        FileTaskRepository, TaskRepository,
-    };
+    use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
@@ -115,9 +37,8 @@ mod tests {
     fn it_should_move_a_planned_task_to_ready_for_development() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -133,7 +54,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -166,9 +87,8 @@ mod tests {
             ..reported_in(Phase::Planning, Outcome::Done, None)
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&sent_back));
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -186,7 +106,7 @@ mod tests {
             )
         };
 
-        run(&advancer, SLUG.to_string()).unwrap();
+        run(&client, SLUG.to_string()).unwrap();
 
         assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
@@ -195,9 +115,8 @@ mod tests {
     fn it_should_keep_a_task_in_planning_if_change_does_not_validate() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::failing(&["plan validates"]),
@@ -213,7 +132,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -244,9 +163,8 @@ mod tests {
                 Some("all green"),
             )],
         );
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
             FakeCheckRunner::passing(),
@@ -262,7 +180,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -286,9 +204,8 @@ mod tests {
     fn it_should_count_a_round_if_the_building_gate_fails() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
             FakeCheckRunner::failing(&["tasks done", "test"]),
@@ -304,7 +221,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -336,9 +253,8 @@ mod tests {
             ..reported_in(Phase::Building, Outcome::Done, None)
         };
         let tasks = task_repository(&dir, &[twice_failed]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
             FakeCheckRunner::failing(&["test"]),
@@ -355,7 +271,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -384,9 +300,8 @@ mod tests {
     fn it_should_keep_a_task_in_building_if_work_is_not_committed() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::with(
                 Worktree::for_task(&slug(), "main"),
@@ -406,7 +321,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -438,9 +353,8 @@ mod tests {
             ..reported_in(Phase::Publishing, Outcome::Done, None)
         };
         let tasks = task_repository(&dir, &[once_failed]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
@@ -459,7 +373,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -490,9 +404,8 @@ mod tests {
                 Some("no spec for overdue tasks"),
             )],
         );
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::failing(&["build", "test", "lint"]),
@@ -509,7 +422,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -525,9 +438,8 @@ mod tests {
             &dir,
             &[reported_in(Phase::Verification, Outcome::Done, None)],
         );
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(committed_worktree()),
             FakeCheckRunner::passing(),
@@ -543,7 +455,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -567,9 +479,8 @@ mod tests {
     fn it_should_remember_the_pull_request_of_a_published_task() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Publishing, Outcome::Done, None)]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::with(
                 &slug(),
                 pull_request(PullRequestState::Open),
@@ -589,7 +500,7 @@ mod tests {
             )
         };
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -609,15 +520,14 @@ mod tests {
     fn it_should_fail_to_advance_if_no_outcome_was_reported() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
         );
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -637,15 +547,14 @@ mod tests {
             ..task_in(Phase::Planning)
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            tasks.clone(),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
         );
 
-        let response = run(&advancer, SLUG.to_string());
+        let response = run(&client, SLUG.to_string());
 
         assert_eq!(
             response,
@@ -657,38 +566,36 @@ mod tests {
     #[test]
     fn it_should_fail_to_advance_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let advancer = task_advancer(
+        let client = checking_client(
             &dir,
-            task_repository(&dir, &[]),
             Arc::new(FakePullRequestRepository::empty()),
             Arc::new(InMemoryWorktreeRepository::empty()),
             FakeCheckRunner::passing(),
         );
 
         assert_eq!(
-            run(&advancer, SLUG.to_string()),
+            run(&client, SLUG.to_string()),
             Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 
-    /// Fills in the configuration and the clock, which no test observes.
-    fn task_advancer(
+    /// Fills in the configuration, which no test observes.
+    fn checking_client(
         dir: &TestFactoryDir,
-        tasks: Arc<FileTaskRepository>,
         pull_requests: Arc<FakePullRequestRepository>,
         worktrees: Arc<InMemoryWorktreeRepository>,
         check_runner: FakeCheckRunner,
-    ) -> TaskAdvancer {
-        let configs = config_repository(dir, &checked_config());
-        let gate_checker = GateChecker::new(
-            configs.clone(),
-            pull_requests.clone(),
-            worktrees.clone(),
-            Arc::new(check_runner),
-            finding_repository(dir, &[]),
-            question_repository(dir, &[]),
-        );
-        TaskAdvancer::new(tasks, gate_checker, pull_requests, clock())
+    ) -> Client {
+        config_repository(dir, &checked_config());
+        client_over(
+            dir,
+            Ports {
+                pull_requests,
+                worktrees,
+                checks: Arc::new(check_runner),
+                ..ports(dir)
+            },
+        )
     }
 
     fn committed_worktree() -> InMemoryWorktreeRepository {

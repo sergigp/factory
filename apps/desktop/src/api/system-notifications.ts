@@ -1,0 +1,70 @@
+import { invoke } from "@tauri-apps/api/core";
+import { isPermissionGranted, onAction, requestPermission } from "@tauri-apps/plugin-notification";
+
+/** The task a notification is about, and the one a click on it opens. */
+export interface TaskTarget {
+  project: string;
+  task: string;
+}
+
+export interface SystemNotification {
+  title: string;
+  body: string;
+  target: TaskTarget;
+}
+
+/** The notifications of the system the app runs on. */
+export interface SystemNotifications {
+  /** Shows a notification, if the human lets the app show them. Refused,
+   * or if the system cannot show it, it shows nothing and says nothing. */
+  show(notification: SystemNotification): Promise<void>;
+  /** Calls `listener` when the human clicks a notification, with the task
+   * it was about. Returns how to stop. */
+  onOpen(listener: (target: TaskTarget) => void): () => void;
+}
+
+/** The click on a notification itself, as the plugin names it. */
+const TAP = "tap";
+/** The plugin's command that shows a notification. Its `sendNotification`
+ * calls it without waiting, so a failure there cannot be caught. */
+const NOTIFY = "plugin:notification|notify";
+
+/** The system's notifications, through the desktop app's shell. The human
+ * is asked once whether the app may show them, before the first one. */
+export function createTauriNotifications(): SystemNotifications {
+  let allowed: Promise<boolean> | null = null;
+
+  return {
+    show: async ({ title, body, target }) => {
+      allowed ??= askPermission();
+      if (await allowed) {
+        await invoke(NOTIFY, { options: { title, body, extra: { ...target } } }).catch(() => undefined);
+      }
+    },
+    onOpen: (listener) => {
+      const listening = onAction((performed) => {
+        const target = performed.actionId === TAP ? targetOf(performed.notification?.extra) : null;
+        if (target) {
+          listener(target);
+        }
+      }).catch(() => null);
+      return () => {
+        void listening.then((registered) => registered?.unregister()).catch(() => undefined);
+      };
+    },
+  };
+}
+
+async function askPermission(): Promise<boolean> {
+  try {
+    return (await isPermissionGranted()) || (await requestPermission()) === "granted";
+  } catch {
+    return false;
+  }
+}
+
+function targetOf(extra: Record<string, unknown> | undefined): TaskTarget | null {
+  return typeof extra?.project === "string" && typeof extra.task === "string"
+    ? { project: extra.project, task: extra.task }
+    : null;
+}

@@ -1,22 +1,18 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::question_finder::{QuestionFinder, QuestionFinderApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::query::Query;
 use factory_core::views::question_view::QuestionListView;
 
-pub fn run(
-    finder: &QuestionFinder,
-    task: String,
-    open: bool,
-) -> Result<QuestionListView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let view = QuestionListView::new(&slug, finder.list(&slug)?);
-    Ok(if open { view.only_open() } else { view })
+pub fn run(client: &Client, task: String, open: bool) -> Result<QuestionListView, CliError> {
+    client.query(Query::QuestionList { task, open })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, question, question_repository, task_in, task_repository};
+    use crate::cli::test_support::{
+        SLUG, client, question, question_repository, task_in, task_repository,
+    };
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
@@ -26,10 +22,10 @@ mod tests {
     #[test]
     fn it_should_list_every_question_in_the_order_asked() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let finder = QuestionFinder::new(tasks, question_repository(&dir, &some_questions()));
+        task_repository(&dir, &[task_in(Phase::Planning)]);
+        question_repository(&dir, &some_questions());
 
-        let response = run(&finder, SLUG.to_string(), false);
+        let response = run(&client(&dir), SLUG.to_string(), false);
 
         assert_eq!(
             response,
@@ -44,11 +40,11 @@ mod tests {
     #[test]
     fn it_should_list_only_the_questions_that_wait_for_a_human() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let finder = QuestionFinder::new(tasks, question_repository(&dir, &some_questions()));
+        task_repository(&dir, &[task_in(Phase::Planning)]);
+        question_repository(&dir, &some_questions());
         let [_, _, _, open] = some_questions();
 
-        let response = run(&finder, SLUG.to_string(), true);
+        let response = run(&client(&dir), SLUG.to_string(), true);
 
         assert_eq!(
             response,
@@ -63,10 +59,12 @@ mod tests {
     #[test]
     fn it_should_print_the_questions_and_how_to_answer_them() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let finder = QuestionFinder::new(tasks, question_repository(&dir, &some_questions()));
+        task_repository(&dir, &[task_in(Phase::Planning)]);
+        question_repository(&dir, &some_questions());
 
-        let printed = run(&finder, SLUG.to_string(), false).unwrap().to_string();
+        let printed = run(&client(&dir), SLUG.to_string(), false)
+            .unwrap()
+            .to_string();
 
         assert_eq!(
             printed,
@@ -101,10 +99,11 @@ mod tests {
     #[test]
     fn it_should_say_so_if_there_are_no_questions() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let finder = QuestionFinder::new(tasks, question_repository(&dir, &[]));
+        task_repository(&dir, &[task_in(Phase::Planning)]);
 
-        let printed = run(&finder, SLUG.to_string(), false).unwrap().to_string();
+        let printed = run(&client(&dir), SLUG.to_string(), false)
+            .unwrap()
+            .to_string();
 
         assert_eq!(printed, "add-due-dates  no questions\n");
     }
@@ -112,11 +111,9 @@ mod tests {
     #[test]
     fn it_should_fail_to_list_for_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let finder =
-            QuestionFinder::new(task_repository(&dir, &[]), question_repository(&dir, &[]));
 
         assert_eq!(
-            run(&finder, SLUG.to_string(), false),
+            run(&client(&dir), SLUG.to_string(), false),
             Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }

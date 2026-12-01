@@ -107,30 +107,43 @@ export function count(amount: number, noun: string): string {
   return `${amount} ${noun}${amount === 1 ? "" : "s"}`;
 }
 
-/** A history entry as a sentence. */
+/** A history entry as a sentence. The events are the ones the factory
+ * records (`Task` in the core); one this does not know is shown as it is. */
 export function historySentence(entry: HistoryEntry): string {
   const note = entry.note ? `: ${entry.note}` : "";
   switch (entry.event) {
-    case "added":
+    case "created":
       return "Task added to the backlog.";
-    case "plan":
+    case "started":
       return "You started planning.";
-    case "build":
-      return "You approved the plan.";
+    case "approved":
+      return `You approved the plan${note}.`;
     case "feedback":
       return `You sent the plan back${note}.`;
-    case "answer":
+    case "answered":
       return `You answered${note}.`;
+    case "decided":
+      return `You decided on findings${note}.`;
+    case "agent started":
+      return `An agent started ${phaseLabel(entry.to).toLowerCase()}.`;
+    case "agent stalled":
+      return `The agent ended with nothing to act on${note}.`;
+    case "reported done":
+      return `The agent said it is done${note}.`;
+    case "reported plan-gap":
+      return `The agent found a gap in the plan${note}.`;
     case "needs-human":
       return `Stopped for you${note}.`;
     case "gate failed":
       return `Checks failed${note}.`;
-    case "close":
-      return "You closed the task.";
-    case "cancel":
-      return "You cancelled the task.";
     case "done":
       return `Moved to ${phaseLabel(entry.to)}${note}.`;
+    case "plan-gap":
+      return `Back to ${phaseLabel(entry.to)} for a gap in the plan${note}.`;
+    case "closed":
+      return "You closed the task.";
+    case "cancelled":
+      return "You cancelled the task.";
     default:
       return `${entry.event}${note}.`;
   }

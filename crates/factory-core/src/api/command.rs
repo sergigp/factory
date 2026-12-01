@@ -1,0 +1,118 @@
+use serde::{Deserialize, Serialize};
+
+/// Every verb that changes the factory's state, with what it needs. Text is
+/// taken as it was typed: the API validates it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Command {
+    /// Set the factory up for the repository that contains the selector's
+    /// directory. The selector's project name is ignored.
+    Init,
+    /// Capture a task in the backlog. The slug is derived from the
+    /// description when it is not given.
+    Add {
+        description: String,
+        slug: Option<String>,
+    },
+    /// Move a backlog task to planning.
+    Plan { task: String },
+    /// Approve the plan of a task, which moves it to building.
+    Build { task: String },
+    /// Send the plan of a task back to planning with feedback.
+    Feedback { task: String, text: String },
+    /// Answer a blocked task: its questions, the findings that wait for a
+    /// decision, and anything else as a comment.
+    Answer {
+        task: String,
+        answers: Vec<QuestionAnswer>,
+        decisions: Vec<FindingDecision>,
+        comment: Option<String>,
+    },
+    /// Close a published task once its pull request is merged.
+    Close { task: String },
+    /// Cancel a task. `force` discards uncommitted files in its worktree.
+    Cancel { task: String, force: bool },
+    /// Delete the record of a backlog, closed or cancelled task.
+    Remove { task: String },
+    /// Say how the task's current phase ended.
+    Report {
+        task: String,
+        /// done, plan-gap or needs-human.
+        outcome: String,
+        reason: Option<String>,
+    },
+    /// Act on the reported outcome: check the gate and move the task.
+    Advance { task: String },
+    /// Ask a human something.
+    QuestionAdd {
+        task: String,
+        question: QuestionInput,
+    },
+    /// Record a finding of verification.
+    FindingAdd { task: String, finding: FindingInput },
+    /// Mark findings a human decided to fix as fixed.
+    FindingFixed { task: String, ids: Vec<String> },
+}
+
+impl Command {
+    /// The task the command acts on, as it was typed. `init` has none, and
+    /// `add` names its task only once it is created.
+    pub fn task(&self) -> Option<&str> {
+        match self {
+            Self::Init | Self::Add { .. } => None,
+            Self::Plan { task }
+            | Self::Build { task }
+            | Self::Feedback { task, .. }
+            | Self::Answer { task, .. }
+            | Self::Close { task }
+            | Self::Cancel { task, .. }
+            | Self::Remove { task }
+            | Self::Report { task, .. }
+            | Self::Advance { task }
+            | Self::QuestionAdd { task, .. }
+            | Self::FindingAdd { task, .. }
+            | Self::FindingFixed { task, .. } => Some(task),
+        }
+    }
+}
+
+/// The answer to one question, by the question's id (`Q1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestionAnswer {
+    pub question: String,
+    pub answer: String,
+}
+
+/// The decision on one finding, by the finding's id (`F2`): fix, leave or
+/// plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingDecision {
+    pub finding: String,
+    pub decision: String,
+}
+
+/// A question as an agent asks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestionInput {
+    pub question: String,
+    pub context: Option<String>,
+    /// The answers offered, in order. Empty for an open-ended question.
+    pub options: Vec<String>,
+    pub recommendation: String,
+}
+
+/// A finding as an agent describes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingInput {
+    /// critical, high, medium or low.
+    pub severity: String,
+    /// plan, conventions, correctness or tests.
+    pub category: String,
+    pub location: String,
+    pub summary: String,
+    /// fixed, needs-decision, plan-gap or left.
+    pub status: String,
+    pub risk: Option<String>,
+    /// fix, leave or plan.
+    pub recommendation: Option<String>,
+}

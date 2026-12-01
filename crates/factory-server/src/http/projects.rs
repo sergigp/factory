@@ -1,0 +1,62 @@
+use axum::Json;
+use axum::extract::State;
+use factory_core::api::command::Command;
+use factory_core::api::project_selector::ProjectSelector;
+use factory_core::api::query::Query;
+use factory_core::api::reply::Reply;
+
+use super::blocking::run_blocking;
+use super::dto::{InitRequest, RequestQuery};
+use super::error::HttpError;
+use super::extract::{Body, Params, Segments};
+use super::{absolute, selector};
+use crate::factory::Factory;
+
+/// `GET /projects`: every project the factory is set up for.
+pub async fn list(State(factory): State<Factory>) -> Result<Json<Reply>, HttpError> {
+    let nowhere = ProjectSelector::directory("");
+    run_blocking(move || factory.query(&nowhere, Query::Projects))
+        .await
+        .map(Json)
+}
+
+/// `POST /projects`: sets the factory up for a repository on the server's
+/// machine.
+pub async fn init(
+    State(factory): State<Factory>,
+    Body(request): Body<InitRequest>,
+) -> Result<Json<Reply>, HttpError> {
+    let repository = ProjectSelector::directory(absolute("repository", request.repository)?);
+    run_blocking(move || factory.execute(&repository, Command::Init))
+        .await
+        .map(Json)
+}
+
+/// `GET /projects/{p}/config`.
+pub async fn config(
+    State(factory): State<Factory>,
+    Segments(project): Segments<String>,
+    Params(query): Params<RequestQuery>,
+) -> Result<Json<Reply>, HttpError> {
+    let project = selector(project, &query)?;
+    run_blocking(move || factory.query(&project, Query::Config))
+        .await
+        .map(Json)
+}
+
+/// `GET /tasks`: the tasks of every project.
+pub async fn board(
+    State(factory): State<Factory>,
+    Params(params): Params<RequestQuery>,
+) -> Result<Json<Reply>, HttpError> {
+    let project = ProjectSelector {
+        directory: Default::default(),
+        project: params.project,
+    };
+    let query = Query::ListAll {
+        waiting: params.waiting,
+    };
+    run_blocking(move || factory.query(&project, query))
+        .await
+        .map(Json)
+}

@@ -1,254 +1,140 @@
-//! Values shared by the command tests. Only builders of values live here:
-//! every test wires its own repositories, fakes and service.
+//! The command line as the command tests use it: over a factory in a temp
+//! directory. Every test seeds its own files and chooses its own fakes; the
+//! client only reads what is in the directory.
 
-use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
-
-use factory_core::domain::config::agent_config::AgentConfig;
-use factory_core::domain::config::commands::Commands;
-use factory_core::domain::config::factory_config::FactoryConfig;
-use factory_core::domain::config::phase_config::PhaseConfig;
-use factory_core::domain::finding::category::Category;
-use factory_core::domain::finding::decision::Decision;
-use factory_core::domain::finding::finding::Finding;
-use factory_core::domain::finding::finding_id::FindingId;
-use factory_core::domain::finding::finding_status::FindingStatus;
-use factory_core::domain::finding::severity::Severity;
-use factory_core::domain::playbook::playbook::Playbook;
-use factory_core::domain::playbook::playbook_name::PlaybookName;
-use factory_core::domain::question::question::Question;
-use factory_core::domain::question::question_id::QuestionId;
-use factory_core::domain::question::question_option::QuestionOption;
-use factory_core::domain::question::question_status::QuestionStatus;
-use factory_core::domain::services::task_lister::TaskLister;
-use factory_core::domain::task::history_entry::HistoryEntry;
+use super::client::Client;
+use super::http_transport::HttpTransport;
+use super::in_process_transport::InProcessTransport;
+use super::server_address::{AddressSource, ServerAddress};
+use factory_core::api::Api;
+use factory_core::api::project_selector::ProjectSelector;
+use factory_core::domain::agent::agent_exit::AgentExit;
+use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
-use factory_core::domain::task::report::Report;
 use factory_core::domain::task::task::Task;
-use factory_core::domain::task::task_description::TaskDescription;
-use factory_core::domain::task::task_slug::TaskSlug;
-use factory_core::domain::task::task_summary::TaskSummary;
-use factory_core::infrastructure::repositories::file_finding_repository::{
-    FileFindingRepository, FindingRepository,
+use factory_core::infrastructure::repositories::claude_agent_runner::{
+    AgentScript, InMemoryAgentRunner,
 };
-use factory_core::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
-use factory_core::infrastructure::repositories::file_question_repository::{
-    FileQuestionRepository, QuestionRepository,
-};
-use factory_core::infrastructure::repositories::file_task_repository::{
-    FileTaskRepository, TaskRepository,
-};
-use factory_core::infrastructure::repositories::toml_config_repository::{
-    ConfigRepository, TomlConfigRepository,
-};
-use factory_core::infrastructure::shared::clock::FixedClock;
+use factory_core::infrastructure::repositories::file_task_repository::FileTaskRepository;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
-use factory_core::infrastructure::shared::task_lock::TaskLocks;
+pub use factory_core::test_support::*;
+use factory_core::wiring::{Ports, TestWiring};
+use factory_server::listen_addresses::ListenAddresses;
+use factory_server::server::{self, RunningServer};
+use factory_server::server_config::ServerConfig;
 
-pub const SLUG: &str = "add-due-dates";
-
-pub fn now() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc)
+/// The command line in the repository of `dir`, with nothing outside the
+/// factory's files: no worktree, no pull request, and every check passes.
+pub fn client(dir: &TestFactoryDir) -> Client {
+    client_over(dir, ports(dir))
 }
 
-pub fn clock() -> Arc<FixedClock> {
-    Arc::new(FixedClock::new(now()))
-}
-
-pub fn slug() -> TaskSlug {
-    TaskSlug::new(SLUG).unwrap()
-}
-
-/// A task as `factory add "Add due dates"` leaves it.
-pub fn some_task() -> Task {
-    Task::create(
-        slug(),
-        TaskDescription::new("Add due dates").unwrap(),
-        now(),
+/// The command line in the repository of `dir`, over the fakes a test
+/// observes or seeds.
+pub fn client_over(dir: &TestFactoryDir, ports: Ports) -> Client {
+    in_process(
+        Api::over(Arc::new(TestWiring::new(
+            dir.home(),
+            dir.paths().root(),
+            ports,
+        ))),
+        ProjectSelector::directory(dir.paths().root()),
     )
 }
 
-pub fn task_in(phase: Phase) -> Task {
-    Task {
-        phase,
-        ..some_task()
-    }
+/// The command line in a directory that is no repository, in the factory
+/// whose home is `home`, asked to act on `project`.
+pub fn client_outside(home: &Path, project: Option<&str>) -> Client {
+    in_process(
+        api_outside(home),
+        ProjectSelector {
+            directory: home.to_path_buf(),
+            project: project.map(String::from),
+        },
+    )
 }
 
-pub fn reported_in(phase: Phase, outcome: Outcome, note: Option<&str>) -> Task {
-    Task {
-        reported: Some(Report {
-            outcome,
-            note: note.map(String::from),
-        }),
-        ..task_in(phase)
-    }
+/// The factory whose home is `home`, where only `home/no-repository` is a
+/// repository.
+pub fn api_outside(home: &Path) -> Api {
+    Api::over(Arc::new(TestWiring::new(
+        home,
+        home.join("no-repository"),
+        Ports::fake(clock(), home.join("playbooks")),
+    )))
 }
 
-/// The task with one more history entry. A move to another phase also
-/// leaves its note on the task.
-pub fn after(task: Task, event: &str, from: Phase, to: Phase, note: Option<&str>) -> Task {
-    let entry = HistoryEntry {
-        at: now(),
-        event: event.to_string(),
-        from,
-        to,
-        note: note.map(String::from),
+/// The command line calling the API in this process, with no server.
+fn in_process(api: Api, project: ProjectSelector) -> Client {
+    Client::new(Box::new(InProcessTransport::new(api)), project)
+}
+
+/// The factory server over `api` on a free port of this machine, until
+/// it is dropped. Its scheduler starts `max_agents` agents at once: with
+/// none, only what a test asks to run is.
+pub fn serve(api: Api, max_agents: usize) -> RunningServer {
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    server::start(
+        &anywhere,
+        &ServerConfig {
+            max_agents,
+            ..ServerConfig::default()
+        },
+        |_| api,
+    )
+    .unwrap()
+}
+
+/// The command line as it talks to `server`, in the repository of `dir`.
+pub fn client_of(server: &RunningServer, project: ProjectSelector) -> Client {
+    let address = ServerAddress::new(&server.addresses()[0].to_string(), AddressSource::Variable);
+    Client::new(Box::new(HttpTransport::new(address)), project)
+}
+
+/// The factory of the repository in `dir`, whose agents are `agents`, as a
+/// server serves it.
+pub fn api_with_agents(dir: &TestFactoryDir, agents: &Arc<InMemoryAgentRunner>) -> Api {
+    let ports = Ports {
+        agents: agents.clone(),
+        ..ports(dir)
     };
-    let moved = from != to;
+    Api::over(Arc::new(TestWiring::new(
+        dir.home(),
+        dir.paths().root(),
+        ports,
+    )))
+}
+
+/// A task in planning with a worktree: it waits on an agent, and one can
+/// be started for it.
+pub fn waiting_on_an_agent() -> Task {
     Task {
-        history: [task.history, vec![entry]].concat(),
-        note: if moved {
-            note.map(String::from)
-        } else {
-            task.note
-        },
-        ..task
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(Phase::Planning)
     }
 }
 
-pub fn some_config() -> FactoryConfig {
-    FactoryConfig {
-        repository: None,
-        base_branch: "main".to_string(),
-        worktrees_dir: None,
-        planning: PhaseConfig::default(),
-        building: PhaseConfig::default(),
-        verification: PhaseConfig::default(),
-        publishing: PhaseConfig::default(),
-        commands: Commands {
-            build: Some("cargo build".to_string()),
-            test: Some("cargo test".to_string()),
-            lint: Some("cargo clippy".to_string()),
-        },
-        agent: AgentConfig::default(),
-    }
+/// An agent that asks a human something and ends, which leaves its task
+/// waiting on a human.
+pub fn asks_a_human(tasks: &Arc<FileTaskRepository>) -> AgentScript {
+    let tasks = tasks.clone();
+    Box::new(move |session| {
+        OutcomeReporter::new(tasks.clone(), clock())
+            .report(
+                &session.slug,
+                Outcome::NeedsHuman,
+                Some("a question".to_string()),
+            )
+            .unwrap();
+        AgentExit::Completed
+    })
 }
 
-/// A finding of the task, with the assessment a human needs to decide it.
-pub fn finding(id: &str, status: FindingStatus) -> Finding {
-    Finding {
-        id: FindingId::new(id).unwrap(),
-        severity: Severity::High,
-        category: Category::Correctness,
-        location: "src/todo.rs:42".to_string(),
-        summary: "done flag not persisted on error".to_string(),
-        status,
-        risk: Some("changes the error path".to_string()),
-        recommendation: Some(Decision::Fix),
-    }
-}
-
-/// The findings of the task every test uses.
-pub fn finding_repository(
-    dir: &TestFactoryDir,
-    findings: &[Finding],
-) -> Arc<FileFindingRepository> {
-    let repository = Arc::new(FileFindingRepository::new(dir.paths()));
-    findings
-        .iter()
-        .for_each(|finding| repository.save(&slug(), finding).unwrap());
-    repository
-}
-
-/// A question asked in planning, with two options and no answer yet.
-pub fn question(id: &str, status: QuestionStatus) -> Question {
-    Question {
-        id: QuestionId::new(id).unwrap(),
-        phase: Phase::Planning,
-        question: "What happens to a todo that is already done?".to_string(),
-        context: Some("It decides the exit code scripts rely on.".to_string()),
-        options: QuestionOption::lettered(vec![
-            "no-op, exit 0".to_string(),
-            "error, exit 1".to_string(),
-        ]),
-        recommendation: "a".to_string(),
-        status,
-        answer: None,
-    }
-}
-
-/// The questions of the task every test uses.
-pub fn question_repository(
-    dir: &TestFactoryDir,
-    questions: &[Question],
-) -> Arc<FileQuestionRepository> {
-    let repository = Arc::new(FileQuestionRepository::new(dir.paths()));
-    questions
-        .iter()
-        .for_each(|question| repository.save(&slug(), question).unwrap());
-    repository
-}
-
-/// A playbook as it would be in the playbooks library.
-pub fn playbook(dir: &TestFactoryDir, name: &str, phase: Phase) -> Playbook {
-    Playbook {
-        name: PlaybookName::new(name).unwrap(),
-        phase,
-        description: format!("How to do {phase}."),
-        path: dir.playbooks_dir().join(format!("{name}.md")),
-    }
-}
-
-pub fn playbook_repository(
-    dir: &TestFactoryDir,
-    playbooks: &[Playbook],
-) -> Arc<FilePlaybookRepository> {
-    let repository = Arc::new(FilePlaybookRepository::new(dir.playbooks_dir()));
-    playbooks
-        .iter()
-        .for_each(|playbook| repository.write(playbook));
-    repository
-}
-
-pub fn task_repository(dir: &TestFactoryDir, tasks: &[Task]) -> Arc<FileTaskRepository> {
-    let repository = Arc::new(FileTaskRepository::new(dir.paths()));
-    tasks.iter().for_each(|task| repository.save(task).unwrap());
-    repository
-}
-
-pub fn config_repository(
-    dir: &TestFactoryDir,
-    config: &FactoryConfig,
-) -> Arc<TomlConfigRepository> {
-    let repository = Arc::new(TomlConfigRepository::new(dir.paths()));
-    repository.save(config).unwrap();
-    repository
-}
-
-/// Reads the tasks given, with the questions, findings and locks of the
-/// task every test uses as they are in `dir`.
-pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
-    TaskLister::new(
-        task_repository(dir, tasks),
-        Arc::new(FileQuestionRepository::new(dir.paths())),
-        Arc::new(FileFindingRepository::new(dir.paths())),
-        TaskLocks::new(dir.paths()),
-    )
-}
-
-/// Sets a project up in the factory's home `home`, as `factory init` would.
-pub fn initialise_project(home: &Path, name: &str, repository: &str) {
-    fs::create_dir_all(home.join(name)).unwrap();
-    fs::write(
-        home.join(name).join("config.toml"),
-        format!("repository = \"{repository}\"\nbase_branch = \"main\"\n"),
-    )
-    .unwrap();
-}
-
-/// The task with nothing next to it: no agent running, nothing waiting.
-pub fn idle(task: Task) -> TaskSummary {
-    TaskSummary {
-        task,
-        agent_running: false,
-        open_questions: 0,
-        findings_awaiting_decision: 0,
-    }
+/// Fakes with nothing in them, to override the ones a test cares about.
+pub fn ports(dir: &TestFactoryDir) -> Ports {
+    Ports::fake(clock(), dir.playbooks_dir())
 }

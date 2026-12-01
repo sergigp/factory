@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppContext, type AppActions, type DialogRequest, type RefusalNotice, type Route } from "./app/app-context";
+import { waitingNotifier } from "./app/current-notifier";
 import { refusalNotice } from "./app/refusal-notice";
 import { Messages } from "./app/Messages";
-import { useBoard } from "./app/useBoard";
+import type { ProjectBoard } from "./api/factory";
+import { useBoard, type Loaded } from "./app/useBoard";
 import { Board } from "./board/Board";
 import { CancelDialog } from "./dialogs/CancelDialog";
 import { CancelledDialog } from "./dialogs/CancelledDialog";
+import { LogDialog } from "./dialogs/LogDialog";
 import { NewTaskDialog } from "./dialogs/NewTaskDialog";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { TaskScreen } from "./task/TaskScreen";
 import "./App.css";
 
@@ -27,6 +31,18 @@ function App() {
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  /** A click on a notification opens its task, whatever was on screen. */
+  useEffect(
+    () =>
+      waitingNotifier?.start(({ project, task }) => {
+        setProjectName(project);
+        setRefusal(null);
+        setDialog(null);
+        setRoute({ name: "task", slug: task });
+      }),
+    [],
+  );
 
   const projects = board.status === "loaded" ? board.value : [];
   const project = projects.find((candidate) => candidate.name === projectName) ?? projects[0];
@@ -64,21 +80,7 @@ function App() {
     [project?.name, act, showDialog, refusal, notice],
   );
 
-  if (board.status === "loading") {
-    return <p className="pad muted">Loading…</p>;
-  }
-  if (board.status === "failed") {
-    return <p className="pad notice danger">Could not load the board: {board.message}</p>;
-  }
-  if (!project) {
-    return (
-      <p className="pad muted">
-        The factory is not set up for any repository yet. Run <code>factory init</code> in one.
-      </p>
-    );
-  }
-
-  const dialogTask = dialog && "slug" in dialog ? project.tasks.find((task) => task.slug === dialog.slug) : undefined;
+  const dialogTask = dialog && "slug" in dialog ? project?.tasks.find((task) => task.slug === dialog.slug) : undefined;
   const selectProject = (name: string) => {
     setProjectName(name);
     setRoute({ name: "board" });
@@ -86,18 +88,50 @@ function App() {
 
   return (
     <AppContext.Provider value={app}>
-      {dialog === null && <Messages />}
-      {route.name === "task" ? (
-        <TaskScreen key={route.slug} slug={route.slug} tasks={project.tasks} />
+      {project ? (
+        <>
+          {dialog === null && <Messages />}
+          {route.name === "task" ? (
+            <TaskScreen key={route.slug} slug={route.slug} tasks={project.tasks} />
+          ) : (
+            <Board projects={projects} project={project} onProject={selectProject} />
+          )}
+          {dialog?.name === "new-task" && <NewTaskDialog onClose={closeDialog} />}
+          {dialog?.name === "cancel" && dialogTask && <CancelDialog task={dialogTask} onClose={closeDialog} />}
+          {dialog?.name === "cancelled" && (
+            <CancelledDialog tasks={project.tasks.filter((task) => task.phase === "cancelled")} onClose={closeDialog} />
+          )}
+          {dialog?.name === "log" && <LogDialog slug={dialog.slug} log={dialog.log} onClose={closeDialog} />}
+        </>
       ) : (
-        <Board projects={projects} project={project} onProject={selectProject} />
+        <NoBoard board={board} onSettings={() => showDialog({ name: "settings" })} />
       )}
-      {dialog?.name === "new-task" && <NewTaskDialog onClose={closeDialog} />}
-      {dialog?.name === "cancel" && dialogTask && <CancelDialog task={dialogTask} onClose={closeDialog} />}
-      {dialog?.name === "cancelled" && (
-        <CancelledDialog tasks={project.tasks.filter((task) => task.phase === "cancelled")} onClose={closeDialog} />
-      )}
+      {dialog?.name === "settings" && <SettingsDialog onClose={closeDialog} />}
     </AppContext.Provider>
+  );
+}
+
+/** What stands in the board's place while there is none to show. The
+ * settings stay within reach: a wrong server address is fixed there. */
+function NoBoard({ board, onSettings }: { board: Loaded<ProjectBoard[]>; onSettings(): void }) {
+  if (board.status === "loading") {
+    return <p className="pad muted">Loading…</p>;
+  }
+  return (
+    <div className="pad stack">
+      {board.status === "failed" ? (
+        <p className="notice danger">Could not load the board: {board.message}</p>
+      ) : (
+        <p className="muted">
+          The factory is not set up for any repository yet. Run <code>factory init</code> in one.
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" className="button" onClick={onSettings}>
+          Settings
+        </button>
+      </div>
+    </div>
   );
 }
 

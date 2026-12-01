@@ -1,0 +1,842 @@
+//! The scheduler over a factory in a temp directory, with agents that are
+//! scripts in this process. Each test asks for the passes over the queue
+//! itself, so nothing here depends on when the server would make one.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use chrono::Duration as Ago;
+use factory_core::api::Api;
+use factory_core::api::error::ApiError;
+use factory_core::api::project_selector::ProjectSelector;
+use factory_core::domain::agent::agent_exit::AgentExit;
+use factory_core::domain::pull_request::pull_request::PullRequest;
+use factory_core::domain::pull_request::pull_request_state::PullRequestState;
+use factory_core::domain::task::outcome::Outcome;
+use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::task::Task;
+use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::domain::worktree::worktree::Worktree;
+use factory_core::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use factory_core::infrastructure::repositories::claude_agent_runner::{
+    AgentScript, InMemoryAgentRunner,
+};
+use factory_core::infrastructure::repositories::file_task_repository::{
+    FileTaskRepository, TaskRepository,
+};
+use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+use factory_core::infrastructure::shared::task_lock::TaskLocks;
+use factory_core::test_support::{SLUG, clock, initialise_project, now, slug, task_in};
+use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
+use factory_core::wiring::{Ports, TestWiring};
+use tokio::sync::broadcast;
+
+use super::file_pause_repository::FilePauseRepository;
+use super::{Problem, Scheduler, key};
+use crate::events::{Event, EventBus, EventKind};
+use crate::test_support::{
+    Hold, LONG, SlowToCheck, asks_a_human, in_worktree, project, report, started, waiting,
+};
+
+const PROJECT: &str = "repository";
+const PLANNING_LOG: &str = "20260101T000000Z-planning.jsonl";
+
+#[test]
+fn it_should_start_an_agent_for_a_task_that_waits_on_one() {
+    let dir = TestFactoryDir::new();
+    let waiting_on_a_human = Task {
+        slug: TaskSlug::new("json-output").unwrap(),
+        ..task_in(Phase::ReadyToBuild)
+    };
+    let tasks = project(&dir, &[waiting(SLUG, 0), waiting_on_a_human]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, agents.clone(), 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+    assert_eq!(
+        blocked(&tasks),
+        vec![
+            (SLUG.to_string(), Some("a question".to_string())),
+            ("json-output".to_string(), None)
+        ]
+    );
+    assert_eq!(
+        all(&mut heard),
+        vec![
+            event(SLUG, EventKind::Changed),
+            event(SLUG, EventKind::AgentStarted),
+            event(SLUG, EventKind::AgentFinished),
+            event(SLUG, EventKind::Changed),
+            event(SLUG, EventKind::WaitsOnHuman),
+        ]
+    );
+}
+
+#[test]
+fn it_should_run_no_more_agents_at_once_than_max_agents() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(
+        &dir,
+        &[
+            waiting("a-newest", 1),
+            waiting("b-oldest", 3),
+            waiting("c-older", 2),
+        ],
+    );
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+        hold.then(asks_a_human(&tasks)),
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 2);
+
+    scheduler.schedule();
+    hold.wait_for(2);
+    let full = scheduler.status();
+    hold.release(2);
+    let emptied = scheduler.wait_idle(LONG);
+    scheduler.schedule();
+    hold.wait_for(1);
+    let last = scheduler.status();
+    hold.release(1);
+
+    assert_eq!(
+        full,
+        Ok(SchedulerView {
+            running: vec![running("b-oldest"), running("c-older")],
+            queue: vec![queued("a-newest", 1)],
+            ..idle(2)
+        })
+    );
+    assert!(emptied);
+    assert_eq!(
+        last,
+        Ok(SchedulerView {
+            running: vec![running("a-newest")],
+            ..idle(2)
+        })
+    );
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents).len(), 3);
+}
+
+#[test]
+fn it_should_start_nothing_while_it_is_paused() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    let paused = scheduler.pause(None);
+    scheduler.schedule();
+
+    let expected = SchedulerView {
+        paused: true,
+        queue: vec![QueuedTaskView {
+            paused: true,
+            ..queued(SLUG, 0)
+        }],
+        ..idle(3)
+    };
+    assert_eq!(paused, Ok(expected.clone()));
+    assert_eq!(scheduler.status(), Ok(expected));
+    assert_eq!(started(&agents), Vec::<String>::new());
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+}
+
+#[test]
+fn it_should_start_nothing_for_a_paused_project() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    let paused = scheduler.pause(Some(PROJECT.to_string()));
+    scheduler.schedule();
+
+    assert_eq!(
+        paused,
+        Ok(SchedulerView {
+            paused_projects: vec![PROJECT.to_string()],
+            queue: vec![QueuedTaskView {
+                paused: true,
+                ..queued(SLUG, 0)
+            }],
+            ..idle(3)
+        })
+    );
+    assert_eq!(started(&agents), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_go_on_starting_agents_for_the_projects_that_are_not_paused() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    initialise_project(&dir.home(), "api", "/code/api");
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    scheduler.pause(Some("api".to_string())).unwrap();
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_start_agents_again_once_it_is_resumed() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    scheduler.pause(None).unwrap();
+    scheduler.pause(Some(PROJECT.to_string())).unwrap();
+
+    scheduler.resume(None).unwrap();
+    hold.wait_for(1);
+    let resumed = scheduler.status();
+    hold.release(1);
+
+    assert_eq!(
+        resumed,
+        Ok(SchedulerView {
+            running: vec![running(SLUG)],
+            ..idle(3)
+        })
+    );
+    assert!(scheduler.wait_idle(LONG));
+}
+
+#[test]
+fn it_should_stop_between_two_phases_once_the_project_is_paused() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[in_worktree(SLUG, Phase::Building, 0)]);
+    let pausing: Arc<Mutex<Option<Scheduler>>> = Arc::default();
+    let (paused_by, reporting) = (pausing.clone(), tasks.clone());
+    let pauses_and_is_done: AgentScript = Box::new(move |session| {
+        let scheduler = paused_by.lock().unwrap().clone().unwrap();
+        scheduler.pause(None).unwrap();
+        report(&reporting, &session.slug, Outcome::Done, None);
+        AgentExit::Completed
+    });
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![pauses_and_is_done]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    *pausing.lock().unwrap() = Some(scheduler.clone());
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            paused: true,
+            queue: vec![QueuedTaskView {
+                paused: true,
+                ..queued(SLUG, 0)
+            }],
+            ..idle(3)
+        })
+    );
+    assert_eq!(phases(&tasks), vec![Phase::Verification]);
+}
+
+#[test]
+fn it_should_run_a_task_asked_for_ahead_of_the_queue_and_past_max_agents() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(
+        &dir,
+        &[
+            waiting("a-first", 3),
+            waiting("b-second", 2),
+            waiting("c-asked", 1),
+        ],
+    );
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+    scheduler.schedule();
+
+    let response = scheduler.run(&here(&dir), "c-asked".to_string());
+    hold.wait_for(2);
+    let busy = scheduler.status();
+    hold.release(2);
+
+    assert_eq!(
+        response.map(|task| (task.slug, task.agent_running)),
+        Ok(("c-asked".to_string(), true))
+    );
+    assert_eq!(
+        busy,
+        Ok(SchedulerView {
+            running: vec![running("a-first"), running("c-asked")],
+            queue: vec![queued("b-second", 2)],
+            ..idle(1)
+        })
+    );
+    assert!(scheduler.wait_idle(LONG));
+}
+
+#[test]
+fn it_should_run_a_task_asked_for_while_it_is_paused() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    scheduler.pause(None).unwrap();
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert_eq!(response.map(|task| task.slug), Ok(SLUG.to_string()));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_skip_a_task_an_agent_already_runs() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    let _another_run = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap()
+        .unwrap();
+
+    scheduler.schedule();
+
+    assert_eq!(scheduler.status(), Ok(idle(3)));
+    assert_eq!(started(&agents), Vec::<String>::new());
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+}
+
+#[test]
+fn it_should_fail_to_run_a_task_an_agent_already_runs() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+    scheduler.schedule();
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+    hold.release(1);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "already-running",
+            "an agent is already running task 'add-due-dates'"
+        ))
+    );
+    assert!(scheduler.wait_idle(LONG));
+}
+
+#[test]
+fn it_should_fail_to_run_a_task_whose_agent_cannot_be_started() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::missing(
+        "the agent's command `claude` was not found",
+    ));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "not-ready-to-run",
+            "cannot run 'add-due-dates': the agent's command `claude` was not found"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_to_run_a_task_in_a_phase_where_no_agent_works() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[task_in(Phase::ReadyToBuild)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "no-agent-works",
+            "no agent works in ready-to-build: there is nothing to run"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::ReadyToBuild)]);
+    assert_eq!(started(&agents), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_fail_to_run_a_task_that_waits_for_an_answer() {
+    let dir = TestFactoryDir::new();
+    let asked = Task {
+        blocked: Some("a question".to_string()),
+        ..waiting(SLUG, 0)
+    };
+    project(&dir, &[asked]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("blocked", "task is blocked: a question"))
+    );
+}
+
+#[test]
+fn it_should_fail_to_run_a_task_that_does_not_exist() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+    );
+    assert_eq!(scheduler.status(), Ok(idle(3)));
+}
+
+#[test]
+fn it_should_leave_a_task_it_cannot_start_and_go_on_with_the_next() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(
+        &dir,
+        &[
+            Task {
+                worktree_path: None,
+                ..waiting("a-nowhere", 2)
+            },
+            waiting("b-next", 1),
+        ],
+    );
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, agents.clone(), 1);
+
+    let emptied = [(); 3].map(|()| {
+        scheduler.schedule();
+        scheduler.wait_idle(LONG)
+    });
+
+    assert_eq!(emptied, [true, true, true]);
+    assert_eq!(started(&agents), vec!["b-next"]);
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![QueuedTaskView {
+                problem: Some("task 'a-nowhere' has no worktree to work in".to_string()),
+                ..queued("a-nowhere", 2)
+            }],
+            ..idle(1)
+        })
+    );
+    assert_eq!(
+        all(&mut heard),
+        vec![
+            event("a-nowhere", EventKind::Changed),
+            event("b-next", EventKind::Changed),
+            event("b-next", EventKind::AgentStarted),
+            event("b-next", EventKind::AgentFinished),
+            event("b-next", EventKind::Changed),
+            event("b-next", EventKind::WaitsOnHuman),
+        ]
+    );
+}
+
+#[test]
+fn it_should_try_a_task_it_could_not_start_again_once_it_is_resumed() {
+    let dir = TestFactoryDir::new();
+    let nowhere = Task {
+        worktree_path: None,
+        ..waiting(SLUG, 0)
+    };
+    let tasks = project(&dir, &[nowhere]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    scheduler.schedule();
+    let left = scheduler.wait_idle(LONG) && started(&agents).is_empty();
+    tasks.save(&waiting(SLUG, 0)).unwrap();
+
+    scheduler.resume(None).unwrap();
+
+    assert!(left && scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_try_a_task_it_could_not_start_again_once_the_task_changes() {
+    let dir = TestFactoryDir::new();
+    let nowhere = Task {
+        worktree_path: None,
+        ..waiting(SLUG, 5)
+    };
+    let tasks = project(&dir, &[nowhere]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    scheduler.schedule();
+    let left = scheduler.wait_idle(LONG) && scheduler.status().unwrap().queue[0].problem.is_some();
+    tasks.save(&waiting(SLUG, 0)).unwrap();
+
+    scheduler.schedule();
+
+    assert!(left && scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_not_try_a_failing_task_again_because_other_tasks_changed() {
+    let dir = TestFactoryDir::new();
+    let failing = Task {
+        worktree_path: None,
+        ..waiting("a-nowhere", 3)
+    };
+    let tasks = project(&dir, &[failing, waiting("b-next", 2), waiting("c-last", 1)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        asks_a_human(&tasks),
+        asks_a_human(&tasks),
+    ]));
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, agents.clone(), 1);
+
+    let emptied = [(); 4].map(|()| {
+        scheduler.schedule();
+        scheduler.wait_idle(LONG)
+    });
+
+    let tried: Vec<Event> = all(&mut heard)
+        .into_iter()
+        .filter(|event| event.task.as_deref() == Some("a-nowhere"))
+        .collect();
+    assert_eq!(emptied, [true, true, true, true]);
+    assert_eq!(started(&agents), vec!["b-next", "c-last"]);
+    assert_eq!(tried, vec![event("a-nowhere", EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_take_a_task_as_it_is_first_read_if_its_failed_run_could_not_read_it() {
+    let mut unread = Problem {
+        recorded: 1,
+        updated_at: None,
+        message: "the disk is full".to_string(),
+    };
+
+    let holds = [
+        "2026-01-01T00:00:00+00:00",
+        "2026-01-01T00:00:00+00:00",
+        "2026-01-02T00:00:00+00:00",
+    ]
+    .map(|updated_at| unread.holds(updated_at));
+
+    assert_eq!(holds, [true, true, false]);
+}
+
+#[test]
+fn it_should_start_no_agent_once_paused_for_a_run_that_was_still_getting_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let preflight = Hold::new();
+    let slow = Arc::new(SlowToCheck {
+        agents: agents.clone(),
+        checking: preflight.pause(),
+    });
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler_over(&dir, events, slow, 3);
+
+    scheduler.schedule();
+    preflight.wait_for(1);
+    let paused = scheduler.pause(None).map(|view| view.paused);
+    preflight.release(1);
+
+    assert_eq!(paused, Ok(true));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), Vec::<String>::new());
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+    assert_eq!(all(&mut heard), vec![]);
+}
+
+#[test]
+fn it_should_go_on_scheduling_while_a_run_is_getting_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 2), waiting("b-second", 1)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        asks_a_human(&tasks),
+        asks_a_human(&tasks),
+    ]));
+    let preflight = Hold::new();
+    let slow = Arc::new(SlowToCheck {
+        agents: agents.clone(),
+        checking: preflight.pause(),
+    });
+    let scheduler = scheduler_over(&dir, EventBus::new(), slow, 3);
+
+    scheduler.schedule();
+    preflight.wait_for(2);
+    let both = scheduler.resume(None).map(|view| view.running.len());
+    preflight.release(2);
+
+    assert_eq!(both, Ok(2));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents).len(), 2);
+}
+
+#[test]
+fn it_should_record_no_start_for_a_run_that_was_getting_ready_when_it_stopped() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let preflight = Hold::new();
+    let slow = Arc::new(SlowToCheck {
+        agents: agents.clone(),
+        checking: preflight.pause(),
+    });
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler_over(&dir, events, slow, 3);
+
+    scheduler.schedule();
+    preflight.wait_for(1);
+    let left = scheduler.stop(Duration::ZERO);
+    preflight.release(1);
+
+    assert_eq!(left, vec![key(PROJECT, SLUG)]);
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), Vec::<String>::new());
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+    assert_eq!(all(&mut heard), vec![]);
+}
+
+#[test]
+fn it_should_fail_to_say_what_waits_if_the_tasks_cannot_be_read() {
+    let dir = TestFactoryDir::new();
+    std::fs::write(dir.home(), "not a folder").unwrap();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    scheduler.schedule();
+    let response = scheduler.status().map_err(|error| error.code);
+
+    assert_eq!(response, Err("internal".into()));
+    assert_eq!(started(&agents), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_stay_paused_after_a_restart() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    initialise_project(&dir.home(), "api", "/code/api");
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let before = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    before.pause(Some("api".to_string())).unwrap();
+    before.pause(None).unwrap();
+    drop(before);
+
+    let restarted = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    restarted.schedule();
+
+    assert_eq!(
+        restarted.status(),
+        Ok(SchedulerView {
+            paused: true,
+            paused_projects: vec!["api".to_string()],
+            queue: vec![QueuedTaskView {
+                paused: true,
+                ..queued(SLUG, 0)
+            }],
+            ..idle(3)
+        })
+    );
+    assert_eq!(started(&agents), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_fail_to_pause_a_project_that_does_not_exist() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+
+    let response = scheduler.pause(Some("api".to_string()));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "project-not-found",
+            "project 'api' not found; `factory projects` lists the projects the factory is set up for"
+        ))
+    );
+    assert_eq!(scheduler.status(), Ok(idle(3)));
+}
+
+#[test]
+fn it_should_start_nothing_once_it_is_stopped() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    let left = scheduler.stop(LONG);
+    scheduler.schedule();
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert_eq!(left, vec![]);
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "internal",
+            "the factory server is stopping: it starts no agent"
+        ))
+    );
+    assert_eq!(started(&agents), Vec::<String>::new());
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+}
+
+/// The scheduler of the factory in `dir`, whose agents are `agents`. The
+/// work of the task every test uses is committed and its pull request is
+/// open, so its gates pass.
+fn scheduler(
+    dir: &TestFactoryDir,
+    events: EventBus,
+    agents: Arc<InMemoryAgentRunner>,
+    max_agents: usize,
+) -> Scheduler {
+    scheduler_over(dir, events, agents, max_agents)
+}
+
+/// The scheduler of the factory in `dir`, over whatever runs its agents.
+fn scheduler_over(
+    dir: &TestFactoryDir,
+    events: EventBus,
+    agents: Arc<dyn AgentRunner>,
+    max_agents: usize,
+) -> Scheduler {
+    Scheduler::new(
+        api(dir, agents),
+        events,
+        Arc::new(FilePauseRepository::new(dir.home())),
+        AgentHost::default(),
+        max_agents,
+    )
+    .unwrap()
+}
+
+fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
+    let opened = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+    };
+    let ports = Ports {
+        agents,
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), opened)),
+        ..Ports::fake(clock(), dir.playbooks_dir())
+    };
+    Api::over(Arc::new(TestWiring::new(
+        dir.home(),
+        dir.paths().root(),
+        ports,
+    )))
+}
+
+/// A caller that works in the repository of `dir`.
+fn here(dir: &TestFactoryDir) -> ProjectSelector {
+    ProjectSelector::directory(dir.paths().root())
+}
+
+/// Every task with why it waits on a human, if it does for an answer.
+fn blocked(tasks: &FileTaskRepository) -> Vec<(String, Option<String>)> {
+    tasks
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|task| (task.slug.to_string(), task.blocked))
+        .collect()
+}
+
+fn phases(tasks: &FileTaskRepository) -> Vec<Phase> {
+    tasks
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|task| task.phase)
+        .collect()
+}
+
+/// A scheduler that is not paused, with nothing at work and nothing
+/// waiting.
+fn idle(max_agents: usize) -> SchedulerView {
+    SchedulerView {
+        max_agents,
+        paused: false,
+        paused_projects: vec![],
+        running: vec![],
+        queue: vec![],
+    }
+}
+
+/// A task whose agent is at work in planning.
+fn running(task: &str) -> RunningTaskView {
+    RunningTaskView {
+        project: PROJECT.to_string(),
+        task: task.to_string(),
+        log: Some(PLANNING_LOG.to_string()),
+    }
+}
+
+fn queued(task: &str, ago: i64) -> QueuedTaskView {
+    QueuedTaskView {
+        project: PROJECT.to_string(),
+        task: task.to_string(),
+        waiting_since: (now() - Ago::seconds(ago)).to_rfc3339(),
+        paused: false,
+        problem: None,
+    }
+}
+
+fn event(task: &str, kind: EventKind) -> Event {
+    Event {
+        project: PROJECT.to_string(),
+        task: Some(task.to_string()),
+        kind,
+    }
+}
+
+/// Every event published so far.
+fn all(heard: &mut broadcast::Receiver<Event>) -> Vec<Event> {
+    std::iter::from_fn(|| heard.try_recv().ok()).collect()
+}

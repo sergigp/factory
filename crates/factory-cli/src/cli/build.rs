@@ -1,22 +1,16 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::plan_reviewer::{PlanReviewer, PlanReviewerApi};
-use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
-pub fn run(
-    reviewer: &PlanReviewer,
-    lister: &TaskLister,
-    task: String,
-) -> Result<TaskView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    Ok(lister.summarise(reviewer.build(&slug)?)?.into())
+pub fn run(client: &Client, task: String) -> Result<TaskView, CliError> {
+    client.execute(Command::Build { task })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, after, clock, task_in, task_lister, task_repository};
+    use crate::cli::test_support::{SLUG, after, client, task_in, task_repository};
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -26,7 +20,6 @@ mod tests {
     fn it_should_start_the_build_of_an_approved_plan() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
-        let reviewer = PlanReviewer::new(tasks.clone(), clock());
         let expected = Task {
             phase: Phase::Building,
             ..after(
@@ -38,7 +31,7 @@ mod tests {
             )
         };
 
-        let response = run(&reviewer, &task_lister(&dir, &[]), SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -58,7 +51,6 @@ mod tests {
             )
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&revised));
-        let reviewer = PlanReviewer::new(tasks.clone(), clock());
         let expected = Task {
             phase: Phase::Building,
             ..after(
@@ -70,7 +62,7 @@ mod tests {
             )
         };
 
-        let response = run(&reviewer, &task_lister(&dir, &[]), SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -84,7 +76,6 @@ mod tests {
             ..task_in(Phase::ReadyToBuild)
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&revised));
-        let reviewer = PlanReviewer::new(tasks.clone(), clock());
         let expected = Task {
             phase: Phase::Building,
             ..after(
@@ -96,7 +87,7 @@ mod tests {
             )
         };
 
-        run(&reviewer, &task_lister(&dir, &[]), SLUG.to_string()).unwrap();
+        run(&client(&dir), SLUG.to_string()).unwrap();
 
         assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
@@ -105,9 +96,8 @@ mod tests {
     fn it_should_fail_to_build_if_plan_is_not_ready() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let reviewer = PlanReviewer::new(tasks.clone(), clock());
 
-        let response = run(&reviewer, &task_lister(&dir, &[]), SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(
             response,

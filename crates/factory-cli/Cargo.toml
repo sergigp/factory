@@ -8,12 +8,20 @@ description = "The factory command line: moves tasks through the phases of a sof
 name = "factory"
 path = "src/main.rs"
 
+[features]
+# `factory serve` serves the web UI: needs the front end built first
+# (`npm run build` in apps/desktop).
+web-ui = ["factory-server/web-ui"]
+
 [dependencies]
 anyhow.workspace = true
 clap = { version = "4", features = ["derive"] }
 factory-core = { path = "../factory-core" }
+factory-server = { path = "../factory-server" }
 serde.workspace = true
 serde_json.workspace = true
+toml = "0.8"
+ureq.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
