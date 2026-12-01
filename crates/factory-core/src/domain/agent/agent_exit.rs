@@ -20,3 +20,30 @@ impl fmt::Display for AgentExit {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_say_how_every_session_ended() {
+        let said = [
+            AgentExit::Completed,
+            AgentExit::Failed(Some(3)),
+            AgentExit::Failed(None),
+            AgentExit::TimedOut,
+        ]
+        .map(|exit| exit.to_string());
+
+        assert_eq!(
+            said,
+            [
+                "the agent ended",
+                "the agent exited with status 3",
+                "the agent was killed",
+                "the agent ran out of time and was stopped",
+            ]
+            .map(String::from)
+        );
+    }
+}
