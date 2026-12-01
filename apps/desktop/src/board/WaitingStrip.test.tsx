@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { WaitingStrip } from "./WaitingStrip";
 
@@ -37,13 +38,25 @@ it("should open the task of a card's next move", async () => {
   );
 });
 
-it("should say where the worktree of a blocked task would open", async () => {
+it("should open the worktree of a blocked task in VS Code", async () => {
+  const window = fakeDesktopWindow();
   const todo = await boardProject("todo-cli");
   const { asked } = renderInApp(<WaitingStrip tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Open worktree" }));
 
-  expect(asked.notices).toEqual(["Would open ~/.factory/worktrees/shell-completions in VS Code"]);
+  await waitFor(() => expect(window.opened).toEqual(["vscode://file/~/.factory/worktrees/shell-completions"]));
+  expect(asked.notices).toEqual([]);
+});
+
+it("should say if the system fails to open the worktree", async () => {
+  fakeDesktopWindow(new Error("no application handles vscode: links"));
+  const todo = await boardProject("todo-cli");
+  const { asked } = renderInApp(<WaitingStrip tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Open worktree" }));
+
+  await waitFor(() => expect(asked.notices).toEqual(["no application handles vscode: links"]));
 });
 
 it("should start the agent of a task no agent runs", async () => {

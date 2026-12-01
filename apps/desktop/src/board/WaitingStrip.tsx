@@ -1,6 +1,8 @@
 import type { ProjectBoard, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { factory } from "../api/current-factory";
+import { openInEditor } from "../app/open-outside";
+import { messageOf } from "../app/useBoard";
 import { count, isWaitingOnYou, needOf, waitingSentence } from "./task-text";
 
 interface Props {
@@ -44,6 +46,7 @@ function WaitingCard({ task }: { task: Task }) {
   const app = useApp();
   const need = needOf(task);
   const open = () => app.go({ name: "task", slug: task.slug });
+  const openWorktree = (worktree: string) => openInEditor(worktree).catch((error) => app.notify(messageOf(error)));
 
   return (
     <article className="strip-card">
@@ -78,9 +81,11 @@ function WaitingCard({ task }: { task: Task }) {
             <button type="button" className="button primary" onClick={open}>
               See what failed
             </button>
-            <button type="button" className="button" onClick={() => app.notify(`Would open ${task.worktree} in VS Code`)}>
-              Open worktree
-            </button>
+            {task.worktree && (
+              <button type="button" className="button" onClick={() => openWorktree(task.worktree ?? "")}>
+                Open worktree
+              </button>
+            )}
           </>
         )}
       </div>

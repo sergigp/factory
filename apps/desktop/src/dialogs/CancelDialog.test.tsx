@@ -3,6 +3,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
 
 it("should say what cancelling a started task does", async () => {
@@ -92,15 +93,33 @@ it("should keep the task", async () => {
   expect((await boardTask("shell-completions")).phase).toEqual("building");
 });
 
-it("should say where the worktree would open", async () => {
+it("should open the worktree in VS Code, to commit what is worth keeping", async () => {
+  const window = fakeDesktopWindow();
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
 
   await user.click(within(dialog).getByRole("button", { name: "Open worktree" }));
 
-  await waitFor(() =>
-    expect(within(dialog).getByRole("status")).toHaveTextContent("Would open ~/.factory/worktrees/shell-completions in VS Code"),
-  );
+  await waitFor(() => expect(window.opened).toEqual(["vscode://file/~/.factory/worktrees/shell-completions"]));
+  expect(dialog).toBeInTheDocument();
+});
+
+it("should say in the dialog if the system fails to open the worktree", async () => {
+  fakeDesktopWindow(new Error("no application handles vscode: links"));
+  const user = await renderApp();
+  const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
+
+  await user.click(within(dialog).getByRole("button", { name: "Open worktree" }));
+
+  expect(await within(dialog).findByRole("status")).toHaveTextContent("no application handles vscode: links");
+});
+
+it("should offer no worktree to open if the task has none", async () => {
+  const user = await renderApp();
+
+  const dialog = await askToCancel(user, "Move finished todos out of the main list into an archive file.");
+
+  expect(within(dialog).queryByRole("button", { name: "Open worktree" })).not.toBeInTheDocument();
 });
 
 async function askToCancel(user: UserEvent, description: string): Promise<HTMLElement> {
