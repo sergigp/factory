@@ -93,7 +93,7 @@ Every gate of a phase where an agent works also checks that no question the agen
 
 ## Commands
 
-All commands accept `--json` for machine-readable output; an error is then `{ "error": "<message>" }` with a non-zero exit code.
+All commands accept `--json` for machine-readable output; an error is then `{ "error": "<message>", "code": "<code>" }` with a non-zero exit code (see [Error codes](#error-codes)).
 
 Every command acts on the repository you are in. `--project <name>` picks a project by its name under `~/.factory/` instead, from any directory (`factory projects` lists them); `init` ignores it.
 
@@ -123,6 +123,47 @@ Every command acts on the repository you are in. `--project <name>` picks a proj
 | `close <task>` | Published → closed, once its pull request is merged: remove the task's worktree and branch. |
 | `cancel <task> [--force]` | Close the task's open PR and remove its worktree; the branch is kept. Refuses if there are uncommitted files, unless `--force`. |
 | `remove <task>` | Delete the record of a backlog, cancelled or closed task, freeing its slug. |
+
+### Error codes
+
+With `--json`, every refusal carries a code naming what kind of refusal it is. **Codes are stable: once written they are never renamed. Messages are for people and may change.** Without `--json` only the message is printed. A failed gate, and an `advance` that did not move the task, exit 1 but print their normal view with no code.
+
+| Code | When |
+|---|---|
+| `not-found` | The task does not exist. |
+| `already-exists` | A task with that slug already exists (`add`). |
+| `illegal-move` | The command is not legal for a task in its phase. |
+| `invalid-outcome` | The reported outcome is not valid in the task's phase. |
+| `blocked` | The task is blocked waiting on a human. |
+| `not-blocked` | `answer` on a task that is not blocked. |
+| `no-outcome-reported` | `advance` before the phase reported an outcome. |
+| `missing-reason` | A `plan-gap` or `needs-human` report without `--reason`. |
+| `work-would-be-lost` | `cancel` would lose uncommitted files in the worktree; pass `--force`. |
+| `pull-request-not-merged` | `close` while the task's pull request is not merged. |
+| `no-agent-works` | No agent works in the task's phase: nothing to run or instruct. |
+| `not-ready-to-run` | `run` without what the agent needs (command, `gh` login, playbooks). |
+| `already-running` | An agent is already running the task. |
+| `not-initialised` | The factory is not set up in this repository; run `factory init`. |
+| `decisions-pending` | Findings still wait for a decision after `answer`. |
+| `not-askable` | A question asked in a phase no agent works in. |
+| `question-not-found` | The question does not exist. |
+| `question-not-open` | The question is already answered. |
+| `single-option` | A question with exactly one option. |
+| `too-many-options` | A question with more than 26 options. |
+| `unknown-recommendation` | The recommendation is not one of the options' letters. |
+| `not-in-verification` | Findings recorded or decided outside verification. |
+| `finding-not-found` | The finding does not exist. |
+| `recorded-as-to-fix` | A finding recorded as `to-fix`; only a human decides that. |
+| `missing-assessment` | A finding that needs a decision, without `--risk` and `--recommendation`. |
+| `nothing-to-decide` | A decision on a finding whose status it would not change. |
+| `not-to-fix` | `finding fixed` on a finding nobody decided to fix. |
+| `playbook-not-declared` | No playbook declared for the phase in the config. |
+| `playbook-not-found` | The declared playbook file does not exist. |
+| `playbook-wrong-phase` | The playbook is written for another phase. |
+| `project-not-found` | `--project` names a project the factory is not set up for. |
+| `not-in-repository` | Run outside a git repository without `--project`. |
+| `invalid-input` | An argument is malformed or missing: a bad slug, id, severity, outcome, an empty text, conflicting flags. |
+| `internal` | Anything unexpected: a file that could not be read or written, a failed `git` or `gh` call. |
 
 ## Configuration
 

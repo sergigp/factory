@@ -84,6 +84,7 @@ mod tests {
         assert_eq!(
             run(&instructions, SLUG.to_string()),
             Err(CliError::new(
+                "no-agent-works",
                 "no agent works in ready-to-build: there is nothing to run"
             ))
         );

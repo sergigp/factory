@@ -24,7 +24,7 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(error) => {
             if json {
-                println!("{}", serde_json::json!({ "error": error.message }));
+                println!("{}", error.to_json());
             } else {
                 eprintln!("error: {}", error.message);
             }

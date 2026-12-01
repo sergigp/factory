@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use super::error::CliError;
+use factory_core::domain::project::errors::ProjectError;
 use factory_core::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use factory_core::infrastructure::shared::repository_root;
 use factory_core::wiring::Services;
@@ -20,12 +21,7 @@ pub fn open(
 
 /// Opens the services of the repository the command runs in.
 pub fn open_repository(cwd: &Path) -> Result<Services, CliError> {
-    repository_root::find(cwd).map_err(|_| {
-        CliError::new(format!(
-            "not inside a git repository: {}; pass --project <name> (see `factory projects`) or cd into a repository",
-            cwd.display()
-        ))
-    })?;
+    repository_root::find(cwd).map_err(|_| ProjectError::NotInRepository(cwd.to_path_buf()))?;
     Ok(Services::open(cwd)?)
 }
 
@@ -48,6 +44,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "project-not-found",
                 "project 'api' not found; `factory projects` lists the projects the factory is set up for"
             ))
         );

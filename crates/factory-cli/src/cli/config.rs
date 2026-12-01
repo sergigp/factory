@@ -196,6 +196,7 @@ mod tests {
         assert_eq!(
             run(&finder),
             Err(CliError::new(
+                "not-initialised",
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );

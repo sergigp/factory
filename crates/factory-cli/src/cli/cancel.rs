@@ -99,9 +99,14 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "work-would-be-lost",
                 "the task's worktree has 3 uncommitted file(s) that would be lost; commit them \
                  or pass --force"
             ))
+        );
+        assert_eq!(
+            response.map_err(|error| error.to_json()),
+            Err(r#"{"error":"the task's worktree has 3 uncommitted file(s) that would be lost; commit them or pass --force","code":"work-would-be-lost"}"#.to_string())
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
         assert_eq!(
@@ -237,7 +242,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot cancel a task in closed"))
+            Err(CliError::new(
+                "illegal-move",
+                "cannot cancel a task in closed"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Closed)]);
     }

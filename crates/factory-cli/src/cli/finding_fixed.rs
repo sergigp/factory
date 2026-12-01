@@ -84,11 +84,13 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
+                    "not-to-fix",
                     "F2 is needs-decision; only a finding a human decided to fix, or a plan gap \
                      the plan now closes, can be marked fixed"
                 )),
-                Err(CliError::new("finding 'F9' not found")),
+                Err(CliError::new("finding-not-found", "finding 'F9' not found")),
                 Err(CliError::new(
+                    "invalid-input",
                     "a finding id is F followed by its number, like F2: 'two'"
                 )),
             ]
@@ -106,6 +108,7 @@ mod tests {
         assert_eq!(
             run(&fixer, SLUG.to_string(), vec!["F1".to_string()]),
             Err(CliError::new(
+                "not-in-verification",
                 "findings belong to verification; the task is in publishing"
             ))
         );

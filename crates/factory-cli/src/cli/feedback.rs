@@ -1,6 +1,7 @@
 use super::error::CliError;
 use factory_core::domain::services::plan_reviewer::{PlanReviewer, PlanReviewerApi};
 use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
+use factory_core::domain::shared::errors::ValidationError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
@@ -15,7 +16,7 @@ pub fn run(
     let slug = TaskSlug::new(task)?;
     let feedback = text.trim().to_string();
     if feedback.is_empty() {
-        return Err(CliError::new(MISSING_FEEDBACK));
+        return Err(ValidationError(MISSING_FEEDBACK.to_string()).into());
     }
     Ok(lister
         .summarise(reviewer.give_feedback(&slug, feedback)?)?
@@ -73,7 +74,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot give feedback on a task in building"))
+            Err(CliError::new(
+                "illegal-move",
+                "cannot give feedback on a task in building"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
     }
@@ -90,7 +94,7 @@ mod tests {
                 SLUG.to_string(),
                 "  ".to_string()
             ),
-            Err(CliError::new("feedback must not be empty"))
+            Err(CliError::new("invalid-input", "feedback must not be empty"))
         );
     }
 }

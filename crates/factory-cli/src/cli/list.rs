@@ -2,6 +2,7 @@ use super::error::CliError;
 use factory_core::domain::project::project::Project;
 use factory_core::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
+use factory_core::domain::shared::errors::ValidationError;
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_summary::TaskSummary;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
@@ -24,9 +25,10 @@ pub fn run_all(
     waiting: bool,
 ) -> Result<ProjectBoardListView, CliError> {
     if project.is_some() {
-        return Err(CliError::new(
-            "--all lists every project; it cannot be combined with --project",
-        ));
+        return Err(ValidationError(
+            "--all lists every project; it cannot be combined with --project".to_string(),
+        )
+        .into());
     }
     Ok(ProjectBoardListView {
         projects: projects
@@ -337,6 +339,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "invalid-input",
                 "--all lists every project; it cannot be combined with --project"
             ))
         );

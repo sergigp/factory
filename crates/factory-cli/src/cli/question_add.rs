@@ -119,17 +119,31 @@ mod tests {
         assert_eq!(
             responses,
             vec![
-                Err(CliError::new("a question's text cannot be empty")),
-                Err(CliError::new("a question's recommendation cannot be empty")),
                 Err(CliError::new(
+                    "invalid-input",
+                    "a question's text cannot be empty"
+                )),
+                Err(CliError::new(
+                    "invalid-input",
+                    "a question's recommendation cannot be empty"
+                )),
+                Err(CliError::new(
+                    "unknown-recommendation",
                     "the recommendation must be one of the options' letters (a, b): 'c'"
                 )),
                 Err(CliError::new(
+                    "single-option",
                     "a question with options needs at least two; with one there is nothing to \
                      choose"
                 )),
-                Err(CliError::new("a question's option cannot be empty")),
-                Err(CliError::new("a question can offer at most 26 options")),
+                Err(CliError::new(
+                    "invalid-input",
+                    "a question's option cannot be empty"
+                )),
+                Err(CliError::new(
+                    "too-many-options",
+                    "a question can offer at most 26 options"
+                )),
             ]
         );
         assert_eq!(questions.list(&slug()).unwrap(), vec![]);
@@ -147,6 +161,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "not-askable",
                 "a task in published cannot ask a human: no agent works in that phase"
             ))
         );
@@ -161,7 +176,7 @@ mod tests {
 
         assert_eq!(
             run(&recorder, SLUG.to_string(), with_options()),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 

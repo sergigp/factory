@@ -84,7 +84,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot remove a task in building"))
+            Err(CliError::new(
+                "illegal-move",
+                "cannot remove a task in building"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
     }
@@ -96,7 +99,7 @@ mod tests {
 
         assert_eq!(
             run(&remover, SLUG.to_string()),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 }

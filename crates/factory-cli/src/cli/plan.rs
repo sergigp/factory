@@ -77,7 +77,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot plan a task in building"))
+            Err(CliError::new(
+                "illegal-move",
+                "cannot plan a task in building"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
         assert_eq!(worktrees.list(), vec![]);
@@ -100,6 +103,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "not-initialised",
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
@@ -119,7 +123,7 @@ mod tests {
 
         assert_eq!(
             run(&starter, &task_lister(&dir, &[]), SLUG.to_string()),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 }

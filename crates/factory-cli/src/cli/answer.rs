@@ -280,10 +280,17 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
+                    "question-not-open",
                     "Q1 is answered, so it cannot be answered again"
                 )),
-                Err(CliError::new("question 'Q9' not found")),
-                Err(CliError::new("the answer to Q2 cannot be empty")),
+                Err(CliError::new(
+                    "question-not-found",
+                    "question 'Q9' not found"
+                )),
+                Err(CliError::new(
+                    "invalid-input",
+                    "the answer to Q2 cannot be empty"
+                )),
             ]
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
@@ -310,7 +317,10 @@ mod tests {
             vec!["Q1=a".to_string()],
         );
 
-        assert_eq!(response, Err(CliError::new("task is not blocked")));
+        assert_eq!(
+            response,
+            Err(CliError::new("not-blocked", "task is not blocked"))
+        );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
     }
@@ -344,6 +354,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "decisions-pending",
                 "F2, F3 wait(s) for a decision: factory answer add-due-dates \
                  F2=<fix|leave|plan> F3=<fix|leave|plan>"
             ))
@@ -534,13 +545,16 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
+                    "nothing-to-decide",
                     "F2 is fixed, so that decision changes nothing"
                 )),
-                Err(CliError::new("finding 'F9' not found")),
+                Err(CliError::new("finding-not-found", "finding 'F9' not found")),
                 Err(CliError::new(
+                    "nothing-to-decide",
                     "F3 is left, so that decision changes nothing"
                 )),
                 Err(CliError::new(
+                    "invalid-input",
                     "unknown decision 'maybe'; expected one of: fix, leave, plan"
                 )),
             ]
@@ -569,6 +583,7 @@ mod tests {
                 vec!["F1=fix".to_string()]
             ),
             Err(CliError::new(
+                "not-in-verification",
                 "findings belong to verification; the task is in publishing"
             ))
         );

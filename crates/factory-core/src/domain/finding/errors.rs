@@ -1,6 +1,6 @@
 use super::finding_id::FindingId;
 use super::finding_status::FindingStatus;
-use crate::domain::shared::errors::ValidationError;
+use crate::domain::shared::errors::{ErrorCode, INTERNAL, ValidationError};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 
@@ -33,4 +33,77 @@ pub enum FindingError {
     Task(#[from] TaskError),
     #[error(transparent)]
     Infrastructure(#[from] anyhow::Error),
+}
+
+impl ErrorCode for FindingError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotInVerification(_) => "not-in-verification",
+            Self::NotFound(_) => "finding-not-found",
+            Self::RecordedAsToFix => "recorded-as-to-fix",
+            Self::MissingAssessment => "missing-assessment",
+            Self::NothingToDecide { .. } => "nothing-to-decide",
+            Self::NotToFix { .. } => "not-to-fix",
+            Self::Validation(cause) => cause.code(),
+            Self::Task(cause) => cause.code(),
+            Self::Infrastructure(_) => INTERNAL,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn it_should_give_every_finding_error_its_own_code() {
+        let codes: Vec<&str> = [
+            FindingError::NotInVerification(Phase::Building),
+            FindingError::NotFound(id()),
+            FindingError::RecordedAsToFix,
+            FindingError::MissingAssessment,
+            FindingError::NothingToDecide {
+                id: id(),
+                status: FindingStatus::Fixed,
+            },
+            FindingError::NotToFix {
+                id: id(),
+                status: FindingStatus::NeedsDecision,
+            },
+            FindingError::Validation(ValidationError("bad".to_string())),
+            FindingError::Infrastructure(anyhow::anyhow!("disk full")),
+        ]
+        .iter()
+        .map(ErrorCode::code)
+        .collect();
+
+        assert_eq!(
+            codes,
+            vec![
+                "not-in-verification",
+                "finding-not-found",
+                "recorded-as-to-fix",
+                "missing-assessment",
+                "nothing-to-decide",
+                "not-to-fix",
+                "invalid-input",
+                "internal",
+            ]
+        );
+        assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
+    }
+
+    #[test]
+    fn it_should_keep_the_code_of_the_task_error_it_wraps() {
+        assert_eq!(
+            FindingError::Task(TaskError::WorkWouldBeLost(3)).code(),
+            "work-would-be-lost"
+        );
+    }
+
+    fn id() -> FindingId {
+        FindingId::new("F2").unwrap()
+    }
 }

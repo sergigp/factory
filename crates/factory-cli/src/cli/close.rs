@@ -83,9 +83,14 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "pull-request-not-merged",
                 "the pull request of 'add-due-dates' is not merged; merge it first, or drop \
                  the task with `factory cancel add-due-dates`"
             ))
+        );
+        assert_eq!(
+            response.map_err(|error| error.to_json()),
+            Err(r#"{"error":"the pull request of 'add-due-dates' is not merged; merge it first, or drop the task with `factory cancel add-due-dates`","code":"pull-request-not-merged"}"#.to_string())
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
         assert_eq!(worktrees.list(), vec![worktree()]);
@@ -106,7 +111,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot close a task in building"))
+            Err(CliError::new(
+                "illegal-move",
+                "cannot close a task in building"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
     }

@@ -128,7 +128,7 @@ mod tests {
 
         assert_eq!(
             run(&finder, SLUG.to_string(), false),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 

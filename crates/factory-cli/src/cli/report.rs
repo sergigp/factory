@@ -139,6 +139,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "missing-reason",
                 "a needs-human report needs a reason; pass --reason"
             ))
         );
@@ -172,9 +173,11 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
+                    "missing-reason",
                     "a plan-gap report needs a reason; pass --reason"
                 )),
                 Err(CliError::new(
+                    "missing-reason",
                     "a plan-gap report needs a reason; pass --reason"
                 ))
             ]
@@ -198,7 +201,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("outcome 'plan-gap' is not valid in planning"))
+            Err(CliError::new(
+                "invalid-outcome",
+                "outcome 'plan-gap' is not valid in planning"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
     }
@@ -220,6 +226,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "invalid-outcome",
                 "outcome 'needs-human' is not valid in published"
             ))
         );
@@ -245,7 +252,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("task is blocked: which date format?"))
+            Err(CliError::new(
+                "blocked",
+                "task is blocked: which date format?"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }
@@ -264,6 +274,7 @@ mod tests {
                 None
             ),
             Err(CliError::new(
+                "invalid-input",
                 "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
             ))
         );

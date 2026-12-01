@@ -123,7 +123,17 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("task 'add-due-dates' already exists"))
+            Err(CliError::new(
+                "already-exists",
+                "task 'add-due-dates' already exists"
+            ))
+        );
+        assert_eq!(
+            response.map_err(|error| error.to_json()),
+            Err(
+                r#"{"error":"task 'add-due-dates' already exists","code":"already-exists"}"#
+                    .to_string()
+            )
         );
         assert_eq!(tasks.list().unwrap(), vec![some_task()]);
     }
@@ -148,6 +158,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "not-initialised",
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
@@ -167,7 +178,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("task description must not be empty"))
+            Err(CliError::new(
+                "invalid-input",
+                "task description must not be empty"
+            ))
         );
     }
 
@@ -190,6 +204,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "invalid-input",
                 "task slug must be kebab-case, start with a letter and be at most 50 \
                  characters: 'Due Dates'"
             ))

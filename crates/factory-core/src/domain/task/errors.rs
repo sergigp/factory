@@ -3,6 +3,7 @@ use super::phase::Phase;
 use super::task_slug::TaskSlug;
 use crate::domain::finding::errors::FindingError;
 use crate::domain::question::errors::QuestionError;
+use crate::domain::shared::errors::{ErrorCode, INTERNAL};
 
 #[derive(Debug, thiserror::Error)]
 pub enum TaskError {
@@ -60,4 +61,136 @@ pub enum AnswerError {
     Task(#[from] TaskError),
     #[error(transparent)]
     Infrastructure(#[from] anyhow::Error),
+}
+
+impl ErrorCode for TaskError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound(_) => "not-found",
+            Self::AlreadyExists(_) => "already-exists",
+            Self::IllegalMove { .. } => "illegal-move",
+            Self::InvalidOutcome { .. } => "invalid-outcome",
+            Self::Blocked(_) => "blocked",
+            Self::NotBlocked => "not-blocked",
+            Self::NoOutcomeReported(_) => "no-outcome-reported",
+            Self::MissingReason(_) => "missing-reason",
+            Self::WorkWouldBeLost(_) => "work-would-be-lost",
+            Self::PullRequestNotMerged(_) => "pull-request-not-merged",
+            Self::NoAgentWorks(_) => "no-agent-works",
+            Self::NotReadyToRun { .. } => "not-ready-to-run",
+            Self::AlreadyRunning(_) => "already-running",
+            Self::NotInitialised => "not-initialised",
+            Self::Infrastructure(_) => INTERNAL,
+        }
+    }
+}
+
+impl ErrorCode for AnswerError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::DecisionsPending { .. } => "decisions-pending",
+            Self::Question(cause) => cause.code(),
+            Self::Finding(cause) => cause.code(),
+            Self::Task(cause) => cause.code(),
+            Self::Infrastructure(_) => INTERNAL,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::domain::finding::finding_id::FindingId;
+    use crate::domain::question::question_id::QuestionId;
+
+    #[test]
+    fn it_should_give_every_task_error_its_own_code() {
+        let codes: Vec<&str> = [
+            TaskError::NotFound(slug()),
+            TaskError::AlreadyExists(slug()),
+            TaskError::IllegalMove {
+                action: "close",
+                phase: Phase::Building,
+            },
+            TaskError::InvalidOutcome {
+                outcome: Outcome::PlanGap,
+                phase: Phase::Planning,
+            },
+            TaskError::Blocked("plan gap".to_string()),
+            TaskError::NotBlocked,
+            TaskError::NoOutcomeReported(Phase::Building),
+            TaskError::MissingReason(Outcome::NeedsHuman),
+            TaskError::WorkWouldBeLost(3),
+            TaskError::PullRequestNotMerged(slug()),
+            TaskError::NoAgentWorks(Phase::ReadyToBuild),
+            TaskError::NotReadyToRun {
+                slug: slug(),
+                problems: "no agent".to_string(),
+            },
+            TaskError::AlreadyRunning(slug()),
+            TaskError::NotInitialised,
+            TaskError::Infrastructure(anyhow::anyhow!("disk full")),
+        ]
+        .iter()
+        .map(ErrorCode::code)
+        .collect();
+
+        assert_eq!(
+            codes,
+            vec![
+                "not-found",
+                "already-exists",
+                "illegal-move",
+                "invalid-outcome",
+                "blocked",
+                "not-blocked",
+                "no-outcome-reported",
+                "missing-reason",
+                "work-would-be-lost",
+                "pull-request-not-merged",
+                "no-agent-works",
+                "not-ready-to-run",
+                "already-running",
+                "not-initialised",
+                "internal",
+            ]
+        );
+        assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
+    }
+
+    #[test]
+    fn it_should_give_every_answer_error_its_own_code() {
+        let codes: Vec<&str> = [
+            AnswerError::DecisionsPending {
+                slug: slug(),
+                waiting: "F2".to_string(),
+                decisions: "F2=<fix|leave|plan>".to_string(),
+            },
+            AnswerError::Question(QuestionError::NotFound(QuestionId::new("Q9").unwrap())),
+            AnswerError::Finding(FindingError::NotFound(FindingId::new("F9").unwrap())),
+            AnswerError::Task(TaskError::NotBlocked),
+            AnswerError::Infrastructure(anyhow::anyhow!("disk full")),
+        ]
+        .iter()
+        .map(ErrorCode::code)
+        .collect();
+
+        assert_eq!(
+            codes,
+            vec![
+                "decisions-pending",
+                "question-not-found",
+                "finding-not-found",
+                "not-blocked",
+                "internal",
+            ]
+        );
+        assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
+    }
+
+    fn slug() -> TaskSlug {
+        TaskSlug::new("add-due-dates").unwrap()
+    }
 }

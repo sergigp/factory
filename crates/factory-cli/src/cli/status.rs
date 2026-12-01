@@ -431,7 +431,7 @@ mod tests {
                 &dir.paths(),
                 SLUG.to_string()
             ),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 
@@ -450,6 +450,7 @@ mod tests {
                 "../etc".to_string()
             ),
             Err(CliError::new(
+                "invalid-input",
                 "task slug must be kebab-case, start with a letter and be at most 50 \
                  characters: '../etc'"
             ))

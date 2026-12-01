@@ -378,6 +378,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "not-ready-to-run",
                 "cannot run 'add-due-dates': the agent's command `claude` was not found; `gh` \
                  is not logged in to GitHub; playbook 'rust-audit' not found; create \
                  rust-audit.md in the playbooks directory (~/.factory/playbooks, or \
@@ -542,6 +543,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "already-running",
                 "an agent is already running task 'add-due-dates'"
             ))
         );
@@ -564,7 +566,7 @@ mod tests {
                 SLUG.to_string(),
                 &SilentObserver
             ),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 

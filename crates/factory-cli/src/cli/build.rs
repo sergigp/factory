@@ -111,7 +111,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("cannot build a task in planning"))
+            Err(CliError::new(
+                "illegal-move",
+                "cannot build a task in planning"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
     }

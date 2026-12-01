@@ -622,6 +622,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "no-outcome-reported",
                 "no outcome reported in building; run `factory report` first"
             ))
         );
@@ -646,7 +647,10 @@ mod tests {
 
         let response = run(&advancer, SLUG.to_string());
 
-        assert_eq!(response, Err(CliError::new("task is blocked: plan gap")));
+        assert_eq!(
+            response,
+            Err(CliError::new("blocked", "task is blocked: plan gap"))
+        );
         assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }
 
@@ -663,7 +667,7 @@ mod tests {
 
         assert_eq!(
             run(&advancer, SLUG.to_string()),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 

@@ -93,6 +93,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
+                "not-in-verification",
                 "findings belong to verification; the task is in building"
             ))
         );
@@ -138,13 +139,20 @@ mod tests {
         assert_eq!(
             responses,
             vec![
-                Err(CliError::new(needs_assessment)),
-                Err(CliError::new(needs_assessment)),
+                Err(CliError::new("missing-assessment", needs_assessment)),
+                Err(CliError::new("missing-assessment", needs_assessment)),
                 Err(CliError::new(
+                    "recorded-as-to-fix",
                     "a finding cannot be recorded as to-fix: only a human's decision makes it so"
                 )),
-                Err(CliError::new("a finding's summary cannot be empty")),
-                Err(CliError::new("a finding's location cannot be empty")),
+                Err(CliError::new(
+                    "invalid-input",
+                    "a finding's summary cannot be empty"
+                )),
+                Err(CliError::new(
+                    "invalid-input",
+                    "a finding's location cannot be empty"
+                )),
             ]
         );
         assert_eq!(findings.list(&slug()).unwrap(), vec![]);
@@ -163,6 +171,7 @@ mod tests {
         assert_eq!(
             run(&recorder, SLUG.to_string(), args),
             Err(CliError::new(
+                "invalid-input",
                 "unknown severity 'urgent'; expected one of: critical, high, medium, low"
             ))
         );
@@ -176,7 +185,7 @@ mod tests {
 
         assert_eq!(
             run(&recorder, SLUG.to_string(), needing_a_decision()),
-            Err(CliError::new("task 'add-due-dates' not found"))
+            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }
 
