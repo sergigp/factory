@@ -1,26 +1,35 @@
 use super::error::CliError;
 use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
 pub fn run(
     reporter: &OutcomeReporter,
+    lister: &TaskLister,
     task: String,
     outcome: String,
     reason: Option<String>,
 ) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
     let outcome = Outcome::parse(&outcome)?;
-    Ok(reporter.report(&slug, outcome, reason)?.into())
+    Ok(lister
+        .summarise(reporter.report(&slug, outcome, reason)?)?
+        .into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, after, clock, reported_in, task_in, task_repository};
+    use crate::cli::test_support::{
+        SLUG, after, clock, idle, question, question_repository, reported_in, task_in, task_lister,
+        task_repository,
+    };
+    use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
+    use factory_core::domain::task::task_summary::TaskSummary;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -37,7 +46,13 @@ mod tests {
             None,
         );
 
-        let response = run(&reporter, SLUG.to_string(), "done".to_string(), None);
+        let response = run(
+            &reporter,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            "done".to_string(),
+            None,
+        );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -62,6 +77,7 @@ mod tests {
 
         let response = run(
             &reporter,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             "plan-gap".to_string(),
             Some("no spec for overdue".to_string()),
@@ -75,6 +91,7 @@ mod tests {
     fn it_should_pause_the_task_if_it_needs_a_human() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
         let expected = Task {
             blocked: Some("which date format?".to_string()),
@@ -89,12 +106,19 @@ mod tests {
 
         let response = run(
             &reporter,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             "needs-human".to_string(),
             Some("which date format?".to_string()),
         );
 
-        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(
+            response,
+            Ok(TaskView::from(TaskSummary {
+                open_questions: 1,
+                ..idle(expected.clone())
+            }))
+        );
         assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
 
@@ -104,7 +128,13 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
-        let response = run(&reporter, SLUG.to_string(), "needs-human".to_string(), None);
+        let response = run(
+            &reporter,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            "needs-human".to_string(),
+            None,
+        );
 
         assert_eq!(
             response,
@@ -122,9 +152,16 @@ mod tests {
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
         let responses = [
-            run(&reporter, SLUG.to_string(), "plan-gap".to_string(), None),
             run(
                 &reporter,
+                &task_lister(&dir, &[]),
+                SLUG.to_string(),
+                "plan-gap".to_string(),
+                None,
+            ),
+            run(
+                &reporter,
+                &task_lister(&dir, &[]),
                 SLUG.to_string(),
                 "plan-gap".to_string(),
                 Some("  ".to_string()),
@@ -151,7 +188,13 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
-        let response = run(&reporter, SLUG.to_string(), "plan-gap".to_string(), None);
+        let response = run(
+            &reporter,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            "plan-gap".to_string(),
+            None,
+        );
 
         assert_eq!(
             response,
@@ -168,6 +211,7 @@ mod tests {
 
         let response = run(
             &reporter,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             "needs-human".to_string(),
             Some("stuck".to_string()),
@@ -191,7 +235,13 @@ mod tests {
         let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
-        let response = run(&reporter, SLUG.to_string(), "done".to_string(), None);
+        let response = run(
+            &reporter,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            "done".to_string(),
+            None,
+        );
 
         assert_eq!(
             response,
@@ -206,7 +256,13 @@ mod tests {
         let reporter = OutcomeReporter::new(task_repository(&dir, &[]), clock());
 
         assert_eq!(
-            run(&reporter, SLUG.to_string(), "finished".to_string(), None),
+            run(
+                &reporter,
+                &task_lister(&dir, &[]),
+                SLUG.to_string(),
+                "finished".to_string(),
+                None
+            ),
             Err(CliError::new(
                 "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
             ))

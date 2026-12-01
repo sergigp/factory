@@ -3,6 +3,7 @@ use factory_core::domain::finding::decision::Decision;
 use factory_core::domain::finding::finding_id::FindingId;
 use factory_core::domain::question::question_id::QuestionId;
 use factory_core::domain::services::task_answerer::{TaskAnswerer, TaskAnswererApi};
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
@@ -16,7 +17,12 @@ enum Said {
 /// What a human typed after the task: answers to questions by id (`Q1=a`,
 /// `Q2=only on weekdays`), decisions on findings by id (`F2=fix`,
 /// `F3=leave`, `F4=plan`) and, in any other argument, a comment.
-pub fn run(answerer: &TaskAnswerer, task: String, said: Vec<String>) -> Result<TaskView, CliError> {
+pub fn run(
+    answerer: &TaskAnswerer,
+    lister: &TaskLister,
+    task: String,
+    said: Vec<String>,
+) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
     let said = said
         .iter()
@@ -30,9 +36,8 @@ pub fn run(answerer: &TaskAnswerer, task: String, said: Vec<String>) -> Result<T
         .collect::<Vec<_>>()
         .join(" ");
     let comment = (!comment.is_empty()).then_some(comment);
-    Ok(answerer
-        .answer(&slug, &answers, &decisions, comment)?
-        .into())
+    let task = answerer.answer(&slug, &answers, &decisions, comment)?;
+    Ok(lister.summarise(task)?.into())
 }
 
 impl Said {
@@ -78,14 +83,15 @@ fn parse(text: &str) -> Result<Said, CliError> {
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, finding, finding_repository, question, question_repository, slug,
-        task_in, task_repository,
+        SLUG, after, clock, finding, finding_repository, idle, question, question_repository, slug,
+        task_in, task_lister, task_repository,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
+    use factory_core::domain::task::task_summary::TaskSummary;
     use factory_core::infrastructure::repositories::file_finding_repository::FindingRepository;
     use factory_core::infrastructure::repositories::file_question_repository::QuestionRepository;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -119,6 +125,7 @@ mod tests {
 
         let response = run(
             &answerer,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             vec!["the fixture was stale, try again".to_string()],
         );
@@ -159,6 +166,7 @@ mod tests {
 
         let response = run(
             &answerer,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             vec![
                 "Q2=b".to_string(),
@@ -216,6 +224,7 @@ mod tests {
 
         let response = run(
             &answerer,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             vec!["Q2=a".to_string(), "write the plan now".to_string()],
         );
@@ -261,6 +270,7 @@ mod tests {
         .map(|answers| {
             run(
                 &answerer,
+                &task_lister(&dir, &[]),
                 SLUG.to_string(),
                 answers.into_iter().map(String::from).collect(),
             )
@@ -293,7 +303,12 @@ mod tests {
             clock(),
         );
 
-        let response = run(&answerer, SLUG.to_string(), vec!["Q1=a".to_string()]);
+        let response = run(
+            &answerer,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            vec!["Q1=a".to_string()],
+        );
 
         assert_eq!(response, Err(CliError::new("task is not blocked")));
         assert_eq!(questions.list(&slug()).unwrap(), asked);
@@ -319,7 +334,12 @@ mod tests {
             clock(),
         );
 
-        let response = run(&answerer, SLUG.to_string(), vec!["fix both".to_string()]);
+        let response = run(
+            &answerer,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            vec!["fix both".to_string()],
+        );
 
         assert_eq!(
             response,
@@ -362,6 +382,7 @@ mod tests {
 
         let response = run(
             &answerer,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             vec![
                 "F2=fix".to_string(),
@@ -408,9 +429,20 @@ mod tests {
             Some("F1=leave"),
         );
 
-        let response = run(&answerer, SLUG.to_string(), vec!["F1=leave".to_string()]);
+        let response = run(
+            &answerer,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            vec!["F1=leave".to_string()],
+        );
 
-        assert_eq!(response, Ok(TaskView::from(waiting.clone())));
+        assert_eq!(
+            response,
+            Ok(TaskView::from(TaskSummary {
+                findings_awaiting_decision: 1,
+                ..idle(waiting.clone())
+            }))
+        );
         assert_eq!(
             findings.list(&slug()).unwrap(),
             vec![
@@ -441,6 +473,7 @@ mod tests {
 
         run(
             &answerer,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             vec!["F1=fix".to_string(), "F2=plan".to_string()],
         )
@@ -491,6 +524,7 @@ mod tests {
         .map(|said| {
             run(
                 &answerer,
+                &task_lister(&dir, &[]),
                 SLUG.to_string(),
                 said.into_iter().map(String::from).collect(),
             )
@@ -528,7 +562,12 @@ mod tests {
         );
 
         assert_eq!(
-            run(&answerer, SLUG.to_string(), vec!["F1=fix".to_string()]),
+            run(
+                &answerer,
+                &task_lister(&dir, &[]),
+                SLUG.to_string(),
+                vec!["F1=fix".to_string()]
+            ),
             Err(CliError::new(
                 "findings belong to verification; the task is in publishing"
             ))

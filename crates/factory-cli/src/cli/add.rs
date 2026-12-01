@@ -1,11 +1,13 @@
 use super::error::CliError;
 use factory_core::domain::services::task_creator::{TaskCreator, TaskCreatorApi};
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::task::task_description::TaskDescription;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
 pub fn run(
     creator: &TaskCreator,
+    lister: &TaskLister,
     description: String,
     slug: Option<String>,
 ) -> Result<TaskView, CliError> {
@@ -14,14 +16,14 @@ pub fn run(
         Some(slug) => TaskSlug::new(slug)?,
         None => TaskSlug::from_description(&description)?,
     };
-    Ok(creator.create(slug, description)?.into())
+    Ok(lister.summarise(creator.create(slug, description)?)?.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        clock, config_repository, slug, some_config, some_task, task_repository,
+        clock, config_repository, slug, some_config, some_task, task_lister, task_repository,
     };
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -39,7 +41,12 @@ mod tests {
             clock(),
         );
 
-        let response = run(&creator, "Add due dates".to_string(), None);
+        let response = run(
+            &creator,
+            &task_lister(&dir, &[]),
+            "Add due dates".to_string(),
+            None,
+        );
 
         assert_eq!(
             response,
@@ -88,6 +95,7 @@ mod tests {
 
         let response = run(
             &creator,
+            &task_lister(&dir, &[]),
             "Add due dates".to_string(),
             Some("due-dates".to_string()),
         );
@@ -108,6 +116,7 @@ mod tests {
 
         let response = run(
             &creator,
+            &task_lister(&dir, &[]),
             "Add due dates again".to_string(),
             Some(slug().to_string()),
         );
@@ -129,7 +138,12 @@ mod tests {
             clock(),
         );
 
-        let response = run(&creator, "Add due dates".to_string(), None);
+        let response = run(
+            &creator,
+            &task_lister(&dir, &[]),
+            "Add due dates".to_string(),
+            None,
+        );
 
         assert_eq!(
             response,
@@ -149,7 +163,7 @@ mod tests {
             clock(),
         );
 
-        let response = run(&creator, "  ".to_string(), None);
+        let response = run(&creator, &task_lister(&dir, &[]), "  ".to_string(), None);
 
         assert_eq!(
             response,
@@ -168,6 +182,7 @@ mod tests {
 
         let response = run(
             &creator,
+            &task_lister(&dir, &[]),
             "Add due dates".to_string(),
             Some("Due Dates".to_string()),
         );

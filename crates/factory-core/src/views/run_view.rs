@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::task_view::TaskView;
 use crate::domain::agent::phase_run::PhaseRun;
-use crate::domain::agent::task_run::TaskRun;
+use crate::domain::task::task_summary::TaskSummary;
 
 /// One phase an agent was started for, and where it left the task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -48,19 +48,12 @@ impl From<&PhaseRun> for PhaseRunView {
     }
 }
 
-impl From<TaskRun> for RunView {
-    fn from(run: TaskRun) -> Self {
+impl RunView {
+    /// The phases that ran, and the task where they left it.
+    pub fn new(phases: &[PhaseRun], task: TaskSummary) -> Self {
         Self {
-            phases: run.phases.iter().map(PhaseRunView::from).collect(),
-            task: run.task.into(),
-        }
-    }
-}
-
-impl From<Vec<TaskRun>> for RunListView {
-    fn from(runs: Vec<TaskRun>) -> Self {
-        Self {
-            runs: runs.into_iter().map(RunView::from).collect(),
+            phases: phases.iter().map(PhaseRunView::from).collect(),
+            task: task.into(),
         }
     }
 }

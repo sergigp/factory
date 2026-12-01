@@ -59,8 +59,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        finding, finding_repository, initialise_project, now, question, question_repository, slug,
-        some_task, task_in, task_lister,
+        finding, finding_repository, idle, initialise_project, now, question, question_repository,
+        slug, some_task, task_in, task_lister,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
@@ -340,15 +340,6 @@ mod tests {
                 "--all lists every project; it cannot be combined with --project"
             ))
         );
-    }
-
-    fn idle(task: Task) -> TaskSummary {
-        TaskSummary {
-            task,
-            agent_running: false,
-            open_questions: 0,
-            findings_awaiting_decision: 0,
-        }
     }
 
     fn board(

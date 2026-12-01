@@ -31,6 +31,7 @@ use factory_core::domain::task::report::Report;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_description::TaskDescription;
 use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::domain::task::task_summary::TaskSummary;
 use factory_core::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
@@ -240,4 +241,14 @@ pub fn initialise_project(home: &Path, name: &str, repository: &str) {
         format!("repository = \"{repository}\"\nbase_branch = \"main\"\n"),
     )
     .unwrap();
+}
+
+/// The task with nothing next to it: no agent running, nothing waiting.
+pub fn idle(task: Task) -> TaskSummary {
+    TaskSummary {
+        task,
+        agent_running: false,
+        open_questions: 0,
+        findings_awaiting_decision: 0,
+    }
 }

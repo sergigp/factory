@@ -44,6 +44,9 @@ pub trait TaskListerApi: Send + Sync {
     fn list_waiting_on_human(&self) -> Result<Vec<TaskSummary>, TaskError>;
     /// Fails if the task does not exist.
     fn find(&self, slug: &TaskSlug) -> Result<TaskSummary, TaskError>;
+    /// What a board shows next to a task a caller already holds, such as
+    /// one a command just changed.
+    fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError>;
 }
 
 impl TaskListerApi for TaskLister {
@@ -58,12 +61,6 @@ impl TaskListerApi for TaskLister {
     fn find(&self, slug: &TaskSlug) -> Result<TaskSummary, TaskError> {
         self.summarise(self.finder.find(slug)?)
     }
-}
-
-impl TaskLister {
-    fn summarise_all(&self, tasks: Vec<Task>) -> Result<Vec<TaskSummary>, TaskError> {
-        tasks.into_iter().map(|task| self.summarise(task)).collect()
-    }
 
     fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError> {
         Ok(TaskSummary {
@@ -72,6 +69,12 @@ impl TaskLister {
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
             task,
         })
+    }
+}
+
+impl TaskLister {
+    fn summarise_all(&self, tasks: Vec<Task>) -> Result<Vec<TaskSummary>, TaskError> {
+        tasks.into_iter().map(|task| self.summarise(task)).collect()
     }
 
     fn count_open_questions(&self, slug: &TaskSlug) -> Result<usize, TaskError> {

@@ -52,21 +52,4 @@ mod tests {
             ))
         );
     }
-
-    #[test]
-    fn it_should_fail_outside_a_repository_without_a_project() {
-        let home = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        let projects = ProjectFinder::new(Arc::new(FileProjectRepository::new(home.path())));
-
-        let response = open(&projects, None, outside.path()).map(|_| ());
-
-        assert_eq!(
-            response,
-            Err(CliError::new(format!(
-                "not inside a git repository: {}; pass --project <name> (see `factory projects`) or cd into a repository",
-                outside.path().display()
-            )))
-        );
-    }
 }

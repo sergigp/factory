@@ -3,6 +3,8 @@ use std::path::Path;
 use super::error::CliError;
 use factory_core::domain::agent::phase_run::PhaseRun;
 use factory_core::domain::agent::run_observer::RunObserver;
+use factory_core::domain::agent::task_run::TaskRun;
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::services::task_runner::{TaskRunner, TaskRunnerApi};
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
@@ -14,19 +16,26 @@ pub struct TerminalObserver;
 
 pub fn run(
     runner: &TaskRunner,
+    lister: &TaskLister,
     task: String,
     observer: &dyn RunObserver,
 ) -> Result<RunView, CliError> {
     let slug = TaskSlug::new(task)?;
-    Ok(runner.run(&slug, observer)?.into())
+    shown(lister, runner.run(&slug, observer)?)
 }
 
 /// Every task that waits on an agent, one after another.
 pub fn run_waiting(
     runner: &TaskRunner,
+    lister: &TaskLister,
     observer: &dyn RunObserver,
 ) -> Result<RunListView, CliError> {
-    Ok(runner.run_waiting(observer)?.into())
+    let runs = runner
+        .run_waiting(observer)?
+        .into_iter()
+        .map(|run| shown(lister, run))
+        .collect::<Result<Vec<RunView>, CliError>>()?;
+    Ok(RunListView { runs })
 }
 
 impl RunObserver for TerminalObserver {
@@ -39,6 +48,11 @@ impl RunObserver for TerminalObserver {
     }
 }
 
+/// The task where the run left it, with what waits for a human now.
+fn shown(lister: &TaskLister, run: TaskRun) -> Result<RunView, CliError> {
+    Ok(RunView::new(&run.phases, lister.summarise(run.task)?))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -47,9 +61,9 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, finding_repository, now, playbook,
+        SLUG, after, clock, config_repository, finding_repository, idle, now, playbook,
         playbook_repository, question_repository, reported_in, slug, some_config, task_in,
-        task_repository,
+        task_lister, task_repository,
     };
     use factory_core::domain::agent::agent_exit::AgentExit;
     use factory_core::domain::agent::run_observer::SilentObserver;
@@ -102,11 +116,16 @@ mod tests {
             ..passed(verified.clone(), Phase::Publishing, Phase::Published)
         };
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
-            Ok(RunView::from(TaskRun {
+            Ok(view(TaskRun {
                 phases: vec![
                     phase_run(&dir, Phase::Building, AgentExit::Completed, &built),
                     phase_run(&dir, Phase::Verification, AgentExit::Completed, &verified),
@@ -143,11 +162,16 @@ mod tests {
             Phase::ReadyToBuild,
         );
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
-            Ok(RunView::from(TaskRun {
+            Ok(view(TaskRun {
                 phases: vec![phase_run(
                     &dir,
                     Phase::Planning,
@@ -182,11 +206,16 @@ mod tests {
             )
         };
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
-            Ok(RunView::from(TaskRun {
+            Ok(view(TaskRun {
                 phases: vec![phase_run(
                     &dir,
                     Phase::Planning,
@@ -220,11 +249,16 @@ mod tests {
             ..gate_failed(failed_once.clone(), Phase::Publishing)
         };
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
-            Ok(RunView::from(TaskRun {
+            Ok(view(TaskRun {
                 phases: vec![
                     phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_once),
                     phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_twice),
@@ -275,11 +309,16 @@ mod tests {
             )
         };
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
-            Ok(RunView::from(TaskRun {
+            Ok(view(TaskRun {
                 phases: vec![
                     phase_run(&dir, Phase::Publishing, AgentExit::TimedOut, &stalled_once),
                     phase_run(
@@ -329,7 +368,12 @@ mod tests {
             clock(),
         );
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
@@ -363,11 +407,16 @@ mod tests {
             ..after(reported, "done", Phase::Publishing, Phase::Published, None)
         };
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
-            Ok(RunView::from(TaskRun {
+            Ok(view(TaskRun {
                 phases: vec![PhaseRun {
                     phase: Phase::Publishing,
                     exit: None,
@@ -409,19 +458,21 @@ mod tests {
             )
         };
 
-        let response = run_waiting(&runner, &SilentObserver);
+        let response = run_waiting(&runner, &task_lister(&dir, &[]), &SilentObserver);
 
         assert_eq!(
             response,
-            Ok(RunListView::from(vec![TaskRun {
-                phases: vec![phase_run(
-                    &dir,
-                    Phase::Publishing,
-                    AgentExit::Completed,
-                    &published
-                )],
-                task: published.clone(),
-            }]))
+            Ok(RunListView {
+                runs: vec![view(TaskRun {
+                    phases: vec![phase_run(
+                        &dir,
+                        Phase::Publishing,
+                        AgentExit::Completed,
+                        &published
+                    )],
+                    task: published.clone(),
+                })]
+            })
         );
         assert_eq!(tasks.list().unwrap(), vec![published, waiting_on_a_human]);
         assert_eq!(started(&agents), vec![session(&dir, Phase::Publishing)]);
@@ -435,7 +486,7 @@ mod tests {
         let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
         let runner = task_runner(&dir, tasks, advancer, agents.clone(), &declared());
 
-        let response = run_waiting(&runner, &SilentObserver);
+        let response = run_waiting(&runner, &task_lister(&dir, &[]), &SilentObserver);
 
         assert_eq!(response, Ok(RunListView { runs: vec![] }));
         assert_eq!(started(&agents), vec![]);
@@ -449,11 +500,16 @@ mod tests {
         let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
-            Ok(RunView::from(TaskRun {
+            Ok(view(TaskRun {
                 phases: vec![],
                 task: in_worktree(Phase::ReadyToBuild),
             }))
@@ -476,7 +532,12 @@ mod tests {
             .try_acquire_run(&slug())
             .unwrap();
 
-        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+        let response = run(
+            &runner,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            &SilentObserver,
+        );
 
         assert_eq!(
             response,
@@ -497,7 +558,12 @@ mod tests {
         let runner = task_runner(&dir, tasks, advancer, agents, &declared());
 
         assert_eq!(
-            run(&runner, SLUG.to_string(), &SilentObserver),
+            run(
+                &runner,
+                &task_lister(&dir, &[]),
+                SLUG.to_string(),
+                &SilentObserver
+            ),
             Err(CliError::new("task 'add-due-dates' not found"))
         );
     }
@@ -647,6 +713,10 @@ mod tests {
         dir.paths()
             .logs_dir(&slug())
             .join(format!("20260101T000000Z-{phase}.jsonl"))
+    }
+
+    fn view(run: TaskRun) -> RunView {
+        RunView::new(&run.phases, idle(run.task))
     }
 
     fn phase_run(dir: &TestFactoryDir, phase: Phase, exit: AgentExit, task: &Task) -> PhaseRun {

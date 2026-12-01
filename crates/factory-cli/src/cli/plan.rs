@@ -1,11 +1,12 @@
 use super::error::CliError;
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::services::task_planner::{TaskPlanner, TaskPlannerApi};
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
-pub fn run(starter: &TaskPlanner, task: String) -> Result<TaskView, CliError> {
+pub fn run(starter: &TaskPlanner, lister: &TaskLister, task: String) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
-    Ok(starter.plan(&slug)?.into())
+    Ok(lister.summarise(starter.plan(&slug)?)?.into())
 }
 
 #[cfg(test)]
@@ -14,7 +15,7 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, slug, some_config, some_task, task_in,
+        SLUG, after, clock, config_repository, slug, some_config, some_task, task_in, task_lister,
         task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
@@ -53,7 +54,7 @@ mod tests {
             )
         };
 
-        let response = run(&starter, SLUG.to_string());
+        let response = run(&starter, &task_lister(&dir, &[]), SLUG.to_string());
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -72,7 +73,7 @@ mod tests {
             clock(),
         );
 
-        let response = run(&starter, SLUG.to_string());
+        let response = run(&starter, &task_lister(&dir, &[]), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -94,7 +95,7 @@ mod tests {
             clock(),
         );
 
-        let response = run(&starter, SLUG.to_string());
+        let response = run(&starter, &task_lister(&dir, &[]), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -117,7 +118,7 @@ mod tests {
         );
 
         assert_eq!(
-            run(&starter, SLUG.to_string()),
+            run(&starter, &task_lister(&dir, &[]), SLUG.to_string()),
             Err(CliError::new("task 'add-due-dates' not found"))
         );
     }

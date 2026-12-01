@@ -1,11 +1,17 @@
 use super::error::CliError;
 use factory_core::domain::services::task_canceller::{TaskCanceller, TaskCancellerApi};
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
-pub fn run(canceller: &TaskCanceller, task: String, force: bool) -> Result<TaskView, CliError> {
+pub fn run(
+    canceller: &TaskCanceller,
+    lister: &TaskLister,
+    task: String,
+    force: bool,
+) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
-    Ok(canceller.cancel(&slug, force)?.into())
+    Ok(lister.summarise(canceller.cancel(&slug, force)?)?.into())
 }
 
 #[cfg(test)]
@@ -14,7 +20,7 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, slug, some_config, some_task, task_in,
+        SLUG, after, clock, config_repository, slug, some_config, some_task, task_in, task_lister,
         task_repository,
     };
     use factory_core::domain::pull_request::pull_request::PullRequest;
@@ -59,7 +65,7 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, SLUG.to_string(), false);
+        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -88,7 +94,7 @@ mod tests {
             clock(),
         );
 
-        let response = run(&canceller, SLUG.to_string(), false);
+        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
 
         assert_eq!(
             response,
@@ -128,7 +134,7 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, SLUG.to_string(), true);
+        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), true);
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -157,7 +163,7 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, SLUG.to_string(), false);
+        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -185,7 +191,7 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, SLUG.to_string(), false);
+        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -207,7 +213,7 @@ mod tests {
             clock(),
         );
 
-        run(&canceller, SLUG.to_string(), false).unwrap();
+        run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false).unwrap();
 
         assert_eq!(
             pull_requests.list(),
@@ -227,7 +233,7 @@ mod tests {
             clock(),
         );
 
-        let response = run(&canceller, SLUG.to_string(), false);
+        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
 
         assert_eq!(
             response,

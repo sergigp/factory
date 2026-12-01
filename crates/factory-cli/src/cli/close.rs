@@ -1,11 +1,12 @@
 use super::error::CliError;
 use factory_core::domain::services::task_closer::{TaskCloser, TaskCloserApi};
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
-pub fn run(closer: &TaskCloser, task: String) -> Result<TaskView, CliError> {
+pub fn run(closer: &TaskCloser, lister: &TaskLister, task: String) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
-    Ok(closer.close(&slug)?.into())
+    Ok(lister.summarise(closer.close(&slug)?)?.into())
 }
 
 #[cfg(test)]
@@ -13,7 +14,9 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::cli::test_support::{SLUG, after, clock, slug, task_in, task_repository};
+    use crate::cli::test_support::{
+        SLUG, after, clock, slug, task_in, task_lister, task_repository,
+    };
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
     use factory_core::domain::task::phase::Phase;
@@ -53,7 +56,7 @@ mod tests {
             )
         };
 
-        let response = run(&closer, SLUG.to_string());
+        let response = run(&closer, &task_lister(&dir, &[]), SLUG.to_string());
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -75,7 +78,7 @@ mod tests {
             clock(),
         );
 
-        let response = run(&closer, SLUG.to_string());
+        let response = run(&closer, &task_lister(&dir, &[]), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -99,7 +102,7 @@ mod tests {
             clock(),
         );
 
-        let response = run(&closer, SLUG.to_string());
+        let response = run(&closer, &task_lister(&dir, &[]), SLUG.to_string());
 
         assert_eq!(
             response,

@@ -1,23 +1,31 @@
 use super::error::CliError;
 use factory_core::domain::services::plan_reviewer::{PlanReviewer, PlanReviewerApi};
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
 const MISSING_FEEDBACK: &str = "feedback must not be empty";
 
-pub fn run(reviewer: &PlanReviewer, task: String, text: String) -> Result<TaskView, CliError> {
+pub fn run(
+    reviewer: &PlanReviewer,
+    lister: &TaskLister,
+    task: String,
+    text: String,
+) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
     let feedback = text.trim().to_string();
     if feedback.is_empty() {
         return Err(CliError::new(MISSING_FEEDBACK));
     }
-    Ok(reviewer.give_feedback(&slug, feedback)?.into())
+    Ok(lister
+        .summarise(reviewer.give_feedback(&slug, feedback)?)?
+        .into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, after, clock, task_in, task_repository};
+    use crate::cli::test_support::{SLUG, after, clock, task_in, task_lister, task_repository};
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -41,6 +49,7 @@ mod tests {
 
         let response = run(
             &reviewer,
+            &task_lister(&dir, &[]),
             SLUG.to_string(),
             " split the migration out ".to_string(),
         );
@@ -55,7 +64,12 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let reviewer = PlanReviewer::new(tasks.clone(), clock());
 
-        let response = run(&reviewer, SLUG.to_string(), "too late".to_string());
+        let response = run(
+            &reviewer,
+            &task_lister(&dir, &[]),
+            SLUG.to_string(),
+            "too late".to_string(),
+        );
 
         assert_eq!(
             response,
@@ -70,7 +84,12 @@ mod tests {
         let reviewer = PlanReviewer::new(task_repository(&dir, &[]), clock());
 
         assert_eq!(
-            run(&reviewer, SLUG.to_string(), "  ".to_string()),
+            run(
+                &reviewer,
+                &task_lister(&dir, &[]),
+                SLUG.to_string(),
+                "  ".to_string()
+            ),
             Err(CliError::new("feedback must not be empty"))
         );
     }

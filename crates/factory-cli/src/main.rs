@@ -74,7 +74,10 @@ fn execute_in_project(
         Commands::Config => show(json, &config::run(&services.config_finder)?),
         Commands::Add { description, slug } => {
             let _lock = services.lock_creation()?;
-            show(json, &add::run(&services.creator, description, slug)?)
+            show(
+                json,
+                &add::run(&services.creator, &services.lister, description, slug)?,
+            )
         }
         Commands::List { waiting, .. } => show(json, &list::run(&services.lister, waiting)?),
         Commands::Status { task } => {
@@ -94,22 +97,29 @@ fn execute_in_project(
         Commands::History { task } => show(json, &history::run(&services.finder, task)?),
         Commands::Plan { task } => {
             let _lock = lock(services, &task)?;
-            show(json, &plan::run(&services.planner, task)?)
+            show(json, &plan::run(&services.planner, &services.lister, task)?)
         }
         Commands::Build { task } => {
             let _lock = lock(services, &task)?;
-            show(json, &build::run(&services.reviewer, task)?)
+            show(
+                json,
+                &build::run(&services.reviewer, &services.lister, task)?,
+            )
         }
         Commands::Feedback { task, text } => {
             let _lock = lock(services, &task)?;
-            show(json, &feedback::run(&services.reviewer, task, text)?)
+            show(
+                json,
+                &feedback::run(&services.reviewer, &services.lister, task, text)?,
+            )
         }
-        Commands::Run { task: Some(task) } => {
-            show(json, &run::run(&services.runner, task, &TerminalObserver)?)
-        }
+        Commands::Run { task: Some(task) } => show(
+            json,
+            &run::run(&services.runner, &services.lister, task, &TerminalObserver)?,
+        ),
         Commands::Run { task: None } => show(
             json,
-            &run::run_waiting(&services.runner, &TerminalObserver)?,
+            &run::run_waiting(&services.runner, &services.lister, &TerminalObserver)?,
         ),
         Commands::Report {
             task,
@@ -119,7 +129,7 @@ fn execute_in_project(
             let _lock = lock(services, &task)?;
             show(
                 json,
-                &report::run(&services.reporter, task, outcome, reason)?,
+                &report::run(&services.reporter, &services.lister, task, outcome, reason)?,
             )
         }
         Commands::Gate { task } => {
@@ -137,7 +147,10 @@ fn execute_in_project(
         }
         Commands::Answer { task, answers } => {
             let _lock = lock(services, &task)?;
-            show(json, &answer::run(&services.answerer, task, answers)?)
+            show(
+                json,
+                &answer::run(&services.answerer, &services.lister, task, answers)?,
+            )
         }
         Commands::Question { command } => match command {
             QuestionCommands::Add { task, question } => {
@@ -170,11 +183,14 @@ fn execute_in_project(
         },
         Commands::Close { task } => {
             let _lock = lock(services, &task)?;
-            show(json, &close::run(&services.closer, task)?)
+            show(json, &close::run(&services.closer, &services.lister, task)?)
         }
         Commands::Cancel { task, force } => {
             let _lock = lock(services, &task)?;
-            show(json, &cancel::run(&services.canceller, task, force)?)
+            show(
+                json,
+                &cancel::run(&services.canceller, &services.lister, task, force)?,
+            )
         }
         Commands::Remove { task } => {
             let _lock = lock(services, &task)?;
