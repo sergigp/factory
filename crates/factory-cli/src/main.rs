@@ -9,15 +9,13 @@ use serde::Serialize;
 use cli::client::Client;
 use cli::error::CliError;
 use cli::http_transport::HttpTransport;
-use cli::run::TerminalObserver;
 use cli::server_address::ServerAddress;
 use cli::{
-    Cli, Commands, FindingCommands, QuestionCommands, add, advance, answer, build, cancel, close,
-    config, feedback, finding_add, finding_fixed, finding_list, gate, history, init, instructions,
-    list, plan, projects, question_add, question_list, remove, report, run, serve, services,
-    status,
+    Cli, Commands, FindingCommands, QuestionCommands, SchedulerCommands, add, advance, answer,
+    build, cancel, close, config, feedback, finding_add, finding_fixed, finding_list, gate,
+    history, init, instructions, list, plan, projects, question_add, question_list, remove, report,
+    run, scheduler, serve, status,
 };
-use factory_core::api::Api;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::views::advance_view::AdvanceView;
 
@@ -39,8 +37,7 @@ fn main() -> ExitCode {
 
 /// `serve` starts the factory server. Every other verb is sent to it with
 /// the project it is about: the one named with `--project`, or else the
-/// repository you are in. `run` is the one verb that still drives the
-/// services itself, in this process.
+/// repository you are in.
 fn execute(cli: Cli) -> Result<ExitCode, CliError> {
     let json = cli.json;
     let command = match cli.command {
@@ -54,19 +51,26 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         directory: std::env::current_dir().map_err(anyhow::Error::from)?,
         project: cli.project,
     };
-    let command = match command {
-        Commands::Run { task } => return run_here(json, &project, task),
-        command => command,
-    };
     let client = Client::new(
         Box::new(HttpTransport::new(ServerAddress::find()?)),
         project,
     );
 
     match command {
-        Commands::Serve { .. } | Commands::Run { .. } => {
-            unreachable!("handled before a client is built")
-        }
+        Commands::Serve { .. } => unreachable!("handled before a client is built"),
+        Commands::Run { task: None, .. } => show(json, &run::resume(&client)?),
+        Commands::Run {
+            task: Some(task),
+            follow: true,
+        } => show(json, &run::follow(&client, task, &mut std::io::stderr())?),
+        Commands::Run {
+            task: Some(task), ..
+        } => show(json, &run::run(&client, task)?),
+        Commands::Scheduler { command } => match command {
+            SchedulerCommands::Status => show(json, &scheduler::status(&client)?),
+            SchedulerCommands::Pause => show(json, &scheduler::pause(&client)?),
+            SchedulerCommands::Resume => show(json, &scheduler::resume(&client)?),
+        },
         Commands::Projects => show(json, &projects::run(&client)?),
         Commands::List { all: true, waiting } => show(json, &list::run_all(&client, waiting)?),
         Commands::Init { repository } => show(json, &init::run(&client, repository)?),
@@ -117,26 +121,6 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Close { task } => show(json, &close::run(&client, task)?),
         Commands::Cancel { task, force } => show(json, &cancel::run(&client, task, force)?),
         Commands::Remove { task } => show(json, &remove::run(&client, task)?),
-    }
-}
-
-/// Drives the agents in this process, on the factory of this machine: no
-/// server is asked, so where the server is does not matter here.
-fn run_here(
-    json: bool,
-    project: &ProjectSelector,
-    task: Option<String>,
-) -> Result<ExitCode, CliError> {
-    let services = services::open(&Api::new(), project)?;
-    match task {
-        Some(task) => show(
-            json,
-            &run::run(&services.runner, &services.lister, task, &TerminalObserver)?,
-        ),
-        None => show(
-            json,
-            &run::run_waiting(&services.runner, &services.lister, &TerminalObserver)?,
-        ),
     }
 }
 

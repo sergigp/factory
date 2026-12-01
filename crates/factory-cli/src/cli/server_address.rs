@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::error::CliError;
 
 /// The variable that names the factory server.
-pub const SERVER_VARIABLE: &str = "FACTORY_SERVER";
+pub use factory_server::SERVER_VARIABLE;
 
 /// Where the server is when nothing says otherwise: this machine.
 const DEFAULT_SERVER: &str = "http://127.0.0.1:7777";

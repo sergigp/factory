@@ -24,7 +24,8 @@ As built in the first slice.
 | `factory list [--waiting]` | Lists tasks with their phase and, if blocked, why. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
 | `factory status <task>` | Shows a task's phase, why it is blocked if it is, failed gates, worktree, branch, the folder with its files, the note it entered its phase with, who makes the next move, and the next legal commands, written out in full. |
 | `factory history <task>` | Shows everything that happened to a task, oldest first. |
-| `factory run [<task>]` | The only verb that starts agents. Drives the task while the next move is an agent's: starts a fresh agent for its phase, waits for it, acts on what it reported, and goes on. Without a task, does so for every task that waits on an agent. A preflight refuses to start anything if the agent's command, the `gh` login or a playbook for a phase still ahead is missing. |
+| `factory run [<task>] [--follow]` | Asks the server to start the task's agent now, ahead of the queue. The server's scheduler starts the agents by itself; this is for one task at once, or while the scheduler is paused. The server drives the task while the next move is an agent's: starts a fresh agent for its phase, waits for it, acts on what it reported, and goes on. Without a task, resumes the scheduler. A preflight refuses to start anything if the agent's command, the `gh` login or a playbook for a phase still ahead is missing. |
+| `factory scheduler status\|pause\|resume` | Shows the server's scheduler, and stops or lets it start agents, for every project or for the one named with `--project`. |
 | `factory instructions <task>` | Prints what the agent of the task's current phase is told. |
 | `factory plan <task>` | Backlog to Planning: creates the task's worktree and branch. |
 | `factory build <task>`, `factory feedback <task> "<text>"` | The human verdict on a plan: start the build, or send it back. |
@@ -36,7 +37,7 @@ As built in the first slice.
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or closed task, which frees its slug. |
 
-`factory plan` is named after its phase because it starts it. The agents' phases have no verb of their own: `factory run` starts whichever one the task is in. `build` is named after the phase it starts too. `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
+`factory plan` is named after its phase because it starts it. The agents' phases have no verb of their own: the server starts whichever one the task is in, by itself or when `factory run` asks. `build` is named after the phase it starts too. `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
 
 Every verb accepts `--json`; with it, an error is printed as `{"error": "..."}`. Outcomes are `done`, `plan-gap` and `needs-human`; the binary refuses one that the task's phase does not have.
 
@@ -55,8 +56,7 @@ Gates the binary checks today:
 |---|---|---|
 | A human in an agent session | Types the command for the next phase, as with OpenSpec today. | From the start. |
 | An orchestrating agent | Loops over `factory status` and starts a subagent per phase. | When typing the next command gets tedious. |
-| The binary itself (`factory run`, for one task or for every task that waits on an agent) | Spawns a headless agent session per phase, in the foreground, until the task waits on a human. | Built. |
-| The factory server's scheduler | Starts an agent for every task that waits on one, up to a limit, with nobody starting each run. | Designed in [server.md](server.md). |
+| The factory server's scheduler | Starts an agent for every task that waits on one, up to a limit, with nobody starting each run: a headless agent session per phase, until the task waits on a human. `factory run <task>` asks it for one task now. | Built: [server.md](server.md#running-agents). |
 
 An agent as driver is safe because it can only pick the next legal step. An agent never decides whether a gate passed or whether a cap applies.
 

@@ -62,9 +62,19 @@ impl TaskListerApi for TaskLister {
         self.summarise(self.finder.find(slug)?)
     }
 
+    /// Whether an agent runs the task is asked first, and a task that
+    /// waits on an agent while none runs it is read again: read before a
+    /// run ended and asked about after, it would look left to nobody at a
+    /// moment when the run had in fact moved it.
     fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError> {
+        let agent_running = self.locks.is_running(&task.slug)?;
+        let task = if !agent_running && task.waits_on_agent() {
+            self.finder.find(&task.slug).unwrap_or(task)
+        } else {
+            task
+        };
         Ok(TaskSummary {
-            agent_running: self.locks.is_running(&task.slug)?,
+            agent_running,
             open_questions: self.count_open_questions(&task.slug)?,
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
             task,

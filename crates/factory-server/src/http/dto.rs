@@ -69,6 +69,15 @@ pub struct FixedRequest {
     pub ids: Vec<String>,
 }
 
+/// `POST /scheduler/pause` and `POST /scheduler/resume`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PauseRequest {
+    /// The project to pause or resume, by its name. Every project when it
+    /// is absent.
+    #[serde(default)]
+    pub project: Option<String>,
+}
+
 /// The query of a request. Every route reads the parts it has a use for.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct RequestQuery {
@@ -94,4 +103,8 @@ pub struct RequestQuery {
     /// `GET …/logs`: that log's content instead of the list.
     #[serde(default)]
     pub name: Option<String>,
+    /// `GET …/logs`: the log as a stream of its lines, which goes on for
+    /// as long as its session runs.
+    #[serde(default)]
+    pub follow: bool,
 }

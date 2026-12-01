@@ -11,12 +11,14 @@ use std::time::Duration;
 
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
+use factory_core::domain::agent::agent_session::AgentSession;
 use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::worktree::worktree::Worktree;
+use factory_core::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
 use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
@@ -30,6 +32,7 @@ use factory_core::views::gate_view::{GateCheckView, GateView};
 use factory_core::views::log_view::{LogListView, LogSummaryView, LogView};
 use factory_core::views::plan_view::{PlanFileView, PlanView};
 use factory_core::views::project_view::{ProjectListView, ProjectView};
+use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::{TaskListView, TaskView};
 use factory_core::wiring::{Ports, TestWiring};
 use serde::de::DeserializeOwned;
@@ -39,6 +42,8 @@ use super::dto::VersionView;
 use crate::events::{Event, EventKind};
 use crate::listen_addresses::ListenAddresses;
 use crate::server::{self, RunningServer};
+use crate::server_config::ServerConfig;
+use crate::test_support::{Hold, LONG, asks_a_human, project, started, waiting};
 
 #[test]
 fn it_should_say_its_versions() {
@@ -343,7 +348,6 @@ fn it_should_answer_an_advance_that_did_not_move_the_task_with_its_view() {
                     check("lint", false, "`cargo clippy` failed"),
                 ],
                 next_steps: vec![
-                    "factory run add-due-dates".to_string(),
                     "factory report add-due-dates done".to_string(),
                     "factory report add-due-dates plan-gap --reason \"<why>\"".to_string(),
                     "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
@@ -692,10 +696,330 @@ fn it_should_send_no_event_after_a_refusal() {
     );
 }
 
-/// The server on a free port of this machine, until the test ends.
+#[test]
+fn it_should_run_a_task_now() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let server = serve(api_with(&dir, &agents));
+    let mut events = listen(&server);
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+    hold.release(1);
+
+    assert_eq!(
+        (response.0, response.1.slug, response.1.agent_running),
+        (200, SLUG.to_string(), true)
+    );
+    assert_eq!(
+        next(&mut events, 5),
+        vec![
+            event(EventKind::Changed),
+            event(EventKind::AgentStarted),
+            event(EventKind::AgentFinished),
+            event(EventKind::Changed),
+            event(EventKind::WaitsOnHuman),
+        ]
+    );
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_fail_to_run_a_task_no_agent_works_on() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[task_in(Phase::ReadyToBuild)]);
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new(
+                "no-agent-works",
+                "no agent works in ready-to-build: there is nothing to run"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_start_an_agent_for_a_task_a_command_left_waiting_on_one() {
+    let dir = TestFactoryDir::new();
+    let approved = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(Phase::ReadyToBuild)
+    };
+    let tasks = project(&dir, &[approved]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    let mut events = listen(&server);
+
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/build",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        next(&mut events, 6),
+        vec![
+            event(EventKind::Changed),
+            event(EventKind::Changed),
+            event(EventKind::AgentStarted),
+            event(EventKind::AgentFinished),
+            event(EventKind::Changed),
+            event(EventKind::WaitsOnHuman),
+        ]
+    );
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_start_the_agents_of_the_tasks_that_wait_when_it_starts() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+    ]));
+
+    let server = serve_scheduling(api_with(&dir, &agents), 1);
+
+    hold.wait_for(1);
+    hold.release(1);
+    assert!(server.scheduler().wait_idle(LONG));
+    assert_eq!(
+        tasks
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|task| task.blocked)
+            .collect::<Vec<_>>(),
+        vec![Some("a question".to_string())]
+    );
+}
+
+#[test]
+fn it_should_pause_and_resume_the_scheduler() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    let server = serve(api(&dir));
+    let running = SchedulerView {
+        max_agents: 0,
+        paused: false,
+        paused_projects: vec![],
+        running: vec![],
+        queue: vec![],
+    };
+    let paused = SchedulerView {
+        paused_projects: vec!["repository".to_string()],
+        ..running.clone()
+    };
+
+    let responses = [
+        post::<SchedulerView>(
+            &server,
+            "/scheduler/pause",
+            &[],
+            json!({ "project": "repository" }),
+        ),
+        get::<SchedulerView>(&server, "/scheduler", &[]),
+        post::<SchedulerView>(&server, "/scheduler/pause", &[], json!({})),
+        post::<SchedulerView>(&server, "/scheduler/resume", &[], json!({})),
+    ];
+
+    assert_eq!(
+        responses,
+        [
+            (200, paused.clone()),
+            (200, paused.clone()),
+            (
+                200,
+                SchedulerView {
+                    paused: true,
+                    ..paused
+                }
+            ),
+            (200, running),
+        ]
+    );
+}
+
+#[test]
+fn it_should_fail_to_pause_a_project_that_does_not_exist() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/scheduler/pause",
+        &[],
+        json!({ "project": "api" }),
+    );
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new(
+                "project-not-found",
+                "project 'api' not found; `factory projects` lists the projects the factory is set up for"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task(), other_task()]);
+    let server = serve(api(&dir));
+    let mut events = listen_to(
+        &server,
+        "/projects/-/tasks/add-due-dates/events",
+        &here(&dir),
+    );
+
+    for task in ["json-output", SLUG] {
+        post::<TaskView>(
+            &server,
+            &format!("/projects/-/tasks/{task}/cancel"),
+            &here(&dir),
+            json!({}),
+        );
+    }
+
+    assert_eq!(next(&mut events, 1), vec![event(EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_follow_the_log_of_a_session_at_work() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let asks = asks_a_human(&tasks);
+    let writes_the_rest = hold.then(Box::new(move |session: &AgentSession| {
+        std::fs::write(&session.log, "one\ntwo").unwrap();
+        asks(session)
+    }));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
+        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+        std::fs::write(&session.log, "one\n").unwrap();
+        writes_the_rest(session)
+    })]));
+    let server = serve(api_with(&dir, &agents));
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+    hold.wait_for(1);
+
+    let mut log = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[here(&dir), vec![("follow", "true".to_string())]].concat(),
+    );
+    let first = lines(&mut log, 1);
+    hold.release(1);
+    let rest = lines(&mut log, 2);
+
+    assert_eq!(
+        (first, rest),
+        (
+            vec!["data: one".to_string()],
+            vec!["data: two".to_string(), "event: end".to_string()]
+        )
+    );
+}
+
+#[test]
+fn it_should_follow_a_log_whose_session_is_over_to_its_end() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-planning.jsonl", "old\n");
+    log_file(&dir, "20260102T000000Z-building.jsonl", "one\ntwo\n");
+    let server = serve(api(&dir));
+
+    let mut newest = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[here(&dir), vec![("follow", "true".to_string())]].concat(),
+    );
+    let mut named = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[
+            here(&dir),
+            vec![
+                ("follow", "true".to_string()),
+                ("name", "20260101T000000Z-planning.jsonl".to_string()),
+            ],
+        ]
+        .concat(),
+    );
+
+    assert_eq!(
+        (lines(&mut newest, 3), lines(&mut named, 2)),
+        (
+            vec![
+                "data: one".to_string(),
+                "data: two".to_string(),
+                "event: end".to_string()
+            ],
+            vec!["data: old".to_string(), "event: end".to_string()]
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_follow_the_log_of_a_task_that_has_none() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let server = serve(api(&dir));
+
+    let response = get::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[here(&dir), vec![("follow", "true".to_string())]].concat(),
+    );
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("log-not-found", "task 'add-due-dates' has no log to follow")
+        )
+    );
+}
+
+/// The server on a free port of this machine, until the test ends. Its
+/// scheduler starts no agent by itself: only what a test asks to run is.
 fn serve(api: Api) -> RunningServer {
+    serve_scheduling(api, 0)
+}
+
+/// The server with a scheduler that starts `max_agents` agents at once.
+fn serve_scheduling(api: Api, max_agents: usize) -> RunningServer {
     let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
-    server::start(api, &anywhere).unwrap()
+    server::start(&anywhere, &ServerConfig { max_agents }, |_| api).unwrap()
 }
 
 /// The factory of the repository in `dir`, with nothing outside its files:
@@ -799,11 +1123,50 @@ fn raw(server: &RunningServer, request: &str) -> (u16, ApiError) {
 
 /// Listens to the events from now on.
 fn listen(server: &RunningServer) -> BufReader<Box<dyn Read + Send + Sync>> {
-    let response = ureq::get(&url(server, "/events"))
-        .timeout(Duration::from_secs(10))
-        .call()
-        .unwrap();
+    stream(server, "/events", &[])
+}
+
+/// Listens to the events a route sends from now on.
+fn listen_to(
+    server: &RunningServer,
+    path: &str,
+    query: &[(&'static str, String)],
+) -> BufReader<Box<dyn Read + Send + Sync>> {
+    stream(server, path, query)
+}
+
+/// What a route sends for as long as it has something to say.
+fn stream(
+    server: &RunningServer,
+    path: &str,
+    query: &[(&'static str, String)],
+) -> BufReader<Box<dyn Read + Send + Sync>> {
+    let response = with(ureq::get(&url(server, path)), query).call().unwrap();
     BufReader::new(response.into_reader())
+}
+
+/// The next `count` lines of a stream that say something: the data of an
+/// event, or its name.
+fn lines(stream: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Vec<String> {
+    stream
+        .lines()
+        .map(Result::unwrap)
+        .filter(|line| {
+            line.starts_with("data: ") && line != "data: " || line.starts_with("event: ")
+        })
+        .take(count)
+        .collect()
+}
+
+/// The factory of the repository in `dir`, whose agents are `agents`.
+fn api_with(dir: &TestFactoryDir, agents: &Arc<InMemoryAgentRunner>) -> Api {
+    api_over(
+        dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(dir)
+        },
+    )
 }
 
 /// The next `count` events of the stream.

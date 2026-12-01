@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::error::ApiError;
+use super::error::{ApiError, LOG_NOT_FOUND};
 use super::query::Query;
 use super::reply::Reply;
 use crate::domain::playbook::errors::PlaybookError;
@@ -38,8 +38,6 @@ use crate::views::question_view::QuestionListView;
 use crate::views::task_view::{TaskListView, TaskView};
 use crate::wiring::Services;
 
-/// The code of a log that is not one of the task's.
-const LOG_NOT_FOUND: &str = "log-not-found";
 const ALL_WITH_PROJECT: &str = "--all lists every project; it cannot be combined with --project";
 
 /// Answers a query about the project whose services are given.

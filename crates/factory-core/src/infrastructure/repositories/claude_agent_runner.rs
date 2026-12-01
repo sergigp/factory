@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -9,6 +10,7 @@ use anyhow::{Context, bail};
 
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
+use crate::infrastructure::shared::agent_host::AgentHost;
 
 const POLL: Duration = Duration::from_millis(200);
 
@@ -20,10 +22,14 @@ pub trait AgentRunner: Send + Sync {
 }
 
 /// Runs each session as a headless Claude Code process in the task's
-/// worktree, writing everything it prints to the session's log.
+/// worktree, writing everything it prints to the session's log. The
+/// process leads a group of its own, so it and whatever it started are
+/// stopped together, and only by the factory: a Ctrl-C meant for the
+/// factory does not reach them behind its back.
 pub struct ClaudeAgentRunner {
     command: String,
     model: Option<String>,
+    host: AgentHost,
 }
 
 impl ClaudeAgentRunner {
@@ -31,7 +37,14 @@ impl ClaudeAgentRunner {
         Self {
             command: command.into(),
             model,
+            host: AgentHost::default(),
         }
+    }
+
+    /// Starts the agents with the host's variables in their environment,
+    /// and stops them when the host stops.
+    pub fn hosted_by(self, host: AgentHost) -> Self {
+        Self { host, ..self }
     }
 }
 
@@ -47,9 +60,16 @@ impl AgentRunner for ClaudeAgentRunner {
         )
     }
 
+    /// Fails, with nothing said about how the session ended, if the host
+    /// is stopping, also when the agent ended by itself meanwhile: what it
+    /// left is for the next session, and nothing is counted against the
+    /// task.
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+        if self.host.is_stopping() {
+            bail!("the agent was not started: the factory is stopping");
+        }
         let child = self.spawn(session)?;
-        wait(child, session.timeout)
+        wait(child, session.timeout, &self.host)
     }
 }
 
@@ -61,6 +81,8 @@ impl ClaudeAgentRunner {
             .args(self.arguments(session))
             .current_dir(&session.worktree)
             .env("PATH", path_with_this_binary())
+            .envs(self.host.environment().iter().cloned())
+            .process_group(0)
             .stdin(Stdio::null())
             .stdout(log)
             .stderr(errors)
@@ -132,10 +154,15 @@ fn path_with_this_binary() -> OsString {
     std::env::join_paths(own.into_iter().chain(std::env::split_paths(&current))).unwrap_or(current)
 }
 
-fn wait(mut child: Child, timeout: Duration) -> anyhow::Result<AgentExit> {
+fn wait(mut child: Child, timeout: Duration, host: &AgentHost) -> anyhow::Result<AgentExit> {
     let started = Instant::now();
     loop {
-        if let Some(status) = child.try_wait().context("could not wait for the agent")? {
+        let ended = child.try_wait().context("could not wait for the agent")?;
+        if host.is_stopping() {
+            stop(&mut child, host.stop_grace())?;
+            bail!("the agent was stopped: the factory is stopping");
+        }
+        if let Some(status) = ended {
             return Ok(if status.success() {
                 AgentExit::Completed
             } else {
@@ -143,12 +170,45 @@ fn wait(mut child: Child, timeout: Duration) -> anyhow::Result<AgentExit> {
             });
         }
         if started.elapsed() >= timeout {
-            child.kill().context("could not stop the agent")?;
+            signal_group(child.id(), libc::SIGKILL);
             child.wait().context("could not wait for the agent")?;
             return Ok(AgentExit::TimedOut);
         }
         thread::sleep(POLL.min(timeout));
     }
+}
+
+/// Asks the agent and what it started to end, waits until all of them
+/// have or the grace is over, and kills whatever is left of them: one that
+/// ignores the request does not outlive it.
+fn stop(child: &mut Child, grace: Duration) -> anyhow::Result<()> {
+    let group = child.id();
+    signal_group(group, libc::SIGTERM);
+    let asked = Instant::now();
+    let mut ended = false;
+    while asked.elapsed() < grace {
+        ended = ended || (child.try_wait().context("could not wait for the agent")?).is_some();
+        if ended && !signal_group(group, 0) {
+            return Ok(());
+        }
+        thread::sleep(POLL / 4);
+    }
+    signal_group(group, libc::SIGKILL);
+    child.wait().context("could not wait for the agent")?;
+    Ok(())
+}
+
+/// Sends a signal to the process group the agent leads: the agent and
+/// every process it started that did not leave the group. `false` if the
+/// group has no process left. Signal 0 sends nothing: it only asks.
+fn signal_group(group: u32, signal: libc::c_int) -> bool {
+    let Ok(group) = libc::pid_t::try_from(group) else {
+        return false;
+    };
+    // SAFETY: `killpg` only takes two integers. The group is the one a
+    // child of this process leads: its id is not given to another process
+    // while the child is not waited for or a process of the group lives.
+    unsafe { libc::killpg(group, signal) == 0 }
 }
 
 /// What a test has the agent do in place of a real session.
@@ -301,6 +361,148 @@ mod tests {
     }
 
     #[test]
+    fn it_should_start_the_agent_with_the_variables_of_its_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo \"$FACTORY_SERVER\"");
+        let session = session(dir.path(), Duration::from_secs(10));
+        let host = AgentHost::new(vec![(
+            "FACTORY_SERVER".to_string(),
+            "http://127.0.0.1:7777".to_string(),
+        )]);
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host);
+
+        let exit = runner.run(&session).unwrap();
+
+        assert_eq!(exit, AgentExit::Completed);
+        assert_eq!(
+            fs::read_to_string(&session.log).unwrap(),
+            "http://127.0.0.1:7777\n"
+        );
+    }
+
+    #[test]
+    fn it_should_stop_the_agent_and_what_it_started_if_its_host_stops() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo started; sleep 30 & wait");
+        let session = session(dir.path(), Duration::from_secs(60));
+        let host = AgentHost::default();
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let log = session.log.clone();
+
+        let stopping = thread::spawn(move || {
+            let waited = Instant::now();
+            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+                assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
+                thread::yield_now();
+            }
+            host.stop();
+        });
+        let asked = Instant::now();
+        let error = runner.run(&session).unwrap_err();
+        stopping.join().unwrap();
+
+        assert_eq!(
+            error.to_string(),
+            "the agent was stopped: the factory is stopping"
+        );
+        assert!(asked.elapsed() < Duration::from_secs(20));
+    }
+
+    #[test]
+    fn it_should_kill_what_the_agent_started_if_it_ignores_being_asked_to_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(
+            dir.path(),
+            "(trap '' TERM; sleep 30) &\necho $!\necho started\nwait",
+        );
+        let session = session(dir.path(), Duration::from_secs(60));
+        let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let log = session.log.clone();
+
+        let stopping = thread::spawn(move || {
+            let waited = Instant::now();
+            while !fs::read_to_string(&log)
+                .unwrap_or_default()
+                .ends_with("started\n")
+            {
+                assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
+                thread::yield_now();
+            }
+            host.stop();
+        });
+        let error = runner.run(&session).unwrap_err();
+        stopping.join().unwrap();
+        let deaf = fs::read_to_string(&session.log).unwrap();
+        let deaf: libc::pid_t = deaf.lines().next().unwrap().parse().unwrap();
+
+        assert_eq!(
+            error.to_string(),
+            "the agent was stopped: the factory is stopping"
+        );
+        let waited = Instant::now();
+        while is_alive(deaf) {
+            assert!(
+                waited.elapsed() < Duration::from_secs(10),
+                "what the agent started outlived it"
+            );
+            thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn it_should_say_nothing_of_an_agent_that_ends_by_itself_while_its_host_stops() {
+        let dir = tempfile::tempdir().unwrap();
+        let go = dir.path().join("go");
+        let agent = script(
+            dir.path(),
+            &format!(
+                "trap '' TERM\necho started\nwhile [ ! -f {} ]; do sleep 0.01; done\nexit 3",
+                go.display()
+            ),
+        );
+        let session = session(dir.path(), Duration::from_secs(60));
+        let host = AgentHost::default();
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let log = session.log.clone();
+
+        let stopping = thread::spawn(move || {
+            let waited = Instant::now();
+            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+                assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
+                thread::yield_now();
+            }
+            host.stop();
+            fs::write(go, "").unwrap();
+        });
+        let error = runner.run(&session).unwrap_err();
+        stopping.join().unwrap();
+
+        assert_eq!(
+            error.to_string(),
+            "the agent was stopped: the factory is stopping"
+        );
+    }
+
+    #[test]
+    fn it_should_start_no_agent_once_its_host_stops() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo started");
+        let session = session(dir.path(), Duration::from_secs(10));
+        let host = AgentHost::default();
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        host.stop();
+
+        let error = runner.run(&session).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "the agent was not started: the factory is stopping"
+        );
+        assert!(!session.log.exists());
+    }
+
+    #[test]
     fn it_should_fail_if_the_agent_cannot_be_started() {
         let dir = tempfile::tempdir().unwrap();
         let session = session(dir.path(), Duration::from_secs(10));
@@ -330,6 +532,14 @@ mod tests {
             timeout,
             log: dir.join("task").join("logs").join("building.jsonl"),
         }
+    }
+
+    /// Whether the process still runs. One that ended and waits to be
+    /// collected by whoever adopted it still counts, for a moment.
+    fn is_alive(process: libc::pid_t) -> bool {
+        // SAFETY: signal 0 sends nothing: it only asks whether the
+        // process exists.
+        unsafe { libc::kill(process, 0) == 0 }
     }
 
     /// A program standing in for the agent's command.

@@ -232,6 +232,19 @@ impl Task {
         self.waits_on() == "agent"
     }
 
+    /// Fails if the next move is not an agent's, saying why there is
+    /// nothing to run: the task waits for an answer, or no agent works in
+    /// its phase.
+    pub fn ensure_waits_on_agent(&self) -> Result<(), TaskError> {
+        if self.waits_on_agent() {
+            return Ok(());
+        }
+        match &self.blocked {
+            Some(reason) if !self.phase.is_terminal() => Err(TaskError::Blocked(reason.clone())),
+            _ => Err(TaskError::NoAgentWorks(self.phase)),
+        }
+    }
+
     /// The checks that failed the last time the gate was tried, while the
     /// task is still in the phase where it failed.
     pub fn failed_checks(&self) -> Option<String> {
@@ -272,8 +285,8 @@ impl Task {
     }
 
     /// The commands that are legal for this task right now: a human's, or
-    /// in a phase where an agent works, the one that starts the agent and
-    /// the ones the agent ends with.
+    /// in a phase where an agent works, the ones the agent ends with.
+    /// Nothing starts the agent by hand: the server does, by itself.
     pub fn next_steps(&self) -> Vec<String> {
         let slug = &self.slug;
         match (&self.blocked, self.phase, &self.reported) {
@@ -285,16 +298,10 @@ impl Task {
                 format!("factory build {slug}"),
                 format!("factory feedback {slug} \"<text>\""),
             ],
-            (None, _, Some(_)) => vec![
-                format!("factory run {slug}"),
-                format!("factory advance {slug}"),
-            ],
-            (None, phase, None) => once(format!("factory run {slug}"))
-                .chain(
-                    reportable_outcomes(phase)
-                        .into_iter()
-                        .map(|outcome| report_command(slug, outcome)),
-                )
+            (None, _, Some(_)) => vec![format!("factory advance {slug}")],
+            (None, phase, None) => reportable_outcomes(phase)
+                .into_iter()
+                .map(|outcome| report_command(slug, outcome))
                 .collect(),
         }
     }

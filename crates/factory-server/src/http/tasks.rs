@@ -1,9 +1,13 @@
 use axum::Json;
 use axum::extract::State;
+use axum::response::{IntoResponse, Response};
 use factory_core::api::command::{Command, FindingInput, QuestionInput};
+use factory_core::api::error::{ApiError, LOG_NOT_FOUND};
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
+use factory_core::views::log_view::{LogListView, LogView};
+use factory_core::views::task_view::TaskView;
 
 use super::blocking::run_blocking;
 use super::dto::{
@@ -12,11 +16,28 @@ use super::dto::{
 };
 use super::error::HttpError;
 use super::extract::{Body, Params, RawBody, Segments, parse};
+use super::log_stream::{self, LogLines, LogSource};
 use super::{selector, task_named};
 use crate::factory::Factory;
+use crate::scheduler::{Scheduler, TaskKey};
 
 type Answer = Result<Json<Reply>, HttpError>;
 type OnTask = Segments<(String, String)>;
+
+/// What `GET …/logs` answers with: a view, or a log as a stream.
+pub enum LogsAnswer {
+    View(Box<Json<Reply>>),
+    Lines(LogLines),
+}
+
+impl IntoResponse for LogsAnswer {
+    fn into_response(self) -> Response {
+        match self {
+            Self::View(view) => view.into_response(),
+            Self::Lines(lines) => lines.into_response(),
+        }
+    }
+}
 
 /// `GET /projects/{p}/tasks`.
 pub async fn list(
@@ -125,18 +146,46 @@ pub async fn start_planning(
 }
 
 /// `GET …/logs`: the task's session logs, or with `name` one log's content.
+/// With `follow`, a log as a stream of its lines, which goes on while its
+/// session runs: the log named, or else the one of the session at work,
+/// or else the newest.
 pub async fn logs(
     State(factory): State<Factory>,
+    State(scheduler): State<Scheduler>,
     Segments((project, task)): OnTask,
     Params(query): Params<RequestQuery>,
-) -> Answer {
+) -> Result<LogsAnswer, HttpError> {
     let project = selector(project, &query)?;
     let task = task_named(task, &query);
+    if query.follow {
+        let running = scheduler.clone();
+        let source =
+            run_blocking(move || followed(&factory, &running, &project, task, query.name)).await?;
+        return Ok(LogsAnswer::Lines(log_stream::lines(scheduler, source)));
+    }
     let query = match query.name {
         Some(name) => Query::Log { task, name },
         None => Query::Logs { task },
     };
-    ask(factory, project, query).await
+    let view = ask(factory, project, query).await?;
+    Ok(LogsAnswer::View(Box::new(view)))
+}
+
+/// `POST …/run`: starts the task's agent now, ahead of the queue. Answers
+/// with the task once its run holds it. The verb takes nothing, but a body
+/// a client sent with it is read: one left unread would cost the client
+/// its connection.
+pub async fn run(
+    State(scheduler): State<Scheduler>,
+    Segments((project, task)): OnTask,
+    Params(query): Params<RequestQuery>,
+    RawBody(_): RawBody,
+) -> Result<Json<TaskView>, HttpError> {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    run_blocking(move || scheduler.run(&project, task))
+        .await
+        .map(Json)
 }
 
 /// `GET …/questions`.
@@ -210,7 +259,7 @@ pub async fn fix_findings(
 }
 
 /// `POST …/{verb}`: build, feedback, answer, close, cancel, report or
-/// advance. An `advance` that leaves the task where it was is still an
+/// advance (`run` has a route of its own). An `advance` that leaves the task where it was is still an
 /// answer: its view says so.
 pub async fn act(
     State(factory): State<Factory>,
@@ -222,6 +271,48 @@ pub async fn act(
     let task = task_named(task, &query);
     let command = command(&verb, task, &body)?;
     change(factory, project, command).await
+}
+
+/// Which log to follow, and whether a session is still writing it. Only a
+/// log the task lists is followed.
+fn followed(
+    factory: &Factory,
+    scheduler: &Scheduler,
+    project: &ProjectSelector,
+    task: String,
+    name: Option<String>,
+) -> Result<LogSource, ApiError> {
+    let running = TaskKey {
+        project: factory.project_name(project)?,
+        task: task.clone(),
+    };
+    let logs: LogListView = factory
+        .query(project, Query::Logs { task: task.clone() })?
+        .try_into()?;
+    let live = scheduler.session_log(&running);
+    let live_name = live
+        .as_ref()
+        .and_then(|log| log.file_name())
+        .map(|name| name.to_string_lossy().into_owned());
+    let newest = logs.logs.last().map(|log| log.name.clone());
+    let name = name
+        .or_else(|| live_name.clone())
+        .or(newest)
+        .ok_or_else(|| {
+            let nothing = format!("task '{}' has no log to follow", logs.slug);
+            ApiError::new(LOG_NOT_FOUND, nothing)
+        })?;
+    match live {
+        Some(log) if live_name.as_deref() == Some(name.as_str()) => {
+            Ok(LogSource::Live { task: running, log })
+        }
+        _ => {
+            let log: LogView = factory
+                .query(project, Query::Log { task, name })?
+                .try_into()?;
+            Ok(LogSource::Ended(log.content))
+        }
+    }
 }
 
 fn command(verb: &str, task: String, body: &[u8]) -> Result<Command, HttpError> {

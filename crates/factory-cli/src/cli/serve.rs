@@ -1,15 +1,24 @@
 use std::net::SocketAddr;
 
+use std::sync::Arc;
+
 use super::error::CliError;
 use factory_core::api::Api;
+use factory_core::infrastructure::shared::factory_paths::factory_home;
+use factory_core::wiring::MachineWiring;
 use factory_server::listen_addresses::ListenAddresses;
 use factory_server::server;
+use factory_server::server_config::ServerConfig;
 
-/// Serves the factory of this machine until the server fails or is
-/// stopped, saying first where it listens.
+/// Serves the factory of this machine, and runs its agents, until the
+/// server fails or is stopped, saying first where it listens. Stopping it
+/// (SIGTERM, Ctrl-C) stops the agents at work.
 pub fn run(listen: Vec<SocketAddr>, allow_all_interfaces: bool) -> Result<(), CliError> {
     let addresses = ListenAddresses::new(listen, allow_all_interfaces)?;
-    let server = server::start(Api::new(), &addresses)?;
+    let config = ServerConfig::find(&factory_home())?;
+    let server = server::start_as_process(&addresses, &config, |agents| {
+        Api::over(Arc::new(MachineWiring::hosting(agents.clone())))
+    })?;
     server
         .addresses()
         .iter()

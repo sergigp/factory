@@ -4,9 +4,9 @@ A CLI that moves tasks through the phases of a software factory: from an idea in
 
 The binary owns the rules: task state, legal moves, gates and round caps. Agents do the work of a phase and report its outcome; the factory checks the gate itself and decides whether the task may move. Nothing an agent says is trusted without the gate.
 
-The binary also starts the agents: `factory run` spawns a fresh headless agent for each phase, waits for it, and goes on until the task waits on you. [docs/how-it-works.md](docs/how-it-works.md) walks through it with diagrams.
+The binary also starts the agents: its server spawns a fresh headless agent for each phase of every task that waits on one, waits for it, and goes on until the task waits on you. [docs/how-it-works.md](docs/how-it-works.md) walks through it with diagrams.
 
-The factory runs as a server, `factory serve`, and every other verb is its client: start it on the machine that holds the repositories, and type the verbs there or on another machine. It does not run the agents yet (`factory run` still does, in your terminal), and the desktop app and a phone are to become its clients too: see [docs/server.md](docs/server.md).
+The factory runs as a server, `factory serve`, and every other verb is its client: start it on the machine that holds the repositories, and type the verbs there or on another machine. The server runs the agents by itself, a few at a time, so nothing has to stay open in a terminal. The desktop app and a phone are to become its clients too: see [docs/server.md](docs/server.md).
 
 ## Requirements
 
@@ -26,7 +26,7 @@ cargo install --path crates/factory-cli
 | Path | What it is |
 |---|---|
 | `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the API every front end calls: a command or a query per verb. |
-| `crates/factory-server` | `factory serve`: the core's API over HTTP, and the stream of what changed. |
+| `crates/factory-server` | `factory serve`: the core's API over HTTP, the stream of what changed, and the scheduler that starts the agents. |
 | `crates/factory-cli` | The `factory` binary: `serve`, and one thin command per verb, which parses arguments, sends the verb to the server and prints. |
 | `apps/desktop` | The board: Tauri with React and TypeScript. Early: the screens run on a fake until the app is a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `skills/` | The agent skills, one per phase. |
@@ -36,20 +36,18 @@ cargo install --path crates/factory-cli
 ## Quick start
 
 ```bash
-factory serve &                                # the server every other command talks to
+factory serve &                                # the server: every other command talks to it, and it runs the agents
 factory init                                   # create ~/.factory/<project>/config.toml
 factory add "Add rate limiting to the API"     # capture a task in the backlog
-factory plan add-rate-limiting-to-the-api      # worktree + branch; the task is in planning
-factory run add-rate-limiting-to-the-api       # an agent plans, until the task waits on you
-factory answer add-rate-limiting-to-the-api Q1=a   # if it asked: answer, then `factory run` again
-factory build add-rate-limiting-to-the-api     # the plan is good: move it to building
-factory run add-rate-limiting-to-the-api       # agents build, verify and open the pull request
+factory plan add-rate-limiting-to-the-api      # worktree + branch; an agent plans, until the task waits on you
+factory answer add-rate-limiting-to-the-api Q1=a   # if it asked: answer, and planning goes on
+factory build add-rate-limiting-to-the-api     # the plan is good: agents build, verify and open the pull request
 factory close add-rate-limiting-to-the-api     # once you merged it: remove worktree + branch
 ```
 
-Every command but `serve` and `run` is a request to the server: `FACTORY_SERVER`, else `server` in `~/.config/factory/client.toml`, else `http://127.0.0.1:7777`. Nothing starts the server for you: without one a command fails with `server-unreachable`. The agents `factory run` starts use the command line too, so the server must be running on that machine while they work.
+Every command but `serve` is a request to the server: `FACTORY_SERVER`, else `server` in `~/.config/factory/client.toml`, else `http://127.0.0.1:7777`. Nothing starts the server for you: without one a command fails with `server-unreachable`. The agents use the command line too: the server tells each one its own address in `FACTORY_SERVER`.
 
-Your commands only change the task's state; `factory run` is the only one that starts agents. It drives a task from wherever it is and stops whenever the task waits on you (`factory list --waiting`); without a task it does so for every task that waits on an agent. `factory status <task>` shows the phase and the legal next commands. The phases need playbooks declared first: see [Configuration](#configuration).
+Your commands only change the task's state; the server's scheduler starts the agents. Whenever a task's next move is an agent's it starts one, the task that waits longest first and at most `max_agents` at once (3, unless `~/.factory/server.toml` says otherwise), and drives the task until it waits on you (`factory list --waiting`). `factory scheduler status` shows what runs and what waits, `factory scheduler pause` stops it starting agents, and `factory run <task>` starts one task now. `factory status <task>` shows the phase and the legal next commands. The phases need playbooks declared first: see [Configuration](#configuration).
 
 ## Phases
 
@@ -67,7 +65,7 @@ Your commands only change the task's state; `factory run` is the only one that s
 
 ### Outcomes
 
-An agent ends a phase with `factory report <task> <outcome>` and stops. The report is a claim: `factory run` then acts on it, checking the gate before the task moves (`factory advance` does the same by hand).
+An agent ends a phase with `factory report <task> <outcome>` and stops. The report is a claim: the server then acts on it, checking the gate before the task moves (`factory advance` does the same by hand).
 
 | From | Outcome | To |
 |---|---|---|
@@ -105,7 +103,7 @@ Every command acts on the repository you are in, which the server finds from you
 
 | Command | What it does |
 |---|---|
-| `serve [--listen <address>]… [--allow-all-interfaces]` | Start the factory server: the HTTP API every other command is a client of. Listens on `127.0.0.1:7777` by default; repeat `--listen` for more addresses, like the machine's tailnet address. Refuses `0.0.0.0` and `::` unless `--allow-all-interfaces` is given. |
+| `serve [--listen <address>]… [--allow-all-interfaces]` | Start the factory server: the HTTP API every other command is a client of, and the scheduler that starts the agents. Listens on `127.0.0.1:7777` by default; repeat `--listen` for more addresses, like the machine's tailnet address. Refuses `0.0.0.0` and `::` unless `--allow-all-interfaces` is given. Stopping it (SIGTERM, Ctrl-C, closing its terminal) stops the agents at work: their tasks stay in their phase, and a fresh agent is started for each when the server is back. |
 | `init [--repository <path>]` | Set the factory up for the current repository (keeps an existing config), or for the one at `--repository`, an absolute path on the server's machine: that is how a project is set up from another machine. Nothing is written inside the repository. |
 | `config` | Show the configuration in effect. |
 | `projects` | List every project the factory is set up for, from any directory. |
@@ -113,14 +111,17 @@ Every command acts on the repository you are in, which the server finds from you
 | `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. `--all` lists the tasks of every project, from any directory. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
-| `run [<task>]` | Start the agents, in this process and not through the server. Drives the task for as long as the next move is an agent's: start a fresh agent for its phase, wait for it, check the gate, go on with the next phase. Stops when the task waits on you. Without a task, does so for every task that waits on an agent, one after another. Starts nothing unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. |
+| `run [<task>] [--follow]` | Ask the server to start the task's agent now: ahead of the tasks that wait for one, past `max_agents`, and even if the scheduler is paused. The server then drives the task for as long as the next move is an agent's: a fresh agent for its phase, the gate, the next phase. Prints the task and returns once the run holds it; with `--follow`, stays and prints what happens to the task (on the error stream) until its next move is not an agent's, then prints the task. Refused unless the next move is an agent's, the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. Without a task, resumes the scheduler (as `scheduler resume`) and prints its state. |
+| `scheduler status` | Show whether the scheduler is paused, the agents at work and the tasks that wait for one, in the order they will be started. A task whose agent could not be started, or whose run ended in an error, is shown with why: the scheduler leaves it until the task changes, or until `run` or `scheduler resume` asks again. With `--project`, only that project's tasks. |
+| `scheduler pause` | Stop starting agents: for every project, or with `--project` for that one. The agents at work finish their phase; nothing is cancelled. The pause survives a restart of the server. |
+| `scheduler resume` | Start agents again: for every project, also the ones paused by name, or with `--project` for that one. |
 | `instructions <task>` | Print what the agent of the task's current phase is told. |
 | `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
 | `build <task>` | Ready-to-build → building: you approve the plan. |
 | `feedback <task> <text>` | Ready-to-build → planning, with feedback on the plan. |
 | `report <task> <outcome> [--reason <text>]` | An agent says how the current phase ended: `done`, `plan-gap` or `needs-human`. The last thing it does. |
 | `gate <task>` | Check the current phase's gate without moving the task. |
-| `advance <task>` | Act on the reported outcome: check the gate and move the task. `factory run` does this itself; the command is for driving a task by hand. |
+| `advance <task>` | Act on the reported outcome: check the gate and move the task. The server does this itself after each agent; the command is for driving a task by hand. |
 | `answer <task> [Q1=<answer>…] [F2=fix\|leave\|plan…] [comment]` | Answer a blocked task so it resumes in its phase. Questions by id, with an option's letter or your own words; one left unanswered goes to the agent's recommendation. Findings of verification by id: `fix`, `leave`, or `plan` when the code is right and the plan must change; the task stays blocked while one still waits for a decision. |
 | `question add <task> --question … [--context …] [--option …]… --recommendation …` | Ask a human something. |
 | `question list <task> [--open]` | List what a task asked, with the answers. |
@@ -214,6 +215,13 @@ allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep",
 # model = "opus"
 ```
 
+The server has a file of its own, `~/.factory/server.toml`, read when it starts. Without it:
+
+```toml
+[server]
+max_agents = 3   # how many agents the scheduler starts at once; at least 1
+```
+
 An agent may also run the program of every command the project declared (`Bash(cargo *)` for the commands above). A tool outside the list is refused without asking; `factory config` shows the list in effect.
 
 Undeclared commands are simply not checked. That includes a phase's `checks`: the factory knows no plan format, so whether a plan validates or its tasks are done is checked only if the project declares a command for it. [playbooks/README.md](playbooks/README.md) has the checks for the OpenSpec set.
@@ -225,6 +233,7 @@ A playbook is a markdown file of instructions, `~/.factory/playbooks/<name>.md`,
 Nothing is written inside the repository. Each repository is a project under `~/.factory/` (`FACTORY_HOME` changes the place):
 
 - `~/.factory/playbooks/<name>.md`: the playbooks, shared by every project.
+- `~/.factory/server.toml`: the server's config, and next to it `~/.factory/scheduler.json`: what the scheduler is paused for.
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
 - `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `exploration.md` (planning's notes) and `logs/` (what each agent printed, one file per session) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
@@ -232,7 +241,7 @@ Nothing is written inside the repository. Each repository is a project under `~/
 
 ## Agent skills
 
-The `skills/` directory holds the instructions of each phase (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`): the protocol an agent follows around the project's playbook. They are compiled into the binary, which sends the phase's skill as the prompt of the agent it starts, so nothing has to be installed. They are also Claude Code skills, with `factory-next` as a driver, for running a phase by hand in a conversation. See [skills/README.md](skills/README.md).
+The `skills/` directory holds the instructions of each phase (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`): the protocol an agent follows around the project's playbook. They are compiled into the binary, which sends the phase's skill as the prompt of the agent it starts, so nothing has to be installed. They are also Claude Code skills, with `factory-next` as a driver, for running a phase by hand in a conversation: pause the scheduler for the project first (`factory --project <name> scheduler pause`), or the server starts its own agent for the task. See [skills/README.md](skills/README.md).
 
 ## Further reading
 

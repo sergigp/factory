@@ -64,7 +64,6 @@ mod tests {
                 comment: None,
                 failed_checks: None,
                 next_steps: vec![
-                    "factory run add-due-dates".to_string(),
                     "factory report add-due-dates done".to_string(),
                     "factory report add-due-dates plan-gap --reason \"<why>\"".to_string(),
                     "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
@@ -122,7 +121,6 @@ mod tests {
             vec![
                 vec!["factory plan add-due-dates".to_string()],
                 vec![
-                    "factory run add-due-dates".to_string(),
                     "factory report add-due-dates done".to_string(),
                     "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
                 ],
@@ -130,10 +128,7 @@ mod tests {
                     "factory build add-due-dates".to_string(),
                     "factory feedback add-due-dates \"<text>\"".to_string()
                 ],
-                vec![
-                    "factory run add-due-dates".to_string(),
-                    "factory advance add-due-dates".to_string(),
-                ],
+                vec!["factory advance add-due-dates".to_string(),],
                 vec!["factory answer add-due-dates".to_string()],
                 vec!["factory close add-due-dates".to_string()],
                 vec![],

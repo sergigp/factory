@@ -1,20 +1,58 @@
 use std::convert::Infallible;
+use std::pin::Pin;
 
 use axum::extract::State;
-use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::sse::{Event as SseEvent, KeepAlive, KeepAliveStream, Sse};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
-use crate::events::EventBus;
+use super::blocking::run_blocking;
+use super::dto::RequestQuery;
+use super::error::HttpError;
+use super::extract::{Params, Segments};
+use super::{selector, task_named};
+use crate::events::{Event, EventBus};
+use crate::factory::Factory;
 
-/// Every event from now on, as Server-Sent Events whose data is the event
-/// as JSON. A listener that falls too far behind loses the oldest events.
-pub async fn stream(
+type EventStream =
+    Sse<KeepAliveStream<Pin<Box<dyn Stream<Item = Result<SseEvent, Infallible>> + Send>>>>;
+
+/// `GET /events`: every event from now on, as Server-Sent Events whose
+/// data is the event as JSON. A listener that falls too far behind loses
+/// the oldest events.
+pub async fn stream(State(events): State<EventBus>) -> EventStream {
+    sent(&events, |_| true)
+}
+
+/// `GET …/tasks/{t}/events`: the events of one task from now on.
+pub async fn stream_of_task(
+    State(factory): State<Factory>,
     State(events): State<EventBus>,
-) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
-    let events = BroadcastStream::new(events.subscribe())
+    Segments((project, task)): Segments<(String, String)>,
+    Params(query): Params<RequestQuery>,
+) -> Result<EventStream, HttpError> {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    let listening = events.subscribe();
+    let project = run_blocking(move || factory.project_name(&project)).await?;
+    let about = move |event: &Event| {
+        event.project == project && event.task.as_deref() == Some(task.as_str())
+    };
+    Ok(sent_from(listening, about))
+}
+
+fn sent(events: &EventBus, wanted: impl Fn(&Event) -> bool + Send + 'static) -> EventStream {
+    sent_from(events.subscribe(), wanted)
+}
+
+fn sent_from(
+    listening: tokio::sync::broadcast::Receiver<Event>,
+    wanted: impl Fn(&Event) -> bool + Send + 'static,
+) -> EventStream {
+    let events = BroadcastStream::new(listening)
         .filter_map(Result::ok)
+        .filter(move |event| wanted(event))
         .filter_map(|event| SseEvent::default().json_data(event).ok())
         .map(Ok);
-    Sse::new(events).keep_alive(KeepAlive::default())
+    Sse::new(Box::pin(events) as _).keep_alive(KeepAlive::default())
 }

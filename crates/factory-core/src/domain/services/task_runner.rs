@@ -76,8 +76,9 @@ pub trait TaskRunnerApi: Send + Sync {
     /// Drives a task for as long as the next move is an agent's: starts a
     /// fresh agent for the task's phase, waits for it, acts on what it
     /// reported, and goes on with the next phase. It stops, with nothing
-    /// wrong, when the task waits on a human or has nothing left to do; a
-    /// task that waits on nobody's agent is returned as it is.
+    /// wrong, when the task waits on a human or has nothing left to do, or
+    /// before a phase when the observer says not to go on; a task that
+    /// waits on nobody's agent is returned as it is.
     ///
     /// Nothing is started unless everything the rest of the way needs is
     /// there: the agent's command, access to pull requests, and a playbook
@@ -86,10 +87,6 @@ pub trait TaskRunnerApi: Send + Sync {
     /// The caller must not hold the task's lock: the agent's own commands
     /// take it.
     fn run(&self, slug: &TaskSlug, observer: &dyn RunObserver) -> Result<TaskRun, TaskError>;
-
-    /// Drives every task whose next move is an agent's, the oldest first,
-    /// one after another. A task another run already drives is left to it.
-    fn run_waiting(&self, observer: &dyn RunObserver) -> Result<Vec<TaskRun>, TaskError>;
 }
 
 impl TaskRunnerApi for TaskRunner {
@@ -104,44 +101,46 @@ impl TaskRunnerApi for TaskRunner {
         if task.waits_on_agent() {
             self.ensure_ready(&task)?;
         }
+        observer.run_accepted(slug);
         while task.waits_on_agent() {
-            let run = self.run_phase(&task, observer)?;
+            let Some(run) = self.run_phase(&task, observer)? else {
+                break;
+            };
             observer.phase_ended(&run);
             task = run.task.clone();
             phases.push(run);
         }
         Ok(TaskRun { phases, task })
     }
-
-    fn run_waiting(&self, observer: &dyn RunObserver) -> Result<Vec<TaskRun>, TaskError> {
-        self.finder
-            .list()?
-            .into_iter()
-            .filter(Task::waits_on_agent)
-            .filter_map(|task| match self.run(&task.slug, observer) {
-                Err(TaskError::AlreadyRunning(_)) => None,
-                run => Some(run),
-            })
-            .collect()
-    }
 }
 
 impl TaskRunner {
-    fn run_phase(&self, task: &Task, observer: &dyn RunObserver) -> Result<PhaseRun, TaskError> {
+    /// Runs the task's phase, or nothing if the observer says not to go
+    /// on.
+    fn run_phase(
+        &self,
+        task: &Task,
+        observer: &dyn RunObserver,
+    ) -> Result<Option<PhaseRun>, TaskError> {
         let (slug, phase) = (&task.slug, task.phase);
         if task.reported.is_some() {
-            return self.act_on_report(slug);
+            return match observer.goes_on(task) {
+                true => self.act_on_report(slug).map(Some),
+                false => Ok(None),
+            };
         }
         let session = self.session_for(task)?;
-        let started = self.record_start(slug)?;
+        let Some(started) = self.record_start(slug, observer)? else {
+            return Ok(None);
+        };
         observer.agent_started(slug, phase, &session.log);
         let exit = self.agents.run(&session)?;
-        Ok(PhaseRun {
+        Ok(Some(PhaseRun {
             phase,
             exit: Some(exit),
             task: self.settle(&started, exit, &session.log)?,
             log: Some(session.log),
-        })
+        }))
     }
 
     /// Everything that would stop the task somewhere on its way, found
@@ -211,11 +210,22 @@ impl TaskRunner {
             .join(format!("{at}-{}.jsonl", task.phase))
     }
 
-    fn record_start(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+    /// Records that an agent starts, unless the observer says not to go
+    /// on. It is asked last, with the task in hand, so that nothing the
+    /// run has to wait for comes between its yes and the agent.
+    fn record_start(
+        &self,
+        slug: &TaskSlug,
+        observer: &dyn RunObserver,
+    ) -> Result<Option<Task>, TaskError> {
         let _lock = self.locks.acquire(slug)?;
-        let started = self.finder.find(slug)?.agent_started(self.clock.now());
+        let found = self.finder.find(slug)?;
+        if !observer.goes_on(&found) {
+            return Ok(None);
+        }
+        let started = found.agent_started(self.clock.now());
         self.tasks.save(&started)?;
-        Ok(started)
+        Ok(Some(started))
     }
 
     /// Acts on what the agent left on the task. The agent's word is only
@@ -254,4 +264,764 @@ fn left(task: &Task, phase: Phase) -> bool {
 
 fn timeout(config: &FactoryConfig) -> Duration {
     Duration::from_secs(config.agent.timeout_minutes * SECONDS_PER_MINUTE)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::api::error::ApiError;
+    use crate::domain::agent::agent_exit::AgentExit;
+    use crate::domain::agent::run_observer::SilentObserver;
+    use crate::domain::config::factory_config::FactoryConfig;
+    use crate::domain::config::phase_config::PhaseConfig;
+    use crate::domain::pull_request::pull_request::PullRequest;
+    use crate::domain::pull_request::pull_request_state::PullRequestState;
+    use crate::domain::services::gate_checker::GateChecker;
+    use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+    use crate::domain::services::playbook_finder::PlaybookFinder;
+    use crate::domain::services::task_advancer::{TaskAdvancer, TaskAdvancerApi};
+    use crate::domain::task::outcome::Outcome;
+    use crate::domain::worktree::worktree::Worktree;
+    use crate::infrastructure::repositories::claude_agent_runner::{
+        AgentScript, InMemoryAgentRunner,
+    };
+    use crate::infrastructure::repositories::file_task_repository::{
+        FileTaskRepository, TaskRepository,
+    };
+    use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+    use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+    use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::infrastructure::shared::task_lock::TaskLocks;
+    use crate::test_support::{
+        after, clock, config_repository, finding_repository, playbook, playbook_repository,
+        question_repository, reported_in, slug, some_config, task_in, task_repository,
+    };
+
+    const WORKTREE: &str = "/worktrees/add-due-dates";
+    const PULL_REQUEST: &str = "https://example.test/pr/1";
+
+    #[test]
+    fn it_should_run_every_phase_until_the_pull_request_is_open() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
+        ]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let built = passed(
+            in_worktree(Phase::Building),
+            Phase::Building,
+            Phase::Verification,
+        );
+        let verified = passed(built.clone(), Phase::Verification, Phase::Publishing);
+        let published = Task {
+            pull_request_url: Some(PULL_REQUEST.to_string()),
+            ..passed(verified.clone(), Phase::Publishing, Phase::Published)
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![
+                    phase_run(&dir, Phase::Building, AgentExit::Completed, &built),
+                    phase_run(&dir, Phase::Verification, AgentExit::Completed, &verified),
+                    phase_run(&dir, Phase::Publishing, AgentExit::Completed, &published),
+                ],
+                task: published.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![published]);
+        assert_eq!(
+            started(&agents),
+            vec![
+                session(&dir, Phase::Building),
+                session(&dir, Phase::Verification),
+                session(&dir, Phase::Publishing),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_stop_where_a_human_judges_the_plan() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::Done,
+            None,
+        )]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents, &declared());
+        let planned = passed(
+            in_worktree(Phase::Planning),
+            Phase::Planning,
+            Phase::ReadyToBuild,
+        );
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![phase_run(
+                    &dir,
+                    Phase::Planning,
+                    AgentExit::Completed,
+                    &planned
+                )],
+                task: planned.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![planned]);
+    }
+
+    #[test]
+    fn it_should_stop_if_the_agent_needs_a_human() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::NeedsHuman,
+            Some("2 question(s)"),
+        )]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let waiting = Task {
+            blocked: Some("2 question(s)".to_string()),
+            ..after(
+                agent_started(in_worktree(Phase::Planning), Phase::Planning),
+                "needs-human",
+                Phase::Planning,
+                Phase::Planning,
+                Some("2 question(s)"),
+            )
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![phase_run(
+                    &dir,
+                    Phase::Planning,
+                    AgentExit::Completed,
+                    &waiting
+                )],
+                task: waiting.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting]);
+        assert_eq!(started(&agents), vec![session(&dir, Phase::Planning)]);
+    }
+
+    #[test]
+    fn it_should_run_the_phase_again_if_its_gate_fails() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::failing(&["ci green"]));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![
+            reports(tasks.clone(), Outcome::Done, None),
+            advances_by_hand(tasks.clone(), advancer.clone()),
+        ]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let failed_once = Task {
+            failed_gates: 1,
+            ..gate_failed(in_worktree(Phase::Publishing), Phase::Publishing)
+        };
+        let failed_twice = Task {
+            failed_gates: 2,
+            blocked: Some("round cap reached in publishing; gate failed: ci green".to_string()),
+            ..gate_failed(failed_once.clone(), Phase::Publishing)
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![
+                    phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_once),
+                    phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_twice),
+                ],
+                task: failed_twice.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![failed_twice]);
+    }
+
+    #[test]
+    fn it_should_count_a_round_if_the_agent_reports_nothing() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![
+            ends(AgentExit::TimedOut),
+            ends(AgentExit::Failed(Some(1))),
+        ]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let log = log(&dir, Phase::Publishing).display().to_string();
+        let timed_out = format!(
+            "the agent ran out of time and was stopped without reporting an outcome; its log \
+             is {log}"
+        );
+        let failed = format!(
+            "the agent exited with status 1 without reporting an outcome; its log is {log}"
+        );
+        let stalled_once = Task {
+            failed_gates: 1,
+            ..after(
+                agent_started(in_worktree(Phase::Publishing), Phase::Publishing),
+                "agent stalled",
+                Phase::Publishing,
+                Phase::Publishing,
+                Some(&timed_out),
+            )
+        };
+        let stalled_twice = Task {
+            failed_gates: 2,
+            blocked: Some(format!("round cap reached in publishing; {failed}")),
+            ..after(
+                agent_started(stalled_once.clone(), Phase::Publishing),
+                "agent stalled",
+                Phase::Publishing,
+                Phase::Publishing,
+                Some(&failed),
+            )
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![
+                    phase_run(&dir, Phase::Publishing, AgentExit::TimedOut, &stalled_once),
+                    phase_run(
+                        &dir,
+                        Phase::Publishing,
+                        AgentExit::Failed(Some(1)),
+                        &stalled_twice
+                    ),
+                ],
+                task: stalled_twice.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![stalled_twice]);
+    }
+
+    #[test]
+    fn it_should_start_nothing_if_what_the_run_needs_is_missing() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::missing(
+            "the agent's command `claude` was not found",
+        ));
+        let configs = config_repository(
+            &dir,
+            &FactoryConfig {
+                building: PhaseConfig::with_playbook("rust-build"),
+                verification: PhaseConfig::with_playbook("rust-audit"),
+                ..some_config()
+            },
+        );
+        let playbooks = PlaybookFinder::new(
+            configs.clone(),
+            playbook_repository(&dir, &[playbook(&dir, "rust-build", Phase::Building)]),
+        );
+        let runner = TaskRunner::new(
+            tasks.clone(),
+            configs,
+            playbooks,
+            advancer,
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::unreachable(
+                "`gh` is not logged in to GitHub",
+            )),
+            TaskLocks::new(dir.paths()),
+            dir.paths(),
+            clock(),
+        );
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "not-ready-to-run",
+                "cannot run 'add-due-dates': the agent's command `claude` was not found; `gh` \
+                 is not logged in to GitHub; playbook 'rust-audit' not found; create \
+                 rust-audit.md in the playbooks directory (~/.factory/playbooks, or \
+                 $FACTORY_HOME/playbooks); no playbook declared for publishing; set `playbook` \
+                 under [publishing] in the config"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_act_on_a_report_nobody_acted_on_without_starting_an_agent() {
+        let dir = TestFactoryDir::new();
+        let reported = Task {
+            worktree_path: Some(WORKTREE.to_string()),
+            ..reported_in(Phase::Publishing, Outcome::Done, None)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&reported));
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let published = Task {
+            phase: Phase::Published,
+            reported: None,
+            pull_request_url: Some(PULL_REQUEST.to_string()),
+            ..after(reported, "done", Phase::Publishing, Phase::Published, None)
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![PhaseRun {
+                    phase: Phase::Publishing,
+                    exit: None,
+                    log: None,
+                    task: published.clone(),
+                }],
+                task: published.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![published]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_run_nothing_if_the_next_move_is_not_an_agents() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::ReadyToBuild)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![],
+                task: in_worktree(Phase::ReadyToBuild),
+            })
+        );
+        assert_eq!(
+            tasks.list().unwrap(),
+            vec![in_worktree(Phase::ReadyToBuild)]
+        );
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_fail_to_run_a_task_an_agent_is_already_running() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let _running = TaskLocks::new(dir.paths())
+            .try_acquire_run(&slug())
+            .unwrap();
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "already-running",
+                "an agent is already running task 'add-due-dates'"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_fail_to_run_a_missing_task() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let runner = task_runner(&dir, tasks, advancer, agents, &declared());
+
+        assert_eq!(
+            run(&runner),
+            Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+        );
+    }
+
+    #[test]
+    fn it_should_stop_between_two_phases_if_the_observer_says_not_to_go_on() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::Done,
+            None,
+        )]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let built = passed(
+            in_worktree(Phase::Building),
+            Phase::Building,
+            Phase::Verification,
+        );
+
+        let response = runner
+            .run(&slug(), &OnePhaseObserver::default())
+            .map_err(ApiError::from);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![phase_run(
+                    &dir,
+                    Phase::Building,
+                    AgentExit::Completed,
+                    &built
+                )],
+                task: built.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![built]);
+        assert_eq!(started(&agents), vec![session(&dir, Phase::Building)]);
+    }
+
+    #[test]
+    fn it_should_start_no_agent_if_the_observer_says_not_to_go_on() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+
+        let response = runner
+            .run(&slug(), &NoPhaseObserver)
+            .map_err(ApiError::from);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![],
+                task: in_worktree(Phase::Building),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_say_the_run_is_accepted_before_any_agent_starts() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::Done,
+            None,
+        )]));
+        let runner = task_runner(&dir, tasks, advancer, agents, &declared());
+        let observer = RecordingObserver::default();
+
+        runner.run(&slug(), &observer).unwrap();
+
+        assert_eq!(
+            observer.seen(),
+            vec!["accepted", "agent started", "phase ended"]
+        );
+    }
+
+    #[test]
+    fn it_should_not_say_a_run_it_refuses_is_accepted() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::missing("no agent"));
+        let runner = task_runner(&dir, tasks, advancer, agents, &declared());
+        let observer = RecordingObserver::default();
+
+        let response = runner.run(&slug(), &observer).map_err(ApiError::from);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "not-ready-to-run",
+                "cannot run 'add-due-dates': no agent"
+            ))
+        );
+        assert_eq!(observer.seen(), Vec::<&str>::new());
+    }
+
+    /// Lets a run do one phase and no more.
+    #[derive(Default)]
+    struct OnePhaseObserver {
+        asked: std::cell::Cell<bool>,
+    }
+
+    impl RunObserver for OnePhaseObserver {
+        fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, _log: &Path) {}
+        fn phase_ended(&self, _run: &PhaseRun) {}
+        fn goes_on(&self, _task: &Task) -> bool {
+            !self.asked.replace(true)
+        }
+    }
+
+    /// Lets a run start nothing.
+    struct NoPhaseObserver;
+
+    impl RunObserver for NoPhaseObserver {
+        fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, _log: &Path) {}
+        fn phase_ended(&self, _run: &PhaseRun) {}
+        fn goes_on(&self, _task: &Task) -> bool {
+            false
+        }
+    }
+
+    /// Remembers what a run told it, in order.
+    #[derive(Default)]
+    struct RecordingObserver {
+        seen: std::sync::Mutex<Vec<&'static str>>,
+    }
+
+    impl RecordingObserver {
+        fn seen(&self) -> Vec<&'static str> {
+            self.seen.lock().unwrap().clone()
+        }
+    }
+
+    impl RunObserver for RecordingObserver {
+        fn run_accepted(&self, _slug: &TaskSlug) {
+            self.seen.lock().unwrap().push("accepted");
+        }
+        fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, _log: &Path) {
+            self.seen.lock().unwrap().push("agent started");
+        }
+        fn phase_ended(&self, _run: &PhaseRun) {
+            self.seen.lock().unwrap().push("phase ended");
+        }
+    }
+
+    /// Drives the task every test uses, with nobody following.
+    fn run(runner: &TaskRunner) -> Result<TaskRun, ApiError> {
+        runner.run(&slug(), &SilentObserver).map_err(ApiError::from)
+    }
+
+    /// Fills in the playbooks, access to pull requests, the locks and the
+    /// clock, which no test observes.
+    fn task_runner(
+        dir: &TestFactoryDir,
+        tasks: Arc<FileTaskRepository>,
+        advancer: TaskAdvancer,
+        agents: Arc<InMemoryAgentRunner>,
+        config: &FactoryConfig,
+    ) -> TaskRunner {
+        let configs = config_repository(dir, config);
+        let playbooks = PlaybookFinder::new(
+            configs.clone(),
+            playbook_repository(
+                dir,
+                &[
+                    playbook(dir, "openspec-plan", Phase::Planning),
+                    playbook(dir, "rust-build", Phase::Building),
+                    playbook(dir, "rust-audit", Phase::Verification),
+                    playbook(dir, "pr-with-evidence", Phase::Publishing),
+                ],
+            ),
+        );
+        TaskRunner::new(
+            tasks,
+            configs,
+            playbooks,
+            advancer,
+            agents,
+            Arc::new(FakePullRequestRepository::empty()),
+            TaskLocks::new(dir.paths()),
+            dir.paths(),
+            clock(),
+        )
+    }
+
+    /// An advancer over a task whose work is committed and whose pull
+    /// request is open, so that only the declared checks decide a gate.
+    fn task_advancer(
+        dir: &TestFactoryDir,
+        tasks: Arc<FileTaskRepository>,
+        check_runner: FakeCheckRunner,
+    ) -> TaskAdvancer {
+        let pull_requests = Arc::new(FakePullRequestRepository::with(
+            &slug(),
+            PullRequest {
+                url: PULL_REQUEST.to_string(),
+                state: PullRequestState::Open,
+            },
+        ));
+        let gate_checker = GateChecker::new(
+            config_repository(dir, &declared()),
+            pull_requests.clone(),
+            Arc::new(InMemoryWorktreeRepository::with(
+                Worktree::for_task(&slug(), "main"),
+                0,
+                1,
+            )),
+            Arc::new(check_runner),
+            finding_repository(dir, &[]),
+            question_repository(dir, &[]),
+        );
+        TaskAdvancer::new(tasks, gate_checker, pull_requests, clock())
+    }
+
+    /// A project with a playbook for every phase an agent works in.
+    fn declared() -> FactoryConfig {
+        FactoryConfig {
+            planning: PhaseConfig::with_playbook("openspec-plan"),
+            building: PhaseConfig::with_playbook("rust-build"),
+            verification: PhaseConfig::with_playbook("rust-audit"),
+            publishing: PhaseConfig::with_playbook("pr-with-evidence")
+                .with_check("ci green", "gh pr checks {task}"),
+            ..some_config()
+        }
+    }
+
+    fn in_worktree(phase: Phase) -> Task {
+        Task {
+            worktree_path: Some(WORKTREE.to_string()),
+            ..task_in(phase)
+        }
+    }
+
+    /// An agent that reports done and then advances the task by hand, which
+    /// leaves the factory nothing to act on.
+    fn advances_by_hand(tasks: Arc<FileTaskRepository>, advancer: TaskAdvancer) -> AgentScript {
+        Box::new(move |session| {
+            OutcomeReporter::new(tasks.clone(), clock())
+                .report(&session.slug, Outcome::Done, None)
+                .unwrap();
+            advancer.advance(&session.slug).unwrap();
+            AgentExit::Completed
+        })
+    }
+
+    /// An agent that reports an outcome and leaves acting on it to the
+    /// factory, as the phase skills tell it to.
+    fn reports(
+        tasks: Arc<FileTaskRepository>,
+        outcome: Outcome,
+        reason: Option<&'static str>,
+    ) -> AgentScript {
+        Box::new(move |session| {
+            OutcomeReporter::new(tasks.clone(), clock())
+                .report(&session.slug, outcome, reason.map(String::from))
+                .unwrap();
+            AgentExit::Completed
+        })
+    }
+
+    /// An agent that ends without telling the factory anything.
+    fn ends(exit: AgentExit) -> AgentScript {
+        Box::new(move |_| exit)
+    }
+
+    fn agent_started(task: Task, phase: Phase) -> Task {
+        after(task, "agent started", phase, phase, None)
+    }
+
+    /// The task after an agent reported done in a phase and its gate passed.
+    fn passed(task: Task, from: Phase, to: Phase) -> Task {
+        let reported = after(agent_started(task, from), "reported done", from, from, None);
+        Task {
+            phase: to,
+            ..after(reported, "done", from, to, None)
+        }
+    }
+
+    /// The task after an agent reported done in a phase and its gate failed
+    /// on the declared check.
+    fn gate_failed(task: Task, phase: Phase) -> Task {
+        let reported = after(
+            agent_started(task, phase),
+            "reported done",
+            phase,
+            phase,
+            None,
+        );
+        after(reported, "gate failed", phase, phase, Some("ci green"))
+    }
+
+    fn log(dir: &TestFactoryDir, phase: Phase) -> PathBuf {
+        dir.paths()
+            .logs_dir(&slug())
+            .join(format!("20260101T000000Z-{phase}.jsonl"))
+    }
+
+    fn phase_run(dir: &TestFactoryDir, phase: Phase, exit: AgentExit, task: &Task) -> PhaseRun {
+        PhaseRun {
+            phase,
+            exit: Some(exit),
+            log: Some(log(dir, phase)),
+            task: task.clone(),
+        }
+    }
+
+    /// What identifies a session the factory started, without the text of
+    /// its prompt.
+    type Started = (Phase, PathBuf, PathBuf, Vec<String>, Duration, PathBuf);
+
+    fn started(agents: &InMemoryAgentRunner) -> Vec<Started> {
+        agents
+            .sessions()
+            .into_iter()
+            .map(|session| {
+                (
+                    session.phase,
+                    session.worktree,
+                    session.task_dir,
+                    session.allowed_tools,
+                    session.timeout,
+                    session.log,
+                )
+            })
+            .collect()
+    }
+
+    fn session(dir: &TestFactoryDir, phase: Phase) -> Started {
+        let allowed = [
+            "Read",
+            "Edit",
+            "Write",
+            "Glob",
+            "Grep",
+            "Bash(git *)",
+            "Bash(gh *)",
+            "Bash(factory *)",
+            "Bash(openspec *)",
+            "Bash(cargo *)",
+        ];
+        (
+            phase,
+            PathBuf::from(WORKTREE),
+            dir.paths().task_dir(&slug()),
+            allowed.map(String::from).to_vec(),
+            Duration::from_secs(3600),
+            log(dir, phase),
+        )
+    }
 }

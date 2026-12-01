@@ -31,9 +31,9 @@ pub mod question_list;
 pub mod remove;
 pub mod report;
 pub mod run;
+pub mod scheduler;
 pub mod serve;
 pub mod server_address;
-pub mod services;
 pub mod status;
 #[cfg(test)]
 pub mod test_support;
@@ -119,12 +119,25 @@ pub enum Commands {
         #[arg(long)]
         reason: Option<String>,
     },
-    /// Start the agents. Drives a task for as long as the next move is an
-    /// agent's: start a fresh agent for its phase, wait for it, check the
-    /// gate, and go on with the next phase. Stops when the task waits on
-    /// you. Without a task, does so for every task that waits on an agent,
-    /// one after another.
-    Run { task: Option<String> },
+    /// Ask the server to start a task's agent now, ahead of the tasks that
+    /// wait for one and even if the scheduler is paused. The server drives
+    /// the task for as long as the next move is an agent's; this prints
+    /// the task and returns. Without a task, resumes the scheduler, which
+    /// starts an agent for every task that waits on one.
+    Run {
+        task: Option<String>,
+        /// Stay and print what happens to the task, until its next move is
+        /// not an agent's.
+        #[arg(long, requires = "task")]
+        follow: bool,
+    },
+    /// See and pause the server's scheduler, which starts an agent for
+    /// every task that waits on one. With `--project`, for that project
+    /// only.
+    Scheduler {
+        #[command(subcommand)]
+        command: SchedulerCommands,
+    },
     /// Check the gate of the task's current phase without moving the task.
     Gate { task: String },
     /// Act on the reported outcome: check the gate and move the task.
@@ -165,7 +178,8 @@ pub enum Commands {
     /// Delete the record of a backlog, closed or cancelled task.
     Remove { task: String },
     /// Start the factory server on this machine: it serves the API every
-    /// other command is a client of. Runs until it is stopped.
+    /// other command is a client of, and runs the agents. Runs until it is
+    /// stopped, which stops the agents at work.
     Serve {
         /// An address to listen on. Repeat it for several, like the
         /// machine's tailnet address next to this machine's own.
@@ -176,6 +190,17 @@ pub enum Commands {
         #[arg(long)]
         allow_all_interfaces: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SchedulerCommands {
+    /// Show whether the scheduler is paused, the agents at work and the
+    /// tasks that wait for one.
+    Status,
+    /// Stop starting agents. The ones at work finish their phase.
+    Pause,
+    /// Start agents again.
+    Resume,
 }
 
 #[derive(Debug, Subcommand)]

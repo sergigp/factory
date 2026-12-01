@@ -51,6 +51,7 @@ use crate::infrastructure::repositories::shell_check_runner::{CheckRunner, Shell
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
+use crate::infrastructure::shared::agent_host::AgentHost;
 use crate::infrastructure::shared::clock::{Clock, SystemClock};
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, factory_home};
 use crate::infrastructure::shared::repository_root;
@@ -243,8 +244,18 @@ pub trait Wiring: Send + Sync {
 }
 
 /// This machine: `~/.factory`, `git`, `gh`, the shell and the agent the
-/// project configured.
-pub struct MachineWiring;
+/// project configured, started on behalf of a host.
+#[derive(Default)]
+pub struct MachineWiring {
+    agents: AgentHost,
+}
+
+impl MachineWiring {
+    /// This machine, with its agents started and stopped by `agents`.
+    pub fn hosting(agents: AgentHost) -> Self {
+        Self { agents }
+    }
+}
 
 impl Wiring for MachineWiring {
     fn home(&self) -> PathBuf {
@@ -267,7 +278,9 @@ impl Wiring for MachineWiring {
             worktrees: Arc::new(GitWorktreeRepository::new(paths.clone())),
             pull_requests: Arc::new(GithubPullRequestRepository::new(paths.clone())),
             checks: Arc::new(ShellCheckRunner::new(paths.clone())),
-            agents: Arc::new(ClaudeAgentRunner::new(agent.command, agent.model)),
+            agents: Arc::new(
+                ClaudeAgentRunner::new(agent.command, agent.model).hosted_by(self.agents.clone()),
+            ),
             playbooks: self.home().join(PLAYBOOKS_DIR),
         }
     }

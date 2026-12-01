@@ -6,12 +6,26 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::client::Client;
+use super::http_transport::HttpTransport;
 use super::in_process_transport::InProcessTransport;
+use super::server_address::{AddressSource, ServerAddress};
 use factory_core::api::Api;
 use factory_core::api::project_selector::ProjectSelector;
+use factory_core::domain::agent::agent_exit::AgentExit;
+use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use factory_core::domain::task::outcome::Outcome;
+use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::task::Task;
+use factory_core::infrastructure::repositories::claude_agent_runner::{
+    AgentScript, InMemoryAgentRunner,
+};
+use factory_core::infrastructure::repositories::file_task_repository::FileTaskRepository;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 pub use factory_core::test_support::*;
 use factory_core::wiring::{Ports, TestWiring};
+use factory_server::listen_addresses::ListenAddresses;
+use factory_server::server::{self, RunningServer};
+use factory_server::server_config::ServerConfig;
 
 /// The command line in the repository of `dir`, with nothing outside the
 /// factory's files: no worktree, no pull request, and every check passes.
@@ -57,6 +71,59 @@ pub fn api_outside(home: &Path) -> Api {
 /// The command line calling the API in this process, with no server.
 fn in_process(api: Api, project: ProjectSelector) -> Client {
     Client::new(Box::new(InProcessTransport::new(api)), project)
+}
+
+/// The factory server over `api` on a free port of this machine, until
+/// it is dropped. Its scheduler starts `max_agents` agents at once: with
+/// none, only what a test asks to run is.
+pub fn serve(api: Api, max_agents: usize) -> RunningServer {
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    server::start(&anywhere, &ServerConfig { max_agents }, |_| api).unwrap()
+}
+
+/// The command line as it talks to `server`, in the repository of `dir`.
+pub fn client_of(server: &RunningServer, project: ProjectSelector) -> Client {
+    let address = ServerAddress::new(&server.addresses()[0].to_string(), AddressSource::Variable);
+    Client::new(Box::new(HttpTransport::new(address)), project)
+}
+
+/// The factory of the repository in `dir`, whose agents are `agents`, as a
+/// server serves it.
+pub fn api_with_agents(dir: &TestFactoryDir, agents: &Arc<InMemoryAgentRunner>) -> Api {
+    let ports = Ports {
+        agents: agents.clone(),
+        ..ports(dir)
+    };
+    Api::over(Arc::new(TestWiring::new(
+        dir.home(),
+        dir.paths().root(),
+        ports,
+    )))
+}
+
+/// A task in planning with a worktree: it waits on an agent, and one can
+/// be started for it.
+pub fn waiting_on_an_agent() -> Task {
+    Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(Phase::Planning)
+    }
+}
+
+/// An agent that asks a human something and ends, which leaves its task
+/// waiting on a human.
+pub fn asks_a_human(tasks: &Arc<FileTaskRepository>) -> AgentScript {
+    let tasks = tasks.clone();
+    Box::new(move |session| {
+        OutcomeReporter::new(tasks.clone(), clock())
+            .report(
+                &session.slug,
+                Outcome::NeedsHuman,
+                Some("a question".to_string()),
+            )
+            .unwrap();
+        AgentExit::Completed
+    })
 }
 
 /// Fakes with nothing in them, to override the ones a test cares about.

@@ -1,10 +1,10 @@
 # The factory server
 
-Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work): the server serves the API and the events, and the command line is its client; it does not run agents yet, so `factory run` still does, in the terminal. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
+Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work): the server serves the API and the events and runs the agents, and the command line is its client; the app is not a client yet. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
 
 ## Why
 
-Today the factory is a command line on the machine you sit at. Every verb is a short-lived process that reads and writes `~/.factory/`, and agents run only while `factory run` is running in a terminal. That has three limits:
+Before the server, the factory was a command line on the machine you sat at. Every verb was a short-lived process that read and wrote `~/.factory/`, and agents ran only while `factory run` was running in a terminal. That had three limits:
 
 - **Agents stop when the laptop does.** Closing the lid or the terminal kills a phase halfway.
 - **State lives where you typed.** The desktop app has to run on the same machine, because it reads `~/.factory/` and calls the local binary.
@@ -49,7 +49,7 @@ flowchart LR
 | `factory <verb>` | anywhere | A thin client: turns the verb into one request, prints the reply. Same verbs, flags and `--json` output as today. |
 | Web UI | a browser, the phone included | The React front end of `apps/desktop`, served by the server as a page. |
 | Desktop app | a laptop | The same front end in a Tauri window, plus what only a native app can do: system notifications, a menu bar item, opening a worktree in an editor. |
-| Agents | the lab | `claude -p` in the task's worktree, started by the server. They use the command line (`factory report`, `gate`, `question`, `finding`) against the server on `localhost`. |
+| Agents | the lab | `claude -p` in the task's worktree, started by the server. They use the command line (`factory report`, `gate`, `question`, `finding`) against the server on `localhost`: the server starts each one with `FACTORY_SERVER` set to its own address on the machine. |
 
 ### What the command line becomes
 
@@ -66,7 +66,11 @@ A command that names a task in the current directory (no `--project`) still work
 
 `factory serve [--listen <address>]…` listens on `127.0.0.1:7777` unless told otherwise; `--listen` can be repeated, for the tailnet address next to the local one. It refuses `0.0.0.0` and `::` (also written `::ffff:0.0.0.0`) unless `--allow-all-interfaces` is given, which is for a container, where the outside decides what is published.
 
-**For now `factory run` is not a client.** It drives the agents in the process you start it in, on the machine that holds `~/.factory/`, as before the server, and does not look for the server's address. The agents it starts call `factory report` and the like, which are clients: a `factory serve` over the same `~/.factory/` must be running on that machine. Step 3 moves the agents into the server.
+**`factory run` is a client too.** It no longer drives agents: `factory run <task>` asks the server to start that task now and prints the task; with `--follow` it then prints the task's events until its next move is not an agent's. Without a task it resumes the scheduler and prints its state. `factory scheduler status|pause|resume [--project <p>]` shows and pauses the scheduler.
+
+**The server's own address, for its agents,** is the loopback one with the server's port when it listens on loopback or on every interface (as in a container), and else the first address it listens on.
+
+The server reads `~/.factory/server.toml` when it starts (`[server] max_agents`, at least 1), and stops its agents when it is told to stop (SIGTERM, Ctrl-C, SIGHUP when its terminal goes, SIGQUIT) or ends on a failure of its own: each agent leads a process group of its own, which is asked to end, and whatever is left of it after a few seconds is killed. A server that is killed outright (SIGKILL) cannot do that: its agents go on, and should be stopped by hand before it is started again. The signals are the server's from before its first agent can start. A run that is checking a gate when the server stops is left behind after at most 20 seconds, and the server says on its error stream which tasks those were.
 
 ## The API
 
@@ -83,15 +87,19 @@ JSON over HTTP, under `/api/v1` (left out of the table), so the web UI can have 
 | `POST /projects/{p}/tasks` `{description, slug?}` | `add` |
 | `GET /projects/{p}/tasks/{t}` | `status` |
 | `GET /projects/{p}/tasks/{t}/history` | `history` |
-| `POST /projects/{p}/tasks/{t}/{verb}` | `plan`, `build`, `feedback` `{text}`, `answer` `{answers, decisions, comment}`, `close`, `cancel` `{force}`, `report` `{outcome, reason}`, `advance`; `run` in step 3 |
+| `POST /projects/{p}/tasks/{t}/{verb}` | `plan`, `build`, `feedback` `{text}`, `answer` `{answers, decisions, comment}`, `close`, `cancel` `{force}`, `report` `{outcome, reason}`, `advance` |
+| `POST /projects/{p}/tasks/{t}/run` | `run <task>`: starts the task's agent now, ahead of the queue, past `max_agents` and whatever is paused. Answers with the task (as `status`) once the run holds it and has what it needs, before its agent ends. Refused with `no-agent-works` or `blocked` when the next move is not an agent's, `already-running`, `not-ready-to-run` |
+| `GET /scheduler` | `scheduler status`: `{ max_agents, paused, paused_projects, running: [{ project, task, log }], queue: [{ project, task, waiting_since, paused, problem }] }`. `log` is the name of the log of the session at work; `problem` is why the task's last run did not start or failed |
+| `POST /scheduler/pause`, `POST /scheduler/resume` `{project?}` | `scheduler pause`, `scheduler resume` (and `run` without a task): for the project named, or for every project. Answer with the scheduler's state. A project the factory does not know is `project-not-found` |
 | `DELETE /projects/{p}/tasks/{t}` | `remove` |
 | `GET /projects/{p}/tasks/{t}/gate` | `gate` |
 | `GET`/`POST /projects/{p}/tasks/{t}/questions` | `question list`, `question add` |
 | `GET`/`POST /projects/{p}/tasks/{t}/findings`, `POST …/findings/fixed` `{ids}` | `finding list`, `finding add`, `finding fixed` |
 | `GET /projects/{p}/tasks/{t}/instructions` | `instructions` |
 | `GET /projects/{p}/tasks/{t}/plan` | new: `{ slug, files: [{ path, content }] }`, the files under the task's `plan` path in its worktree, each with its path relative to it. Links are not followed, and a plan path that leads out of the worktree (through `..` or a link) has no files: nothing outside the worktree is read |
-| `GET /projects/{p}/tasks/{t}/logs` | new: `{ slug, logs: [{ name, bytes }] }`, the agent sessions' logs; with `?name=<name>`, `{ name, content }` of one. Following a log live (`?follow=true`) comes in step 3 |
+| `GET /projects/{p}/tasks/{t}/logs` | new: `{ slug, logs: [{ name, bytes }] }`, the agent sessions' logs; with `?name=<name>`, `{ name, content }` of one. With `?follow=true`, a log as Server-Sent Events: one event per line, whose data is the line, from the log's first line, then an event named `end` once the session that writes it is over (at once for a session that already is). The log is the one named, or else the one of the session at work, or else the newest; a task with no log is `log-not-found` |
 | `GET /events` | new: the event stream |
+| `GET /projects/{p}/tasks/{t}/events` | new: the event stream of one task |
 
 **The project and the task** are `{p}`, the project's name under `~/.factory/`, and `{t}`, the task's slug. A `-` in the place of either means "not here":
 
@@ -102,18 +110,19 @@ A name in the path wins over the query. `directory` is an absolute path on the s
 
 **Errors** keep the shape and the codes of today's `--json`: `{ "error": "<message>", "code": "<code>" }` (see the error codes in the [README](../README.md#error-codes)). The HTTP status follows the code: `not-found` and the other `*-not-found` codes are 404, `internal` is 500, `invalid-input` is 400, every other refusal is 409. Every answer of the API's router that is not a success has that shape, also what never reaches the core: a request it cannot read (a body that is not the JSON expected or is over 2 MB, a query, a name in the path that is not UTF-8) is `invalid-input`, 400; a route it does not have, or a verb of a task it does not know, is `not-found`, 404; a route asked with a method it does not take is `not-found` too, with status 405, the one status that does not follow from the code. The one exception is below the router: the HTTP layer refuses a malformed request, or a request line over about 64 KB, with a bare status and no body (400, 414), which the command line reports as `internal`. A failed gate and an `advance` that did not move the task are a 200 with their normal view and nothing added, as they exit 1 today with no code: the client reads `passed` in the gate's view and `moved` in the advance's, prints the view and exits 1 when it is false.
 
-**Events** are Server-Sent Events whose data is `{ "project", "task", "kind" }`, where `kind` is `changed`, `waits-on-human`, `agent-started` or `agent-finished` (the last two come with the scheduler, in step 3). `changed` is sent after each command that succeeded, and `waits-on-human` after it when the command made the task's next move a human's; a task that is added waiting on a human only gets `changed`. `task` is null for `init`. A listener gets the events from when it connects: it asks the API for the state first. They replace the desktop app's file watcher: the server is the only writer, so it knows every change as it makes it, and it never has to watch a folder.
+**Events** are Server-Sent Events whose data is `{ "project", "task", "kind" }`, where `kind` is `changed`, `waits-on-human`, `agent-started` or `agent-finished`. `changed` is sent after each command that succeeded, and `waits-on-human` after it when the command made the task's next move a human's; a task that is added waiting on a human only gets `changed`. `task` is null for `init`. A run of the scheduler sends `changed` then `agent-started` when it starts an agent's session (starting it is recorded on the task), and when the session's phase ends `agent-finished`, `changed` and, if the task is now a human's, `waits-on-human`. A run that fails sends `agent-finished` if a session was at work, then `changed`. Pausing and resuming the scheduler send no event. A listener gets the events from when it connects: it asks the API for the state first. They replace the desktop app's file watcher: the server is the only writer, so it knows every change as it makes it, and it never has to watch a folder.
 
 ## Running agents
 
 The server replaces `factory run` in a terminal with a scheduler.
 
-- **It picks up work by itself.** Every task whose next move is an agent's (`waits_on = agent`) is started, as `factory run` with no task does today. A human verb no longer needs a `factory run` after it: `build` or `answer` is enough, and the scheduler starts the agent. This is iteration 5 of the [roadmap](roadmap.md).
-- **Concurrency is limited.** `[server] max_agents` in the server's config, 2 by default. Tasks wait in the order they started waiting.
-- **It can be paused,** for one project or for all of them, so the lab stops spending tokens without cancelling anything.
-- **Each run is the same as today:** preflight, run lock, a fresh `claude -p` per phase, the gate after it. The code is `TaskRunner`, called from a worker instead of from the command line.
-- **`run` stays as a request** to start a task now, ahead of the queue, or after a pause.
-- **A restart loses no work.** Agents are children of the server, so if it stops they stop, as with Ctrl-C today: the work stays in the worktree, the task stays in its phase, and the scheduler starts a fresh agent when the server is back.
+- **It picks up work by itself.** When the server starts and after every event, every task whose next move is an agent's (`waits_on = agent`) and that no agent runs is started. A human verb needs no `factory run` after it: `build` or `answer` is enough, and the scheduler starts the agent. This is iteration 5 of the [roadmap](roadmap.md).
+- **Concurrency is limited.** `[server] max_agents` in `~/.factory/server.toml`, 3 by default. Tasks wait in the order they started waiting: the one whose last change is oldest goes first.
+- **It can be paused,** for one project or for all of them, so the lab stops spending tokens without cancelling anything. An agent at work finishes its phase; the task's next phase waits. Once the pause is answered no agent starts for what is paused. The pauses are kept in `~/.factory/scheduler.json`, next to `server.toml`, so a restart does not forget them. Resuming everything also resumes the projects paused by name.
+- **Each run is the same as before the server:** preflight, run lock, a fresh `claude -p` per phase, the gate after it. The code is `TaskRunner`, called from a thread of the server instead of from the command line.
+- **`run` stays as a request** to start a task now: ahead of the queue, past `max_agents`, and whatever is paused. A task started this way is driven through its phases even while the scheduler is paused.
+- **A task that cannot start does not stop the others.** One whose preflight fails, or whose run ends in an error, stays in the queue with why (`problem` in `GET /scheduler`). The scheduler leaves it alone until the task changes, or until `run` or `resume` asks again, so a broken task is not retried on every event. If the tasks themselves cannot be read, the scheduler starts nothing and says why on the server's error stream; `GET /scheduler` then fails with the same reason.
+- **A restart loses no work.** Agents are children of the server, and it stops them when it stops: the work stays in the worktree, the task stays in its phase with nothing counted against it, and the scheduler starts a fresh agent when the server is back.
 
 ## Where things live
 
@@ -149,9 +158,9 @@ The desktop app already talks to the factory through one interface, `Factory` in
 
 Each step is usable on its own.
 
-1. **One API in the core.** Done. A `Command` per verb that changes state and a `Query` per verb that reads, returning views and the coded errors (`factory_core::api`). Each is sent with a project selector: the caller's directory and, optionally, a project's name. The command line calls it in-process. A refactor: no behaviour changes. `run` is not part of it: it joins in step 3.
-2. **`factory serve`, without agents.** Done. A `factory-server` crate serving that API and the event stream, with the plan and the logs of a task as data. The command line is a client over HTTP; its tests call the API in-process, behind the same trait. `factory run` is the exception: it stays in-process until step 3.
-3. **The scheduler.** The server runs agents; `factory run` becomes a request. Concurrency and pause.
+1. **One API in the core.** Done. A `Command` per verb that changes state and a `Query` per verb that reads, returning views and the coded errors (`factory_core::api`). Each is sent with a project selector: the caller's directory and, optionally, a project's name. The command line calls it in-process. A refactor: no behaviour changes. `run` is not part of it: it is a request to the server's scheduler (step 3).
+2. **`factory serve`, without agents.** Done. A `factory-server` crate serving that API and the event stream, with the plan and the logs of a task as data. The command line is a client over HTTP; its tests call the API in-process, behind the same trait.
+3. **The scheduler.** Done. The server runs agents; `factory run` is a request. Concurrency and pause.
 4. **The app as a client.** The `Factory` implementation over HTTP; the file watcher goes. Build the human verbs (step 4 of the app) here, not over the binary.
 5. **The web UI and the lab.** The server serves the front end; run it as a service on the lab, reach it over Tailscale from the laptop and the phone.
 6. **Notifications.** Desktop first, from the event stream. Phone after: web push, or a push service such as ntfy.

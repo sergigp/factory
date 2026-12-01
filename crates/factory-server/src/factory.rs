@@ -49,6 +49,11 @@ impl Factory {
         self.api.query(project, query)
     }
 
+    /// The name of the project a request is about, as events carry it.
+    pub fn project_name(&self, project: &ProjectSelector) -> Result<String, ApiError> {
+        self.api.project_name(project)
+    }
+
     fn announce(
         &self,
         project: &ProjectSelector,

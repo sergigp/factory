@@ -1,5 +1,5 @@
-//! The HTTP adapter: one route per verb of the core's API, under
-//! `/api/v1`. Bodies are the core's views; a refusal is
+//! The HTTP adapter: one route per verb of the core's API and of the
+//! scheduler, under `/api/v1`. Bodies are the core's views; a refusal is
 //! `{ "error", "code" }` with the status of its code.
 
 mod blocking;
@@ -7,7 +7,9 @@ pub mod dto;
 pub mod error;
 mod events;
 mod extract;
+mod log_stream;
 mod projects;
+mod scheduler;
 mod tasks;
 #[cfg(test)]
 mod tests;
@@ -23,6 +25,7 @@ use factory_core::api::project_selector::ProjectSelector;
 
 use crate::events::EventBus;
 use crate::factory::Factory;
+use crate::scheduler::Scheduler;
 use crate::{API_ROOT, ELSEWHERE};
 use dto::RequestQuery;
 use error::HttpError;
@@ -34,6 +37,13 @@ const MISSING_DIRECTORY: &str = "name a project, or say where you work: /project
 struct ApiServices {
     factory: Factory,
     events: EventBus,
+    scheduler: Scheduler,
+}
+
+impl FromRef<ApiServices> for Scheduler {
+    fn from_ref(services: &ApiServices) -> Self {
+        services.scheduler.clone()
+    }
 }
 
 impl FromRef<ApiServices> for Factory {
@@ -50,12 +60,15 @@ impl FromRef<ApiServices> for EventBus {
 
 /// Every route of the API. Whatever else is asked for is refused as JSON
 /// too.
-pub fn router(factory: Factory) -> Router {
+pub fn router(factory: Factory, scheduler: Scheduler) -> Router {
     let events = factory.events();
     let task = "/projects/{project}/tasks/{task}";
     let api = Router::new()
         .route("/version", get(version::show))
         .route("/events", get(events::stream))
+        .route("/scheduler", get(scheduler::status))
+        .route("/scheduler/pause", post(scheduler::pause))
+        .route("/scheduler/resume", post(scheduler::resume))
         .route("/projects", get(projects::list).post(projects::init))
         .route("/tasks", get(projects::board))
         .route("/projects/{project}/config", get(projects::config))
@@ -81,9 +94,15 @@ pub fn router(factory: Factory) -> Router {
             get(tasks::findings).post(tasks::record_finding),
         )
         .route(&format!("{task}/findings/fixed"), post(tasks::fix_findings))
+        .route(&format!("{task}/events"), get(events::stream_of_task))
+        .route(&format!("{task}/run"), post(tasks::run))
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)
-        .with_state(ApiServices { factory, events });
+        .with_state(ApiServices {
+            factory,
+            events,
+            scheduler,
+        });
     Router::new().nest(API_ROOT, api).fallback(no_route)
 }
 

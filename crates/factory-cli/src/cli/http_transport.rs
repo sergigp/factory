@@ -1,4 +1,5 @@
 use std::cell::OnceCell;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::time::Duration;
 
@@ -7,7 +8,7 @@ use serde::de::DeserializeOwned;
 
 use super::error::CliError;
 use super::server_address::{SERVER_VARIABLE, ServerAddress, config_file};
-use super::transport::Transport;
+use super::transport::{SchedulerRequest, TaskEvents, Transport};
 use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
@@ -26,10 +27,12 @@ use factory_core::views::project_board_view::ProjectBoardListView;
 use factory_core::views::project_view::ProjectListView;
 use factory_core::views::question_view::{QuestionListView, QuestionView};
 use factory_core::views::remove_view::RemoveView;
+use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::{TaskListView, TaskView};
+use factory_server::events::Event;
 use factory_server::http::dto::{
     AddRequest, AnswerRequest, CancelRequest, FeedbackRequest, FixedRequest, InitRequest,
-    ReportRequest, VersionView,
+    PauseRequest, ReportRequest, VersionView,
 };
 use factory_server::{API_ROOT, API_VERSION, ELSEWHERE};
 
@@ -188,6 +191,42 @@ impl Transport for HttpTransport {
             }
         }
     }
+
+    fn run(&self, project: &ProjectSelector, task: &str) -> Result<TaskView, CliError> {
+        sendable(&project.directory)?;
+        self.check_version()?;
+        self.call(self.on_task("POST", project, task, "/run"), NO_BODY)
+    }
+
+    fn scheduler(&self, request: SchedulerRequest) -> Result<SchedulerView, CliError> {
+        self.check_version()?;
+        let change = |path: &str, project: Option<String>| {
+            self.call(self.request("POST", path), Some(&PauseRequest { project }))
+        };
+        match request {
+            SchedulerRequest::Status => self.call(self.request("GET", "/scheduler"), NO_BODY),
+            SchedulerRequest::Pause { project } => change("/scheduler/pause", project),
+            SchedulerRequest::Resume { project } => change("/scheduler/resume", project),
+        }
+    }
+
+    /// The server sends each event as a line of data. A stream that ends
+    /// or cannot be read gives one last error.
+    fn events(&self, project: &ProjectSelector, task: &str) -> Result<TaskEvents, CliError> {
+        sendable(&project.directory)?;
+        self.check_version()?;
+        let request = self.on_task("GET", project, task, "/events");
+        let stream = BufReader::new(self.answered(request.call())?.into_reader());
+        let closed = self.unreadable("the stream of events ended");
+        let events = stream
+            .lines()
+            .map_while(Result::ok)
+            .filter_map(|line| line.strip_prefix("data: ").map(str::to_string))
+            .filter_map(|data| serde_json::from_str::<Event>(&data).ok())
+            .map(Ok)
+            .chain(std::iter::once(Err(closed)));
+        Ok(Box::new(events))
+    }
 }
 
 impl HttpTransport {
@@ -282,10 +321,18 @@ impl HttpTransport {
             Some(body) => request.send_json(body),
             None => request.call(),
         };
+        self.answered(answer)?
+            .into_json::<T>()
+            .map_err(|error| self.unreadable(error))
+    }
+
+    /// The server's answer, or the refusal it answered with.
+    fn answered(
+        &self,
+        answer: Result<ureq::Response, ureq::Error>,
+    ) -> Result<ureq::Response, CliError> {
         match answer {
-            Ok(response) => response
-                .into_json::<T>()
-                .map_err(|error| self.unreadable(error)),
+            Ok(response) => Ok(response),
             Err(ureq::Error::Status(status, response)) => Err(response
                 .into_json::<CliError>()
                 .unwrap_or_else(|_| self.unreadable(format!("status {status}")))),
@@ -399,8 +446,7 @@ mod tests {
     };
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::wiring::{Ports, TestWiring};
-    use factory_server::listen_addresses::ListenAddresses;
-    use factory_server::server::{self, RunningServer};
+    use factory_server::server::RunningServer;
 
     #[test]
     fn it_should_fail_if_no_server_answers() {
@@ -986,8 +1032,7 @@ mod tests {
     /// The factory server on a free port of this machine, until the test
     /// ends.
     fn serve(api: Api) -> RunningServer {
-        let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
-        server::start(api, &anywhere).unwrap()
+        crate::cli::test_support::serve(api, 0)
     }
 
     fn transport(server: &RunningServer) -> HttpTransport {

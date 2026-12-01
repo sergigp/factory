@@ -223,6 +223,29 @@ pub fn config_repository(
     repository
 }
 
+/// Sets the project of `dir` up so that an agent can be started in every
+/// phase: listed under its name, `repository`, with a playbook per phase.
+pub fn ready_for_agents(dir: &TestFactoryDir) {
+    let config = FactoryConfig {
+        repository: Some(dir.paths().root().display().to_string()),
+        planning: PhaseConfig::with_playbook("openspec-plan"),
+        building: PhaseConfig::with_playbook("rust-build"),
+        verification: PhaseConfig::with_playbook("rust-audit"),
+        publishing: PhaseConfig::with_playbook("pr-with-evidence"),
+        ..some_config()
+    };
+    config_repository(dir, &config);
+    playbook_repository(
+        dir,
+        &[
+            playbook(dir, "openspec-plan", Phase::Planning),
+            playbook(dir, "rust-build", Phase::Building),
+            playbook(dir, "rust-audit", Phase::Verification),
+            playbook(dir, "pr-with-evidence", Phase::Publishing),
+        ],
+    );
+}
+
 /// Reads the tasks given, with the questions, findings and locks of the
 /// task every test uses as they are in `dir`.
 pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {

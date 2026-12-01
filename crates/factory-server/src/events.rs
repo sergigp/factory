@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
@@ -17,10 +19,33 @@ pub struct Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EventKind {
-    /// A command changed the task or the project.
+    /// A command, or a move of the server's own while it drives the task,
+    /// changed the task or the project.
     Changed,
     /// The task's next move became a human's.
     WaitsOnHuman,
+    /// The server started an agent's session for the task's phase.
+    AgentStarted,
+    /// That session ended, however it did.
+    AgentFinished,
+}
+
+impl EventKind {
+    /// The kind as events carry it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Changed => "changed",
+            Self::WaitsOnHuman => "waits-on-human",
+            Self::AgentStarted => "agent-started",
+            Self::AgentFinished => "agent-finished",
+        }
+    }
+}
+
+impl fmt::Display for EventKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// Carries every event to whoever listens. An event nobody listens to is

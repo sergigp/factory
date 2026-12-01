@@ -14,6 +14,7 @@ pub mod reply;
 #[cfg(test)]
 mod tests;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use command::Command;
@@ -35,7 +36,7 @@ impl Api {
     /// The factory of this machine.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self::over(Arc::new(MachineWiring))
+        Self::over(Arc::new(MachineWiring::default()))
     }
 
     /// The factory built on the wiring given.
@@ -70,6 +71,11 @@ impl Api {
             .into()),
             query => queries::answer(&self.open(project)?, query),
         }
+    }
+
+    /// Where the factory keeps every project's files.
+    pub fn home(&self) -> PathBuf {
+        self.wiring.home()
     }
 
     /// Opens the services of the project selected: the one named, or else

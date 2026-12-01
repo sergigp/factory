@@ -20,7 +20,7 @@ Each iteration is usable on its own.
 2. **Question loop.** Agents can ask, a human answers, the task resumes in the same phase.
 3. **Planning with explore.** Planning starts with OpenSpec explore and passes the task on to a drafted change.
 4. **Review handling.** Poll GitHub reviews, merge on approval, route requested changes back to building. A first version, driven by a skill, was built and then removed: for now the factory's output is an open pull request, and this is to be designed again.
-5. **Unattended driver and queue.** The binary spawns the agent sessions itself, and approved tasks are picked up without a human starting each run. The first half is built: `factory run` drives one task in the foreground, a fresh agent per phase, from planning to an open pull request. Still to do: a loop over every task, concurrency limits, and telling a human when a task starts waiting on them. These become the scheduler of the factory server ([server.md](server.md)), which runs agents with nobody at a terminal.
+5. **Unattended driver and queue.** The binary spawns the agent sessions itself, and approved tasks are picked up without a human starting each run. Built as the scheduler of the factory server ([server.md](server.md#running-agents)): it starts a fresh agent per phase for every task that waits on one, a few at a time, with nobody at a terminal. Still to do: telling a human when a task starts waiting on them.
 6. **Deploy detection.** Merged to deployed.
 7. **Board UI.** A desktop app, described in [desktop-app.md](desktop-app.md), whose front end a phone also opens as a page. It holds no rules, so it can be built alongside the other iterations rather than last.
 8. **Factory server.** The factory runs as a server on an always-on machine; the command line, the app and agents are its clients. Designed in [server.md](server.md). Iteration 5's loop and iteration 7's live data both rest on it.
@@ -60,7 +60,7 @@ Each iteration is usable on its own.
 - **Evidence:** how a task declares what publishing must attach.
 - **Review comments without a verdict:** treated as changes requested, or ignored until an explicit verdict?
 - **Review feedback that contradicts the plan:** should go to planning rather than building; who decides which?
-- **Concurrency:** today one `factory run` runs one agent at a time. The server limits agents per machine (`max_agents`); the right default is open.
+- **Concurrency:** the server limits agents per machine (`max_agents`, 3 by default); the right default is open.
 
 ## Later ideas
 

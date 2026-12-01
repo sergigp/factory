@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use factory_core::domain::shared::errors::ValidationError;
 
@@ -39,6 +39,24 @@ impl ListenAddresses {
     }
 }
 
+/// Where a process on the server's machine reaches a server bound to
+/// `addresses`: this machine's own address if the server listens on it or
+/// on every interface, as in a container, or else the first address it
+/// listens on.
+pub fn local_url(addresses: &[SocketAddr]) -> Option<String> {
+    let local = |address: &SocketAddr| match address.ip().to_canonical() {
+        ip if ip.is_loopback() => Some(*address),
+        IpAddr::V4(ip) if ip.is_unspecified() => Some((Ipv4Addr::LOCALHOST, address.port()).into()),
+        IpAddr::V6(ip) if ip.is_unspecified() => Some((Ipv6Addr::LOCALHOST, address.port()).into()),
+        _ => None,
+    };
+    addresses
+        .iter()
+        .find_map(local)
+        .or_else(|| addresses.first().copied())
+        .map(|address| format!("http://{address}"))
+}
+
 fn default_address() -> SocketAddr {
     DEFAULT_ADDRESS.parse().expect("the default address parses")
 }
@@ -54,6 +72,29 @@ mod tests {
         assert_eq!(
             addresses,
             Ok(ListenAddresses(vec![address("127.0.0.1:7777")]))
+        );
+    }
+
+    #[test]
+    fn it_should_be_reached_on_this_machine_at_its_own_address_if_it_listens_there() {
+        let urls = [
+            vec![address("100.64.0.1:7777"), address("127.0.0.1:7778")],
+            vec![address("0.0.0.0:7777")],
+            vec![address("[::]:7777")],
+            vec![address("100.64.0.1:7777"), address("192.168.1.2:7778")],
+            vec![],
+        ]
+        .map(|addresses| local_url(&addresses));
+
+        assert_eq!(
+            urls,
+            [
+                Some("http://127.0.0.1:7778".to_string()),
+                Some("http://127.0.0.1:7777".to_string()),
+                Some("http://[::1]:7777".to_string()),
+                Some("http://100.64.0.1:7777".to_string()),
+                None,
+            ]
         );
     }
 
