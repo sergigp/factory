@@ -24,3 +24,18 @@ impl fmt::Display for RemoveView {
         writeln!(f, "removed {}  [{}]", self.slug, self.phase)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_say_which_task_was_removed_from_which_phase() {
+        let view = RemoveView {
+            slug: "add-due-dates".to_string(),
+            phase: "cancelled".to_string(),
+        };
+
+        assert_eq!(view.to_string(), "removed add-due-dates  [cancelled]\n");
+    }
+}

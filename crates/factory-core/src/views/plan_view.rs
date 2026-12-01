@@ -47,3 +47,46 @@ impl fmt::Display for PlanView {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_show_every_file_of_the_plan_under_its_path() {
+        let view = PlanView {
+            slug: "add-due-dates".to_string(),
+            files: vec![
+                file("proposal.md", "# Add due dates\n\nWhy.\n\n"),
+                file("tasks.md", "- [ ] 1.1 Parse the date"),
+            ],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "== proposal.md ==\n\
+             # Add due dates\n\
+             \n\
+             Why.\n\
+             == tasks.md ==\n\
+             - [ ] 1.1 Parse the date\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_a_task_has_no_plan() {
+        let view = PlanView {
+            slug: "add-due-dates".to_string(),
+            files: vec![],
+        };
+
+        assert_eq!(view.to_string(), "add-due-dates  no plan\n");
+    }
+
+    fn file(path: &str, content: &str) -> PlanFileView {
+        PlanFileView {
+            path: path.to_string(),
+            content: content.to_string(),
+        }
+    }
+}

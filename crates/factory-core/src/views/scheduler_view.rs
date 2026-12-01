@@ -122,6 +122,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_say_the_scheduler_runs_for_every_project() {
+        let view = SchedulerView {
+            max_agents: 3,
+            paused: false,
+            paused_projects: vec![],
+            running: vec![],
+            queue: vec![],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "scheduler:  running\nagents:     0 at work, 3 at once\n"
+        );
+    }
+
     fn queued(project: &str, task: &str, paused: bool, problem: Option<&str>) -> QueuedTaskView {
         QueuedTaskView {
             project: project.to_string(),

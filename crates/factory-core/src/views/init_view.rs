@@ -48,3 +48,38 @@ impl fmt::Display for InitView {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_say_where_to_declare_the_commands_after_initialising() {
+        let view = InitView {
+            created: true,
+            ..init()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "initialised with base branch 'main'; declare the build, test and lint commands in \
+             /home/me/.factory/todo-cli/config.toml\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_the_factory_was_already_initialised() {
+        assert_eq!(
+            init().to_string(),
+            "already initialised with base branch 'main'\n"
+        );
+    }
+
+    fn init() -> InitView {
+        InitView {
+            created: false,
+            base_branch: "main".to_string(),
+            config_file: "/home/me/.factory/todo-cli/config.toml".to_string(),
+        }
+    }
+}
