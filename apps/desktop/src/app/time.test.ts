@@ -1,0 +1,53 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { ago, clock, shortDate, useNow } from "./time";
+
+const NOW = new Date(2026, 11, 2, 12, 0);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("should say just now for less than a minute ago", () => {
+  expect(ago(minutesBefore(NOW, 0.5), NOW)).toEqual("just now");
+});
+
+it("should say minutes for less than an hour ago", () => {
+  expect([1, 12, 59].map((minutes) => ago(minutesBefore(NOW, minutes), NOW))).toEqual(["1 min ago", "12 min ago", "59 min ago"]);
+});
+
+it("should say hours for less than a day ago", () => {
+  expect([60, 179, 24 * 60 - 1].map((minutes) => ago(minutesBefore(NOW, minutes), NOW))).toEqual(["1 h ago", "2 h ago", "23 h ago"]);
+});
+
+it("should say the date for a day ago or more", () => {
+  expect(ago(new Date(2026, 10, 28, 9, 30).toISOString(), NOW)).toEqual("28 Nov");
+});
+
+it("should say a date as its day and short month", () => {
+  expect(shortDate(new Date(2026, 0, 5, 12, 0).toISOString())).toEqual("5 Jan");
+});
+
+it("should say the time of day for a moment of today", () => {
+  expect(clock(new Date(2026, 11, 2, 9, 5).toISOString(), NOW)).toEqual("09:05");
+});
+
+it("should say the date for a moment before today", () => {
+  expect(clock(new Date(2026, 11, 1, 23, 59).toISOString(), NOW)).toEqual("1 Dec");
+});
+
+it("should refresh the current time every half minute", () => {
+  vi.useFakeTimers({ now: NOW });
+  const { result } = renderHook(() => useNow());
+  const first = result.current;
+
+  act(() => {
+    vi.advanceTimersByTime(30_000);
+  });
+
+  expect([first, result.current]).toEqual([NOW, new Date(NOW.getTime() + 30_000)]);
+});
+
+function minutesBefore(now: Date, minutes: number): string {
+  return new Date(now.getTime() - minutes * 60_000).toISOString();
+}
