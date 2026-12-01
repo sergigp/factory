@@ -1,0 +1,81 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { Refusal, type ProjectBoard, type TaskDetail } from "../api/factory";
+import { theFake } from "../test-support/fake-board";
+import { startPlanning } from "./moves";
+import { messageOf, useBoard, useTaskDetail, type Loaded } from "./useBoard";
+
+it("should load the board", async () => {
+  const { result } = renderHook(() => useBoard());
+  const first = result.current;
+
+  await waitFor(() => expect(result.current.status).toEqual("loaded"));
+
+  expect([first, projectNames(result.current)]).toEqual([{ status: "loading" }, ["todo-cli", "yarrtube", "dotfiles"]]);
+});
+
+it("should load the board again when the factory changes", async () => {
+  const { result } = renderHook(() => useBoard());
+  await waitFor(() => expect(result.current.status).toEqual("loaded"));
+
+  await startPlanning("todo-cli", "archive-done-todos");
+
+  await waitFor(() => expect(phaseOf(result.current, "archive-done-todos")).toEqual("planning"));
+});
+
+it("should fail to load the board if the factory refuses", async () => {
+  theFake().refuse("board", new Error("the factory server at http://lab:7777 does not answer"));
+
+  const { result } = renderHook(() => useBoard());
+
+  await waitFor(() =>
+    expect(result.current).toEqual({ status: "failed", message: "the factory server at http://lab:7777 does not answer" }),
+  );
+});
+
+it("should load a task with its detail", async () => {
+  const { result } = renderHook(() => useTaskDetail("todo-cli", "add-due-dates"));
+
+  await waitFor(() => expect(result.current.status).toEqual("loaded"));
+
+  expect(detailSummary(result.current)).toEqual("add-due-dates ready-to-build plan files=4");
+});
+
+it("should show loading, not the task before, when asked for another task", async () => {
+  const { result, rerender } = renderHook(({ slug }) => useTaskDetail("todo-cli", slug), {
+    initialProps: { slug: "add-due-dates" },
+  });
+  await waitFor(() => expect(result.current.status).toEqual("loaded"));
+
+  rerender({ slug: "priority-levels" });
+  const switched = result.current;
+  await waitFor(() => expect(result.current.status).toEqual("loaded"));
+
+  expect([switched, detailSummary(result.current)]).toEqual([{ status: "loading" }, "priority-levels verification plan files=0"]);
+});
+
+it("should fail to load a task that is not there", async () => {
+  const { result } = renderHook(() => useTaskDetail("todo-cli", "no-such-task"));
+
+  await waitFor(() => expect(result.current).toEqual({ status: "failed", message: "task 'no-such-task' not found" }));
+});
+
+it("should say an error by its message, and anything else as it is", () => {
+  expect([messageOf(new Refusal("refused")), messageOf("text"), messageOf(42)]).toEqual(["refused", "text", "42"]);
+});
+
+function projectNames(board: Loaded<ProjectBoard[]>): string[] {
+  return board.status === "loaded" ? board.value.map((project) => project.name) : [];
+}
+
+function phaseOf(board: Loaded<ProjectBoard[]>, slug: string): string | undefined {
+  return board.status === "loaded"
+    ? board.value.flatMap((project) => project.tasks).find((task) => task.slug === slug)?.phase
+    : undefined;
+}
+
+function detailSummary(detail: Loaded<TaskDetail>): string {
+  return detail.status === "loaded"
+    ? `${detail.value.task.slug} ${detail.value.task.phase} plan files=${detail.value.plan_files.length}`
+    : detail.status;
+}

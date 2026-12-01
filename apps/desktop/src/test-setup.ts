@@ -1,0 +1,31 @@
+import "@testing-library/jest-dom/vitest";
+import { clearMocks } from "@tauri-apps/api/mocks";
+import { cleanup, configure } from "@testing-library/react";
+import { afterEach, beforeEach } from "vitest";
+import { fakeFactory } from "./api/current-factory";
+
+/** The fake answers after 150 ms, which a busy machine can stretch past
+ * the default second of `findBy…` and `waitFor`. */
+configure({ asyncUtilTimeout: 3000 });
+
+/** jsdom has no modal dialogs (jsdom/jsdom#3294). Opened, a dialog shows its
+ * content, as in a browser; nothing else of the top layer is needed. */
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute("open", "");
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.removeAttribute("open");
+};
+
+/** Each test starts on the fake's sample board, with nothing refused,
+ * outside the desktop app's window and with no settings saved. */
+beforeEach(() => {
+  fakeFactory?.reset();
+  localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  clearMocks();
+  delete (globalThis as { isTauri?: boolean }).isTauri;
+});

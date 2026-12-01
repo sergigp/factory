@@ -1,0 +1,113 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { Refusal } from "../api/factory";
+import { boardTask, theFake } from "../test-support/fake-board";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { renderInApp } from "../test-support/render-in-app";
+import { TaskCard } from "./TaskCard";
+
+it("should open the task when its title is clicked", async () => {
+  const { asked } = renderInApp(<TaskCard task={await boardTask("export-list-as-json")} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "A --json flag on the list command, for scripts." }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "export-list-as-json" }]);
+});
+
+it("should offer to start planning a backlog task", async () => {
+  renderInApp(<TaskCard task={await boardTask("archive-done-todos")} />);
+
+  expect(buttonNames()).toEqual(["Move finished todos out of the main list into an archive file.", "Start planning"]);
+  expect(screen.getByText(/^Added /)).toBeInTheDocument();
+});
+
+it("should start planning a backlog task", async () => {
+  const { asked } = renderInApp(<TaskCard task={await boardTask("archive-done-todos")} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Start planning" }));
+
+  await waitFor(async () => expect((await boardTask("archive-done-todos")).phase).toEqual("planning"));
+  expect(asked.refusals).toEqual([]);
+});
+
+it("should fail to start planning if the factory refuses", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const { asked } = renderInApp(<TaskCard task={await boardTask("archive-done-todos")} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Start planning" }));
+
+  await waitFor(() => expect(asked.refusals).toEqual([{ title: "The factory refused", detail: "project 'todo-cli' is paused" }]));
+  expect((await boardTask("archive-done-todos")).phase).toEqual("backlog");
+});
+
+it("should offer nothing but the task while an agent works on it", async () => {
+  renderInApp(<TaskCard task={await boardTask("export-list-as-json")} />);
+
+  expect(buttonNames()).toEqual(["A --json flag on the list command, for scripts."]);
+  expect(screen.getByText("Agent is building")).toBeInTheDocument();
+});
+
+it("should say what a blocked task waits on you for", async () => {
+  renderInApp(<TaskCard task={await boardTask("priority-levels")} />);
+
+  expect(buttonNames()).toEqual(["Give each todo a priority and sort by it."]);
+  expect(screen.getByText("Waiting on you: 2 findings to decide")).toBeInTheDocument();
+});
+
+it("should offer the pull request and closing a published task", async () => {
+  renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+
+  expect(buttonNames()).toEqual(["A --sort created option on the list command.", "Open pull request", "Close if merged"]);
+  expect(screen.getByText("Pull request is open. Review and merge it on GitHub.")).toBeInTheDocument();
+});
+
+it("should open the pull request outside the app", async () => {
+  const window = fakeDesktopWindow();
+  renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Open pull request" }));
+
+  await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/14"]));
+});
+
+it("should close a task whose pull request is merged", async () => {
+  const { asked } = renderInApp(<TaskCard task={await boardTask("cache-channel-thumbnails", "yarrtube")} />, "yarrtube");
+
+  await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
+
+  expect(screen.getByRole("button", { name: "Checking the pull request…" })).toBeDisabled();
+  await waitFor(() => expect(asked.notices).toEqual(["Pull request merged. Task closed."]));
+  expect((await boardTask("cache-channel-thumbnails", "yarrtube")).phase).toEqual("closed");
+  expect(screen.getByRole("button", { name: "Close if merged" })).toBeEnabled();
+});
+
+it("should say not yet if the pull request is not merged", async () => {
+  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
+
+  await waitFor(() => expect(asked.notices).toEqual(["Not merged yet. Merge the pull request on GitHub, then close the task."]));
+  expect([asked.refusals, (await boardTask("sort-by-created-date")).phase]).toEqual([[], "published"]);
+});
+
+it("should fail to close if the factory refuses for another reason", async () => {
+  theFake().refuse("close", new Refusal("gh is not logged in"));
+  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
+
+  await waitFor(() => expect(asked.refusals).toEqual([{ title: "The factory refused", detail: "gh is not logged in" }]));
+  expect(asked.notices).toEqual([]);
+});
+
+it("should show a closed task quietly, with when it closed", async () => {
+  renderInApp(<TaskCard task={await boardTask("add-done-command")} />);
+
+  expect(buttonNames()).toEqual(["Add a done command."]);
+  expect(screen.getByText(/^Closed \d+ \w+$/)).toBeInTheDocument();
+});
+
+function buttonNames(): string[] {
+  return screen.getAllByRole("button").map((button) => button.textContent ?? "");
+}

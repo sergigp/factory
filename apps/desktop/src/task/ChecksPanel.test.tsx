@@ -1,0 +1,66 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { Refusal, type AgentSession } from "../api/factory";
+import { boardTask, theFake } from "../test-support/fake-board";
+import { renderInApp } from "../test-support/render-in-app";
+import { ChecksPanel } from "./ChecksPanel";
+
+/** The fake runs the checks for a second and a half. */
+const CHECKS = { timeout: 5000 };
+
+it("should say why the task stopped, without running the checks", async () => {
+  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={[]} />);
+
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Building stopped: building failed its checks 3 times");
+  expect(screen.getByText("The last attempt failed: lint.")).toBeInTheDocument();
+  expect(screen.getByText(/^Runs the build, the tests and the lint/)).toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+});
+
+it("should run the checks when asked and show what failed", async () => {
+  const user = userEvent.setup();
+  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={[]} />);
+
+  await user.click(screen.getByRole("button", { name: "Run the checks now" }));
+
+  expect(screen.getByRole("status")).toHaveTextContent("Running the checks in the worktree…");
+  expect(screen.getByRole("button", { name: "Run checks again" })).toBeDisabled();
+  const table = await screen.findByRole("table", {}, CHECKS);
+  expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
+    "questions answeredPass",
+    "work committedPass",
+    "buildPass",
+    "testPass",
+    "lintFail",
+  ]);
+  expect(screen.getByLabelText("Output of lint")).toHaveTextContent("error: unused import: `clap_complete::Shell`");
+  expect(screen.getByRole("status")).toHaveTextContent("Run just now in the worktree");
+  expect(screen.getByRole("button", { name: "Run checks again" })).toBeEnabled();
+});
+
+it("should fail to run the checks if the factory refuses", async () => {
+  theFake().refuse("gate", new Refusal("the task has no worktree"));
+  const user = userEvent.setup();
+  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={[]} />);
+
+  await user.click(screen.getByRole("button", { name: "Run the checks now" }));
+
+  expect(await screen.findByText("the task has no worktree", {}, CHECKS)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Run checks again" })).toBeEnabled();
+});
+
+it("should list the agent sessions, the latest first, each with its log", async () => {
+  const sessions: AgentSession[] = [
+    { at: "2026-11-28T10:00:00Z", phase: "planning", outcome: null, log: "logs/a.jsonl" },
+    { at: "2026-11-29T10:00:00Z", phase: "building", outcome: "check failed: lint", log: "logs/b.jsonl" },
+  ];
+  const user = userEvent.setup();
+  const { asked } = renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={sessions} />);
+
+  const rows = within(screen.getByRole("heading", { name: "Agent sessions" }).closest("section")!).getAllByRole("listitem");
+  await user.click(within(rows[1]!).getByRole("button", { name: "Open log" }));
+
+  expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual(["Building · check failed: lint", "Planning"]);
+  expect(asked.dialogs).toEqual([{ name: "log", slug: "shell-completions", log: "logs/a.jsonl" }]);
+});

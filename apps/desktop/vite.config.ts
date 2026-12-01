@@ -12,9 +12,16 @@ export default defineConfig(() => ({
   // the desktop app's window, or the factory server's `/`.
   base: "./",
 
-  // The tests run on the fake factory: there is no server to talk to.
+  // The tests run on the fake factory: there is no server to talk to. The
+  // screens are rendered in jsdom, a browser's DOM without a browser.
   test: {
     env: { VITE_FACTORY: "fake" },
+    environment: "jsdom",
+    setupFiles: ["src/test-setup.ts"],
+    coverage: {
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/test-setup.ts", "src/test-support/**"],
+    },
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

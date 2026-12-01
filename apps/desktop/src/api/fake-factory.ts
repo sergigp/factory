@@ -19,12 +19,30 @@ const LINT_OUTPUT = `error: unused import: \`clap_complete::Shell\`
   |     ^^^^^^^^^^^^^^^^^^^^
   = note: \`-D unused-imports\` implied by \`-D warnings\``;
 
+/** What the app can ask of a factory, but hearing what changed. */
+export type Verb = Exclude<keyof Factory, "onChange">;
+
+/** The fake, with what only the tests need: a server that refuses, and the
+ * sample board again. */
+export interface FakeFactory extends Factory {
+  /** Every call of `verb` fails with `error` from now on, as a server that
+   * refuses it (or cannot be reached) would. */
+  refuse(verb: Verb, error: Error): void;
+  /** Back to the sample board, with nothing refused. Agents started before
+   * do nothing any more. */
+  reset(): void;
+}
+
 /** A factory in memory, with sample data and agents that are only timers.
  * It stands in for the factory server while the screens are worked on. As
  * the server does, it starts the agent of a task whose next move became an
  * agent's. */
-export function createFakeFactory(now: () => Date = () => new Date()): Factory {
-  let projects: FakeProject[] = seedProjects(now());
+export function createFakeFactory(now: () => Date = () => new Date()): FakeFactory {
+  let projects: FakeProject[] = [];
+  /** Which sample board the timers belong to: a timer of a board reset
+   * since finds the generation moved on, and does nothing. */
+  let generation = 0;
+  const refusals = new Map<Verb, Error>();
   const listeners = new Set<() => void>();
 
   const changed = () => listeners.forEach((listener) => listener());
@@ -52,10 +70,14 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
     replaceTasks(project, (tasks) => tasks.map((task) => (task.task.slug === slug ? next : task)));
   };
 
-  const answerLater = <T>(work: () => T, after = ANSWER_MS): Promise<T> =>
+  const answerLater = <T>(verb: Verb, work: () => T, after = ANSWER_MS): Promise<T> =>
     new Promise((resolve, reject) =>
       setTimeout(() => {
         try {
+          const refusal = refusals.get(verb);
+          if (refusal) {
+            throw refusal;
+          }
           resolve(work());
         } catch (error) {
           reject(error);
@@ -65,8 +87,9 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
 
   /** One agent per phase, for as long as the next move is an agent's. */
   const drive = (project: string, slug: string) => {
+    const started = generation;
     setTimeout(() => {
-      if (!exists(project, slug) || !find(project, slug).task.agent_running) {
+      if (started !== generation || !exists(project, slug) || !find(project, slug).task.agent_running) {
         return;
       }
       change(project, slug, (current) => fakeTask.endAgent(current, now()));
@@ -76,7 +99,10 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
         drive(project, slug);
       }
       if (after.phase === "published") {
-        setTimeout(() => exists(project, slug) && change(project, slug, fakeTask.mergePullRequest), MERGE_MS);
+        setTimeout(
+          () => started === generation && exists(project, slug) && change(project, slug, fakeTask.mergePullRequest),
+          MERGE_MS,
+        );
       }
     }, AGENT_MS);
   };
@@ -91,13 +117,20 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
     }
   };
 
-  projects.forEach((project) =>
-    project.tasks.filter((task) => task.task.agent_running).forEach((task) => drive(project.name, task.task.slug)),
-  );
+  const seed = () => {
+    generation += 1;
+    refusals.clear();
+    projects = seedProjects(now());
+    projects.forEach((project) =>
+      project.tasks.filter((task) => task.task.agent_running).forEach((task) => drive(project.name, task.task.slug)),
+    );
+  };
+
+  seed();
 
   return {
     board: () =>
-      answerLater((): ProjectBoard[] =>
+      answerLater("board", (): ProjectBoard[] =>
         projects.map((project) => ({
           name: project.name,
           repository: project.repository,
@@ -105,30 +138,30 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
           error: null,
         })),
       ),
-    task: (project, slug) => answerLater(() => find(project, slug)),
+    task: (project, slug) => answerLater("task", () => find(project, slug)),
     add: (project, description, slug) =>
-      answerLater(() => {
+      answerLater("add", () => {
         const taken = projects.find((candidate) => candidate.name === project)?.tasks.map((task) => task.task.slug) ?? [];
         const created = fakeTask.createTask(description, slug, taken, now());
         replaceTasks(project, (tasks) => [...tasks, created]);
         return created.task;
       }),
-    plan: (project, slug) => answerLater(() => move(project, slug, (task) => fakeTask.plan(task, project, now()))),
-    build: (project, slug) => answerLater(() => move(project, slug, (task) => fakeTask.build(task, now()))),
+    plan: (project, slug) => answerLater("plan", () => move(project, slug, (task) => fakeTask.plan(task, project, now()))),
+    build: (project, slug) => answerLater("build", () => move(project, slug, (task) => fakeTask.build(task, now()))),
     feedback: (project, slug, text) =>
-      answerLater(() => move(project, slug, (task) => fakeTask.feedback(task, text, now()))),
+      answerLater("feedback", () => move(project, slug, (task) => fakeTask.feedback(task, text, now()))),
     answer: (project, slug, given) =>
-      answerLater(() => move(project, slug, (task) => fakeTask.answer(task, given, now()))),
-    close: (project, slug) => answerLater(() => change(project, slug, (task) => fakeTask.close(task, now()))),
+      answerLater("answer", () => move(project, slug, (task) => fakeTask.answer(task, given, now()))),
+    close: (project, slug) => answerLater("close", () => change(project, slug, (task) => fakeTask.close(task, now()))),
     cancel: (project, slug, discardWork) =>
-      answerLater(() => change(project, slug, (task) => fakeTask.cancel(task, discardWork, now()))),
+      answerLater("cancel", () => change(project, slug, (task) => fakeTask.cancel(task, discardWork, now()))),
     remove: (project, slug) =>
-      answerLater(() => {
+      answerLater("remove", () => {
         fakeTask.ensureRemovable(find(project, slug));
         replaceTasks(project, (tasks) => tasks.filter((task) => task.task.slug !== slug));
       }),
     run: (project, slug) =>
-      answerLater(() => {
+      answerLater("run", () => {
         if (find(project, slug).task.waits_on !== "agent") {
           return;
         }
@@ -136,7 +169,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
         drive(project, slug);
       }),
     gate: (project, slug) =>
-      answerLater((): GateCheck[] => {
+      answerLater("gate", (): GateCheck[] => {
         const failed = find(project, slug).task.failed_checks?.split(", ") ?? [];
         return ["questions answered", "work committed", "build", "test", "lint"].map((name) => ({
           name,
@@ -145,7 +178,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
         }));
       }, CHECKS_MS),
     log: (project, slug, name) =>
-      answerLater(() => {
+      answerLater("log", () => {
         const session = find(project, slug).sessions.find((candidate) => candidate.log === name);
         if (!session) {
           throw new Refusal(`log '${name}' not found for task '${slug}'`);
@@ -155,6 +188,13 @@ export function createFakeFactory(now: () => Date = () => new Date()): Factory {
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
+    },
+    refuse: (verb, error) => {
+      refusals.set(verb, error);
+    },
+    reset: () => {
+      seed();
+      changed();
     },
   };
 }

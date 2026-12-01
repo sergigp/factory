@@ -2,6 +2,8 @@ import { useState } from "react";
 import { factory } from "../api/current-factory";
 import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { openInEditor } from "../app/open-outside";
+import { messageOf } from "../app/useBoard";
 import { phaseLabel } from "../board/task-text";
 import { Dialog } from "./Dialog";
 
@@ -40,7 +42,11 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
       footer={
         <>
           {task.worktree && (
-            <button type="button" className="button" onClick={() => app.notify(`Would open ${task.worktree} in VS Code`)}>
+            <button
+              type="button"
+              className="button"
+              onClick={() => openInEditor(task.worktree ?? "").catch((error) => app.notify(messageOf(error)))}
+            >
               Open worktree
             </button>
           )}
