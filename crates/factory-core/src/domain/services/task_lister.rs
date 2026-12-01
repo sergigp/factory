@@ -105,3 +105,34 @@ impl TaskLister {
             .count())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::task::phase::Phase;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::{idle, task_in, task_lister};
+
+    /// A command's reply is summarised from the task the command holds,
+    /// which a run that ended meanwhile may have moved on disk.
+    #[test]
+    fn it_should_read_again_only_a_task_left_to_an_agent_that_does_not_run() {
+        let left_to_an_agent = task_in(Phase::Planning);
+        let left_to_a_human = task_in(Phase::ReadyToBuild);
+        let summaries: Vec<TaskSummary> = [
+            (left_to_an_agent, task_in(Phase::ReadyToBuild)),
+            (left_to_a_human.clone(), task_in(Phase::Building)),
+        ]
+        .into_iter()
+        .map(|(held, on_disk)| {
+            let dir = TestFactoryDir::new();
+            task_lister(&dir, &[on_disk]).summarise(held).unwrap()
+        })
+        .collect();
+
+        assert_eq!(
+            summaries,
+            vec![idle(task_in(Phase::ReadyToBuild)), idle(left_to_a_human)]
+        );
+    }
+}
