@@ -95,7 +95,7 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView. The front en
 
 ## What depends on work not done yet
 
-- **The server ([server.md](server.md)).** Until it exists, the front end runs on its fake, and nothing in the app reads or changes real tasks.
+- **The server ([server.md](server.md)).** Until the app is its client (step 4 there), the front end runs on its fake, and nothing in the app reads or changes real tasks.
 - **The plan (S6):** the factory knows only where a task's plan is (`plan` in the planning config), not its format. The app shows the files under that path as they are.
 
 Questions and findings are structured records with ids, so the app can show their options and take an answer per question (S7, A4).

@@ -1,13 +1,13 @@
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::task_view::TaskView;
 use crate::domain::agent::phase_run::PhaseRun;
 use crate::domain::task::task_summary::TaskSummary;
 
 /// One phase an agent was started for, and where it left the task.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhaseRunView {
     pub phase: String,
     /// How the agent's session ended, or that none was started.
@@ -19,7 +19,7 @@ pub struct PhaseRunView {
 }
 
 /// What `factory run` did: the phases it ran, and the task where it stopped.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunView {
     pub phases: Vec<PhaseRunView>,
     pub task: TaskView,
@@ -27,7 +27,7 @@ pub struct RunView {
 
 /// What `factory run` did without a task: one run per task that waited on
 /// an agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RunListView {
     pub runs: Vec<RunView>,

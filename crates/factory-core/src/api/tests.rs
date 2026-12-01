@@ -45,6 +45,8 @@ use crate::views::gate_view::{GateCheckView, GateView};
 use crate::views::history_view::HistoryView;
 use crate::views::init_view::InitView;
 use crate::views::instructions_view::InstructionsView;
+use crate::views::log_view::{LogListView, LogSummaryView, LogView};
+use crate::views::plan_view::{PlanFileView, PlanView};
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::{QuestionListView, QuestionView};
@@ -806,6 +808,184 @@ fn it_should_fail_outside_a_repository_if_no_project_is_named() {
     assert_eq!((query, command), (Err(refusal.clone()), Err(refusal)));
 }
 
+#[test]
+fn it_should_show_the_files_of_a_plan() {
+    let dir = TestFactoryDir::new();
+    let worktree = dir.paths().root().join("worktree");
+    let plan = worktree.join("openspec/changes/add-due-dates");
+    std::fs::create_dir_all(plan.join("specs")).unwrap();
+    std::fs::write(plan.join("proposal.md"), "# Why\n").unwrap();
+    std::fs::write(plan.join("specs/due.md"), "# What\n").unwrap();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            planning: PhaseConfig {
+                plan: Some("openspec/changes/{task}".to_string()),
+                ..PhaseConfig::default()
+            },
+            ..some_config()
+        },
+    );
+    task_repository(
+        &dir,
+        &[Task {
+            worktree_path: Some(worktree.display().to_string()),
+            ..task_in(Phase::Planning)
+        }],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Plan { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Plan(PlanView {
+            slug: "add-due-dates".to_string(),
+            files: vec![
+                PlanFileView {
+                    path: "proposal.md".to_string(),
+                    content: "# Why\n".to_string(),
+                },
+                PlanFileView {
+                    path: "specs/due.md".to_string(),
+                    content: "# What\n".to_string(),
+                },
+            ],
+        }))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn it_should_show_no_plan_files_if_the_plan_path_leaves_the_worktree() {
+    let dir = TestFactoryDir::new();
+    let outside = tempfile::tempdir().unwrap();
+    let worktree = dir.paths().root().join("worktree");
+    std::fs::create_dir_all(&worktree).unwrap();
+    std::fs::create_dir_all(outside.path().join("changes/add-due-dates")).unwrap();
+    std::fs::write(
+        outside.path().join("changes/add-due-dates/secret"),
+        "secret\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(outside.path(), worktree.join("openspec")).unwrap();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            planning: PhaseConfig {
+                plan: Some("openspec/changes/{task}".to_string()),
+                ..PhaseConfig::default()
+            },
+            ..some_config()
+        },
+    );
+    task_repository(
+        &dir,
+        &[Task {
+            worktree_path: Some(worktree.display().to_string()),
+            ..task_in(Phase::Planning)
+        }],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Plan { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Plan(PlanView {
+            slug: "add-due-dates".to_string(),
+            files: vec![],
+        }))
+    );
+}
+
+#[test]
+fn it_should_show_no_plan_files_if_the_task_has_no_worktree() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+
+    let response = api(&dir).query(&here(&dir), Query::Plan { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Plan(PlanView {
+            slug: "add-due-dates".to_string(),
+            files: vec![],
+        }))
+    );
+}
+
+#[test]
+fn it_should_list_the_logs_of_a_task() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n");
+    log_file(&dir, "20260101T000000Z-planning.jsonl", "{}\n{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Logs { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Logs(LogListView {
+            slug: "add-due-dates".to_string(),
+            logs: vec![
+                LogSummaryView {
+                    name: "20260101T000000Z-planning.jsonl".to_string(),
+                    bytes: 6,
+                },
+                LogSummaryView {
+                    name: "20260101T000100Z-building.jsonl".to_string(),
+                    bytes: 3,
+                },
+            ],
+        }))
+    );
+}
+
+#[test]
+fn it_should_show_a_log() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000100Z-building.jsonl",
+        "{\"type\":\"result\"}\n",
+    );
+    let query = Query::Log {
+        task: task(),
+        name: "20260101T000100Z-building.jsonl".to_string(),
+    };
+
+    let response = api(&dir).query(&here(&dir), query);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Log(LogView {
+            name: "20260101T000100Z-building.jsonl".to_string(),
+            content: "{\"type\":\"result\"}\n".to_string(),
+        }))
+    );
+}
+
+#[test]
+fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let query = Query::Log {
+        task: task(),
+        name: "../task.json".to_string(),
+    };
+
+    let response = api(&dir).query(&here(&dir), query);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "log-not-found",
+            "log '../task.json' not found for task 'add-due-dates'"
+        ))
+    );
+}
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
@@ -851,6 +1031,12 @@ fn check(name: &str, detail: &str) -> GateCheckView {
         passed: true,
         detail: detail.to_string(),
     }
+}
+
+fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
+    let logs = dir.paths().logs_dir(&slug());
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join(name), content).unwrap();
 }
 
 fn save(home: &Path, project: &str, tasks: &[Task]) {

@@ -1,0 +1,141 @@
+//! The HTTP adapter: one route per verb of the core's API, under
+//! `/api/v1`. Bodies are the core's views; a refusal is
+//! `{ "error", "code" }` with the status of its code.
+
+mod blocking;
+pub mod dto;
+pub mod error;
+mod events;
+mod extract;
+mod projects;
+mod tasks;
+#[cfg(test)]
+mod tests;
+mod version;
+
+use std::path::PathBuf;
+
+use axum::Router;
+use axum::extract::{FromRef, OriginalUri};
+use axum::http::Method;
+use axum::routing::{get, post};
+use factory_core::api::project_selector::ProjectSelector;
+
+use crate::events::EventBus;
+use crate::factory::Factory;
+use crate::{API_ROOT, ELSEWHERE};
+use dto::RequestQuery;
+use error::HttpError;
+
+const MISSING_DIRECTORY: &str = "name a project, or say where you work: /projects/-/… needs the `project` or the `directory` query parameter";
+
+/// What the handlers are given: each takes only the part it uses.
+#[derive(Clone)]
+struct ApiServices {
+    factory: Factory,
+    events: EventBus,
+}
+
+impl FromRef<ApiServices> for Factory {
+    fn from_ref(services: &ApiServices) -> Self {
+        services.factory.clone()
+    }
+}
+
+impl FromRef<ApiServices> for EventBus {
+    fn from_ref(services: &ApiServices) -> Self {
+        services.events.clone()
+    }
+}
+
+/// Every route of the API. Whatever else is asked for is refused as JSON
+/// too.
+pub fn router(factory: Factory) -> Router {
+    let events = factory.events();
+    let task = "/projects/{project}/tasks/{task}";
+    let api = Router::new()
+        .route("/version", get(version::show))
+        .route("/events", get(events::stream))
+        .route("/projects", get(projects::list).post(projects::init))
+        .route("/tasks", get(projects::board))
+        .route("/projects/{project}/config", get(projects::config))
+        .route(
+            "/projects/{project}/tasks",
+            get(tasks::list).post(tasks::add),
+        )
+        .route(task, get(tasks::status).delete(tasks::remove))
+        .route(&format!("{task}/history"), get(tasks::history))
+        .route(&format!("{task}/gate"), get(tasks::gate))
+        .route(&format!("{task}/instructions"), get(tasks::instructions))
+        .route(
+            &format!("{task}/plan"),
+            get(tasks::plan).post(tasks::start_planning),
+        )
+        .route(&format!("{task}/logs"), get(tasks::logs))
+        .route(
+            &format!("{task}/questions"),
+            get(tasks::questions).post(tasks::ask_question),
+        )
+        .route(
+            &format!("{task}/findings"),
+            get(tasks::findings).post(tasks::record_finding),
+        )
+        .route(&format!("{task}/findings/fixed"), post(tasks::fix_findings))
+        .route(&format!("{task}/{{verb}}"), post(tasks::act))
+        .method_not_allowed_fallback(no_method)
+        .with_state(ApiServices { factory, events });
+    Router::new().nest(API_ROOT, api).fallback(no_route)
+}
+
+/// The project a request is about: the one its route names, or, when the
+/// route has `-` in its place, the one the query names, or else the one of
+/// the directory the caller works in. A name is never taken for "no
+/// project": only its absence is.
+fn selector(project: String, query: &RequestQuery) -> Result<ProjectSelector, HttpError> {
+    let directory = query
+        .directory
+        .clone()
+        .map(|directory| absolute("directory", directory))
+        .transpose()?;
+    let named = match project.as_str() {
+        ELSEWHERE => query.project.clone(),
+        _ => Some(project),
+    };
+    match (named, directory) {
+        (None, None) => Err(HttpError::invalid_input(MISSING_DIRECTORY)),
+        (None, Some(directory)) => Ok(ProjectSelector::directory(directory)),
+        (Some(name), directory) => {
+            Ok(ProjectSelector::directory(directory.unwrap_or_default()).named(name))
+        }
+    }
+}
+
+/// The task a request is about: the one its route names, or, when the
+/// route has `-` in its place, the one the query names.
+fn task_named(task: String, query: &RequestQuery) -> String {
+    match (task.as_str(), &query.task) {
+        (ELSEWHERE, Some(named)) => named.clone(),
+        _ => task,
+    }
+}
+
+/// A path on the server's machine means the same wherever the server was
+/// started only if it is absolute.
+fn absolute(what: &str, path: PathBuf) -> Result<PathBuf, HttpError> {
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Err(HttpError::invalid_input(format!(
+            "`{what}` must be an absolute path on the server's machine, not '{}'",
+            path.display()
+        )))
+    }
+}
+
+async fn no_route(OriginalUri(uri): OriginalUri) -> HttpError {
+    HttpError::no_route(format_args!("route {}", uri.path()))
+}
+
+async fn no_method(method: Method, OriginalUri(uri): OriginalUri) -> HttpError {
+    HttpError::no_method(format_args!("{method} {}", uri.path()))
+}

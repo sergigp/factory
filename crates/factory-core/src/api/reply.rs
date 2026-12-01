@@ -11,6 +11,8 @@ use crate::views::gate_view::GateView;
 use crate::views::history_view::HistoryView;
 use crate::views::init_view::InitView;
 use crate::views::instructions_view::InstructionsView;
+use crate::views::log_view::{LogListView, LogView};
+use crate::views::plan_view::PlanView;
 use crate::views::project_board_view::ProjectBoardListView;
 use crate::views::project_view::ProjectListView;
 use crate::views::question_view::{QuestionListView, QuestionView};
@@ -37,6 +39,9 @@ pub enum Reply {
     History(HistoryView),
     Gate(GateView),
     Instructions(InstructionsView),
+    Plan(PlanView),
+    Logs(LogListView),
+    Log(LogView),
 }
 
 /// Lets a view become a reply, a caller that knows which view its verb
@@ -91,4 +96,7 @@ views!(
     History(HistoryView),
     Gate(GateView),
     Instructions(InstructionsView),
+    Plan(PlanView),
+    Logs(LogListView),
+    Log(LogView),
 );

@@ -54,6 +54,28 @@ pub enum Command {
     FindingFixed { task: String, ids: Vec<String> },
 }
 
+impl Command {
+    /// The task the command acts on, as it was typed. `init` has none, and
+    /// `add` names its task only once it is created.
+    pub fn task(&self) -> Option<&str> {
+        match self {
+            Self::Init | Self::Add { .. } => None,
+            Self::Plan { task }
+            | Self::Build { task }
+            | Self::Feedback { task, .. }
+            | Self::Answer { task, .. }
+            | Self::Close { task }
+            | Self::Cancel { task, .. }
+            | Self::Remove { task }
+            | Self::Report { task, .. }
+            | Self::Advance { task }
+            | Self::QuestionAdd { task, .. }
+            | Self::FindingAdd { task, .. }
+            | Self::FindingFixed { task, .. } => Some(task),
+        }
+    }
+}
+
 /// The answer to one question, by the question's id (`Q1`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuestionAnswer {

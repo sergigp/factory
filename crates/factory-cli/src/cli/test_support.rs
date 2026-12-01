@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::client::Client;
+use super::in_process_transport::InProcessTransport;
 use factory_core::api::Api;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -21,7 +22,7 @@ pub fn client(dir: &TestFactoryDir) -> Client {
 /// The command line in the repository of `dir`, over the fakes a test
 /// observes or seeds.
 pub fn client_over(dir: &TestFactoryDir, ports: Ports) -> Client {
-    Client::new(
+    in_process(
         Api::over(Arc::new(TestWiring::new(
             dir.home(),
             dir.paths().root(),
@@ -34,17 +35,28 @@ pub fn client_over(dir: &TestFactoryDir, ports: Ports) -> Client {
 /// The command line in a directory that is no repository, in the factory
 /// whose home is `home`, asked to act on `project`.
 pub fn client_outside(home: &Path, project: Option<&str>) -> Client {
-    Client::new(
-        Api::over(Arc::new(TestWiring::new(
-            home,
-            home.join("no-repository"),
-            Ports::fake(clock(), home.join("playbooks")),
-        ))),
+    in_process(
+        api_outside(home),
         ProjectSelector {
             directory: home.to_path_buf(),
             project: project.map(String::from),
         },
     )
+}
+
+/// The factory whose home is `home`, where only `home/no-repository` is a
+/// repository.
+pub fn api_outside(home: &Path) -> Api {
+    Api::over(Arc::new(TestWiring::new(
+        home,
+        home.join("no-repository"),
+        Ports::fake(clock(), home.join("playbooks")),
+    )))
+}
+
+/// The command line calling the API in this process, with no server.
+fn in_process(api: Api, project: ProjectSelector) -> Client {
+    Client::new(Box::new(InProcessTransport::new(api)), project)
 }
 
 /// Fakes with nothing in them, to override the ones a test cares about.

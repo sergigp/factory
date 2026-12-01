@@ -1,4 +1,6 @@
-use serde::Serialize;
+use std::borrow::Cow;
+
+use serde::{Deserialize, Serialize};
 
 use crate::domain::finding::errors::FindingError;
 use crate::domain::playbook::errors::PlaybookError;
@@ -10,18 +12,18 @@ use crate::domain::task::errors::{AnswerError, TaskError};
 /// Every failure a command or a query can end with: a message for people
 /// and the stable code of the error it comes from (see `ErrorCode`). As
 /// JSON it is `{ "error": <message>, "code": <code> }`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiError {
     #[serde(rename = "error")]
     pub message: String,
-    pub code: &'static str,
+    pub code: Cow<'static, str>,
 }
 
 impl ApiError {
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
-            code,
+            code: Cow::Borrowed(code),
         }
     }
 

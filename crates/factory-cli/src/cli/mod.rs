@@ -1,3 +1,6 @@
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
 use clap::{Args, Parser, Subcommand};
 
 pub mod add;
@@ -15,6 +18,9 @@ pub mod finding_fixed;
 pub mod finding_list;
 pub mod gate;
 pub mod history;
+pub mod http_transport;
+#[cfg(test)]
+pub mod in_process_transport;
 pub mod init;
 pub mod instructions;
 pub mod list;
@@ -25,10 +31,13 @@ pub mod question_list;
 pub mod remove;
 pub mod report;
 pub mod run;
+pub mod serve;
+pub mod server_address;
 pub mod services;
 pub mod status;
 #[cfg(test)]
 pub mod test_support;
+pub mod transport;
 
 /// Moves tasks through the phases of a software factory.
 ///
@@ -52,8 +61,15 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Commands {
     /// Set the factory up for this repository. Nothing is written inside it.
-    /// Always the repository you are in: `--project` is ignored.
-    Init,
+    /// The repository you are in, or the one at `--repository`: `--project`
+    /// is ignored.
+    Init {
+        /// The repository to set up, by its absolute path on the server's
+        /// machine, instead of the one you are in. For setting a project
+        /// up from another machine.
+        #[arg(long, value_name = "PATH")]
+        repository: Option<PathBuf>,
+    },
     /// List every project the factory is set up for. Works from any
     /// directory.
     Projects,
@@ -148,6 +164,18 @@ pub enum Commands {
     },
     /// Delete the record of a backlog, closed or cancelled task.
     Remove { task: String },
+    /// Start the factory server on this machine: it serves the API every
+    /// other command is a client of. Runs until it is stopped.
+    Serve {
+        /// An address to listen on. Repeat it for several, like the
+        /// machine's tailnet address next to this machine's own.
+        #[arg(long, value_name = "ADDRESS", default_value = factory_server::listen_addresses::DEFAULT_ADDRESS)]
+        listen: Vec<SocketAddr>,
+        /// Allow listening on every interface (`0.0.0.0`, `::`). The
+        /// server has no accounts: whoever reaches it can use it.
+        #[arg(long)]
+        allow_all_interfaces: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

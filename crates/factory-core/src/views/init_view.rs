@@ -1,11 +1,11 @@
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::domain::services::factory_initialiser::Initialisation;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InitView {
     pub created: bool,
     pub base_branch: String,

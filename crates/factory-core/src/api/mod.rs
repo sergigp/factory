@@ -85,6 +85,19 @@ impl Api {
         }
     }
 
+    /// The name of the project selected: the one named, or else the one of
+    /// the repository that contains the selector's directory.
+    pub fn project_name(&self, project: &ProjectSelector) -> Result<String, ApiError> {
+        match &project.project {
+            Some(name) => Ok(name.clone()),
+            None => {
+                let services = self.open_repository(project)?;
+                let name = services.paths.home().file_name().unwrap_or_default();
+                Ok(name.to_string_lossy().into_owned())
+            }
+        }
+    }
+
     /// Opens the services of the repository that contains the selector's
     /// directory, whatever project it names.
     fn open_repository(&self, project: &ProjectSelector) -> Result<Services, ApiError> {

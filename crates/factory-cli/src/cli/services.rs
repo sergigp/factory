@@ -1,26 +1,30 @@
-use super::client::Client;
 use super::error::CliError;
+use factory_core::api::Api;
+use factory_core::api::project_selector::ProjectSelector;
 use factory_core::wiring::Services;
 
-/// Opens the services of the project a command acts on: the one named with
-/// `--project`, or else the repository the command runs in. Only `run`
-/// needs them: every other verb goes through the API.
-pub fn open(client: &Client) -> Result<Services, CliError> {
-    client.services()
+/// Opens the services of the project a command acts on, on this machine:
+/// the one named with `--project`, or else the repository the command runs
+/// in. Only `run` needs them, since it drives the agents in this process:
+/// every other verb goes through the server.
+pub fn open(api: &Api, project: &ProjectSelector) -> Result<Services, CliError> {
+    api.open(project)
 }
 
 #[cfg(test)]
 mod tests {
 
     use super::*;
-    use crate::cli::test_support::{client_outside, initialise_project};
+    use crate::cli::test_support::{api_outside, initialise_project};
 
     #[test]
     fn it_should_fail_if_the_project_is_unknown() {
         let home = tempfile::tempdir().unwrap();
         initialise_project(home.path(), "todo-cli", "/code/todo-cli");
 
-        let response = open(&client_outside(home.path(), Some("api"))).map(|_| ());
+        let project = ProjectSelector::directory(home.path()).named("api");
+
+        let response = open(&api_outside(home.path()), &project).map(|_| ());
 
         assert_eq!(
             response,

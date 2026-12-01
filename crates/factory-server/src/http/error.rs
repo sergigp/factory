@@ -1,0 +1,58 @@
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use factory_core::api::error::ApiError;
+use factory_core::domain::shared::errors::INTERNAL;
+
+const INVALID_INPUT: &str = "invalid-input";
+const NOT_FOUND: &str = "not-found";
+
+/// A failure as the server answers it: the core's error as the body,
+/// `{ "error", "code" }`, with the status its code stands for. Nothing the
+/// server answers that is not a success has another shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpError {
+    pub status: StatusCode,
+    pub error: ApiError,
+}
+
+impl HttpError {
+    /// A request the server could not read.
+    pub fn invalid_input(message: impl Into<String>) -> Self {
+        ApiError::new(INVALID_INPUT, message).into()
+    }
+
+    /// A route, or a verb of a task, that does not exist.
+    pub fn no_route(what: impl std::fmt::Display) -> Self {
+        ApiError::new(NOT_FOUND, format!("the API has no {what}")).into()
+    }
+
+    /// A route that exists, asked with a method it does not take: the one
+    /// refusal whose status is not the one of its code.
+    pub fn no_method(what: impl std::fmt::Display) -> Self {
+        Self {
+            status: StatusCode::METHOD_NOT_ALLOWED,
+            ..Self::no_route(what)
+        }
+    }
+}
+
+/// `not-found` and every `*-not-found` are 404, `invalid-input` is 400,
+/// `internal` is 500 and every other refusal is 409.
+impl From<ApiError> for HttpError {
+    fn from(error: ApiError) -> Self {
+        let status = match error.code.as_ref() {
+            INVALID_INPUT => StatusCode::BAD_REQUEST,
+            INTERNAL => StatusCode::INTERNAL_SERVER_ERROR,
+            code if code.ends_with(NOT_FOUND) => StatusCode::NOT_FOUND,
+            _ => StatusCode::CONFLICT,
+        };
+        Self { status, error }
+    }
+}
+
+impl IntoResponse for HttpError {
+    fn into_response(self) -> Response {
+        (self.status, Json(self.error)).into_response()
+    }
+}

@@ -1,13 +1,13 @@
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::domain::finding::finding::Finding;
 use crate::domain::task::task_slug::TaskSlug;
 
 const NEEDS_DECISION: &str = "needs-decision";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FindingView {
     pub id: String,
     pub severity: String,
@@ -20,7 +20,7 @@ pub struct FindingView {
 }
 
 /// A task's findings, the worst first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FindingListView {
     pub slug: String,
     /// How many findings still stop verification from ending.

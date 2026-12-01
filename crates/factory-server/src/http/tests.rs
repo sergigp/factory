@@ -1,0 +1,847 @@
+//! The API over HTTP: the server on a free port of this machine, over a
+//! factory in a temp directory. The rules are tested through the command
+//! line; these tests cover what the server adds: the routes, the statuses,
+//! the plan, the logs and the events.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use factory_core::api::Api;
+use factory_core::api::error::ApiError;
+use factory_core::domain::config::factory_config::FactoryConfig;
+use factory_core::domain::config::phase_config::PhaseConfig;
+use factory_core::domain::task::outcome::Outcome;
+use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::task::Task;
+use factory_core::domain::worktree::worktree::Worktree;
+use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
+use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
+use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+use factory_core::test_support::{
+    SLUG, after, clock, config_repository, idle, initialise_project, reported_in, slug,
+    some_config, some_task, task_in, task_repository,
+};
+use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::gate_view::{GateCheckView, GateView};
+use factory_core::views::log_view::{LogListView, LogSummaryView, LogView};
+use factory_core::views::plan_view::{PlanFileView, PlanView};
+use factory_core::views::project_view::{ProjectListView, ProjectView};
+use factory_core::views::task_view::{TaskListView, TaskView};
+use factory_core::wiring::{Ports, TestWiring};
+use serde::de::DeserializeOwned;
+use serde_json::json;
+
+use super::dto::VersionView;
+use crate::events::{Event, EventKind};
+use crate::listen_addresses::ListenAddresses;
+use crate::server::{self, RunningServer};
+
+#[test]
+fn it_should_say_its_versions() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = get::<VersionView>(&server, "/version", &[]);
+
+    assert_eq!(
+        response,
+        (
+            200,
+            VersionView {
+                version: env!("CARGO_PKG_VERSION").to_string(),
+                api_version: 1,
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_add_a_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let server = serve(api(&dir));
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_list_the_tasks_of_the_project_of_a_directory() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+
+    assert_eq!(response, (200, TaskListView::all(vec![idle(some_task())])));
+}
+
+#[test]
+fn it_should_list_the_tasks_of_a_project_by_its_name() {
+    let dir = TestFactoryDir::new();
+    let repository = dir.paths().root().display().to_string();
+    initialise_project(&dir.home(), "repository", &repository);
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = get::<TaskListView>(&server, "/projects/repository/tasks", &[]);
+
+    assert_eq!(response, (200, TaskListView::all(vec![idle(some_task())])));
+}
+
+#[test]
+fn it_should_list_the_projects() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+    let server = serve(outside(home.path()));
+
+    let response = get::<ProjectListView>(&server, "/projects", &[]);
+
+    assert_eq!(
+        response,
+        (
+            200,
+            ProjectListView(vec![ProjectView {
+                name: "todo-cli".to_string(),
+                repository: "/code/todo-cli".to_string(),
+            }])
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_show_a_task_that_does_not_exist() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = get::<ApiError>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "task 'add-due-dates' not found")
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_report_an_unknown_outcome() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/report",
+        &here(&dir),
+        json!({ "outcome": "finished" }),
+    );
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_if_the_body_cannot_be_read() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(&server, "/projects/-/tasks", &here(&dir), json!({}));
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "invalid body: missing field `description` at line 1 column 2"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_if_neither_project_nor_directory_is_given() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = get::<ApiError>(&server, "/projects/-/tasks", &[]);
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "name a project, or say where you work: /projects/-/… needs the `project` or the `directory` query parameter"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_build_a_task_in_the_backlog() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/build",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new("illegal-move", "cannot build a task in backlog")
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_fail_if_the_factory_home_cannot_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    std::fs::write(&home, "not a directory").unwrap();
+    let server = serve(outside(&home));
+
+    let response = get::<ApiError>(&server, "/projects", &[]);
+
+    assert_eq!(
+        response,
+        (
+            500,
+            ApiError::new(
+                "internal",
+                format!(
+                    "could not read {}: Not a directory (os error 20)",
+                    home.display()
+                )
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_for_a_route_it_does_not_have() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = get::<ApiError>(&server, "/boards", &[]);
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route /api/v1/boards")
+        )
+    );
+}
+
+#[test]
+fn it_should_answer_a_failing_gate_with_its_view() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    config_repository(&dir, &some_config());
+    let ports = Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        checks: Arc::new(FakeCheckRunner::failing(&["lint"])),
+        ..ports(&dir)
+    };
+    let server = serve(api_over(&dir, ports));
+
+    let response = get::<GateView>(&server, "/projects/-/tasks/add-due-dates/gate", &here(&dir));
+
+    assert_eq!(
+        response,
+        (
+            200,
+            GateView {
+                slug: "add-due-dates".to_string(),
+                phase: "building".to_string(),
+                passed: false,
+                checks: vec![
+                    check("questions answered", true, "no questions"),
+                    check("work committed", true, "1 commit(s) ahead of main"),
+                    check("build", true, "cargo build"),
+                    check("test", true, "cargo test"),
+                    check("lint", false, "`cargo clippy` failed"),
+                ],
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_answer_an_advance_that_did_not_move_the_task_with_its_view() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
+    config_repository(&dir, &some_config());
+    let ports = Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        checks: Arc::new(FakeCheckRunner::failing(&["lint"])),
+        ..ports(&dir)
+    };
+    let server = serve(api_over(&dir, ports));
+
+    let response = post::<AdvanceView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/advance",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        response,
+        (
+            200,
+            AdvanceView {
+                slug: "add-due-dates".to_string(),
+                from: "building".to_string(),
+                to: "building".to_string(),
+                moved: false,
+                blocked: None,
+                waits_on: "agent".to_string(),
+                checks: vec![
+                    check("questions answered", true, "no questions"),
+                    check("work committed", true, "1 commit(s) ahead of main"),
+                    check("build", true, "cargo build"),
+                    check("test", true, "cargo test"),
+                    check("lint", false, "`cargo clippy` failed"),
+                ],
+                next_steps: vec![
+                    "factory run add-due-dates".to_string(),
+                    "factory report add-due-dates done".to_string(),
+                    "factory report add-due-dates plan-gap --reason \"<why>\"".to_string(),
+                    "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+                ],
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_find_a_project_named_like_no_project() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+    let query = [here(&dir), vec![("project", "-".to_string())]].concat();
+
+    let response = get::<ApiError>(&server, "/projects/-/tasks", &query);
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new(
+                "project-not-found",
+                "project '-' not found; `factory projects` lists the projects the factory is set up for"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_take_a_task_no_path_can_name_from_the_query() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+    let query = [here(&dir), vec![("task", "..".to_string())]].concat();
+
+    let response = get::<ApiError>(&server, "/projects/-/tasks/-", &query);
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "task slug must be kebab-case, start with a letter and be at most 50 characters: '..'"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_if_the_directory_is_not_absolute() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+    let query = [("directory", "code/todo-cli".to_string())];
+
+    let response = get::<ApiError>(&server, "/projects/-/tasks", &query);
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "`directory` must be an absolute path on the server's machine, not 'code/todo-cli'"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_initialise_a_repository_whose_path_is_not_absolute() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(&server, "/projects", &[], json!({ "repository": "." }));
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "`repository` must be an absolute path on the server's machine, not '.'"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_for_a_method_a_route_does_not_take() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(
+        ureq::delete(&url(&server, "/projects"))
+            .timeout(Duration::from_secs(10))
+            .call(),
+    );
+
+    assert_eq!(
+        response,
+        (
+            405,
+            ApiError::new("not-found", "the API has no DELETE /api/v1/projects")
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_if_a_name_in_the_path_is_not_text() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = raw(
+        &server,
+        "GET /api/v1/projects/-/tasks/%ff HTTP/1.1\r\nHost: factory\r\n\r\n",
+    );
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new("invalid-input", "invalid path: Invalid UTF-8 in `task`")
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_if_the_body_is_too_large() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let one_byte_too_many = " ".repeat(2 * 1024 * 1024 + 1);
+
+    let response = raw(
+        &server,
+        &format!(
+            "POST /api/v1/projects HTTP/1.1\r\nHost: factory\r\nContent-Type: \
+             application/json\r\nContent-Length: {}\r\n\r\n{one_byte_too_many}",
+            one_byte_too_many.len()
+        ),
+    );
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "invalid body: Failed to buffer the request body: length limit exceeded"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_show_the_files_of_a_plan() {
+    let dir = TestFactoryDir::new();
+    let worktree = dir.paths().root().join("worktree");
+    let plan = worktree.join("openspec/changes/add-due-dates");
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::write(plan.join("proposal.md"), "# Why\n").unwrap();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            planning: PhaseConfig {
+                plan: Some("openspec/changes/{task}".to_string()),
+                ..PhaseConfig::default()
+            },
+            ..some_config()
+        },
+    );
+    task_repository(
+        &dir,
+        &[Task {
+            worktree_path: Some(worktree.display().to_string()),
+            ..task_in(Phase::Planning)
+        }],
+    );
+    let server = serve(api(&dir));
+
+    let response = get::<PlanView>(&server, "/projects/-/tasks/add-due-dates/plan", &here(&dir));
+
+    assert_eq!(
+        response,
+        (
+            200,
+            PlanView {
+                slug: "add-due-dates".to_string(),
+                files: vec![PlanFileView {
+                    path: "proposal.md".to_string(),
+                    content: "# Why\n".to_string(),
+                }],
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_list_the_logs_of_a_task() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+    let server = serve(api(&dir));
+
+    let response = get::<LogListView>(&server, "/projects/-/tasks/add-due-dates/logs", &here(&dir));
+
+    assert_eq!(
+        response,
+        (
+            200,
+            LogListView {
+                slug: "add-due-dates".to_string(),
+                logs: vec![LogSummaryView {
+                    name: "20260101T000000Z-building.jsonl".to_string(),
+                    bytes: 3,
+                }],
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_show_a_log_by_its_name() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+    let server = serve(api(&dir));
+    let query = [
+        here(&dir),
+        vec![("name", "20260101T000000Z-building.jsonl".to_string())],
+    ]
+    .concat();
+
+    let response = get::<LogView>(&server, "/projects/-/tasks/add-due-dates/logs", &query);
+
+    assert_eq!(
+        response,
+        (
+            200,
+            LogView {
+                name: "20260101T000000Z-building.jsonl".to_string(),
+                content: "{}\n".to_string(),
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let server = serve(api(&dir));
+    let query = [here(&dir), vec![("name", "../task.json".to_string())]].concat();
+
+    let response = get::<ApiError>(&server, "/projects/-/tasks/add-due-dates/logs", &query);
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new(
+                "log-not-found",
+                "log '../task.json' not found for task 'add-due-dates'"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_send_an_event_after_a_command() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
+    let server = serve(api(&dir));
+    let mut events = listen(&server);
+
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/build",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(next(&mut events, 1), vec![event(EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_say_when_a_task_starts_waiting_on_a_human() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+    let server = serve(api(&dir));
+    let mut events = listen(&server);
+    let expected = Task {
+        phase: Phase::ReadyToBuild,
+        ..after(
+            task_in(Phase::Planning),
+            "done",
+            Phase::Planning,
+            Phase::ReadyToBuild,
+            None,
+        )
+    };
+
+    post::<AdvanceView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/advance",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        next(&mut events, 2),
+        vec![event(EventKind::Changed), event(EventKind::WaitsOnHuman)]
+    );
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_send_no_event_after_a_refusal() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task(), other_task()]);
+    let server = serve(api(&dir));
+    let mut events = listen(&server);
+
+    post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/build",
+        &here(&dir),
+        json!({}),
+    );
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks/json-output/cancel",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        next(&mut events, 1),
+        vec![Event {
+            task: Some("json-output".to_string()),
+            ..event(EventKind::Changed)
+        }]
+    );
+}
+
+/// The server on a free port of this machine, until the test ends.
+fn serve(api: Api) -> RunningServer {
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    server::start(api, &anywhere).unwrap()
+}
+
+/// The factory of the repository in `dir`, with nothing outside its files:
+/// no worktree, no pull request, and every check passes.
+fn api(dir: &TestFactoryDir) -> Api {
+    api_over(dir, ports(dir))
+}
+
+fn api_over(dir: &TestFactoryDir, ports: Ports) -> Api {
+    Api::over(Arc::new(TestWiring::new(
+        dir.home(),
+        dir.paths().root(),
+        ports,
+    )))
+}
+
+/// A factory whose home is `home`, with no repository anywhere.
+fn outside(home: &Path) -> Api {
+    Api::over(Arc::new(TestWiring::new(
+        home,
+        home.join("no-repository"),
+        Ports::fake(clock(), home.join("playbooks")),
+    )))
+}
+
+fn ports(dir: &TestFactoryDir) -> Ports {
+    Ports::fake(clock(), dir.playbooks_dir())
+}
+
+/// The query of a caller that works in the repository of `dir`.
+fn here(dir: &TestFactoryDir) -> Vec<(&'static str, String)> {
+    vec![("directory", dir.paths().root().display().to_string())]
+}
+
+fn get<T: DeserializeOwned>(
+    server: &RunningServer,
+    path: &str,
+    query: &[(&'static str, String)],
+) -> (u16, T) {
+    answer(with(ureq::get(&url(server, path)), query).call())
+}
+
+fn post<T: DeserializeOwned>(
+    server: &RunningServer,
+    path: &str,
+    query: &[(&'static str, String)],
+    body: serde_json::Value,
+) -> (u16, T) {
+    answer(with(ureq::post(&url(server, path)), query).send_json(body))
+}
+
+fn url(server: &RunningServer, path: &str) -> String {
+    format!("http://{}/api/v1{path}", server.addresses()[0])
+}
+
+fn with(request: ureq::Request, query: &[(&'static str, String)]) -> ureq::Request {
+    query
+        .iter()
+        .fold(request, |request, (name, value)| request.query(name, value))
+        .timeout(Duration::from_secs(10))
+}
+
+fn answer<T: DeserializeOwned>(result: Result<ureq::Response, ureq::Error>) -> (u16, T) {
+    let response = match result {
+        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
+        Err(error) => panic!("no answer: {error}"),
+    };
+    (response.status(), response.into_json().unwrap())
+}
+
+/// Sends a request as it is written and reads the answer, for what no
+/// client would send.
+fn raw(server: &RunningServer, request: &str) -> (u16, ApiError) {
+    let mut stream = TcpStream::connect(server.addresses()[0]).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut reader = BufReader::new(stream);
+    let head: Vec<String> = reader
+        .by_ref()
+        .lines()
+        .map(Result::unwrap)
+        .take_while(|line| !line.is_empty())
+        .collect();
+    let status = head[0].split(' ').nth(1).unwrap().parse().unwrap();
+    let length = head
+        .iter()
+        .find_map(|line| {
+            line.to_lowercase()
+                .strip_prefix("content-length: ")
+                .map(String::from)
+        })
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+/// Listens to the events from now on.
+fn listen(server: &RunningServer) -> BufReader<Box<dyn Read + Send + Sync>> {
+    let response = ureq::get(&url(server, "/events"))
+        .timeout(Duration::from_secs(10))
+        .call()
+        .unwrap();
+    BufReader::new(response.into_reader())
+}
+
+/// The next `count` events of the stream.
+fn next(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Vec<Event> {
+    events
+        .lines()
+        .map(Result::unwrap)
+        .filter_map(|line| line.strip_prefix("data: ").map(String::from))
+        .take(count)
+        .map(|data| serde_json::from_str(&data).unwrap())
+        .collect()
+}
+
+fn event(kind: EventKind) -> Event {
+    Event {
+        project: "repository".to_string(),
+        task: Some(SLUG.to_string()),
+        kind,
+    }
+}
+
+fn other_task() -> Task {
+    Task {
+        slug: factory_core::domain::task::task_slug::TaskSlug::new("json-output").unwrap(),
+        ..some_task()
+    }
+}
+
+fn check(name: &str, passed: bool, detail: &str) -> GateCheckView {
+    GateCheckView {
+        name: name.to_string(),
+        passed,
+        detail: detail.to_string(),
+    }
+}
+
+fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
+    let logs = dir.paths().logs_dir(&slug());
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join(name), content).unwrap();
+}

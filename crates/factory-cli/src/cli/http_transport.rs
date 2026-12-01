@@ -1,0 +1,1022 @@
+use std::cell::OnceCell;
+use std::path::Path;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use super::error::CliError;
+use super::server_address::{SERVER_VARIABLE, ServerAddress, config_file};
+use super::transport::Transport;
+use factory_core::api::command::Command;
+use factory_core::api::project_selector::ProjectSelector;
+use factory_core::api::query::Query;
+use factory_core::api::reply::Reply;
+use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::config_view::ConfigView;
+use factory_core::views::finding_view::{FindingListView, FindingView};
+use factory_core::views::gate_view::GateView;
+use factory_core::views::history_view::HistoryView;
+use factory_core::views::init_view::InitView;
+use factory_core::views::instructions_view::InstructionsView;
+use factory_core::views::log_view::{LogListView, LogView};
+use factory_core::views::plan_view::PlanView;
+use factory_core::views::project_board_view::ProjectBoardListView;
+use factory_core::views::project_view::ProjectListView;
+use factory_core::views::question_view::{QuestionListView, QuestionView};
+use factory_core::views::remove_view::RemoveView;
+use factory_core::views::task_view::{TaskListView, TaskView};
+use factory_server::http::dto::{
+    AddRequest, AnswerRequest, CancelRequest, FeedbackRequest, FixedRequest, InitRequest,
+    ReportRequest, VersionView,
+};
+use factory_server::{API_ROOT, API_VERSION, ELSEWHERE};
+
+const INVALID_INPUT: &str = "invalid-input";
+/// The code of a command that found no server to talk to.
+const SERVER_UNREACHABLE: &str = "server-unreachable";
+/// The code of a server that speaks another version of the API.
+const API_VERSION_MISMATCH: &str = "api-version-mismatch";
+
+/// How long the server has to accept a connection. Its answers have no
+/// limit: a gate runs a project's build and tests.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Sends every command and query to the factory server, as one request
+/// each. Before the first one it checks that the server speaks its version
+/// of the API.
+pub struct HttpTransport {
+    server: ServerAddress,
+    agent: ureq::Agent,
+    version_checked: OnceCell<()>,
+}
+
+/// The body of a request that has none.
+const NO_BODY: Option<&()> = None;
+
+impl HttpTransport {
+    pub fn new(server: ServerAddress) -> Self {
+        Self {
+            server,
+            agent: ureq::AgentBuilder::new()
+                .timeout_connect(CONNECT_TIMEOUT)
+                .build(),
+            version_checked: OnceCell::new(),
+        }
+    }
+}
+
+impl Transport for HttpTransport {
+    fn execute(&self, project: &ProjectSelector, command: Command) -> Result<Reply, CliError> {
+        sendable(&project.directory)?;
+        self.check_version()?;
+        let on = |task: &str, rest: &str| self.on_task("POST", project, task, rest);
+        match command {
+            Command::Init => {
+                let request = InitRequest {
+                    repository: project.directory.clone(),
+                };
+                self.send::<InitView>(self.request("POST", "/projects"), Some(&request))
+            }
+            Command::Add { description, slug } => self.send::<TaskView>(
+                self.on_project("POST", project, "/tasks"),
+                Some(&AddRequest { description, slug }),
+            ),
+            Command::Plan { task } => self.send::<TaskView>(on(&task, "/plan"), NO_BODY),
+            Command::Build { task } => self.send::<TaskView>(on(&task, "/build"), NO_BODY),
+            Command::Feedback { task, text } => {
+                self.send::<TaskView>(on(&task, "/feedback"), Some(&FeedbackRequest { text }))
+            }
+            Command::Answer {
+                task,
+                answers,
+                decisions,
+                comment,
+            } => self.send::<TaskView>(
+                on(&task, "/answer"),
+                Some(&AnswerRequest {
+                    answers,
+                    decisions,
+                    comment,
+                }),
+            ),
+            Command::Close { task } => self.send::<TaskView>(on(&task, "/close"), NO_BODY),
+            Command::Cancel { task, force } => {
+                self.send::<TaskView>(on(&task, "/cancel"), Some(&CancelRequest { force }))
+            }
+            Command::Remove { task } => {
+                self.send::<RemoveView>(self.on_task("DELETE", project, &task, ""), NO_BODY)
+            }
+            Command::Report {
+                task,
+                outcome,
+                reason,
+            } => self.send::<TaskView>(
+                on(&task, "/report"),
+                Some(&ReportRequest { outcome, reason }),
+            ),
+            Command::Advance { task } => self.send::<AdvanceView>(on(&task, "/advance"), NO_BODY),
+            Command::QuestionAdd { task, question } => {
+                self.send::<QuestionView>(on(&task, "/questions"), Some(&question))
+            }
+            Command::FindingAdd { task, finding } => {
+                self.send::<FindingView>(on(&task, "/findings"), Some(&finding))
+            }
+            Command::FindingFixed { task, ids } => self
+                .send::<FindingListView>(on(&task, "/findings/fixed"), Some(&FixedRequest { ids })),
+        }
+    }
+
+    /// A view says only what the server sends. What a query asked for and
+    /// only changes how its answer is printed (`--waiting`, `--markdown`)
+    /// is put back here.
+    fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, CliError> {
+        sendable(&project.directory)?;
+        self.check_version()?;
+        let on = |task: &str, rest: &str| self.on_task("GET", project, task, rest);
+        match query {
+            Query::Projects => {
+                self.send::<ProjectListView>(self.request("GET", "/projects"), NO_BODY)
+            }
+            Query::Config => {
+                self.send::<ConfigView>(self.on_project("GET", project, "/config"), NO_BODY)
+            }
+            Query::List { waiting } => {
+                let request = flag(
+                    self.on_project("GET", project, "/tasks"),
+                    "waiting",
+                    waiting,
+                );
+                let view: TaskListView = self.call(request, NO_BODY)?;
+                Ok(TaskListView {
+                    waiting_only: waiting,
+                    ..view
+                }
+                .into())
+            }
+            Query::ListAll { waiting } => {
+                let request = flag(self.request("GET", "/tasks"), "waiting", waiting);
+                let request = match &project.project {
+                    Some(project) => request.query("project", project),
+                    None => request,
+                };
+                let view: ProjectBoardListView = self.call(request, NO_BODY)?;
+                Ok(ProjectBoardListView {
+                    waiting_only: waiting,
+                    ..view
+                }
+                .into())
+            }
+            Query::Status { task } => self.send::<TaskView>(on(&task, ""), NO_BODY),
+            Query::History { task } => self.send::<HistoryView>(on(&task, "/history"), NO_BODY),
+            Query::Gate { task } => self.send::<GateView>(on(&task, "/gate"), NO_BODY),
+            Query::Instructions { task } => {
+                self.send::<InstructionsView>(on(&task, "/instructions"), NO_BODY)
+            }
+            Query::QuestionList { task, open } => {
+                self.send::<QuestionListView>(flag(on(&task, "/questions"), "open", open), NO_BODY)
+            }
+            Query::FindingList { task, markdown } => {
+                let view: FindingListView = self.call(on(&task, "/findings"), NO_BODY)?;
+                Ok(FindingListView { markdown, ..view }.into())
+            }
+            Query::Plan { task } => self.send::<PlanView>(on(&task, "/plan"), NO_BODY),
+            Query::Logs { task } => self.send::<LogListView>(on(&task, "/logs"), NO_BODY),
+            Query::Log { task, name } => {
+                self.send::<LogView>(on(&task, "/logs").query("name", &name), NO_BODY)
+            }
+        }
+    }
+}
+
+impl HttpTransport {
+    /// Refuses a server that speaks another version of the API, once.
+    fn check_version(&self) -> Result<(), CliError> {
+        if self.version_checked.get().is_some() {
+            return Ok(());
+        }
+        let server = match self.request("GET", "/version").call() {
+            Ok(response) => response
+                .into_json::<VersionView>()
+                .map_err(|_| self.not_a_factory_server())?,
+            Err(ureq::Error::Status(_, _)) => return Err(self.not_a_factory_server()),
+            Err(ureq::Error::Transport(_)) => return Err(self.unreachable()),
+        };
+        if server.api_version != API_VERSION {
+            return Err(CliError::new(
+                API_VERSION_MISMATCH,
+                format!(
+                    "the factory server at {} speaks version {} of the API (factory {}), and \
+                     this factory {} speaks version {API_VERSION}; use the same version of \
+                     factory on both sides",
+                    self.server.url,
+                    server.api_version,
+                    server.version,
+                    env!("CARGO_PKG_VERSION")
+                ),
+            ));
+        }
+        let _ = self.version_checked.set(());
+        Ok(())
+    }
+
+    /// A request to a route of the API.
+    fn request(&self, method: &str, path: &str) -> ureq::Request {
+        self.agent
+            .request(method, &format!("{}{API_ROOT}{path}", self.server.url))
+    }
+
+    /// A request about the project: the one named, or else the one of the
+    /// directory the command line works in. A name goes in the path only
+    /// if a path carries it unchanged; any other goes in the query, with
+    /// `-` in its place, so the server gets every name as it was typed.
+    /// The directory was checked to be text before any request is built.
+    fn on_project(&self, method: &str, project: &ProjectSelector, rest: &str) -> ureq::Request {
+        let (place, named) = placed(project.project.as_deref());
+        let request = self
+            .request(method, &format!("/projects/{place}{rest}"))
+            .query("directory", project.directory.to_str().unwrap_or_default());
+        match named {
+            Some(name) => request.query("project", name),
+            None => request,
+        }
+    }
+
+    /// A request about a task of the project.
+    fn on_task(
+        &self,
+        method: &str,
+        project: &ProjectSelector,
+        task: &str,
+        rest: &str,
+    ) -> ureq::Request {
+        let (place, named) = placed(Some(task));
+        let request = self.on_project(method, project, &format!("/tasks/{place}{rest}"));
+        match named {
+            Some(task) => request.query("task", task),
+            None => request,
+        }
+    }
+
+    /// Sends a request and takes its answer as the reply of that view.
+    fn send<T>(
+        &self,
+        request: ureq::Request,
+        body: Option<&impl Serialize>,
+    ) -> Result<Reply, CliError>
+    where
+        T: DeserializeOwned + Into<Reply>,
+    {
+        Ok(self.call::<T>(request, body)?.into())
+    }
+
+    /// Sends a request and reads its answer: the view, or the refusal the
+    /// server answered with.
+    fn call<T: DeserializeOwned>(
+        &self,
+        request: ureq::Request,
+        body: Option<&impl Serialize>,
+    ) -> Result<T, CliError> {
+        let answer = match body {
+            Some(body) => request.send_json(body),
+            None => request.call(),
+        };
+        match answer {
+            Ok(response) => response
+                .into_json::<T>()
+                .map_err(|error| self.unreadable(error)),
+            Err(ureq::Error::Status(status, response)) => Err(response
+                .into_json::<CliError>()
+                .unwrap_or_else(|_| self.unreadable(format!("status {status}")))),
+            Err(ureq::Error::Transport(error)) => Err(CliError::new(
+                INTERNAL,
+                format!(
+                    "the factory server at {} did not answer the request: {error}",
+                    self.server.url
+                ),
+            )),
+        }
+    }
+
+    fn unreachable(&self) -> CliError {
+        CliError::new(
+            SERVER_UNREACHABLE,
+            format!(
+                "no factory server answers at {} ({}); start one there with `factory serve`, or \
+                 name another with {SERVER_VARIABLE}=<address> or `server = \"<address>\"` in {}",
+                self.server.url,
+                self.server.source,
+                config_file().display()
+            ),
+        )
+    }
+
+    fn not_a_factory_server(&self) -> CliError {
+        CliError::new(
+            INTERNAL,
+            format!(
+                "{} ({}) answers, but not as a factory server",
+                self.server.url, self.server.source
+            ),
+        )
+    }
+
+    fn unreadable(&self, why: impl std::fmt::Display) -> CliError {
+        CliError::new(
+            INTERNAL,
+            format!(
+                "could not read the answer of the factory server at {}: {why}",
+                self.server.url
+            ),
+        )
+    }
+}
+
+/// Refuses a path that is not UTF-8: a request carries text, and a path
+/// sent almost right would be another path on the server.
+fn sendable(path: &Path) -> Result<&str, CliError> {
+    path.to_str().ok_or_else(|| {
+        CliError::new(
+            INVALID_INPUT,
+            format!("the path {path:?} is not UTF-8, so it cannot be sent to the factory server"),
+        )
+    })
+}
+
+/// Adds a flag to a request's query, only when it is set.
+fn flag(request: ureq::Request, name: &str, set: bool) -> ureq::Request {
+    if set {
+        request.query(name, "true")
+    } else {
+        request
+    }
+}
+
+/// Where a name goes in a request: in the path, or, with `-` in its
+/// place there, in the query. No name is `-` in the path and nothing in
+/// the query.
+fn placed(name: Option<&str>) -> (&str, Option<&str>) {
+    match name {
+        Some(name) if is_plain(name) => (name, None),
+        named => (ELSEWHERE, named),
+    }
+}
+
+/// Whether a path carries the name unchanged: letters, digits, `-`, `_`
+/// and `.` only, and not a name a path gives a meaning to (the empty one,
+/// `.`, `..`) or the API does (`-`).
+fn is_plain(name: &str) -> bool {
+    let reserved = ["", ".", "..", ELSEWHERE].contains(&name);
+    let plain = |character: char| character.is_ascii_alphanumeric() || "-_.".contains(character);
+    !reserved && name.chars().all(plain)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::cli::in_process_transport::InProcessTransport;
+    use crate::cli::server_address::AddressSource;
+    use crate::cli::test_support::{
+        clock, config_repository, initialise_project, ports, reported_in, some_config, some_task,
+        task_in, task_repository,
+    };
+    use factory_core::api::Api;
+    use factory_core::api::command::{
+        FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
+    };
+    use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::task::outcome::Outcome;
+    use factory_core::domain::task::phase::Phase;
+    use factory_core::domain::task::task::Task;
+    use factory_core::domain::task::task_slug::TaskSlug;
+    use factory_core::infrastructure::repositories::toml_config_repository::{
+        ConfigRepository, TomlConfigRepository,
+    };
+    use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::wiring::{Ports, TestWiring};
+    use factory_server::listen_addresses::ListenAddresses;
+    use factory_server::server::{self, RunningServer};
+
+    #[test]
+    fn it_should_fail_if_no_server_answers() {
+        let nobody = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let transport = HttpTransport::new(ServerAddress::new(
+            &nobody.to_string(),
+            AddressSource::Variable,
+        ));
+
+        let response = transport.query(&ProjectSelector::directory("/code"), Query::Projects);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "server-unreachable",
+                format!(
+                    "no factory server answers at http://{nobody} (from FACTORY_SERVER); start \
+                     one there with `factory serve`, or name another with \
+                     FACTORY_SERVER=<address> or `server = \"<address>\"` in {}",
+                    config_file().display()
+                )
+            ))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn it_should_fail_if_the_directory_is_not_text() {
+        use std::os::unix::ffi::OsStrExt;
+        let directory = Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xffx"));
+        let nobody = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let transport = HttpTransport::new(ServerAddress::new(
+            &nobody.to_string(),
+            AddressSource::Variable,
+        ));
+        let refusal = CliError::new(
+            "invalid-input",
+            "the path \"/tmp/\\xFFx\" is not UTF-8, so it cannot be sent to the factory server",
+        );
+
+        let command = transport.execute(&ProjectSelector::directory(directory), Command::Init);
+        let query = transport.query(
+            &ProjectSelector::directory(directory).named("todo-cli"),
+            Query::List { waiting: false },
+        );
+
+        assert_eq!((command, query), (Err(refusal.clone()), Err(refusal)));
+    }
+
+    #[test]
+    fn it_should_fail_if_the_server_speaks_another_api_version() {
+        let server = answering(r#"{"version":"9.9.9","api_version":2}"#);
+        let transport = HttpTransport::new(ServerAddress::new(&server, AddressSource::Default));
+
+        let response = transport.query(&ProjectSelector::directory("/code"), Query::Projects);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "api-version-mismatch",
+                format!(
+                    "the factory server at http://{server} speaks version 2 of the API (factory \
+                     9.9.9), and this factory {} speaks version 1; use the same version of \
+                     factory on both sides",
+                    env!("CARGO_PKG_VERSION")
+                )
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_what_answers_is_not_a_factory_server() {
+        let server = answering(r#"{"hello":"world"}"#);
+        let transport = HttpTransport::new(ServerAddress::new(&server, AddressSource::Default));
+
+        let response = transport.query(&ProjectSelector::directory("/code"), Query::Projects);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "internal",
+                format!(
+                    "http://{server} (the default address) answers, but not as a factory server"
+                )
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_initialise_the_repository_of_the_directory_through_a_server() {
+        let dir = TestFactoryDir::new();
+        let configs = TomlConfigRepository::new(dir.paths());
+        let server = serve(api(&dir));
+
+        let response = transport(&server).execute(&here(&dir), Command::Init);
+
+        assert_eq!(
+            response,
+            Ok(Reply::Init(InitView {
+                created: true,
+                base_branch: "main".to_string(),
+                config_file: dir.paths().config_file().display().to_string(),
+            }))
+        );
+        assert_eq!(
+            configs.find().unwrap(),
+            Some(FactoryConfig::initial(dir.paths().root()))
+        );
+    }
+
+    /// The same commands on two factories that start alike, one through a
+    /// server and one in this process, answer alike.
+    #[test]
+    fn it_should_answer_every_command_as_the_api_does() {
+        let served = seeded();
+        let local = seeded();
+        let server = serve(api(&served));
+        let transport = transport(&server);
+        let api = api(&local);
+
+        let over_http: Vec<Result<Reply, CliError>> = commands()
+            .into_iter()
+            .map(|command| transport.execute(&here(&served), command))
+            .collect();
+        let in_process: Vec<Result<Reply, CliError>> = commands()
+            .into_iter()
+            .map(|command| api.execute(&here(&local), command))
+            .collect();
+
+        assert_eq!(over_http, in_process);
+        assert_eq!(
+            refusals(&over_http),
+            vec![(11, "pull-request-not-merged".to_string())]
+        );
+    }
+
+    /// Every query on one factory, through a server and in this process,
+    /// answers alike.
+    #[test]
+    fn it_should_answer_every_query_as_the_api_does() {
+        let dir = seeded();
+        initialise_project(
+            &dir.home(),
+            "repository",
+            &dir.paths().root().display().to_string(),
+        );
+        let logs = dir.paths().logs_dir(&slug_of("d-verifying"));
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("20260101T000000Z-verification.jsonl"), "{}\n").unwrap();
+        let api = api(&dir);
+        let server = serve(api.clone());
+        let transport = transport(&server);
+        let named = here(&dir).named("repository");
+
+        let over_http: Vec<Result<Reply, CliError>> = queries()
+            .into_iter()
+            .flat_map(|query| {
+                [
+                    transport.query(&here(&dir), query.clone()),
+                    transport.query(&named, query),
+                ]
+            })
+            .collect();
+        let in_process: Vec<Result<Reply, CliError>> = queries()
+            .into_iter()
+            .flat_map(|query| {
+                [
+                    api.query(&here(&dir), query.clone()),
+                    api.query(&named, query),
+                ]
+            })
+            .collect();
+
+        assert_eq!(over_http, in_process);
+        assert_eq!(
+            refusals(&over_http),
+            vec![
+                (9, "invalid-input".to_string()),
+                (11, "invalid-input".to_string()),
+                (30, "log-not-found".to_string()),
+                (31, "log-not-found".to_string()),
+                (32, "invalid-input".to_string()),
+                (33, "invalid-input".to_string()),
+            ]
+        );
+    }
+
+    /// A name no path carries unchanged reaches the server as it was
+    /// typed: the answer is the API's own, whatever the verb.
+    #[test]
+    fn it_should_answer_as_the_api_does_for_a_task_no_path_can_name() {
+        let dir = seeded();
+        let api = api(&dir);
+        let server = serve(api.clone());
+        let transport = transport(&server);
+        let asked = || {
+            UNUSUAL_NAMES.iter().flat_map(|name| {
+                let commands = commands_on(name).into_iter().map(Asked::Command);
+                commands.chain(queries_on(name).into_iter().map(Asked::Query))
+            })
+        };
+
+        let over_http: Vec<Result<Reply, CliError>> = asked()
+            .map(|asked| asked.through(&transport, &here(&dir)))
+            .collect();
+        let in_process: Vec<Result<Reply, CliError>> = asked()
+            .map(|asked| asked.through(&InProcessTransport::new(api.clone()), &here(&dir)))
+            .collect();
+
+        assert_eq!(over_http, in_process);
+        assert_eq!(codes(&over_http), vec!["invalid-input".to_string()]);
+    }
+
+    #[test]
+    fn it_should_answer_as_the_api_does_for_a_project_no_path_can_name() {
+        let dir = seeded();
+        let api = api(&dir);
+        let server = serve(api.clone());
+        let transport = transport(&server);
+        let here = here(&dir);
+        let asked = || {
+            UNUSUAL_NAMES.iter().flat_map(|name| {
+                let project = here.clone().named(*name);
+                let add = Command::Add {
+                    description: "Add due dates".to_string(),
+                    slug: None,
+                };
+                let commands = commands_on("a-backlog").into_iter().chain([add]);
+                let about_project = [Query::Config, Query::List { waiting: false }];
+                let queries = queries_on("a-backlog").into_iter().chain(about_project);
+                commands
+                    .map(Asked::Command)
+                    .chain(queries.map(Asked::Query))
+                    .map(move |asked| (project.clone(), asked))
+            })
+        };
+
+        let over_http: Vec<Result<Reply, CliError>> = asked()
+            .map(|(project, asked)| asked.through(&transport, &project))
+            .collect();
+        let in_process: Vec<Result<Reply, CliError>> = asked()
+            .map(|(project, asked)| asked.through(&InProcessTransport::new(api.clone()), &project))
+            .collect();
+
+        assert_eq!(over_http, in_process);
+        assert_eq!(codes(&over_http), vec!["project-not-found".to_string()]);
+    }
+
+    #[test]
+    fn it_should_fail_to_find_a_project_named_like_no_project() {
+        let dir = seeded();
+        let server = serve(api(&dir));
+
+        let response =
+            transport(&server).query(&here(&dir).named("-"), Query::List { waiting: false });
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "project-not-found",
+                "project '-' not found; `factory projects` lists the projects the factory is set up for"
+            ))
+        );
+    }
+
+    /// Names a path would change or read as something else.
+    const UNUSUAL_NAMES: [&str; 9] = [
+        "",
+        ".",
+        "..",
+        "-",
+        "%2e",
+        "%2e%2e",
+        "a/b",
+        "../tasks",
+        "a b?c#d&task=x",
+    ];
+
+    enum Asked {
+        Command(Command),
+        Query(Query),
+    }
+
+    impl Asked {
+        fn through(
+            self,
+            transport: &dyn Transport,
+            project: &ProjectSelector,
+        ) -> Result<Reply, CliError> {
+            match self {
+                Self::Command(command) => transport.execute(project, command),
+                Self::Query(query) => transport.query(project, query),
+            }
+        }
+    }
+
+    /// Every command that acts on a task, on that one.
+    fn commands_on(task: &str) -> Vec<Command> {
+        let task = || task.to_string();
+        vec![
+            Command::Plan { task: task() },
+            Command::Build { task: task() },
+            Command::Feedback {
+                task: task(),
+                text: "split the migration out".to_string(),
+            },
+            Command::Answer {
+                task: task(),
+                answers: vec![],
+                decisions: vec![],
+                comment: Some("keep it small".to_string()),
+            },
+            Command::Close { task: task() },
+            Command::Cancel {
+                task: task(),
+                force: false,
+            },
+            Command::Remove { task: task() },
+            Command::Report {
+                task: task(),
+                outcome: "done".to_string(),
+                reason: None,
+            },
+            Command::Advance { task: task() },
+            Command::QuestionAdd {
+                task: task(),
+                question: QuestionInput {
+                    question: "Which format?".to_string(),
+                    context: None,
+                    options: vec![],
+                    recommendation: "ISO".to_string(),
+                },
+            },
+            Command::FindingAdd {
+                task: task(),
+                finding: FindingInput {
+                    severity: "high".to_string(),
+                    category: "correctness".to_string(),
+                    location: "src/todo.rs:42".to_string(),
+                    summary: "Dates are parsed twice".to_string(),
+                    status: "fixed".to_string(),
+                    risk: None,
+                    recommendation: None,
+                },
+            },
+            Command::FindingFixed {
+                task: task(),
+                ids: vec!["F1".to_string()],
+            },
+        ]
+    }
+
+    /// Every query about a task, about that one.
+    fn queries_on(task: &str) -> Vec<Query> {
+        let task = || task.to_string();
+        vec![
+            Query::Status { task: task() },
+            Query::History { task: task() },
+            Query::Gate { task: task() },
+            Query::Instructions { task: task() },
+            Query::QuestionList {
+                task: task(),
+                open: false,
+            },
+            Query::FindingList {
+                task: task(),
+                markdown: false,
+            },
+            Query::Plan { task: task() },
+            Query::Logs { task: task() },
+            Query::Log {
+                task: task(),
+                name: "a.jsonl".to_string(),
+            },
+        ]
+    }
+
+    /// The codes of the refusals among the answers, each once, in order.
+    /// Fails if an answer is no refusal.
+    fn codes(answers: &[Result<Reply, CliError>]) -> Vec<String> {
+        let codes: std::collections::BTreeSet<String> = answers
+            .iter()
+            .map(|answer| answer.as_ref().unwrap_err().code.to_string())
+            .collect();
+        codes.into_iter().collect()
+    }
+
+    /// A factory with a task in each phase the commands below need.
+    fn seeded() -> TestFactoryDir {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let blocked = Task {
+            blocked: Some("1 finding needs a decision".to_string()),
+            ..named("d-verifying", task_in(Phase::Verification))
+        };
+        task_repository(
+            &dir,
+            &[
+                named("a-backlog", some_task()),
+                named("b-planning", task_in(Phase::Planning)),
+                named("c-ready", task_in(Phase::ReadyToBuild)),
+                named("c-approved", task_in(Phase::ReadyToBuild)),
+                blocked,
+                named("e-published", task_in(Phase::Published)),
+                named("f-cancelled", task_in(Phase::Cancelled)),
+                named(
+                    "g-planned",
+                    reported_in(Phase::Planning, Outcome::Done, None),
+                ),
+            ],
+        );
+        dir
+    }
+
+    /// Every command, in an order each one is legal in, but `close`: no
+    /// pull request is merged.
+    fn commands() -> Vec<Command> {
+        let task = |slug: &str| slug.to_string();
+        vec![
+            Command::Add {
+                description: "Add due dates".to_string(),
+                slug: None,
+            },
+            Command::Plan {
+                task: task("a-backlog"),
+            },
+            Command::QuestionAdd {
+                task: task("b-planning"),
+                question: QuestionInput {
+                    question: "Which format?".to_string(),
+                    context: Some("It is printed.".to_string()),
+                    options: vec!["ISO".to_string(), "local".to_string()],
+                    recommendation: "a".to_string(),
+                },
+            },
+            Command::Report {
+                task: task("b-planning"),
+                outcome: "needs-human".to_string(),
+                reason: Some("1 question".to_string()),
+            },
+            Command::Advance {
+                task: task("g-planned"),
+            },
+            Command::Answer {
+                task: task("b-planning"),
+                answers: vec![QuestionAnswer {
+                    question: "Q1".to_string(),
+                    answer: "b".to_string(),
+                }],
+                decisions: vec![],
+                comment: Some("keep it small".to_string()),
+            },
+            Command::Feedback {
+                task: task("c-ready"),
+                text: "split the migration out".to_string(),
+            },
+            Command::Build {
+                task: task("c-approved"),
+            },
+            Command::FindingAdd {
+                task: task("d-verifying"),
+                finding: FindingInput {
+                    severity: "high".to_string(),
+                    category: "correctness".to_string(),
+                    location: "src/todo.rs:42".to_string(),
+                    summary: "Dates are parsed twice".to_string(),
+                    status: "needs-decision".to_string(),
+                    risk: Some("a wrong date".to_string()),
+                    recommendation: Some("fix".to_string()),
+                },
+            },
+            Command::Answer {
+                task: task("d-verifying"),
+                answers: vec![],
+                decisions: vec![FindingDecision {
+                    finding: "F1".to_string(),
+                    decision: "fix".to_string(),
+                }],
+                comment: None,
+            },
+            Command::FindingFixed {
+                task: task("d-verifying"),
+                ids: vec!["F1".to_string()],
+            },
+            Command::Close {
+                task: task("e-published"),
+            },
+            Command::Cancel {
+                task: task("e-published"),
+                force: true,
+            },
+            Command::Remove {
+                task: task("f-cancelled"),
+            },
+        ]
+    }
+
+    /// Every query. `--all` refuses a named project, no log has that name
+    /// and the last task is no slug.
+    fn queries() -> Vec<Query> {
+        let task = || "d-verifying".to_string();
+        vec![
+            Query::Projects,
+            Query::Config,
+            Query::List { waiting: false },
+            Query::List { waiting: true },
+            Query::ListAll { waiting: false },
+            Query::ListAll { waiting: true },
+            Query::Status { task: task() },
+            Query::History { task: task() },
+            Query::Gate { task: task() },
+            Query::Instructions { task: task() },
+            Query::QuestionList {
+                task: task(),
+                open: true,
+            },
+            Query::FindingList {
+                task: task(),
+                markdown: true,
+            },
+            Query::Plan { task: task() },
+            Query::Logs { task: task() },
+            Query::Log {
+                task: task(),
+                name: "20260101T000000Z-verification.jsonl".to_string(),
+            },
+            Query::Log {
+                task: task(),
+                name: "another.jsonl".to_string(),
+            },
+            Query::Status {
+                task: "Not A Slug".to_string(),
+            },
+        ]
+    }
+
+    /// Which answers were refusals, with their codes.
+    fn refusals(answers: &[Result<Reply, CliError>]) -> Vec<(usize, String)> {
+        answers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, answer)| {
+                answer
+                    .as_ref()
+                    .err()
+                    .map(|error| (index, error.code.to_string()))
+            })
+            .collect()
+    }
+
+    fn named(slug: &str, task: Task) -> Task {
+        Task {
+            slug: slug_of(slug),
+            ..task
+        }
+    }
+
+    fn slug_of(slug: &str) -> TaskSlug {
+        TaskSlug::new(slug).unwrap()
+    }
+
+    fn api(dir: &TestFactoryDir) -> Api {
+        Api::over(Arc::new(TestWiring::new(
+            dir.home(),
+            dir.paths().root(),
+            Ports {
+                clock: clock(),
+                ..ports(dir)
+            },
+        )))
+    }
+
+    fn here(dir: &TestFactoryDir) -> ProjectSelector {
+        ProjectSelector::directory(dir.paths().root())
+    }
+
+    /// The factory server on a free port of this machine, until the test
+    /// ends.
+    fn serve(api: Api) -> RunningServer {
+        let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+        server::start(api, &anywhere).unwrap()
+    }
+
+    fn transport(server: &RunningServer) -> HttpTransport {
+        HttpTransport::new(ServerAddress::new(
+            &server.addresses()[0].to_string(),
+            AddressSource::Variable,
+        ))
+    }
+
+    /// Something that answers one request with `body`, as JSON, and says
+    /// where it listens.
+    fn answering(body: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            BufReader::new(stream.try_clone().unwrap())
+                .lines()
+                .map_while(Result::ok)
+                .take_while(|line| !line.is_empty())
+                .for_each(drop);
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        });
+        address
+    }
+}

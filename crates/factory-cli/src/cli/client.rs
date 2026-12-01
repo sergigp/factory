@@ -1,21 +1,22 @@
+use std::path::PathBuf;
+
 use super::error::CliError;
-use factory_core::api::Api;
+use super::transport::Transport;
 use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
-use factory_core::wiring::Services;
 
-/// How every verb reaches the factory: the API, with the project the
-/// command line was asked to act on.
+/// How every verb reaches the factory: through a transport, with the
+/// project the command line was asked to act on.
 pub struct Client {
-    api: Api,
+    transport: Box<dyn Transport>,
     project: ProjectSelector,
 }
 
 impl Client {
-    pub fn new(api: Api, project: ProjectSelector) -> Self {
-        Self { api, project }
+    pub fn new(transport: Box<dyn Transport>, project: ProjectSelector) -> Self {
+        Self { transport, project }
     }
 
     /// Sends a command and takes the view its verb answers with.
@@ -23,7 +24,7 @@ impl Client {
     where
         T: TryFrom<Reply, Error = CliError>,
     {
-        self.api.execute(&self.project, command)?.try_into()
+        self.transport.execute(&self.project, command)?.try_into()
     }
 
     /// Sends a query and takes the view its verb answers with.
@@ -31,11 +32,19 @@ impl Client {
     where
         T: TryFrom<Reply, Error = CliError>,
     {
-        self.api.query(&self.project, query)?.try_into()
+        self.transport.query(&self.project, query)?.try_into()
     }
 
-    /// The services of the project, for `run`, which is not in the API yet.
-    pub fn services(&self) -> Result<Services, CliError> {
-        self.api.open(&self.project)
+    /// Sends a command as if the command line worked in `directory`, a
+    /// path on the factory's machine.
+    pub fn execute_from<T>(&self, directory: PathBuf, command: Command) -> Result<T, CliError>
+    where
+        T: TryFrom<Reply, Error = CliError>,
+    {
+        let project = ProjectSelector {
+            directory,
+            ..self.project.clone()
+        };
+        self.transport.execute(&project, command)?.try_into()
     }
 }

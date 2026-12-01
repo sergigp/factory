@@ -28,4 +28,10 @@ pub enum Query {
     /// A task's findings; with `markdown`, as the verification report that
     /// goes in the pull request.
     FindingList { task: String, markdown: bool },
+    /// The files of a task's plan, as they are in its worktree now.
+    Plan { task: String },
+    /// The logs of a task's agent sessions, without their content.
+    Logs { task: String },
+    /// What one agent session of a task printed, by the log's name.
+    Log { task: String, name: String },
 }

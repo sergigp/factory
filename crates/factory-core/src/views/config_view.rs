@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::domain::config::factory_config::FactoryConfig;
 
 /// The configuration in effect, so an agent never has to know where it is
 /// stored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfigView {
     pub base_branch: String,
     /// Where a task's plan goes, relative to its worktree.

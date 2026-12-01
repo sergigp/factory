@@ -6,7 +6,7 @@ The binary owns the rules: task state, legal moves, gates and round caps. Agents
 
 The binary also starts the agents: `factory run` spawns a fresh headless agent for each phase, waits for it, and goes on until the task waits on you. [docs/how-it-works.md](docs/how-it-works.md) walks through it with diagrams.
 
-Today every verb is a process on the machine you type on. The plan is to run the factory as a server on an always-on machine, with the command line, the desktop app and a phone as its clients: see [docs/server.md](docs/server.md).
+The factory runs as a server, `factory serve`, and every other verb is its client: start it on the machine that holds the repositories, and type the verbs there or on another machine. It does not run the agents yet (`factory run` still does, in your terminal), and the desktop app and a phone are to become its clients too: see [docs/server.md](docs/server.md).
 
 ## Requirements
 
@@ -26,8 +26,9 @@ cargo install --path crates/factory-cli
 | Path | What it is |
 |---|---|
 | `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the API every front end calls: a command or a query per verb. |
-| `crates/factory-cli` | The `factory` binary: one thin command per verb, which parses arguments, calls the core's API and prints. |
-| `apps/desktop` | The board: Tauri with React and TypeScript. Early: the screens run on a fake until the factory server exists. See [docs/desktop-app.md](docs/desktop-app.md). |
+| `crates/factory-server` | `factory serve`: the core's API over HTTP, and the stream of what changed. |
+| `crates/factory-cli` | The `factory` binary: `serve`, and one thin command per verb, which parses arguments, sends the verb to the server and prints. |
+| `apps/desktop` | The board: Tauri with React and TypeScript. Early: the screens run on a fake until the app is a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
 | `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
@@ -35,6 +36,7 @@ cargo install --path crates/factory-cli
 ## Quick start
 
 ```bash
+factory serve &                                # the server every other command talks to
 factory init                                   # create ~/.factory/<project>/config.toml
 factory add "Add rate limiting to the API"     # capture a task in the backlog
 factory plan add-rate-limiting-to-the-api      # worktree + branch; the task is in planning
@@ -44,6 +46,8 @@ factory build add-rate-limiting-to-the-api     # the plan is good: move it to bu
 factory run add-rate-limiting-to-the-api       # agents build, verify and open the pull request
 factory close add-rate-limiting-to-the-api     # once you merged it: remove worktree + branch
 ```
+
+Every command but `serve` and `run` is a request to the server: `FACTORY_SERVER`, else `server` in `~/.config/factory/client.toml`, else `http://127.0.0.1:7777`. Nothing starts the server for you: without one a command fails with `server-unreachable`. The agents `factory run` starts use the command line too, so the server must be running on that machine while they work.
 
 Your commands only change the task's state; `factory run` is the only one that starts agents. It drives a task from wherever it is and stops whenever the task waits on you (`factory list --waiting`); without a task it does so for every task that waits on an agent. `factory status <task>` shows the phase and the legal next commands. The phases need playbooks declared first: see [Configuration](#configuration).
 
@@ -97,18 +101,19 @@ Every gate of a phase where an agent works also checks that no question the agen
 
 All commands accept `--json` for machine-readable output; an error is then `{ "error": "<message>", "code": "<code>" }` with a non-zero exit code (see [Error codes](#error-codes)).
 
-Every command acts on the repository you are in. `--project <name>` picks a project by its name under `~/.factory/` instead, from any directory (`factory projects` lists them); `init` ignores it.
+Every command acts on the repository you are in, which the server finds from your directory: that works on the server's machine. `--project <name>` picks a project by its name under `~/.factory/` instead, from any directory and from another machine (`factory projects` lists them); `init` ignores it and takes `--repository` instead.
 
 | Command | What it does |
 |---|---|
-| `init` | Set the factory up for the current repository (keeps an existing config). Nothing is written inside the repository. |
+| `serve [--listen <address>]… [--allow-all-interfaces]` | Start the factory server: the HTTP API every other command is a client of. Listens on `127.0.0.1:7777` by default; repeat `--listen` for more addresses, like the machine's tailnet address. Refuses `0.0.0.0` and `::` unless `--allow-all-interfaces` is given. |
+| `init [--repository <path>]` | Set the factory up for the current repository (keeps an existing config), or for the one at `--repository`, an absolute path on the server's machine: that is how a project is set up from another machine. Nothing is written inside the repository. |
 | `config` | Show the configuration in effect. |
 | `projects` | List every project the factory is set up for, from any directory. |
 | `add <description> [--slug <slug>]` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). |
 | `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. `--all` lists the tasks of every project, from any directory. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
-| `run [<task>]` | Start the agents. Drives the task for as long as the next move is an agent's: start a fresh agent for its phase, wait for it, check the gate, go on with the next phase. Stops when the task waits on you. Without a task, does so for every task that waits on an agent, one after another. Starts nothing unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. |
+| `run [<task>]` | Start the agents, in this process and not through the server. Drives the task for as long as the next move is an agent's: start a fresh agent for its phase, wait for it, check the gate, go on with the next phase. Stops when the task waits on you. Without a task, does so for every task that waits on an agent, one after another. Starts nothing unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. |
 | `instructions <task>` | Print what the agent of the task's current phase is told. |
 | `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
 | `build <task>` | Ready-to-build → building: you approve the plan. |
@@ -132,7 +137,7 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 
 | Code | When |
 |---|---|
-| `not-found` | The task does not exist. |
+| `not-found` | The task does not exist. The server also answers it for a route it does not have, a verb of a task it does not know, and a route asked with a method it does not take. |
 | `already-exists` | A task with that slug already exists (`add`). |
 | `illegal-move` | The command is not legal for a task in its phase. |
 | `invalid-outcome` | The reported outcome is not valid in the task's phase. |
@@ -164,6 +169,9 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `playbook-wrong-phase` | The playbook is written for another phase. |
 | `project-not-found` | `--project` names a project the factory is not set up for. |
 | `not-in-repository` | Run outside a git repository without `--project`. |
+| `log-not-found` | The API was asked for an agent's log the task does not have. |
+| `server-unreachable` | No factory server answers at the address the command line uses; the message names the address, where it came from and how to set it. |
+| `api-version-mismatch` | The server speaks another version of the API than the command line; the message names both versions. |
 | `invalid-input` | An argument is malformed or missing: a bad slug, id, severity, outcome, an empty text, conflicting flags. |
 | `internal` | Anything unexpected: a file that could not be read or written, a failed `git` or `gh` call. |
 
@@ -233,7 +241,7 @@ The `skills/` directory holds the instructions of each phase (`factory-plan`, `f
 - [docs/flow.md](docs/flow.md): transition diagram.
 - [docs/phase.md](docs/phase.md): the terms used to define a phase.
 - [docs/playbooks.md](docs/playbooks.md): how a project declares how each phase's work is done (design, not built yet).
-- [docs/server.md](docs/server.md): the factory as a server on an always-on machine, with every front end as a client (design, not built yet).
+- [docs/server.md](docs/server.md): the factory as a server on an always-on machine, with every front end as a client (the design, and what is built of it).
 - [docs/desktop-app.md](docs/desktop-app.md): the board.
 - [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
 - [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.

@@ -24,17 +24,22 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
+use crate::infrastructure::shared::text_files;
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
 use crate::views::gate_view::GateView;
 use crate::views::history_view::HistoryView;
 use crate::views::instructions_view::InstructionsView;
+use crate::views::log_view::{LogListView, LogView};
+use crate::views::plan_view::PlanView;
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::ProjectListView;
 use crate::views::question_view::QuestionListView;
 use crate::views::task_view::{TaskListView, TaskView};
 use crate::wiring::Services;
 
+/// The code of a log that is not one of the task's.
+const LOG_NOT_FOUND: &str = "log-not-found";
 const ALL_WITH_PROJECT: &str = "--all lists every project; it cannot be combined with --project";
 
 /// Answers a query about the project whose services are given.
@@ -51,6 +56,9 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Instructions { task } => Ok(instructions(services, task)?.into()),
         Query::QuestionList { task, open } => Ok(questions(services, task, open)?.into()),
         Query::FindingList { task, markdown } => Ok(findings(services, task, markdown)?.into()),
+        Query::Plan { task } => Ok(plan(services, task)?.into()),
+        Query::Logs { task } => Ok(logs(services, task)?.into()),
+        Query::Log { task, name } => Ok(log(services, task, name)?.into()),
     }
 }
 
@@ -145,6 +153,47 @@ fn findings(
     let slug = TaskSlug::new(task)?;
     let view = FindingListView::new(&slug, services.finding_finder.list(&slug)?);
     Ok(if markdown { view.as_markdown() } else { view })
+}
+
+/// A task without a worktree, or a project that does not say where its
+/// plans go, has a plan with no files. So has a plan path that leads out
+/// of the worktree, through `..` or a link: nothing outside the task's
+/// worktree is read.
+fn plan(services: &Services, task: String) -> Result<PlanView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    let task = services.finder.find(&slug)?;
+    let files = match (&task.worktree_path, plan_in_worktree(services, &task)) {
+        (Some(worktree), Some(plan)) => {
+            text_files::read_within(Path::new(worktree), Path::new(&plan))?
+        }
+        _ => vec![],
+    };
+    Ok(PlanView::new(&slug, files))
+}
+
+fn logs(services: &Services, task: String) -> Result<LogListView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    services.finder.find(&slug)?;
+    let logs = text_files::list(&services.paths.logs_dir(&slug))?;
+    Ok(LogListView::new(&slug, logs))
+}
+
+/// Only a log the task lists can be read, so a name never leads outside
+/// the task's logs.
+fn log(services: &Services, task: String, name: String) -> Result<LogView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    services.finder.find(&slug)?;
+    let dir = services.paths.logs_dir(&slug);
+    if !text_files::list(&dir)?.iter().any(|(log, _)| *log == name) {
+        return Err(ApiError::new(
+            LOG_NOT_FOUND,
+            format!("log '{name}' not found for task '{slug}'"),
+        ));
+    }
+    Ok(LogView {
+        content: text_files::read(&dir.join(&name))?,
+        name,
+    })
 }
 
 fn read(lister: &TaskLister, waiting: bool) -> Result<Vec<TaskSummary>, TaskError> {

@@ -11,6 +11,7 @@ flowchart TD
     human["You<br/>add, plan, answer, build, close, run"]
     agent["Agent of a phase<br/>status, question, finding, report"]
     cli["factory-cli<br/>one thin command per verb"]
+    server["factory serve<br/>the API over HTTP"]
     core["factory-core<br/>phases, transitions, gates, round caps"]
     store["Task store<br/>JSON in ~/.factory"]
     git["git<br/>worktree and branch"]
@@ -20,7 +21,9 @@ flowchart TD
 
     human --> cli
     agent --> cli
-    cli --> core
+    cli -- HTTP --> server
+    server --> core
+    cli -- run, in-process --> core
     core --> store
     core --> git
     core --> checks
@@ -29,7 +32,8 @@ flowchart TD
     claude -. is .-> agent
 ```
 
-- `crates/factory-cli/src/main.rs` parses the verb, sends it to the core's API as a command or a query, and prints the view it answers with. `run` is the exception: it still drives the core's services itself.
+- `crates/factory-cli/src/main.rs` parses the verb, sends it to the factory server as one HTTP request, and prints the view it answers with. `run` is the exception: it still drives the core's services itself, in its own process.
+- `crates/factory-server` is `factory serve`: it turns each request into a command or a query of the core's API, answers with the view or the refusal, and tells whoever listens to `GET /events` what changed.
 - `crates/factory-core/src/api` is the one way in: it finds the project (the repository you are in, or the one named with `--project`) and calls one service. A command that changes a task holds that task's lock while it does; `add` holds the creation lock, since the task does not exist yet; a query takes no lock.
 - `crates/factory-core/src/wiring.rs` builds every service for that project.
 - Nothing is written inside the repository: a project lives in `~/.factory/<project>/`.
@@ -42,13 +46,15 @@ Every command that changes a task has the same shape: lock, load, a pure transit
 sequenceDiagram
     participant You
     participant CLI as factory-cli
+    participant Server as factory serve
     participant Api as core API
     participant Core as TaskPlanner
     participant Disk as ~/.factory
     participant Git as git
 
     You->>CLI: factory plan add-due-dates
-    CLI->>Api: Command::Plan, with your directory
+    CLI->>Server: POST …/tasks/add-due-dates/plan, with your directory
+    Server->>Api: Command::Plan
     Api->>Git: git rev-parse (find the main checkout)
     Api->>Disk: lock tasks/add-due-dates.lock
     Api->>Core: plan(slug)
@@ -58,7 +64,9 @@ sequenceDiagram
     Core->>Git: git worktree add -b add-due-dates
     Core->>Disk: write task.json.tmp, rename over task.json
     Core-->>Api: the task
-    Api-->>CLI: the task's view
+    Api-->>Server: the task's view
+    Server-->>CLI: the view, as JSON
+    Note over Server: event: changed
     CLI-->>You: the task's status
 ```
 
