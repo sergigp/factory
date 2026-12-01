@@ -335,8 +335,10 @@ fn it_should_fail_to_run_a_task_an_agent_already_runs() {
     ]));
     let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
     scheduler.schedule();
+    hold.wait_for(1);
 
     let response = scheduler.run(&here(&dir), SLUG.to_string());
+    let still_running = scheduler.status();
     hold.release(1);
 
     assert_eq!(
@@ -346,7 +348,79 @@ fn it_should_fail_to_run_a_task_an_agent_already_runs() {
             "an agent is already running task 'add-due-dates'"
         ))
     );
+    assert_eq!(
+        still_running,
+        Ok(SchedulerView {
+            running: vec![running(SLUG)],
+            ..idle(3)
+        })
+    );
     assert!(scheduler.wait_idle(LONG));
+}
+
+#[test]
+fn it_should_tell_nobody_of_a_task_whose_agent_cannot_be_started() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::missing(
+        "the agent's command `claude` was not found",
+    ));
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, agents, 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![QueuedTaskView {
+                problem: Some(
+                    "cannot run 'add-due-dates': the agent's command `claude` was not found"
+                        .to_string()
+                ),
+                ..queued(SLUG, 0)
+            }],
+            ..idle(3)
+        })
+    );
+    assert_eq!(all(&mut heard), vec![]);
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+}
+
+#[test]
+fn it_should_start_a_task_once_another_process_stops_running_it() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    let another_run = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap()
+        .unwrap();
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+    drop(another_run);
+    let after = scheduler.status();
+    scheduler.schedule();
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "already-running",
+            "an agent is already running task 'add-due-dates'"
+        ))
+    );
+    assert_eq!(
+        after,
+        Ok(SchedulerView {
+            queue: vec![queued(SLUG, 0)],
+            ..idle(3)
+        })
+    );
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
 }
 
 #[test]
@@ -493,6 +567,44 @@ fn it_should_try_a_task_it_could_not_start_again_once_it_is_resumed() {
 }
 
 #[test]
+fn it_should_try_a_task_it_could_not_start_again_once_its_project_is_resumed() {
+    let dir = TestFactoryDir::new();
+    let nowhere = Task {
+        worktree_path: None,
+        ..waiting(SLUG, 0)
+    };
+    let tasks = project(&dir, &[nowhere]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    scheduler.schedule();
+    let left = scheduler.wait_idle(LONG) && started(&agents).is_empty();
+    tasks.save(&waiting(SLUG, 0)).unwrap();
+
+    scheduler.resume(Some(PROJECT.to_string())).unwrap();
+
+    assert!(left && scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_fail_to_resume_a_project_that_does_not_exist() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+
+    let response = scheduler.resume(Some("api".to_string()));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "project-not-found",
+            "project 'api' not found; `factory projects` lists the projects the factory is set up for"
+        ))
+    );
+}
+
+#[test]
 fn it_should_try_a_task_it_could_not_start_again_once_the_task_changes() {
     let dir = TestFactoryDir::new();
     let nowhere = Task {
@@ -510,6 +622,32 @@ fn it_should_try_a_task_it_could_not_start_again_once_the_task_changes() {
 
     assert!(left && scheduler.wait_idle(LONG));
     assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_try_again_every_failing_task_that_changed() {
+    let dir = TestFactoryDir::new();
+    let nowhere = |slug, ago| Task {
+        worktree_path: None,
+        ..waiting(slug, ago)
+    };
+    let tasks = project(&dir, &[nowhere("a-first", 5), nowhere("b-second", 4)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        asks_a_human(&tasks),
+        asks_a_human(&tasks),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+    scheduler.schedule();
+    let left = scheduler.wait_idle(LONG) && started(&agents).is_empty();
+    tasks.save(&waiting("a-first", 2)).unwrap();
+    tasks.save(&waiting("b-second", 1)).unwrap();
+
+    scheduler.schedule();
+
+    assert!(left && scheduler.wait_idle(LONG));
+    let mut tried = started(&agents);
+    tried.sort();
+    assert_eq!(tried, vec!["a-first", "b-second"]);
 }
 
 #[test]
@@ -720,6 +858,21 @@ fn it_should_start_nothing_once_it_is_stopped() {
     );
     assert_eq!(started(&agents), Vec::<String>::new());
     assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+}
+
+#[tokio::test]
+async fn it_should_make_a_pass_only_once_one_is_asked_for() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+    let woken = |limit| tokio::time::timeout(limit, scheduler.woken());
+
+    let unasked = woken(Duration::from_millis(50)).await.is_ok();
+    scheduler.wake();
+    let asked = woken(LONG).await.is_ok();
+
+    assert_eq!((unasked, asked), (false, true));
 }
 
 /// The scheduler of the factory in `dir`, whose agents are `agents`. The
