@@ -22,6 +22,8 @@ pub trait PullRequestRepository: Send + Sync {
 /// Talks to GitHub through the `gh` CLI, which carries the user's own login.
 pub struct GithubPullRequestRepository {
     paths: FactoryPaths,
+    /// The `gh` program: the one on the `PATH`, or a script in tests.
+    gh: String,
 }
 
 #[derive(Deserialize)]
@@ -32,13 +34,16 @@ struct PullRequestRow {
 
 impl GithubPullRequestRepository {
     pub fn new(paths: FactoryPaths) -> Self {
-        Self { paths }
+        Self {
+            paths,
+            gh: "gh".to_string(),
+        }
     }
 }
 
 impl PullRequestRepository for GithubPullRequestRepository {
     fn check(&self) -> anyhow::Result<()> {
-        let output = process::run("gh", &["auth", "status"], self.paths.root())
+        let output = process::run(&self.gh, &["auth", "status"], self.paths.root())
             .context("`gh` is needed to open the pull request")?;
         if !output.success {
             bail!("`gh` is not logged in to GitHub; run `gh auth login`");
@@ -48,7 +53,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
 
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
         let output = process::run(
-            "gh",
+            &self.gh,
             &["pr", "view", slug.as_str(), "--json", "url,state"],
             self.paths.root(),
         )?;
@@ -65,7 +70,11 @@ impl PullRequestRepository for GithubPullRequestRepository {
     }
 
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()> {
-        let output = process::run("gh", &["pr", "close", &pull_request.url], self.paths.root())?;
+        let output = process::run(
+            &self.gh,
+            &["pr", "close", &pull_request.url],
+            self.paths.root(),
+        )?;
         if !output.success {
             bail!(
                 "`gh pr close {}` failed: {}",
@@ -165,7 +174,135 @@ impl PullRequestRepository for FakePullRequestRepository {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::slug;
+
+    #[test]
+    fn it_should_check_that_gh_is_logged_in() {
+        let dir = TestFactoryDir::new();
+        let checks = [
+            "exit 0",
+            "echo 'You are not logged into any GitHub hosts' >&2; exit 1",
+        ]
+        .map(|gh| {
+            repository(&dir, gh)
+                .check()
+                .map_err(|problem| problem.to_string())
+        });
+
+        assert_eq!(
+            checks,
+            [
+                Ok(()),
+                Err("`gh` is not logged in to GitHub; run `gh auth login`".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_the_check_if_gh_is_not_installed() {
+        let dir = TestFactoryDir::new();
+        let missing = dir.home().join("no-such-gh").display().to_string();
+        let repository = GithubPullRequestRepository {
+            paths: dir.paths(),
+            gh: missing.clone(),
+        };
+
+        assert_eq!(
+            repository.check().map_err(|problem| format!("{problem:#}")),
+            Err(format!(
+                "`gh` is needed to open the pull request: could not run `{missing}` in {}: No \
+                 such file or directory (os error 2)",
+                dir.paths().root().display()
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_find_the_pull_request_of_the_task_s_branch() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(
+            &dir,
+            r#"[ "$*" = "pr view add-due-dates --json url,state" ] || exit 9
+echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
+        );
+
+        assert_eq!(
+            repository.find(&slug()).unwrap(),
+            Some(PullRequest {
+                url: "https://example.test/pr/1".to_string(),
+                state: PullRequestState::Open,
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_find_no_pull_request_if_the_branch_has_none() {
+        let dir = TestFactoryDir::new();
+        let found = [
+            "echo 'no pull requests found for branch \"add-due-dates\"' >&2; exit 1",
+            "echo 'no git remotes found' >&2; exit 1",
+        ]
+        .map(|gh| repository(&dir, gh).find(&slug()).unwrap());
+
+        assert_eq!(found, [None, None]);
+    }
+
+    #[test]
+    fn it_should_fail_to_find_if_gh_fails_for_another_reason() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, "echo 'HTTP 502: Bad Gateway' >&2; exit 1");
+
+        assert_eq!(
+            repository
+                .find(&slug())
+                .map_err(|problem| problem.to_string()),
+            Err("`gh pr view add-due-dates` failed: HTTP 502: Bad Gateway".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_find_if_gh_prints_what_it_cannot_parse() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, "echo 'not json'");
+
+        assert_eq!(
+            repository
+                .find(&slug())
+                .map_err(|problem| problem.to_string()),
+            Err("could not parse the output of `gh pr view`".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_close_a_pull_request() {
+        let dir = TestFactoryDir::new();
+        let closed = dir.home().join("closed");
+        let repository = repository(&dir, &format!("echo \"$*\" > {}", closed.display()));
+
+        repository.close(&open_pull_request()).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(closed).unwrap(),
+            "pr close https://example.test/pr/1\n"
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_close_if_gh_fails() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, "echo 'already closed' >&2; exit 1");
+
+        assert_eq!(
+            repository
+                .close(&open_pull_request())
+                .map_err(|problem| problem.to_string()),
+            Err("`gh pr close https://example.test/pr/1` failed: already closed".to_string())
+        );
+    }
 
     #[test]
     fn it_should_map_every_pull_request_state() {
@@ -197,5 +334,28 @@ mod tests {
                 .map_err(|error| error.to_string()),
             Err("unknown pull request state 'DRAFT'".to_string())
         );
+    }
+
+    /// The repository of `dir`, whose `gh` is a script running `body`.
+    /// Each script gets a file of its own, so none is rewritten while it
+    /// may still be starting.
+    fn repository(dir: &TestFactoryDir, body: &str) -> GithubPullRequestRepository {
+        static SCRIPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let number = SCRIPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::fs::create_dir_all(dir.home()).unwrap();
+        let gh = dir.home().join(format!("gh-{number}"));
+        std::fs::write(&gh, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        GithubPullRequestRepository {
+            paths: dir.paths(),
+            gh: gh.display().to_string(),
+        }
+    }
+
+    fn open_pull_request() -> PullRequest {
+        PullRequest {
+            url: "https://example.test/pr/1".to_string(),
+            state: PullRequestState::Open,
+        }
     }
 }
