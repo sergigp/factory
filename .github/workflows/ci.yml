@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch or pull request supersedes a running check.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop/package-lock.json
+            e2e-tests/package-lock.json
+
+      # Preinstalled on GitHub's Ubuntu runners; run-tests.sh checks for it too.
+      - name: shellcheck version
+        run: shellcheck --version
+
+      # Playwright's browser and the system libraries it needs, once the
+      # end-to-end suite exists.
+      - name: Playwright browser
+        if: hashFiles('e2e-tests/package.json') != ''
+        run: |
+          npm --prefix e2e-tests ci
+          npx --prefix e2e-tests playwright install --with-deps chromium
+
+      - name: tests
+        run: scripts/run-tests.sh --ci
+        env:
+          TEST_LOG_DIR: ${{ runner.temp }}/test-logs
+
+      - name: upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: ${{ runner.temp }}/test-logs
+          if-no-files-found: ignore
