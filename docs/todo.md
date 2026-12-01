@@ -141,3 +141,11 @@ Task `todos-should-have-priorities-or-something` in `todo-cli`, 2026-11-30: a va
 - **`factory finding fixed` and `factory decide` print the whole finding list** on every call.
 - **Whether the red run of each test cycle happened** rests on the builder's word: 14 of 23 test tasks passed at once in this run.
 - **The reviewer sees findings about the factory's own bookkeeping** (a stale plan, a plan gap) in the pull request's verification table.
+
+## 10. Commands and naming
+
+- **`factory feedback` only works in `ready-for-development`.** It should work in every phase, published included: after the first real tasks, the moment a human has something to say was most often when reading the pull request, and then the only moves are `close` and `cancel`. To decide before building it:
+  - Where the task goes. Feedback on the plan goes back to planning; feedback on the code ("rename this", "this test is flaky") only needs building. Either the human says which, or planning always runs and decides that the plan stands.
+  - What happens to an agent that is running the task: refuse while the run lock is held, or stop it.
+  - A task that returns after `published` already has an open pull request, and the publishing gate passes without a push (#39).
+  - Whether verification audits the whole branch again or only what came after.
