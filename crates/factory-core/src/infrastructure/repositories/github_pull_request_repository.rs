@@ -346,9 +346,23 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
         let gh = dir.home().join(format!("gh-{number}"));
         std::fs::write(&gh, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        wait_until_runnable(&gh);
         GithubPullRequestRepository {
             paths: dir.paths(),
             gh: gh.display().to_string(),
+        }
+    }
+
+    /// A process another test forks while a script is being written
+    /// inherits the script's open file until it execs, and running the
+    /// script meanwhile fails with "Text file busy". Once it ran, nothing
+    /// holds it open any more. The script's body runs once, with no
+    /// arguments.
+    fn wait_until_runnable(script: &std::path::Path) {
+        const TEXT_FILE_BUSY: i32 = 26;
+        while let Err(error) = std::process::Command::new(script).output() {
+            assert_eq!(error.raw_os_error(), Some(TEXT_FILE_BUSY), "{error}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
 
