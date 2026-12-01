@@ -90,12 +90,8 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         } => show(json, &report::run(&client, task, outcome, reason)?),
         Commands::Gate { task } => {
             let view = gate::run(&client, task)?;
-            show(json, &view)?;
-            Ok(if view.passed {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            })
+            print_view(json, &view)?;
+            Ok(success_or_failure(view.passed))
         }
         Commands::Advance { task } => show_advance(json, &advance::run(&client, task)?),
         Commands::Answer { task, answers } => show(json, &answer::run(&client, task, answers)?),
@@ -127,20 +123,31 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
 /// A task that stays where it was because its gate failed is a failure
 /// for whoever asked to move it.
 fn show_advance(json: bool, view: &AdvanceView) -> Result<ExitCode, CliError> {
-    show(json, view)?;
-    Ok(if view.moved {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    })
+    print_view(json, view)?;
+    Ok(success_or_failure(view.moved))
 }
 
+/// Prints the view and succeeds: the exit code of every verb whose view
+/// says nothing about failing.
 fn show<T: Serialize + Display>(json: bool, view: &T) -> Result<ExitCode, CliError> {
+    print_view(json, view)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn print_view<T: Serialize + Display>(json: bool, view: &T) -> Result<(), CliError> {
     if json {
         let rendered = serde_json::to_string_pretty(view).map_err(anyhow::Error::from)?;
         println!("{rendered}");
     } else {
         print!("{view}");
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(())
+}
+
+fn success_or_failure(succeeded: bool) -> ExitCode {
+    if succeeded {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
