@@ -55,7 +55,8 @@ Gates the binary checks today:
 |---|---|---|
 | A human in an agent session | Types the command for the next phase, as with OpenSpec today. | From the start. |
 | An orchestrating agent | Loops over `factory status` and starts a subagent per phase. | When typing the next command gets tedious. |
-| The binary itself (`factory run`, for one task or for every task that waits on an agent) | Spawns a headless agent session per phase, in the foreground, until the task waits on a human. | Built. A loop over every task, with nobody starting each run, is the next step. |
+| The binary itself (`factory run`, for one task or for every task that waits on an agent) | Spawns a headless agent session per phase, in the foreground, until the task waits on a human. | Built. |
+| The factory server's scheduler | Starts an agent for every task that waits on one, up to a limit, with nobody starting each run. | Designed in [server.md](server.md). |
 
 An agent as driver is safe because it can only pick the next legal step. An agent never decides whether a gate passed or whether a cap applies.
 
@@ -65,8 +66,8 @@ Later drivers reuse the same verbs and skills, so nothing built for an earlier d
 
 - **Requirement:** the board UI is lightweight and native. No Electron.
 - **Decided:** the core in Rust, as a library plus the `factory` binary. Phases and outcomes as enums with exhaustive matching fit the transition table.
-- **Not decided:** the UI toolkit. Tauri is the current candidate, as a thin shell over the same library; it uses the system WebView rather than bundling a browser.
-- The UI holds no logic, so the toolkit can be chosen when the UI is built without changing the core.
+- **Decided:** the board is Tauri 2 with a React and TypeScript front end. Tauri uses the system WebView rather than bundling a browser, and the same front end runs in a browser.
+- **Decided:** the factory becomes a server, `factory serve`, and every front end a client of its HTTP API ([server.md](server.md)). The UI holds no logic, so it does not care where the core runs.
 
 ### Repository layout
 
@@ -74,14 +75,17 @@ One Cargo workspace holds every front end, so the command line and the desktop a
 
 - `crates/factory-core`: the library. Domain, storage and adapters, the read models both front ends show (`views`), and the composition root (`wiring::Services`), which builds every service and owns the per-task lock.
 - `crates/factory-cli`: the `factory` binary. It parses arguments, calls the core and prints.
-- `apps/desktop`: the desktop board, described in [desktop-app.md](desktop-app.md). It will join the workspace without being a default member, so building and testing the core and the command line stay fast.
+- `crates/factory-server` (planned): the HTTP API, the event stream and the agent scheduler of `factory serve`. See [server.md](server.md).
+- `apps/desktop`: the desktop board, described in [desktop-app.md](desktop-app.md). A member of the workspace but not a default member, so building and testing the core and the command line stay fast.
 - The core's fakes and temp-directory helpers are behind its `test-support` feature, for the tests of the crates built on it.
 
 ### How the UI talks to the core
 
-- **Reads:** the UI watches the task files and redraws when they change. Logs are shown by following the log files.
-- **Writes:** the UI never edits task files. It calls the same core functions as the binary's verbs (build, feedback, answer, cancel), so every move passes the transition table and the gates.
-- **Several writers:** the binary and the UI can run at once, so the core writes each task file atomically and takes a lock per task.
+Through the factory server, as designed in [server.md](server.md):
+
+- **Reads:** the UI asks the server's API and redraws on its events. Logs are streamed by the server.
+- **Writes:** the UI never edits task files. Each move is a request the server turns into the same core call as the binary's verb, so every move passes the transition table and the gates.
+- **Writers:** today the command line, agents and the watcher-based app share the task files, so the core writes each file atomically and takes a lock per task. With the server it is the only writer; the locks stay, and cost nothing.
 
 ## State
 

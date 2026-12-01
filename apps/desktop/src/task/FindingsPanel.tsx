@@ -1,0 +1,149 @@
+import { useState } from "react";
+import type { Decision, Finding, Task } from "../api/factory";
+import { useApp } from "../app/app-context";
+import { sendAnswer } from "../app/moves";
+import { count } from "../board/task-text";
+
+const DECISIONS: { value: Decision; label: string }[] = [
+  { value: "fix", label: "Fix it" },
+  { value: "leave", label: "Leave it" },
+  { value: "plan", label: "The code is right, change the plan" },
+];
+
+const STATUS_LABELS: Record<Finding["status"], string> = {
+  fixed: "Fixed",
+  "needs-decision": "Needs your decision",
+  "to-fix": "To fix",
+  "plan-gap": "Plan must change",
+  left: "Left",
+};
+
+/** The findings of verification that wait for a decision. */
+export function FindingsPanel({ task, findings, onDone }: { task: Task; findings: Finding[]; onDone(): void }) {
+  const app = useApp();
+  const waiting = findings.filter((finding) => finding.status === "needs-decision");
+  const [decisions, setDecisions] = useState<Record<string, Decision>>(() =>
+    Object.fromEntries(waiting.map((finding) => [finding.id, finding.recommendation ?? "fix"])),
+  );
+  const [comment, setComment] = useState("");
+  const [sending, setSending] = useState(false);
+  const backToPlanning = Object.values(decisions).includes("plan");
+
+  const send = async () => {
+    setSending(true);
+    const sent = await app.act(() => sendAnswer(app.project, task.slug, { questions: {}, findings: decisions, comment }));
+    setSending(false);
+    if (sent) {
+      app.notify(backToPlanning ? "Decisions sent. The task is back in Planning." : "Decisions sent. An agent resumed verification.");
+      onDone();
+    }
+  };
+
+  return (
+    <form
+      className="form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      <div>
+        <h1>
+          {count(waiting.length, "finding")} {waiting.length === 1 ? "needs" : "need"} your decision
+        </h1>
+        <p className="muted">Verification fixed what it could on its own. Its recommendation is selected.</p>
+      </div>
+      {waiting.map((finding) => (
+        <fieldset key={finding.id} className="question">
+          <legend>
+            <span className="muted">{finding.id}</span> · {finding.summary}
+          </legend>
+          <p className="meta">
+            <span className={`badge severity-${finding.severity}`}>{capital(finding.severity)}</span>
+            <span className="muted">{capital(finding.category)}</span>
+            <span className="mono muted">{finding.location}</span>
+          </p>
+          {finding.risk && (
+            <p>
+              <span className="strong">At stake:</span> {finding.risk}
+            </p>
+          )}
+          <div className="actions">
+            {DECISIONS.map((decision) => (
+              <label key={decision.value} className={`choice${decisions[finding.id] === decision.value ? " chosen" : ""}`}>
+                <input
+                  type="radio"
+                  name={finding.id}
+                  checked={decisions[finding.id] === decision.value}
+                  onChange={() => setDecisions({ ...decisions, [finding.id]: decision.value })}
+                />
+                <span>
+                  <span className="strong">{decision.label}</span>
+                  {decision.value === finding.recommendation && <span className="muted"> · recommended</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <div className="field divided">
+        <label htmlFor="findings-comment" className="strong">
+          Anything else for the agent? (optional)
+        </label>
+        <textarea id="findings-comment" className="input" rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
+      </div>
+      <div className="actions center">
+        <button type="submit" className="button primary large" disabled={sending}>
+          {sending ? "Sending…" : backToPlanning ? "Send decisions, plan again" : "Send decisions, resume verification"}
+        </button>
+        <span className="muted">
+          {backToPlanning ? "A plan change sends the task back to Planning." : "A fresh agent applies your decisions."}
+        </span>
+      </div>
+      <FindingsTable findings={findings.filter((finding) => finding.status !== "needs-decision")} title="Already settled" />
+    </form>
+  );
+}
+
+export function FindingsTable({ findings, title }: { findings: Finding[]; title: string }) {
+  if (findings.length === 0) {
+    return null;
+  }
+  return (
+    <section className="field divided">
+      <h2>
+        {title} · {findings.length}
+      </h2>
+      <div className="scroll-x">
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Id</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Category</th>
+              <th scope="col">Where</th>
+              <th scope="col">Finding</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {findings.map((finding) => (
+              <tr key={finding.id}>
+                <td className="muted">{finding.id}</td>
+                <td>{capital(finding.severity)}</td>
+                <td>{capital(finding.category)}</td>
+                <td className="mono">{finding.location}</td>
+                <td>{finding.summary}</td>
+                <td>{STATUS_LABELS[finding.status]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

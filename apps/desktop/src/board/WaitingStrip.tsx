@@ -1,0 +1,89 @@
+import type { ProjectBoard, Task } from "../api/factory";
+import { useApp } from "../app/app-context";
+import { factory } from "../api/current-factory";
+import { count, isWaitingOnYou, needOf, waitingSentence } from "./task-text";
+
+interface Props {
+  tasks: Task[];
+  /** Other projects with something waiting, so nothing is missed from here. */
+  elsewhere: ProjectBoard[];
+  onProject(name: string): void;
+}
+
+/** What stopped for the human in this project, each with its next move. */
+export function WaitingStrip({ tasks, elsewhere, onProject }: Props) {
+  const waiting = tasks.filter(isWaitingOnYou);
+  const others = elsewhere
+    .map((project) => ({ name: project.name, waiting: project.tasks.filter(isWaitingOnYou).length }))
+    .filter((project) => project.waiting > 0);
+
+  return (
+    <section className={`strip${waiting.length === 0 ? " strip-empty" : ""}`} aria-label="Waiting on you">
+      <div className="strip-head">
+        <h2>Waiting on you · {waiting.length}</h2>
+        {waiting.length === 0 && <span className="muted">Nothing here needs you.</span>}
+        <span className="grow" />
+        {others.map((project) => (
+          <button key={project.name} type="button" className="pill" onClick={() => onProject(project.name)}>
+            {project.waiting} waiting in {project.name}
+          </button>
+        ))}
+      </div>
+      {waiting.length > 0 && (
+        <div className="strip-cards">
+          {waiting.map((task) => (
+            <WaitingCard key={task.slug} task={task} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function WaitingCard({ task }: { task: Task }) {
+  const app = useApp();
+  const need = needOf(task);
+  const open = () => app.go({ name: "task", slug: task.slug });
+
+  return (
+    <article className="strip-card">
+      <button type="button" className="card-title" onClick={open}>
+        {task.description}
+      </button>
+      <p>{waitingSentence(task)}</p>
+      {need === "blocked" && task.failed_checks && <p className="muted">Failed check: {task.failed_checks}.</p>}
+      <div className="actions">
+        {need === "plan" && (
+          <button type="button" className="button primary" onClick={open}>
+            Review plan
+          </button>
+        )}
+        {need === "questions" && (
+          <button type="button" className="button primary" onClick={open}>
+            Answer {count(task.open_questions, "question")}
+          </button>
+        )}
+        {need === "agent-idle" && (
+          <button type="button" className="button primary" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
+            Start agent
+          </button>
+        )}
+        {need === "findings" && (
+          <button type="button" className="button primary" onClick={open}>
+            Decide
+          </button>
+        )}
+        {need === "blocked" && (
+          <>
+            <button type="button" className="button primary" onClick={open}>
+              See what failed
+            </button>
+            <button type="button" className="button" onClick={() => app.notify(`Would open ${task.worktree} in VS Code`)}>
+              Open worktree
+            </button>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}

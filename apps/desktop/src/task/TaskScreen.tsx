@@ -1,0 +1,160 @@
+import { PHASES, type Task, type TaskDetail } from "../api/factory";
+import { useApp } from "../app/app-context";
+import { useTaskDetail } from "../app/useBoard";
+import { isWaitingOnYou, needOf, phaseLabel, statusOf } from "../board/task-text";
+import { ChecksPanel, Sessions } from "./ChecksPanel";
+import { FindingsPanel, FindingsTable } from "./FindingsPanel";
+import { PlanViewer } from "./PlanViewer";
+import { QuestionsPanel } from "./QuestionsPanel";
+import { TaskAside } from "./TaskAside";
+
+interface Props {
+  slug: string;
+  /** The project's tasks, to walk through the ones that wait on the human. */
+  tasks: Task[];
+}
+
+/** One task: what it needs from the human in the middle, the task itself
+ * and its history on the side. */
+export function TaskScreen({ slug, tasks }: Props) {
+  const app = useApp();
+  const detail = useTaskDetail(app.project, slug);
+  const waiting = tasks.filter(isWaitingOnYou);
+  const position = waiting.findIndex((task) => task.slug === slug);
+  const next = waiting.find((task) => task.slug !== slug && waiting.indexOf(task) > position) ?? waiting.find((task) => task.slug !== slug);
+  const toBoard = () => app.go({ name: "board" });
+  /** After a move here the human is back on the board, where they see it
+   * land. "Next" is the way to go through what waits without the board. */
+  const onDone = toBoard;
+
+  return (
+    <div className="screen">
+      <header className="topbar">
+        <button type="button" className="button" onClick={toBoard}>
+          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M6.5 2l-3 3 3 3" />
+          </svg>
+          Board
+        </button>
+        <span className="muted">{app.project}</span>
+        {detail.status === "loaded" && <TaskTitle task={detail.value.task} />}
+        <span className="grow" />
+        {position >= 0 && (
+          <span className="muted">
+            {position + 1} of {waiting.length} waiting on you
+          </span>
+        )}
+        {next && (
+          <button type="button" className="button" onClick={() => app.go({ name: "task", slug: next.slug })}>
+            Next
+          </button>
+        )}
+      </header>
+      {detail.status === "loading" && <p className="pad muted">Loading…</p>}
+      {detail.status === "failed" && (
+        <div className="pad">
+          <p className="notice danger">{detail.message}</p>
+        </div>
+      )}
+      {detail.status === "loaded" && (
+        <>
+          <PhaseBar task={detail.value.task} />
+          <div className="split">
+            <main className="split-main">
+              <TaskMain key={`${slug}-${needOf(detail.value.task)}`} detail={detail.value} onDone={onDone} />
+            </main>
+            <TaskAside detail={detail.value} onDone={onDone} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TaskTitle({ task }: { task: Task }) {
+  const status = statusOf(task);
+  return (
+    <>
+      <span className="title" title={task.description}>
+        {task.description}
+      </span>
+      {isWaitingOnYou(task) ? (
+        <span className="strong tone-human">Waiting on you</span>
+      ) : (
+        status.tone === "agent" && <span className="strong tone-agent">{status.text}</span>
+      )}
+    </>
+  );
+}
+
+function PhaseBar({ task }: { task: Task }) {
+  if (task.phase === "cancelled") {
+    return <p className="phasebar-note">Cancelled</p>;
+  }
+  const current = PHASES.indexOf(task.phase);
+  return (
+    <ol className="phasebar" aria-label="Phases">
+      {PHASES.map((phase, index) => (
+        <li
+          key={phase}
+          className={index < current ? "past" : index === current ? `current tone-${statusOf(task).tone}` : ""}
+          aria-current={index === current ? "step" : undefined}
+        >
+          {phaseLabel(phase)}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function TaskMain({ detail, onDone }: { detail: TaskDetail; onDone(): void }) {
+  const { task } = detail;
+  switch (needOf(task)) {
+    case "questions":
+      return <QuestionsPanel task={task} questions={detail.questions} onDone={onDone} />;
+    case "findings":
+      return <FindingsPanel task={task} findings={detail.findings} onDone={onDone} />;
+    case "blocked":
+      return <ChecksPanel task={task} sessions={detail.sessions} />;
+    case "plan":
+      return <PlanViewer task={task} files={detail.plan_files} />;
+    default:
+      return <Overview detail={detail} />;
+  }
+}
+
+/** A task that needs nothing right now: where it stands and what it has. */
+function Overview({ detail }: { detail: TaskDetail }) {
+  const { task } = detail;
+  const answered = detail.questions.filter((question) => question.status === "answered");
+  return (
+    <>
+      <div className="form">
+        <div>
+          <h1>{statusOf(task).text}</h1>
+          {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
+        </div>
+        <Sessions sessions={detail.sessions} />
+        {answered.length > 0 && (
+          <section className="field">
+            <h2>Questions · {answered.length}</h2>
+            <ul className="rows">
+              {answered.map((question) => (
+                <li key={question.id}>
+                  <span className="when muted">{question.id}</span>
+                  <span className="grow">
+                    {question.question}
+                    <br />
+                    <span className="strong">{question.options.find((option) => option.key === question.answer)?.text ?? question.answer}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <FindingsTable findings={detail.findings} title="Findings of verification" />
+      </div>
+      {detail.plan_files.length > 0 && <PlanViewer task={task} files={detail.plan_files} />}
+    </>
+  );
+}

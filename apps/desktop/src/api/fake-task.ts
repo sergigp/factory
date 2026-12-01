@@ -1,0 +1,357 @@
+import {
+  Refusal,
+  type AgentSession,
+  type Answer,
+  type Finding,
+  type HistoryEntry,
+  type Phase,
+  type PlanFile,
+  type Question,
+  type Task,
+  type TaskDetail,
+} from "./factory";
+
+/** A task of the fake factory: what the app sees, plus what only the fake
+ * knows, to play the part of git, GitHub and the agents. */
+export interface FakeTask extends TaskDetail {
+  uncommitted_files: number;
+  pull_request_merged: boolean;
+  /** Whether planning already asked its questions. */
+  asked: boolean;
+  /** Whether verification already raised its findings. */
+  audited: boolean;
+}
+
+const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
+const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
+
+export function createTask(description: string, slug: string | null, taken: string[], now: Date): FakeTask {
+  const text = description.trim();
+  if (text === "") {
+    throw new Refusal("a task needs a description");
+  }
+  const name = slug?.trim() || deriveSlug(text);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) {
+    throw new Refusal(`'${name}' is not a valid task name: use lowercase letters, digits and dashes`);
+  }
+  if (taken.includes(name)) {
+    throw new Refusal(`task '${name}' already exists`, "already-exists");
+  }
+  const task: Task = {
+    slug: name,
+    description: text,
+    phase: "backlog",
+    blocked: null,
+    failed_gates: 0,
+    failed_checks: null,
+    pull_request_url: null,
+    worktree: null,
+    branch: null,
+    plan: null,
+    waits_on: "human",
+    agent_running: false,
+    open_questions: 0,
+    findings_awaiting_decision: 0,
+    updated_at: now.toISOString(),
+  };
+  const fresh: FakeTask = {
+    task,
+    questions: [],
+    findings: [],
+    history: [],
+    plan_files: [],
+    sessions: [],
+    uncommitted_files: 0,
+    pull_request_merged: false,
+    asked: false,
+    audited: false,
+  };
+  return record(fresh, "added", "backlog", null, now);
+}
+
+export function plan(fake: FakeTask, project: string, now: Date): FakeTask {
+  requirePhase(fake, "plan", ["backlog"]);
+  const slug = fake.task.slug;
+  const withWorktree = {
+    ...fake,
+    task: { ...fake.task, worktree: `~/.factory/${project}/worktrees/${slug}`, branch: slug },
+  };
+  return record(withWorktree, "plan", "planning", null, now);
+}
+
+export function build(fake: FakeTask, now: Date): FakeTask {
+  requirePhase(fake, "build", ["ready-to-build"]);
+  return record(fake, "build", "building", "plan approved", now);
+}
+
+export function feedback(fake: FakeTask, text: string, now: Date): FakeTask {
+  requirePhase(fake, "send feedback on", ["ready-to-build"]);
+  if (text.trim() === "") {
+    throw new Refusal("feedback needs some text");
+  }
+  return record(fake, "feedback", "planning", text.trim(), now);
+}
+
+export function answer(fake: FakeTask, given: Answer, now: Date): FakeTask {
+  if (fake.task.blocked === null) {
+    throw new Refusal("task is not blocked");
+  }
+  const questions = fake.questions.map((question) => answered(question, given));
+  const findings = fake.findings.map((finding) => decided(finding, given));
+  const undecided = findings.filter((finding) => finding.status === "needs-decision").length;
+  const planGap = findings.some((finding) => finding.status === "plan-gap" && given.findings[finding.id] === "plan");
+  const note = answerNote(fake, given);
+  const next = { ...fake, questions, findings };
+  if (undecided > 0) {
+    return record(next, "answer", fake.task.phase, note, now);
+  }
+  const unblocked = { ...next, task: { ...next.task, blocked: null, failed_gates: 0, failed_checks: null } };
+  return record(unblocked, "answer", planGap ? "planning" : fake.task.phase, note, now);
+}
+
+export function close(fake: FakeTask, now: Date): FakeTask {
+  requirePhase(fake, "close", ["published"]);
+  if (!fake.pull_request_merged) {
+    const slug = fake.task.slug;
+    throw new Refusal(
+      `the pull request of '${slug}' is not merged; merge it first, or drop the task with \`factory cancel ${slug}\``,
+      "pull-request-not-merged",
+    );
+  }
+  const closed = { ...fake, task: { ...fake.task, worktree: null, branch: null } };
+  return record(closed, "close", "closed", null, now);
+}
+
+export function cancel(fake: FakeTask, discardWork: boolean, now: Date): FakeTask {
+  if (fake.task.phase === "closed" || fake.task.phase === "cancelled") {
+    throw new Refusal(`cannot cancel a task in ${fake.task.phase}`);
+  }
+  if (fake.uncommitted_files > 0 && !discardWork) {
+    throw new Refusal(
+      `the task's worktree has ${fake.uncommitted_files} uncommitted file(s) that would be lost; commit them or pass --force`,
+      "work-would-be-lost",
+    );
+  }
+  const cancelled = {
+    ...fake,
+    uncommitted_files: 0,
+    task: { ...fake.task, worktree: null, blocked: null, agent_running: false },
+  };
+  return record(cancelled, "cancel", "cancelled", null, now);
+}
+
+/** Somebody merged the pull request on GitHub. The task does not change:
+ * the factory only finds out when asked to close it. */
+export function mergePullRequest(fake: FakeTask): FakeTask {
+  return { ...fake, pull_request_merged: true };
+}
+
+export function ensureRemovable(fake: FakeTask): void {
+  requirePhase(fake, "remove", ["backlog", "closed", "cancelled"]);
+}
+
+export function startAgent(fake: FakeTask, now: Date): FakeTask {
+  if (!AGENT_PHASES.includes(fake.task.phase)) {
+    throw new Refusal(`no agent works in ${fake.task.phase}: there is nothing to run`);
+  }
+  if (fake.task.blocked !== null) {
+    throw new Refusal(`task is blocked: ${fake.task.blocked}`);
+  }
+  if (fake.task.agent_running) {
+    throw new Refusal(`an agent is already running task '${fake.task.slug}'`);
+  }
+  return settle({ ...fake, task: { ...fake.task, agent_running: true, updated_at: now.toISOString() } });
+}
+
+/** What the fake agent of the task's phase leaves behind when it ends. */
+export function endAgent(fake: FakeTask, now: Date): FakeTask {
+  const stopped = { ...fake, task: { ...fake.task, agent_running: false } };
+  switch (fake.task.phase) {
+    case "planning":
+      return fake.asked ? planReady(stopped, now) : questionsAsked(stopped, now);
+    case "building":
+      return session(record(stopped, "done", "verification", "checks passed", now), "building", "checks passed", now);
+    case "verification":
+      return fake.audited ? verified(stopped, now) : findingsRaised(stopped, now);
+    case "publishing":
+      return published(stopped, now);
+    default:
+      return settle(stopped);
+  }
+}
+
+/** Fills in what the factory derives from the rest of the task. */
+export function settle(fake: FakeTask): FakeTask {
+  const { phase, blocked } = fake.task;
+  const waitsOnHuman = blocked !== null || phase === "backlog" || phase === "ready-to-build";
+  const waits_on = waitsOnHuman ? "human" : AGENT_PHASES.includes(phase) ? "agent" : "nobody";
+  return {
+    ...fake,
+    task: {
+      ...fake.task,
+      waits_on,
+      open_questions: fake.questions.filter((question) => question.status === "open").length,
+      findings_awaiting_decision: fake.findings.filter((finding) => finding.status === "needs-decision").length,
+    },
+  };
+}
+
+function requirePhase(fake: FakeTask, action: string, phases: Phase[]): void {
+  if (!phases.includes(fake.task.phase)) {
+    throw new Refusal(`cannot ${action} a task in ${fake.task.phase}`);
+  }
+}
+
+function record(fake: FakeTask, event: string, to: Phase, note: string | null, now: Date): FakeTask {
+  const entry: HistoryEntry = { at: now.toISOString(), event, from: fake.task.phase, to, note };
+  return settle({
+    ...fake,
+    history: [...fake.history, entry],
+    task: { ...fake.task, phase: to, updated_at: now.toISOString() },
+  });
+}
+
+function session(fake: FakeTask, phase: Phase, outcome: string, now: Date): FakeTask {
+  const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
+  const entry: AgentSession = { at: now.toISOString(), phase, outcome, log: `logs/${stamp}-${phase}.jsonl` };
+  return { ...fake, sessions: [...fake.sessions, entry] };
+}
+
+function block(fake: FakeTask, reason: string, now: Date): FakeTask {
+  const blocked = { ...fake, task: { ...fake.task, blocked: reason } };
+  return record(blocked, "needs-human", fake.task.phase, reason, now);
+}
+
+function questionsAsked(fake: FakeTask, now: Date): FakeTask {
+  const first = fake.questions.length + 1;
+  const questions: Question[] = [
+    {
+      id: `Q${first}`,
+      phase: "planning",
+      question: "Should this change the default behaviour, or sit behind a flag?",
+      context: "It decides whether existing users notice the change.",
+      options: [
+        { key: "a", text: "Behind a flag. Nothing changes unless asked." },
+        { key: "b", text: "Change the default." },
+      ],
+      recommendation: "a",
+      status: "open",
+      answer: null,
+    },
+    {
+      id: `Q${first + 1}`,
+      phase: "planning",
+      question: "What is out of scope for the first version?",
+      context: "Open question. It sets the size of the plan.",
+      options: [],
+      recommendation: "Anything that needs a new dependency.",
+      status: "open",
+      answer: null,
+    },
+  ];
+  const asked = { ...fake, asked: true, questions: [...fake.questions, ...questions] };
+  return session(block(asked, "the planner has questions", now), "planning", "asked 2 questions", now);
+}
+
+function planReady(fake: FakeTask, now: Date): FakeTask {
+  const slug = fake.task.slug;
+  const folder = `openspec/changes/${slug}`;
+  const plan_files: PlanFile[] = fake.plan_files.length > 0 ? fake.plan_files : samplePlan(fake.task.description, folder);
+  const planned = { ...fake, plan_files, task: { ...fake.task, plan: folder } };
+  return session(record(planned, "done", "ready-to-build", "checks passed", now), "planning", "plan written", now);
+}
+
+function findingsRaised(fake: FakeTask, now: Date): FakeTask {
+  const findings: Finding[] = [
+    {
+      id: "F1",
+      severity: "medium",
+      category: "tests",
+      location: "tests/main.rs:8",
+      summary: "No test for an empty input",
+      status: "fixed",
+      risk: null,
+      recommendation: null,
+    },
+    {
+      id: "F2",
+      severity: "high",
+      category: "correctness",
+      location: "src/main.rs:42",
+      summary: "The output order changes between runs",
+      status: "needs-decision",
+      risk: "Left as it is, results look shuffled. Fixing it adds a sort the plan does not mention.",
+      recommendation: "fix",
+    },
+  ];
+  const audited = { ...fake, audited: true, findings };
+  return session(block(audited, "1 finding needs a decision", now), "verification", "1 finding needs a decision", now);
+}
+
+function verified(fake: FakeTask, now: Date): FakeTask {
+  const findings = fake.findings.map((finding) =>
+    finding.status === "to-fix" ? { ...finding, status: "fixed" as const } : finding,
+  );
+  const fixed = { ...fake, findings };
+  return session(record(fixed, "done", "publishing", "checks passed", now), "verification", "checks passed", now);
+}
+
+function published(fake: FakeTask, now: Date): FakeTask {
+  const number = 10 + fake.task.slug.length;
+  const url = `https://github.com/sample/repo/pull/${number}`;
+  const open = { ...fake, task: { ...fake.task, pull_request_url: url } };
+  return session(record(open, "done", "published", "pull request open", now), "publishing", "pull request opened", now);
+}
+
+function answered(question: Question, given: Answer): Question {
+  if (question.status !== "open") {
+    return question;
+  }
+  return { ...question, status: "answered", answer: given.questions[question.id]?.trim() || question.recommendation };
+}
+
+function decided(finding: Finding, given: Answer): Finding {
+  const decision = given.findings[finding.id];
+  if (finding.status !== "needs-decision" || decision === undefined) {
+    return finding;
+  }
+  const status = decision === "fix" ? "to-fix" : decision === "leave" ? "left" : "plan-gap";
+  return { ...finding, status };
+}
+
+function answerNote(fake: FakeTask, given: Answer): string | null {
+  const questions = fake.questions.filter((question) => question.status === "open").map((question) => question.id);
+  const findings = Object.entries(given.findings).map(([id, decision]) => `${id}=${decision}`);
+  const parts = [
+    questions.join(", "),
+    findings.join(", "),
+    given.comment.trim(),
+  ].filter((part) => part !== "");
+  return parts.length > 0 ? parts.join("; ") : null;
+}
+
+function deriveSlug(description: string): string {
+  const words = description
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .split(/[\s-]+/)
+    .filter((word) => word !== "" && !FILLER_WORDS.includes(word));
+  return words.slice(0, 6).reduce((slug, word) => (`${slug}-${word}`.length > 50 ? slug : slug ? `${slug}-${word}` : word), "");
+}
+
+function samplePlan(description: string, folder: string): PlanFile[] {
+  return [
+    {
+      path: `${folder}/proposal.md`,
+      markdown: `## Why\n\n${description}\n\n## What changes\n\n- The smallest change that does it, behind the existing commands.\n- Tests for the new behaviour and for the cases that must not change.\n\n## Out of scope\n\nAnything that needs a new dependency.\n`,
+    },
+    {
+      path: `${folder}/design.md`,
+      markdown: "## Approach\n\nExtend the existing entity and its repository; no new module.\n\n## Types & Signatures\n\n```rust\npub fn apply(input: &Input) -> Result<Output, Error>\n```\n\n## Test plan\n\n- The happy path.\n- An empty input.\n- A file written by an older version.\n",
+    },
+    {
+      path: `${folder}/tasks.md`,
+      markdown: "## Tasks\n\n- [ ] Add the failing test for the happy path\n- [ ] Implement it\n- [ ] Cover the empty input\n- [ ] Update the help text\n",
+    },
+  ];
+}

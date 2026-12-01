@@ -6,6 +6,8 @@ The binary owns the rules: task state, legal moves, gates and round caps. Agents
 
 The binary also starts the agents: `factory run` spawns a fresh headless agent for each phase, waits for it, and goes on until the task waits on you. [docs/how-it-works.md](docs/how-it-works.md) walks through it with diagrams.
 
+Today every verb is a process on the machine you type on. The plan is to run the factory as a server on an always-on machine, with the command line, the desktop app and a phone as its clients: see [docs/server.md](docs/server.md).
+
 ## Requirements
 
 - `git`: every task gets its own worktree and branch.
@@ -25,7 +27,7 @@ cargo install --path crates/factory-cli
 |---|---|
 | `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the wiring every front end shares. |
 | `crates/factory-cli` | The `factory` binary: one thin command per verb over the core. |
-| `apps/desktop` | The desktop board: Tauri with React and TypeScript, on the same core. Early: a read-only board with live updates. See [docs/desktop-app.md](docs/desktop-app.md). |
+| `apps/desktop` | The board: Tauri with React and TypeScript. Early: the screens run on a fake until the factory server exists. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
 | `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
@@ -231,5 +233,7 @@ The `skills/` directory holds the instructions of each phase (`factory-plan`, `f
 - [docs/flow.md](docs/flow.md): transition diagram.
 - [docs/phase.md](docs/phase.md): the terms used to define a phase.
 - [docs/playbooks.md](docs/playbooks.md): how a project declares how each phase's work is done (design, not built yet).
+- [docs/server.md](docs/server.md): the factory as a server on an always-on machine, with every front end as a client (design, not built yet).
+- [docs/desktop-app.md](docs/desktop-app.md): the board.
 - [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
 - [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.

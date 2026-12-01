@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createFakeFactory } from "./fake-factory";
+import { Refusal, type Factory, type Task } from "./factory";
+
+const NOW = new Date("2026-12-01T12:00:00.000Z");
+const A_PHASE = 6200;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("should take a new task to an open pull request, stopping for the human on the way", async () => {
+  const factory = createFakeFactory(() => NOW);
+  const seen: string[] = [];
+  const look = async () => seen.push(summary(await find(factory, "add-tags")));
+
+  await settled(factory.add("dotfiles", "Add tags", null));
+  await settled(factory.plan("dotfiles", "add-tags"));
+  await settled(factory.run("dotfiles", "add-tags"));
+  await look();
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+  await look();
+  await settled(factory.answer("dotfiles", "add-tags", { questions: { Q1: "b" }, findings: {}, comment: "" }));
+  await settled(factory.run("dotfiles", "add-tags"));
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+  await look();
+  await settled(factory.build("dotfiles", "add-tags"));
+  await settled(factory.run("dotfiles", "add-tags"));
+  await vi.advanceTimersByTimeAsync(2 * A_PHASE);
+  await look();
+  await settled(factory.answer("dotfiles", "add-tags", { questions: {}, findings: { F2: "fix" }, comment: "" }));
+  await settled(factory.run("dotfiles", "add-tags"));
+  await vi.advanceTimersByTimeAsync(2 * A_PHASE);
+  await look();
+
+  expect(seen).toEqual([
+    "planning agent",
+    "planning blocked questions=2",
+    "ready-to-build",
+    "verification blocked findings=1",
+    "published",
+  ]);
+});
+
+it("should fail to close if the pull request is not merged", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const refused = await failure(factory.close("todo-cli", "sort-by-created-date"));
+
+  expect(refused).toEqual(
+    new Refusal(
+      "the pull request of 'sort-by-created-date' is not merged; merge it first, or drop the task with `factory cancel sort-by-created-date`",
+      "pull-request-not-merged",
+    ),
+  );
+});
+
+it("should fail to cancel if uncommitted work would be lost", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const refused = await failure(factory.cancel("todo-cli", "shell-completions", false));
+
+  expect([refused.message, refused.code]).toEqual([
+    "the task's worktree has 2 uncommitted file(s) that would be lost; commit them or pass --force",
+    "work-would-be-lost",
+  ]);
+});
+
+it("should cancel and discard the work if told to", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  await settled(factory.cancel("todo-cli", "shell-completions", true));
+
+  expect(summary(await find(factory, "shell-completions", "todo-cli"))).toEqual("cancelled");
+});
+
+it("should keep a task blocked while a finding still waits for a decision", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix" }, comment: "" }));
+
+  expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("verification blocked findings=1");
+});
+
+it("should send a task back to planning if a finding says the plan must change", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" }));
+
+  expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("planning");
+});
+
+it("should fail to add if the name is taken", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const refused = await failure(factory.add("todo-cli", "Anything", "add-due-dates"));
+
+  expect(refused).toEqual(new Refusal("task 'add-due-dates' already exists", "already-exists"));
+});
+
+async function settled<T>(work: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(200);
+  return work;
+}
+
+async function failure(work: Promise<unknown>): Promise<Refusal> {
+  const caught = work.then(
+    () => new Refusal("it went through"),
+    (error: Refusal) => error,
+  );
+  await vi.advanceTimersByTimeAsync(200);
+  return caught;
+}
+
+async function find(factory: Factory, slug: string, project = "dotfiles"): Promise<Task> {
+  const board = await settled(factory.board());
+  const task = board.find((each) => each.name === project)?.tasks.find((each) => each.slug === slug);
+  if (!task) {
+    throw new Error(`no task ${slug}`);
+  }
+  return task;
+}
+
+function summary(task: Task): string {
+  return [
+    task.phase,
+    task.agent_running ? "agent" : "",
+    task.blocked ? "blocked" : "",
+    task.open_questions ? `questions=${task.open_questions}` : "",
+    task.findings_awaiting_decision ? `findings=${task.findings_awaiting_decision}` : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+}

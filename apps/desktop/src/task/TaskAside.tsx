@@ -1,0 +1,174 @@
+import { useState } from "react";
+import { factory } from "../api/current-factory";
+import type { TaskDetail } from "../api/factory";
+import { useApp } from "../app/app-context";
+import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
+import { clock, useNow } from "../app/time";
+import { PublishedActions } from "../board/TaskCard";
+import { historySentence, needOf, phaseLabel } from "../board/task-text";
+
+/** Beside a task: the human's move if there is one here, the task's
+ * details, and what happened to it. */
+export function TaskAside({ detail, onDone }: { detail: TaskDetail; onDone(): void }) {
+  const app = useApp();
+  const now = useNow();
+  const { task } = detail;
+  const need = needOf(task);
+  const removable = ["backlog", "closed", "cancelled"].includes(task.phase);
+  const cancellable = task.phase !== "closed" && task.phase !== "cancelled";
+
+  return (
+    <aside className="split-aside">
+      {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
+      {need === "blocked" && <Comment slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />}
+      {need === "start" && (
+        <section className="move">
+          <h2>Your move</h2>
+          <button type="button" className="button primary" onClick={() => app.act(() => startPlanning(app.project, task.slug))}>
+            Start planning
+          </button>
+        </section>
+      )}
+      {need === "agent-idle" && (
+        <section className="move">
+          <h2>No agent is running</h2>
+          <p>The task is ready for an agent, and none was started.</p>
+          <button type="button" className="button primary" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
+            Start agent
+          </button>
+        </section>
+      )}
+      {need === "merge" && (
+        <section className="move">
+          <h2>Your move</h2>
+          <p>Review and merge the pull request on GitHub, then close the task.</p>
+          <PublishedActions task={task} />
+        </section>
+      )}
+
+      <section className="field">
+        <h2 className="label">Task</h2>
+        <p>{task.description}</p>
+        <p className="mono small muted">
+          {task.slug}
+          {task.branch && ` · branch ${task.branch}`}
+        </p>
+        {task.pull_request_url && <p className="mono small muted">{task.pull_request_url}</p>}
+        {task.worktree && (
+          <div className="actions">
+            <button type="button" className="button tiny" onClick={() => app.notify(`Would open ${task.worktree} in VS Code`)}>
+              Open worktree in VS Code
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="field">
+        <h2 className="label">History</h2>
+        <ol className="history">
+          {[...detail.history].reverse().map((entry, index) => (
+            <li key={`${entry.at}-${index}`}>
+              <span className="when muted">{clock(entry.at, now)}</span>
+              <span>{historySentence(entry)}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <div className="aside-foot">
+        {cancellable && (
+          <button type="button" className="link danger" onClick={() => app.show({ name: "cancel", slug: task.slug })}>
+            Cancel task
+          </button>
+        )}
+        {removable && (
+          <button
+            type="button"
+            className="link danger"
+            onClick={async () => {
+              if (await app.act(() => factory.remove(app.project, task.slug))) {
+                app.go({ name: "board" });
+              }
+            }}
+          >
+            Remove record
+          </button>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
+  const app = useApp();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const move = async (work: () => Promise<void>, said: string) => {
+    setBusy(true);
+    const went = await app.act(work);
+    setBusy(false);
+    if (went) {
+      app.notify(said);
+      onDone();
+    }
+  };
+
+  return (
+    <section className="move">
+      <h2>Your verdict</h2>
+      <button type="button" className="button primary" disabled={busy} onClick={() => move(() => approvePlan(app.project, slug), "Plan approved. An agent started building.")}>
+        Approve plan, start building
+      </button>
+      <label htmlFor="verdict-feedback" className="strong">
+        Or send it back
+      </label>
+      <textarea
+        id="verdict-feedback"
+        className="input"
+        rows={3}
+        placeholder="What should change in the plan?"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button
+        type="button"
+        className="button"
+        disabled={busy || text.trim() === ""}
+        onClick={() => move(() => sendFeedback(app.project, slug, text), "Feedback sent. The task is back in Planning.")}
+      >
+        Send feedback, plan again
+      </button>
+    </section>
+  );
+}
+
+function Comment({ slug, phase, onDone }: { slug: string; phase: string; onDone(): void }) {
+  const app = useApp();
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const send = async () => {
+    setBusy(true);
+    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment }));
+    setBusy(false);
+    if (went) {
+      app.notify(`Answer sent. An agent resumed ${phase}.`);
+      onDone();
+    }
+  };
+
+  return (
+    <section className="move">
+      <h2>Your answer</h2>
+      <p>Fix the cause in the worktree, or tell the agent what to do. A fresh agent starts with your comment and the attempt count back at zero.</p>
+      <label htmlFor="blocked-comment" className="strong">
+        Comment for the agent (optional)
+      </label>
+      <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
+      <button type="button" className="button primary" disabled={busy} onClick={send}>
+        {busy ? "Sending…" : `Answer and resume ${phase}`}
+      </button>
+    </section>
+  );
+}

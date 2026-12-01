@@ -1,0 +1,262 @@
+import type { Finding, HistoryEntry, Phase, PlanFile, Question, Task } from "./factory";
+import { settle, type FakeTask } from "./fake-task";
+
+export interface FakeProject {
+  name: string;
+  repository: string;
+  tasks: FakeTask[];
+}
+
+/** The sample factory the app shows until it talks to the real one. */
+export function seedProjects(now: Date): FakeProject[] {
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const days = (count: number) => ago(count * 24 * 60);
+
+  const todoCli: FakeTask[] = [
+    seeded({ slug: "archive-done-todos", description: "Move finished todos out of the main list into an archive file.", phase: "backlog", updated_at: days(1) }),
+    seeded({ slug: "colour-output-by-priority", description: "Colour output by priority: high in red, low in grey, when the terminal supports it.", phase: "backlog", updated_at: days(2) }),
+    seeded(
+      { slug: "config-file-support", description: "Read defaults from a config file in the home directory.", phase: "planning", blocked: "the planner has questions", updated_at: ago(12) },
+      {
+        asked: true,
+        questions: configQuestions,
+        history: [
+          entry(days(1), "added", "backlog", "backlog"),
+          entry(ago(40), "plan", "backlog", "planning"),
+          entry(ago(30), "needs-human", "planning", "planning", "the planner has questions"),
+          entry(ago(18), "answer", "planning", "planning", "Q1"),
+          entry(ago(12), "needs-human", "planning", "planning", "the planner has questions"),
+        ],
+      },
+    ),
+    seeded(
+      { slug: "add-due-dates", description: "Set a due date on a todo and see what is overdue.", phase: "ready-to-build", plan: "openspec/changes/add-due-dates", updated_at: ago(25) },
+      {
+        asked: true,
+        plan_files: dueDatesPlan,
+        history: [
+          entry(days(2), "added", "backlog", "backlog"),
+          entry(ago(60), "plan", "backlog", "planning"),
+          entry(ago(52), "needs-human", "planning", "planning", "the planner has questions"),
+          entry(ago(49), "answer", "planning", "planning", "Q1"),
+          entry(ago(25), "done", "planning", "ready-to-build", "checks passed"),
+        ],
+        questions: [
+          {
+            id: "Q1",
+            phase: "planning",
+            question: "Which date formats should --due accept?",
+            context: null,
+            options: [
+              { key: "a", text: "ISO dates only (2026-12-24)." },
+              { key: "b", text: "ISO dates and words like tomorrow." },
+            ],
+            recommendation: "a",
+            status: "answered",
+            answer: "a",
+          },
+        ],
+      },
+    ),
+    seeded(
+      { slug: "export-list-as-json", description: "A --json flag on the list command, for scripts.", phase: "building", agent_running: true, plan: "openspec/changes/export-list-as-json", updated_at: ago(14) },
+      { asked: true, history: [entry(days(1), "added", "backlog", "backlog"), entry(ago(90), "plan", "backlog", "planning"), entry(ago(15), "build", "ready-to-build", "building", "plan approved")] },
+    ),
+    seeded(
+      { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
+      {
+        asked: true,
+        uncommitted_files: 2,
+        sessions: [
+          { at: ago(44), phase: "building", outcome: "checks failed: test, lint", log: "logs/20261201T112100-building.jsonl" },
+          { at: ago(16), phase: "building", outcome: "check failed: lint", log: "logs/20261201T114900-building.jsonl" },
+          { at: ago(4), phase: "building", outcome: "check failed: lint", log: "logs/20261201T115800-building.jsonl" },
+        ],
+        history: [
+          entry(days(1), "added", "backlog", "backlog"),
+          entry(ago(45), "build", "ready-to-build", "building", "plan approved"),
+          entry(ago(16), "gate failed", "building", "building", "test, lint"),
+          entry(ago(7), "gate failed", "building", "building", "lint"),
+          entry(ago(4), "gate failed", "building", "building", "lint"),
+          entry(ago(4), "needs-human", "building", "building", "building failed its checks 3 times"),
+        ],
+      },
+    ),
+    seeded(
+      { slug: "priority-levels", description: "Give each todo a priority and sort by it.", phase: "verification", blocked: "2 findings need a decision", plan: "openspec/changes/priority-levels", updated_at: ago(9) },
+      {
+        asked: true,
+        audited: true,
+        findings: priorityFindings,
+        history: [
+          entry(days(1), "added", "backlog", "backlog"),
+          entry(ago(55), "build", "ready-to-build", "building", "plan approved"),
+          entry(ago(27), "done", "building", "verification", "checks passed"),
+          entry(ago(9), "needs-human", "verification", "verification", "2 findings need a decision"),
+        ],
+      },
+    ),
+    seeded(
+      { slug: "sort-by-created-date", description: "A --sort created option on the list command.", phase: "published", pull_request_url: "https://github.com/sample/todo-cli/pull/14", updated_at: ago(60) },
+      { asked: true, audited: true, history: [entry(days(2), "added", "backlog", "backlog"), entry(ago(60), "done", "publishing", "published", "pull request open")] },
+    ),
+    closed("add-done-command", "Add a done command.", days(3)),
+    closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)),
+    closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)),
+    seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "added", "backlog", "backlog"), entry(days(4), "cancel", "planning", "cancelled")] }),
+    seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "added", "backlog", "backlog"), entry(days(7), "cancel", "building", "cancelled")] }),
+  ];
+
+  const yarrtube: FakeTask[] = [
+    seeded({ slug: "retry-failed-downloads", description: "Retry a failed download three times before giving up.", phase: "planning", updated_at: ago(3) }),
+    seeded({ slug: "subtitle-language-picker", description: "Let the viewer pick the subtitle language.", phase: "publishing", agent_running: true, updated_at: ago(2) }, { asked: true, audited: true }),
+    seeded({ slug: "cache-channel-thumbnails", description: "Cache channel thumbnails on disk.", phase: "published", pull_request_url: "https://github.com/sample/yarrtube/pull/31", updated_at: ago(120) }, { asked: true, audited: true, pull_request_merged: true }),
+    closed("log-rotation", "Rotate the server logs daily.", days(4)),
+  ];
+
+  return [
+    { name: "todo-cli", repository: "~/dev/personal/todo-cli", tasks: todoCli },
+    { name: "yarrtube", repository: "~/dev/personal/yarrtube", tasks: yarrtube },
+    { name: "dotfiles", repository: "~/dotfiles", tasks: [] },
+  ];
+}
+
+const configQuestions: Question[] = [
+  {
+    id: "Q1",
+    phase: "planning",
+    question: "Where should the file live?",
+    context: null,
+    options: [
+      { key: "a", text: "In ~/.config/todo/, following XDG." },
+      { key: "b", text: "In ~/.todorc." },
+    ],
+    recommendation: "a",
+    status: "answered",
+    answer: "a",
+  },
+  {
+    id: "Q2",
+    phase: "planning",
+    question: "Which format should the config file use?",
+    context: "The repo already depends on a TOML parser for its storage file.",
+    options: [
+      { key: "a", text: "TOML. No new dependency." },
+      { key: "b", text: "YAML. Adds one dependency." },
+      { key: "c", text: "JSON. No comments in the file." },
+    ],
+    recommendation: "a",
+    status: "open",
+    answer: null,
+  },
+  {
+    id: "Q3",
+    phase: "planning",
+    question: "What wins when a flag and the config file disagree?",
+    context: "Decides whether the config holds defaults or hard settings.",
+    options: [
+      { key: "a", text: "The flag. The config only sets defaults." },
+      { key: "b", text: "The config file." },
+    ],
+    recommendation: "a",
+    status: "open",
+    answer: null,
+  },
+  {
+    id: "Q4",
+    phase: "planning",
+    question: "Which settings should the first version support?",
+    context: "Open question. Sets the size of the first version.",
+    options: [],
+    recommendation: "Only the default sort order and the storage path.",
+    status: "open",
+    answer: null,
+  },
+];
+
+const priorityFindings: Finding[] = [
+  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: null, recommendation: null },
+  {
+    id: "F2",
+    severity: "high",
+    category: "correctness",
+    location: "src/todo.rs:42",
+    summary: "Two todos with the same priority change order between runs",
+    status: "needs-decision",
+    risk: "Left as it is, the list looks shuffled each time. Fixing it adds a second sort key, which the plan does not mention.",
+    recommendation: "fix",
+  },
+  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: null, recommendation: null },
+  {
+    id: "F4",
+    severity: "medium",
+    category: "plan",
+    location: "src/cli/add.rs:17",
+    summary: "The flag is --priority, the plan says --prio",
+    status: "needs-decision",
+    risk: "The code follows the name the repo uses elsewhere. Fixing it would make this flag the odd one out.",
+    recommendation: "plan",
+  },
+  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: null, recommendation: null },
+];
+
+const dueDatesPlan: PlanFile[] = [
+  {
+    path: "openspec/changes/add-due-dates/proposal.md",
+    markdown:
+      "## Why\n\nTodos have no notion of time. Users cannot say when something is due, so the list cannot show what is late or what comes next.\n\n## What changes\n\n- `todo add` accepts `--due <date>` in ISO format (2026-12-24).\n- `todo list` shows the due date in a new column and marks overdue items.\n- A new `--overdue` filter on the list.\n- The storage file gains an optional `due` field. Files written by older versions still load.\n\n## Out of scope\n\nRelative dates (\"tomorrow\"), reminders and recurring todos.\n\n## Impact\n\n- Affected specs: `todo-add`, `todo-list`.\n- Affected code: the todo entity, the JSON repository, both commands.\n- One new dependency for date parsing.\n",
+  },
+  {
+    path: "openspec/changes/add-due-dates/design.md",
+    markdown:
+      "## Approach\n\nThe due date is an optional value object on the todo. Parsing happens once, in the command.\n\n## Types & Signatures\n\n```rust\npub struct DueDate(NaiveDate);\n\nimpl Todo {\n    pub fn with_due(self, due: DueDate) -> Self;\n    pub fn is_overdue(&self, today: NaiveDate) -> bool;\n}\n```\n\n## Test plan\n\n- A todo with a due date in the past is overdue.\n- A todo without one never is.\n- A storage file without the field still loads.\n",
+  },
+  {
+    path: "openspec/changes/add-due-dates/tasks.md",
+    markdown:
+      "## Tasks\n\n- [ ] DueDate value object, with its tests\n- [ ] `with_due` and `is_overdue` on the todo\n- [ ] Optional `due` field in the JSON repository\n- [ ] `--due` on `todo add`\n- [ ] Due column and overdue mark on `todo list`\n- [ ] `--overdue` filter\n- [ ] Help text and README\n",
+  },
+  {
+    path: "openspec/changes/add-due-dates/specs/todo-add/spec.md",
+    markdown:
+      "## ADDED Requirements\n\n### Requirement: Due date on add\n\n`todo add` SHALL accept `--due <date>` in ISO format.\n\n#### Scenario: A valid date\n\n- **WHEN** the user runs `todo add \"pay rent\" --due 2026-12-24`\n- **THEN** the todo is stored with that due date\n\n#### Scenario: An invalid date\n\n- **WHEN** the date does not parse\n- **THEN** the command fails and nothing is stored\n",
+  },
+];
+
+function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase" | "updated_at">, extra: Partial<FakeTask> = {}): FakeTask {
+  const started = !["backlog", "closed", "cancelled"].includes(task.phase);
+  return settle({
+    questions: [],
+    findings: [],
+    history: [entry(task.updated_at, "added", "backlog", "backlog")],
+    plan_files: [],
+    sessions: [],
+    uncommitted_files: 0,
+    pull_request_merged: false,
+    asked: false,
+    audited: false,
+    ...extra,
+    task: {
+      blocked: null,
+      failed_gates: 0,
+      failed_checks: null,
+      pull_request_url: null,
+      worktree: started ? `~/.factory/worktrees/${task.slug}` : null,
+      branch: started ? task.slug : null,
+      plan: null,
+      waits_on: "nobody",
+      agent_running: false,
+      open_questions: 0,
+      findings_awaiting_decision: 0,
+      ...task,
+    },
+  });
+}
+
+function closed(slug: string, description: string, at: string): FakeTask {
+  return seeded({ slug, description, phase: "closed", updated_at: at }, { history: [entry(at, "close", "published", "closed")] });
+}
+
+function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
+  return { at, event, from, to, note };
+}

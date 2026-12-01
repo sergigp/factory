@@ -1,12 +1,14 @@
 # The desktop app
 
-The base for building the factory's desktop app. It says what the app is, what it must do and what constrains it. The factory itself is defined in [phase.md](phase.md), [phases.md](phases.md) and [flow.md](flow.md); how it is built is in [implementation-notes.md](implementation-notes.md).
+The base for building the factory's desktop app. It says what the app is, what it must do and what constrains it. The factory itself is defined in [phase.md](phase.md), [phases.md](phases.md) and [flow.md](flow.md); how it is built is in [implementation-notes.md](implementation-notes.md). The server it talks to is in [server.md](server.md).
 
 ## What it is
 
 A task board for the software factory: the place where a human sees every task, in every repository, and makes the moves that are theirs. It replaces `factory list --waiting` and `factory status` as the way to follow work, and the human verbs (`build`, `feedback`, `answer`, `cancel`) as the way to act on it.
 
-It is a front end only. The rules stay in the core, and agents keep doing the work of a phase. The app never judges work and holds no rules of its own.
+It is a front end only. The rules stay in the core, behind the factory server, and agents keep doing the work of a phase. The app never judges work and holds no rules of its own.
+
+The same front end is served by the server as a web page, so a phone gets the board too. The desktop app is that front end in a native window, with what only a native app can do (notifications, opening a worktree in an editor).
 
 ## Why
 
@@ -19,7 +21,7 @@ The first real runs showed what the command line does not give a human:
 
 ## Who uses it
 
-One developer, on their own machine, running the factory on several repositories. Teams and shared boards are out of scope.
+One developer, running the factory on several repositories on an always-on machine (a home lab), and following it from a laptop or a phone. Teams and shared boards are out of scope.
 
 ## What it must do
 
@@ -53,32 +55,33 @@ One developer, on their own machine, running the factory on several repositories
 | # | Requirement |
 |---|---|
 | T1 | Notify the human when a task starts waiting on them: a plan to judge, a question, a round cap reached. |
-| T2 | Open the right thing from a task: its pull request, its worktree in an editor or terminal. |
+| T2 | Open the right thing from a task: its pull request, its worktree in an editor or terminal (over SSH when the server is on another machine). |
 
 ## What it must not do
 
 - **Hold rules.** No transition table, gate or cap in the app. If the app needs to know whether a move is legal, it asks the core.
 - **Edit task files.** Every change goes through the core, which takes the task's lock.
 - **Do the work of a phase.** It does not plan, build, verify or publish.
-- **Run agents, in its first versions.** Starting a phase from the app belongs with the unattended driver; see the open decisions.
+- **Run agents.** The server's scheduler starts them. The app can at most ask the server to start a task now (`run`).
 
 ## Constraints
 
 | Constraint | Why |
 |---|---|
 | Native and lightweight; no Electron | It stays open all day and should cost little to run. |
-| Built on the `factory` binary | One implementation of the rules. The app calls the binary with `--json` (`--project`, `list --all`) to read and write factory state; it does not link the library. |
-| Lives in this repository, at `apps/desktop` | One workspace, so the app and the command line change together. |
-| Works next to the command line and agents | They all write the same task files at any time. The core writes atomically and locks per task; the app must expect a file to change under it. |
-| Local only | No server, no account, no network of its own. Task state is on disk in `~/.factory/`. |
+| A client of the factory server | One implementation of the rules, on the machine that holds the state. The app sends the server's API requests over HTTP and listens to its events; it neither links the library nor calls the binary. |
+| The same front end in the app and in a browser | The phone gets the board without a second app to build. Anything native stays outside the front end's screens. |
+| Lives in this repository, at `apps/desktop` | One workspace, so the app, the server and the command line change together. |
+| Works next to the command line and agents | They all change tasks at any time, through the same server; the app must expect a task to change under it. |
+| No account, no network of its own | The server is reached over Tailscale; the app keeps only its address. Task state is on the server's disk. |
 
-The toolkit is Tauri 2: a small Rust shell over the system WebView, which calls the `factory` binary. The front end inside it is React with TypeScript, built with Vite.
+The toolkit is Tauri 2: a small Rust shell over the system WebView. The front end inside it is React with TypeScript, built with Vite.
 
 ## How it fits the core
 
-- **Reads:** the app watches `~/.factory/` and redraws when a task file changes. It shows the core's read models (`views`), the same ones the command line prints.
-- **Writes:** each action is a thin command that validates its input, takes the task's lock and calls the same service as the command line's verb.
-- **Wiring:** `factory_core::wiring::Services` builds every service for one repository. The app opens one per project.
+- **Reads:** the app asks the server's API and redraws on its events (`GET /events`). It shows the core's read models (`views`), the same ones the command line prints with `--json`.
+- **Writes:** each action is one request to the server, which calls the same service as the command line's verb. A refusal comes back with the core's message and its code.
+- **One interface:** the front end reaches the factory only through `Factory` in `src/api/factory.ts`. Today a fake in memory answers it; the server's HTTP client will be the second implementation.
 
 ### What the core still needs for the app
 
@@ -86,18 +89,16 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView, which calls 
 |---|---|
 | ~~List the projects under `~/.factory/`, each with its repository path~~ | Done: `wiring::project_finder()`. |
 | ~~Read a project's tasks without being inside its repository~~ | Done: `wiring::task_finder(project)`. Acting on a project (the human verbs) still needs its full services. |
-| Read a task's plan, questions and verification report as data | S6, S7. Today agents read these files themselves. |
-| The history as a read model in the core | S5. It is in the command line crate today. |
+| Read a task's plan as data | S6. Planned as `GET …/tasks/{t}/plan` in [server.md](server.md). Questions and findings are already read models. |
+| ~~The history as a read model in the core~~ | Done: `views::history_view`. |
 | ~~A rule for which files to watch~~ | Done: each project's tasks folder. |
 
 ## What depends on work not done yet
 
-The app shows what the factory records, so two things wait on the decoupling work in [tooling-coupling.md](tooling-coupling.md):
+- **The server ([server.md](server.md)).** Until it exists, the front end runs on its fake, and nothing in the app reads or changes real tasks.
+- **The plan (S6):** the factory knows only where a task's plan is (`plan` in the planning config), not its format. The app shows the files under that path as they are.
 
-- **Questions (S7, A4):** the format of a question, its options, and how an answer refers to them are not settled. Until they are, the app shows the question file as text and takes a free-text answer.
-- **The plan (S6):** it is an OpenSpec change today. If planning stops depending on OpenSpec, what "the plan" is will change.
-
-Everything else (projects, the board, task detail, the human verbs, notifications) rests on parts that are stable.
+Questions and findings are structured records with ids, so the app can show their options and take an answer per question (S7, A4).
 
 ## Open decisions
 
@@ -105,9 +106,8 @@ Everything else (projects, the board, task detail, the human verbs, notification
 |---|---|
 | Platforms | macOS first is assumed. Whether Linux and Windows matter is not decided. |
 | Where a human reviews a plan | Rendered in the app, or opened in an editor, or both. |
-| How notifications are delivered | System notifications, a menu bar item, or both. |
-| Whether the app starts phases | Later it could start the agent for a phase, as the unattended driver will. Not in the first versions. |
-| How a project is added | Only through `factory init` in a terminal, or also from the app by picking a folder. |
+| How notifications are delivered | On the desktop: system notifications, a menu bar item, or both. On the phone: web push or a push service (see [server.md](server.md)). |
+| How a project is added | Only through `factory init` on the server, or also from the app by naming a path on the server's disk. |
 | Pull request and CI state on a card | Needs `gh` calls, which are slow and need the network. Whether the app shows them, and how often it asks. |
 | Distribution | Built from source at first. Signing and updates are undecided. |
 
@@ -117,11 +117,12 @@ Everything else (projects, the board, task detail, the human verbs, notification
 
 | Path | What it holds |
 |---|---|
-| `src-tauri/src/commands/` | The app's entry points: one thin Tauri command per thing the front end asks for. A command validates its input, calls the core and returns one of the core's views. Its tests call the command's logic with real files in a temp directory. |
-| `src-tauri/src/watcher.rs` | Watches every project's tasks folder and tells the front end when something changed. It does not watch the worktrees next to them, which change constantly while agents build. |
-| `src-tauri/src/lib.rs` | Registers the commands, starts the watcher and the app. |
-| `src/api/` | Typed wrappers over the commands. The only place the front end calls the back end. |
-| `src/board/` | The screens: the list of tasks waiting on the human, and a project's board with a column per phase. |
+| `src-tauri/src/lib.rs` | Starts the app and the watcher. |
+| `src-tauri/src/watcher.rs` | Watches every project's tasks folder and tells the front end when something changed. Goes away once the server's events replace it. |
+| `src/api/` | `Factory`, the interface the front end asks the factory through, its types (the core's views as JSON), and the fake that answers it today. The only place the front end reaches the back end. |
+| `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown. |
+| `src/board/` | The board: a column per phase, the cards, the strip of tasks waiting on the human. |
+| `src/task/`, `src/dialogs/` | A task's detail (checks, findings) and the dialogs of the human verbs (new task, cancel). |
 
 To run it:
 
@@ -131,15 +132,16 @@ cd apps/desktop && npm install && npm run tauri dev
 
 To test its Rust side: `cargo test -p factory-desktop`.
 
-To work on the screens without the app, run `npm run dev` and open the page in a browser: outside the app's window the front end shows a fixed sample board.
+To work on the screens without the app, run `npm run dev` and open the page in a browser: the fake answers with a sample board, and the verbs change it in memory.
 
 ## A possible order
 
 Each step is usable on its own.
 
 1. **Skeleton:** the app opens and lists the projects. Done.
-2. **Read-only board:** columns per phase, cards, live updates; the waiting list across projects. Done. The waiting list shows the commands to type, since the app cannot act yet.
-3. **Task detail:** fields, history, the plan and the reports as text.
-4. **Human verbs:** add, plan, build, feedback, answer, cancel, remove.
-5. **Notifications** when a task starts waiting on the human.
-6. **After the decoupling work:** structured questions and answers, starting phases.
+2. **Board:** columns per phase, cards, the waiting list across projects. Done, over the fake.
+3. **Task detail and human verbs over the fake:** fields, history, checks, findings; add, plan, build, feedback, answer, cancel, remove. In progress.
+4. **On the server:** the `Factory` implementation over HTTP and the event stream; the watcher goes. Steps 2 and 4 of [server.md](server.md#order-of-work) come first.
+5. **The plan and the agents' logs** from the server.
+6. **In a browser:** the server serves the front end, so the phone has the board.
+7. **Notifications** when a task starts waiting on the human: desktop first, then the phone.

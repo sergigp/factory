@@ -1,0 +1,43 @@
+import { useState } from "react";
+import Markdown from "react-markdown";
+import type { PlanFile, Task } from "../api/factory";
+import { useApp } from "../app/app-context";
+
+/** The plan as its markdown files, one at a time. */
+export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
+  const app = useApp();
+  const [selected, setSelected] = useState(files[0]?.path);
+  const file = files.find((candidate) => candidate.path === selected) ?? files[0];
+
+  if (!file) {
+    return <p className="muted pad">This task has no plan files yet.</p>;
+  }
+  const folder = task.plan ? `${task.plan}/` : "";
+
+  return (
+    <div className="plan">
+      <div className="tabs" role="tablist" aria-label="Plan files">
+        {files.map((candidate) => (
+          <button
+            key={candidate.path}
+            type="button"
+            role="tab"
+            aria-selected={candidate.path === file.path}
+            className="tab mono"
+            onClick={() => setSelected(candidate.path)}
+          >
+            {candidate.path.replace(folder, "")}
+          </button>
+        ))}
+        <span className="grow" />
+        <button type="button" className="button compact" onClick={() => app.notify(`Would open ${file.path} in VS Code`)}>
+          Open in VS Code
+        </button>
+      </div>
+      <p className="path mono">{file.path}</p>
+      <article className="markdown" role="tabpanel">
+        <Markdown>{file.markdown}</Markdown>
+      </article>
+    </div>
+  );
+}

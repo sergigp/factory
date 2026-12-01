@@ -1,39 +1,74 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { isTauri } from "@tauri-apps/api/core";
-import type { Task } from "../api/board";
-import { waitsOnLabel } from "./text";
+import { useState } from "react";
+import { factory } from "../api/current-factory";
+import { Refusal, type Task } from "../api/factory";
+import { useApp } from "../app/app-context";
+import { startPlanning } from "../app/moves";
+import { ago, shortDate, useNow } from "../app/time";
+import { isWaitingOnYou, needOf, statusOf } from "./task-text";
 
-function open(url: string) {
-  if (isTauri()) {
-    openUrl(url);
-  } else {
-    window.open(url, "_blank");
-  }
+/** A task on the board: what it is and where it stands. A task that waits
+ * on the human has its move in the strip above, not here. */
+export function TaskCard({ task }: { task: Task }) {
+  const app = useApp();
+  const now = useNow();
+  const need = needOf(task);
+  const status = statusOf(task);
+  const waiting = isWaitingOnYou(task);
+  const closed = task.phase === "closed";
+
+  return (
+    <article className={`card${waiting ? " card-human" : ""}${closed ? " card-quiet" : ""}`}>
+      <button type="button" className="card-title" onClick={() => app.go({ name: "task", slug: task.slug })}>
+        {task.description}
+      </button>
+      {closed ? (
+        <p className="small muted">Closed {shortDate(task.updated_at)}</p>
+      ) : (
+        <>
+          {need !== "start" && <p className={`small strong tone-${status.tone}`}>{status.text}</p>}
+          <p className="small muted">{need === "start" ? `Added ${ago(task.updated_at, now)}` : ago(task.updated_at, now)}</p>
+        </>
+      )}
+      {need === "start" && (
+        <button type="button" className="button compact" onClick={() => app.act(() => startPlanning(app.project, task.slug))}>
+          Start planning
+        </button>
+      )}
+      {need === "merge" && <PublishedActions task={task} />}
+    </article>
+  );
 }
 
-export function TaskCard({ task }: { task: Task }) {
-  const label = waitsOnLabel[task.waits_on];
+export function PublishedActions({ task }: { task: Task }) {
+  const app = useApp();
+  const [checking, setChecking] = useState(false);
+
+  /** The factory only closes a task whose pull request is merged. "Not
+   * yet" is an answer here, not an error. */
+  const close = async () => {
+    setChecking(true);
+    try {
+      await factory.close(app.project, task.slug);
+      app.notify("Pull request merged. Task closed.");
+    } catch (error) {
+      if (error instanceof Refusal && error.code === "pull-request-not-merged") {
+        app.notify("Not merged yet. Merge the pull request on GitHub, then close the task.");
+      } else {
+        await app.act(() => Promise.reject(error));
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
   return (
-    <article className={`card waits-${task.waits_on}`}>
-      <p className="card-description">{task.description}</p>
-      <p className="card-slug">{task.slug}</p>
-      {task.blocked && <p className="card-reason">{task.blocked}</p>}
-      <footer className="card-footer">
-        {label && <span className={`badge badge-${task.waits_on}`}>{label}</span>}
-        {task.round_cap !== null && task.failed_gates > 0 && (
-          <span className="badge badge-rounds" title="Failed gate rounds">
-            {task.failed_gates} failed
-          </span>
-        )}
-        {task.pull_request_url && (
-          <button
-            className="link"
-            onClick={() => open(task.pull_request_url as string)}
-          >
-            Pull request
-          </button>
-        )}
-      </footer>
-    </article>
+    <>
+      <button type="button" className="button compact" onClick={() => app.notify(`Would open ${task.pull_request_url}`)}>
+        Open pull request
+      </button>
+      <button type="button" className="button compact" disabled={checking} onClick={close}>
+        {checking ? "Checking the pull request…" : "Close if merged"}
+      </button>
+    </>
   );
 }

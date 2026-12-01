@@ -35,7 +35,7 @@ The format of `questions.md` and how an answer refers to a numbered question (#1
 
 - **#16, #19, #20: done.** Questions are records in `questions.json`, asked and answered through the binary by id; an answered question never reads as open, and one left unanswered is handed to the agent's recommendation.
 - **Open questions are checked by the gate: done.** Every gate of an agent's phase fails while a question is open.
-- **The board cannot answer yet.** The core has the questions, the answers and the notes; the desktop app is still read-only and shows none of them.
+- **The board cannot answer yet.** The core has the questions, the answers and the notes; the desktop app answers only its fake, until it talks to the factory server ([server.md](server.md)).
 - **#18 The status does not show that a task resumed after an answer.** It looks like a fresh task; only `factory history` shows the answer. The status should carry the answer, or at least say there is one.
 - **#21, #22, #23: done for verification.** There is no hand-written report any more (it is rendered from the findings); residue from a decided fix is a new finding; and the verify skill says the decided round applies the decisions without auditing again.
 - **`reported` is `null` in the status after a needs-human report.** `blocked` is the record, but an agent expected the outcome there.
@@ -157,7 +157,7 @@ Done, after the first real tasks showed the verbs were uneven:
 Still open:
 
 - **The preflight does not check the tools a playbook needs** (`openspec`, the project's own commands), only what the binary itself uses.
-- **A forgotten `factory run` leaves a task parked.** The human verbs print it as the next step, and `factory run` with no task picks everything up, but nothing runs on its own until the work loop exists ([roadmap.md](roadmap.md), iteration 5).
+- **A forgotten `factory run` leaves a task parked.** The human verbs print it as the next step, and `factory run` with no task picks everything up, but nothing runs on its own until the work loop exists: the server's scheduler ([server.md](server.md#running-agents)).
 - **`factory run` with no task stops at the first task it cannot start**, instead of going on with the others and reporting at the end.
 
 - **`factory feedback` only works in `ready-to-build`.** It should work in every phase, published included: after the first real tasks, the moment a human has something to say was most often when reading the pull request, and then the only moves are `close` and `cancel`. To decide before building it:

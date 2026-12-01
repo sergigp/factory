@@ -1,6 +1,6 @@
 # How it works
 
-A walk through the factory as it is built: what happens when you type a command, how the binary drives a task with agents, what each agent is told and what the binary checks. The rules themselves are in [phases.md](phases.md) and [flow.md](flow.md).
+A walk through the factory as it is built: what happens when you type a command, how the binary drives a task with agents, what each agent is told and what the binary checks. The rules themselves are in [phases.md](phases.md) and [flow.md](flow.md). Where this is going, a server with every front end as a client, is in [server.md](server.md).
 
 ## The parts
 
