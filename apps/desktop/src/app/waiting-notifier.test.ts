@@ -1,0 +1,270 @@
+import { expect, it } from "vitest";
+import type { ProjectBoard, Task } from "../api/factory";
+import { createServerEvents, type EventStream } from "../api/server-events";
+import type { SystemNotification, SystemNotifications, TaskTarget } from "../api/system-notifications";
+import { createWaitingNotifier } from "./waiting-notifier";
+
+const TARGET: TaskTarget = { project: "todo-cli", task: "add-tags" };
+
+it("should notify when a task starts waiting on the human", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])] };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "todo-cli: add-tags", body: "The plan is ready for you to judge.", target: TARGET },
+  ]);
+});
+
+it("should notify again when a task starts waiting again", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const reads = heldReads();
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), reads.factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  await reads.answer([board([task({ blocked: "1 question", open_questions: 1 })])]);
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "changed" });
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  await reads.answer([board([task({ phase: "ready-to-build" })])]);
+
+  expect(notifications.shown).toEqual([
+    { title: "todo-cli: add-tags", body: "1 question for you in Planning.", target: TARGET },
+    { title: "todo-cli: add-tags", body: "The plan is ready for you to judge.", target: TARGET },
+  ]);
+});
+
+it("should notify each task with its own reason if several start waiting at once", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const reads = heldReads();
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), reads.factory, notifications);
+  const planned = task({ phase: "ready-to-build" });
+  const asking = task({ slug: "json-output", phase: "building", blocked: "2 questions", open_questions: 2 });
+  const capped = task({ slug: "fix-dates", phase: "publishing", blocked: "round cap reached in publishing; gate failed: ci green" });
+  const boards = [board([planned, asking]), { ...board([capped]), name: "api" }];
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "json-output", kind: "waits-on-human" });
+  stream.say({ project: "api", task: "fix-dates", kind: "waits-on-human" });
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  await reads.answer(boards);
+  await reads.answer(boards);
+  await reads.answer(boards);
+
+  expect(notifications.shown).toEqual([
+    {
+      title: "todo-cli: json-output",
+      body: "2 questions for you in Building.",
+      target: { project: "todo-cli", task: "json-output" },
+    },
+    {
+      title: "api: fix-dates",
+      body: "Round cap reached in Publishing: gate failed: ci green",
+      target: { project: "api", task: "fix-dates" },
+    },
+    { title: "todo-cli: add-tags", body: "The plan is ready for you to judge.", target: TARGET },
+  ]);
+});
+
+it("should ignore what is not a task starting to wait on the human", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])] };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.connect();
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "changed" });
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-started" });
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  stream.say({ project: "todo-cli", task: null, kind: "waits-on-human" });
+  stream.connect();
+  await settled();
+
+  expect(notifications.shown).toEqual([]);
+});
+
+it("should skip a task that was answered before the app read it", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const reads = heldReads();
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), reads.factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "changed" });
+  await reads.answer([board([task({ phase: "building", waits_on: "agent" })])]);
+
+  expect(reads.asked()).toEqual(1);
+  expect(notifications.shown).toEqual([]);
+});
+
+it("should skip a task that is gone", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = { board: async () => [board([])] };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  stream.say({ project: "gone", task: "add-tags", kind: "waits-on-human" });
+  await settled();
+
+  expect(notifications.shown).toEqual([]);
+});
+
+it("should notify without the reason if the project's tasks cannot be read", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = { board: async () => [{ ...board([]), error: "tasks.json is not valid" }] };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  await settled();
+
+  expect(notifications.shown).toEqual([{ title: "todo-cli: add-tags", body: "Waiting on you.", target: TARGET }]);
+});
+
+it("should notify without the reason if the server does not answer", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = { board: () => Promise.reject<ProjectBoard[]>(new Error("the server is away")) };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  await settled();
+
+  expect(notifications.shown).toEqual([{ title: "todo-cli: add-tags", body: "Waiting on you.", target: TARGET }]);
+});
+
+it("should open the task of a notification the human clicks", () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const opened: TaskTarget[] = [];
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), { board: async () => [] }, notifications);
+
+  notifier.start((target) => opened.push(target));
+  notifications.click(TARGET);
+
+  expect(opened).toEqual([TARGET]);
+});
+
+it("should stop notifying and opening once stopped", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const opened: TaskTarget[] = [];
+  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])] };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  const stop = notifier.start((target) => opened.push(target));
+  stop();
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  notifications.click(TARGET);
+  await settled();
+
+  expect(notifications.shown).toEqual([]);
+  expect(opened).toEqual([]);
+  expect(stream.closed).toEqual(1);
+});
+
+/** A factory whose board is read when the test answers: the reads are
+ * answered in the order they were asked. */
+function heldReads() {
+  const waiting: ((boards: ProjectBoard[]) => void)[] = [];
+  let asked = 0;
+  return {
+    factory: {
+      board: () => {
+        asked += 1;
+        return new Promise<ProjectBoard[]>((resolve) => waiting.push(resolve));
+      },
+    },
+    asked: () => asked,
+    /** Answers the oldest read, and lets what waited for it finish. */
+    answer: async (boards: ProjectBoard[]) => {
+      waiting.shift()?.(boards);
+      await settled();
+    },
+  };
+}
+
+/** The system's notifications, kept in memory. */
+function fakeNotifications() {
+  const listeners = new Set<(target: TaskTarget) => void>();
+  const shown: SystemNotification[] = [];
+  const notifications: SystemNotifications = {
+    show: async (notification) => {
+      shown.push(notification);
+    },
+    onOpen: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return Object.assign(notifications, {
+    shown,
+    click: (target: TaskTarget) => listeners.forEach((listener) => listener(target)),
+  });
+}
+
+/** An event stream a test speaks through, in the place of `EventSource`. */
+function fakeStream() {
+  const streams: EventStream[] = [];
+  const state = { closed: 0 };
+  return Object.assign(state, {
+    open: (): EventStream => {
+      const stream: EventStream = {
+        onmessage: null,
+        onopen: null,
+        onerror: null,
+        readyState: 1,
+        close: () => {
+          state.closed += 1;
+        },
+      };
+      streams.push(stream);
+      return stream;
+    },
+    say: (event: unknown) => streams[streams.length - 1]?.onmessage?.({ data: JSON.stringify(event) }),
+    connect: () => streams[streams.length - 1]?.onopen?.(),
+  });
+}
+
+/** Lets what the events started (reading the board, notifying) finish. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function board(tasks: Task[]): ProjectBoard {
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null };
+}
+
+function task(changes: Partial<Task>): Task {
+  return {
+    slug: "add-tags",
+    description: "Add tags",
+    phase: "planning",
+    blocked: null,
+    failed_gates: 0,
+    failed_checks: null,
+    pull_request_url: null,
+    worktree: null,
+    branch: null,
+    plan: null,
+    waits_on: "human",
+    agent_running: false,
+    open_questions: 0,
+    findings_awaiting_decision: 0,
+    updated_at: "2026-12-01T10:00:00+00:00",
+    ...changes,
+  };
+}

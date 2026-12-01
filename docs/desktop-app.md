@@ -54,7 +54,7 @@ One developer, running the factory on several repositories on an always-on machi
 
 | # | Requirement |
 |---|---|
-| T1 | Notify the human when a task starts waiting on them: a plan to judge, a question, a round cap reached. |
+| T1 | Notify the human when a task starts waiting on them: a plan to judge, a question, a round cap reached, a gap in the plan. |
 | T2 | Open the right thing from a task: its pull request, its worktree in an editor or terminal (over SSH when the server is on another machine). |
 
 ## What it must not do
@@ -102,13 +102,35 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView. The front en
 
 Questions and findings are structured records with ids, so the app can show their options and take an answer per question (S7, A4).
 
+## Notifications
+
+The desktop app shows a system notification each time a task starts waiting on the human (T1): one for each `waits-on-human` event of the server, and for nothing else. Opening the app, reading the board and connecting again to the server notify nothing, so what happened while the app was closed is on the board only. The same front end in a browser asks for nothing and shows nothing.
+
+The title is `<project>: <task>`. The body says why, from the task as it is right after the event:
+
+| The task | The body |
+|---|---|
+| is ready to build | The plan is ready for you to judge. |
+| is blocked with open questions | 2 questions for you in Planning. |
+| is blocked with findings to decide | 1 finding to decide in Verification. |
+| used up a phase's rounds | Round cap reached in Publishing: gate failed: ci green |
+| has a gap in its plan | The plan has a gap: the plan names no storage |
+| is blocked for another reason | Stopped in Building: `<the agent's reason>` |
+| is in the backlog (no move of the factory puts a task back there today) | Not started: it waits for you to start planning. |
+| could not be read, or says nothing more | Waiting on you. |
+
+A task that no longer waits on the human when the app reads it (it was answered in between), or that is gone from the board by then, is not notified.
+
+- **Permission.** The app asks the system once, before its first notification. Refused, it shows nothing and says nothing. On the desktop the plugin (`tauri-plugin-notification`) answers "granted" without a prompt: macOS itself decides whether and how the app's notifications show (System Settings, Notifications).
+- **A click** on the notification brings the window forward and opens the task. The plugin reports the click (2.6 and later, which the shell requires, through `notify-rust`) with limits that are the platform's: on Windows only while the toast is on screen, not from the Action Center; on macOS for as long as the system still holds the notification, and under `tauri dev` the notification is sent in Terminal's name, so the click may bring Terminal forward and not the app. A click on a notification shown before the page was reloaded still opens its task: the page listens again once it is loaded. A click after the app was restarted opens nothing in it.
+
 ## Open decisions
 
 | Decision | Notes |
 |---|---|
 | Platforms | macOS first is assumed. Whether Linux and Windows matter is not decided. |
 | Where a human reviews a plan | Rendered in the app, or opened in an editor, or both. |
-| How notifications are delivered | On the desktop: system notifications, a menu bar item, or both. On the phone: web push or a push service (see [server.md](server.md)). |
+| How notifications are delivered | On the desktop: system notifications (see [Notifications](#notifications)); whether a menu bar item joins them is open. On the phone: web push or a push service (see [server.md](server.md)). |
 | How a project is added | Only through `factory init` on the server, or also from the app by naming a path on the server's disk. |
 | Pull request and CI state on a card | Needs `gh` calls, which are slow and need the network. Whether the app shows them, and how often it asks. |
 | Distribution | Built from source at first. Signing and updates are undecided. |
@@ -119,9 +141,9 @@ Questions and findings are structured records with ids, so the app can show thei
 
 | Path | What it holds |
 |---|---|
-| `src-tauri/` | The native shell: the window, the content security policy (`tauri.conf.json`) and what the window may ask the system (`capabilities/`): opening links and `vscode://` addresses. No code of the factory. |
-| `src/api/` | `Factory`, the interface the front end asks the factory through, and its types (the core's views as JSON); the server over HTTP (`http-factory.ts`) and its event stream (`server-events.ts`); the fake; the settings. `current-factory.ts` picks the server or the fake. The only place the front end reaches the back end. |
-| `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown, opening a worktree or a link outside the app. |
+| `src-tauri/` | The native shell: the window, the content security policy (`tauri.conf.json`) and what the window may ask the system (`capabilities/`): opening links and `vscode://` addresses, showing notifications and hearing the clicks on them. No code of the factory. |
+| `src/api/` | `Factory`, the interface the front end asks the factory through, and its types (the core's views as JSON); the server over HTTP (`http-factory.ts`) and its event stream (`server-events.ts`); the fake; the settings; the system's notifications (`system-notifications.ts`). `current-factory.ts` picks the server or the fake. The only place the front end reaches the back end. |
+| `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown, opening a worktree or a link outside the app, the notifications (`waiting-notifier.ts`, and their words in `waiting-notification.ts`). |
 | `src/board/` | The board: a column per phase, the cards, the strip of tasks waiting on the human. |
 | `src/task/`, `src/dialogs/` | A task's detail (checks, findings, plan, sessions) and the dialogs: new task, cancel, an agent session's log, the settings. |
 
@@ -145,4 +167,4 @@ Each step is usable on its own.
 4. **On the server:** the `Factory` implementation over HTTP and the event stream; the watcher is gone. Done.
 5. **The plan and the agents' logs** from the server. Done: the plan's files, and each session's log as it was written.
 6. **In a browser:** the server serves the front end, so the phone has the board. Done: `factory serve` built with the `web-ui` feature serves it at `/`, and the screens fit a phone's width (see [server.md](server.md#the-front-ends)).
-7. **Notifications** when a task starts waiting on the human: desktop first, then the phone.
+7. **Notifications** when a task starts waiting on the human: desktop first, then the phone. Done on the desktop.

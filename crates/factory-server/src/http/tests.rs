@@ -4,13 +4,14 @@
 //! the plan, the logs and the events.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
+use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
 use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
@@ -18,7 +19,9 @@ use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::worktree::worktree::Worktree;
-use factory_core::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
+use factory_core::infrastructure::repositories::claude_agent_runner::{
+    AgentScript, InMemoryAgentRunner,
+};
 use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
@@ -964,6 +967,45 @@ fn it_should_run_a_task_now() {
 }
 
 #[test]
+fn it_should_say_once_each_time_an_agent_leaves_its_task_to_a_human() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let reports_to = Arc::new(OnceLock::new());
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        asks_a_human_through(&reports_to, &dir),
+        asks_a_human_through(&reports_to, &dir),
+    ]));
+    let server = serve(api_with(&dir, &agents));
+    reports_to.set(server.addresses()[0]).unwrap();
+    let mut events = listen(&server);
+    let run = "/projects/-/tasks/add-due-dates/run";
+    let answer = "/projects/-/tasks/add-due-dates/answer";
+
+    post::<TaskView>(&server, run, &here(&dir), json!({}));
+    let first_wait = next(&mut events, 6);
+    post::<TaskView>(&server, answer, &here(&dir), json!({ "comment": "go on" }));
+    post::<TaskView>(&server, run, &here(&dir), json!({}));
+    let second_wait = next(&mut events, 7);
+    post::<TaskView>(&server, answer, &here(&dir), json!({ "comment": "go on" }));
+    let answered = next(&mut events, 1);
+
+    let left_to_a_human = vec![
+        event(EventKind::Changed),
+        event(EventKind::AgentStarted),
+        event(EventKind::Changed),
+        event(EventKind::WaitsOnHuman),
+        event(EventKind::AgentFinished),
+        event(EventKind::Changed),
+    ];
+    assert_eq!(first_wait, left_to_a_human);
+    assert_eq!(
+        second_wait,
+        [vec![event(EventKind::Changed)], left_to_a_human].concat()
+    );
+    assert_eq!(answered, vec![event(EventKind::Changed)]);
+}
+
+#[test]
 fn it_should_fail_to_run_a_task_no_agent_works_on() {
     let dir = TestFactoryDir::new();
     project(&dir, &[task_in(Phase::ReadyToBuild)]);
@@ -1691,6 +1733,22 @@ fn api_with(dir: &TestFactoryDir, agents: &Arc<InMemoryAgentRunner>) -> Api {
             ..ports(dir)
         },
     )
+}
+
+/// An agent that tells the server its task needs a human, as a real one
+/// does with `factory report`, and ends.
+fn asks_a_human_through(server: &Arc<OnceLock<SocketAddr>>, dir: &TestFactoryDir) -> AgentScript {
+    let (server, caller) = (server.clone(), here(dir));
+    Box::new(move |_| {
+        let report = format!(
+            "http://{}/api/v1/projects/-/tasks/add-due-dates/report",
+            server.get().unwrap()
+        );
+        with(ureq::post(&report), &caller)
+            .send_json(json!({ "outcome": "needs-human", "reason": "a question" }))
+            .unwrap();
+        AgentExit::Completed
+    })
 }
 
 /// The next `count` events of the stream.

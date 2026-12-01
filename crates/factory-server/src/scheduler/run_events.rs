@@ -87,14 +87,15 @@ impl RunObserver for RunEvents<'_> {
         self.publish(EventKind::AgentStarted);
     }
 
+    /// The task may be a human's now by the agent's own word, which the
+    /// command it sent already said: the wait is said once.
     fn phase_ended(&self, run: &PhaseRun) {
         if self.scheduler.session_ended(self.key) {
             self.publish(EventKind::AgentFinished);
         }
         self.publish(EventKind::Changed);
-        if run.task.waits_on() == HUMAN {
-            self.publish(EventKind::WaitsOnHuman);
-        }
+        self.scheduler
+            .publish_wait(self.key, run.task.waits_on() == HUMAN);
     }
 
     /// Asked before each phase: the scheduler says no once it is paused

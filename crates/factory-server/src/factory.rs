@@ -30,7 +30,8 @@ impl Factory {
     /// Runs a command and, when it succeeds, publishes `changed` for its
     /// task, then `waits-on-human` if the task's next move became a
     /// human's. A task that is created waiting on a human did not become
-    /// so: only `changed` is published for it.
+    /// so: only `changed` is published for it. The wait is said once: a
+    /// run that then finds the task waiting does not say it again.
     pub fn execute(&self, project: &ProjectSelector, command: Command) -> Result<Reply, ApiError> {
         let project = match command {
             Command::Init => ProjectSelector::directory(&project.directory),
@@ -65,20 +66,21 @@ impl Factory {
             return;
         };
         let (shown, waits_on) = shown_task(reply);
+        let waited_on_other = waited_on.is_some_and(|before| before != HUMAN);
         let task = named.or(shown);
-        let became_human =
-            waits_on == Some(HUMAN) && waited_on.is_some_and(|before| before != HUMAN);
         self.events.publish(Event {
             project: project.clone(),
             task: task.clone(),
             kind: EventKind::Changed,
         });
-        if became_human {
-            self.events.publish(Event {
-                project,
-                task,
-                kind: EventKind::WaitsOnHuman,
-            });
+        let Some(task) = task else {
+            return;
+        };
+        if waited_on_other || waits_on.is_some_and(|now| now != HUMAN) {
+            self.events.wait_on_human_ended(&project, &task);
+        }
+        if waited_on_other && waits_on == Some(HUMAN) {
+            self.events.publish_wait_on_human(&project, &task);
         }
     }
 

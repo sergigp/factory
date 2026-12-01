@@ -573,6 +573,17 @@ impl Scheduler {
             kind,
         });
     }
+
+    /// Says whether the task waits on a human after a phase of its run:
+    /// `waits-on-human` if it does and nothing said so yet.
+    fn publish_wait(&self, key: &TaskKey, on_human: bool) {
+        let events = &self.inner.events;
+        if on_human {
+            events.publish_wait_on_human(&key.project, &key.task);
+        } else {
+            events.wait_on_human_ended(&key.project, &key.task);
+        }
+    }
 }
 
 /// A task's place among the runs, given back when the run ends, also if it

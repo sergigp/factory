@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppContext, type AppActions, type DialogRequest, type RefusalNotice, type Route } from "./app/app-context";
+import { waitingNotifier } from "./app/current-notifier";
 import { refusalNotice } from "./app/refusal-notice";
 import { Messages } from "./app/Messages";
 import type { ProjectBoard } from "./api/factory";
@@ -30,6 +31,18 @@ function App() {
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  /** A click on a notification opens its task, whatever was on screen. */
+  useEffect(
+    () =>
+      waitingNotifier?.start(({ project, task }) => {
+        setProjectName(project);
+        setRefusal(null);
+        setDialog(null);
+        setRoute({ name: "task", slug: task });
+      }),
+    [],
+  );
 
   const projects = board.status === "loaded" ? board.value : [];
   const project = projects.find((candidate) => candidate.name === projectName) ?? projects[0];
