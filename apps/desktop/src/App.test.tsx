@@ -126,12 +126,18 @@ it("should say what happened in passing, for a few seconds", async () => {
 
   await user.click(screen.getByRole("button", { name: "Close if merged" }));
   const notice = await screen.findByRole("status");
+  // The notice's timer starts in an effect, which may still be pending.
+  await act(async () => undefined);
   act(() => {
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(3800);
+  });
+  const shownBefore = notice.isConnected;
+  act(() => {
+    vi.advanceTimersByTime(400);
   });
 
   expect(notice).toHaveTextContent("Not merged yet. Merge the pull request on GitHub, then close the task.");
-  expect(notice).not.toBeInTheDocument();
+  expect([shownBefore, notice.isConnected]).toEqual([true, false]);
 });
 
 it("should update the board when a task changes", async () => {

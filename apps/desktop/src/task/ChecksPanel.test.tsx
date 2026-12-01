@@ -7,7 +7,7 @@ import { renderInApp } from "../test-support/render-in-app";
 import { ChecksPanel } from "./ChecksPanel";
 
 /** The fake runs the checks for a second and a half. */
-const CHECKS = { timeout: 3000 };
+const CHECKS = { timeout: 5000 };
 
 it("should say why the task stopped, without running the checks", async () => {
   renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={[]} />);

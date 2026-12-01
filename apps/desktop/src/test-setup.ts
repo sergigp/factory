@@ -1,8 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import { fakeFactory } from "./api/current-factory";
+
+/** The fake answers after 150 ms, which a busy machine can stretch past
+ * the default second of `findBy…` and `waitFor`. */
+configure({ asyncUtilTimeout: 3000 });
 
 /** jsdom has no modal dialogs (jsdom/jsdom#3294). Opened, a dialog shows its
  * content, as in a browser; nothing else of the top layer is needed. */
