@@ -37,7 +37,8 @@ cargo build --release --locked -p factory-cli --features web-ui    # or: cargo i
 | `crates/factory-cli` | The `factory` binary: `serve`, and one thin command per verb, which parses arguments, sends the verb to the server and prints. |
 | `apps/desktop` | The board: Tauri with React and TypeScript, a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `deploy/` | The server as a systemd user service, for an always-on machine. See [Running on a server](#running-on-a-server). |
-| `scripts/` | Scripts for working on the factory: `update-factory.sh` builds it and (re)installs the service. |
+| `scripts/` | Scripts for working on the factory: `run-tests.sh` runs the test suites, the same way locally and in CI (see [docs/testing.md](docs/testing.md)); `update-factory.sh` builds it and (re)installs the service. |
+| `.github/` | CI: `scripts/run-tests.sh --ci` on every push to `main` and every pull request. |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
 | `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
@@ -303,3 +304,4 @@ The `skills/` directory holds the instructions of each phase (`factory-plan`, `f
 - [docs/desktop-app.md](docs/desktop-app.md): the board, in the desktop app and in a browser.
 - [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
 - [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.
+- [docs/testing.md](docs/testing.md): how the tests are organised, how to run them, and CI.
