@@ -114,3 +114,103 @@ impl fmt::Display for ConfigView {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_show_everything_a_project_declares() {
+        let view = ConfigView {
+            plan: Some("openspec/changes/{task}".to_string()),
+            planning_playbook: Some("planning".to_string()),
+            building_playbook: Some("building".to_string()),
+            verification_playbook: Some("verification".to_string()),
+            publishing_playbook: Some("publishing".to_string()),
+            planning_checks: checks(&[("plan validates", "openspec validate {task}")]),
+            building_checks: checks(&[("tasks done", "scripts/tasks-done {task}")]),
+            verification_checks: checks(&[("no todos", "! grep -r TODO src")]),
+            publishing_checks: checks(&[("ci green", "gh pr checks {task}"), ("a", "true")]),
+            build: Some("cargo build".to_string()),
+            test: Some("cargo test".to_string()),
+            lint: Some("cargo clippy".to_string()),
+            agent_model: Some("opus".to_string()),
+            ..undeclared()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "base branch:           main\n\
+             plan:                  openspec/changes/{task}\n\
+             planning playbook:     planning\n\
+             building playbook:     building\n\
+             verification playbook: verification\n\
+             publishing playbook:   publishing\n\
+             planning check:  plan validates: openspec validate {task}\n\
+             building check:  tasks done: scripts/tasks-done {task}\n\
+             verification check:  no todos: ! grep -r TODO src\n\
+             publishing check:  a: true\n\
+             publishing check:  ci green: gh pr checks {task}\n\
+             build:                 cargo build\n\
+             test:                  cargo test\n\
+             lint:                  cargo clippy\n\
+             agent command:         claude\n\
+             agent model:           opus\n\
+             agent timeout:         60 minutes\n\
+             agent may use:         Read, Bash(cargo *)\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_what_a_project_does_not_declare() {
+        let view = ConfigView {
+            agent_allowed_tools: vec![],
+            ..undeclared()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "base branch:           main\n\
+             plan:                  (not declared)\n\
+             planning playbook:     (not declared)\n\
+             building playbook:     (not declared)\n\
+             verification playbook: (not declared)\n\
+             publishing playbook:   (not declared)\n\
+             build:                 (not declared)\n\
+             test:                  (not declared)\n\
+             lint:                  (not declared)\n\
+             agent command:         claude\n\
+             agent timeout:         60 minutes\n\
+             agent may use:         \n"
+        );
+    }
+
+    fn undeclared() -> ConfigView {
+        ConfigView {
+            base_branch: "main".to_string(),
+            plan: None,
+            planning_playbook: None,
+            building_playbook: None,
+            verification_playbook: None,
+            publishing_playbook: None,
+            planning_checks: BTreeMap::new(),
+            building_checks: BTreeMap::new(),
+            verification_checks: BTreeMap::new(),
+            publishing_checks: BTreeMap::new(),
+            build: None,
+            test: None,
+            lint: None,
+            agent_command: "claude".to_string(),
+            agent_model: None,
+            agent_timeout_minutes: 60,
+            agent_allowed_tools: vec!["Read".to_string(), "Bash(cargo *)".to_string()],
+        }
+    }
+
+    fn checks(declared: &[(&str, &str)]) -> BTreeMap<String, String> {
+        declared
+            .iter()
+            .map(|(name, command)| (name.to_string(), command.to_string()))
+            .collect()
+    }
+}

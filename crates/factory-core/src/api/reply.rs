@@ -100,3 +100,39 @@ views!(
     Logs(LogListView),
     Log(LogView),
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_print_as_its_view() {
+        let reply = Reply::from(removed());
+
+        assert_eq!(reply.to_string(), "removed add-due-dates  [cancelled]\n");
+    }
+
+    #[test]
+    fn it_should_give_back_the_view_it_answers_with() {
+        assert_eq!(RemoveView::try_from(Reply::from(removed())), Ok(removed()));
+    }
+
+    #[test]
+    fn it_should_fail_to_give_back_a_view_it_does_not_answer_with() {
+        assert_eq!(
+            InstructionsView::try_from(Reply::from(removed())),
+            Err(ApiError::new(
+                INTERNAL,
+                "unexpected reply: Removed(RemoveView { slug: \"add-due-dates\", phase: \
+                 \"cancelled\" })"
+            ))
+        );
+    }
+
+    fn removed() -> RemoveView {
+        RemoveView {
+            slug: "add-due-dates".to_string(),
+            phase: "cancelled".to_string(),
+        }
+    }
+}

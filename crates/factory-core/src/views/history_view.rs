@@ -54,3 +54,70 @@ impl fmt::Display for HistoryView {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_show_every_entry_oldest_first() {
+        let view = HistoryView(vec![
+            entry(
+                "2026-01-01T10:00:00+00:00",
+                "created",
+                "backlog",
+                "backlog",
+                None,
+            ),
+            entry(
+                "2026-01-01T10:05:30.123456+00:00",
+                "gate failed",
+                "building",
+                "building",
+                Some("test"),
+            ),
+            entry(
+                "2026-01-01T11:00:00+00:00",
+                "advanced",
+                "building",
+                "verification",
+                Some("built"),
+            ),
+        ]);
+
+        assert_eq!(
+            view.to_string(),
+            "2026-01-01 10:00:00  [backlog]  created\n\
+             2026-01-01 10:05:30  [building]  gate failed: test\n\
+             2026-01-01 11:00:00  [building] -> [verification]  advanced: built\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_a_time_shorter_than_a_full_one_as_it_is() {
+        let view = HistoryView(vec![entry(
+            "2026-01-01T10",
+            "created",
+            "backlog",
+            "backlog",
+            None,
+        )]);
+
+        assert_eq!(view.to_string(), "2026-01-01 10  [backlog]  created\n");
+    }
+
+    #[test]
+    fn it_should_show_nothing_for_an_empty_history() {
+        assert_eq!(HistoryView(vec![]).to_string(), "");
+    }
+
+    fn entry(at: &str, event: &str, from: &str, to: &str, note: Option<&str>) -> HistoryEntryView {
+        HistoryEntryView {
+            at: at.to_string(),
+            event: event.to_string(),
+            from: from.to_string(),
+            to: to.to_string(),
+            note: note.map(String::from),
+        }
+    }
+}

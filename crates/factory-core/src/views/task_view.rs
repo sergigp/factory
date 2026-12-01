@@ -214,3 +214,169 @@ impl fmt::Display for TaskListView {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::task::phase::Phase;
+    use crate::test_support::task_in;
+
+    #[test]
+    fn it_should_show_only_what_a_task_has() {
+        let view = TaskView {
+            branch: None,
+            round_cap: None,
+            next_steps: vec![],
+            ..task()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building]\n\
+             \x20 description:  Add due dates\n\
+             \x20 waits on:     agent\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_everything_a_task_has() {
+        let view = TaskView {
+            note: Some("built".to_string()),
+            comment: Some("use chrono".to_string()),
+            blocked: Some("the round cap is reached".to_string()),
+            reported: Some("done".to_string()),
+            failed_gates: 2,
+            failed_checks: Some("test, lint".to_string()),
+            pull_request_url: Some("https://example.test/pr/1".to_string()),
+            worktree: Some("/worktrees/add-due-dates".to_string()),
+            branch: Some("add-due-dates".to_string()),
+            task_dir: Some("/home/me/.factory/todo-cli/tasks/add-due-dates".to_string()),
+            plan: Some("openspec/changes/add-due-dates".to_string()),
+            playbook: Some("/home/me/.factory/playbooks/building.md".to_string()),
+            agent_running: true,
+            waits_on: "human".to_string(),
+            next_steps: vec![
+                "factory answer add-due-dates \"<comment>\"".to_string(),
+                "factory cancel add-due-dates".to_string(),
+            ],
+            ..task()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building]\n\
+             \x20 description:  Add due dates\n\
+             \x20 note:         built\n\
+             \x20 comment:      use chrono\n\
+             \x20 blocked:      the round cap is reached\n\
+             \x20 reported:     done\n\
+             \x20 failed gates: 2 (a human is needed at 3)\n\
+             \x20 failed on:    test, lint\n\
+             \x20 pull request: https://example.test/pr/1\n\
+             \x20 worktree:     /worktrees/add-due-dates\n\
+             \x20 branch:       add-due-dates\n\
+             \x20 task files:   /home/me/.factory/todo-cli/tasks/add-due-dates\n\
+             \x20 plan:         openspec/changes/add-due-dates\n\
+             \x20 playbook:     /home/me/.factory/playbooks/building.md\n\
+             \x20 waits on:     human\n\
+             \x20 agent:        running\n\
+             \x20 next:         factory answer add-due-dates \"<comment>\"\n\
+             \x20 next:         factory cancel add-due-dates\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_why_a_phase_cannot_run_without_a_playbook() {
+        let view = TaskView {
+            branch: None,
+            round_cap: None,
+            next_steps: vec![],
+            playbook_problem: Some("no playbook declared for building".to_string()),
+            ..task()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building]\n\
+             \x20 description:  Add due dates\n\
+             \x20 playbook:     none, the phase cannot run: no playbook declared for building\n\
+             \x20 waits on:     agent\n"
+        );
+    }
+
+    #[test]
+    fn it_should_list_tasks_in_columns_with_their_state() {
+        let view = TaskListView {
+            tasks: vec![
+                TaskView {
+                    agent_running: true,
+                    blocked: Some("a question".to_string()),
+                    ..task()
+                },
+                TaskView {
+                    slug: "json-output".to_string(),
+                    phase: "verification".to_string(),
+                    agent_running: true,
+                    ..task()
+                },
+                TaskView {
+                    slug: "undo".to_string(),
+                    phase: "backlog".to_string(),
+                    ..task()
+                },
+            ],
+            waiting_only: false,
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates                    building               agent running, blocked: a question\n\
+             json-output                      verification           agent running\n\
+             undo                             backlog                \n"
+        );
+    }
+
+    #[test]
+    fn it_should_widen_the_slug_column_to_the_longest_slug() {
+        let view = TaskListView {
+            tasks: vec![
+                TaskView {
+                    slug: "add-due-dates-and-reminders-to-every-todo".to_string(),
+                    ..task()
+                },
+                task(),
+            ],
+            waiting_only: false,
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates-and-reminders-to-every-todo building               \n\
+             add-due-dates                             building               \n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_what_an_empty_list_means() {
+        let views = [false, true].map(|waiting_only| {
+            TaskListView {
+                tasks: vec![],
+                waiting_only,
+            }
+            .to_string()
+        });
+
+        assert_eq!(
+            views,
+            [
+                "no tasks; add one with `factory add \"<description>\"`\n",
+                "no task is waiting on you\n",
+            ]
+            .map(String::from)
+        );
+    }
+
+    fn task() -> TaskView {
+        TaskView::from(task_in(Phase::Building))
+    }
+}

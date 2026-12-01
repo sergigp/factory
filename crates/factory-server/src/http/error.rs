@@ -95,3 +95,74 @@ impl IntoResponse for HttpError {
         (self.status, Json(self.error)).into_response()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_answer_every_code_with_the_status_it_stands_for() {
+        let codes = [
+            ("invalid-input", StatusCode::BAD_REQUEST),
+            ("internal", StatusCode::INTERNAL_SERVER_ERROR),
+            ("origin-not-allowed", StatusCode::FORBIDDEN),
+            ("host-not-allowed", StatusCode::FORBIDDEN),
+            ("not-found", StatusCode::NOT_FOUND),
+            ("project-not-found", StatusCode::NOT_FOUND),
+            ("question-not-found", StatusCode::NOT_FOUND),
+            ("finding-not-found", StatusCode::NOT_FOUND),
+            ("playbook-not-found", StatusCode::NOT_FOUND),
+            ("log-not-found", StatusCode::NOT_FOUND),
+            ("not-in-repository", StatusCode::CONFLICT),
+            ("already-exists", StatusCode::CONFLICT),
+            ("illegal-move", StatusCode::CONFLICT),
+            ("invalid-outcome", StatusCode::CONFLICT),
+            ("blocked", StatusCode::CONFLICT),
+            ("not-blocked", StatusCode::CONFLICT),
+            ("no-outcome-reported", StatusCode::CONFLICT),
+            ("missing-reason", StatusCode::CONFLICT),
+            ("work-would-be-lost", StatusCode::CONFLICT),
+            ("pull-request-not-merged", StatusCode::CONFLICT),
+            ("no-agent-works", StatusCode::CONFLICT),
+            ("not-ready-to-run", StatusCode::CONFLICT),
+            ("already-running", StatusCode::CONFLICT),
+            ("not-initialised", StatusCode::CONFLICT),
+            ("decisions-pending", StatusCode::CONFLICT),
+            ("not-askable", StatusCode::CONFLICT),
+            ("question-not-open", StatusCode::CONFLICT),
+            ("single-option", StatusCode::CONFLICT),
+            ("too-many-options", StatusCode::CONFLICT),
+            ("unknown-recommendation", StatusCode::CONFLICT),
+            ("not-in-verification", StatusCode::CONFLICT),
+            ("recorded-as-to-fix", StatusCode::CONFLICT),
+            ("missing-assessment", StatusCode::CONFLICT),
+            ("nothing-to-decide", StatusCode::CONFLICT),
+            ("not-to-fix", StatusCode::CONFLICT),
+            ("playbook-not-declared", StatusCode::CONFLICT),
+            ("playbook-wrong-phase", StatusCode::CONFLICT),
+        ];
+
+        let answered: Vec<(&str, StatusCode)> = codes
+            .iter()
+            .map(|(code, _)| {
+                (
+                    *code,
+                    HttpError::from(ApiError::new(code, "refused")).status,
+                )
+            })
+            .collect();
+
+        assert_eq!(answered, codes.to_vec());
+    }
+
+    #[test]
+    fn it_should_answer_a_method_a_route_does_not_take_as_not_allowed() {
+        assert_eq!(
+            HttpError::no_method("route PUT /api/v1/projects"),
+            HttpError {
+                status: StatusCode::METHOD_NOT_ALLOWED,
+                error: ApiError::new(NOT_FOUND, "the API has no route PUT /api/v1/projects"),
+            }
+        );
+    }
+}

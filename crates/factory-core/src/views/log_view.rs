@@ -54,3 +54,55 @@ impl fmt::Display for LogView {
         write!(f, "{}", self.content)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_list_the_logs_with_their_sizes() {
+        let view = LogListView {
+            slug: "add-due-dates".to_string(),
+            logs: vec![
+                log("20260101T100000Z-planning.jsonl", 0),
+                log("20260101T110000Z-building.jsonl", 2048),
+            ],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "20260101T100000Z-planning.jsonl  0 bytes\n\
+             20260101T110000Z-building.jsonl  2048 bytes\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_a_task_has_no_logs() {
+        let view = LogListView {
+            slug: "add-due-dates".to_string(),
+            logs: vec![],
+        };
+
+        assert_eq!(view.to_string(), "add-due-dates  no logs\n");
+    }
+
+    #[test]
+    fn it_should_show_a_log_exactly_as_the_agent_printed_it() {
+        let view = LogView {
+            name: "20260101T100000Z-planning.jsonl".to_string(),
+            content: "{\"type\":\"system\"}\n{\"type\":\"result\"}".to_string(),
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "{\"type\":\"system\"}\n{\"type\":\"result\"}"
+        );
+    }
+
+    fn log(name: &str, bytes: u64) -> LogSummaryView {
+        LogSummaryView {
+            name: name.to_string(),
+            bytes,
+        }
+    }
+}

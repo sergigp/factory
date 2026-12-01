@@ -168,3 +168,39 @@ fn capitalised(text: &str) -> String {
 fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::finding::finding_status::FindingStatus;
+    use crate::test_support::{finding, slug};
+
+    #[test]
+    fn it_should_say_which_finding_was_recorded() {
+        let view = FindingView::from(finding("F1", FindingStatus::NeedsDecision));
+
+        assert_eq!(
+            view.to_string(),
+            "recorded F1 (needs-decision): done flag not persisted on error\n"
+        );
+    }
+
+    #[test]
+    fn it_should_count_one_finding_in_the_singular() {
+        let printed = [FindingStatus::Fixed, FindingStatus::ToFix]
+            .map(|status| FindingListView::new(&slug(), vec![finding("F1", status)]).to_string());
+
+        assert_eq!(
+            printed,
+            [
+                "add-due-dates  1 finding, none open\n\
+                 \x20 F1   high      correctness  fixed           src/todo.rs:42\n\
+                 \x20      done flag not persisted on error\n",
+                "add-due-dates  1 finding, open\n\
+                 \x20 F1   high      correctness  to-fix          src/todo.rs:42\n\
+                 \x20      done flag not persisted on error\n",
+            ]
+            .map(String::from)
+        );
+    }
+}

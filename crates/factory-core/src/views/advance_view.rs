@@ -77,3 +77,112 @@ fn whose(waits_on: &str) -> &'static str {
         _ => "nobody's",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_show_a_move_and_who_moves_next() {
+        let view = AdvanceView {
+            checks: vec![check("build", true, "cargo build")],
+            ..advance("building", "verification", "agent")
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building] -> [verification]\n\
+             \x20 pass  build\n\
+             \x20 now:          in verification, the next move is the agent's that works this phase\n\
+             \x20 next:         factory report add-due-dates done\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_why_a_task_stayed_if_the_gate_failed() {
+        let view = AdvanceView {
+            checks: vec![
+                check("build", true, "cargo build"),
+                check("test", false, "`cargo test` failed:\n1 failed\n2 passed"),
+            ],
+            ..advance("building", "building", "agent")
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  stays in [building]: gate failed\n\
+             \x20 pass  build\n\
+             \x20 FAIL  test\n\
+             \x20       `cargo test` failed:\n\
+             \x20       1 failed\n\
+             \x20       2 passed\n\
+             \x20 next:         factory report add-due-dates done\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_why_a_task_that_moved_is_blocked() {
+        let view = AdvanceView {
+            blocked: Some("the round cap is reached".to_string()),
+            next_steps: vec![],
+            ..advance("verification", "building", "human")
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [verification] -> [building]\n\
+             \x20 blocked:      the round cap is reached\n\
+             \x20 now:          in building, the next move is a human's\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_whose_move_is_next_for_everyone_who_can_move() {
+        let nexts: Vec<String> = ["human", "reviewer", "agent", "factory", "nobody"]
+            .into_iter()
+            .map(|waits_on| {
+                AdvanceView {
+                    next_steps: vec![],
+                    ..advance("publishing", "published", waits_on)
+                }
+                .to_string()
+            })
+            .collect();
+
+        assert_eq!(
+            nexts,
+            [
+                "a human's",
+                "a reviewer's",
+                "the agent's that works this phase",
+                "the factory's",
+                "nobody's",
+            ]
+            .map(|whose| format!(
+                "add-due-dates  [publishing] -> [published]\n\
+                 \x20 now:          in published, the next move is {whose}\n"
+            ))
+        );
+    }
+
+    fn advance(from: &str, to: &str, waits_on: &str) -> AdvanceView {
+        AdvanceView {
+            slug: "add-due-dates".to_string(),
+            from: from.to_string(),
+            to: to.to_string(),
+            moved: from != to,
+            blocked: None,
+            waits_on: waits_on.to_string(),
+            checks: vec![],
+            next_steps: vec!["factory report add-due-dates done".to_string()],
+        }
+    }
+
+    fn check(name: &str, passed: bool, detail: &str) -> GateCheckView {
+        GateCheckView {
+            name: name.to_string(),
+            passed,
+            detail: detail.to_string(),
+        }
+    }
+}

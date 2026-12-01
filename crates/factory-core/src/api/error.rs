@@ -113,3 +113,182 @@ impl From<anyhow::Error> for ApiError {
         Self::new(INTERNAL, format!("{error:#}"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::finding::finding_id::FindingId;
+    use crate::domain::question::question_id::QuestionId;
+    use crate::domain::task::phase::Phase;
+    use crate::test_support::slug;
+
+    #[test]
+    fn it_should_print_as_json_with_its_message_and_code() {
+        let error = ApiError::new("not-found", "task 'add-due-dates' not found");
+
+        assert_eq!(
+            error.to_json(),
+            r#"{"error":"task 'add-due-dates' not found","code":"not-found"}"#
+        );
+    }
+
+    #[test]
+    fn it_should_refuse_invalid_input_with_its_message() {
+        assert_eq!(
+            ApiError::from(ValidationError("slug is empty".to_string())),
+            ApiError::new("invalid-input", "slug is empty")
+        );
+    }
+
+    #[test]
+    fn it_should_report_an_infrastructure_failure_as_internal_with_its_causes() {
+        assert_eq!(
+            ApiError::from(disk_full()),
+            ApiError::new(INTERNAL, "could not write task.json: disk full")
+        );
+    }
+
+    #[test]
+    fn it_should_map_a_task_error() {
+        let errors = [
+            TaskError::NotFound(slug()),
+            TaskError::Infrastructure(disk_full()),
+        ]
+        .map(ApiError::from);
+
+        assert_eq!(errors, [not_found(), internal()]);
+    }
+
+    #[test]
+    fn it_should_map_a_finding_error_to_the_code_of_what_it_wraps() {
+        let errors = [
+            FindingError::NotFound(FindingId::new("F1").unwrap()),
+            FindingError::Validation(ValidationError("bad id".to_string())),
+            FindingError::Task(TaskError::NotFound(slug())),
+            FindingError::Infrastructure(disk_full()),
+        ]
+        .map(ApiError::from);
+
+        assert_eq!(
+            errors,
+            [
+                ApiError::new("finding-not-found", "finding 'F1' not found"),
+                ApiError::new("invalid-input", "bad id"),
+                not_found(),
+                internal(),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_map_a_question_error_to_the_code_of_what_it_wraps() {
+        let errors = [
+            QuestionError::NotFound(QuestionId::new("Q1").unwrap()),
+            QuestionError::Validation(ValidationError("bad id".to_string())),
+            QuestionError::Task(TaskError::NotFound(slug())),
+            QuestionError::Infrastructure(disk_full()),
+        ]
+        .map(ApiError::from);
+
+        assert_eq!(
+            errors,
+            [
+                ApiError::new("question-not-found", "question 'Q1' not found"),
+                ApiError::new("invalid-input", "bad id"),
+                not_found(),
+                internal(),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_map_a_project_error() {
+        let errors = [
+            ProjectError::NotFound("api".to_string()),
+            ProjectError::Infrastructure(disk_full()),
+        ]
+        .map(ApiError::from);
+
+        assert_eq!(
+            errors,
+            [
+                ApiError::new(
+                    "project-not-found",
+                    "project 'api' not found; `factory projects` lists the projects the factory \
+                     is set up for"
+                ),
+                internal(),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_map_a_playbook_error() {
+        let errors = [
+            PlaybookError::NotDeclared(Phase::Building),
+            PlaybookError::NotInitialised,
+            PlaybookError::Validation(ValidationError("bad name".to_string())),
+            PlaybookError::Infrastructure(disk_full()),
+        ]
+        .map(ApiError::from);
+
+        assert_eq!(
+            errors,
+            [
+                ApiError::new(
+                    "playbook-not-declared",
+                    "no playbook declared for building; set `playbook` under [building] in the \
+                     config"
+                ),
+                ApiError::new(
+                    "not-initialised",
+                    "the factory is not initialised in this repository; run `factory init`"
+                ),
+                ApiError::new("invalid-input", "bad name"),
+                internal(),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_map_an_answer_error_to_the_code_of_what_it_wraps() {
+        let errors = [
+            AnswerError::DecisionsPending {
+                slug: slug(),
+                waiting: "F1".to_string(),
+                decisions: "F1=<fix|leave>".to_string(),
+            },
+            AnswerError::Question(QuestionError::NotFound(QuestionId::new("Q1").unwrap())),
+            AnswerError::Finding(FindingError::NotFound(FindingId::new("F1").unwrap())),
+            AnswerError::Task(TaskError::NotFound(slug())),
+            AnswerError::Infrastructure(disk_full()),
+        ]
+        .map(ApiError::from);
+
+        assert_eq!(
+            errors,
+            [
+                ApiError::new(
+                    "decisions-pending",
+                    "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave>"
+                ),
+                ApiError::new("question-not-found", "question 'Q1' not found"),
+                ApiError::new("finding-not-found", "finding 'F1' not found"),
+                not_found(),
+                internal(),
+            ]
+        );
+    }
+
+    fn disk_full() -> anyhow::Error {
+        anyhow::anyhow!("disk full").context("could not write task.json")
+    }
+
+    fn not_found() -> ApiError {
+        ApiError::new("not-found", "task 'add-due-dates' not found")
+    }
+
+    fn internal() -> ApiError {
+        ApiError::new(INTERNAL, "could not write task.json: disk full")
+    }
+}
