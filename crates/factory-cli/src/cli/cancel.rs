@@ -1,17 +1,10 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::task_canceller::{TaskCanceller, TaskCancellerApi};
-use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
-pub fn run(
-    canceller: &TaskCanceller,
-    lister: &TaskLister,
-    task: String,
-    force: bool,
-) -> Result<TaskView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    Ok(lister.summarise(canceller.cancel(&slug, force)?)?.into())
+pub fn run(client: &Client, task: String, force: bool) -> Result<TaskView, CliError> {
+    client.execute(Command::Cancel { task, force })
 }
 
 #[cfg(test)]
@@ -20,8 +13,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, slug, some_config, some_task, task_in, task_lister,
-        task_repository,
+        SLUG, after, client, client_over, config_repository, ports, slug, some_config, some_task,
+        task_in, task_repository,
     };
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
@@ -32,6 +25,7 @@ mod tests {
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::wiring::Ports;
 
     #[test]
     fn it_should_cancel_a_task_and_keep_its_branch() {
@@ -47,13 +41,7 @@ mod tests {
             pull_request(PullRequestState::Open),
         ));
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
-        let canceller = TaskCanceller::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            pull_requests.clone(),
-            worktrees.clone(),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
         let expected = Task {
             phase: Phase::Cancelled,
             ..after(
@@ -65,7 +53,18 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: pull_requests.clone(),
+                    worktrees: worktrees.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+            false,
+        );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -86,15 +85,20 @@ mod tests {
             pull_request(PullRequestState::Open),
         ));
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 3, 0));
-        let canceller = TaskCanceller::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            pull_requests.clone(),
-            worktrees.clone(),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
 
-        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: pull_requests.clone(),
+                    worktrees: worktrees.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+            false,
+        );
 
         assert_eq!(
             response,
@@ -121,13 +125,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 3, 0));
-        let canceller = TaskCanceller::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            worktrees.clone(),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
         let expected = Task {
             phase: Phase::Cancelled,
             ..after(
@@ -139,7 +137,17 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), true);
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    worktrees: worktrees.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+            true,
+        );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -150,13 +158,7 @@ mod tests {
     fn it_should_cancel_a_task_whose_worktree_is_gone() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let canceller = TaskCanceller::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
         let expected = Task {
             phase: Phase::Cancelled,
             ..after(
@@ -168,7 +170,7 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
+        let response = run(&client(&dir), SLUG.to_string(), false);
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -178,13 +180,7 @@ mod tests {
     fn it_should_cancel_a_backlog_task() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[some_task()]);
-        let canceller = TaskCanceller::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
         let expected = Task {
             phase: Phase::Cancelled,
             ..after(
@@ -196,7 +192,7 @@ mod tests {
             )
         };
 
-        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
+        let response = run(&client(&dir), SLUG.to_string(), false);
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -205,20 +201,25 @@ mod tests {
     #[test]
     fn it_should_leave_a_merged_pull_request_alone() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        task_repository(&dir, &[task_in(Phase::Published)]);
         let pull_requests = Arc::new(FakePullRequestRepository::with(
             &slug(),
             pull_request(PullRequestState::Merged),
         ));
-        let canceller = TaskCanceller::new(
-            tasks,
-            config_repository(&dir, &some_config()),
-            pull_requests.clone(),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
 
-        run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false).unwrap();
+        run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: pull_requests.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+            false,
+        )
+        .unwrap();
 
         assert_eq!(
             pull_requests.list(),
@@ -230,15 +231,9 @@ mod tests {
     fn it_should_fail_to_cancel_a_closed_task() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Closed)]);
-        let canceller = TaskCanceller::new(
-            tasks.clone(),
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            clock(),
-        );
+        config_repository(&dir, &some_config());
 
-        let response = run(&canceller, &task_lister(&dir, &[]), SLUG.to_string(), false);
+        let response = run(&client(&dir), SLUG.to_string(), false);
 
         assert_eq!(
             response,

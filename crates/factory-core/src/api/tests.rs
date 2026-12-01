@@ -1,0 +1,869 @@
+//! Every command and query, through the API, over real files in a temp
+//! directory. The rules themselves are tested through the command line,
+//! which sends the same commands and queries.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use super::Api;
+use super::command::{Command, FindingDecision, FindingInput, QuestionAnswer, QuestionInput};
+use super::error::ApiError;
+use super::project_selector::ProjectSelector;
+use super::query::Query;
+use super::reply::Reply;
+use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::finding::finding_status::FindingStatus;
+use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_state::PullRequestState;
+use crate::domain::question::question::Question;
+use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::task::outcome::Outcome;
+use crate::domain::task::phase::Phase;
+use crate::domain::task::task::Task;
+use crate::domain::worktree::worktree::Worktree;
+use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
+use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
+use crate::infrastructure::repositories::file_task_repository::{
+    FileTaskRepository, TaskRepository,
+};
+use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use crate::infrastructure::repositories::toml_config_repository::{
+    ConfigRepository, TomlConfigRepository,
+};
+use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
+use crate::test_support::{
+    SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
+    playbook, playbook_repository, question, question_repository, reported_in, slug, some_config,
+    some_task, task_in, task_repository,
+};
+use crate::views::advance_view::AdvanceView;
+use crate::views::config_view::ConfigView;
+use crate::views::finding_view::{FindingListView, FindingView};
+use crate::views::gate_view::{GateCheckView, GateView};
+use crate::views::history_view::HistoryView;
+use crate::views::init_view::InitView;
+use crate::views::instructions_view::InstructionsView;
+use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
+use crate::views::project_view::{ProjectListView, ProjectView};
+use crate::views::question_view::{QuestionListView, QuestionView};
+use crate::views::remove_view::RemoveView;
+use crate::views::task_view::{TaskListView, TaskView};
+use crate::wiring::{Ports, TestWiring};
+
+#[test]
+fn it_should_initialise_the_factory() {
+    let dir = TestFactoryDir::new();
+    let configs = TomlConfigRepository::new(dir.paths());
+
+    let response = api(&dir).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Init(InitView {
+            created: true,
+            base_branch: "main".to_string(),
+            config_file: dir.paths().config_file().display().to_string(),
+        }))
+    );
+    assert_eq!(
+        configs.find().unwrap(),
+        Some(FactoryConfig::initial(dir.paths().root()))
+    );
+}
+
+#[test]
+fn it_should_initialise_the_repository_of_the_directory_whatever_project_is_named() {
+    let dir = TestFactoryDir::new();
+    let configs = TomlConfigRepository::new(dir.paths());
+
+    let response = api(&dir).execute(&here(&dir).named("api"), Command::Init);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Init(InitView {
+            created: true,
+            base_branch: "main".to_string(),
+            config_file: dir.paths().config_file().display().to_string(),
+        }))
+    );
+    assert_eq!(
+        configs.find().unwrap(),
+        Some(FactoryConfig::initial(dir.paths().root()))
+    );
+}
+
+#[test]
+fn it_should_add_a_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "Add due dates".to_string(),
+        slug: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(some_task()))));
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_move_a_task_to_planning() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            ..ports(&dir)
+        },
+    );
+    let expected = Task {
+        phase: Phase::Planning,
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..after(
+            some_task(),
+            "started",
+            Phase::Backlog,
+            Phase::Planning,
+            None,
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Plan { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+    assert_eq!(worktrees.list(), vec![Worktree::for_task(&slug(), "main")]);
+}
+
+#[test]
+fn it_should_start_the_build_of_an_approved_plan() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
+    let expected = Task {
+        phase: Phase::Building,
+        ..after(
+            task_in(Phase::ReadyToBuild),
+            "approved",
+            Phase::ReadyToBuild,
+            Phase::Building,
+            None,
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), Command::Build { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_send_a_plan_back_with_feedback() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
+    let command = Command::Feedback {
+        task: task(),
+        text: "split the migration out".to_string(),
+    };
+    let expected = Task {
+        phase: Phase::Planning,
+        ..after(
+            task_in(Phase::ReadyToBuild),
+            "feedback",
+            Phase::ReadyToBuild,
+            Phase::Planning,
+            Some("split the migration out"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_answer_a_blocked_task() {
+    let dir = TestFactoryDir::new();
+    let waiting = Task {
+        blocked: Some("1 question".to_string()),
+        ..task_in(Phase::Planning)
+    };
+    let tasks = task_repository(&dir, &[waiting]);
+    let questions = question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+    let command = Command::Answer {
+        task: task(),
+        answers: vec![QuestionAnswer {
+            question: "Q1".to_string(),
+            answer: "b".to_string(),
+        }],
+        decisions: vec![],
+        comment: Some("and keep it small".to_string()),
+    };
+    let expected = Task {
+        comment: Some("and keep it small".to_string()),
+        ..after(
+            task_in(Phase::Planning),
+            "answered",
+            Phase::Planning,
+            Phase::Planning,
+            Some("Q1=b; and keep it small"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+    assert_eq!(
+        questions.list(&slug()).unwrap(),
+        vec![Question {
+            answer: Some("b".to_string()),
+            ..question("Q1", QuestionStatus::Answered)
+        }]
+    );
+}
+
+#[test]
+fn it_should_fail_to_answer_with_an_unknown_decision() {
+    let dir = TestFactoryDir::new();
+    let waiting = Task {
+        blocked: Some("1 finding needs a decision".to_string()),
+        ..task_in(Phase::Verification)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+    finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
+    let command = Command::Answer {
+        task: task(),
+        answers: vec![],
+        decisions: vec![FindingDecision {
+            finding: "F1".to_string(),
+            decision: "maybe".to_string(),
+        }],
+        comment: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "unknown decision 'maybe'; expected one of: fix, leave, plan"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![waiting]);
+}
+
+#[test]
+fn it_should_close_a_task_whose_pull_request_is_merged() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+    let merged = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Merged,
+    };
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), merged)),
+            ..ports(&dir)
+        },
+    );
+    let expected = Task {
+        phase: Phase::Closed,
+        ..after(
+            task_in(Phase::Published),
+            "closed",
+            Phase::Published,
+            Phase::Closed,
+            None,
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Close { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_cancel_a_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let command = Command::Cancel {
+        task: task(),
+        force: false,
+    };
+    let expected = Task {
+        phase: Phase::Cancelled,
+        ..after(
+            some_task(),
+            "cancelled",
+            Phase::Backlog,
+            Phase::Cancelled,
+            None,
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_remove_a_task_and_forget_its_lock() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Cancelled)]);
+
+    let response = api(&dir).execute(&here(&dir), Command::Remove { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Removed(RemoveView {
+            slug: "add-due-dates".to_string(),
+            phase: "cancelled".to_string(),
+        }))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![]);
+    assert_eq!(files_in(&dir.paths().tasks_dir()), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_record_the_outcome_of_a_phase() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+    let command = Command::Report {
+        task: task(),
+        outcome: "done".to_string(),
+        reason: None,
+    };
+    let expected = after(
+        reported_in(Phase::Building, Outcome::Done, None),
+        "reported done",
+        Phase::Building,
+        Phase::Building,
+        None,
+    );
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_advance_a_task_whose_gate_passes() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+    let expected = Task {
+        phase: Phase::ReadyToBuild,
+        ..after(
+            task_in(Phase::Planning),
+            "done",
+            Phase::Planning,
+            Phase::ReadyToBuild,
+            None,
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), Command::Advance { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Advance(AdvanceView {
+            slug: "add-due-dates".to_string(),
+            from: "planning".to_string(),
+            to: "ready-to-build".to_string(),
+            moved: true,
+            blocked: None,
+            waits_on: "human".to_string(),
+            checks: vec![check("questions answered", "no questions")],
+            next_steps: vec![
+                "factory build add-due-dates".to_string(),
+                "factory feedback add-due-dates \"<text>\"".to_string()
+            ],
+        }))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_ask_a_question() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Planning)]);
+    let questions = question_repository(&dir, &[]);
+    let command = Command::QuestionAdd {
+        task: task(),
+        question: QuestionInput {
+            question: "What happens to a todo that is already done?".to_string(),
+            context: Some("It decides the exit code scripts rely on.".to_string()),
+            options: vec!["no-op, exit 0".to_string(), "error, exit 1".to_string()],
+            recommendation: "a".to_string(),
+        },
+    };
+    let expected = question("Q1", QuestionStatus::Open);
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Question(QuestionView::from(expected.clone())))
+    );
+    assert_eq!(questions.list(&slug()).unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_record_a_finding() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Verification)]);
+    let findings = finding_repository(&dir, &[]);
+    let command = Command::FindingAdd {
+        task: task(),
+        finding: FindingInput {
+            severity: "high".to_string(),
+            category: "correctness".to_string(),
+            location: "src/todo.rs:42".to_string(),
+            summary: "done flag not persisted on error".to_string(),
+            status: "needs-decision".to_string(),
+            risk: Some("changes the error path".to_string()),
+            recommendation: Some("fix".to_string()),
+        },
+    };
+    let expected = finding("F1", FindingStatus::NeedsDecision);
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Finding(FindingView::from(expected.clone())))
+    );
+    assert_eq!(findings.list(&slug()).unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_mark_findings_as_fixed() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Verification)]);
+    let findings = finding_repository(&dir, &[finding("F1", FindingStatus::ToFix)]);
+    let command = Command::FindingFixed {
+        task: task(),
+        ids: vec!["F1".to_string()],
+    };
+    let expected = vec![finding("F1", FindingStatus::Fixed)];
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Findings(FindingListView::new(
+            &slug(),
+            expected.clone()
+        )))
+    );
+    assert_eq!(findings.list(&slug()).unwrap(), expected);
+}
+
+#[test]
+fn it_should_fail_to_change_a_task_if_slug_is_invalid() {
+    let dir = TestFactoryDir::new();
+
+    let response = api(&dir).execute(
+        &here(&dir),
+        Command::Build {
+            task: "../etc".to_string(),
+        },
+    );
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "task slug must be kebab-case, start with a letter and be at most 50 \
+             characters: '../etc'"
+        ))
+    );
+}
+
+#[test]
+fn it_should_list_every_project() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+
+    let response = outside(home.path()).query(&nowhere(home.path()), Query::Projects);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Projects(ProjectListView(vec![ProjectView {
+            name: "todo-cli".to_string(),
+            repository: "/code/todo-cli".to_string(),
+        }])))
+    );
+}
+
+#[test]
+fn it_should_show_the_configuration_in_effect() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+
+    let response = api(&dir).query(&here(&dir), Query::Config);
+
+    assert_eq!(response, Ok(Reply::Config(ConfigView::from(some_config()))));
+}
+
+#[test]
+fn it_should_list_the_tasks_of_the_project() {
+    let dir = TestFactoryDir::new();
+    let blocked = Task {
+        blocked: Some("which format?".to_string()),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&blocked));
+
+    let all = api(&dir).query(&here(&dir), Query::List { waiting: false });
+    let waiting = api(&dir).query(&here(&dir), Query::List { waiting: true });
+
+    assert_eq!(
+        (all, waiting),
+        (
+            Ok(Reply::Tasks(TaskListView::all(vec![idle(blocked.clone())]))),
+            Ok(Reply::Tasks(TaskListView::waiting(vec![idle(blocked)])))
+        )
+    );
+}
+
+#[test]
+fn it_should_list_the_tasks_of_every_project() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+    save(home.path(), "todo-cli", &[some_task()]);
+
+    let response =
+        outside(home.path()).query(&nowhere(home.path()), Query::ListAll { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Board(ProjectBoardListView {
+            projects: vec![ProjectBoardView {
+                name: "todo-cli".to_string(),
+                repository: "/code/todo-cli".to_string(),
+                tasks: vec![TaskView::from(some_task())],
+                error: None,
+            }],
+            waiting_only: false,
+        }))
+    );
+}
+
+#[test]
+fn it_should_fail_to_list_every_project_if_a_project_is_named() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+
+    let response = outside(home.path()).query(
+        &nowhere(home.path()).named("todo-cli"),
+        Query::ListAll { waiting: false },
+    );
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "--all lists every project; it cannot be combined with --project"
+        ))
+    );
+}
+
+#[test]
+fn it_should_show_a_task() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::with_playbook("rust-build"),
+        ..some_config()
+    };
+    config_repository(&dir, &config);
+    let rust_build = playbook(&dir, "rust-build", Phase::Building);
+    playbook_repository(&dir, std::slice::from_ref(&rust_build));
+    task_repository(&dir, &[task_in(Phase::Building)]);
+
+    let response = api(&dir).query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            playbook: Some(rust_build.path.display().to_string()),
+            ..TaskView::from(task_in(Phase::Building))
+        }))
+    );
+}
+
+#[test]
+fn it_should_show_the_history_of_a_task() {
+    let dir = TestFactoryDir::new();
+    let planned = after(
+        some_task(),
+        "started",
+        Phase::Backlog,
+        Phase::Planning,
+        None,
+    );
+    task_repository(&dir, std::slice::from_ref(&planned));
+
+    let response = api(&dir).query(&here(&dir), Query::History { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::History(HistoryView::from(planned.history)))
+    );
+}
+
+#[test]
+fn it_should_check_the_gate_without_moving_the_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+
+    let response = api(&dir).query(&here(&dir), Query::Gate { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Gate(GateView {
+            slug: "add-due-dates".to_string(),
+            phase: "planning".to_string(),
+            passed: true,
+            checks: vec![check("questions answered", "no questions")],
+        }))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
+}
+
+#[test]
+fn it_should_show_the_instructions_of_the_phase() {
+    let dir = TestFactoryDir::new();
+    let building = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, &[building]);
+
+    let response = api(&dir).query(&here(&dir), Query::Instructions { task: task() });
+
+    assert_eq!(
+        response
+            .and_then(InstructionsView::try_from)
+            .map(|view| view
+                .instructions
+                .lines()
+                .skip(2)
+                .take(4)
+                .collect::<Vec<_>>()
+                .join("\n")),
+        Ok(
+            "Task: add-due-dates\nWorktree: /worktrees/add-due-dates\n\n# Factory: building"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn it_should_list_the_questions_of_a_task() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Planning)]);
+    let asked = [
+        question("Q1", QuestionStatus::Defaulted),
+        question("Q2", QuestionStatus::Open),
+    ];
+    question_repository(&dir, &asked);
+    let [_, open] = asked.clone();
+
+    let all = api(&dir).query(
+        &here(&dir),
+        Query::QuestionList {
+            task: task(),
+            open: false,
+        },
+    );
+    let only_open = api(&dir).query(
+        &here(&dir),
+        Query::QuestionList {
+            task: task(),
+            open: true,
+        },
+    );
+
+    assert_eq!(
+        (all, only_open),
+        (
+            Ok(Reply::Questions(QuestionListView::new(
+                &slug(),
+                asked.to_vec()
+            ))),
+            Ok(Reply::Questions(QuestionListView {
+                slug: "add-due-dates".to_string(),
+                open: 1,
+                questions: vec![QuestionView::from(open)],
+            }))
+        )
+    );
+}
+
+#[test]
+fn it_should_list_the_findings_of_a_task() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Verification)]);
+    let found = vec![finding("F1", FindingStatus::NeedsDecision)];
+    finding_repository(&dir, &found);
+
+    let listed = api(&dir).query(
+        &here(&dir),
+        Query::FindingList {
+            task: task(),
+            markdown: false,
+        },
+    );
+    let report = api(&dir).query(
+        &here(&dir),
+        Query::FindingList {
+            task: task(),
+            markdown: true,
+        },
+    );
+
+    assert_eq!(
+        (listed, report),
+        (
+            Ok(Reply::Findings(FindingListView::new(
+                &slug(),
+                found.clone()
+            ))),
+            Ok(Reply::Findings(
+                FindingListView::new(&slug(), found).as_markdown()
+            ))
+        )
+    );
+}
+
+#[test]
+fn it_should_act_on_the_project_named_from_any_directory() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+    save(home.path(), "todo-cli", &[some_task()]);
+
+    let response = outside(home.path()).query(
+        &nowhere(home.path()).named("todo-cli"),
+        Query::List { waiting: false },
+    );
+
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView::all(vec![idle(some_task())])))
+    );
+}
+
+#[test]
+fn it_should_fail_if_the_project_named_is_unknown() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+
+    let response = outside(home.path()).query(
+        &nowhere(home.path()).named("api"),
+        Query::List { waiting: false },
+    );
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "project-not-found",
+            "project 'api' not found; `factory projects` lists the projects the factory is set up for"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_outside_a_repository_if_no_project_is_named() {
+    let home = tempfile::tempdir().unwrap();
+
+    let query = outside(home.path()).query(&nowhere(home.path()), Query::List { waiting: false });
+    let command = outside(home.path()).execute(&nowhere(home.path()), Command::Init);
+
+    let refusal = ApiError::new(
+        "not-in-repository",
+        format!(
+            "not inside a git repository: {}; pass --project <name> (see `factory projects`) or cd into a repository",
+            home.path().display()
+        ),
+    );
+    assert_eq!((query, command), (Err(refusal.clone()), Err(refusal)));
+}
+
+/// The factory of the repository in `dir`, with nothing outside its files:
+/// no worktree, no pull request, and every check passes.
+fn api(dir: &TestFactoryDir) -> Api {
+    api_over(dir, ports(dir))
+}
+
+fn api_over(dir: &TestFactoryDir, ports: Ports) -> Api {
+    Api::over(Arc::new(TestWiring::new(
+        dir.home(),
+        dir.paths().root(),
+        ports,
+    )))
+}
+
+/// A factory whose home is `home`, called from where no repository is.
+fn outside(home: &Path) -> Api {
+    Api::over(Arc::new(TestWiring::new(
+        home,
+        home.join("no-repository"),
+        Ports::fake(clock(), home.join("playbooks")),
+    )))
+}
+
+fn ports(dir: &TestFactoryDir) -> Ports {
+    Ports::fake(clock(), dir.playbooks_dir())
+}
+
+fn here(dir: &TestFactoryDir) -> ProjectSelector {
+    ProjectSelector::directory(dir.paths().root())
+}
+
+fn nowhere(home: &Path) -> ProjectSelector {
+    ProjectSelector::directory(home)
+}
+
+fn task() -> String {
+    SLUG.to_string()
+}
+
+fn check(name: &str, detail: &str) -> GateCheckView {
+    GateCheckView {
+        name: name.to_string(),
+        passed: true,
+        detail: detail.to_string(),
+    }
+}
+
+fn save(home: &Path, project: &str, tasks: &[Task]) {
+    let repository = FileTaskRepository::new(FactoryPaths::at("/code", home.join(project)));
+    tasks.iter().for_each(|task| repository.save(task).unwrap());
+}
+
+/// The names of the files directly in `dir`, without its folders.
+fn files_in(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect()
+}

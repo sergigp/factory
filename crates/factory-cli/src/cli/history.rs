@@ -1,17 +1,16 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::task_finder::{TaskFinder, TaskFinderApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::query::Query;
 use factory_core::views::history_view::HistoryView;
 
-pub fn run(finder: &TaskFinder, task: String) -> Result<HistoryView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    Ok(finder.find(&slug)?.history.into())
+pub fn run(client: &Client, task: String) -> Result<HistoryView, CliError> {
+    client.query(Query::History { task })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, after, some_task, task_repository};
+    use crate::cli::test_support::{SLUG, after, client, some_task, task_repository};
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::views::history_view::HistoryEntryView;
@@ -32,9 +31,9 @@ mod tests {
             Phase::Planning,
             Some("change validates"),
         );
-        let finder = TaskFinder::new(task_repository(&dir, &[task]));
+        task_repository(&dir, &[task]);
 
-        let response = run(&finder, SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -54,10 +53,9 @@ mod tests {
     #[test]
     fn it_should_fail_to_show_the_history_of_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let finder = TaskFinder::new(task_repository(&dir, &[]));
 
         assert_eq!(
-            run(&finder, SLUG.to_string()),
+            run(&client(&dir), SLUG.to_string()),
             Err(CliError::new("not-found", "task 'add-due-dates' not found"))
         );
     }

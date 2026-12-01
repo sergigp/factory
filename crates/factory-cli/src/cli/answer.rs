@@ -1,56 +1,46 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::finding::decision::Decision;
+use factory_core::api::command::{Command, FindingDecision, QuestionAnswer};
 use factory_core::domain::finding::finding_id::FindingId;
 use factory_core::domain::question::question_id::QuestionId;
-use factory_core::domain::services::task_answerer::{TaskAnswerer, TaskAnswererApi};
-use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
-use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
 /// One argument a human typed after the task.
 enum Said {
-    Answer(QuestionId, String),
-    Decision(FindingId, Decision),
+    Answer(QuestionAnswer),
+    Decision(FindingDecision),
     Comment(String),
 }
 
 /// What a human typed after the task: answers to questions by id (`Q1=a`,
 /// `Q2=only on weekdays`), decisions on findings by id (`F2=fix`,
 /// `F3=leave`, `F4=plan`) and, in any other argument, a comment.
-pub fn run(
-    answerer: &TaskAnswerer,
-    lister: &TaskLister,
-    task: String,
-    said: Vec<String>,
-) -> Result<TaskView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let said = said
-        .iter()
-        .map(|text| parse(text))
-        .collect::<Result<Vec<Said>, CliError>>()?;
-    let answers: Vec<(QuestionId, String)> = said.iter().filter_map(Said::answer).collect();
-    let decisions: Vec<(FindingId, Decision)> = said.iter().filter_map(Said::decision).collect();
+pub fn run(client: &Client, task: String, said: Vec<String>) -> Result<TaskView, CliError> {
+    let said: Vec<Said> = said.iter().map(|text| parse(text)).collect();
     let comment = said
         .iter()
         .filter_map(Said::comment)
         .collect::<Vec<_>>()
         .join(" ");
-    let comment = (!comment.is_empty()).then_some(comment);
-    let task = answerer.answer(&slug, &answers, &decisions, comment)?;
-    Ok(lister.summarise(task)?.into())
+    client.execute(Command::Answer {
+        task,
+        answers: said.iter().filter_map(Said::answer).collect(),
+        decisions: said.iter().filter_map(Said::decision).collect(),
+        comment: (!comment.is_empty()).then_some(comment),
+    })
 }
 
 impl Said {
-    fn answer(&self) -> Option<(QuestionId, String)> {
+    fn answer(&self) -> Option<QuestionAnswer> {
         match self {
-            Said::Answer(id, answer) => Some((*id, answer.clone())),
+            Said::Answer(answer) => Some(answer.clone()),
             _ => None,
         }
     }
 
-    fn decision(&self) -> Option<(FindingId, Decision)> {
+    fn decision(&self) -> Option<FindingDecision> {
         match self {
-            Said::Decision(id, decision) => Some((*id, *decision)),
+            Said::Decision(decision) => Some(decision.clone()),
             _ => None,
         }
     }
@@ -65,26 +55,32 @@ impl Said {
 
 /// An argument that starts with a question's id and `=` answers that
 /// question. One that starts with a finding's id and `=` decides that
-/// finding, and must then name a decision. Anything else is a comment.
-fn parse(text: &str) -> Result<Said, CliError> {
+/// finding. Anything else is a comment.
+fn parse(text: &str) -> Said {
     let Some((id, value)) = text.split_once('=') else {
-        return Ok(Said::Comment(text.to_string()));
+        return Said::Comment(text.to_string());
     };
-    if let Ok(question) = QuestionId::new(id) {
-        return Ok(Said::Answer(question, value.to_string()));
+    if QuestionId::new(id).is_ok() {
+        return Said::Answer(QuestionAnswer {
+            question: id.to_string(),
+            answer: value.to_string(),
+        });
     }
-    Ok(match FindingId::new(id) {
-        Ok(finding) => Said::Decision(finding, Decision::parse(value)?),
+    match FindingId::new(id) {
+        Ok(_) => Said::Decision(FindingDecision {
+            finding: id.to_string(),
+            decision: value.to_string(),
+        }),
         Err(_) => Said::Comment(text.to_string()),
-    })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, finding, finding_repository, idle, question, question_repository, slug,
-        task_in, task_lister, task_repository,
+        SLUG, after, client, finding, finding_repository, idle, question, question_repository,
+        slug, task_in, task_repository,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
@@ -106,12 +102,6 @@ mod tests {
             ..task_in(Phase::Building)
         };
         let tasks = task_repository(&dir, &[waiting]);
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            question_repository(&dir, &[]),
-            finding_repository(&dir, &[]),
-            clock(),
-        );
         let expected = Task {
             comment: Some("the fixture was stale, try again".to_string()),
             ..after(
@@ -124,8 +114,7 @@ mod tests {
         };
 
         let response = run(
-            &answerer,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             vec!["the fixture was stale, try again".to_string()],
         );
@@ -147,12 +136,6 @@ mod tests {
                 question("Q3", QuestionStatus::Open),
             ],
         );
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            questions.clone(),
-            finding_repository(&dir, &[]),
-            clock(),
-        );
         let resumed = Task {
             comment: Some("and keep it small".to_string()),
             ..after(
@@ -165,8 +148,7 @@ mod tests {
         };
 
         let response = run(
-            &answerer,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             vec![
                 "Q2=b".to_string(),
@@ -205,12 +187,6 @@ mod tests {
                 question("Q2", QuestionStatus::Open),
             ],
         );
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            questions.clone(),
-            finding_repository(&dir, &[]),
-            clock(),
-        );
         let resumed = Task {
             comment: Some("write the plan now".to_string()),
             ..after(
@@ -223,8 +199,7 @@ mod tests {
         };
 
         let response = run(
-            &answerer,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             vec!["Q2=a".to_string(), "write the plan now".to_string()],
         );
@@ -255,12 +230,6 @@ mod tests {
             question("Q2", QuestionStatus::Open),
         ];
         let questions = question_repository(&dir, &asked);
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            questions.clone(),
-            finding_repository(&dir, &[]),
-            clock(),
-        );
 
         let responses = [
             vec!["Q2=a", "Q1=b"],
@@ -269,8 +238,7 @@ mod tests {
         ]
         .map(|answers| {
             run(
-                &answerer,
-                &task_lister(&dir, &[]),
+                &client(&dir),
                 SLUG.to_string(),
                 answers.into_iter().map(String::from).collect(),
             )
@@ -303,19 +271,8 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let asked = vec![question("Q1", QuestionStatus::Open)];
         let questions = question_repository(&dir, &asked);
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            questions.clone(),
-            finding_repository(&dir, &[]),
-            clock(),
-        );
 
-        let response = run(
-            &answerer,
-            &task_lister(&dir, &[]),
-            SLUG.to_string(),
-            vec!["Q1=a".to_string()],
-        );
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=a".to_string()]);
 
         assert_eq!(
             response,
@@ -329,7 +286,7 @@ mod tests {
     fn it_should_fail_to_answer_while_findings_wait_for_a_decision() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_decisions()]);
-        let findings = finding_repository(
+        finding_repository(
             &dir,
             &[
                 finding("F1", FindingStatus::Fixed),
@@ -337,16 +294,9 @@ mod tests {
                 finding("F3", FindingStatus::NeedsDecision),
             ],
         );
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            question_repository(&dir, &[]),
-            findings,
-            clock(),
-        );
 
         let response = run(
-            &answerer,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             vec!["fix both".to_string()],
         );
@@ -374,12 +324,6 @@ mod tests {
                 finding("F3", FindingStatus::NeedsDecision),
             ],
         );
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            question_repository(&dir, &[]),
-            findings.clone(),
-            clock(),
-        );
         let resumed = Task {
             comment: Some("keep the fix small".to_string()),
             ..after(
@@ -392,8 +336,7 @@ mod tests {
         };
 
         let response = run(
-            &answerer,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             vec![
                 "F2=fix".to_string(),
@@ -426,12 +369,6 @@ mod tests {
                 finding("F2", FindingStatus::NeedsDecision),
             ],
         );
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            question_repository(&dir, &[]),
-            findings.clone(),
-            clock(),
-        );
         let waiting = after(
             waiting_on_decisions(),
             "decided",
@@ -441,8 +378,7 @@ mod tests {
         );
 
         let response = run(
-            &answerer,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             vec!["F1=leave".to_string()],
         );
@@ -475,16 +411,9 @@ mod tests {
                 finding("F2", FindingStatus::Left),
             ],
         );
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            question_repository(&dir, &[]),
-            findings.clone(),
-            clock(),
-        );
 
         run(
-            &answerer,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             vec!["F1=fix".to_string(), "F2=plan".to_string()],
         )
@@ -519,12 +448,6 @@ mod tests {
             finding("F3", FindingStatus::Left),
         ];
         let findings = finding_repository(&dir, &recorded);
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            question_repository(&dir, &[]),
-            findings.clone(),
-            clock(),
-        );
 
         let responses = [
             vec!["F1=fix", "F2=leave"],
@@ -534,8 +457,7 @@ mod tests {
         ]
         .map(|said| {
             run(
-                &answerer,
-                &task_lister(&dir, &[]),
+                &client(&dir),
                 SLUG.to_string(),
                 said.into_iter().map(String::from).collect(),
             )
@@ -566,22 +488,11 @@ mod tests {
     #[test]
     fn it_should_fail_to_decide_if_the_task_is_not_in_verification() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
-        let findings = finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
-        let answerer = TaskAnswerer::new(
-            tasks.clone(),
-            question_repository(&dir, &[]),
-            findings,
-            clock(),
-        );
+        task_repository(&dir, &[task_in(Phase::Publishing)]);
+        finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
 
         assert_eq!(
-            run(
-                &answerer,
-                &task_lister(&dir, &[]),
-                SLUG.to_string(),
-                vec!["F1=fix".to_string()]
-            ),
+            run(&client(&dir), SLUG.to_string(), vec!["F1=fix".to_string()]),
             Err(CliError::new(
                 "not-in-verification",
                 "findings belong to verification; the task is in publishing"

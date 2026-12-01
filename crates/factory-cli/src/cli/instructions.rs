@@ -1,35 +1,17 @@
-use std::fmt;
-
-use serde::Serialize;
-
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::phase_instructions::{PhaseInstructions, PhaseInstructionsApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::query::Query;
+use factory_core::views::instructions_view::InstructionsView;
 
-/// What the agent of the task's current phase is told.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct InstructionsView {
-    pub instructions: String,
-}
-
-pub fn run(instructions: &PhaseInstructions, task: String) -> Result<InstructionsView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    Ok(InstructionsView {
-        instructions: instructions.find(&slug)?,
-    })
-}
-
-impl fmt::Display for InstructionsView {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "{}", self.instructions.trim_end())
-    }
+pub fn run(client: &Client, task: String) -> Result<InstructionsView, CliError> {
+    client.query(Query::Instructions { task })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{SLUG, task_in, task_repository};
-    use factory_core::domain::services::task_finder::TaskFinder;
+    use crate::cli::test_support::{SLUG, client, task_in, task_repository};
+
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -51,9 +33,8 @@ mod tests {
                     worktree_path: Some("/worktrees/add-due-dates".to_string()),
                     ..task_in(phase)
                 };
-                let instructions =
-                    PhaseInstructions::new(TaskFinder::new(task_repository(&dir, &[building])));
-                let view = run(&instructions, SLUG.to_string()).unwrap();
+                task_repository(&dir, &[building]);
+                let view = run(&client(&dir), SLUG.to_string()).unwrap();
                 view.instructions
                     .lines()
                     .take(6)
@@ -76,13 +57,10 @@ mod tests {
     #[test]
     fn it_should_fail_to_show_instructions_if_no_agent_works_in_the_phase() {
         let dir = TestFactoryDir::new();
-        let instructions = PhaseInstructions::new(TaskFinder::new(task_repository(
-            &dir,
-            &[task_in(Phase::ReadyToBuild)],
-        )));
+        task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
 
         assert_eq!(
-            run(&instructions, SLUG.to_string()),
+            run(&client(&dir), SLUG.to_string()),
             Err(CliError::new(
                 "no-agent-works",
                 "no agent works in ready-to-build: there is nothing to run"

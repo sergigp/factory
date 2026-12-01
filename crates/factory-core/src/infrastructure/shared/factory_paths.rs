@@ -16,12 +16,17 @@ impl FactoryPaths {
     /// The project is named after the repository's directory. `FACTORY_HOME`
     /// replaces `~/.factory`.
     pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self::in_home(root, factory_home())
+    }
+
+    /// The project's files in the factory whose home is `factory_home`.
+    pub fn in_home(root: impl Into<PathBuf>, factory_home: impl Into<PathBuf>) -> Self {
         let root = root.into();
         let project = root
             .file_name()
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("repository"));
-        let home = factory_home().join(project);
+        let home = factory_home.into().join(project);
         Self::at(root, home)
     }
 
@@ -130,12 +135,18 @@ impl TestFactoryDir {
         }
     }
 
-    /// The repository root and the project's home both live in the temp
-    /// directory, as siblings.
+    /// The repository root and the factory's home both live in the temp
+    /// directory, as siblings; the project is named after the repository,
+    /// as in a real factory.
     pub fn paths(&self) -> FactoryPaths {
         let root = self.dir.path().join("repository");
         std::fs::create_dir_all(&root).expect("create repository dir");
-        FactoryPaths::at(root, self.dir.path().join("home"))
+        FactoryPaths::in_home(root, self.home())
+    }
+
+    /// The factory's home, where every project keeps its files.
+    pub fn home(&self) -> PathBuf {
+        self.dir.path().join("home")
     }
 
     /// Where the playbooks every project shares would be.

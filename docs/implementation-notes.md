@@ -73,11 +73,11 @@ Later drivers reuse the same verbs and skills, so nothing built for an earlier d
 
 One Cargo workspace holds every front end, so the command line and the desktop app are built on the same code and can be worked on in parallel.
 
-- `crates/factory-core`: the library. Domain, storage and adapters, the read models both front ends show (`views`), and the composition root (`wiring::Services`), which builds every service and owns the per-task lock.
-- `crates/factory-cli`: the `factory` binary. It parses arguments, calls the core and prints.
+- `crates/factory-core`: the library. Domain, storage and adapters, the read models both front ends show (`views`), the composition root (`wiring::Services`), which builds every service and owns the per-task lock, and the API (`api`): a `Command` per verb that changes state and a `Query` per verb that reads, sent to `Api` with a `ProjectSelector` (the caller's directory, or a project's name). It answers with a view (`Reply`) or an `ApiError` carrying the error's code. What the services reach outside the factory's files (time, git, GitHub, the shell, agents) comes from a `Wiring`, so tests run the API over a temp directory and fakes.
+- `crates/factory-cli`: the `factory` binary. It parses arguments, sends one command or query to the API (`cli::client::Client`) and prints the view. `run` is not in the API yet: it calls `TaskRunner` directly.
 - `crates/factory-server` (planned): the HTTP API, the event stream and the agent scheduler of `factory serve`. See [server.md](server.md).
 - `apps/desktop`: the desktop board, described in [desktop-app.md](desktop-app.md). A member of the workspace but not a default member, so building and testing the core and the command line stay fast.
-- The core's fakes and temp-directory helpers are behind its `test-support` feature, for the tests of the crates built on it.
+- The core's fakes, temp-directory helpers and shared test values (`test_support`) are behind its `test-support` feature, for the tests of the crates built on it.
 
 ### How the UI talks to the core
 

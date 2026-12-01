@@ -1,18 +1,10 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::gate_checker::{GateChecker, GateCheckerApi};
-use factory_core::domain::services::task_finder::{TaskFinder, TaskFinderApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::query::Query;
 use factory_core::views::gate_view::GateView;
 
-pub fn run(
-    finder: &TaskFinder,
-    gate_checker: &GateChecker,
-    task: String,
-) -> Result<GateView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let task = finder.find(&slug)?;
-    let gate = gate_checker.check(&task)?;
-    Ok(GateView::new(&task, gate))
+pub fn run(client: &Client, task: String) -> Result<GateView, CliError> {
+    client.query(Query::Gate { task })
 }
 
 #[cfg(test)]
@@ -21,8 +13,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, config_repository, finding, finding_repository, question, question_repository, slug,
-        some_config, some_task, task_in, task_repository,
+        SLUG, client, client_over, config_repository, finding, finding_repository, ports, question,
+        question_repository, slug, some_config, some_task, task_in, task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
@@ -32,9 +24,10 @@ mod tests {
     use factory_core::domain::worktree::worktree::Worktree;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
-    use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+    use factory_core::wiring::Ports;
+
     use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
-    use factory_core::infrastructure::repositories::toml_config_repository::TomlConfigRepository;
+
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::views::gate_view::GateCheckView;
 
@@ -46,22 +39,21 @@ mod tests {
             building: PhaseConfig::default().with_check("tasks done", "scripts/tasks-done {task}"),
             ..some_config()
         };
-        let gate_checker = GateChecker::new(
-            config_repository(&dir, &config),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::with(
-                Worktree::for_task(&slug(), "main"),
-                0,
-                1,
-            )),
-            Arc::new(FakeCheckRunner::failing(&["tasks done", "lint"])),
-            finding_repository(&dir, &[]),
-            question_repository(&dir, &[]),
-        );
+        config_repository(&dir, &config);
 
         let response = run(
-            &TaskFinder::new(tasks.clone()),
-            &gate_checker,
+            &client_over(
+                &dir,
+                Ports {
+                    worktrees: Arc::new(InMemoryWorktreeRepository::with(
+                        Worktree::for_task(&slug(), "main"),
+                        0,
+                        1,
+                    )),
+                    checks: Arc::new(FakeCheckRunner::failing(&["tasks done", "lint"])),
+                    ..ports(&dir)
+                },
+            ),
             SLUG.to_string(),
         );
 
@@ -91,21 +83,23 @@ mod tests {
     #[test]
     fn it_should_report_a_passing_gate() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
-        let gate_checker = GateChecker::new(
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::with(
-                Worktree::for_task(&slug(), "main"),
-                0,
-                1,
-            )),
-            Arc::new(FakeCheckRunner::passing()),
-            finding_repository(&dir, &[]),
-            question_repository(&dir, &[]),
-        );
+        task_repository(&dir, &[task_in(Phase::Verification)]);
+        config_repository(&dir, &some_config());
 
-        let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    worktrees: Arc::new(InMemoryWorktreeRepository::with(
+                        Worktree::for_task(&slug(), "main"),
+                        0,
+                        1,
+                    )),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+        );
 
         assert_eq!(
             response,
@@ -128,24 +122,17 @@ mod tests {
     #[test]
     fn it_should_fail_the_gate_if_work_is_not_committed() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        task_repository(&dir, &[task_in(Phase::Verification)]);
         let work_committed = |worktrees: InMemoryWorktreeRepository| {
-            let gate_checker = GateChecker::new(
-                config_repository(&dir, &some_config()),
-                Arc::new(FakePullRequestRepository::empty()),
-                Arc::new(worktrees),
-                Arc::new(FakeCheckRunner::passing()),
-                finding_repository(&dir, &[]),
-                question_repository(&dir, &[]),
+            config_repository(&dir, &some_config());
+            let client = client_over(
+                &dir,
+                Ports {
+                    worktrees: Arc::new(worktrees),
+                    ..ports(&dir)
+                },
             );
-            run(
-                &TaskFinder::new(tasks.clone()),
-                &gate_checker,
-                SLUG.to_string(),
-            )
-            .unwrap()
-            .checks
-            .remove(1)
+            run(&client, SLUG.to_string()).unwrap().checks.remove(1)
         };
         let worktree = || Worktree::for_task(&slug(), "main");
 
@@ -172,7 +159,7 @@ mod tests {
     #[test]
     fn it_should_fail_the_verification_gate_while_a_finding_is_open() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        task_repository(&dir, &[task_in(Phase::Verification)]);
         let recorded = [
             vec![
                 finding("F1", FindingStatus::Fixed),
@@ -189,21 +176,20 @@ mod tests {
         ];
 
         let checks = recorded.map(|findings| {
-            let gate_checker = GateChecker::new(
-                config_repository(&dir, &some_config()),
-                Arc::new(FakePullRequestRepository::empty()),
-                Arc::new(InMemoryWorktreeRepository::with(
-                    Worktree::for_task(&slug(), "main"),
-                    0,
-                    1,
-                )),
-                Arc::new(FakeCheckRunner::passing()),
-                finding_repository(&dir, &findings),
-                question_repository(&dir, &[]),
-            );
+            config_repository(&dir, &some_config());
+            finding_repository(&dir, &findings);
             run(
-                &TaskFinder::new(tasks.clone()),
-                &gate_checker,
+                &client_over(
+                    &dir,
+                    Ports {
+                        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+                            Worktree::for_task(&slug(), "main"),
+                            0,
+                            1,
+                        )),
+                        ..ports(&dir)
+                    },
+                ),
                 SLUG.to_string(),
             )
             .unwrap()
@@ -234,21 +220,22 @@ mod tests {
             publishing: PhaseConfig::default().with_check("ci green", "gh pr checks {task}"),
             ..some_config()
         };
-        let configs = config_repository(&dir, &config);
+        config_repository(&dir, &config);
 
         let checks = [Phase::Planning, Phase::Publishing].map(|phase| {
-            let gate_checker = GateChecker::new(
-                configs.clone(),
-                Arc::new(FakePullRequestRepository::empty()),
-                Arc::new(InMemoryWorktreeRepository::empty()),
-                Arc::new(FakeCheckRunner::failing(&["plan validates"])),
-                finding_repository(&dir, &[]),
-                question_repository(&dir, &[]),
-            );
-            let tasks = task_repository(&dir, &[task_in(phase)]);
-            run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string())
-                .unwrap()
-                .checks
+            task_repository(&dir, &[task_in(phase)]);
+            run(
+                &client_over(
+                    &dir,
+                    Ports {
+                        checks: Arc::new(FakeCheckRunner::failing(&["plan validates"])),
+                        ..ports(&dir)
+                    },
+                ),
+                SLUG.to_string(),
+            )
+            .unwrap()
+            .checks
         });
 
         assert_eq!(
@@ -283,17 +270,10 @@ mod tests {
     #[test]
     fn it_should_report_no_checks_for_planning_if_the_project_declares_none() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let gate_checker = GateChecker::new(
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            Arc::new(FakeCheckRunner::passing()),
-            finding_repository(&dir, &[]),
-            question_repository(&dir, &[]),
-        );
+        task_repository(&dir, &[task_in(Phase::Planning)]);
+        config_repository(&dir, &some_config());
 
-        let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -309,21 +289,15 @@ mod tests {
     #[test]
     fn it_should_fail_the_gate_while_a_question_is_open() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+        task_repository(&dir, &[task_in(Phase::Planning)]);
         let asked = [
             question("Q1", QuestionStatus::Answered),
             question("Q2", QuestionStatus::Open),
         ];
-        let gate_checker = GateChecker::new(
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            Arc::new(FakeCheckRunner::passing()),
-            finding_repository(&dir, &[]),
-            question_repository(&dir, &asked),
-        );
+        config_repository(&dir, &some_config());
+        question_repository(&dir, &asked);
 
-        let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(
             response,
@@ -343,21 +317,23 @@ mod tests {
     #[test]
     fn it_should_report_no_checks_for_a_phase_without_a_gate() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[some_task()]);
-        let gate_checker = GateChecker::new(
-            config_repository(&dir, &some_config()),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::with(
-                Worktree::for_task(&slug(), "main"),
-                0,
-                1,
-            )),
-            Arc::new(FakeCheckRunner::passing()),
-            finding_repository(&dir, &[]),
-            question_repository(&dir, &[]),
-        );
+        task_repository(&dir, &[some_task()]);
+        config_repository(&dir, &some_config());
 
-        let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    worktrees: Arc::new(InMemoryWorktreeRepository::with(
+                        Worktree::for_task(&slug(), "main"),
+                        0,
+                        1,
+                    )),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+        );
 
         assert_eq!(
             response,
@@ -373,21 +349,22 @@ mod tests {
     #[test]
     fn it_should_fail_to_check_the_gate_if_factory_is_not_initialised() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
-        let gate_checker = GateChecker::new(
-            Arc::new(TomlConfigRepository::new(dir.paths())),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::with(
-                Worktree::for_task(&slug(), "main"),
-                0,
-                1,
-            )),
-            Arc::new(FakeCheckRunner::passing()),
-            finding_repository(&dir, &[]),
-            question_repository(&dir, &[]),
-        );
+        task_repository(&dir, &[task_in(Phase::Building)]);
 
-        let response = run(&TaskFinder::new(tasks), &gate_checker, SLUG.to_string());
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    worktrees: Arc::new(InMemoryWorktreeRepository::with(
+                        Worktree::for_task(&slug(), "main"),
+                        0,
+                        1,
+                    )),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+        );
 
         assert_eq!(
             response,

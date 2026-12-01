@@ -5,6 +5,7 @@ pub mod advance;
 pub mod answer;
 pub mod build;
 pub mod cancel;
+pub mod client;
 pub mod close;
 pub mod config;
 pub mod error;

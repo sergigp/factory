@@ -1,45 +1,26 @@
-use std::path::Path;
-
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::project::errors::ProjectError;
-use factory_core::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
-use factory_core::infrastructure::shared::repository_root;
 use factory_core::wiring::Services;
 
 /// Opens the services of the project a command acts on: the one named with
-/// `--project`, or else the repository the command runs in.
-pub fn open(
-    projects: &ProjectFinder,
-    project: Option<&str>,
-    cwd: &Path,
-) -> Result<Services, CliError> {
-    match project {
-        Some(name) => Ok(Services::open_project(&projects.find(name)?)?),
-        None => open_repository(cwd),
-    }
-}
-
-/// Opens the services of the repository the command runs in.
-pub fn open_repository(cwd: &Path) -> Result<Services, CliError> {
-    repository_root::find(cwd).map_err(|_| ProjectError::NotInRepository(cwd.to_path_buf()))?;
-    Ok(Services::open(cwd)?)
+/// `--project`, or else the repository the command runs in. Only `run`
+/// needs them: every other verb goes through the API.
+pub fn open(client: &Client) -> Result<Services, CliError> {
+    client.services()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
 
     use super::*;
-    use crate::cli::test_support::initialise_project;
-    use factory_core::infrastructure::repositories::file_project_repository::FileProjectRepository;
+    use crate::cli::test_support::{client_outside, initialise_project};
 
     #[test]
     fn it_should_fail_if_the_project_is_unknown() {
         let home = tempfile::tempdir().unwrap();
         initialise_project(home.path(), "todo-cli", "/code/todo-cli");
-        let projects = ProjectFinder::new(Arc::new(FileProjectRepository::new(home.path())));
 
-        let response = open(&projects, Some("api"), home.path()).map(|_| ());
+        let response = open(&client_outside(home.path(), Some("api"))).map(|_| ());
 
         assert_eq!(
             response,

@@ -1,12 +1,10 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::task_closer::{TaskCloser, TaskCloserApi};
-use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
-pub fn run(closer: &TaskCloser, lister: &TaskLister, task: String) -> Result<TaskView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    Ok(lister.summarise(closer.close(&slug)?)?.into())
+pub fn run(client: &Client, task: String) -> Result<TaskView, CliError> {
+    client.execute(Command::Close { task })
 }
 
 #[cfg(test)]
@@ -15,7 +13,7 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, slug, task_in, task_lister, task_repository,
+        SLUG, after, client, client_over, ports, slug, task_in, task_repository,
     };
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
@@ -26,6 +24,7 @@ mod tests {
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::wiring::Ports;
 
     #[test]
     fn it_should_close_a_task_and_remove_its_worktree() {
@@ -36,15 +35,6 @@ mod tests {
         };
         let tasks = task_repository(&dir, &[published]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
-        let closer = TaskCloser::new(
-            tasks.clone(),
-            Arc::new(FakePullRequestRepository::with(
-                &slug(),
-                pull_request(PullRequestState::Merged),
-            )),
-            worktrees.clone(),
-            clock(),
-        );
         let expected = Task {
             phase: Phase::Closed,
             ..after(
@@ -56,7 +46,20 @@ mod tests {
             )
         };
 
-        let response = run(&closer, &task_lister(&dir, &[]), SLUG.to_string());
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: Arc::new(FakePullRequestRepository::with(
+                        &slug(),
+                        pull_request(PullRequestState::Merged),
+                    )),
+                    worktrees: worktrees.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+        );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -68,17 +71,21 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
-        let closer = TaskCloser::new(
-            tasks.clone(),
-            Arc::new(FakePullRequestRepository::with(
-                &slug(),
-                pull_request(PullRequestState::Open),
-            )),
-            worktrees.clone(),
-            clock(),
-        );
 
-        let response = run(&closer, &task_lister(&dir, &[]), SLUG.to_string());
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: Arc::new(FakePullRequestRepository::with(
+                        &slug(),
+                        pull_request(PullRequestState::Open),
+                    )),
+                    worktrees: worktrees.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+        );
 
         assert_eq!(
             response,
@@ -100,14 +107,8 @@ mod tests {
     fn it_should_fail_to_close_a_task_that_is_not_published() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
-        let closer = TaskCloser::new(
-            tasks.clone(),
-            Arc::new(FakePullRequestRepository::empty()),
-            Arc::new(InMemoryWorktreeRepository::empty()),
-            clock(),
-        );
 
-        let response = run(&closer, &task_lister(&dir, &[]), SLUG.to_string());
+        let response = run(&client(&dir), SLUG.to_string());
 
         assert_eq!(
             response,

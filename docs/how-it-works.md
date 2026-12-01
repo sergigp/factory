@@ -29,8 +29,9 @@ flowchart TD
     claude -. is .-> agent
 ```
 
-- `crates/factory-cli/src/main.rs` parses the verb and calls one service of the core.
-- `crates/factory-core/src/wiring.rs` builds every service for the repository you are in.
+- `crates/factory-cli/src/main.rs` parses the verb, sends it to the core's API as a command or a query, and prints the view it answers with. `run` is the exception: it still drives the core's services itself.
+- `crates/factory-core/src/api` is the one way in: it finds the project (the repository you are in, or the one named with `--project`) and calls one service. A command that changes a task holds that task's lock while it does; `add` holds the creation lock, since the task does not exist yet; a query takes no lock.
+- `crates/factory-core/src/wiring.rs` builds every service for that project.
 - Nothing is written inside the repository: a project lives in `~/.factory/<project>/`.
 
 ## What a command does
@@ -41,19 +42,23 @@ Every command that changes a task has the same shape: lock, load, a pure transit
 sequenceDiagram
     participant You
     participant CLI as factory-cli
+    participant Api as core API
     participant Core as TaskPlanner
     participant Disk as ~/.factory
     participant Git as git
 
     You->>CLI: factory plan add-due-dates
-    CLI->>Git: git rev-parse (find the main checkout)
-    CLI->>Disk: lock tasks/add-due-dates.lock
-    CLI->>Core: plan(slug)
+    CLI->>Api: Command::Plan, with your directory
+    Api->>Git: git rev-parse (find the main checkout)
+    Api->>Disk: lock tasks/add-due-dates.lock
+    Api->>Core: plan(slug)
     Core->>Disk: read config.toml
     Core->>Disk: read tasks/add-due-dates/task.json
     Note over Core: Task::plan, in memory:<br/>must be in backlog, moves to planning,<br/>adds a history entry
     Core->>Git: git worktree add -b add-due-dates
     Core->>Disk: write task.json.tmp, rename over task.json
+    Core-->>Api: the task
+    Api-->>CLI: the task's view
     CLI-->>You: the task's status
 ```
 

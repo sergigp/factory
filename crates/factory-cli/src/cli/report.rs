@@ -1,32 +1,30 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
-use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
-use factory_core::domain::task::outcome::Outcome;
-use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
 pub fn run(
-    reporter: &OutcomeReporter,
-    lister: &TaskLister,
+    client: &Client,
     task: String,
     outcome: String,
     reason: Option<String>,
 ) -> Result<TaskView, CliError> {
-    let slug = TaskSlug::new(task)?;
-    let outcome = Outcome::parse(&outcome)?;
-    Ok(lister
-        .summarise(reporter.report(&slug, outcome, reason)?)?
-        .into())
+    client.execute(Command::Report {
+        task,
+        outcome,
+        reason,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, idle, question, question_repository, reported_in, task_in, task_lister,
+        SLUG, after, client, idle, question, question_repository, reported_in, task_in,
         task_repository,
     };
     use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_summary::TaskSummary;
@@ -37,7 +35,6 @@ mod tests {
     fn it_should_record_the_outcome_of_a_phase() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
         let expected = after(
             reported_in(Phase::Building, Outcome::Done, None),
             "reported done",
@@ -46,13 +43,7 @@ mod tests {
             None,
         );
 
-        let response = run(
-            &reporter,
-            &task_lister(&dir, &[]),
-            SLUG.to_string(),
-            "done".to_string(),
-            None,
-        );
+        let response = run(&client(&dir), SLUG.to_string(), "done".to_string(), None);
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
         assert_eq!(tasks.list().unwrap(), vec![expected]);
@@ -62,7 +53,6 @@ mod tests {
     fn it_should_record_a_plan_gap_with_its_reason() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
         let expected = after(
             reported_in(
                 Phase::Verification,
@@ -76,8 +66,7 @@ mod tests {
         );
 
         let response = run(
-            &reporter,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             "plan-gap".to_string(),
             Some("no spec for overdue".to_string()),
@@ -92,7 +81,6 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
         let expected = Task {
             blocked: Some("which date format?".to_string()),
             ..after(
@@ -105,8 +93,7 @@ mod tests {
         };
 
         let response = run(
-            &reporter,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             "needs-human".to_string(),
             Some("which date format?".to_string()),
@@ -126,11 +113,9 @@ mod tests {
     fn it_should_fail_to_report_needs_human_without_a_reason() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
         let response = run(
-            &reporter,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             "needs-human".to_string(),
             None,
@@ -150,19 +135,16 @@ mod tests {
     fn it_should_fail_to_report_a_plan_gap_without_a_reason() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
         let responses = [
             run(
-                &reporter,
-                &task_lister(&dir, &[]),
+                &client(&dir),
                 SLUG.to_string(),
                 "plan-gap".to_string(),
                 None,
             ),
             run(
-                &reporter,
-                &task_lister(&dir, &[]),
+                &client(&dir),
                 SLUG.to_string(),
                 "plan-gap".to_string(),
                 Some("  ".to_string()),
@@ -189,11 +171,9 @@ mod tests {
     fn it_should_fail_to_report_an_outcome_the_phase_does_not_have() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
         let response = run(
-            &reporter,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             "plan-gap".to_string(),
             None,
@@ -212,12 +192,10 @@ mod tests {
     #[test]
     fn it_should_fail_to_report_needs_human_if_no_agent_works_in_the_phase() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
+        task_repository(&dir, &[task_in(Phase::Published)]);
 
         let response = run(
-            &reporter,
-            &task_lister(&dir, &[]),
+            &client(&dir),
             SLUG.to_string(),
             "needs-human".to_string(),
             Some("stuck".to_string()),
@@ -240,15 +218,8 @@ mod tests {
             ..task_in(Phase::Building)
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
-        let reporter = OutcomeReporter::new(tasks.clone(), clock());
 
-        let response = run(
-            &reporter,
-            &task_lister(&dir, &[]),
-            SLUG.to_string(),
-            "done".to_string(),
-            None,
-        );
+        let response = run(&client(&dir), SLUG.to_string(), "done".to_string(), None);
 
         assert_eq!(
             response,
@@ -263,12 +234,10 @@ mod tests {
     #[test]
     fn it_should_fail_to_report_an_unknown_outcome() {
         let dir = TestFactoryDir::new();
-        let reporter = OutcomeReporter::new(task_repository(&dir, &[]), clock());
 
         assert_eq!(
             run(
-                &reporter,
-                &task_lister(&dir, &[]),
+                &client(&dir),
                 SLUG.to_string(),
                 "finished".to_string(),
                 None

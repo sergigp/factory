@@ -1,6 +1,6 @@
 # The factory server
 
-Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Not built yet. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
+Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work); the server itself does not exist yet. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
 
 ## Why
 
@@ -137,7 +137,7 @@ The desktop app already talks to the factory through one interface, `Factory` in
 
 Each step is usable on its own.
 
-1. **One API in the core.** A `Command` / `Query` pair per verb, returning views and the coded errors. The command line calls it in-process. A refactor: no behaviour changes.
+1. **One API in the core.** Done. A `Command` per verb that changes state and a `Query` per verb that reads, returning views and the coded errors (`factory_core::api`). Each is sent with a project selector: the caller's directory and, optionally, a project's name. The command line calls it in-process. A refactor: no behaviour changes. `run` is not part of it: it joins in step 3.
 2. **`factory serve`, without agents.** A `factory-server` crate serving that API and the event stream. The command line becomes a client, with a fallback to in-process calls for tests.
 3. **The scheduler.** The server runs agents; `factory run` becomes a request. Concurrency and pause.
 4. **The app as a client.** The `Factory` implementation over HTTP; the file watcher goes. Build the human verbs (step 4 of the app) here, not over the binary.

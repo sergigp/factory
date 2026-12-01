@@ -1,19 +1,19 @@
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
+use factory_core::api::query::Query;
 use factory_core::views::project_view::ProjectListView;
 
-pub fn run(projects: &ProjectFinder) -> Result<ProjectListView, CliError> {
-    Ok(projects.list()?.into())
+pub fn run(client: &Client) -> Result<ProjectListView, CliError> {
+    client.query(Query::Projects)
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::Arc;
 
     use super::*;
-    use crate::cli::test_support::initialise_project;
-    use factory_core::infrastructure::repositories::file_project_repository::FileProjectRepository;
+    use crate::cli::test_support::{client_outside, initialise_project};
+
     use factory_core::views::project_view::ProjectView;
 
     #[test]
@@ -21,9 +21,8 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         initialise_project(home.path(), "todo-cli", "/code/todo-cli");
         initialise_project(home.path(), "api", "/code/api");
-        let projects = ProjectFinder::new(Arc::new(FileProjectRepository::new(home.path())));
 
-        let response = run(&projects);
+        let response = run(&client_outside(home.path(), None));
 
         assert_eq!(
             response,
@@ -41,11 +40,9 @@ mod tests {
     #[test]
     fn it_should_list_nothing_if_the_factory_was_never_used() {
         let home = tempfile::tempdir().unwrap();
-        let projects = ProjectFinder::new(Arc::new(FileProjectRepository::new(
-            home.path().join("missing"),
-        )));
+        let client = client_outside(&home.path().join("missing"), None);
 
-        assert_eq!(run(&projects), Ok(ProjectListView(vec![])));
+        assert_eq!(run(&client), Ok(ProjectListView(vec![])));
     }
 
     fn project_view(name: &str, repository: &str) -> ProjectView {

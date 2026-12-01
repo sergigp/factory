@@ -1,7 +1,7 @@
 //! The composition root: builds every service on the real adapters, so the
 //! command line and the desktop app share one wiring and one locking rule.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domain::project::project::Project;
@@ -29,7 +29,7 @@ use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::services::task_runner::TaskRunner;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::infrastructure::repositories::claude_agent_runner::ClaudeAgentRunner;
+use crate::infrastructure::repositories::claude_agent_runner::{AgentRunner, ClaudeAgentRunner};
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
@@ -47,7 +47,7 @@ use crate::infrastructure::repositories::git_worktree_repository::{
 use crate::infrastructure::repositories::github_pull_request_repository::{
     GithubPullRequestRepository, PullRequestRepository,
 };
-use crate::infrastructure::repositories::shell_check_runner::ShellCheckRunner;
+use crate::infrastructure::repositories::shell_check_runner::{CheckRunner, ShellCheckRunner};
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
@@ -91,15 +91,15 @@ pub struct Services {
 impl Services {
     /// Opens the factory for the repository that contains `from`: its main
     /// checkout or any of its worktrees.
-    pub fn open(from: &Path) -> anyhow::Result<Self> {
-        let root = repository_root::find(from)?;
-        Ok(Self::wire(locate(FactoryPaths::new(root))?))
+    pub fn open(wiring: &dyn Wiring, from: &Path) -> anyhow::Result<Self> {
+        let root = wiring.repository_root(from)?;
+        Self::wire(wiring, FactoryPaths::in_home(root, wiring.home()))
     }
 
     /// Opens the factory for a project by its record in the factory's home,
     /// from anywhere: no repository has to be at hand.
-    pub fn open_project(project: &Project) -> anyhow::Result<Self> {
-        Ok(Self::wire(locate(project_paths(project))?))
+    pub fn open_project(wiring: &dyn Wiring, project: &Project) -> anyhow::Result<Self> {
+        Self::wire(wiring, project_paths_in(&wiring.home(), project))
     }
 
     /// Holds the task's lock while a caller reads, changes and saves it.
@@ -118,32 +118,39 @@ impl Services {
         self.locks.acquire_creation()
     }
 
-    fn wire(paths: FactoryPaths) -> Self {
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    fn wire(wiring: &dyn Wiring, paths: FactoryPaths) -> anyhow::Result<Self> {
+        let paths = locate(paths)?;
+        let ports = wiring.ports(&paths);
+        Ok(Self::over(paths, ports))
+    }
+
+    fn over(paths: FactoryPaths, ports: Ports) -> Self {
+        let Ports {
+            clock,
+            worktrees,
+            pull_requests,
+            checks,
+            agents,
+            playbooks,
+        } = ports;
         let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
         let findings: Arc<dyn FindingRepository> =
             Arc::new(FileFindingRepository::new(paths.clone()));
         let questions: Arc<dyn QuestionRepository> =
             Arc::new(FileQuestionRepository::new(paths.clone()));
-        let worktrees: Arc<dyn WorktreeRepository> =
-            Arc::new(GitWorktreeRepository::new(paths.clone()));
-        let pull_requests: Arc<dyn PullRequestRepository> =
-            Arc::new(GithubPullRequestRepository::new(paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
             worktrees.clone(),
-            Arc::new(ShellCheckRunner::new(paths.clone())),
+            checks,
             findings.clone(),
             questions.clone(),
         );
 
         let playbook_finder = PlaybookFinder::new(
             configs.clone(),
-            Arc::new(FilePlaybookRepository::new(
-                factory_home().join(PLAYBOOKS_DIR),
-            )),
+            Arc::new(FilePlaybookRepository::new(playbooks)),
         );
         let advancer = TaskAdvancer::new(
             tasks.clone(),
@@ -151,12 +158,6 @@ impl Services {
             pull_requests.clone(),
             clock.clone(),
         );
-        let agent = configs
-            .find()
-            .ok()
-            .flatten()
-            .map(|config| config.agent)
-            .unwrap_or_default();
         let locks = TaskLocks::new(paths.clone());
 
         Self {
@@ -186,7 +187,7 @@ impl Services {
                 configs.clone(),
                 playbook_finder,
                 advancer,
-                Arc::new(ClaudeAgentRunner::new(agent.command, agent.model)),
+                agents,
                 pull_requests.clone(),
                 locks.clone(),
                 paths.clone(),
@@ -218,16 +219,140 @@ impl Services {
     }
 }
 
+/// The adapters to what lies outside a project's own files: the time, git,
+/// GitHub, the shell and the agents. The files themselves are always real.
+#[derive(Clone)]
+pub struct Ports {
+    pub clock: Arc<dyn Clock>,
+    pub worktrees: Arc<dyn WorktreeRepository>,
+    pub pull_requests: Arc<dyn PullRequestRepository>,
+    pub checks: Arc<dyn CheckRunner>,
+    pub agents: Arc<dyn AgentRunner>,
+    /// The folder of the playbooks every project shares.
+    pub playbooks: PathBuf,
+}
+
+/// What the services are built on: where the factory keeps its files, how a
+/// directory leads to its repository, and the adapters of a project.
+pub trait Wiring: Send + Sync {
+    /// Where every project keeps its files.
+    fn home(&self) -> PathBuf;
+    /// The main checkout of the repository that contains `from`.
+    fn repository_root(&self, from: &Path) -> anyhow::Result<PathBuf>;
+    fn ports(&self, paths: &FactoryPaths) -> Ports;
+}
+
+/// This machine: `~/.factory`, `git`, `gh`, the shell and the agent the
+/// project configured.
+pub struct MachineWiring;
+
+impl Wiring for MachineWiring {
+    fn home(&self) -> PathBuf {
+        factory_home()
+    }
+
+    fn repository_root(&self, from: &Path) -> anyhow::Result<PathBuf> {
+        repository_root::find(from)
+    }
+
+    fn ports(&self, paths: &FactoryPaths) -> Ports {
+        let agent = TomlConfigRepository::new(paths.clone())
+            .find()
+            .ok()
+            .flatten()
+            .map(|config| config.agent)
+            .unwrap_or_default();
+        Ports {
+            clock: Arc::new(SystemClock),
+            worktrees: Arc::new(GitWorktreeRepository::new(paths.clone())),
+            pull_requests: Arc::new(GithubPullRequestRepository::new(paths.clone())),
+            checks: Arc::new(ShellCheckRunner::new(paths.clone())),
+            agents: Arc::new(ClaudeAgentRunner::new(agent.command, agent.model)),
+            playbooks: self.home().join(PLAYBOOKS_DIR),
+        }
+    }
+}
+
+/// A factory in a temp directory: one repository at `root`, the factory's
+/// home at `home`, and the adapters a test chose.
+#[cfg(any(test, feature = "test-support"))]
+pub struct TestWiring {
+    home: PathBuf,
+    root: PathBuf,
+    ports: Ports,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl TestWiring {
+    pub fn new(home: impl Into<PathBuf>, root: impl Into<PathBuf>, ports: Ports) -> Self {
+        Self {
+            home: home.into(),
+            root: root.into(),
+            ports,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Wiring for TestWiring {
+    fn home(&self) -> PathBuf {
+        self.home.clone()
+    }
+
+    /// Only `root` and what is under it is a repository.
+    fn repository_root(&self, from: &Path) -> anyhow::Result<PathBuf> {
+        if !from.starts_with(&self.root) {
+            anyhow::bail!("not inside a git repository: {}", from.display());
+        }
+        Ok(self.root.clone())
+    }
+
+    fn ports(&self, _paths: &FactoryPaths) -> Ports {
+        self.ports.clone()
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Ports {
+    /// Nothing outside the factory's files exists: no worktree, no pull
+    /// request, no agent, and every check passes.
+    pub fn fake(clock: Arc<dyn Clock>, playbooks: impl Into<PathBuf>) -> Self {
+        use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
+        use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+        use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+        use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
+
+        Self {
+            clock,
+            worktrees: Arc::new(InMemoryWorktreeRepository::empty()),
+            pull_requests: Arc::new(FakePullRequestRepository::empty()),
+            checks: Arc::new(FakeCheckRunner::passing()),
+            agents: Arc::new(InMemoryAgentRunner::with(vec![])),
+            playbooks: playbooks.into(),
+        }
+    }
+}
+
 /// Finds the projects across repositories, which no single repository's
 /// services can do.
 pub fn project_finder() -> ProjectFinder {
-    ProjectFinder::new(Arc::new(FileProjectRepository::new(factory_home())))
+    project_finder_in(&factory_home())
+}
+
+/// Finds the projects of the factory whose home is `home`.
+pub fn project_finder_in(home: &Path) -> ProjectFinder {
+    ProjectFinder::new(Arc::new(FileProjectRepository::new(home)))
 }
 
 /// Where a project keeps its files, without asking git: a board reads many
 /// projects and must not depend on each repository being reachable.
 pub fn project_paths(project: &Project) -> FactoryPaths {
-    FactoryPaths::at(&project.repository, factory_home().join(&project.name))
+    project_paths_in(&factory_home(), project)
+}
+
+/// Where a project keeps its files in the factory whose home is `home`.
+pub fn project_paths_in(home: &Path, project: &Project) -> FactoryPaths {
+    FactoryPaths::at(&project.repository, home.join(&project.name))
 }
 
 /// Reads one project's tasks.
@@ -236,8 +361,7 @@ pub fn task_finder(project: &Project) -> TaskFinder {
 }
 
 /// Reads one project's tasks with what a board shows next to each.
-pub fn task_lister(project: &Project) -> TaskLister {
-    let paths = project_paths(project);
+pub fn task_lister(paths: FactoryPaths) -> TaskLister {
     TaskLister::new(
         Arc::new(FileTaskRepository::new(paths.clone())),
         Arc::new(FileQuestionRepository::new(paths.clone())),

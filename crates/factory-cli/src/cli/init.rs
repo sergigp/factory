@@ -1,53 +1,10 @@
-use std::fmt;
-
-use serde::Serialize;
-
+use super::client::Client;
 use super::error::CliError;
-use factory_core::domain::services::factory_initialiser::{
-    FactoryInitialiser, FactoryInitialiserApi, Initialisation,
-};
-use factory_core::infrastructure::shared::factory_paths::FactoryPaths;
+use factory_core::api::command::Command;
+use factory_core::views::init_view::InitView;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct InitView {
-    pub created: bool,
-    pub base_branch: String,
-    pub config_file: String,
-}
-
-pub fn run(initialiser: &FactoryInitialiser, paths: &FactoryPaths) -> Result<InitView, CliError> {
-    let config_file = paths.config_file().display().to_string();
-    Ok(match initialiser.initialise()? {
-        Initialisation::Created(config) => InitView {
-            created: true,
-            base_branch: config.base_branch,
-            config_file,
-        },
-        Initialisation::AlreadyInitialised(config) => InitView {
-            created: false,
-            base_branch: config.base_branch,
-            config_file,
-        },
-    })
-}
-
-impl fmt::Display for InitView {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.created {
-            writeln!(
-                f,
-                "initialised with base branch '{}'; declare the build, test and lint \
-                 commands in {}",
-                self.base_branch, self.config_file
-            )
-        } else {
-            writeln!(
-                f,
-                "already initialised with base branch '{}'",
-                self.base_branch
-            )
-        }
-    }
+pub fn run(client: &Client) -> Result<InitView, CliError> {
+    client.execute(Command::Init)
 }
 
 #[cfg(test)]
@@ -55,7 +12,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::cli::test_support::{config_repository, some_config};
+    use crate::cli::test_support::{client, config_repository, some_config};
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::infrastructure::repositories::toml_config_repository::{
         ConfigRepository, TomlConfigRepository,
@@ -66,9 +23,8 @@ mod tests {
     fn it_should_initialise_the_factory() {
         let dir = TestFactoryDir::new();
         let configs = Arc::new(TomlConfigRepository::new(dir.paths()));
-        let initialiser = FactoryInitialiser::new(configs.clone(), dir.paths().root());
 
-        let response = run(&initialiser, &dir.paths());
+        let response = run(&client(&dir));
 
         assert_eq!(
             response,
@@ -92,9 +48,8 @@ mod tests {
             ..some_config()
         };
         let configs = config_repository(&dir, &existing);
-        let initialiser = FactoryInitialiser::new(configs.clone(), dir.paths().root());
 
-        let response = run(&initialiser, &dir.paths());
+        let response = run(&client(&dir));
 
         assert_eq!(
             response,

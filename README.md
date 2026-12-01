@@ -25,8 +25,8 @@ cargo install --path crates/factory-cli
 
 | Path | What it is |
 |---|---|
-| `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the wiring every front end shares. |
-| `crates/factory-cli` | The `factory` binary: one thin command per verb over the core. |
+| `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the API every front end calls: a command or a query per verb. |
+| `crates/factory-cli` | The `factory` binary: one thin command per verb, which parses arguments, calls the core's API and prints. |
 | `apps/desktop` | The board: Tauri with React and TypeScript. Early: the screens run on a fake until the factory server exists. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
