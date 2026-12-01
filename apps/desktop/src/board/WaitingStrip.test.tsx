@@ -1,0 +1,94 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { Refusal } from "../api/factory";
+import { boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { renderInApp } from "../test-support/render-in-app";
+import { WaitingStrip } from "./WaitingStrip";
+
+it("should list what waits on you, each with its next move", async () => {
+  const todo = await boardProject("todo-cli");
+  renderInApp(<WaitingStrip tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+
+  expect(screen.getByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
+  expect(cards()).toEqual([
+    "Read defaults from a config file in the home directory. | The planner has 3 questions for you. | Answer 3 questions",
+    "Set a due date on a todo and see what is overdue. | The plan is written and needs your approval before anything is built. | Review plan",
+    "Generate shell completions for bash, zsh and fish. | Stopped in Building: building failed its checks 3 times. | Failed check: lint. | See what failed | Open worktree",
+    "Give each todo a priority and sort by it. | Verification found 2 things that need your decision. | Decide",
+  ]);
+});
+
+it("should open the task of a card's next move", async () => {
+  const todo = await boardProject("todo-cli");
+  const { asked } = renderInApp(<WaitingStrip tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Answer 3 questions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Review plan" }));
+  await userEvent.click(screen.getByRole("button", { name: "See what failed" }));
+  await userEvent.click(screen.getByRole("button", { name: "Decide" }));
+  await userEvent.click(screen.getByRole("button", { name: "Give each todo a priority and sort by it." }));
+
+  expect(asked.routes).toEqual(
+    ["config-file-support", "add-due-dates", "shell-completions", "priority-levels", "priority-levels"].map((slug) => ({
+      name: "task",
+      slug,
+    })),
+  );
+});
+
+it("should say where the worktree of a blocked task would open", async () => {
+  const todo = await boardProject("todo-cli");
+  const { asked } = renderInApp(<WaitingStrip tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Open worktree" }));
+
+  expect(asked.notices).toEqual(["Would open ~/.factory/worktrees/shell-completions in VS Code"]);
+});
+
+it("should start the agent of a task no agent runs", async () => {
+  const yarrtube = await boardProject("yarrtube");
+  renderInApp(<WaitingStrip tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+
+  await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
+
+  await waitFor(async () => expect((await boardTask("retry-failed-downloads", "yarrtube")).agent_running).toEqual(true));
+});
+
+it("should fail to start the agent if the factory refuses", async () => {
+  theFake().refuse("run", new Refusal("project 'yarrtube' is paused"));
+  const yarrtube = await boardProject("yarrtube");
+  const { asked } = renderInApp(<WaitingStrip tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+
+  await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
+
+  await waitFor(() => expect(asked.refusals).toEqual([{ title: "The factory refused", detail: "project 'yarrtube' is paused" }]));
+});
+
+it("should say nothing needs you if nothing waits", async () => {
+  renderInApp(<WaitingStrip tasks={[await boardTask("export-list-as-json")]} elsewhere={[]} onProject={() => undefined} />);
+
+  expect(screen.getByRole("heading", { name: "Waiting on you · 0" })).toBeInTheDocument();
+  expect(screen.getByText("Nothing here needs you.")).toBeInTheDocument();
+});
+
+it("should point to the other projects where something waits", async () => {
+  const chosen: string[] = [];
+  const elsewhere = [await boardProject("todo-cli"), await boardProject("yarrtube")];
+  renderInApp(<WaitingStrip tasks={[]} elsewhere={elsewhere} onProject={(name) => chosen.push(name)} />, "dotfiles");
+
+  await userEvent.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["4 waiting in todo-cli", "1 waiting in yarrtube"]);
+  expect(chosen).toEqual(["yarrtube"]);
+});
+
+function cards(): string[] {
+  return screen.getAllByRole("article").map((card) =>
+    [
+      within(card).getAllByRole("button")[0]?.textContent,
+      ...Array.from(card.querySelectorAll("p")).map((paragraph) => paragraph.textContent),
+      ...within(card).getAllByRole("button").slice(1).map((button) => button.textContent),
+    ].join(" | "),
+  );
+}
