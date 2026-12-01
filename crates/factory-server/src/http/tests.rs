@@ -269,6 +269,237 @@ fn it_should_fail_for_a_route_it_does_not_have() {
 }
 
 #[test]
+fn it_should_fail_for_a_route_of_another_version_of_the_api() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(at(&server, "GET", "/api/v2/version").call());
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route /api/v2/version")
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_for_a_route_of_the_api_written_with_more_slashes() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(at(&server, "GET", "//api/v1/version").call());
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route //api/v1/version")
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_for_a_page_asked_by_a_name_it_does_not_answer_to() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = raw::<ApiError>(&server, "GET / HTTP/1.1\r\nHost: elsewhere.example\r\n\r\n");
+
+    assert_eq!(response, (403, name_not_allowed("elsewhere.example")));
+}
+
+#[test]
+fn it_should_fail_to_write_outside_the_api() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(at(&server, "POST", "/tasks").call());
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route /tasks")
+        )
+    );
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
+fn it_should_serve_the_web_ui() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let pages = [page(&server, "/"), page(&server, "/tasks/add-due-dates")];
+
+    let front_end = (
+        200,
+        "text/html; charset=utf-8".to_string(),
+        "no-cache".to_string(),
+        INDEX.to_string(),
+    );
+    assert_eq!(pages, [front_end.clone(), front_end]);
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
+fn it_should_answer_for_the_web_ui_without_its_body_if_only_asked_what_it_is() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = at(&server, "HEAD", "/").call().unwrap();
+
+    assert_eq!(
+        (
+            response.status(),
+            response.header("content-type").map(String::from),
+            response.into_string().unwrap()
+        ),
+        (
+            200,
+            Some("text/html; charset=utf-8".to_string()),
+            String::new()
+        )
+    );
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
+fn it_should_fail_for_a_file_outside_the_assets_the_web_ui_does_not_have() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let responses = ["/favicon.ico", "/robots.txt", "/tasks/gone.js"]
+        .map(|path| answer::<ApiError>(at(&server, "GET", path).call()));
+
+    assert_eq!(
+        responses,
+        [
+            (
+                404,
+                ApiError::new("not-found", "the API has no route /favicon.ico")
+            ),
+            (
+                404,
+                ApiError::new("not-found", "the API has no route /robots.txt")
+            ),
+            (
+                404,
+                ApiError::new("not-found", "the API has no route /tasks/gone.js")
+            ),
+        ]
+    );
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
+fn it_should_serve_the_files_of_the_web_ui() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+    let script = INDEX
+        .split('"')
+        .find_map(|quoted| quoted.strip_prefix("./assets/"))
+        .filter(|name| name.ends_with(".js"))
+        .expect("the front end's page names its script");
+
+    let (status, content_type, cache, body) = page(&server, &format!("/assets/{script}"));
+
+    assert_eq!(
+        (
+            status,
+            content_type.as_str(),
+            cache.as_str(),
+            body.is_empty()
+        ),
+        (
+            200,
+            "text/javascript; charset=utf-8",
+            "public, max-age=31536000, immutable",
+            false
+        )
+    );
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
+fn it_should_fail_for_a_file_the_web_ui_does_not_have() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(at(&server, "GET", "/assets/gone.js").call());
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route /assets/gone.js")
+        )
+    );
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
+fn it_should_keep_the_api_next_to_the_web_ui() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = get::<VersionView>(&server, "/version", &[]);
+
+    assert_eq!(
+        response,
+        (
+            200,
+            VersionView {
+                version: env!("CARGO_PKG_VERSION").to_string(),
+                api_version: 1,
+            }
+        )
+    );
+}
+
+#[cfg(not(feature = "web-ui"))]
+#[test]
+fn it_should_say_how_to_build_the_web_ui_if_it_has_none() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = page(&server, "/");
+
+    assert_eq!(
+        response,
+        (
+            200,
+            "text/plain; charset=utf-8".to_string(),
+            "no-cache".to_string(),
+            "This factory server was built without the web UI. Its API is at /api/v1.\n\n\
+             To serve the board here, build the front end and then the server with it:\n\n    \
+             (cd apps/desktop && npm ci && npm run build)\n    \
+             cargo build --release --locked -p factory-cli --features web-ui\n"
+                .to_string()
+        )
+    );
+}
+
+#[cfg(not(feature = "web-ui"))]
+#[test]
+fn it_should_fail_for_a_page_if_it_has_no_web_ui() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(at(&server, "GET", "/tasks/add-due-dates").call());
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route /tasks/add-due-dates")
+        )
+    );
+}
+
+#[test]
 fn it_should_answer_a_failing_gate_with_its_view() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
@@ -1341,6 +1572,32 @@ fn post<T: DeserializeOwned>(
 fn url(server: &RunningServer, path: &str) -> String {
     format!("http://{}/api/v1{path}", server.addresses()[0])
 }
+
+/// A request to a path of the server, outside the API or in it.
+fn at(server: &RunningServer, method: &str, path: &str) -> ureq::Request {
+    ureq::request(method, &format!("http://{}{path}", server.addresses()[0]))
+        .timeout(Duration::from_secs(10))
+}
+
+/// What a browser gets at a path: the status, the type, how long it may
+/// be kept, and the body.
+fn page(server: &RunningServer, path: &str) -> (u16, String, String, String) {
+    let response = at(server, "GET", path).call().unwrap();
+    let header = |name| response.header(name).unwrap_or_default().to_string();
+    (
+        response.status(),
+        header("content-type"),
+        header("cache-control"),
+        response.into_string().unwrap(),
+    )
+}
+
+/// The front end's page, as it was built.
+#[cfg(feature = "web-ui")]
+const INDEX: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../apps/desktop/dist/index.html"
+));
 
 fn with(request: ureq::Request, query: &[(&'static str, String)]) -> ureq::Request {
     query

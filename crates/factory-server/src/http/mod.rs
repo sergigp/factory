@@ -1,6 +1,7 @@
 //! The HTTP adapter: one route per verb of the core's API and of the
 //! scheduler, under `/api/v1`. Bodies are the core's views; a refusal is
-//! `{ "error", "code" }` with the status of its code.
+//! `{ "error", "code" }` with the status of its code. Outside `/api` is
+//! the web UI's.
 
 mod blocking;
 pub mod dto;
@@ -16,6 +17,7 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod version;
+mod web_ui;
 
 use std::path::PathBuf;
 
@@ -34,6 +36,10 @@ use dto::RequestQuery;
 use error::HttpError;
 use hosts::AllowedHosts;
 use origins::AllowedOrigins;
+use web_ui::Page;
+
+/// Where the API lives, whatever its version: the web UI has the rest.
+const API_SPACE: &str = "api";
 
 const MISSING_DIRECTORY: &str = "name a project, or say where you work: /projects/-/… needs the `project` or the `directory` query parameter";
 
@@ -63,10 +69,10 @@ impl FromRef<ApiServices> for EventBus {
     }
 }
 
-/// Every route of the API. Whatever else is asked for is refused as JSON
-/// too. So is a request sent to a name outside `hosts`, whatever it asks
-/// for, and whatever a web page of an origin outside `origins` asks the
-/// API for.
+/// Every route of the API, and the web UI everywhere outside `/api`.
+/// Whatever else is asked for is refused as JSON too. So is a request sent
+/// to a name outside `hosts`, whatever it asks for, and whatever a web page
+/// of an origin outside `origins` asks the API for.
 pub fn router(
     factory: Factory,
     scheduler: Scheduler,
@@ -167,8 +173,25 @@ fn absolute(what: &str, path: PathBuf) -> Result<PathBuf, HttpError> {
     }
 }
 
-async fn no_route(OriginalUri(uri): OriginalUri) -> HttpError {
-    HttpError::no_route(format_args!("route {}", uri.path()))
+/// What no route of the API answers: a page of the web UI when one is
+/// read outside `/api`, and else the refusal of a route that does not
+/// exist. A path under `/api` is never the web UI's, so a client that
+/// asks for a route the API does not have is told so, as JSON.
+async fn no_route(method: Method, OriginalUri(uri): OriginalUri) -> Result<Page, HttpError> {
+    let path = uri.path();
+    let reads = method == Method::GET || method == Method::HEAD;
+    match reads && !is_of_the_api(path) {
+        true => web_ui::page(path),
+        false => Err(HttpError::no_route(format_args!("route {path}"))),
+    }
+}
+
+/// Whether `path` leads under `/api`, however it is written: a client
+/// whose address of the server ends with a `/` asks for `//api/…`.
+fn is_of_the_api(path: &str) -> bool {
+    path.split('/')
+        .find(|segment| !segment.is_empty() && *segment != ".")
+        == Some(API_SPACE)
 }
 
 async fn no_method(method: Method, OriginalUri(uri): OriginalUri) -> HttpError {

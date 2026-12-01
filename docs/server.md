@@ -1,6 +1,6 @@
 # The factory server
 
-Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work): the server serves the API and the events and runs the agents, and the command line and the desktop app are its clients; the server does not serve the web UI yet. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
+Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work): the server serves the API, the events and the web UI and runs the agents, and the command line, the desktop app and a browser are its clients; the notifications are left. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
 
 ## Why
 
@@ -55,7 +55,7 @@ flowchart LR
 
 The same `factory` binary, with two roles:
 
-1. **`factory serve`** starts the server. On the lab it runs as a service (systemd or launchd) so it comes back after a reboot.
+1. **`factory serve`** starts the server. On the lab it runs as a service so it comes back after a reboot: a container, see [Running on the lab](#running-on-the-lab).
 2. **Every other verb is a client.** It finds the server in `FACTORY_SERVER`, or `server` in `~/.config/factory/client.toml`, and defaults to `http://127.0.0.1:7777`. An address with a name in it (`http://lab:7777`) works only once the server has that name in `allowed_hosts` (see [Security](#security)); an IP address always does. It never starts a server: when nothing answers it fails with the code `server-unreachable`, naming the address, where it came from and how to set it. Before its request it asks the server's version (`GET /version`) and refuses a server that speaks another version of the API (`api-version-mismatch`). It has two users:
    - **Agents.** This is why the command line stays: the phase skills and playbooks already speak `factory report`, `factory gate` and so on, and they keep working unchanged.
    - **You in a terminal**, on the lab or on a laptop. Optional once the app covers the human verbs.
@@ -130,7 +130,7 @@ Everything is on the lab:
 
 - `~/.factory/` exactly as today: configs, task records, questions, findings, logs, locks, playbooks.
 - The repositories the factory is set up for, and their worktrees.
-- The credentials agents and gates use: `claude` login, `gh` login, SSH keys for `git push`.
+- The credentials agents and gates use: the `claude` login and the `gh` login, which git pushes with too. In the container they are two tokens (see [Running on the lab](#running-on-the-lab)).
 
 The task files stay JSON. With one writer, a database is not needed to stay consistent; moving to SQLite later is an option, not a requirement.
 
@@ -142,16 +142,53 @@ The front end talks to the factory through one interface, `Factory` in `apps/des
 
 The front end makes the human's move and nothing else: after `plan`, `build`, `feedback` or `answer` it does not ask for a `run`, the scheduler starts the agent. Its "Start agent" is the one place it asks for a `run`.
 
-- **The web UI** is the front end built with Vite and served by `factory serve` at `/`. On a phone it is a page, added to the home screen if wanted. Nothing to install.
+- **The web UI** is the front end built with Vite and served by `factory serve` at `/`. On a phone it is a page, added to the home screen if wanted. Nothing to install. The build (`apps/desktop/dist`) is embedded in the binary by the cargo feature `web-ui`, which is off by default so that `cargo build` never needs `npm`:
+
+  ```bash
+  (cd apps/desktop && npm ci && npm run build)
+  cargo build --release --locked -p factory-cli --features web-ui
+  ```
+
+  With the feature and no build of the front end, the cargo build fails saying to run `npm run build`. The server answers every `GET` outside `/api` with the build's file of that name, or else with the front end's page (`index.html`), which draws every screen; a file that is missing is a `not-found`, and a file is whatever is under `/assets/` or has an extension (`/favicon.ico`), so only a path without one gets the page. The page is revalidated on each visit (`Cache-Control: no-cache`) and the files under `assets/`, which Vite names after their content, are kept for good. Whatever is under `/api` is the API's, however the path is written (`//api/…`): a route it does not have is refused as JSON there, never answered with the page. A server built without the feature says at `/` how to build one with it, and has nothing else outside the API. The name the server is reached by is checked for the pages as for the API (see [Security](#security)).
+- **On a phone** (600px wide or less) the board is one page that scrolls down: what waits on you comes first, one task under the other, with nothing to scroll sideways; the columns of the phases come after and scroll sideways. A task's screen puts the plan first and the move under it.
 - **The desktop app** loads the same front end and adds:
   - a setting for the server's address, kept in the window's `localStorage`. Without one the app talks to `http://127.0.0.1:7777`; the web UI talks to the server that served it;
   - system notifications when a task starts waiting on you (from the `waits-on-human` event);
   - "open the worktree": a setting names the lab's SSH host, and the app opens VS Code over SSH there (`vscode://vscode-remote/ssh-remote+<host><path>`). With no host set it opens the path on this machine (`vscode://file<path>`), which is right when the server runs here.
 - **The plan, the questions and the verification report** come from the API as data. That was needed anyway (S6, S7 in [desktop-app.md](desktop-app.md)); with a remote server there is no worktree on the laptop to open instead.
 
+## Running on the lab
+
+The server runs on the lab in a container, started by Docker Compose from `deploy/`. One image holds what a task needs: the `factory` binary with the web UI, `git`, `gh`, `claude` and `openspec`. The steps are in the [README](../README.md#running-on-a-server).
+
+```mermaid
+flowchart LR
+    subgraph host["The lab"]
+        subgraph container["container: factory serve, 0.0.0.0:7777"]
+            server["factory serve"] -- starts --> agents["claude -p, git, gh, openspec"]
+            agents -- "factory … on 127.0.0.1:7777" --> server
+        end
+        home["FACTORY_HOME"]
+        repos["REPOS_DIR"]
+        container -- "same path" --- home
+        container -- "same path" --- repos
+    end
+    tailnet["tailnet: TAILNET_IP:7777"] --> container
+    local["the lab itself: 127.0.0.1:7777"] --> container
+```
+
+- **The image** (`deploy/Dockerfile`, built from the repository's root) is made in three stages: the front end with `npm`, the binary with `cargo build --release --locked -p factory-cli --features web-ui`, and what runs: Node (which `claude` and `openspec` need), `git`, `gh`, `claude`, `openspec` (at the versions named in `.env`, `CLAUDE_CODE_VERSION` and `OPENSPEC_VERSION`, so that a rebuild does not change the agents' tools by itself) and `factory` in `/usr/local/bin`, on the `PATH` of the server and of the agents it starts. It starts `factory serve --listen 0.0.0.0:7777 --allow-all-interfaces`, so the agents' `FACTORY_SERVER` is `http://127.0.0.1:7777`, inside the container.
+- **What is reachable is what is published.** The server listens on every interface of the container; Compose publishes the port on the lab's tailnet address (`TAILNET_IP`) and on `127.0.0.1`, and nowhere else. Tailscale runs on the lab, not in the container, and has to have its address before Docker starts the container: Docker cannot publish on an address the lab does not have yet, and does not try again a container it could not start. So after a reboot the server is back only if Docker starts after Tailscale: with systemd, a drop-in for `docker.service` that orders it after `tailscaled.service` and waits for `tailscale ip -4` to answer (the lines are in the [README](../README.md#running-on-a-server)); failing that, `docker compose up -d` starts it. Compose refuses to start with `TAILNET_IP`, or any other variable it needs, missing or empty, rather than publish on every interface.
+- **State and repositories are folders of the lab,** mounted at the same paths inside the container: `FACTORY_HOME` (projects, tasks, worktrees, playbooks, `server.toml`) and `REPOS_DIR` (the clones). The same paths, because the factory records absolute paths (a project's repository, a task's worktree) and so does git for its worktrees: they mean the same on the lab and in the container, and `factory init --repository` takes the path the repository has on the lab. A project whose `worktrees_dir` is outside these two folders cannot work. Playbooks are copied into `FACTORY_HOME/playbooks`: a link to a file outside the two folders leads nowhere in the container.
+- **It does not run as root.** The image has one user, `factory`, with the ids given when it is built (`FACTORY_UID`, `FACTORY_GID` in `.env`; 1000 by default): the ids of the lab's user who owns the two folders, so that the server can write them and what it writes is that user's. Changing them means building the image again. Where the ids still differ, git would refuse the repositories as someone else's: the container trusts every directory (`safe.directory = *`), since all it holds are the folders it was given.
+- **Credentials come from `deploy/.env`,** which git ignores (`.env.example` is the template): `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) for the agents, and `GH_TOKEN` for `gh` and, through `gh auth setup-git`, which runs when the container starts, for git over HTTPS. So the repositories are cloned with their `https://` address: there are no SSH keys in the container. `GIT_USER_NAME` and `GIT_USER_EMAIL` are who the agents' commits are by; Compose requires them, since without them git refuses a commit in the middle of a task. Nothing else of the user's is in the container: whatever the agents keep in their home is gone with the container.
+- **It comes back by itself** when it fails and, with Docker ordered after Tailscale as above, after a reboot: `restart: unless-stopped`. Stopping it stops the agents as stopping the server does (see [What the command line becomes](#what-the-command-line-becomes)); Compose waits 30 seconds for that, and the container has an init process, which reaps what the agents leave behind.
+- **A project that needs more** than the image has (a toolchain for its gates, a database client) builds its own image on top of it and names it in `.env` (`FACTORY_IMAGE`). `deploy/Dockerfile.rust` is the example: the base plus the Rust toolchain.
+- **The name it is reached by.** By the tailnet address everything works as it is. By a MagicDNS name (`http://lab:7777`), the name goes in `allowed_hosts` in `FACTORY_HOME/server.toml` first (see [Security](#security)).
+
 ## Security
 
-- **The server binds to `127.0.0.1` and to the addresses it is given,** on the lab the tailnet address; never to every interface by default. Tailscale ACLs decide which devices reach it. `--allow-all-interfaces` exists for a container, where the ports that are published decide what is reachable.
+- **The server binds to `127.0.0.1` and to the addresses it is given,** on the lab the tailnet address; never to every interface by default. Tailscale ACLs decide which devices reach it. `--allow-all-interfaces` exists for a container, where the ports that are published decide what is reachable: on the lab, the tailnet address and `127.0.0.1` (see [Running on the lab](#running-on-the-lab)).
 - **No accounts in the first version.** One user, on their own tailnet.
 - **Only known web pages may call the API.** With no accounts, a page of any website the user visits could otherwise send requests to the server from their own browser, which is on the tailnet. Two checks, both made before anything is done:
   1. **The name the server is reached by, on every request** (`Host`), whatever it asks for. It must be an IP address, `localhost`, or a name listed in `allowed_hosts` under `[server]` in `~/.factory/server.toml` (without the port: `lab`, `lab.example.ts.net`). Any other name is refused with `host-not-allowed` (403). This is what stops DNS rebinding: a page that points a name of its own at the server's address would pass for one of the server's own pages, and its requests still carry that name. A request with no `Host` at all is let through; every browser sends one. It also means the command line and the app reach the server by its IP address, or by a name only once that name is in `allowed_hosts`.
@@ -179,7 +216,7 @@ Each step is usable on its own.
 2. **`factory serve`, without agents.** Done. A `factory-server` crate serving that API and the event stream, with the plan and the logs of a task as data. The command line is a client over HTTP; its tests call the API in-process, behind the same trait.
 3. **The scheduler.** Done. The server runs agents; `factory run` is a request. Concurrency and pause.
 4. **The app as a client.** Done. The `Factory` implementation over HTTP and the event stream; the file watcher is gone. The server answers the app's window across origins (see [Security](#security)). The human verbs, the plan and the agents' logs come from the API.
-5. **The web UI and the lab.** The server serves the front end; run it as a service on the lab, reach it over Tailscale from the laptop and the phone.
+5. **The web UI and the lab.** Done. The server serves the front end (the `web-ui` feature); it runs on the lab in a container (`deploy/`), reached over Tailscale from the laptop and the phone. See [Running on the lab](#running-on-the-lab).
 6. **Notifications.** Desktop first, from the event stream. Phone after: web push, or a push service such as ntfy.
 
 ## What does not change

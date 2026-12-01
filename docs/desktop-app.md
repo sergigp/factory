@@ -144,5 +144,5 @@ Each step is usable on its own.
 3. **Task detail and human verbs:** fields, history, checks, findings; add, plan, build, feedback, answer, cancel, remove. Done.
 4. **On the server:** the `Factory` implementation over HTTP and the event stream; the watcher is gone. Done.
 5. **The plan and the agents' logs** from the server. Done: the plan's files, and each session's log as it was written.
-6. **In a browser:** the server serves the front end, so the phone has the board.
+6. **In a browser:** the server serves the front end, so the phone has the board. Done: `factory serve` built with the `web-ui` feature serves it at `/`, and the screens fit a phone's width (see [server.md](server.md#the-front-ends)).
 7. **Notifications** when a task starts waiting on the human: desktop first, then the phone.

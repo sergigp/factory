@@ -1,0 +1,7 @@
+# Kept out of the image's build context: what is built, fetched or secret.
+.git
+**/target
+**/node_modules
+apps/desktop/dist
+apps/desktop/src-tauri/gen
+**/.env
