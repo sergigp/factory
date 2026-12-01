@@ -1,0 +1,148 @@
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import App from "./App";
+import { Refusal } from "./api/factory";
+import { boardTask, theFake } from "./test-support/fake-board";
+import { openTask, renderApp } from "./test-support/render-app";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("should show the first project's board once loaded", async () => {
+  render(<App />);
+
+  expect(screen.getByText("Loading…")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "todo-cli" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
+});
+
+it("should fail to show the board if the factory cannot be reached, with the settings at hand", async () => {
+  theFake().refuse("board", new Error("the factory server at http://127.0.0.1:7777 does not answer"));
+  const user = userEvent.setup();
+  render(<App />);
+
+  expect(await screen.findByText("Could not load the board: the factory server at http://127.0.0.1:7777 does not answer")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+
+  expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+});
+
+it("should go to a task and back to the board", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Set a due date on a todo and see what is overdue.");
+  const onTask = screen.getByRole("heading", { level: 2, name: "Your verdict" });
+  await user.click(screen.getByRole("button", { name: "Board" }));
+
+  expect(onTask).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
+});
+
+it("should switch project and show its board", async () => {
+  const user = await renderApp();
+
+  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+
+  expect(screen.getByRole("button", { name: "yarrtube" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Waiting on you · 1" })).toBeInTheDocument();
+});
+
+it("should go back to the board when switching project from a task", async () => {
+  const user = await renderApp();
+  await openTask(user, "Set a due date on a todo and see what is overdue.");
+  await user.click(screen.getByRole("button", { name: "Board" }));
+
+  await user.click(screen.getByRole("button", { name: "todo-cli" }));
+  await user.click(screen.getByRole("menuitemradio", { name: /dotfiles/ }));
+
+  expect(screen.getByRole("heading", { name: "No tasks in dotfiles yet" })).toBeInTheDocument();
+});
+
+it("should say a refusal in the factory's words, until dismissed", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+
+  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  const alert = await screen.findByRole("alert");
+
+  expect(Array.from(alert.querySelectorAll("p")).map((line) => line.textContent)).toEqual([
+    "The factory refused",
+    "project 'todo-cli' is paused",
+  ]);
+  await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("should copy the factory's words of a refusal", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+
+  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await user.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Copy" }));
+
+  expect(await navigator.clipboard.readText()).toEqual("project 'todo-cli' is paused");
+});
+
+it("should say a refusal it knows in its own words, with nothing to copy", async () => {
+  theFake().refuse("run", new Refusal("the worktree has 1 uncommitted file(s)", "work-would-be-lost"));
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+
+  await user.click(screen.getByRole("button", { name: "Start agent" }));
+  const alert = await screen.findByRole("alert");
+
+  expect(within(alert).getAllByRole("button").map((button) => button.textContent)).toEqual(["Dismiss"]);
+  expect(alert).toHaveTextContent("The task's worktree has uncommitted work that would be lost.");
+});
+
+it("should forget a refusal once a move goes through", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await screen.findByRole("alert");
+
+  theFake().reset();
+  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+});
+
+it("should not carry a refusal into a dialog", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await screen.findByRole("alert");
+
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("should say what happened in passing, for a few seconds", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = await renderApp(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+
+  await user.click(screen.getByRole("button", { name: "Close if merged" }));
+  const notice = await screen.findByRole("status");
+  act(() => {
+    vi.advanceTimersByTime(4000);
+  });
+
+  expect(notice).toHaveTextContent("Not merged yet. Merge the pull request on GitHub, then close the task.");
+  expect(notice).not.toBeInTheDocument();
+});
+
+it("should update the board when a task changes", async () => {
+  await renderApp();
+
+  await theFake().plan("todo-cli", "archive-done-todos");
+
+  await waitFor(() => expect(within(backlog()).getAllByRole("article")).toHaveLength(1));
+  expect((await boardTask("archive-done-todos")).phase).toEqual("planning");
+});
+
+function backlog(): HTMLElement {
+  return screen.getByRole("region", { name: "Backlog" });
+}

@@ -1,0 +1,126 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { Refusal } from "../api/factory";
+import { boardTask, theFake } from "../test-support/fake-board";
+import { renderApp } from "../test-support/render-app";
+
+it("should offer to add only once there is a description", async () => {
+  const user = await renderApp();
+
+  await user.click(screen.getByRole("button", { name: "New task" }));
+  const before = addButtons().map((button) => button.hasAttribute("disabled"));
+  await user.type(screen.getByLabelText("What do you want?"), "   ");
+  const blank = addButtons().map((button) => button.hasAttribute("disabled"));
+  await user.type(screen.getByLabelText("What do you want?"), "Archive old todos");
+
+  expect([before, blank, addButtons().map((button) => button.hasAttribute("disabled"))]).toEqual([
+    [true, true],
+    [true, true],
+    [false, false],
+  ]);
+  expect(screen.getByRole("dialog", { name: "New task" })).toHaveTextContent("In todo-cli");
+});
+
+it("should add a task to the backlog", async () => {
+  const user = await renderApp();
+
+  await describeTask(user, "Archive todos older than a year", "");
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await within(screen.getByRole("region", { name: "Backlog" })).findByRole("button", { name: "Archive todos older than a year" })).toBeInTheDocument();
+  expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("backlog");
+});
+
+it("should add a task under its short name and start planning it", async () => {
+  const user = await renderApp();
+
+  await describeTask(user, "Archive todos older than a year", "archive-old");
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((await boardTask("archive-old")).phase).toEqual("planning");
+});
+
+it("should keep the dialog busy while the task is added", async () => {
+  const user = await renderApp();
+
+  await describeTask(user, "Archive todos older than a year", "");
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  expect(addButtons().map((button) => button.hasAttribute("disabled"))).toEqual([true, true]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("should fail to add if the short name is taken, in the app's words", async () => {
+  const user = await renderApp();
+
+  await describeTask(user, "Due dates again", "add-due-dates");
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+  expect(alert).toHaveTextContent("A task with that short name already exists. Pick another name.");
+  expect(addButtons().map((button) => button.hasAttribute("disabled"))).toEqual([false, false]);
+});
+
+it("should fail to add if the factory refuses the short name, in its words", async () => {
+  const user = await renderApp();
+
+  await describeTask(user, "Archive", "Not A Name");
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+  expect(alert).toHaveTextContent("'Not A Name' is not a valid task name: use lowercase letters, digits and dashes");
+});
+
+it("should keep the task if starting its planning is refused", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+
+  await describeTask(user, "Archive todos older than a year", "archive-old");
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+
+  expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("project 'todo-cli' is paused");
+  expect((await boardTask("archive-old")).phase).toEqual("backlog");
+});
+
+it("should close without adding anything", async () => {
+  const user = await renderApp();
+
+  await describeTask(user, "Archive todos older than a year", "");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Backlog" })).getAllByRole("article")).toHaveLength(2);
+});
+
+it("should close on Escape", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  screen.getByRole("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("should close on a click outside its box", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("dialog") });
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+async function describeTask(user: UserEvent, description: string, slug: string): Promise<void> {
+  await user.click(screen.getByRole("button", { name: "New task" }));
+  await user.type(screen.getByLabelText("What do you want?"), description);
+  if (slug !== "") {
+    await user.type(screen.getByLabelText("Short name (optional)"), slug);
+  }
+}
+
+function addButtons(): HTMLElement[] {
+  return [screen.getByRole("button", { name: "Add to backlog" }), screen.getByRole("button", { name: "Add and start planning" })];
+}
