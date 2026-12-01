@@ -1,6 +1,5 @@
 pub mod config_finder;
 pub mod factory_initialiser;
-pub mod finding_decider;
 pub mod finding_finder;
 pub mod finding_fixer;
 pub mod finding_recorder;
@@ -10,10 +9,10 @@ pub mod phase_instructions;
 pub mod plan_reviewer;
 pub mod playbook_finder;
 pub mod project_finder;
-pub mod question_answerer;
 pub mod question_finder;
 pub mod question_recorder;
 pub mod task_advancer;
+pub mod task_answerer;
 pub mod task_canceller;
 pub mod task_closer;
 pub mod task_creator;

@@ -10,7 +10,7 @@ export interface Task {
   slug: string;
   description: string;
   phase: string;
-  needs_human: string | null;
+  blocked: string | null;
   failed_gates: number;
   round_cap: number | null;
   reported: string | null;

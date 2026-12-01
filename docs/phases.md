@@ -6,7 +6,7 @@ Each phase is described with the contract from [phase.md](phase.md). The moves b
 |---|---|---|---|
 | 1 | Backlog | human | A task is captured. |
 | 2 | Planning | agent, with questions | The task becomes an OpenSpec change. |
-| 3 | Ready for development | human, waiting | The plan is approved or sent back. |
+| 3 | Ready to build | human, waiting | The plan is approved or sent back. |
 | 4 | Building | agent, autonomous | The change is implemented. |
 | 5 | Verification | agent, autonomous | The implementation is audited and fixed. |
 | 6 | Publishing | agent, autonomous | The pull request is prepared and opened. |
@@ -37,11 +37,11 @@ Turns the prompt into a plan that can be built without further questions. This i
 | Actor and mode | Agent, with questions. |
 | Deliverable | A worktree and branch for the task, and an OpenSpec change. |
 | Gate | The change validates. |
-| Outcomes | Change validates → Ready for development. |
+| Outcomes | Change validates → Ready to build. |
 | Human points | Needs human: a round ends with a batch of questions, answered by id. |
 | Limits | None on question rounds; 2 rounds after a failed gate. |
 
-## 3. Ready for development
+## 3. Ready to build
 
 The plan is finished and waits for a human verdict. Nothing is built until it is approved.
 
@@ -52,7 +52,7 @@ The plan is finished and waits for a human verdict. Nothing is built until it is
 | Deliverable | An approval, or feedback. |
 | Gate | A human approved the plan. |
 | Outcomes | Approved → Building. Feedback → Planning. |
-| Human points | Decision: approve or give feedback. |
+| Human points | Decision: `factory build` approves the plan and starts the build; `factory feedback` sends it back. |
 | Limits | None. |
 
 ## 4. Building

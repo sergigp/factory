@@ -21,22 +21,22 @@ As built in the first slice.
 | `factory init` | Sets the factory up for a repository: writes the project's `config.toml` in the factory's home. Nothing is written inside the repository. |
 | `factory config` | Shows the configuration in effect, so an agent never needs to know where it is stored. |
 | `factory add "<description>"` | Creates a task record in Backlog. The slug is derived from the description, or given with `--slug`. |
-| `factory list [--waiting]` | Lists tasks with their phase and needs-human flag. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
-| `factory status <task>` | Shows a task's phase, flag, failed gates, worktree, branch, the folder with its files, the note it entered its phase with, who makes the next move, and the next legal commands, written out in full. |
+| `factory list [--waiting]` | Lists tasks with their phase and, if blocked, why. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
+| `factory status <task>` | Shows a task's phase, why it is blocked if it is, failed gates, worktree, branch, the folder with its files, the note it entered its phase with, who makes the next move, and the next legal commands, written out in full. |
 | `factory history <task>` | Shows everything that happened to a task, oldest first. |
-| `factory run <task>` | Drives the task while the next move is an agent's: starts a fresh agent for its phase, waits for it, acts on what it reported, and goes on. `plan`, `approve`, `feedback`, `answer` and `decide` take `--run` to do the same after the human's move. |
+| `factory run [<task>]` | The only verb that starts agents. Drives the task while the next move is an agent's: starts a fresh agent for its phase, waits for it, acts on what it reported, and goes on. Without a task, does so for every task that waits on an agent. A preflight refuses to start anything if the agent's command, the `gh` login or a playbook for a phase still ahead is missing. |
 | `factory instructions <task>` | Prints what the agent of the task's current phase is told. |
 | `factory plan <task>` | Backlog to Planning: creates the task's worktree and branch. |
-| `factory approve <task>`, `factory feedback <task> "<text>"` | The human verdict on a plan. |
-| `factory report <task> <outcome> [--reason] [--advance]` | Records the outcome an agent reports for the current phase. `needs-human` raises the flag at once. `plan-gap`, `needs-human` and `changes-requested` need a reason. `--advance` acts on the outcome in the same command. |
+| `factory build <task>`, `factory feedback <task> "<text>"` | The human verdict on a plan: start the build, or send it back. |
+| `factory report <task> <outcome> [--reason]` | Records the outcome an agent reports for the current phase, the last thing it does. `needs-human` blocks the task at once; `done` and `plan-gap` wait for whoever started the agent to act on them. `plan-gap` and `needs-human` need a reason. |
 | `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
 | `factory advance <task>` | Acts on the reported outcome: checks the gate itself, then moves the task, or counts a failed round. |
-| `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions, clears the needs-human flag and resets the rounds. |
+| `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions and the decisions on its findings (`F2=fix`), unblocks the task and resets the rounds. While a finding still waits for a decision the task stays blocked. |
 | `factory close <task>` | Published to Closed, once the pull request is merged: removes the worktree and the branch. |
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or closed task, which frees its slug. |
 
-`factory plan` is named after its phase because it starts it. The agents' phases have no verb of their own: `factory run` starts whichever one the task is in. `approve`, `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
+`factory plan` is named after its phase because it starts it. The agents' phases have no verb of their own: `factory run` starts whichever one the task is in. `build` is named after the phase it starts too. `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
 
 Every verb accepts `--json`; with it, an error is printed as `{"error": "..."}`. Outcomes are `done`, `plan-gap` and `needs-human`; the binary refuses one that the task's phase does not have.
 
@@ -55,7 +55,7 @@ Gates the binary checks today:
 |---|---|---|
 | A human in an agent session | Types the command for the next phase, as with OpenSpec today. | From the start. |
 | An orchestrating agent | Loops over `factory status` and starts a subagent per phase. | When typing the next command gets tedious. |
-| The binary itself (`factory run <task>`, or `--run` on a human verb) | Spawns a headless agent session per phase, in the foreground, until the task waits on a human. | Built. A loop over every task, with nobody starting each run, is the next step. |
+| The binary itself (`factory run`, for one task or for every task that waits on an agent) | Spawns a headless agent session per phase, in the foreground, until the task waits on a human. | Built. A loop over every task, with nobody starting each run, is the next step. |
 
 An agent as driver is safe because it can only pick the next legal step. An agent never decides whether a gate passed or whether a cap applies.
 
@@ -80,7 +80,7 @@ One Cargo workspace holds every front end, so the command line and the desktop a
 ### How the UI talks to the core
 
 - **Reads:** the UI watches the task files and redraws when they change. Logs are shown by following the log files.
-- **Writes:** the UI never edits task files. It calls the same core functions as the binary's verbs (approve, feedback, answer, cancel), so every move passes the transition table and the gates.
+- **Writes:** the UI never edits task files. It calls the same core functions as the binary's verbs (build, feedback, answer, cancel), so every move passes the transition table and the gates.
 - **Several writers:** the binary and the UI can run at once, so the core writes each task file atomically and takes a lock per task.
 
 ## State
@@ -89,7 +89,7 @@ State is split into four layers, each with one owner.
 
 | Layer | What it holds | Lives in | Written by |
 |---|---|---|---|
-| Task state | phase, needs-human flag, round counters, PR link, session ids | task file | binary only |
+| Task state | phase, why it is blocked, round counters, PR link, session ids | task file | binary only |
 | Work state | code, commits, ticked tasks, the OpenSpec change | the worktree | agent |
 | Conversation | what the agent was thinking, questions it asked | the agent session | agent runtime |
 | Phase outcome | result of the phase, with reason, questions or verdict | task file, with the task's history | agent, through `factory report` |
@@ -105,7 +105,7 @@ Consequences:
 The factory writes nothing inside a repository, so a team is not made to see it. Each repository is a project in the factory's home, `~/.factory/<project>/`, named after the repository's directory. `FACTORY_HOME` replaces `~/.factory`.
 
 - `config.toml`: the repository's absolute path, its build, test and lint commands, the playbook of each phase, its base branch and optionally its worktrees directory. The path is the project's identity: a second repository with the same directory name is refused.
-- `tasks/<slug>/task.json`: the description, phase, flag, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.json` (what the task asked and the answers), `exploration.md` (planning's notes) and `logs/` sit next to it.
+- `tasks/<slug>/task.json`: the description, phase, why it is blocked, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.json` (what the task asked and the answers), `exploration.md` (planning's notes) and `logs/` sit next to it.
 - `worktrees/<slug>/`: the task's worktree, outside the repository so its tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
 - A team that wants to share the configuration can commit `.factory/config.toml` in the repository. It is read instead of the project's own when it exists.
 - One slug names the task, its worktree, its branch and its OpenSpec change.
@@ -128,7 +128,7 @@ Phase instructions are skills, one per phase and named after it: `factory-plan`,
 - **Rules in deterministic code, not in a prompt.** The transition table, gates and caps are enforced by the binary.
 - **Fresh session per phase.** Verification in particular must not share context with building. An orchestrating agent uses a subagent per phase.
 - **Objective gates before trust.** Build, tests, lint and change validation are checked by the binary. An agent saying "done" is not enough.
-- **Bounded loops.** Every loop has a cap, and reaching it raises needs human.
+- **Bounded loops.** Every loop has a cap, and reaching it blocks the task.
 - **Allowlisted permissions** for unattended runs, rather than skipping permission checks.
 - **Logs per phase:** transcript, duration, outcome. These are also the data for deciding later what can be trusted to run without review.
 - **Resumable.** Re-running a task skips what has already passed.
@@ -140,18 +140,18 @@ A task starts from a description of what is wanted.
 1. `factory add "<description>"` creates the task record in Backlog.
 2. Starting the task creates its worktree and branch and opens the planning agent there with the description.
 3. Planning runs in rounds with nobody present. A round explores the task and ends with a batch of questions for a human, or with the plan. How a round is done is the project's planning playbook; the first one starts from the OpenSpec explore and propose flows.
-4. When the plan validates, the task moves to Ready for development and waits for approval.
+4. When the plan validates, the task moves to Ready to build and waits for approval.
 
 ## Needs human: the question loop
 
 An unattended agent cannot ask a question interactively:
 
 1. The agent records each question with `factory question add` and reports a needs-human outcome.
-2. The binary sets the flag and leaves the phase unchanged.
+2. The binary blocks the task and leaves the phase unchanged.
 3. A human answers by id with `factory answer`. A question they skip is left to the agent's recommendation.
 4. The driver runs the phase again; the agent reads the answers from the factory.
 
-Every agent phase works this way, planning included. Verification asks through its findings instead (`factory decide`). The shapes are in [playbooks.md](playbooks.md).
+Every agent phase works this way, planning included. Verification asks through its findings instead, decided with the same `factory answer` (`F2=fix`). The shapes are in [playbooks.md](playbooks.md).
 
 ## Mapping to existing tooling
 

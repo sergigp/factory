@@ -31,7 +31,7 @@ mod tests {
     fn it_should_cancel_a_task_and_keep_its_branch() {
         let dir = TestFactoryDir::new();
         let waiting = Task {
-            needs_human: Some("stuck".to_string()),
+            blocked: Some("stuck".to_string()),
             worktree_path: Some("/worktrees/add-due-dates".to_string()),
             ..task_in(Phase::Published)
         };

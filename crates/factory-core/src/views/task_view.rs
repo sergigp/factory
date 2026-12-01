@@ -12,7 +12,7 @@ pub struct TaskView {
     pub slug: String,
     pub description: String,
     pub phase: String,
-    pub needs_human: Option<String>,
+    pub blocked: Option<String>,
     pub failed_gates: u32,
     pub round_cap: Option<u32>,
     pub reported: Option<String>,
@@ -75,7 +75,7 @@ impl From<Task> for TaskView {
             slug: task.slug.to_string(),
             description: task.description.to_string(),
             phase: task.phase.to_string(),
-            needs_human: task.needs_human,
+            blocked: task.blocked,
             failed_gates: task.failed_gates,
             round_cap: task.phase.round_cap(),
             reported: task.reported.map(|report| report.outcome.to_string()),
@@ -114,8 +114,8 @@ impl fmt::Display for TaskView {
         if let Some(comment) = &self.comment {
             writeln!(f, "  comment:      {comment}")?;
         }
-        if let Some(reason) = &self.needs_human {
-            writeln!(f, "  needs human:  {reason}")?;
+        if let Some(reason) = &self.blocked {
+            writeln!(f, "  blocked:      {reason}")?;
         }
         if let Some(outcome) = &self.reported {
             writeln!(f, "  reported:     {outcome}")?;
@@ -178,12 +178,12 @@ impl fmt::Display for TaskListView {
             .unwrap_or(0)
             .max(SLUG_COLUMN);
         self.tasks.iter().try_for_each(|task| {
-            let flag = task
-                .needs_human
+            let blocked = task
+                .blocked
                 .as_ref()
-                .map(|reason| format!("needs human: {reason}"))
+                .map(|reason| format!("blocked: {reason}"))
                 .unwrap_or_default();
-            writeln!(f, "{:<width$} {:<22} {flag}", task.slug, task.phase)
+            writeln!(f, "{:<width$} {:<22} {blocked}", task.slug, task.phase)
         })
     }
 }

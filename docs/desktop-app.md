@@ -4,7 +4,7 @@ The base for building the factory's desktop app. It says what the app is, what i
 
 ## What it is
 
-A task board for the software factory: the place where a human sees every task, in every repository, and makes the moves that are theirs. It replaces `factory list --waiting` and `factory status` as the way to follow work, and the human verbs (`approve`, `feedback`, `answer`, `cancel`) as the way to act on it.
+A task board for the software factory: the place where a human sees every task, in every repository, and makes the moves that are theirs. It replaces `factory list --waiting` and `factory status` as the way to follow work, and the human verbs (`build`, `feedback`, `answer`, `cancel`) as the way to act on it.
 
 It is a front end only. The rules stay in the core, and agents keep doing the work of a phase. The app never judges work and holds no rules of its own.
 
@@ -29,7 +29,7 @@ One developer, on their own machine, running the factory on several repositories
 |---|---|
 | S1 | Show every project: each repository the factory is set up for. |
 | S2 | Show a project's tasks as a board with one column per phase, in the order of [phases.md](phases.md). Cancelled tasks are kept apart. |
-| S3 | Mark on each card whose move it is (human, agent, factory, nobody) and the needs-human flag with its reason. |
+| S3 | Mark on each card whose move it is (human, agent, factory, nobody) and, if the task is blocked, the reason. |
 | S4 | Show one list, across projects, of the tasks waiting on the human. This is the app's main screen. |
 | S5 | Show a task in detail: description, phase, note, failed gates and cap, branch, worktree, pull request link, and its history. |
 | S6 | Show a task's plan (the OpenSpec change: proposal, design, specs, tasks) so it can be reviewed without opening the worktree. |
@@ -43,7 +43,7 @@ One developer, on their own machine, running the factory on several repositories
 | A1 | Add a task from a description. |
 | A2 | Move a backlog task to planning. |
 | A3 | Approve a plan, or send it back with feedback. |
-| A4 | Answer a task that needs a human. |
+| A4 | Answer a blocked task. |
 | A5 | Cancel a task, with the same protection against losing uncommitted work as the command line. |
 | A6 | Remove the record of a backlog, cancelled or closed task. |
 | A7 | Refuse what the core refuses, and show the core's message as it is. |
@@ -140,6 +140,6 @@ Each step is usable on its own.
 1. **Skeleton:** the app opens and lists the projects. Done.
 2. **Read-only board:** columns per phase, cards, live updates; the waiting list across projects. Done. The waiting list shows the commands to type, since the app cannot act yet.
 3. **Task detail:** fields, history, the plan and the reports as text.
-4. **Human verbs:** add, plan, approve, feedback, answer, cancel, remove.
+4. **Human verbs:** add, plan, build, feedback, answer, cancel, remove.
 5. **Notifications** when a task starts waiting on the human.
 6. **After the decoupling work:** structured questions and answers, starting phases.

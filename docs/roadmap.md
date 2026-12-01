@@ -30,9 +30,9 @@ Each iteration is usable on its own.
 |---|---|
 | One factory per repository | Keeps it simple. Multi-repository can come later. |
 | A task is one worktree, branch, OpenSpec change and pull request | A task is a deliverable; one name identifies all of them. |
-| Needs human is a flag, not a phase | The task must resume where it stopped, and a separate phase would lose that. |
-| Failures and reached caps raise the same flag | One place to look for everything that waits on a human. |
-| Planning ends when the change validates; approval happens in ready for development | Separates producing the plan from judging it. |
+| Blocked is a state of a task inside its phase, not a phase | The task must resume where it stopped, and a separate phase would lose that. |
+| Failures and reached caps block the task the same way as an agent's question | One place to look for everything that waits on a human. |
+| Planning ends when the change validates; approval happens in ready to build | Separates producing the plan from judging it. |
 | Verification may edit code | Small fixes should not need a trip back to building. Findings that need judgement go to a human, who decides what to fix. |
 | Publishing is its own phase | Preparing the pull request and its evidence is real work with its own deliverable. |
 | The change is archived after review approval, just before the merge | Building and planning always have a live change to work from when a task comes back, and the reviewer sees the proposal and spec deltas in the pull request. The cost is one more CI run on an approved pull request. |

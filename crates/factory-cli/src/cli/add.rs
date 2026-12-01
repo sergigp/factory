@@ -47,7 +47,7 @@ mod tests {
                 slug: "add-due-dates".to_string(),
                 description: "Add due dates".to_string(),
                 phase: "backlog".to_string(),
-                needs_human: None,
+                blocked: None,
                 failed_gates: 0,
                 round_cap: None,
                 reported: None,

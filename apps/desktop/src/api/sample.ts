@@ -2,7 +2,7 @@ import type { Board, Task } from "./board";
 
 function task(overrides: Partial<Task> & Pick<Task, "slug" | "description" | "phase">): Task {
   return {
-    needs_human: null,
+    blocked: null,
     failed_gates: 0,
     round_cap: null,
     reported: null,
@@ -24,7 +24,7 @@ export const sampleBoard: Board = {
   phases: [
     "backlog",
     "planning",
-    "ready-for-development",
+    "ready-to-build",
     "building",
     "verification",
     "publishing",
@@ -42,7 +42,7 @@ export const sampleBoard: Board = {
           slug: "rate-limit-by-key",
           description: "Rate limit requests per API key",
           phase: "verification",
-          needs_human: "2 findings need a decision",
+          blocked: "2 findings need a decision",
           waits_on: "human",
           round_cap: 2,
           branch: "rate-limit-by-key",
@@ -73,10 +73,10 @@ export const sampleBoard: Board = {
         task({
           slug: "due-dates",
           description: "Add due dates to todos, with a filter for overdue ones",
-          phase: "ready-for-development",
+          phase: "ready-to-build",
           waits_on: "human",
           branch: "due-dates",
-          next_steps: ["factory approve due-dates", 'factory feedback due-dates "<text>"'],
+          next_steps: ["factory build due-dates", 'factory feedback due-dates "<text>"'],
         }),
         task({
           slug: "edit-todo",

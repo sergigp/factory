@@ -1,10 +1,11 @@
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
@@ -12,6 +13,8 @@ use crate::domain::agent::agent_session::AgentSession;
 const POLL: Duration = Duration::from_millis(200);
 
 pub trait AgentRunner: Send + Sync {
+    /// Fails if no agent can be started on this machine, saying why.
+    fn check(&self) -> anyhow::Result<()>;
     /// Runs the agent to its end and says how its session ended.
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit>;
 }
@@ -33,6 +36,17 @@ impl ClaudeAgentRunner {
 }
 
 impl AgentRunner for ClaudeAgentRunner {
+    fn check(&self) -> anyhow::Result<()> {
+        if is_program(&self.command) {
+            return Ok(());
+        }
+        bail!(
+            "the agent's command `{}` was not found; install it, or set `command` under \
+             [agent] in the config",
+            self.command
+        )
+    }
+
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
         let child = self.spawn(session)?;
         wait(child, session.timeout)
@@ -82,6 +96,17 @@ impl ClaudeAgentRunner {
             .flat_map(|model| ["--model".into(), OsString::from(model)]);
         fixed.into_iter().chain(model).collect()
     }
+}
+
+/// Whether the command names a file, or a program in one of the folders of
+/// `PATH`.
+fn is_program(command: &str) -> bool {
+    let path = Path::new(command);
+    if path.components().count() > 1 {
+        return path.is_file();
+    }
+    std::env::var_os("PATH")
+        .is_some_and(|folders| std::env::split_paths(&folders).any(|dir| dir.join(path).is_file()))
 }
 
 /// Two sessions of a phase started within the same second share a log:
@@ -134,6 +159,8 @@ pub type AgentScript = Box<dyn Fn(&AgentSession) -> AgentExit + Send + Sync>;
 /// the factory as a real agent would, and every session is remembered.
 #[cfg(any(test, feature = "test-support"))]
 pub struct InMemoryAgentRunner {
+    /// Why no agent can be started, if none can.
+    missing: Option<String>,
     scripts: std::sync::Mutex<std::collections::VecDeque<AgentScript>>,
     sessions: std::sync::Mutex<Vec<AgentSession>>,
 }
@@ -142,8 +169,17 @@ pub struct InMemoryAgentRunner {
 impl InMemoryAgentRunner {
     pub fn with(scripts: Vec<AgentScript>) -> Self {
         Self {
+            missing: None,
             scripts: std::sync::Mutex::new(scripts.into()),
             sessions: std::sync::Mutex::new(vec![]),
+        }
+    }
+
+    /// A machine where the agent cannot be started.
+    pub fn missing(problem: &str) -> Self {
+        Self {
+            missing: Some(problem.to_string()),
+            ..Self::with(vec![])
         }
     }
 
@@ -155,6 +191,13 @@ impl InMemoryAgentRunner {
 
 #[cfg(any(test, feature = "test-support"))]
 impl AgentRunner for InMemoryAgentRunner {
+    fn check(&self) -> anyhow::Result<()> {
+        match &self.missing {
+            Some(problem) => bail!("{problem}"),
+            None => Ok(()),
+        }
+    }
+
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
         self.sessions.lock().unwrap().push(session.clone());
         let script = self.scripts.lock().unwrap().pop_front();
@@ -176,6 +219,36 @@ mod tests {
     use super::*;
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task_slug::TaskSlug;
+
+    #[test]
+    fn it_should_say_whether_the_agent_can_be_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let installed = script(dir.path(), "true");
+        let missing = dir.path().join("no-such-agent").display().to_string();
+
+        let checks = [installed.as_str(), "sh", missing.as_str(), "no-such-agent"].map(|command| {
+            ClaudeAgentRunner::new(command, None)
+                .check()
+                .map_err(|problem| problem.to_string())
+        });
+
+        assert_eq!(
+            checks,
+            [
+                Ok(()),
+                Ok(()),
+                Err(format!(
+                    "the agent's command `{missing}` was not found; install it, or set \
+                     `command` under [agent] in the config"
+                )),
+                Err(
+                    "the agent's command `no-such-agent` was not found; install it, or set \
+                     `command` under [agent] in the config"
+                        .to_string()
+                ),
+            ]
+        );
+    }
 
     #[test]
     fn it_should_run_the_agent_in_the_worktree_and_log_what_it_prints() {

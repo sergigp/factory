@@ -18,13 +18,13 @@ project's business: it is in the playbook, not here.
 
 ## Steps
 
-1. `factory status <task> --json`. Stop unless `phase` is `planning` and `needs_human`
-   is null. A task that needs a human waits for an answer; it is not yours to move.
+1. `factory status <task> --json`. Stop unless `phase` is `planning` and `blocked`
+   is null. A blocked task waits for a human's answer; it is not yours to move.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input:
    - `description`, and `note` if present. `note` is feedback on an earlier plan or
      the plan gap that sent the task back; it must be addressed. After a plan gap the
-     task arrives needing a human: by the time you run, they have answered, and their
+     task arrives blocked: by the time you run, they have answered, and their
      answer is the `comment`.
    - `factory question list <task> --json`: every question asked so far. `answered`
      is a decision. `defaulted` means the human left it to you: go with your
@@ -51,18 +51,20 @@ project's business: it is in the playbook, not here.
    `--option`, and its `--recommendation` is your own answer in words. Every question
    has a recommendation: a human may leave a question to you, and then you go with
    it.
-7. `factory report <task> needs-human --reason "<n> question(s): factory question list <task> --open"`.
-   The task waits. When a human answers, planning runs again from step 1.
+7. `factory report <task> needs-human --reason "<n> question(s): factory question list <task> --open"`,
+   then stop. The task is blocked. When a human answers, planning runs again from
+   step 1.
 
 ### The round ends with the plan
 
 5. `factory gate <task>` until it passes: it runs the same check the binary will.
 6. Commit the plan on the task's branch. Update `<task_dir>/exploration.md` with
    what was decided.
-7. `factory report <task> done --advance`.
+7. `factory report <task> done`, then stop. It is the last thing you do.
 
-The task is now in `ready-for-development`. End with a summary of the plan in a few
-lines. Approving it is a human's decision.
+The factory checks the gate once you have stopped and moves the task to
+`ready-to-build`. End with a summary of the plan in a few lines. Approving it is a
+human's decision, and so is running `factory advance`: do neither.
 
 ## Following the playbook
 
@@ -91,4 +93,6 @@ no fallback.
 
 ## If the gate fails
 
-Read the check's detail, fix the plan and report again.
+`factory gate <task>` prints each check: read its detail, fix the plan and run it
+again before you report. If the gate fails after you reported, the task stays in
+planning and a fresh agent starts with `failed_checks` in the status.

@@ -1,7 +1,7 @@
 use factory_core::domain::finding::errors::FindingError;
 use factory_core::domain::question::errors::QuestionError;
 use factory_core::domain::shared::errors::ValidationError;
-use factory_core::domain::task::errors::TaskError;
+use factory_core::domain::task::errors::{AnswerError, TaskError};
 
 /// Every failure a command can end with: a message for the terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +47,18 @@ impl From<QuestionError> for CliError {
         match error {
             QuestionError::Task(cause) => cause.into(),
             QuestionError::Infrastructure(cause) => Self::new(format!("{cause:#}")),
+            other => Self::new(other.to_string()),
+        }
+    }
+}
+
+impl From<AnswerError> for CliError {
+    fn from(error: AnswerError) -> Self {
+        match error {
+            AnswerError::Question(cause) => cause.into(),
+            AnswerError::Finding(cause) => cause.into(),
+            AnswerError::Task(cause) => cause.into(),
+            AnswerError::Infrastructure(cause) => Self::new(format!("{cause:#}")),
             other => Self::new(other.to_string()),
         }
     }

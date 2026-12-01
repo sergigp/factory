@@ -9,9 +9,9 @@ use serde::Serialize;
 use cli::error::CliError;
 use cli::run::TerminalObserver;
 use cli::{
-    Cli, Commands, FindingCommands, QuestionCommands, add, advance, answer, approve, cancel, close,
-    config, decide, feedback, finding_add, finding_fixed, finding_list, gate, history, init,
-    instructions, list, plan, question_add, question_list, remove, report, run, status,
+    Cli, Commands, FindingCommands, QuestionCommands, add, advance, answer, build, cancel, close,
+    config, feedback, finding_add, finding_fixed, finding_list, gate, history, init, instructions,
+    list, plan, question_add, question_list, remove, report, run, status,
 };
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::task_lock::TaskLockGuard;
@@ -61,38 +61,35 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
             show(json, &instructions::run(&services.instructions, task)?)
         }
         Commands::History { task } => show(json, &history::run(&services.finder, task)?),
-        Commands::Plan { task, run } => {
-            let view = locked(&services, &task, || {
-                plan::run(&services.planner, task.clone())
-            })?;
-            show_or_run(json, &services, task, run, &view)
+        Commands::Plan { task } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &plan::run(&services.planner, task)?)
         }
-        Commands::Approve { task, run } => {
-            let view = locked(&services, &task, || {
-                approve::run(&services.reviewer, task.clone())
-            })?;
-            show_or_run(json, &services, task, run, &view)
+        Commands::Build { task } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &build::run(&services.reviewer, task)?)
         }
-        Commands::Feedback { task, text, run } => {
-            let view = locked(&services, &task, || {
-                feedback::run(&services.reviewer, task.clone(), text)
-            })?;
-            show_or_run(json, &services, task, run, &view)
+        Commands::Feedback { task, text } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &feedback::run(&services.reviewer, task, text)?)
         }
-        Commands::Run { task } => show(json, &run::run(&services.runner, task, &TerminalObserver)?),
+        Commands::Run { task: Some(task) } => {
+            show(json, &run::run(&services.runner, task, &TerminalObserver)?)
+        }
+        Commands::Run { task: None } => show(
+            json,
+            &run::run_waiting(&services.runner, &TerminalObserver)?,
+        ),
         Commands::Report {
             task,
             outcome,
             reason,
-            advance,
         } => {
             let _lock = lock(&services, &task)?;
-            let reported = report::run(&services.reporter, task.clone(), outcome, reason)?;
-            if advance && reported.needs_human.is_none() {
-                show_advance(json, &advance::run(&services.advancer, task)?)
-            } else {
-                show(json, &reported)
-            }
+            show(
+                json,
+                &report::run(&services.reporter, task, outcome, reason)?,
+            )
         }
         Commands::Gate { task } => {
             let view = gate::run(&services.finder, &services.gate_checker, task)?;
@@ -107,11 +104,9 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
             let _lock = lock(&services, &task)?;
             show_advance(json, &advance::run(&services.advancer, task)?)
         }
-        Commands::Answer { task, answers, run } => {
-            let view = locked(&services, &task, || {
-                answer::run(&services.answerer, task.clone(), answers)
-            })?;
-            show_or_run(json, &services, task, run, &view)
+        Commands::Answer { task, answers } => {
+            let _lock = lock(&services, &task)?;
+            show(json, &answer::run(&services.answerer, task, answers)?)
         }
         Commands::Question { command } => match command {
             QuestionCommands::Add { task, question } => {
@@ -142,16 +137,6 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
                 &finding_list::run(&services.finding_finder, task, markdown)?,
             ),
         },
-        Commands::Decide {
-            task,
-            decisions,
-            run,
-        } => {
-            let view = locked(&services, &task, || {
-                decide::run(&services.finding_decider, task.clone(), decisions)
-            })?;
-            show_or_run(json, &services, task, run, &view)
-        }
         Commands::Close { task } => {
             let _lock = lock(&services, &task)?;
             show(json, &close::run(&services.closer, task)?)
@@ -173,33 +158,6 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
 fn lock(services: &Services, task: &str) -> Result<TaskLockGuard, CliError> {
     let slug = TaskSlug::new(task)?;
     Ok(services.lock(&slug)?)
-}
-
-/// Does a human's move while holding the task's lock, and lets go of it
-/// before anything else: the agents a `--run` starts take it themselves.
-fn locked<T>(
-    services: &Services,
-    task: &str,
-    action: impl FnOnce() -> Result<T, CliError>,
-) -> Result<T, CliError> {
-    let _lock = lock(services, task)?;
-    action()
-}
-
-/// Shows what a human's move did, or with `--run` goes on with the agents'
-/// phases and shows where the task stopped.
-fn show_or_run<T: Serialize + Display>(
-    json: bool,
-    services: &Services,
-    task: String,
-    run: bool,
-    view: &T,
-) -> Result<ExitCode, CliError> {
-    if run {
-        show(json, &run::run(&services.runner, task, &TerminalObserver)?)
-    } else {
-        show(json, view)
-    }
 }
 
 /// A task that stays where it was because its gate failed is a failure

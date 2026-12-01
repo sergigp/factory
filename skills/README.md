@@ -8,13 +8,16 @@ skills name no tool: no OpenSpec, no language, no pull request skill.
 
 | Skill | Phase | Runs |
 |---|---|---|
-| `factory-next` | any | The driver: reads the task's phase and runs the right skill. |
+| `factory-next` | any | The driver: reads the task's phase, runs the right skill, and advances the task once it reported. |
 | `factory-plan` | Planning | In a fresh subagent, one round at a time: it ends with questions or with the plan. |
 | `factory-build` | Building | In a fresh subagent. |
 | `factory-verify` | Verification | In a fresh subagent, never the one that built. |
 | `factory-publish` | Publishing | In a fresh subagent. |
 
-Each skill is named after its phase, like the binary's `factory plan`.
+Each skill is named after its phase, like the binary's `factory plan`. A phase skill
+ends by reporting how the phase went and stops; it never moves the task. Whoever
+started it checks the gate and moves it: `factory run`, or `factory-next` with
+`factory advance`.
 
 ## Two ways they are used
 

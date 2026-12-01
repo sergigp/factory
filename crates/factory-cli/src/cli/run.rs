@@ -6,7 +6,7 @@ use factory_core::domain::agent::run_observer::RunObserver;
 use factory_core::domain::services::task_runner::{TaskRunner, TaskRunnerApi};
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
-use factory_core::views::run_view::{PhaseRunView, RunView};
+use factory_core::views::run_view::{PhaseRunView, RunListView, RunView};
 
 /// Says on the terminal what happens while a task is driven. It writes to
 /// the error stream, which leaves the output to the result alone.
@@ -21,13 +21,21 @@ pub fn run(
     Ok(runner.run(&slug, observer)?.into())
 }
 
+/// Every task that waits on an agent, one after another.
+pub fn run_waiting(
+    runner: &TaskRunner,
+    observer: &dyn RunObserver,
+) -> Result<RunListView, CliError> {
+    Ok(runner.run_waiting(observer)?.into())
+}
+
 impl RunObserver for TerminalObserver {
-    fn agent_started(&self, phase: Phase, log: &Path) {
-        eprintln!("{phase}: agent started, log: {}", log.display());
+    fn agent_started(&self, slug: &TaskSlug, phase: Phase, log: &Path) {
+        eprintln!("{slug}: {phase}: agent started, log: {}", log.display());
     }
 
     fn phase_ended(&self, run: &PhaseRun) {
-        eprint!("{}", PhaseRunView::from(run));
+        eprint!("{}: {}", run.task.slug, PhaseRunView::from(run));
     }
 }
 
@@ -39,8 +47,9 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, clock, config_repository, finding_repository, playbook, playbook_repository,
-        question_repository, slug, some_config, task_in, task_repository,
+        SLUG, after, clock, config_repository, finding_repository, now, playbook,
+        playbook_repository, question_repository, reported_in, slug, some_config, task_in,
+        task_repository,
     };
     use factory_core::domain::agent::agent_exit::AgentExit;
     use factory_core::domain::agent::run_observer::SilentObserver;
@@ -77,9 +86,9 @@ mod tests {
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
         let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
         let agents = Arc::new(InMemoryAgentRunner::with(vec![
-            reports_done(tasks.clone(), advancer.clone()),
-            reports_done(tasks.clone(), advancer.clone()),
-            reports_done(tasks.clone(), advancer.clone()),
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
         ]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
         let built = passed(
@@ -118,7 +127,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_act_on_an_outcome_the_agent_only_reported() {
+    fn it_should_stop_where_a_human_judges_the_plan() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
         let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
@@ -131,7 +140,7 @@ mod tests {
         let planned = passed(
             in_worktree(Phase::Planning),
             Phase::Planning,
-            Phase::ReadyForDevelopment,
+            Phase::ReadyToBuild,
         );
 
         let response = run(&runner, SLUG.to_string(), &SilentObserver);
@@ -163,7 +172,7 @@ mod tests {
         )]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
         let waiting = Task {
-            needs_human: Some("2 question(s)".to_string()),
+            blocked: Some("2 question(s)".to_string()),
             ..after(
                 agent_started(in_worktree(Phase::Planning), Phase::Planning),
                 "needs-human",
@@ -197,8 +206,8 @@ mod tests {
         let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
         let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::failing(&["ci green"]));
         let agents = Arc::new(InMemoryAgentRunner::with(vec![
-            reports_done(tasks.clone(), advancer.clone()),
-            reports_done(tasks.clone(), advancer.clone()),
+            reports(tasks.clone(), Outcome::Done, None),
+            advances_by_hand(tasks.clone(), advancer.clone()),
         ]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
         let failed_once = Task {
@@ -207,7 +216,7 @@ mod tests {
         };
         let failed_twice = Task {
             failed_gates: 2,
-            needs_human: Some("round cap reached in publishing; gate failed: ci green".to_string()),
+            blocked: Some("round cap reached in publishing; gate failed: ci green".to_string()),
             ..gate_failed(failed_once.clone(), Phase::Publishing)
         };
 
@@ -256,7 +265,7 @@ mod tests {
         };
         let stalled_twice = Task {
             failed_gates: 2,
-            needs_human: Some(format!("round cap reached in publishing; {failed}")),
+            blocked: Some(format!("round cap reached in publishing; {failed}")),
             ..after(
                 agent_started(stalled_once.clone(), Phase::Publishing),
                 "agent stalled",
@@ -287,29 +296,71 @@ mod tests {
     }
 
     #[test]
-    fn it_should_ask_a_human_if_the_phase_has_no_playbook() {
+    fn it_should_start_nothing_if_what_the_run_needs_is_missing() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
         let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
-        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
-        let runner = task_runner(
+        let agents = Arc::new(InMemoryAgentRunner::missing(
+            "the agent's command `claude` was not found",
+        ));
+        let configs = config_repository(
             &dir,
+            &FactoryConfig {
+                building: PhaseConfig::with_playbook("rust-build"),
+                verification: PhaseConfig::with_playbook("rust-audit"),
+                ..some_config()
+            },
+        );
+        let playbooks = PlaybookFinder::new(
+            configs.clone(),
+            playbook_repository(&dir, &[playbook(&dir, "rust-build", Phase::Building)]),
+        );
+        let runner = TaskRunner::new(
             tasks.clone(),
+            configs,
+            playbooks,
             advancer,
             agents.clone(),
-            &some_config(),
+            Arc::new(FakePullRequestRepository::unreachable(
+                "`gh` is not logged in to GitHub",
+            )),
+            TaskLocks::new(dir.paths()),
+            dir.paths(),
+            clock(),
         );
-        let problem =
-            "no playbook declared for building; set `playbook` under [building] in the config";
-        let waiting = Task {
-            needs_human: Some(problem.to_string()),
-            ..after(
-                in_worktree(Phase::Building),
-                "needs-human",
-                Phase::Building,
-                Phase::Building,
-                Some(problem),
-            )
+
+        let response = run(&runner, SLUG.to_string(), &SilentObserver);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "cannot run 'add-due-dates': the agent's command `claude` was not found; `gh` \
+                 is not logged in to GitHub; playbook 'rust-audit' not found; create \
+                 rust-audit.md in the playbooks directory (~/.factory/playbooks, or \
+                 $FACTORY_HOME/playbooks); no playbook declared for publishing; set `playbook` \
+                 under [publishing] in the config"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_act_on_a_report_nobody_acted_on_without_starting_an_agent() {
+        let dir = TestFactoryDir::new();
+        let reported = Task {
+            worktree_path: Some(WORKTREE.to_string()),
+            ..reported_in(Phase::Publishing, Outcome::Done, None)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&reported));
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let published = Task {
+            phase: Phase::Published,
+            reported: None,
+            pull_request_url: Some(PULL_REQUEST.to_string()),
+            ..after(reported, "done", Phase::Publishing, Phase::Published, None)
         };
 
         let response = run(&runner, SLUG.to_string(), &SilentObserver);
@@ -318,22 +369,82 @@ mod tests {
             response,
             Ok(RunView::from(TaskRun {
                 phases: vec![PhaseRun {
-                    phase: Phase::Building,
+                    phase: Phase::Publishing,
                     exit: None,
                     log: None,
-                    task: waiting.clone(),
+                    task: published.clone(),
                 }],
-                task: waiting.clone(),
+                task: published.clone(),
             }))
         );
-        assert_eq!(tasks.list().unwrap(), vec![waiting]);
+        assert_eq!(tasks.list().unwrap(), vec![published]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_run_every_task_that_waits_on_an_agent() {
+        let dir = TestFactoryDir::new();
+        let waiting_on_a_human = Task {
+            slug: TaskSlug::new("json-output").unwrap(),
+            created_at: now() + chrono::Duration::seconds(1),
+            ..in_worktree(Phase::ReadyToBuild)
+        };
+        let tasks = task_repository(
+            &dir,
+            &[in_worktree(Phase::Publishing), waiting_on_a_human.clone()],
+        );
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::Done,
+            None,
+        )]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let published = Task {
+            pull_request_url: Some(PULL_REQUEST.to_string()),
+            ..passed(
+                in_worktree(Phase::Publishing),
+                Phase::Publishing,
+                Phase::Published,
+            )
+        };
+
+        let response = run_waiting(&runner, &SilentObserver);
+
+        assert_eq!(
+            response,
+            Ok(RunListView::from(vec![TaskRun {
+                phases: vec![phase_run(
+                    &dir,
+                    Phase::Publishing,
+                    AgentExit::Completed,
+                    &published
+                )],
+                task: published.clone(),
+            }]))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![published, waiting_on_a_human]);
+        assert_eq!(started(&agents), vec![session(&dir, Phase::Publishing)]);
+    }
+
+    #[test]
+    fn it_should_run_nothing_if_no_task_waits_on_an_agent() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::ReadyToBuild)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let runner = task_runner(&dir, tasks, advancer, agents.clone(), &declared());
+
+        let response = run_waiting(&runner, &SilentObserver);
+
+        assert_eq!(response, Ok(RunListView { runs: vec![] }));
         assert_eq!(started(&agents), vec![]);
     }
 
     #[test]
     fn it_should_run_nothing_if_the_next_move_is_not_an_agents() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[in_worktree(Phase::ReadyForDevelopment)]);
+        let tasks = task_repository(&dir, &[in_worktree(Phase::ReadyToBuild)]);
         let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
         let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
@@ -344,12 +455,12 @@ mod tests {
             response,
             Ok(RunView::from(TaskRun {
                 phases: vec![],
-                task: in_worktree(Phase::ReadyForDevelopment),
+                task: in_worktree(Phase::ReadyToBuild),
             }))
         );
         assert_eq!(
             tasks.list().unwrap(),
-            vec![in_worktree(Phase::ReadyForDevelopment)]
+            vec![in_worktree(Phase::ReadyToBuild)]
         );
         assert_eq!(started(&agents), vec![]);
     }
@@ -391,8 +502,8 @@ mod tests {
         );
     }
 
-    /// Fills in the playbooks, the locks and the clock, which no test
-    /// observes.
+    /// Fills in the playbooks, access to pull requests, the locks and the
+    /// clock, which no test observes.
     fn task_runner(
         dir: &TestFactoryDir,
         tasks: Arc<FileTaskRepository>,
@@ -419,6 +530,7 @@ mod tests {
             playbooks,
             advancer,
             agents,
+            Arc::new(FakePullRequestRepository::empty()),
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),
@@ -473,9 +585,9 @@ mod tests {
         }
     }
 
-    /// An agent that reports done and has the factory act on it, as the
-    /// phase skills tell it to.
-    fn reports_done(tasks: Arc<FileTaskRepository>, advancer: TaskAdvancer) -> AgentScript {
+    /// An agent that reports done and then advances the task by hand, which
+    /// leaves the factory nothing to act on.
+    fn advances_by_hand(tasks: Arc<FileTaskRepository>, advancer: TaskAdvancer) -> AgentScript {
         Box::new(move |session| {
             OutcomeReporter::new(tasks.clone(), clock())
                 .report(&session.slug, Outcome::Done, None)
@@ -486,7 +598,7 @@ mod tests {
     }
 
     /// An agent that reports an outcome and leaves acting on it to the
-    /// factory.
+    /// factory, as the phase skills tell it to.
     fn reports(
         tasks: Arc<FileTaskRepository>,
         outcome: Outcome,

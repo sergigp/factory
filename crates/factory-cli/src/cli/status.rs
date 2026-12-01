@@ -44,10 +44,10 @@ pub fn run(
     })
 }
 
-/// A task that needs a human because findings wait for a decision resumes
-/// by deciding them, not by answering.
+/// A task that is blocked because findings wait for a decision resumes
+/// once each of them is decided: the next step names them.
 fn decide_step(findings: &FindingFinder, task: &Task) -> Result<Option<String>, CliError> {
-    if task.needs_human.is_none() || task.phase != Phase::Verification {
+    if task.blocked.is_none() || task.phase != Phase::Verification {
         return Ok(None);
     }
     let waiting: Vec<String> = findings
@@ -58,7 +58,7 @@ fn decide_step(findings: &FindingFinder, task: &Task) -> Result<Option<String>, 
         .collect();
     Ok(
         (!waiting.is_empty())
-            .then(|| format!("factory decide {} {}", task.slug, waiting.join(" "))),
+            .then(|| format!("factory answer {} {}", task.slug, waiting.join(" "))),
     )
 }
 
@@ -129,7 +129,7 @@ mod tests {
                 slug: "add-due-dates".to_string(),
                 description: "Add due dates".to_string(),
                 phase: "building".to_string(),
-                needs_human: None,
+                blocked: None,
                 failed_gates: 1,
                 round_cap: Some(2),
                 reported: None,
@@ -146,9 +146,9 @@ mod tests {
                 comment: None,
                 failed_checks: None,
                 next_steps: vec![
-                    "factory report add-due-dates done --advance".to_string(),
-                    "factory report add-due-dates plan-gap --reason \"<why>\" --advance"
-                        .to_string(),
+                    "factory run add-due-dates".to_string(),
+                    "factory report add-due-dates done".to_string(),
+                    "factory report add-due-dates plan-gap --reason \"<why>\"".to_string(),
                     "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
                 ],
                 updated_at: "2026-01-01T00:00:00+00:00".to_string(),
@@ -190,10 +190,10 @@ mod tests {
         let situations = [
             task_in(Phase::Backlog),
             task_in(Phase::Planning),
-            task_in(Phase::ReadyForDevelopment),
+            task_in(Phase::ReadyToBuild),
             reported_in(Phase::Building, Outcome::Done, None),
             Task {
-                needs_human: Some("which format?".to_string()),
+                blocked: Some("which format?".to_string()),
                 ..task_in(Phase::Verification)
             },
             task_in(Phase::Published),
@@ -224,14 +224,18 @@ mod tests {
             vec![
                 vec!["factory plan add-due-dates".to_string()],
                 vec![
-                    "factory report add-due-dates done --advance".to_string(),
+                    "factory run add-due-dates".to_string(),
+                    "factory report add-due-dates done".to_string(),
                     "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
                 ],
                 vec![
-                    "factory approve add-due-dates".to_string(),
+                    "factory build add-due-dates".to_string(),
                     "factory feedback add-due-dates \"<text>\"".to_string()
                 ],
-                vec!["factory advance add-due-dates".to_string()],
+                vec![
+                    "factory run add-due-dates".to_string(),
+                    "factory advance add-due-dates".to_string(),
+                ],
                 vec!["factory answer add-due-dates".to_string()],
                 vec!["factory close add-due-dates".to_string()],
                 vec![],
@@ -476,7 +480,7 @@ mod tests {
     fn it_should_say_to_decide_if_findings_wait_for_a_decision() {
         let dir = TestFactoryDir::new();
         let waiting = Task {
-            needs_human: Some("2 findings need a decision".to_string()),
+            blocked: Some("2 findings need a decision".to_string()),
             ..task_in(Phase::Verification)
         };
         let tasks = task_repository(&dir, &[waiting]);
@@ -506,7 +510,7 @@ mod tests {
         assert_eq!(
             view.next_steps,
             vec![
-                "factory decide add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>".to_string()
+                "factory answer add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>".to_string()
             ]
         );
     }
@@ -531,7 +535,7 @@ mod tests {
         let playbooks = PlaybookFinder::new(saved, playbook_repository(&dir, &[]));
         let in_worktree = Task {
             worktree_path: Some("/worktrees/add-due-dates".to_string()),
-            ..task_in(Phase::ReadyForDevelopment)
+            ..task_in(Phase::ReadyToBuild)
         };
         let tasks = [in_worktree, task_in(Phase::Backlog)];
 

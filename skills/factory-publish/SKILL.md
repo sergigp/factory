@@ -18,7 +18,7 @@ not here.
 ## Steps
 
 1. `factory status <task> --json`. Stop unless `phase` is `publishing` and
-   `needs_human` is null.
+   `blocked` is null.
 2. Work in the `worktree` path from the status.
 3. Gather what the playbook needs from the factory:
    - the verification report: `factory finding list <task> --markdown`. It goes in
@@ -28,8 +28,9 @@ not here.
    - `factory question list <task> --json`: what was asked in this phase and the
      answers, if the task resumed after one.
 4. Follow the playbook to push the branch and to create or update the pull request.
-5. Report one outcome:
-   - Pull request open and complete: `factory report <task> done --advance`.
+5. `factory gate <task>` until it passes: it runs the gate without moving the task.
+6. Report one outcome, then stop. It is the last thing you do:
+   - Pull request open and complete: `factory report <task> done`.
    - Something only a human can resolve (evidence that cannot be produced, no remote
      or no permission, a conflict with the base branch, CI that stays red): ask it
      with `factory question add <task> --question "<what failed and what you tried>" [--option "…" --option "…"] --recommendation <letter, or your own words>`,
@@ -62,8 +63,14 @@ no fallback.
 
 ## If the gate fails
 
-`advance` prints each check. Fix what failed and report `done` again. The binary
-allows one retry, then raises needs human itself.
+`factory gate <task>` prints each check: fix what failed and run it again before you
+report. Running it moves nothing and counts no round.
 
-Once the task is in `published`, end with the pull request link. The factory's part
-ends there: a human reviews and merges it, then runs `factory close <task>`.
+The factory checks the gate itself once you have reported and stopped. If it fails
+there, the task stays in this phase and a fresh agent starts with `failed_checks` in
+the status. The binary allows one failed round, then blocks the task for a human.
+
+End with the pull request link and the outcome you reported. Do not run
+`factory advance`: whoever started you does that. Once the gate passes the task is
+`published`, and the factory's part ends: a human reviews and merges the pull
+request, then runs `factory close <task>`.

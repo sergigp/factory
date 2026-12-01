@@ -38,7 +38,7 @@ The format of `questions.md` and how an answer refers to a numbered question (#1
 - **The board cannot answer yet.** The core has the questions, the answers and the notes; the desktop app is still read-only and shows none of them.
 - **#18 The status does not show that a task resumed after an answer.** It looks like a fresh task; only `factory history` shows the answer. The status should carry the answer, or at least say there is one.
 - **#21, #22, #23: done for verification.** There is no hand-written report any more (it is rendered from the findings); residue from a decided fix is a new finding; and the verify skill says the decided round applies the decisions without auditing again.
-- **`reported` is `null` in the status after a needs-human report.** The flag is the record, but an agent expected the outcome there.
+- **`reported` is `null` in the status after a needs-human report.** `blocked` is the record, but an agent expected the outcome there.
 
 ## 2. Publishing
 
@@ -65,7 +65,7 @@ The factory's output is now an open pull request (`published`); a human reviews 
 - **#13 Commit guidance.** The playbook convention covers "commit, do not push". Still unsaid: the commit convention, and one commit or several.
 - **#15 Whether documentation outside the task list (the README) is in scope for building.**
 - **Verification's gate for findings: done.** The gate fails while a finding waits for a decision or for a decided fix. What it cannot check is that the agent recorded everything it found.
-- **A missing playbook: done for `factory run`,** which starts no agent for a phase without one and raises needs human. An agent driven by hand could still report done there.
+- **A missing playbook: done for `factory run`,** whose preflight refuses to start while the task's phase, or one still ahead of it, has none. An agent driven by hand could still report done there.
 - **"Update the plan" is not a decision.** A finding is decided `fix` or `leave`. When the code is right and the plan is stale, the only choice is `leave`.
 
 ## 6. Playbook follow-ups, deferred
@@ -138,13 +138,29 @@ Task `todos-should-have-priorities-or-something` in `todo-cli`, 2026-11-30: a va
 - **Tests added by verification are not in the Test Plan.** The contract now says they are recorded in the findings; whether the plan should be updated is open.
 - **`ci green` does not check which commit**: `gh pr checks` right after a push can report the previous run.
 - **`factory cancel` says nothing about the worktree it removed or the branch it kept.**
-- **`factory finding fixed` and `factory decide` print the whole finding list** on every call.
+- **`factory finding fixed` prints the whole finding list** on every call. (`factory decide` did too; it is now part of `factory answer`, which prints the task.)
 - **Whether the red run of each test cycle happened** rests on the builder's word: 14 of 23 test tasks passed at once in this run.
 - **The reviewer sees findings about the factory's own bookkeeping** (a stale plan, a plan gap) in the pull request's verification table.
 
 ## 10. Commands and naming
 
-- **`factory feedback` only works in `ready-for-development`.** It should work in every phase, published included: after the first real tasks, the moment a human has something to say was most often when reading the pull request, and then the only moves are `close` and `cancel`. To decide before building it:
+Done, after the first real tasks showed the verbs were uneven:
+
+- `approve` is `build`, and `ready-for-development` is `ready-to-build`: `plan`, `build` and `close` each start what they name.
+- `decide` is part of `answer` (`factory answer <task> Q1=a F2=fix "comment"`): one verb for everything a blocked task waits for. Older notes in this file still say `factory decide`.
+- "The needs-human flag" is `blocked` on the task, in the status and in the docs. The outcome an agent reports is still `needs-human`.
+- `--run` is gone from the human verbs: they only change state, and `factory run` is the only verb that starts agents. With no task it runs every task that waits on an agent.
+- `--advance` is gone from `report`: an agent says how its phase ended and stops, and whoever started it checks the gate. `factory advance` stays for driving a task by hand.
+- `factory run` has a preflight: the agent's command, the `gh` login, and a playbook for the task's phase and each one after it.
+- Task files written before the renames are still read.
+
+Still open:
+
+- **The preflight does not check the tools a playbook needs** (`openspec`, the project's own commands), only what the binary itself uses.
+- **A forgotten `factory run` leaves a task parked.** The human verbs print it as the next step, and `factory run` with no task picks everything up, but nothing runs on its own until the work loop exists ([roadmap.md](roadmap.md), iteration 5).
+- **`factory run` with no task stops at the first task it cannot start**, instead of going on with the others and reporting at the end.
+
+- **`factory feedback` only works in `ready-to-build`.** It should work in every phase, published included: after the first real tasks, the moment a human has something to say was most often when reading the pull request, and then the only moves are `close` and `cancel`. To decide before building it:
   - Where the task goes. Feedback on the plan goes back to planning; feedback on the code ("rename this", "this test is flaky") only needs building. Either the human says which, or planning always runs and decides that the plan stands.
   - What happens to an agent that is running the task: refuse while the run lock is held, or stop it.
   - A task that returns after `published` already has an open pull request, and the publishing gate passes without a push (#39).

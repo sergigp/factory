@@ -49,7 +49,7 @@ playbook = "pr-with-evidence"
   A set of playbooks says which checks it needs; [../playbooks/README.md](../playbooks/README.md) has them for the OpenSpec set.
 - The planning table also takes `plan`: where a task's plan goes, relative to its worktree (`plan = "openspec/changes/{task}"`). The factory never reads the plan. It shows the path as `plan` in `factory status`, so a driver or a board can open it without knowing the planning tool.
 - A name resolves to `~/.factory/playbooks/<name>.md`. There is one library, at user level; a repository does not carry playbooks.
-- **A phase with no playbook declared does not run.** The task raises needs human with `no playbook declared for <phase>`. There is no built-in fallback.
+- **A phase with no playbook declared does not run.** `factory run` refuses to start, saying `no playbook declared for <phase>`, for that phase and for any still ahead of the task. There is no built-in fallback.
 - A declared playbook whose file is missing is the same error.
 - `factory status <task> --json` shows the file of the current phase's playbook as `playbook`, so the phase skill does no lookup of its own. When the phase has none it can use, it shows `playbook_problem` instead, with the reason.
 - `factory config` shows the name declared for each phase.
@@ -115,7 +115,7 @@ Every playbook follows these. Where a playbook and these rules disagree, the rul
 
 1. **Nobody is present.** Never ask a question in the conversation, never wait for direction, never present something and stop. What you would ask becomes a recorded question (see [Questions](#questions)). This holds for planning too: it works in rounds, and a round that has something to ask ends with a batch of questions (see [Planning in rounds](#planning-in-rounds)).
 2. **Commit, do not push.** Work that is not committed fails the gate. Only the publishing playbook pushes. Never force-push.
-3. **Do not move the task.** A playbook does not run `factory report`, `advance`, `approve` or `answer`. The phase skill reports the outcome.
+3. **Do not move the task.** A playbook does not run `factory report`, `advance`, `build` or `answer`. The phase skill reports the outcome.
 4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it.
 5. **Use the factory's words.** Results are findings with the statuses below and questions in the format below, not a vocabulary of your own.
 6. **Do not weaken the checks.** No disabled tests, relaxed lint rules or edited config to get through a gate.
@@ -130,7 +130,7 @@ The phase skill needs one of three answers from a playbook, and turns it into th
 |---|---|
 | The work is complete | `done` |
 | Something a human must decide (open questions, or findings that need a decision) | `needs-human` |
-| The plan is wrong or incomplete | `plan-gap`. The task goes back to planning and needs a human there, who says how to close the gap; their answer is the comment planning starts from. |
+| The plan is wrong or incomplete | `plan-gap`. The task goes back to planning, blocked, and a human says how to close the gap; their answer is the comment planning starts from. |
 
 Structured files are written **only through the binary**, never by hand. The binary validates every write.
 
@@ -179,7 +179,7 @@ Commands:
 
 - `factory finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]`: the agent records a finding. It can be recorded as `fixed`, `needs-decision`, `plan-gap` or `left`, never as `to-fix`.
 - `factory finding list <task>`: every finding, the worst first. With `--json` for an agent; with `--markdown` it prints the verification report that goes in the pull request, so no agent writes that report by hand.
-- `factory decide <task> F2=fix F3=leave F4=plan "any comment"`: the human decides. `plan` turns the finding into a plan gap. A finding the agent left can be decided too, which overrules it. The decisions go to the task's history and the comment to its status. Once no finding waits for a decision, a task that needed a human resumes in verification. Until then `factory answer` is refused: deciding is what resumes it.
+- `factory answer <task> F2=fix F3=leave F4=plan "any comment"`: the human decides. `plan` turns the finding into a plan gap. A finding the agent left can be decided too, which overrules it. The decisions go to the task's history and the comment to its status. Once no finding waits for a decision, a blocked task resumes in verification. Until then it stays blocked, and an answer with no decision in it is refused: deciding is what resumes it.
 - `factory finding fixed <task> F2`: the agent marks as fixed a `to-fix` finding it fixed, or a `plan-gap` finding that the revised plan closes.
 
 Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification. They keep their ids when a task comes back for another round.
@@ -218,7 +218,7 @@ A question must stand on its own: a human answers it from a board, not from a co
 
 Commands:
 
-- `factory question add <task> --question … [--context …] [--option … --option …] --recommendation …`: the agent asks. Asking does not pause the task; the phase skill reports needs human once everything is asked.
+- `factory question add <task> --question … [--context …] [--option … --option …] --recommendation …`: the agent asks. Asking does not pause the task; the phase skill reports `needs-human` once everything is asked, which blocks the task.
 - `factory question list <task> [--open]`: what the task asked, with the answers. `--json` for an agent.
 - `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, shown as `comment` in the task's status until the next answer or the end of the phase. The task resumes in its phase.
 
@@ -230,8 +230,8 @@ Planning has the most questions, and a human answers them from a board, not in a
 
 1. The agent reads the task, the earlier answers and its own earlier notes, and explores: the code, the specs, the approaches, the risks.
 2. The round ends one of two ways:
-   - **Questions**: something that changes the plan is open. The agent writes its notes to `exploration.md` in the task folder, asks a small batch of questions, and the task needs a human.
-   - **The plan**: nothing material is open. The agent writes the plan and the task moves to ready for development.
+   - **Questions**: something that changes the plan is open. The agent writes its notes to `exploration.md` in the task folder, asks a small batch of questions, and the task is blocked.
+   - **The plan**: nothing material is open. The agent writes the plan and the task moves to ready to build.
 3. The human reads the notes, answers, and the next round starts from the answers.
 
 What replaces the back and forth of a conversation:
@@ -277,7 +277,7 @@ Most playbooks start as a command written for a human at the keyboard. Convertin
 | Lanes: decide, auto-fix, auto-test, plan-gap. | `needs-decision`, `fixed` (after the fix is applied and committed), `fixed`, `plan-gap`. |
 | "Drop `low` findings entirely." | Record them as `left`. |
 | "Never commit. The user reviews automatic fixes with `git diff`." | Commit each automatic fix. |
-| Step 7: "Present the report. Stop here and wait for direction." | Record the findings and end. The human decides with `factory decide`. |
+| Step 7: "Present the report. Stop here and wait for direction." | Record the findings and end. The human decides with `factory answer`. |
 | Step 8: apply the chosen fixes; hand plan gaps to `/opsx:update`. | Fix the `to-fix` findings when the task comes back; a plan gap ends the phase. |
 | A design without its contract sections is a plan-gap finding. | Unchanged, which is why `rust-audit` belongs to a set whose planning playbook writes those sections. |
 | Four parallel passes plus one verifier per finding, always. | The same passes; in parallel only when the agent can spawn subagents and the diff is large enough to be worth it. |
@@ -286,5 +286,5 @@ Most playbooks start as a command written for a human at the keyboard. Convertin
 
 - **Closing the plan.** With OpenSpec a change is archived once it is merged. The factory stops at the pull request, so nothing does that today.
 - **A human who wants the plan updated instead of the code.** A decision on a finding is `fix` or `leave`. "The code is right, update the plan" has no decision of its own: today it is `leave`, with the stale plan noted in the finding's risk.
-- **A missing playbook is not checked by the gate.** The phase skill refuses to run and raises needs human; nothing in the binary stops a task from being reported done without one.
+- **A missing playbook is not checked by the gate.** `factory run` starts nothing without one, and the phase skill refuses to run; nothing in the binary stops a task driven by hand from being reported done without one.
 - Evidence and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).

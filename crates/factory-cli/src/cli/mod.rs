@@ -3,11 +3,10 @@ use clap::{Args, Parser, Subcommand};
 pub mod add;
 pub mod advance;
 pub mod answer;
-pub mod approve;
+pub mod build;
 pub mod cancel;
 pub mod close;
 pub mod config;
-pub mod decide;
 pub mod error;
 pub mod feedback;
 pub mod finding_add;
@@ -61,7 +60,7 @@ pub enum Commands {
     /// List every task with its phase.
     List {
         /// Only the tasks whose next move is yours: in the backlog, with a
-        /// plan to judge, or needing a human.
+        /// plan to judge, or blocked.
         #[arg(long)]
         waiting: bool,
     },
@@ -72,28 +71,15 @@ pub enum Commands {
     /// Show everything that happened to a task, oldest first.
     History { task: String },
     /// Move a backlog task to planning: create its worktree and branch.
-    Plan {
-        task: String,
-        /// Go on with the agents' phases at once, as `factory run` would.
-        #[arg(long)]
-        run: bool,
-    },
-    /// Approve the plan of a task that is ready for development.
-    Approve {
-        task: String,
-        /// Go on with the agents' phases at once, as `factory run` would.
-        #[arg(long)]
-        run: bool,
-    },
+    Plan { task: String },
+    /// Approve the plan of a task that is ready to build, which moves it to
+    /// building.
+    Build { task: String },
     /// Send the plan of a task back to planning with feedback.
-    Feedback {
-        task: String,
-        text: String,
-        /// Go on with the agents' phases at once, as `factory run` would.
-        #[arg(long)]
-        run: bool,
-    },
-    /// Record the outcome of the task's current phase.
+    Feedback { task: String, text: String },
+    /// Say how the task's current phase ended. It is the last thing a
+    /// phase's agent does: the factory checks the gate and moves the task
+    /// afterwards.
     Report {
         task: String,
         /// done, plan-gap or needs-human.
@@ -101,28 +87,28 @@ pub enum Commands {
         /// Why. Required for needs-human and plan-gap.
         #[arg(long)]
         reason: Option<String>,
-        /// Act on the outcome at once, as `factory advance` would.
-        #[arg(long)]
-        advance: bool,
     },
-    /// Drive a task for as long as the next move is an agent's: start a
-    /// fresh agent for its phase, wait for it, act on what it reported, and
-    /// go on with the next phase. Stops when the task waits on you.
-    Run { task: String },
+    /// Start the agents. Drives a task for as long as the next move is an
+    /// agent's: start a fresh agent for its phase, wait for it, check the
+    /// gate, and go on with the next phase. Stops when the task waits on
+    /// you. Without a task, does so for every task that waits on an agent,
+    /// one after another.
+    Run { task: Option<String> },
     /// Check the gate of the task's current phase without moving the task.
     Gate { task: String },
     /// Act on the reported outcome: check the gate and move the task.
     Advance { task: String },
-    /// Answer a task that needs a human, so it resumes in its phase. A
-    /// question left unanswered is handed to the agent's recommendation.
+    /// Answer a blocked task, so it resumes in its phase: its questions,
+    /// the findings that wait for your decision, or just a comment. A
+    /// question left unanswered is handed to the agent's recommendation;
+    /// the task stays blocked while a finding still waits for a decision.
     Answer {
         task: String,
-        /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`), and
-        /// anything else as a comment.
+        /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`),
+        /// decisions on findings by id (`F2=fix`, `F2=leave`, or `F2=plan`
+        /// when the code is right and the plan must change), and anything
+        /// else as a comment for the agent that resumes.
         answers: Vec<String>,
-        /// Go on with the agents' phases at once, as `factory run` would.
-        #[arg(long)]
-        run: bool,
     },
     /// Ask a human something, and see what a task asked.
     Question {
@@ -133,20 +119,6 @@ pub enum Commands {
     Finding {
         #[command(subcommand)]
         command: FindingCommands,
-    },
-    /// Decide the findings of verification: the ones left for a human, or
-    /// one the agent chose to leave. Once none waits for a decision, the
-    /// task resumes.
-    Decide {
-        task: String,
-        /// One per finding: `F2=fix`, `F2=leave`, or `F2=plan` when the code is
-        /// right and the plan must change. Anything else is a comment for
-        /// the agent that resumes.
-        #[arg(required = true)]
-        decisions: Vec<String>,
-        /// Go on with the agents' phases at once, as `factory run` would.
-        #[arg(long)]
-        run: bool,
     },
     /// Close a published task once its pull request is merged: remove its
     /// worktree and branch.
@@ -159,7 +131,7 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
-    /// Delete the record of a backlog, cancelled or deployed task.
+    /// Delete the record of a backlog, closed or cancelled task.
     Remove { task: String },
 }
 

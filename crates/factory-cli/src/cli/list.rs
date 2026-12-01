@@ -28,7 +28,7 @@ mod tests {
         let newer = Task {
             slug: TaskSlug::new("json-output").unwrap(),
             created_at: now() + Duration::seconds(1),
-            needs_human: Some("which format?".to_string()),
+            blocked: Some("which format?".to_string()),
             ..task_in(Phase::Building)
         };
         let finder = TaskFinder::new(task_repository(&dir, &[newer.clone(), older.clone()]));
@@ -47,11 +47,11 @@ mod tests {
         };
         let backlog = named("a-backlog", some_task());
         let planning = named("b-planning", task_in(Phase::Planning));
-        let ready = named("c-ready", task_in(Phase::ReadyForDevelopment));
+        let ready = named("c-ready", task_in(Phase::ReadyToBuild));
         let stuck = named(
             "d-stuck",
             Task {
-                needs_human: Some("which format?".to_string()),
+                blocked: Some("which format?".to_string()),
                 ..task_in(Phase::Building)
             },
         );

@@ -50,7 +50,7 @@ pub trait TaskAdvancerApi: Send + Sync {
     /// Acts on the outcome reported for the task's phase. The gate is checked
     /// first when the outcome needs it: if it passes the task moves, if it
     /// fails the task stays and a round is counted, and past the cap the task
-    /// needs a human.
+    /// is blocked.
     fn advance(&self, slug: &TaskSlug) -> Result<Advancement, TaskError>;
 }
 

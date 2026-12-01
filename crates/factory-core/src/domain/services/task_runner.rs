@@ -15,12 +15,12 @@ use crate::domain::agent::run_observer::RunObserver;
 use crate::domain::agent::task_run::TaskRun;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -37,6 +37,7 @@ pub struct TaskRunner {
     instructions: PhaseInstructions,
     advancer: TaskAdvancer,
     agents: Arc<dyn AgentRunner>,
+    pull_requests: Arc<dyn PullRequestRepository>,
     locks: TaskLocks,
     paths: FactoryPaths,
     clock: Arc<dyn Clock>,
@@ -50,6 +51,7 @@ impl TaskRunner {
         playbooks: PlaybookFinder,
         advancer: TaskAdvancer,
         agents: Arc<dyn AgentRunner>,
+        pull_requests: Arc<dyn PullRequestRepository>,
         locks: TaskLocks,
         paths: FactoryPaths,
         clock: Arc<dyn Clock>,
@@ -62,6 +64,7 @@ impl TaskRunner {
             playbooks,
             advancer,
             agents,
+            pull_requests,
             locks,
             paths,
             clock,
@@ -76,9 +79,17 @@ pub trait TaskRunnerApi: Send + Sync {
     /// wrong, when the task waits on a human or has nothing left to do; a
     /// task that waits on nobody's agent is returned as it is.
     ///
+    /// Nothing is started unless everything the rest of the way needs is
+    /// there: the agent's command, access to pull requests, and a playbook
+    /// for the task's phase and each one after it.
+    ///
     /// The caller must not hold the task's lock: the agent's own commands
     /// take it.
     fn run(&self, slug: &TaskSlug, observer: &dyn RunObserver) -> Result<TaskRun, TaskError>;
+
+    /// Drives every task whose next move is an agent's, the oldest first,
+    /// one after another. A task another run already drives is left to it.
+    fn run_waiting(&self, observer: &dyn RunObserver) -> Result<Vec<TaskRun>, TaskError>;
 }
 
 impl TaskRunnerApi for TaskRunner {
@@ -90,6 +101,9 @@ impl TaskRunnerApi for TaskRunner {
             .ok_or_else(|| TaskError::AlreadyRunning(slug.clone()))?;
         let mut task = found;
         let mut phases = vec![];
+        if task.waits_on_agent() {
+            self.ensure_ready(&task)?;
+        }
         while task.waits_on_agent() {
             let run = self.run_phase(&task, observer)?;
             observer.phase_ended(&run);
@@ -98,17 +112,29 @@ impl TaskRunnerApi for TaskRunner {
         }
         Ok(TaskRun { phases, task })
     }
+
+    fn run_waiting(&self, observer: &dyn RunObserver) -> Result<Vec<TaskRun>, TaskError> {
+        self.finder
+            .list()?
+            .into_iter()
+            .filter(Task::waits_on_agent)
+            .filter_map(|task| match self.run(&task.slug, observer) {
+                Err(TaskError::AlreadyRunning(_)) => None,
+                run => Some(run),
+            })
+            .collect()
+    }
 }
 
 impl TaskRunner {
     fn run_phase(&self, task: &Task, observer: &dyn RunObserver) -> Result<PhaseRun, TaskError> {
         let (slug, phase) = (&task.slug, task.phase);
-        if let Err(problem) = self.playbooks.find(phase) {
-            return self.stop_without_playbook(slug, format!("{:#}", anyhow::Error::from(problem)));
+        if task.reported.is_some() {
+            return self.act_on_report(slug);
         }
         let session = self.session_for(task)?;
         let started = self.record_start(slug)?;
-        observer.agent_started(phase, &session.log);
+        observer.agent_started(slug, phase, &session.log);
         let exit = self.agents.run(&session)?;
         Ok(PhaseRun {
             phase,
@@ -118,22 +144,45 @@ impl TaskRunner {
         })
     }
 
-    /// A phase without a playbook cannot run: a human declares one.
-    fn stop_without_playbook(
-        &self,
-        slug: &TaskSlug,
-        problem: String,
-    ) -> Result<PhaseRun, TaskError> {
+    /// Everything that would stop the task somewhere on its way, found
+    /// before any agent is paid for.
+    fn ensure_ready(&self, task: &Task) -> Result<(), TaskError> {
+        let problems: Vec<String> = [self.agents.check(), self.pull_requests.check()]
+            .into_iter()
+            .filter_map(Result::err)
+            .map(|problem| format!("{problem:#}"))
+            .chain(self.missing_playbooks(task.phase))
+            .collect();
+        if problems.is_empty() {
+            return Ok(());
+        }
+        Err(TaskError::NotReadyToRun {
+            slug: task.slug.clone(),
+            problems: problems.join("; "),
+        })
+    }
+
+    /// What is wrong with the playbook of the phase and of each one after
+    /// it.
+    fn missing_playbooks(&self, from: Phase) -> Vec<String> {
+        Phase::ALL
+            .into_iter()
+            .skip_while(|phase| *phase != from)
+            .filter_map(|phase| self.playbooks.find(phase).err())
+            .map(|problem| format!("{:#}", anyhow::Error::from(problem)))
+            .collect()
+    }
+
+    /// An outcome was reported and never acted on, as when the run that
+    /// started its agent was stopped: no agent is needed to act on it.
+    fn act_on_report(&self, slug: &TaskSlug) -> Result<PhaseRun, TaskError> {
         let _lock = self.locks.acquire(slug)?;
-        let task = self.finder.find(slug)?;
-        let phase = task.phase;
-        let waiting = task.report(Outcome::NeedsHuman, Some(problem), self.clock.now())?;
-        self.tasks.save(&waiting)?;
+        let phase = self.finder.find(slug)?.phase;
         Ok(PhaseRun {
             phase,
             exit: None,
             log: None,
-            task: waiting,
+            task: self.advancer.advance(slug)?.task,
         })
     }
 
@@ -200,7 +249,7 @@ impl TaskRunner {
 /// Whether the task is no longer the phase's agent's to work on: it moved,
 /// or it waits on a human.
 fn left(task: &Task, phase: Phase) -> bool {
-    task.phase != phase || task.needs_human.is_some()
+    task.phase != phase || task.blocked.is_some()
 }
 
 fn timeout(config: &FactoryConfig) -> Duration {

@@ -17,7 +17,7 @@ here.
 
 ## Steps
 
-1. `factory status <task> --json`. Stop unless `phase` is `building` and `needs_human`
+1. `factory status <task> --json`. Stop unless `phase` is `building` and `blocked`
    is null.
 2. Work in the `worktree` path from the status, never in the main checkout.
 3. Read the input:
@@ -32,13 +32,14 @@ here.
      so go with your recommendation.
 4. Follow the playbook to implement the plan.
 5. Run the build, test and lint commands that `factory config --json` shows, in the
-   worktree, and fix what fails. `factory gate <task>` runs the whole gate without
-   moving the task.
+   worktree, and fix what fails.
 6. Commit everything on the task's branch. Uncommitted files fail the gate.
-7. Report one outcome:
-   - Done: `factory report <task> done --advance`.
+7. `factory gate <task>` until it passes: it runs the whole gate without moving the
+   task.
+8. Report one outcome, then stop. It is the last thing you do:
+   - Done: `factory report <task> done`.
    - The plan is wrong or incomplete, so that building it would mean inventing
-     requirements: `factory report <task> plan-gap --reason "<what is missing>" --advance`.
+     requirements: `factory report <task> plan-gap --reason "<what is missing>"`.
      Do not work around a plan gap.
    - Blocked or unsure about something a human must decide: ask each question (see
      "Asking a human"), then
@@ -88,7 +89,12 @@ it.
 
 ## If the gate fails
 
-`advance` prints each check. Fix the failing ones, commit, and report `done` again.
-The binary allows two more rounds; after that it raises needs human on its own.
+`factory gate <task>` prints each check: fix the failing ones, commit, and run it
+again before you report. Running it moves nothing and counts no round.
 
-Finish with what `factory status <task>` says now.
+The factory checks the gate itself once you have reported and stopped. If it fails
+there, the task stays in this phase and a fresh agent starts with `failed_checks` in
+the status. The binary allows two failed rounds, then blocks the task for a human.
+
+End with the outcome you reported. Do not run `factory advance`: whoever started you
+does that.

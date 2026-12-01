@@ -24,8 +24,10 @@ pub struct Task {
     pub slug: TaskSlug,
     pub description: TaskDescription,
     pub phase: Phase,
-    /// The needs-human flag. While set, the task is paused in its phase.
-    pub needs_human: Option<String>,
+    /// Why the task waits for a human. While set, the task is paused in its
+    /// phase.
+    #[serde(alias = "needs_human")]
+    pub blocked: Option<String>,
     /// Failed gates since the task entered its phase, or since a human answered.
     pub failed_gates: u32,
     pub reported: Option<Report>,
@@ -52,7 +54,7 @@ impl Task {
             slug,
             description,
             phase: Phase::Backlog,
-            needs_human: None,
+            blocked: None,
             failed_gates: 0,
             reported: None,
             pull_request_url: None,
@@ -76,18 +78,19 @@ impl Task {
         Ok(self.moved_to(Phase::Planning, "started", None, now))
     }
 
-    pub fn approve(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        self.ensure_phase(Phase::ReadyForDevelopment, "approve")?;
+    /// A human approves the plan, which starts the build.
+    pub fn build(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_phase(Phase::ReadyToBuild, "build")?;
         let revised = self.note.clone().filter(|_| self.was_built());
         Ok(self.moved_to(Phase::Building, "approved", revised, now))
     }
 
     pub fn give_feedback(self, feedback: String, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        self.ensure_phase(Phase::ReadyForDevelopment, "give feedback on")?;
+        self.ensure_phase(Phase::ReadyToBuild, "give feedback on")?;
         Ok(self.moved_to(Phase::Planning, "feedback", Some(feedback), now))
     }
 
-    /// Records the outcome an agent reports. Needs human raises the flag at
+    /// Records the outcome an agent reports. Needs human blocks the task at
     /// once; any other outcome waits for `advance`.
     pub fn report(
         self,
@@ -97,13 +100,13 @@ impl Task {
     ) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
         match outcome {
-            Outcome::NeedsHuman => self.raise_needs_human(note, now),
+            Outcome::NeedsHuman => self.block(note, now),
             _ => self.record_report(outcome, note, now),
         }
     }
 
     /// Acts on the reported outcome. A failed gate keeps the task in its
-    /// phase and counts a round; past the cap it raises needs human.
+    /// phase and counts a round; past the cap the task is blocked.
     pub fn advance(self, gate: &GateReport, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
         let report = self
@@ -119,7 +122,7 @@ impl Task {
         let moved = self.moved_to(to, report.outcome.as_str(), note, now);
         Ok(match report.outcome {
             Outcome::PlanGap => Self {
-                needs_human: Some(plan_gap_reason(report.note)),
+                blocked: Some(plan_gap_reason(report.note)),
                 ..moved
             },
             _ => moved,
@@ -134,41 +137,22 @@ impl Task {
         comment: Option<String>,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
-        if self.needs_human.is_none() {
-            return Err(TaskError::NotWaitingOnHuman);
-        }
+        self.ensure_blocked()?;
         Ok(Self {
-            needs_human: None,
+            blocked: None,
             failed_gates: 0,
             comment: given(comment),
             ..self.recorded("answered", answer, now)
         })
     }
 
-    /// A human decides findings. It is recorded even when the task does not
-    /// resume yet, and it resumes the task once nothing waits for a
-    /// decision.
-    pub fn decide(
-        self,
-        decisions: String,
-        comment: Option<String>,
-        resumes: bool,
-        now: DateTime<Utc>,
-    ) -> Self {
+    /// A human decides findings without resuming the task: others still
+    /// wait for a decision, or the task was not blocked at all.
+    pub fn decide(self, decisions: String, comment: Option<String>, now: DateTime<Utc>) -> Self {
         let comment = given(comment).or_else(|| self.comment.clone());
-        let recorded = self.recorded("decided", Some(decisions), now);
-        if resumes && recorded.needs_human.is_some() {
-            Self {
-                needs_human: None,
-                failed_gates: 0,
-                comment,
-                ..recorded
-            }
-        } else {
-            Self {
-                comment,
-                ..recorded
-            }
+        Self {
+            comment,
+            ..self.recorded("decided", Some(decisions), now)
         }
     }
 
@@ -178,18 +162,18 @@ impl Task {
     }
 
     /// The phase's agent ended and left nothing for the factory to act on.
-    /// It counts as a round, like a failed gate; past the cap the task
-    /// needs a human.
+    /// It counts as a round, like a failed gate; past the cap the task is
+    /// blocked.
     pub fn stall(self, reason: String, now: DateTime<Utc>) -> Self {
         let phase = self.phase;
         let failed_gates = self.failed_gates + 1;
-        let needs_human = phase
+        let blocked = phase
             .round_cap()
             .filter(|cap| failed_gates > *cap)
             .map(|_| format!("round cap reached in {phase}; {reason}"));
         Self {
             failed_gates,
-            needs_human,
+            blocked,
             reported: None,
             ..self.recorded(AGENT_STALLED, Some(reason), now)
         }
@@ -227,8 +211,7 @@ impl Task {
 
     /// Whether the next move is a human's: a decision, or an answer.
     pub fn waits_on_human(&self) -> bool {
-        self.needs_human.is_some()
-            || matches!(self.phase, Phase::Backlog | Phase::ReadyForDevelopment)
+        self.blocked.is_some() || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
     }
 
     /// Who makes the next move: a human answering or deciding, an agent
@@ -281,29 +264,37 @@ impl Task {
 
     /// Whether `advance` needs the phase's gate checked first.
     pub fn requires_gate(&self) -> bool {
-        self.needs_human.is_none()
+        self.blocked.is_none()
             && self
                 .reported
                 .as_ref()
                 .is_some_and(|report| report.outcome.requires_gate())
     }
 
-    /// The commands that are legal for this task right now.
+    /// The commands that are legal for this task right now: a human's, or
+    /// in a phase where an agent works, the one that starts the agent and
+    /// the ones the agent ends with.
     pub fn next_steps(&self) -> Vec<String> {
         let slug = &self.slug;
-        match (&self.needs_human, self.phase, &self.reported) {
+        match (&self.blocked, self.phase, &self.reported) {
             (_, phase, _) if phase.is_terminal() => vec![],
             (Some(_), _, _) => vec![format!("factory answer {slug}")],
             (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
             (None, Phase::Published, _) => vec![format!("factory close {slug}")],
-            (None, Phase::ReadyForDevelopment, _) => vec![
-                format!("factory approve {slug}"),
+            (None, Phase::ReadyToBuild, _) => vec![
+                format!("factory build {slug}"),
                 format!("factory feedback {slug} \"<text>\""),
             ],
-            (None, _, Some(_)) => vec![format!("factory advance {slug}")],
-            (None, phase, None) => reportable_outcomes(phase)
-                .into_iter()
-                .map(|outcome| report_command(slug, outcome))
+            (None, _, Some(_)) => vec![
+                format!("factory run {slug}"),
+                format!("factory advance {slug}"),
+            ],
+            (None, phase, None) => once(format!("factory run {slug}"))
+                .chain(
+                    reportable_outcomes(phase)
+                        .into_iter()
+                        .map(|outcome| report_command(slug, outcome)),
+                )
                 .collect(),
         }
     }
@@ -319,9 +310,16 @@ impl Task {
         }
     }
 
+    fn ensure_blocked(&self) -> Result<(), TaskError> {
+        match self.blocked {
+            Some(_) => Ok(()),
+            None => Err(TaskError::NotBlocked),
+        }
+    }
+
     fn ensure_not_waiting(&self) -> Result<(), TaskError> {
-        match &self.needs_human {
-            Some(reason) => Err(TaskError::WaitingOnHuman(reason.clone())),
+        match &self.blocked {
+            Some(reason) => Err(TaskError::Blocked(reason.clone())),
             None => Ok(()),
         }
     }
@@ -337,7 +335,7 @@ impl Task {
     /// looks like a first.
     fn revised_plan_note(&self, to: Phase) -> Option<String> {
         match (self.phase, to, &self.note) {
-            (Phase::Planning, Phase::ReadyForDevelopment, Some(note)) => {
+            (Phase::Planning, Phase::ReadyToBuild, Some(note)) => {
                 Some(format!("{PLAN_REVISED}{note}"))
             }
             _ => None,
@@ -351,11 +349,7 @@ impl Task {
         })
     }
 
-    fn raise_needs_human(
-        self,
-        reason: Option<String>,
-        now: DateTime<Utc>,
-    ) -> Result<Self, TaskError> {
+    fn block(self, reason: Option<String>, now: DateTime<Utc>) -> Result<Self, TaskError> {
         if !self.phase.accepts_needs_human() {
             return Err(TaskError::InvalidOutcome {
                 outcome: Outcome::NeedsHuman,
@@ -364,7 +358,7 @@ impl Task {
         }
         let reason = given(reason).ok_or(TaskError::MissingReason(Outcome::NeedsHuman))?;
         Ok(Self {
-            needs_human: Some(reason.clone()),
+            blocked: Some(reason.clone()),
             reported: None,
             ..self.recorded(Outcome::NeedsHuman.as_str(), Some(reason), now)
         })
@@ -394,13 +388,13 @@ impl Task {
         let phase = self.phase;
         let failed_gates = self.failed_gates + 1;
         let failures = gate.failures();
-        let needs_human = phase
+        let blocked = phase
             .round_cap()
             .filter(|cap| failed_gates > *cap)
             .map(|_| format!("round cap reached in {phase}; gate failed: {failures}"));
         Self {
             failed_gates,
-            needs_human,
+            blocked,
             reported: None,
             ..self.recorded(GATE_FAILED, Some(failures), now)
         }
@@ -411,7 +405,7 @@ impl Task {
         let from = self.phase;
         Self {
             phase: to,
-            needs_human: None,
+            blocked: None,
             failed_gates: 0,
             reported: None,
             note: note.clone(),
@@ -470,18 +464,12 @@ fn reportable_outcomes(phase: Phase) -> Vec<Outcome> {
         .collect()
 }
 
-/// The whole command an agent types to report an outcome and act on it.
-/// Needs human takes effect at once, so it has nothing to advance.
+/// The whole command an agent types to report an outcome.
 fn report_command(slug: &TaskSlug, outcome: Outcome) -> String {
     let reason = if outcome.requires_reason() {
         " --reason \"<why>\""
     } else {
         ""
     };
-    let advance = if outcome == Outcome::NeedsHuman {
-        ""
-    } else {
-        " --advance"
-    };
-    format!("factory report {slug} {outcome}{reason}{advance}")
+    format!("factory report {slug} {outcome}{reason}")
 }

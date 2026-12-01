@@ -78,13 +78,13 @@ mod tests {
         let dir = TestFactoryDir::new();
         let instructions = PhaseInstructions::new(TaskFinder::new(task_repository(
             &dir,
-            &[task_in(Phase::ReadyForDevelopment)],
+            &[task_in(Phase::ReadyToBuild)],
         )));
 
         assert_eq!(
             run(&instructions, SLUG.to_string()),
             Err(CliError::new(
-                "no agent works in ready-for-development: there is nothing to run"
+                "no agent works in ready-to-build: there is nothing to run"
             ))
         );
     }

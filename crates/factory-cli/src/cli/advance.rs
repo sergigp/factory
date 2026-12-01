@@ -13,7 +13,7 @@ pub struct AdvanceView {
     pub from: String,
     pub to: String,
     pub moved: bool,
-    pub needs_human: Option<String>,
+    pub blocked: Option<String>,
     /// Who makes the next move now: human, reviewer, agent, factory or
     /// nobody.
     pub waits_on: String,
@@ -37,7 +37,7 @@ impl From<Advancement> for AdvanceView {
             from: advancement.from.to_string(),
             to: task.phase.to_string(),
             moved: advancement.from != task.phase,
-            needs_human: task.needs_human,
+            blocked: task.blocked,
             checks: advancement
                 .gate
                 .checks
@@ -56,8 +56,8 @@ impl fmt::Display for AdvanceView {
             writeln!(f, "{}  stays in [{}]: gate failed", self.slug, self.from)?;
         }
         self.checks.iter().try_for_each(|check| check.fmt(f))?;
-        if let Some(reason) = &self.needs_human {
-            writeln!(f, "  needs human:  {reason}")?;
+        if let Some(reason) = &self.blocked {
+            writeln!(f, "  blocked:      {reason}")?;
         }
         if self.moved {
             writeln!(
@@ -123,12 +123,12 @@ mod tests {
             FakeCheckRunner::passing(),
         );
         let expected = Task {
-            phase: Phase::ReadyForDevelopment,
+            phase: Phase::ReadyToBuild,
             ..after(
                 task_in(Phase::Planning),
                 "done",
                 Phase::Planning,
-                Phase::ReadyForDevelopment,
+                Phase::ReadyToBuild,
                 None,
             )
         };
@@ -140,16 +140,16 @@ mod tests {
             Ok(AdvanceView {
                 slug: "add-due-dates".to_string(),
                 from: "planning".to_string(),
-                to: "ready-for-development".to_string(),
+                to: "ready-to-build".to_string(),
                 moved: true,
-                needs_human: None,
+                blocked: None,
                 waits_on: "human".to_string(),
                 checks: vec![
                     check("questions answered", true, "no questions"),
                     check("plan validates", true, "openspec validate add-due-dates")
                 ],
                 next_steps: vec![
-                    "factory approve add-due-dates".to_string(),
+                    "factory build add-due-dates".to_string(),
                     "factory feedback add-due-dates \"<text>\"".to_string()
                 ],
             })
@@ -174,14 +174,14 @@ mod tests {
             FakeCheckRunner::passing(),
         );
         let expected = Task {
-            phase: Phase::ReadyForDevelopment,
+            phase: Phase::ReadyToBuild,
             reported: None,
             comment: None,
             ..after(
                 sent_back,
                 "done",
                 Phase::Planning,
-                Phase::ReadyForDevelopment,
+                Phase::ReadyToBuild,
                 Some("plan revised after: the design has no test plan"),
             )
         };
@@ -345,7 +345,7 @@ mod tests {
         );
         let expected = Task {
             failed_gates: 3,
-            needs_human: Some("round cap reached in building; gate failed: test".to_string()),
+            blocked: Some("round cap reached in building; gate failed: test".to_string()),
             ..after(
                 task_in(Phase::Building),
                 "gate failed",
@@ -364,7 +364,7 @@ mod tests {
                 from: "building".to_string(),
                 to: "building".to_string(),
                 moved: false,
-                needs_human: Some("round cap reached in building; gate failed: test".to_string()),
+                blocked: Some("round cap reached in building; gate failed: test".to_string()),
                 waits_on: "human".to_string(),
                 checks: vec![
                     check("questions answered", true, "no questions"),
@@ -447,7 +447,7 @@ mod tests {
         );
         let expected = Task {
             failed_gates: 2,
-            needs_human: Some(
+            blocked: Some(
                 "round cap reached in publishing; gate failed: pull request open".to_string(),
             ),
             ..after(
@@ -499,7 +499,7 @@ mod tests {
         );
         let expected = Task {
             phase: Phase::Planning,
-            needs_human: Some("plan gap: no spec for overdue tasks".to_string()),
+            blocked: Some("plan gap: no spec for overdue tasks".to_string()),
             ..after(
                 task_in(Phase::Building),
                 "plan-gap",
@@ -632,7 +632,7 @@ mod tests {
     fn it_should_fail_to_advance_if_task_is_waiting_on_a_human() {
         let dir = TestFactoryDir::new();
         let waiting = Task {
-            needs_human: Some("plan gap".to_string()),
+            blocked: Some("plan gap".to_string()),
             ..task_in(Phase::Planning)
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
@@ -646,10 +646,7 @@ mod tests {
 
         let response = run(&advancer, SLUG.to_string());
 
-        assert_eq!(
-            response,
-            Err(CliError::new("task is waiting on a human: plan gap"))
-        );
+        assert_eq!(response, Err(CliError::new("task is blocked: plan gap")));
         assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }
 
@@ -700,7 +697,7 @@ mod tests {
             from: from.to_string(),
             to: task.phase.to_string(),
             moved: from != task.phase,
-            needs_human: task.needs_human.clone(),
+            blocked: task.blocked.clone(),
             waits_on: task.waits_on().to_string(),
             checks,
             next_steps: task.next_steps(),

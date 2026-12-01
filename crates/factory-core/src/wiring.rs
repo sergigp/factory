@@ -7,7 +7,6 @@ use std::sync::Arc;
 use crate::domain::project::project::Project;
 use crate::domain::services::config_finder::ConfigFinder;
 use crate::domain::services::factory_initialiser::FactoryInitialiser;
-use crate::domain::services::finding_decider::FindingDecider;
 use crate::domain::services::finding_finder::FindingFinder;
 use crate::domain::services::finding_fixer::FindingFixer;
 use crate::domain::services::finding_recorder::FindingRecorder;
@@ -17,10 +16,10 @@ use crate::domain::services::phase_instructions::PhaseInstructions;
 use crate::domain::services::plan_reviewer::PlanReviewer;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::project_finder::ProjectFinder;
-use crate::domain::services::question_answerer::QuestionAnswerer;
 use crate::domain::services::question_finder::QuestionFinder;
 use crate::domain::services::question_recorder::QuestionRecorder;
 use crate::domain::services::task_advancer::TaskAdvancer;
+use crate::domain::services::task_answerer::TaskAnswerer;
 use crate::domain::services::task_canceller::TaskCanceller;
 use crate::domain::services::task_closer::TaskCloser;
 use crate::domain::services::task_creator::TaskCreator;
@@ -75,7 +74,7 @@ pub struct Services {
     pub gate_checker: GateChecker,
     pub advancer: TaskAdvancer,
     pub runner: TaskRunner,
-    pub answerer: QuestionAnswerer,
+    pub answerer: TaskAnswerer,
     pub question_recorder: QuestionRecorder,
     pub question_finder: QuestionFinder,
     pub canceller: TaskCanceller,
@@ -84,7 +83,6 @@ pub struct Services {
     pub finding_recorder: FindingRecorder,
     pub finding_finder: FindingFinder,
     pub finding_fixer: FindingFixer,
-    pub finding_decider: FindingDecider,
     locks: TaskLocks,
 }
 
@@ -180,12 +178,13 @@ impl Services {
                 playbook_finder,
                 advancer,
                 Arc::new(ClaudeAgentRunner::new(agent.command, agent.model)),
+                pull_requests.clone(),
                 locks.clone(),
                 paths.clone(),
                 clock.clone(),
             ),
             gate_checker,
-            answerer: QuestionAnswerer::new(
+            answerer: TaskAnswerer::new(
                 tasks.clone(),
                 questions.clone(),
                 findings.clone(),
@@ -195,8 +194,7 @@ impl Services {
             question_finder: QuestionFinder::new(tasks.clone(), questions),
             finding_recorder: FindingRecorder::new(tasks.clone(), findings.clone()),
             finding_finder: FindingFinder::new(tasks.clone(), findings.clone()),
-            finding_fixer: FindingFixer::new(tasks.clone(), findings.clone()),
-            finding_decider: FindingDecider::new(tasks.clone(), findings, clock.clone()),
+            finding_fixer: FindingFixer::new(tasks.clone(), findings),
             closer: TaskCloser::new(
                 tasks.clone(),
                 pull_requests.clone(),

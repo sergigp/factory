@@ -10,7 +10,9 @@ use super::outcome::Outcome;
 pub enum Phase {
     Backlog,
     Planning,
-    ReadyForDevelopment,
+    /// Tasks saved before the rename say `ready-for-development`.
+    #[serde(alias = "ready-for-development")]
+    ReadyToBuild,
     Building,
     Verification,
     Publishing,
@@ -25,7 +27,7 @@ impl Phase {
     pub const ALL: [Phase; 9] = [
         Phase::Backlog,
         Phase::Planning,
-        Phase::ReadyForDevelopment,
+        Phase::ReadyToBuild,
         Phase::Building,
         Phase::Verification,
         Phase::Publishing,
@@ -38,7 +40,7 @@ impl Phase {
         match self {
             Phase::Backlog => "backlog",
             Phase::Planning => "planning",
-            Phase::ReadyForDevelopment => "ready-for-development",
+            Phase::ReadyToBuild => "ready-to-build",
             Phase::Building => "building",
             Phase::Verification => "verification",
             Phase::Publishing => "publishing",
@@ -53,11 +55,11 @@ impl Phase {
     }
 
     /// The transition table for reported outcomes. `None` means the outcome
-    /// is not valid in this phase. Human decisions (start, approve, feedback,
+    /// is not valid in this phase. Human decisions (plan, build, feedback,
     /// close, cancel) are transitions on the task itself.
     pub fn after(self, outcome: Outcome) -> Option<Phase> {
         match (self, outcome) {
-            (Phase::Planning, Outcome::Done) => Some(Phase::ReadyForDevelopment),
+            (Phase::Planning, Outcome::Done) => Some(Phase::ReadyToBuild),
             (Phase::Building, Outcome::Done) => Some(Phase::Verification),
             (Phase::Building, Outcome::PlanGap) => Some(Phase::Planning),
             (Phase::Verification, Outcome::Done) => Some(Phase::Publishing),
@@ -68,7 +70,7 @@ impl Phase {
     }
 
     /// How many times the gate may fail, or the phase's agent may end
-    /// without an outcome, before the task needs a human.
+    /// without an outcome, before the task is blocked.
     pub fn round_cap(self) -> Option<u32> {
         match self {
             Phase::Planning | Phase::Building | Phase::Verification => Some(2),
@@ -116,7 +118,7 @@ mod tests {
     const PHASES: [Phase; 9] = [
         Phase::Backlog,
         Phase::Planning,
-        Phase::ReadyForDevelopment,
+        Phase::ReadyToBuild,
         Phase::Building,
         Phase::Verification,
         Phase::Publishing,
@@ -139,7 +141,7 @@ mod tests {
         assert_eq!(
             transitions,
             vec![
-                (Phase::Planning, Outcome::Done, Phase::ReadyForDevelopment),
+                (Phase::Planning, Outcome::Done, Phase::ReadyToBuild),
                 (Phase::Building, Outcome::Done, Phase::Verification),
                 (Phase::Building, Outcome::PlanGap, Phase::Planning),
                 (Phase::Verification, Outcome::Done, Phase::Publishing),

@@ -15,7 +15,7 @@ pub struct PhaseRunView {
     pub log: Option<String>,
     /// The phase the task was in afterwards.
     pub to: String,
-    pub needs_human: Option<String>,
+    pub blocked: Option<String>,
 }
 
 /// What `factory run` did: the phases it ran, and the task where it stopped.
@@ -23,6 +23,14 @@ pub struct PhaseRunView {
 pub struct RunView {
     pub phases: Vec<PhaseRunView>,
     pub task: TaskView,
+}
+
+/// What `factory run` did without a task: one run per task that waited on
+/// an agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct RunListView {
+    pub runs: Vec<RunView>,
 }
 
 impl From<&PhaseRun> for PhaseRunView {
@@ -35,7 +43,7 @@ impl From<&PhaseRun> for PhaseRunView {
                 .unwrap_or_else(|| "no agent was started".to_string()),
             log: run.log.as_ref().map(|log| log.display().to_string()),
             to: run.task.phase.to_string(),
-            needs_human: run.task.needs_human.clone(),
+            blocked: run.task.blocked.clone(),
         }
     }
 }
@@ -49,11 +57,19 @@ impl From<TaskRun> for RunView {
     }
 }
 
+impl From<Vec<TaskRun>> for RunListView {
+    fn from(runs: Vec<TaskRun>) -> Self {
+        Self {
+            runs: runs.into_iter().map(RunView::from).collect(),
+        }
+    }
+}
+
 impl fmt::Display for PhaseRunView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.phase, self.agent)?;
-        match &self.needs_human {
-            Some(reason) => writeln!(f, "; needs human: {reason}"),
+        match &self.blocked {
+            Some(reason) => writeln!(f, "; blocked: {reason}"),
             None if self.to != self.phase => writeln!(f, "; moved to {}", self.to),
             None => writeln!(f, "; still in {}", self.to),
         }
@@ -68,5 +84,15 @@ impl fmt::Display for RunView {
             writeln!(f, "nothing to run: the next move is not an agent's")?;
         }
         write!(f, "{}", self.task)
+    }
+}
+
+impl fmt::Display for RunListView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.runs.is_empty() {
+            return writeln!(f, "nothing to run: no task waits on an agent");
+        }
+        let shown: Vec<String> = self.runs.iter().map(|run| run.task.to_string()).collect();
+        write!(f, "{}", shown.join("\n"))
     }
 }

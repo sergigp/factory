@@ -8,7 +8,7 @@ The binary keeps the rules; agents do the work of a phase. Nothing an agent says
 
 ```mermaid
 flowchart TD
-    human["You<br/>add, plan, approve, answer, close"]
+    human["You<br/>add, plan, answer, build, close, run"]
     agent["Agent of a phase<br/>status, question, finding, report"]
     cli["factory-cli<br/>one thin command per verb"]
     core["factory-core<br/>phases, transitions, gates, round caps"]
@@ -61,7 +61,27 @@ Nothing is saved before the last step. If git fails, the task is still in the ba
 
 ## What you type, and what runs
 
-`factory run <task>` drives a task for as long as the next move is an agent's. `--run` on a human verb does the verb and then the same.
+Your commands only change the task's state. `factory run <task>` is the only one that starts agents: it drives a task for as long as the next move is an agent's, and without a task it does so for every task that waits on one.
+
+```mermaid
+stateDiagram-v2
+    direction TB
+    [*] --> backlog: you: factory add
+    backlog --> planning: you: factory plan
+    planning --> ready_to_build: agent reports done, gate passes
+    ready_to_build --> building: you: factory build
+    ready_to_build --> planning: you: factory feedback
+    building --> verification: agent reports done, gate passes
+    building --> planning: agent reports plan-gap (blocked)
+    verification --> publishing: agent reports done, gate passes
+    verification --> planning: agent reports plan-gap (blocked)
+    publishing --> published: agent reports done, gate passes
+    published --> closed: you: factory close
+    closed --> [*]
+    ready_to_build: ready-to-build
+```
+
+In planning, building, verification and publishing an agent works, started by `factory run`. Any of them can also stop **blocked**: the task stays in its phase with a reason, until you run `factory answer`.
 
 ```mermaid
 sequenceDiagram
@@ -69,18 +89,21 @@ sequenceDiagram
     participant F as factory
     participant A as claude -p (a fresh one each time)
 
-    You->>F: factory plan <task> --run
+    You->>F: factory plan <task>
+    You->>F: factory run <task>
     F->>A: planning, round 1
-    A-->>F: questions, needs-human
-    F-->>You: stops: questions to answer
+    A-->>F: questions, report needs-human
+    F-->>You: stops: blocked, questions to answer
 
-    You->>F: factory answer <task> Q1=a --run
+    You->>F: factory answer <task> Q1=a
+    You->>F: factory run <task>
     F->>A: planning, round 2
     A-->>F: plan committed, report done
     Note over F: gate: plan validates
-    F-->>You: stops: plan ready
+    F-->>You: stops: ready-to-build
 
-    You->>F: factory approve <task> --run
+    You->>F: factory build <task>
+    You->>F: factory run <task>
     F->>A: building
     A-->>F: report done
     Note over F: gate: committed, build, test, lint
@@ -103,37 +126,39 @@ What `factory run` does for each phase (`TaskRunner` in `crates/factory-core/src
 
 ```mermaid
 flowchart TD
+    preflight{"Preflight, once:<br/>agent command, gh login,<br/>a playbook for every phase left"}
+    refuse["Fail with what is missing<br/>nothing is started"]
     whose{"Whose move is it?"}
     stop["Print the status and exit"]
-    playbook{"Does the phase have<br/>a usable playbook?"}
-    nohuman["Raise needs-human<br/>nothing is started"]
     start["Record 'agent started'<br/>(short task lock)"]
     spawn["Spawn claude -p in the worktree<br/>prompt, allowlist, timeout, log file"]
-    work["The agent works, then runs<br/>factory report done --advance"]
-    gate["The binary runs the gate<br/>inside that advance"]
+    work["The agent works, runs factory gate<br/>to check itself, then<br/>factory report done, and exits"]
     settle{"The agent exited.<br/>What is on the task?"}
     nothing["Nothing to do"]
-    advance["Run the gate and advance"]
-    stall["Count a round: 'agent stalled'<br/>past the cap: needs-human"]
+    advance["The binary runs the gate<br/>passes: next phase<br/>fails: count a round"]
+    stall["Count a round: 'agent stalled'<br/>past the cap: blocked"]
 
-    whose -- an agent's --> playbook
+    preflight -- something is missing --> refuse
+    preflight -- all there --> whose
+    whose -- an agent's --> start
     whose -- a human's, or nobody's --> stop
-    playbook -- no --> nohuman --> stop
-    playbook -- yes --> start --> spawn --> work --> gate --> settle
-    settle -- "it moved, or needs a human,<br/>or its gate failed" --> nothing
-    settle -- "an outcome reported,<br/>not acted on" --> advance
+    start --> spawn --> work --> settle
+    settle -- "it is blocked<br/>(the agent reported needs-human)" --> nothing
+    settle -- "an outcome reported" --> advance
     settle -- "nothing at all" --> stall
     nothing --> whose
     advance --> whose
     stall --> whose
 ```
 
+The agent only says how its phase ended (`factory report`). Checking that and moving the task is the binary's, after the agent is gone. An outcome that was reported and never acted on, as when a run was stopped right after its agent, is acted on by the next `factory run` without starting an agent.
+
 Whose move it is comes from the task alone (`Task::waits_on`):
 
 | `waits_on` | When |
 |---|---|
-| `human` | backlog, ready-for-development, or needs-human is raised |
-| `agent` | planning, building, verification or publishing, with no flag raised |
+| `human` | backlog, ready-to-build, or the task is blocked |
+| `agent` | planning, building, verification or publishing, and not blocked |
 | `nobody` | published, closed or cancelled |
 
 Two locks, both files next to the task's folder:
@@ -144,6 +169,8 @@ Two locks, both files next to the task's folder:
 | `tasks/<slug>.run.lock` | for the whole of `factory run` | One agent per task. The system frees it when the process ends, however it ends. |
 
 The task lock is not held while an agent works, which is why the agent's own `factory report` is not kept waiting.
+
+**The preflight** runs before the first agent of a run, so a task does not get three phases in and then stop on something that was knowable at the start. It fails, naming everything missing, unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a usable playbook.
 
 **Ctrl-C** stops `factory run` and its agent. The work stays in the worktree, the task stays in its phase, and the next `factory run` starts a fresh agent for it.
 
@@ -162,7 +189,7 @@ flowchart TD
         questions["factory question list<br/>your answers"]
         work["The plan and the code<br/>in the worktree"]
     end
-    report["factory report &lt;outcome&gt;<br/>done, plan-gap or needs-human"]
+    report["factory gate, then<br/>factory report &lt;outcome&gt;<br/>done, plan-gap or needs-human"]
 
     prompt --> session --> reads --> report
 ```
@@ -171,9 +198,9 @@ flowchart TD
 
 | Layer | Where | Says |
 |---|---|---|
-| Skill | `skills/factory-<phase>/SKILL.md`, compiled into the binary | The protocol: read the status, nobody is present, never push in building, end with `factory report`. |
+| Skill | `skills/factory-<phase>/SKILL.md`, compiled into the binary | The protocol: read the status, nobody is present, never push in building, check with `factory gate`, end with `factory report` and stop. |
 | Playbook | `~/.factory/playbooks/<name>.md`, declared per phase in the config | How this kind of project does the work. |
-| Allowlist | `[agent] allowed_tools` in the config | What the process may use at all. Anything else is refused, and the agent reports needs-human. |
+| Allowlist | `[agent] allowed_tools` in the config | What the process may use at all. Anything else is refused, and the agent works around it or reports needs-human. |
 
 | Phase | Skill | Playbook of the Rust set | Leaves |
 |---|---|---|---|
@@ -186,7 +213,17 @@ The allowlist an agent gets is the configured list plus `Bash(<program> *)` for 
 
 ## What the binary checks
 
-All run by the binary, in the worktree, when an outcome of `done` is acted on. "Declared" comes from the project's `config.toml`.
+An agent ends its phase with one of three outcomes:
+
+| Outcome | Means | The binary then |
+|---|---|---|
+| `done` | The phase's work is finished. | runs the gate; moves the task only if it passes |
+| `needs-human` | It cannot go on without a person. | blocks the task in its phase, with the reason |
+| `plan-gap` (building, verification) | The plan is wrong or incomplete. | sends the task back to planning, blocked |
+
+There is no "failed": an agent that cannot finish reports `needs-human`, and one that is wrong about being done, crashes or runs out of time is caught by the gate and the round caps.
+
+The checks are all run by the binary, in the worktree, when an outcome of `done` is acted on. "Declared" comes from the project's `config.toml`.
 
 | Phase | Built in | Declared | Failed rounds allowed |
 |---|---|---|---|
@@ -196,22 +233,22 @@ All run by the binary, in the worktree, when an outcome of `done` is acted on. "
 | publishing | questions answered, pull request open | the phase's `checks` | 1 |
 
 - **Questions answered:** an agent that asks something must stop and report needs-human, not report done.
-- **A round** is a failed gate, or an agent that ended and left nothing (it crashed, ran out of time, or just stopped). Past the cap the task needs a human.
-- Before anything is started: the phase has a playbook.
-- `factory gate <task>` runs the same checks without moving the task.
+- **A round** is a failed gate, or an agent that ended and left nothing (it crashed, ran out of time, or just stopped). Past the cap the task is blocked.
+- Before anything is started: the preflight.
+- `factory gate <task>` runs the same checks without moving the task or counting a round. Agents run it before they report.
 
 ## Where it stops for you
 
-| Stop | You do |
-|---|---|
-| Planning asked questions | `factory answer <task> Q1=a … --run` |
-| The plan is ready | read it, then `factory approve <task> --run` or `factory feedback <task> "…" --run` |
-| Verification needs a decision on findings | `factory decide <task> F2=fix … --run` |
-| A round cap was reached, or a phase has no playbook | fix the cause, then `factory answer <task> "…" --run` |
-| Building or verification found a plan gap | `factory answer <task> "…" --run`, which plans again |
-| Published | review and merge on GitHub, then `factory close <task>` |
+| Stop | The task is | You do |
+|---|---|---|
+| Planning asked questions | blocked in planning | `factory answer <task> Q1=a …` |
+| The plan is ready | in ready-to-build | read it, then `factory build <task>` or `factory feedback <task> "…"` |
+| Verification needs a decision on findings | blocked in verification | `factory answer <task> F2=fix F3=leave …` |
+| A round cap was reached | blocked in its phase | fix the cause, then `factory answer <task> "…"` |
+| Building or verification found a plan gap | blocked in planning | `factory answer <task> "…"`, and planning runs again |
+| Published | in published | review and merge on GitHub, then `factory close <task>` |
 
-`factory list --waiting` shows every task that waits on you.
+After each of them except the last, `factory run <task>` starts the agents again. `factory list --waiting` shows every task that waits on you, and `factory run` with no task picks up every task that waits on an agent.
 
 ## Where things are
 
@@ -223,7 +260,7 @@ All run by the binary, in the worktree, when an outcome of `done` is acted on. "
     tasks/
       <slug>.lock, <slug>.run.lock     the two locks
       <slug>/
-        task.json                      phase, flag, rounds, history
+        task.json                      phase, blocked, rounds, history
         questions.json                 what the task asked, and your answers
         findings.json                  what verification found
         exploration.md                 planning's notes

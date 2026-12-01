@@ -19,7 +19,7 @@ it is in the playbook, not here.
 ## Steps
 
 1. `factory status <task> --json`. Stop unless `phase` is `verification` and
-   `needs_human` is null.
+   `blocked` is null.
 2. Work in the `worktree` path from the status.
 3. `factory finding list <task> --json`: what earlier rounds found. Take these in
    order; more than one can apply.
@@ -46,17 +46,18 @@ it is in the playbook, not here.
    committed. Nothing is dropped silently: if the playbook says to drop a
    low-severity finding, record it as `left`.
 5. Commit the fixes on the task's branch. Do not push.
-6. Report one outcome:
+6. Report one outcome, then stop. It is the last thing you do. Before reporting
+   `done`, run `factory gate <task>` until it passes:
    - A finding is `plan-gap`:
-     `factory report <task> plan-gap --reason "<what is wrong with the plan>" --advance`.
+     `factory report <task> plan-gap --reason "<what is wrong with the plan>"`.
      The task goes back to planning and waits for a human there, who says how to
      close the gap. The finding stays open until a later round finds it closed.
    - Findings are `needs-decision`:
      `factory report <task> needs-human --reason "<n> finding(s) need a decision: factory finding list <task>"`.
-     The human decides each one with `factory decide <task> F2=fix F3=leave F4=plan`
+     The human decides each one with `factory answer <task> F2=fix F3=leave F4=plan`
      (`plan`: the code is right, the plan must change; that finding becomes a plan
      gap). The task resumes once none is left to decide.
-   - Neither: `factory report <task> done --advance`.
+   - Neither: `factory report <task> done`.
 
 No report is written by hand: publishing renders it with
 `factory finding list <task> --markdown`.
@@ -74,7 +75,8 @@ so with a question (`factory question add`) recommending the `plan` decision, an
 report needs human.
 
 If a fix leaves something new behind, record it as a new finding (step 4) and report
-as in step 6. Otherwise `factory report <task> done --advance`.
+as in step 6. Otherwise `factory gate <task>` until it passes, then
+`factory report <task> done`.
 
 ## Following the playbook
 
@@ -103,7 +105,12 @@ no fallback.
 
 ## If the gate fails
 
-`advance` prints each check. Fix the failing ones, commit, and report `done` again.
-The binary allows two more rounds, then raises needs human itself.
+`factory gate <task>` prints each check: fix the failing ones, commit, and run it
+again before you report. Running it moves nothing and counts no round.
 
-Finish with what `factory status <task>` says now.
+The factory checks the gate itself once you have reported and stopped. If it fails
+there, the task stays in this phase and a fresh agent starts with `failed_checks` in
+the status. The binary allows two failed rounds, then blocks the task for a human.
+
+End with the outcome you reported. Do not run `factory advance`: whoever started you
+does that.

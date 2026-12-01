@@ -26,14 +26,14 @@ mod tests {
     #[test]
     fn it_should_send_a_plan_back_to_planning() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::ReadyForDevelopment)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
         let reviewer = PlanReviewer::new(tasks.clone(), clock());
         let expected = Task {
             phase: Phase::Planning,
             ..after(
-                task_in(Phase::ReadyForDevelopment),
+                task_in(Phase::ReadyToBuild),
                 "feedback",
-                Phase::ReadyForDevelopment,
+                Phase::ReadyToBuild,
                 Phase::Planning,
                 Some("split the migration out"),
             )

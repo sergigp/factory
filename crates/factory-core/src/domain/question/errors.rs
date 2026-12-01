@@ -3,7 +3,6 @@ use super::question_status::QuestionStatus;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
-use crate::domain::task::task_slug::TaskSlug;
 
 #[derive(Debug, thiserror::Error)]
 pub enum QuestionError {
@@ -22,12 +21,6 @@ pub enum QuestionError {
     TooManyOptions,
     #[error("the recommendation must be one of the options' letters ({available}): '{given}'")]
     UnknownRecommendation { given: String, available: String },
-    #[error("{waiting} wait(s) for a decision, not an answer: factory decide {slug} {decisions}")]
-    DecisionsPending {
-        slug: TaskSlug,
-        waiting: String,
-        decisions: String,
-    },
     #[error(transparent)]
     Validation(#[from] ValidationError),
     #[error(transparent)]

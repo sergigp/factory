@@ -97,6 +97,7 @@ mod tests {
 
     use super::*;
     use crate::domain::task::outcome::Outcome;
+    use crate::domain::task::phase::Phase;
     use crate::domain::task::task_description::TaskDescription;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -178,6 +179,26 @@ mod tests {
         fs::write(dir.paths().task_file(&broken.slug), "{").unwrap();
 
         assert!(repository.find(&broken.slug).is_err());
+    }
+
+    #[test]
+    fn it_should_read_a_task_saved_with_the_names_used_before() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let saved = Task {
+            phase: Phase::ReadyToBuild,
+            blocked: Some("which date format?".to_string()),
+            ..task("add-due-dates", now())
+        };
+        repository.save(&saved).unwrap();
+        let file = dir.paths().task_file(&saved.slug);
+        let before = fs::read_to_string(&file)
+            .unwrap()
+            .replace("\"blocked\"", "\"needs_human\"")
+            .replace("ready-to-build", "ready-for-development");
+        fs::write(&file, before).unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![saved]);
     }
 
     #[test]

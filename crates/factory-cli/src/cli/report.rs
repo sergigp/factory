@@ -77,7 +77,7 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let reporter = OutcomeReporter::new(tasks.clone(), clock());
         let expected = Task {
-            needs_human: Some("which date format?".to_string()),
+            blocked: Some("which date format?".to_string()),
             ..after(
                 task_in(Phase::Building),
                 "needs-human",
@@ -185,7 +185,7 @@ mod tests {
     fn it_should_fail_to_report_if_task_is_waiting_on_a_human() {
         let dir = TestFactoryDir::new();
         let waiting = Task {
-            needs_human: Some("which date format?".to_string()),
+            blocked: Some("which date format?".to_string()),
             ..task_in(Phase::Building)
         };
         let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
@@ -195,9 +195,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new(
-                "task is waiting on a human: which date format?"
-            ))
+            Err(CliError::new("task is blocked: which date format?"))
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }

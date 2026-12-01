@@ -35,13 +35,15 @@ cargo install --path crates/factory-cli
 ```bash
 factory init                                   # create ~/.factory/<project>/config.toml
 factory add "Add rate limiting to the API"     # capture a task in the backlog
-factory plan add-rate-limiting-to-the-api --run     # worktree + branch, then an agent plans
-factory answer add-rate-limiting-to-the-api Q1=a --run   # if it asked: answer, and it plans on
-factory approve add-rate-limiting-to-the-api --run  # agents build, verify and open the pull request
-factory close add-rate-limiting-to-the-api          # once you merged it: remove worktree + branch
+factory plan add-rate-limiting-to-the-api      # worktree + branch; the task is in planning
+factory run add-rate-limiting-to-the-api       # an agent plans, until the task waits on you
+factory answer add-rate-limiting-to-the-api Q1=a   # if it asked: answer, then `factory run` again
+factory build add-rate-limiting-to-the-api     # the plan is good: move it to building
+factory run add-rate-limiting-to-the-api       # agents build, verify and open the pull request
+factory close add-rate-limiting-to-the-api     # once you merged it: remove worktree + branch
 ```
 
-`--run` goes on with the agents' phases after your move; `factory run <task>` does the same from wherever the task is. It stops whenever the task waits on you (`factory list --waiting`), and `factory status <task>` shows the phase and the legal next commands. The phases need playbooks declared first: see [Configuration](#configuration).
+Your commands only change the task's state; `factory run` is the only one that starts agents. It drives a task from wherever it is and stops whenever the task waits on you (`factory list --waiting`); without a task it does so for every task that waits on an agent. `factory status <task>` shows the phase and the legal next commands. The phases need playbooks declared first: see [Configuration](#configuration).
 
 ## Phases
 
@@ -49,7 +51,7 @@ factory close add-rate-limiting-to-the-api          # once you merged it: remove
 |---|---|---|---|
 | `backlog` | human | Task captured. | — (`plan`) |
 | `planning` | agent, with questions | Task becomes an OpenSpec change in its worktree. | Change validates |
-| `ready-for-development` | human | Plan waits for a verdict. | — (`approve` / `feedback`) |
+| `ready-to-build` | human | Plan waits for a verdict. | — (`build` / `feedback`) |
 | `building` | agent | Change implemented. | Work committed, all change tasks ticked, `build`/`test`/`lint` pass |
 | `verification` | agent (fresh) | Implementation audited and fixed. | Work committed, `build`/`test`/`lint` pass |
 | `publishing` | agent | Branch pushed, PR opened. | PR open |
@@ -59,22 +61,22 @@ factory close add-rate-limiting-to-the-api          # once you merged it: remove
 
 ### Outcomes
 
-An agent ends a phase with `factory report <task> <outcome>`; `factory advance` then acts on it.
+An agent ends a phase with `factory report <task> <outcome>` and stops. The report is a claim: `factory run` then acts on it, checking the gate before the task moves (`factory advance` does the same by hand).
 
 | From | Outcome | To |
 |---|---|---|
-| planning | `done` | ready-for-development |
+| planning | `done` | ready-to-build |
 | building | `done` | verification |
-| building, verification | `plan-gap` | planning (with needs-human raised) |
+| building, verification | `plan-gap` | planning, blocked until `factory answer` |
 | verification | `done` | publishing |
 | publishing | `done` | published |
-| planning, building, verification, publishing | `needs-human` | stays; paused until `factory answer` |
+| planning, building, verification, publishing | `needs-human` | stays, blocked until `factory answer` |
 
 `plan-gap` and `needs-human` require `--reason`.
 
 ### Gates and round caps
 
-`done` is gated: on `advance`, the factory runs the phase's checks itself. If they pass, the task moves. If they fail, the task stays in its phase and a round is counted. Past the cap the task is flagged as needing a human:
+`done` is gated: before acting on it, the factory runs the phase's checks itself. If they pass, the task moves. If they fail, the task stays in its phase and a round is counted. Past the cap the task is blocked until a human answers:
 
 | Phase | Failed rounds allowed |
 |---|---|
@@ -83,37 +85,38 @@ An agent ends a phase with `factory report <task> <outcome>`; `factory advance` 
 | verification | 2 |
 | publishing | 1 |
 
-An agent that ends without reporting anything (it crashed, ran out of time, or just stopped) counts as a failed round too. `factory answer` clears the flag and resets the count.
+An agent that ends without reporting anything (it crashed, ran out of time, or just stopped) counts as a failed round too. `factory answer` unblocks the task and resets the count.
+
+A blocked task shows `blocked: <reason>` in `factory status` and `factory list`. It stays in its phase: blocked is not a phase.
 
 Every gate of a phase where an agent works also checks that no question the agent asked is still open: an agent that asks must report `needs-human`, not `done`.
 
 ## Commands
 
-All commands accept `--json` for machine-readable output. `plan`, `approve`, `feedback`, `answer` and `decide` accept `--run`, which goes on with the agents' phases after your move, as `factory run` would.
+All commands accept `--json` for machine-readable output.
 
 | Command | What it does |
 |---|---|
 | `init` | Set the factory up for the current repository (keeps an existing config). Nothing is written inside the repository. |
 | `config` | Show the configuration in effect. |
 | `add <description> [--slug <slug>]` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). |
-| `list [--waiting]` | List tasks with their phase. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or needs human. |
+| `list [--waiting]` | List tasks with their phase. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
-| `run <task>` | Drive the task for as long as the next move is an agent's: start a fresh agent for its phase, wait for it, act on what it reported, go on with the next phase. Stops when the task waits on you. |
+| `run [<task>]` | Start the agents. Drives the task for as long as the next move is an agent's: start a fresh agent for its phase, wait for it, check the gate, go on with the next phase. Stops when the task waits on you. Without a task, does so for every task that waits on an agent, one after another. Starts nothing unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. |
 | `instructions <task>` | Print what the agent of the task's current phase is told. |
 | `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
-| `approve <task>` | Ready-for-development → building. |
-| `feedback <task> <text>` | Ready-for-development → planning, with feedback on the plan. |
-| `report <task> <outcome> [--reason <text>] [--advance]` | Record the outcome of the current phase. `--advance` acts on it at once. |
+| `build <task>` | Ready-to-build → building: you approve the plan. |
+| `feedback <task> <text>` | Ready-to-build → planning, with feedback on the plan. |
+| `report <task> <outcome> [--reason <text>]` | An agent says how the current phase ended: `done`, `plan-gap` or `needs-human`. The last thing it does. |
 | `gate <task>` | Check the current phase's gate without moving the task. |
-| `advance <task>` | Act on the reported outcome: check the gate and move the task. |
-| `answer <task> [Q1=<answer>…] [comment]` | Answer a task that needs a human so it resumes in its phase: its questions by id, with an option's letter or your own words. A question left unanswered goes to the agent's recommendation. |
+| `advance <task>` | Act on the reported outcome: check the gate and move the task. `factory run` does this itself; the command is for driving a task by hand. |
+| `answer <task> [Q1=<answer>…] [F2=fix\|leave\|plan…] [comment]` | Answer a blocked task so it resumes in its phase. Questions by id, with an option's letter or your own words; one left unanswered goes to the agent's recommendation. Findings of verification by id: `fix`, `leave`, or `plan` when the code is right and the plan must change; the task stays blocked while one still waits for a decision. |
 | `question add <task> --question … [--context …] [--option …]… --recommendation …` | Ask a human something. |
 | `question list <task> [--open]` | List what a task asked, with the answers. |
 | `finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]` | Record something verification found. |
 | `finding list <task> [--markdown]` | List a task's findings, the worst first. `--markdown` prints the verification report for the pull request. |
 | `finding fixed <task> <id>…` | Mark findings a human decided to fix as fixed. |
-| `decide <task> <id>=fix\|leave…` | Decide the findings left for a human. Once none waits, the task resumes. |
 | `close <task>` | Published → closed, once its pull request is merged: remove the task's worktree and branch. |
 | `cancel <task> [--force]` | Close the task's open PR and remove its worktree; the branch is kept. Refuses if there are uncommitted files, unless `--force`. |
 | `remove <task>` | Delete the record of a backlog, cancelled or closed task, freeing its slug. |

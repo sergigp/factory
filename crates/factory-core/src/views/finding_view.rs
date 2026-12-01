@@ -107,7 +107,7 @@ impl FindingListView {
             .collect();
         writeln!(
             f,
-            "  decide:  factory decide {} {}",
+            "  decide:  factory answer {} {}",
             self.slug,
             decisions.join(" ")
         )

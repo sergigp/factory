@@ -1,34 +1,77 @@
 use super::error::CliError;
+use factory_core::domain::finding::decision::Decision;
+use factory_core::domain::finding::finding_id::FindingId;
 use factory_core::domain::question::question_id::QuestionId;
-use factory_core::domain::services::question_answerer::{QuestionAnswerer, QuestionAnswererApi};
+use factory_core::domain::services::task_answerer::{TaskAnswerer, TaskAnswererApi};
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::views::task_view::TaskView;
 
-/// What a human typed after the task: answers to questions by id
-/// (`Q1=a`, `Q2=only on weekdays`) and, in any other argument, a comment.
-pub fn run(
-    answerer: &QuestionAnswerer,
-    task: String,
-    answers: Vec<String>,
-) -> Result<TaskView, CliError> {
+/// One argument a human typed after the task.
+enum Said {
+    Answer(QuestionId, String),
+    Decision(FindingId, Decision),
+    Comment(String),
+}
+
+/// What a human typed after the task: answers to questions by id (`Q1=a`,
+/// `Q2=only on weekdays`), decisions on findings by id (`F2=fix`,
+/// `F3=leave`, `F4=plan`) and, in any other argument, a comment.
+pub fn run(answerer: &TaskAnswerer, task: String, said: Vec<String>) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
-    let (by_id, comments): (Vec<_>, Vec<_>) = answers.iter().map(|text| parse(text)).unzip();
-    let by_id: Vec<(QuestionId, String)> = by_id.into_iter().flatten().collect();
-    let comment = comments.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let said = said
+        .iter()
+        .map(|text| parse(text))
+        .collect::<Result<Vec<Said>, CliError>>()?;
+    let answers: Vec<(QuestionId, String)> = said.iter().filter_map(Said::answer).collect();
+    let decisions: Vec<(FindingId, Decision)> = said.iter().filter_map(Said::decision).collect();
+    let comment = said
+        .iter()
+        .filter_map(Said::comment)
+        .collect::<Vec<_>>()
+        .join(" ");
     let comment = (!comment.is_empty()).then_some(comment);
-    Ok(answerer.answer(&slug, &by_id, comment)?.into())
+    Ok(answerer
+        .answer(&slug, &answers, &decisions, comment)?
+        .into())
+}
+
+impl Said {
+    fn answer(&self) -> Option<(QuestionId, String)> {
+        match self {
+            Said::Answer(id, answer) => Some((*id, answer.clone())),
+            _ => None,
+        }
+    }
+
+    fn decision(&self) -> Option<(FindingId, Decision)> {
+        match self {
+            Said::Decision(id, decision) => Some((*id, *decision)),
+            _ => None,
+        }
+    }
+
+    fn comment(&self) -> Option<String> {
+        match self {
+            Said::Comment(text) => Some(text.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// An argument that starts with a question's id and `=` answers that
-/// question. Anything else is a comment.
-fn parse(text: &str) -> (Option<(QuestionId, String)>, Option<String>) {
-    let answer = text
-        .split_once('=')
-        .and_then(|(id, answer)| Some((QuestionId::new(id).ok()?, answer.to_string())));
-    match answer {
-        Some(answer) => (Some(answer), None),
-        None => (None, Some(text.to_string())),
+/// question. One that starts with a finding's id and `=` decides that
+/// finding, and must then name a decision. Anything else is a comment.
+fn parse(text: &str) -> Result<Said, CliError> {
+    let Some((id, value)) = text.split_once('=') else {
+        return Ok(Said::Comment(text.to_string()));
+    };
+    if let Ok(question) = QuestionId::new(id) {
+        return Ok(Said::Answer(question, value.to_string()));
     }
+    Ok(match FindingId::new(id) {
+        Ok(finding) => Said::Decision(finding, Decision::parse(value)?),
+        Err(_) => Said::Comment(text.to_string()),
+    })
 }
 
 #[cfg(test)]
@@ -43,6 +86,7 @@ mod tests {
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
+    use factory_core::infrastructure::repositories::file_finding_repository::FindingRepository;
     use factory_core::infrastructure::repositories::file_question_repository::QuestionRepository;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -51,12 +95,12 @@ mod tests {
     fn it_should_resume_a_task_in_its_phase_with_its_rounds_reset() {
         let dir = TestFactoryDir::new();
         let waiting = Task {
-            needs_human: Some("round cap reached in building; gate failed: test".to_string()),
+            blocked: Some("round cap reached in building; gate failed: test".to_string()),
             failed_gates: 3,
             ..task_in(Phase::Building)
         };
         let tasks = task_repository(&dir, &[waiting]);
-        let answerer = QuestionAnswerer::new(
+        let answerer = TaskAnswerer::new(
             tasks.clone(),
             question_repository(&dir, &[]),
             finding_repository(&dir, &[]),
@@ -96,7 +140,7 @@ mod tests {
                 question("Q3", QuestionStatus::Open),
             ],
         );
-        let answerer = QuestionAnswerer::new(
+        let answerer = TaskAnswerer::new(
             tasks.clone(),
             questions.clone(),
             finding_repository(&dir, &[]),
@@ -153,7 +197,7 @@ mod tests {
                 question("Q2", QuestionStatus::Open),
             ],
         );
-        let answerer = QuestionAnswerer::new(
+        let answerer = TaskAnswerer::new(
             tasks.clone(),
             questions.clone(),
             finding_repository(&dir, &[]),
@@ -202,7 +246,7 @@ mod tests {
             question("Q2", QuestionStatus::Open),
         ];
         let questions = question_repository(&dir, &asked);
-        let answerer = QuestionAnswerer::new(
+        let answerer = TaskAnswerer::new(
             tasks.clone(),
             questions.clone(),
             finding_repository(&dir, &[]),
@@ -242,7 +286,7 @@ mod tests {
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
         let asked = vec![question("Q1", QuestionStatus::Open)];
         let questions = question_repository(&dir, &asked);
-        let answerer = QuestionAnswerer::new(
+        let answerer = TaskAnswerer::new(
             tasks.clone(),
             questions.clone(),
             finding_repository(&dir, &[]),
@@ -251,10 +295,7 @@ mod tests {
 
         let response = run(&answerer, SLUG.to_string(), vec!["Q1=a".to_string()]);
 
-        assert_eq!(
-            response,
-            Err(CliError::new("task is not waiting on a human"))
-        );
+        assert_eq!(response, Err(CliError::new("task is not blocked")));
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
     }
@@ -262,11 +303,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_answer_while_findings_wait_for_a_decision() {
         let dir = TestFactoryDir::new();
-        let waiting = Task {
-            needs_human: Some("2 findings need a decision".to_string()),
-            ..task_in(Phase::Verification)
-        };
-        let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+        let tasks = task_repository(&dir, &[waiting_on_decisions()]);
         let findings = finding_repository(
             &dir,
             &[
@@ -275,7 +312,7 @@ mod tests {
                 finding("F3", FindingStatus::NeedsDecision),
             ],
         );
-        let answerer = QuestionAnswerer::new(
+        let answerer = TaskAnswerer::new(
             tasks.clone(),
             question_repository(&dir, &[]),
             findings,
@@ -287,16 +324,228 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "F2, F3 wait(s) for a decision, not an answer: factory decide add-due-dates \
+                "F2, F3 wait(s) for a decision: factory answer add-due-dates \
                  F2=<fix|leave|plan> F3=<fix|leave|plan>"
             ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
+    }
+
+    #[test]
+    fn it_should_decide_the_findings_and_resume_the_task() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_decisions()]);
+        let findings = finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::NeedsDecision),
+                finding("F3", FindingStatus::NeedsDecision),
+            ],
+        );
+        let answerer = TaskAnswerer::new(
+            tasks.clone(),
+            question_repository(&dir, &[]),
+            findings.clone(),
+            clock(),
+        );
+        let resumed = Task {
+            comment: Some("keep the fix small".to_string()),
+            ..after(
+                task_in(Phase::Verification),
+                "answered",
+                Phase::Verification,
+                Phase::Verification,
+                Some("F2=fix, F3=leave; keep the fix small"),
+            )
+        };
+
+        let response = run(
+            &answerer,
+            SLUG.to_string(),
+            vec![
+                "F2=fix".to_string(),
+                "keep the fix".to_string(),
+                "F3=leave".to_string(),
+                "small".to_string(),
+            ],
+        );
+
+        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::ToFix),
+                finding("F3", FindingStatus::Left),
+            ]
+        );
+        assert_eq!(tasks.list().unwrap(), vec![resumed]);
+    }
+
+    #[test]
+    fn it_should_keep_the_task_blocked_if_a_finding_is_still_undecided() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_decisions()]);
+        let findings = finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::NeedsDecision),
+                finding("F2", FindingStatus::NeedsDecision),
+            ],
+        );
+        let answerer = TaskAnswerer::new(
+            tasks.clone(),
+            question_repository(&dir, &[]),
+            findings.clone(),
+            clock(),
+        );
+        let waiting = after(
+            waiting_on_decisions(),
+            "decided",
+            Phase::Verification,
+            Phase::Verification,
+            Some("F1=leave"),
+        );
+
+        let response = run(&answerer, SLUG.to_string(), vec!["F1=leave".to_string()]);
+
+        assert_eq!(response, Ok(TaskView::from(waiting.clone())));
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![
+                finding("F1", FindingStatus::Left),
+                finding("F2", FindingStatus::NeedsDecision),
+            ]
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }
 
+    #[test]
+    fn it_should_let_a_human_overrule_what_the_agent_left_on_a_task_that_is_not_blocked() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let findings = finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::Left),
+                finding("F2", FindingStatus::Left),
+            ],
+        );
+        let answerer = TaskAnswerer::new(
+            tasks.clone(),
+            question_repository(&dir, &[]),
+            findings.clone(),
+            clock(),
+        );
+
+        run(
+            &answerer,
+            SLUG.to_string(),
+            vec!["F1=fix".to_string(), "F2=plan".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![
+                finding("F1", FindingStatus::ToFix),
+                finding("F2", FindingStatus::PlanGap),
+            ]
+        );
+        assert_eq!(
+            tasks.list().unwrap(),
+            vec![after(
+                task_in(Phase::Verification),
+                "decided",
+                Phase::Verification,
+                Phase::Verification,
+                Some("F1=fix, F2=plan"),
+            )]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_decide_what_cannot_be_decided() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_decisions()]);
+        let recorded = vec![
+            finding("F1", FindingStatus::NeedsDecision),
+            finding("F2", FindingStatus::Fixed),
+            finding("F3", FindingStatus::Left),
+        ];
+        let findings = finding_repository(&dir, &recorded);
+        let answerer = TaskAnswerer::new(
+            tasks.clone(),
+            question_repository(&dir, &[]),
+            findings.clone(),
+            clock(),
+        );
+
+        let responses = [
+            vec!["F1=fix", "F2=leave"],
+            vec!["F1=fix", "F9=fix"],
+            vec!["F1=fix", "F3=leave"],
+            vec!["F1=fix", "F1=maybe"],
+        ]
+        .map(|said| {
+            run(
+                &answerer,
+                SLUG.to_string(),
+                said.into_iter().map(String::from).collect(),
+            )
+        });
+
+        assert_eq!(
+            responses,
+            [
+                Err(CliError::new(
+                    "F2 is fixed, so that decision changes nothing"
+                )),
+                Err(CliError::new("finding 'F9' not found")),
+                Err(CliError::new(
+                    "F3 is left, so that decision changes nothing"
+                )),
+                Err(CliError::new(
+                    "unknown decision 'maybe'; expected one of: fix, leave, plan"
+                )),
+            ]
+        );
+        assert_eq!(findings.list(&slug()).unwrap(), recorded);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
+    }
+
+    #[test]
+    fn it_should_fail_to_decide_if_the_task_is_not_in_verification() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+        let findings = finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
+        let answerer = TaskAnswerer::new(
+            tasks.clone(),
+            question_repository(&dir, &[]),
+            findings,
+            clock(),
+        );
+
+        assert_eq!(
+            run(&answerer, SLUG.to_string(), vec!["F1=fix".to_string()]),
+            Err(CliError::new(
+                "findings belong to verification; the task is in publishing"
+            ))
+        );
+    }
+
+    fn waiting_on_decisions() -> Task {
+        Task {
+            blocked: Some("2 findings need a decision".to_string()),
+            failed_gates: 1,
+            ..task_in(Phase::Verification)
+        }
+    }
+
     fn waiting_on_questions() -> Task {
         Task {
-            needs_human: Some("2 questions".to_string()),
+            blocked: Some("2 questions".to_string()),
             ..task_in(Phase::Planning)
         }
     }

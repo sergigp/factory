@@ -135,7 +135,7 @@ mod tests {
         [
             "backlog",
             "planning",
-            "ready-for-development",
+            "ready-to-build",
             "building",
             "verification",
             "publishing",

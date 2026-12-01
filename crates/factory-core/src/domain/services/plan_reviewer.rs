@@ -24,15 +24,16 @@ impl PlanReviewer {
 }
 
 pub trait PlanReviewerApi: Send + Sync {
-    /// A human approves the plan: Ready for development to Building.
-    fn approve(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
-    /// A human sends the plan back: Ready for development to Planning.
+    /// A human approves the plan and starts the build: Ready to build to
+    /// Building.
+    fn build(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
+    /// A human sends the plan back: Ready to build to Planning.
     fn give_feedback(&self, slug: &TaskSlug, feedback: String) -> Result<Task, TaskError>;
 }
 
 impl PlanReviewerApi for PlanReviewer {
-    fn approve(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
-        let approved = self.finder.find(slug)?.approve(self.clock.now())?;
+    fn build(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+        let approved = self.finder.find(slug)?.build(self.clock.now())?;
         self.tasks.save(&approved)?;
         Ok(approved)
     }

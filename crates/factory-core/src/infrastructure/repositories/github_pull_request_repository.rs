@@ -11,6 +11,9 @@ use crate::infrastructure::shared::process;
 const NO_PULL_REQUEST: [&str; 2] = ["no pull requests found", "no git remotes found"];
 
 pub trait PullRequestRepository: Send + Sync {
+    /// Fails if pull requests cannot be read or opened from this machine,
+    /// saying why.
+    fn check(&self) -> anyhow::Result<()>;
     /// The pull request of the task's branch.
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>>;
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()>;
@@ -34,6 +37,15 @@ impl GithubPullRequestRepository {
 }
 
 impl PullRequestRepository for GithubPullRequestRepository {
+    fn check(&self) -> anyhow::Result<()> {
+        let output = process::run("gh", &["auth", "status"], self.paths.root())
+            .context("`gh` is needed to open the pull request")?;
+        if !output.success {
+            bail!("`gh` is not logged in to GitHub; run `gh auth login`");
+        }
+        Ok(())
+    }
+
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
         let output = process::run(
             "gh",
@@ -82,6 +94,8 @@ fn row_to_pull_request(json: &str) -> anyhow::Result<PullRequest> {
 
 #[cfg(any(test, feature = "test-support"))]
 pub struct FakePullRequestRepository {
+    /// Why pull requests cannot be reached, if they cannot.
+    unreachable: Option<String>,
     pull_requests: std::sync::Mutex<Vec<(TaskSlug, PullRequest)>>,
 }
 
@@ -89,13 +103,23 @@ pub struct FakePullRequestRepository {
 impl FakePullRequestRepository {
     pub fn empty() -> Self {
         Self {
+            unreachable: None,
             pull_requests: std::sync::Mutex::new(vec![]),
         }
     }
 
     pub fn with(slug: &TaskSlug, pull_request: PullRequest) -> Self {
         Self {
+            unreachable: None,
             pull_requests: std::sync::Mutex::new(vec![(slug.clone(), pull_request)]),
+        }
+    }
+
+    /// A machine that cannot reach pull requests.
+    pub fn unreachable(problem: &str) -> Self {
+        Self {
+            unreachable: Some(problem.to_string()),
+            ..Self::empty()
         }
     }
 
@@ -111,6 +135,13 @@ impl FakePullRequestRepository {
 
 #[cfg(any(test, feature = "test-support"))]
 impl PullRequestRepository for FakePullRequestRepository {
+    fn check(&self) -> anyhow::Result<()> {
+        match &self.unreachable {
+            Some(problem) => bail!("{problem}"),
+            None => Ok(()),
+        }
+    }
+
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
         Ok(self
             .pull_requests

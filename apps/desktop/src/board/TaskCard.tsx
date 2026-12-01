@@ -17,7 +17,7 @@ export function TaskCard({ task }: { task: Task }) {
     <article className={`card waits-${task.waits_on}`}>
       <p className="card-description">{task.description}</p>
       <p className="card-slug">{task.slug}</p>
-      {task.needs_human && <p className="card-reason">{task.needs_human}</p>}
+      {task.blocked && <p className="card-reason">{task.blocked}</p>}
       <footer className="card-footer">
         {label && <span className={`badge badge-${task.waits_on}`}>{label}</span>}
         {task.round_cap !== null && task.failed_gates > 0 && (

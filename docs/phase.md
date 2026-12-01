@@ -15,7 +15,7 @@ This document defines the vocabulary and the contract. [phases.md](phases.md) fi
 | Gate | The check the factory performs itself before a task may leave a phase. |
 | Outcome | The result a phase reports when it ends. |
 | Transition | A move from one phase to another, decided by the outcome. |
-| Needs human | A flag on a task, not a phase. The task stays in its phase and resumes there once a human answers. |
+| Blocked | A state of a task inside its phase, not a phase. The task stays in its phase, with the reason, and resumes there once a human answers. An agent blocks its task by reporting the outcome `needs-human`. |
 | Round | One pass through a loop inside a phase. Loops have a cap. |
 
 ## The phase contract
@@ -51,12 +51,12 @@ The possible results of the phase. Each outcome maps to exactly one transition.
 
 Where a human is involved. There are two kinds:
 
-- **Decision:** the phase cannot end without a human verdict (approve, give feedback).
-- **Needs human:** the agent is blocked or unsure and raises the flag. The task pauses in its phase and resumes there after the answer.
+- **Decision:** the phase cannot end without a human verdict (start the build, give feedback).
+- **Needs human:** the agent cannot go on, or is unsure, and reports `needs-human`. The task is blocked: it pauses in its phase and resumes there after the answer.
 
 ### Limits
 
-How many rounds a loop inside the phase may take. Reaching the cap raises needs human instead of looping again.
+How many rounds a loop inside the phase may take. Reaching the cap blocks the task instead of looping again.
 
 ## Two kinds of transition
 
