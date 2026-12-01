@@ -1039,11 +1039,8 @@ dependencies = [
 name = "factory-desktop"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "factory-core",
  "notify",
- "serde",
- "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
