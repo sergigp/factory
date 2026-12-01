@@ -60,6 +60,8 @@ mod tests {
                 plan: None,
                 waits_on: "human".to_string(),
                 agent_running: false,
+                open_questions: 0,
+                findings_awaiting_decision: 0,
                 note: None,
                 comment: None,
                 failed_checks: None,

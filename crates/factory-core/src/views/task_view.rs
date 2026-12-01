@@ -3,6 +3,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::domain::task::task::Task;
+use crate::domain::task::task_summary::TaskSummary;
 
 /// The narrowest the slug column of a task list gets.
 const SLUG_COLUMN: usize = 32;
@@ -37,8 +38,14 @@ pub struct TaskView {
     /// human, agent or nobody.
     pub waits_on: String,
     /// Whether an agent is working on the task right now. Only `factory
-    /// status` fills it in.
+    /// list` and `factory status` fill it in.
     pub agent_running: bool,
+    /// How many questions wait for a human. Only `factory list` and
+    /// `factory status` fill it in.
+    pub open_questions: usize,
+    /// How many findings wait for a human's decision. Only `factory list`
+    /// and `factory status` fill it in.
+    pub findings_awaiting_decision: usize,
     pub note: Option<String>,
     /// What a human wrote, beyond their answers, when they last resumed the
     /// task in this phase.
@@ -72,6 +79,8 @@ impl From<Task> for TaskView {
             plan: None,
             waits_on: task.waits_on().to_string(),
             agent_running: false,
+            open_questions: 0,
+            findings_awaiting_decision: 0,
             slug: task.slug.to_string(),
             description: task.description.to_string(),
             phase: task.phase.to_string(),
@@ -88,15 +97,26 @@ impl From<Task> for TaskView {
     }
 }
 
+impl From<TaskSummary> for TaskView {
+    fn from(summary: TaskSummary) -> Self {
+        Self {
+            agent_running: summary.agent_running,
+            open_questions: summary.open_questions,
+            findings_awaiting_decision: summary.findings_awaiting_decision,
+            ..summary.task.into()
+        }
+    }
+}
+
 impl TaskListView {
-    pub fn all(tasks: Vec<Task>) -> Self {
+    pub fn all(tasks: Vec<TaskSummary>) -> Self {
         Self {
             tasks: tasks.into_iter().map(TaskView::from).collect(),
             waiting_only: false,
         }
     }
 
-    pub fn waiting(tasks: Vec<Task>) -> Self {
+    pub fn waiting(tasks: Vec<TaskSummary>) -> Self {
         Self {
             waiting_only: true,
             ..Self::all(tasks)
@@ -178,12 +198,19 @@ impl fmt::Display for TaskListView {
             .unwrap_or(0)
             .max(SLUG_COLUMN);
         self.tasks.iter().try_for_each(|task| {
+            let running = task.agent_running.then(|| "agent running".to_string());
             let blocked = task
                 .blocked
                 .as_ref()
-                .map(|reason| format!("blocked: {reason}"))
-                .unwrap_or_default();
-            writeln!(f, "{:<width$} {:<22} {blocked}", task.slug, task.phase)
+                .map(|reason| format!("blocked: {reason}"));
+            let state = [running, blocked].into_iter().flatten().collect::<Vec<_>>();
+            writeln!(
+                f,
+                "{:<width$} {:<22} {}",
+                task.slug,
+                task.phase,
+                state.join(", ")
+            )
         })
     }
 }

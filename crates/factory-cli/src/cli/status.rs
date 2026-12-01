@@ -6,34 +6,31 @@ use factory_core::domain::playbook::playbook::Playbook;
 use factory_core::domain::services::config_finder::{ConfigFinder, ConfigFinderApi};
 use factory_core::domain::services::finding_finder::{FindingFinder, FindingFinderApi};
 use factory_core::domain::services::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
-use factory_core::domain::services::task_finder::{TaskFinder, TaskFinderApi};
+use factory_core::domain::services::task_lister::{TaskLister, TaskListerApi};
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::factory_paths::FactoryPaths;
-use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::views::task_view::TaskView;
 
 pub fn run(
-    finder: &TaskFinder,
+    lister: &TaskLister,
     configs: &ConfigFinder,
     playbooks: &PlaybookFinder,
     findings: &FindingFinder,
-    locks: &TaskLocks,
     paths: &FactoryPaths,
     task: String,
 ) -> Result<TaskView, CliError> {
     let slug = TaskSlug::new(task)?;
-    let task = finder.find(&slug)?;
-    let (playbook, playbook_problem) = shown(playbooks.find(task.phase));
-    let decide = decide_step(findings, &task)?;
+    let summary = lister.find(&slug)?;
+    let (playbook, playbook_problem) = shown(playbooks.find(summary.task.phase));
+    let decide = decide_step(findings, &summary.task)?;
     let view = TaskView {
         task_dir: Some(paths.task_dir(&slug).display().to_string()),
-        agent_running: locks.is_running(&slug)?,
-        plan: plan_in_worktree(configs, &task),
+        plan: plan_in_worktree(configs, &summary.task),
         playbook,
         playbook_problem,
-        ..task.into()
+        ..summary.into()
     };
     Ok(match decide {
         Some(step) => TaskView {
@@ -87,7 +84,7 @@ mod tests {
     use super::*;
     use crate::cli::test_support::{
         SLUG, config_repository, finding, finding_repository, playbook, playbook_repository,
-        reported_in, slug, some_config, task_in, task_repository,
+        reported_in, slug, some_config, task_in, task_lister, task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
@@ -96,6 +93,7 @@ mod tests {
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::repositories::toml_config_repository::TomlConfigRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::infrastructure::shared::task_lock::TaskLocks;
     use std::sync::Arc;
 
     #[test]
@@ -106,7 +104,7 @@ mod tests {
             pull_request_url: Some("https://example.test/pr/1".to_string()),
             ..task_in(Phase::Building)
         };
-        let finder = TaskFinder::new(task_repository(&dir, &[task]));
+        let lister = task_lister(&dir, &[task]);
         let rust_build = playbook(&dir, "rust-build", Phase::Building);
         let playbooks = PlaybookFinder::new(
             config_repository(&dir, &building_with("rust-build")),
@@ -114,11 +112,10 @@ mod tests {
         );
 
         let response = run(
-            &finder,
+            &lister,
             &any_configs(&dir),
             &playbooks,
             &any_findings(&dir),
-            &TaskLocks::new(dir.paths()),
             &dir.paths(),
             SLUG.to_string(),
         );
@@ -142,6 +139,8 @@ mod tests {
                 plan: None,
                 waits_on: "agent".to_string(),
                 agent_running: false,
+                open_questions: 0,
+                findings_awaiting_decision: 0,
                 note: None,
                 comment: None,
                 failed_checks: None,
@@ -159,15 +158,14 @@ mod tests {
     #[test]
     fn it_should_say_whether_an_agent_is_running_the_task() {
         let dir = TestFactoryDir::new();
-        let finder = TaskFinder::new(task_repository(&dir, &[task_in(Phase::Building)]));
+        let lister = task_lister(&dir, &[task_in(Phase::Building)]);
         let locks = TaskLocks::new(dir.paths());
-        let running = |locks: &TaskLocks| {
+        let running = || {
             run(
-                &finder,
+                &lister,
                 &any_configs(&dir),
                 &any_playbooks(&dir),
                 &any_findings(&dir),
-                locks,
                 &dir.paths(),
                 SLUG.to_string(),
             )
@@ -175,11 +173,11 @@ mod tests {
             .agent_running
         };
 
-        let idle = running(&locks);
+        let idle = running();
         let held = locks.try_acquire_run(&slug()).unwrap();
-        let busy = running(&locks);
+        let busy = running();
         drop(held);
-        let idle_again = running(&locks);
+        let idle_again = running();
 
         assert_eq!((idle, busy, idle_again), (false, true, false));
     }
@@ -204,13 +202,12 @@ mod tests {
         let next_steps: Vec<Vec<String>> = situations
             .into_iter()
             .map(|task| {
-                let finder = TaskFinder::new(task_repository(&dir, &[task]));
+                let lister = task_lister(&dir, &[task]);
                 run(
-                    &finder,
+                    &lister,
                     &any_configs(&dir),
                     &any_playbooks(&dir),
                     &any_findings(&dir),
-                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )
@@ -270,13 +267,12 @@ mod tests {
         let shown: Vec<(Option<String>, Option<String>)> = Phase::ALL
             .into_iter()
             .map(|phase| {
-                let finder = TaskFinder::new(task_repository(&dir, &[task_in(phase)]));
+                let lister = task_lister(&dir, &[task_in(phase)]);
                 let view = run(
-                    &finder,
+                    &lister,
                     &any_configs(&dir),
                     &playbooks,
                     &any_findings(&dir),
-                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )
@@ -308,7 +304,7 @@ mod tests {
     #[test]
     fn it_should_show_why_a_phase_has_no_usable_playbook() {
         let dir = TestFactoryDir::new();
-        let finder = TaskFinder::new(task_repository(&dir, &[task_in(Phase::Building)]));
+        let lister = task_lister(&dir, &[task_in(Phase::Building)]);
         let written = playbook_repository(
             &dir,
             &[
@@ -332,11 +328,10 @@ mod tests {
                 let playbooks =
                     PlaybookFinder::new(config_repository(&dir, &config), written.clone());
                 let view = run(
-                    &finder,
+                    &lister,
                     &any_configs(&dir),
                     &playbooks,
                     &any_findings(&dir),
-                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )
@@ -394,18 +389,17 @@ mod tests {
     #[test]
     fn it_should_show_that_the_factory_is_not_initialised() {
         let dir = TestFactoryDir::new();
-        let finder = TaskFinder::new(task_repository(&dir, &[task_in(Phase::Building)]));
+        let lister = task_lister(&dir, &[task_in(Phase::Building)]);
         let playbooks = PlaybookFinder::new(
             Arc::new(TomlConfigRepository::new(dir.paths())),
             playbook_repository(&dir, &[]),
         );
 
         let view = run(
-            &finder,
+            &lister,
             &any_configs(&dir),
             &playbooks,
             &any_findings(&dir),
-            &TaskLocks::new(dir.paths()),
             &dir.paths(),
             SLUG.to_string(),
         )
@@ -426,15 +420,14 @@ mod tests {
     #[test]
     fn it_should_fail_to_show_a_missing_task() {
         let dir = TestFactoryDir::new();
-        let finder = TaskFinder::new(task_repository(&dir, &[]));
+        let lister = task_lister(&dir, &[]);
 
         assert_eq!(
             run(
-                &finder,
+                &lister,
                 &any_configs(&dir),
                 &any_playbooks(&dir),
                 &any_findings(&dir),
-                &TaskLocks::new(dir.paths()),
                 &dir.paths(),
                 SLUG.to_string()
             ),
@@ -445,15 +438,14 @@ mod tests {
     #[test]
     fn it_should_fail_to_show_if_slug_is_invalid() {
         let dir = TestFactoryDir::new();
-        let finder = TaskFinder::new(task_repository(&dir, &[]));
+        let lister = task_lister(&dir, &[]);
 
         assert_eq!(
             run(
-                &finder,
+                &lister,
                 &any_configs(&dir),
                 &any_playbooks(&dir),
                 &any_findings(&dir),
-                &TaskLocks::new(dir.paths()),
                 &dir.paths(),
                 "../etc".to_string()
             ),
@@ -497,21 +489,24 @@ mod tests {
         );
 
         let view = run(
-            &TaskFinder::new(tasks),
+            &task_lister(&dir, &[]),
             &any_configs(&dir),
             &any_playbooks(&dir),
             &findings,
-            &TaskLocks::new(dir.paths()),
             &dir.paths(),
             SLUG.to_string(),
         )
         .unwrap();
 
         assert_eq!(
-            view.next_steps,
-            vec![
-                "factory answer add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>".to_string()
-            ]
+            (view.next_steps, view.findings_awaiting_decision),
+            (
+                vec![
+                    "factory answer add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>"
+                        .to_string()
+                ],
+                2
+            )
         );
     }
 
@@ -542,13 +537,12 @@ mod tests {
         let plans: Vec<Option<String>> = tasks
             .into_iter()
             .map(|task| {
-                let finder = TaskFinder::new(task_repository(&dir, &[task]));
+                let lister = task_lister(&dir, &[task]);
                 run(
-                    &finder,
+                    &lister,
                     &configs,
                     &playbooks,
                     &any_findings(&dir),
-                    &TaskLocks::new(dir.paths()),
                     &dir.paths(),
                     SLUG.to_string(),
                 )

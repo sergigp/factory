@@ -93,14 +93,17 @@ Every gate of a phase where an agent works also checks that no question the agen
 
 ## Commands
 
-All commands accept `--json` for machine-readable output.
+All commands accept `--json` for machine-readable output; an error is then `{ "error": "<message>" }` with a non-zero exit code.
+
+Every command acts on the repository you are in. `--project <name>` picks a project by its name under `~/.factory/` instead, from any directory (`factory projects` lists them); `init` ignores it.
 
 | Command | What it does |
 |---|---|
 | `init` | Set the factory up for the current repository (keeps an existing config). Nothing is written inside the repository. |
 | `config` | Show the configuration in effect. |
+| `projects` | List every project the factory is set up for, from any directory. |
 | `add <description> [--slug <slug>]` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). |
-| `list [--waiting]` | List tasks with their phase. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. |
+| `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. `--all` lists the tasks of every project, from any directory. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
 | `run [<task>]` | Start the agents. Drives the task for as long as the next move is an agent's: start a fresh agent for its phase, wait for it, check the gate, go on with the next phase. Stops when the task waits on you. Without a task, does so for every task that waits on an agent, one after another. Starts nothing unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. |

@@ -1018,6 +1018,7 @@ dependencies = [
  "factory-core",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

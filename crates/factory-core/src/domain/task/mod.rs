@@ -7,3 +7,4 @@ pub mod report;
 pub mod task;
 pub mod task_description;
 pub mod task_slug;
+pub mod task_summary;

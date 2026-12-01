@@ -1,6 +1,8 @@
 //! Values shared by the command tests. Only builders of values live here:
 //! every test wires its own repositories, fakes and service.
 
+use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -21,6 +23,7 @@ use factory_core::domain::question::question::Question;
 use factory_core::domain::question::question_id::QuestionId;
 use factory_core::domain::question::question_option::QuestionOption;
 use factory_core::domain::question::question_status::QuestionStatus;
+use factory_core::domain::services::task_lister::TaskLister;
 use factory_core::domain::task::history_entry::HistoryEntry;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
@@ -43,6 +46,7 @@ use factory_core::infrastructure::repositories::toml_config_repository::{
 };
 use factory_core::infrastructure::shared::clock::FixedClock;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+use factory_core::infrastructure::shared::task_lock::TaskLocks;
 
 pub const SLUG: &str = "add-due-dates";
 
@@ -215,4 +219,25 @@ pub fn config_repository(
     let repository = Arc::new(TomlConfigRepository::new(dir.paths()));
     repository.save(config).unwrap();
     repository
+}
+
+/// Reads the tasks given, with the questions, findings and locks of the
+/// task every test uses as they are in `dir`.
+pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
+    TaskLister::new(
+        task_repository(dir, tasks),
+        Arc::new(FileQuestionRepository::new(dir.paths())),
+        Arc::new(FileFindingRepository::new(dir.paths())),
+        TaskLocks::new(dir.paths()),
+    )
+}
+
+/// Sets a project up in the factory's home `home`, as `factory init` would.
+pub fn initialise_project(home: &Path, name: &str, repository: &str) {
+    fs::create_dir_all(home.join(name)).unwrap();
+    fs::write(
+        home.join(name).join("config.toml"),
+        format!("repository = \"{repository}\"\nbase_branch = \"main\"\n"),
+    )
+    .unwrap();
 }

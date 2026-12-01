@@ -18,3 +18,4 @@ serde_json.workspace = true
 [dev-dependencies]
 chrono.workspace = true
 factory-core = { path = "../factory-core", features = ["test-support"] }
+tempfile.workspace = true

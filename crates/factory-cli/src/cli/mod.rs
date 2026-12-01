@@ -18,11 +18,13 @@ pub mod init;
 pub mod instructions;
 pub mod list;
 pub mod plan;
+pub mod projects;
 pub mod question_add;
 pub mod question_list;
 pub mod remove;
 pub mod report;
 pub mod run;
+pub mod services;
 pub mod status;
 #[cfg(test)]
 pub mod test_support;
@@ -38,6 +40,10 @@ pub struct Cli {
     /// Print the result as JSON.
     #[arg(long, global = true)]
     pub json: bool,
+    /// Act on this project, by its name under `~/.factory/`, instead of
+    /// the repository you are in. Works from any directory.
+    #[arg(long, global = true, value_name = "NAME")]
+    pub project: Option<String>,
     #[command(subcommand)]
     pub command: Commands,
 }
@@ -45,7 +51,11 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Commands {
     /// Set the factory up for this repository. Nothing is written inside it.
+    /// Always the repository you are in: `--project` is ignored.
     Init,
+    /// List every project the factory is set up for. Works from any
+    /// directory.
+    Projects,
     /// Show the configuration in effect for this repository.
     Config,
     /// Capture a task in the backlog.
@@ -63,6 +73,10 @@ pub enum Commands {
         /// plan to judge, or blocked.
         #[arg(long)]
         waiting: bool,
+        /// The tasks of every project, under a heading per project. Works
+        /// from any directory; cannot be combined with `--project`.
+        #[arg(long)]
+        all: bool,
     },
     /// Show a task and the commands that are legal for it now.
     Status { task: String },

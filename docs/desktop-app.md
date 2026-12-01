@@ -67,12 +67,12 @@ One developer, on their own machine, running the factory on several repositories
 | Constraint | Why |
 |---|---|
 | Native and lightweight; no Electron | It stays open all day and should cost little to run. |
-| Built on `factory-core` directly | One implementation of the rules. The app links the library; it does not shell out to the `factory` binary. |
+| Built on the `factory` binary | One implementation of the rules. The app calls the binary with `--json` (`--project`, `list --all`) to read and write factory state; it does not link the library. |
 | Lives in this repository, at `apps/desktop` | One workspace, so the app and the command line change together. |
 | Works next to the command line and agents | They all write the same task files at any time. The core writes atomically and locks per task; the app must expect a file to change under it. |
 | Local only | No server, no account, no network of its own. Task state is on disk in `~/.factory/`. |
 
-The toolkit is Tauri 2: a small Rust shell over the system WebView, with the core linked into it. The front end inside it is React with TypeScript, built with Vite.
+The toolkit is Tauri 2: a small Rust shell over the system WebView, which calls the `factory` binary. The front end inside it is React with TypeScript, built with Vite.
 
 ## How it fits the core
 

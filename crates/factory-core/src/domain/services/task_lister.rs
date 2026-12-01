@@ -1,0 +1,94 @@
+use std::sync::Arc;
+
+use super::task_finder::{TaskFinder, TaskFinderApi};
+use crate::domain::task::errors::TaskError;
+use crate::domain::task::task::Task;
+use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task::task_summary::TaskSummary;
+use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
+use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
+use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::shared::task_lock::TaskLocks;
+
+/// Reads tasks with what a board shows next to each: whether an agent runs
+/// it and what waits for a human. Only task files and locks are read, so it
+/// stays fast however many tasks there are.
+#[derive(Clone)]
+pub struct TaskLister {
+    finder: TaskFinder,
+    questions: Arc<dyn QuestionRepository>,
+    findings: Arc<dyn FindingRepository>,
+    locks: TaskLocks,
+}
+
+impl TaskLister {
+    pub fn new(
+        tasks: Arc<dyn TaskRepository>,
+        questions: Arc<dyn QuestionRepository>,
+        findings: Arc<dyn FindingRepository>,
+        locks: TaskLocks,
+    ) -> Self {
+        Self {
+            finder: TaskFinder::new(tasks),
+            questions,
+            findings,
+            locks,
+        }
+    }
+}
+
+pub trait TaskListerApi: Send + Sync {
+    /// Every task, oldest first.
+    fn list(&self) -> Result<Vec<TaskSummary>, TaskError>;
+    /// The tasks whose next move is a human's, oldest first.
+    fn list_waiting_on_human(&self) -> Result<Vec<TaskSummary>, TaskError>;
+    /// Fails if the task does not exist.
+    fn find(&self, slug: &TaskSlug) -> Result<TaskSummary, TaskError>;
+}
+
+impl TaskListerApi for TaskLister {
+    fn list(&self) -> Result<Vec<TaskSummary>, TaskError> {
+        self.summarise_all(self.finder.list()?)
+    }
+
+    fn list_waiting_on_human(&self) -> Result<Vec<TaskSummary>, TaskError> {
+        self.summarise_all(self.finder.list_waiting_on_human()?)
+    }
+
+    fn find(&self, slug: &TaskSlug) -> Result<TaskSummary, TaskError> {
+        self.summarise(self.finder.find(slug)?)
+    }
+}
+
+impl TaskLister {
+    fn summarise_all(&self, tasks: Vec<Task>) -> Result<Vec<TaskSummary>, TaskError> {
+        tasks.into_iter().map(|task| self.summarise(task)).collect()
+    }
+
+    fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError> {
+        Ok(TaskSummary {
+            agent_running: self.locks.is_running(&task.slug)?,
+            open_questions: self.count_open_questions(&task.slug)?,
+            findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
+            task,
+        })
+    }
+
+    fn count_open_questions(&self, slug: &TaskSlug) -> Result<usize, TaskError> {
+        Ok(self
+            .questions
+            .list(slug)?
+            .iter()
+            .filter(|question| question.is_open())
+            .count())
+    }
+
+    fn count_findings_awaiting_decision(&self, slug: &TaskSlug) -> Result<usize, TaskError> {
+        Ok(self
+            .findings
+            .list(slug)?
+            .iter()
+            .filter(|finding| finding.awaits_decision())
+            .count())
+    }
+}

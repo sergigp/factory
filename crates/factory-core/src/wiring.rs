@@ -24,6 +24,7 @@ use crate::domain::services::task_canceller::TaskCanceller;
 use crate::domain::services::task_closer::TaskCloser;
 use crate::domain::services::task_creator::TaskCreator;
 use crate::domain::services::task_finder::TaskFinder;
+use crate::domain::services::task_lister::TaskLister;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::services::task_runner::TaskRunner;
@@ -67,6 +68,7 @@ pub struct Services {
     pub playbook_finder: PlaybookFinder,
     pub creator: TaskCreator,
     pub finder: TaskFinder,
+    pub lister: TaskLister,
     pub instructions: PhaseInstructions,
     pub planner: TaskPlanner,
     pub reviewer: PlanReviewer,
@@ -94,15 +96,16 @@ impl Services {
         Ok(Self::wire(locate(FactoryPaths::new(root))?))
     }
 
+    /// Opens the factory for a project by its record in the factory's home,
+    /// from anywhere: no repository has to be at hand.
+    pub fn open_project(project: &Project) -> anyhow::Result<Self> {
+        Ok(Self::wire(locate(project_paths(project))?))
+    }
+
     /// Holds the task's lock while a caller reads, changes and saves it.
     /// Every command that changes a task takes it first.
     pub fn lock(&self, slug: &TaskSlug) -> anyhow::Result<TaskLockGuard> {
         self.locks.acquire(slug)
-    }
-
-    /// The locks, for whoever only asks whether an agent is running a task.
-    pub fn locks(&self) -> &TaskLocks {
-        &self.locks
     }
 
     /// Forgets the lock of a task whose record was removed.
@@ -162,6 +165,12 @@ impl Services {
             playbook_finder: playbook_finder.clone(),
             creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
+            lister: TaskLister::new(
+                tasks.clone(),
+                questions.clone(),
+                findings.clone(),
+                locks.clone(),
+            ),
             instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone())),
             planner: TaskPlanner::new(
                 tasks.clone(),
@@ -224,6 +233,17 @@ pub fn project_paths(project: &Project) -> FactoryPaths {
 /// Reads one project's tasks.
 pub fn task_finder(project: &Project) -> TaskFinder {
     TaskFinder::new(Arc::new(FileTaskRepository::new(project_paths(project))))
+}
+
+/// Reads one project's tasks with what a board shows next to each.
+pub fn task_lister(project: &Project) -> TaskLister {
+    let paths = project_paths(project);
+    TaskLister::new(
+        Arc::new(FileTaskRepository::new(paths.clone())),
+        Arc::new(FileQuestionRepository::new(paths.clone())),
+        Arc::new(FileFindingRepository::new(paths.clone())),
+        TaskLocks::new(paths),
+    )
 }
 
 /// Applies the worktrees directory the project configured, if any.

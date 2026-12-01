@@ -1,4 +1,5 @@
 use factory_core::domain::finding::errors::FindingError;
+use factory_core::domain::project::errors::ProjectError;
 use factory_core::domain::question::errors::QuestionError;
 use factory_core::domain::shared::errors::ValidationError;
 use factory_core::domain::task::errors::{AnswerError, TaskError};
@@ -47,6 +48,15 @@ impl From<QuestionError> for CliError {
         match error {
             QuestionError::Task(cause) => cause.into(),
             QuestionError::Infrastructure(cause) => Self::new(format!("{cause:#}")),
+            other => Self::new(other.to_string()),
+        }
+    }
+}
+
+impl From<ProjectError> for CliError {
+    fn from(error: ProjectError) -> Self {
+        match error {
+            ProjectError::Infrastructure(cause) => Self::new(format!("{cause:#}")),
             other => Self::new(other.to_string()),
         }
     }
