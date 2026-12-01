@@ -20,20 +20,16 @@ it("should take a new task to an open pull request, stopping for the human on th
 
   await settled(factory.add("dotfiles", "Add tags", null));
   await settled(factory.plan("dotfiles", "add-tags"));
-  await settled(factory.run("dotfiles", "add-tags"));
   await look();
   await vi.advanceTimersByTimeAsync(A_PHASE);
   await look();
   await settled(factory.answer("dotfiles", "add-tags", { questions: { Q1: "b" }, findings: {}, comment: "" }));
-  await settled(factory.run("dotfiles", "add-tags"));
   await vi.advanceTimersByTimeAsync(A_PHASE);
   await look();
   await settled(factory.build("dotfiles", "add-tags"));
-  await settled(factory.run("dotfiles", "add-tags"));
   await vi.advanceTimersByTimeAsync(2 * A_PHASE);
   await look();
   await settled(factory.answer("dotfiles", "add-tags", { questions: {}, findings: { F2: "fix" }, comment: "" }));
-  await settled(factory.run("dotfiles", "add-tags"));
   await vi.advanceTimersByTimeAsync(2 * A_PHASE);
   await look();
 
@@ -91,7 +87,7 @@ it("should send a task back to planning if a finding says the plan must change",
 
   await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" }));
 
-  expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("planning");
+  expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("planning agent");
 });
 
 it("should fail to add if the name is taken", async () => {

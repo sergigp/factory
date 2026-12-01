@@ -230,7 +230,9 @@ impl Transport for HttpTransport {
 }
 
 impl HttpTransport {
-    /// Refuses a server that speaks another version of the API, once.
+    /// Refuses a server that speaks another version of the API, once. A
+    /// factory server that refuses to say its version (it was reached by a
+    /// name it does not answer to) is reported in its own words.
     fn check_version(&self) -> Result<(), CliError> {
         if self.version_checked.get().is_some() {
             return Ok(());
@@ -239,7 +241,11 @@ impl HttpTransport {
             Ok(response) => response
                 .into_json::<VersionView>()
                 .map_err(|_| self.not_a_factory_server())?,
-            Err(ureq::Error::Status(_, _)) => return Err(self.not_a_factory_server()),
+            Err(ureq::Error::Status(_, response)) => {
+                return Err(response
+                    .into_json::<CliError>()
+                    .unwrap_or_else(|_| self.not_a_factory_server()));
+            }
             Err(ureq::Error::Transport(_)) => return Err(self.unreachable()),
         };
         if server.api_version != API_VERSION {
@@ -526,6 +532,43 @@ mod tests {
     #[test]
     fn it_should_fail_if_what_answers_is_not_a_factory_server() {
         let server = answering(r#"{"hello":"world"}"#);
+        let transport = HttpTransport::new(ServerAddress::new(&server, AddressSource::Default));
+
+        let response = transport.query(&ProjectSelector::directory("/code"), Query::Projects);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "internal",
+                format!(
+                    "http://{server} (the default address) answers, but not as a factory server"
+                )
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_fail_with_the_server_s_refusal_if_it_refuses_to_say_its_version() {
+        let server = answering_with(
+            "403 Forbidden",
+            r#"{"error":"this server does not answer to the name 'lab'","code":"host-not-allowed"}"#,
+        );
+        let transport = HttpTransport::new(ServerAddress::new(&server, AddressSource::Default));
+
+        let response = transport.query(&ProjectSelector::directory("/code"), Query::Projects);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "host-not-allowed",
+                "this server does not answer to the name 'lab'"
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_what_refuses_is_not_a_factory_server() {
+        let server = answering_with("404 Not Found", "<html>Not found</html>");
         let transport = HttpTransport::new(ServerAddress::new(&server, AddressSource::Default));
 
         let response = transport.query(&ProjectSelector::directory("/code"), Query::Projects);
@@ -1045,6 +1088,11 @@ mod tests {
     /// Something that answers one request with `body`, as JSON, and says
     /// where it listens.
     fn answering(body: &'static str) -> String {
+        answering_with("200 OK", body)
+    }
+
+    /// The same, with the status it answers with.
+    fn answering_with(status: &'static str, body: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
         std::thread::spawn(move || {
@@ -1056,7 +1104,7 @@ mod tests {
                 .for_each(drop);
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
                  Connection: close\r\n\r\n{body}",
                 body.len()
             )

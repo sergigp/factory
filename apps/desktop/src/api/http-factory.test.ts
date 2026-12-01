@@ -1,0 +1,284 @@
+import { expect, it } from "vitest";
+import { Refusal, type ProjectBoard, type Task } from "./factory";
+import { createHttpFactory } from "./http-factory";
+import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
+
+const SERVER = "http://lab:7777";
+
+it("should list every project with its tasks", async () => {
+  const server = stubServer([answer(200, [board([task("add-tags")])])]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const listed = await factory.board();
+
+  expect(listed).toEqual([board([task("add-tags")])]);
+  expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/tasks", body: undefined }]);
+});
+
+it("should show a task with its questions, findings, history, plan and sessions", async () => {
+  const server = stubServer([
+    answer(200, task("add-tags")),
+    answer(200, { slug: "add-tags", open: 0, questions: [] }),
+    answer(200, { slug: "add-tags", open: 0, findings: [] }),
+    answer(200, [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }]),
+    answer(200, { slug: "add-tags", files: [{ path: "proposal.md", content: "## Why\n" }] }),
+    answer(200, { slug: "add-tags", logs: [{ name: "20261201T101500Z-planning.jsonl", bytes: 12 }] }),
+  ]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const detail = await factory.task("todo-cli", "add-tags");
+
+  expect(detail).toEqual({
+    task: task("add-tags"),
+    questions: [],
+    findings: [],
+    history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }],
+    plan_files: [{ path: "proposal.md", markdown: "## Why\n" }],
+    sessions: [{ at: "2026-12-01T10:15:00Z", phase: "planning", outcome: null, log: "20261201T101500Z-planning.jsonl" }],
+  });
+  expect(server.requests.map((request) => request.url)).toEqual([
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags",
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/questions",
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/findings",
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/history",
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/plan",
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs",
+  ]);
+});
+
+it("should add a task", async () => {
+  const server = stubServer([answer(200, task("add-tags"))]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const added = await factory.add("todo-cli", "Add tags", null);
+
+  expect(added).toEqual(task("add-tags"));
+  expect(server.requests).toEqual([
+    {
+      method: "POST",
+      url: "http://lab:7777/api/v1/projects/todo-cli/tasks",
+      body: { description: "Add tags", slug: null },
+    },
+  ]);
+});
+
+it("should answer a blocked task", async () => {
+  const server = stubServer([answer(200, task("add-tags"))]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.answer("todo-cli", "add-tags", { questions: { Q1: "b" }, findings: { F2: "fix" }, comment: " " });
+
+  expect(server.requests).toEqual([
+    {
+      method: "POST",
+      url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/answer",
+      body: {
+        answers: [{ question: "Q1", answer: "b" }],
+        decisions: [{ finding: "F2", decision: "fix" }],
+        comment: null,
+      },
+    },
+  ]);
+});
+
+it("should cancel and discard the work if told to", async () => {
+  const server = stubServer([answer(200, task("add-tags"))]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.cancel("todo-cli", "add-tags", true);
+
+  expect(server.requests).toEqual([
+    { method: "POST", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/cancel", body: { force: true } },
+  ]);
+});
+
+it("should read the log of an agent session", async () => {
+  const server = stubServer([answer(200, { name: "20261201T101500Z-planning.jsonl", content: "{}\n" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const log = await factory.log("todo-cli", "add-tags", "20261201T101500Z-planning.jsonl");
+
+  expect(log).toEqual("{}\n");
+  expect(server.requests.map((request) => request.url)).toEqual([
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?name=20261201T101500Z-planning.jsonl",
+  ]);
+});
+
+it("should send in the query a name a path cannot carry", async () => {
+  const server = stubServer([answer(200, { slug: "x", phase: "backlog" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.remove("my project", "..");
+
+  expect(server.requests).toEqual([
+    { method: "DELETE", url: "http://lab:7777/api/v1/projects/-/tasks/-?project=my+project&task=..", body: undefined },
+  ]);
+});
+
+it("should fail to close with the server's refusal and its code", async () => {
+  const said = "the pull request of 'add-tags' is not merged; merge it first, or drop the task with `factory cancel add-tags`";
+  const server = stubServer([answer(409, { error: said, code: "pull-request-not-merged" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const refused = await failure(factory.close("todo-cli", "add-tags"));
+
+  expect(refused).toEqual(new Refusal(said, "pull-request-not-merged"));
+  expect((refused as Refusal).code).toEqual("pull-request-not-merged");
+});
+
+it("should fail with the server's words alone if the app has none for the refusal", async () => {
+  const server = stubServer([answer(409, { error: "`build` is not legal for a task in backlog", code: "illegal-move" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const refused = await failure(factory.build("todo-cli", "add-tags"));
+
+  expect(refused).toEqual(new Refusal("`build` is not legal for a task in backlog", null));
+  expect((refused as Refusal).code).toEqual(null);
+});
+
+it("should fail if the server does not answer", async () => {
+  const factory = createHttpFactory(SERVER, () => Promise.reject(new TypeError("Failed to fetch")), noEvents());
+
+  const failed = await failure(factory.board());
+
+  expect(failed).toEqual(
+    new Error("the factory server at http://lab:7777 does not answer. Is `factory serve` running there? Its address is in Settings."),
+  );
+});
+
+it("should fail if what answers is not the factory server", async () => {
+  const server = stubServer([new Response("<html>Bad gateway</html>", { status: 502 })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = await failure(factory.board());
+
+  expect(failed).toEqual(new Error("the factory server answered 502 without saying why"));
+});
+
+it("should fail if what answers well is not the factory server", async () => {
+  const server = stubServer([new Response("<html>Some other site</html>", { status: 200 })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = await failure(factory.board());
+
+  expect(failed).toEqual(new Error("what answers at http://lab:7777 is not a factory server. Its address is in Settings."));
+});
+
+it("should reload the board when the server says something changed", async () => {
+  const server = stubServer([answer(200, [board([])]), answer(200, [board([task("add-tags")])])]);
+  const stream = fakeStream();
+  const factory = createHttpFactory(SERVER, server.fetch, createServerEvents(SERVER, stream.open));
+  const seen: ProjectBoard[][] = [];
+  const reload = async () => seen.push(await factory.board());
+  const reloads: Promise<number>[] = [];
+
+  await reload();
+  const stop = factory.onChange(() => reloads.push(reload()));
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "changed" });
+  await Promise.all(reloads);
+  stop();
+
+  expect(seen).toEqual([[board([])], [board([task("add-tags")])]]);
+  expect(stream.opened).toEqual(["http://lab:7777/api/v1/events"]);
+  expect(stream.closed).toEqual(1);
+});
+
+it("should reload when the event stream connects, for what it did not hear", () => {
+  const stream = fakeStream();
+  const factory = createHttpFactory(SERVER, stubServer([]).fetch, createServerEvents(SERVER, stream.open));
+  let reloads = 0;
+
+  factory.onChange(() => (reloads += 1));
+  stream.connect();
+  stream.connect();
+
+  expect(reloads).toEqual(2);
+});
+
+interface SentRequest {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+function answer(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+/** A `fetch` that gives these answers in order and keeps what it was sent. */
+function stubServer(answers: Response[]) {
+  const requests: SentRequest[] = [];
+  const left = [...answers];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    requests.push({
+      method: init?.method ?? "GET",
+      url: String(input),
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+    });
+    const next = left.shift();
+    if (!next) {
+      throw new Error(`no answer left for ${String(input)}`);
+    }
+    return next;
+  };
+  return { fetch, requests };
+}
+
+function noEvents(): ServerEvents {
+  return { subscribe: () => () => {} };
+}
+
+/** An event stream a test speaks through, in the place of `EventSource`. */
+function fakeStream() {
+  const streams: EventStream[] = [];
+  const state = { opened: [] as string[], closed: 0 };
+  return Object.assign(state, {
+    open: (url: string): EventStream => {
+      state.opened.push(url);
+      const stream: EventStream = {
+        onmessage: null,
+        onopen: null,
+        onerror: null,
+        readyState: 1,
+        close: () => {
+          state.closed += 1;
+        },
+      };
+      streams.push(stream);
+      return stream;
+    },
+    say: (event: unknown) => streams[streams.length - 1]?.onmessage?.({ data: JSON.stringify(event) }),
+    connect: () => streams[streams.length - 1]?.onopen?.(),
+  });
+}
+
+async function failure(work: Promise<unknown>): Promise<unknown> {
+  return work.then(
+    () => new Error("it went through"),
+    (error: unknown) => error,
+  );
+}
+
+function board(tasks: Task[]): ProjectBoard {
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null };
+}
+
+function task(slug: string): Task {
+  return {
+    slug,
+    description: "Add tags",
+    phase: "backlog",
+    blocked: null,
+    failed_gates: 0,
+    failed_checks: null,
+    pull_request_url: null,
+    worktree: null,
+    branch: null,
+    plan: null,
+    waits_on: "human",
+    agent_running: false,
+    open_questions: 0,
+    findings_awaiting_decision: 0,
+    updated_at: "2026-12-01T10:00:00+00:00",
+  };
+}

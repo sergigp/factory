@@ -16,6 +16,15 @@ pub struct ServerConfig {
     /// How many agents the scheduler starts at once. A task started by
     /// name (`run`) does not wait for a place.
     pub max_agents: usize,
+    /// The origins (`scheme://host[:port]`) whose web pages may call the
+    /// server, on top of the ones that always may: the desktop app's
+    /// window, the front end's development server and the server's own
+    /// pages.
+    pub allowed_origins: Vec<String>,
+    /// The names the server may be reached by, on top of its addresses
+    /// and `localhost`: the machine's name on the tailnet. Without the
+    /// port.
+    pub allowed_hosts: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -28,6 +37,8 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             max_agents: DEFAULT_MAX_AGENTS,
+            allowed_origins: Vec::new(),
+            allowed_hosts: Vec::new(),
         }
     }
 }
@@ -65,7 +76,7 @@ mod tests {
 
         let config = ServerConfig::find(home.path()).unwrap();
 
-        assert_eq!(config, ServerConfig { max_agents: 3 });
+        assert_eq!(config, some_config(3));
     }
 
     #[test]
@@ -79,7 +90,29 @@ mod tests {
 
         let config = ServerConfig::find(home.path()).unwrap();
 
-        assert_eq!(config, ServerConfig { max_agents: 5 });
+        assert_eq!(config, some_config(5));
+    }
+
+    #[test]
+    fn it_should_allow_the_origins_and_the_names_the_file_adds() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join("server.toml"),
+            "[server]\nallowed_origins = [\"https://lab.example.ts.net\"]\nallowed_hosts = \
+             [\"lab.example.ts.net\"]\n",
+        )
+        .unwrap();
+
+        let config = ServerConfig::find(home.path()).unwrap();
+
+        assert_eq!(
+            config,
+            ServerConfig {
+                allowed_origins: vec!["https://lab.example.ts.net".to_string()],
+                allowed_hosts: vec!["lab.example.ts.net".to_string()],
+                ..some_config(3)
+            }
+        );
     }
 
     #[test]
@@ -89,7 +122,7 @@ mod tests {
 
         let config = ServerConfig::find(home.path()).unwrap();
 
-        assert_eq!(config, ServerConfig { max_agents: 3 });
+        assert_eq!(config, some_config(3));
     }
 
     #[test]
@@ -122,5 +155,13 @@ mod tests {
             error.to_string(),
             format!("could not read {}", file.display())
         );
+    }
+
+    fn some_config(max_agents: usize) -> ServerConfig {
+        ServerConfig {
+            max_agents,
+            allowed_origins: vec![],
+            allowed_hosts: vec![],
+        }
     }
 }

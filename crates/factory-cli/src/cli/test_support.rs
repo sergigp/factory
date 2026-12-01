@@ -78,7 +78,15 @@ fn in_process(api: Api, project: ProjectSelector) -> Client {
 /// none, only what a test asks to run is.
 pub fn serve(api: Api, max_agents: usize) -> RunningServer {
     let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
-    server::start(&anywhere, &ServerConfig { max_agents }, |_| api).unwrap()
+    server::start(
+        &anywhere,
+        &ServerConfig {
+            max_agents,
+            ..ServerConfig::default()
+        },
+        |_| api,
+    )
+    .unwrap()
 }
 
 /// The command line as it talks to `server`, in the repository of `dir`.

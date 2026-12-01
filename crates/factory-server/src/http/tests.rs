@@ -464,7 +464,7 @@ fn it_should_fail_if_a_name_in_the_path_is_not_text() {
 
     let response = raw(
         &server,
-        "GET /api/v1/projects/-/tasks/%ff HTTP/1.1\r\nHost: factory\r\n\r\n",
+        "GET /api/v1/projects/-/tasks/%ff HTTP/1.1\r\nHost: localhost\r\n\r\n",
     );
 
     assert_eq!(
@@ -486,7 +486,7 @@ fn it_should_fail_if_the_body_is_too_large() {
     let response = raw(
         &server,
         &format!(
-            "POST /api/v1/projects HTTP/1.1\r\nHost: factory\r\nContent-Type: \
+            "POST /api/v1/projects HTTP/1.1\r\nHost: localhost\r\nContent-Type: \
              application/json\r\nContent-Length: {}\r\n\r\n{one_byte_too_many}",
             one_byte_too_many.len()
         ),
@@ -1010,6 +1010,223 @@ fn it_should_fail_to_follow_the_log_of_a_task_that_has_none() {
     );
 }
 
+#[test]
+fn it_should_let_the_desktop_app_read_its_answers() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = from_page(&server, "GET", "/version", "tauri://localhost");
+
+    assert_eq!(response, (200, Some("tauri://localhost".to_string())));
+}
+
+#[test]
+fn it_should_let_its_own_pages_read_its_answers() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+    let own = format!("http://{}", server.addresses()[0]);
+
+    let response = from_page(&server, "GET", "/version", &own);
+
+    assert_eq!(response, (200, Some(own)));
+}
+
+#[test]
+fn it_should_let_the_pages_of_a_configured_origin_read_its_answers() {
+    let dir = TestFactoryDir::new();
+    let config = ServerConfig {
+        allowed_origins: vec!["https://lab.example.ts.net/".to_string()],
+        ..starting_no_agent()
+    };
+    let server = serve_with(api(&dir), &config);
+
+    let response = from_page(&server, "GET", "/version", "https://lab.example.ts.net");
+
+    assert_eq!(
+        response,
+        (200, Some("https://lab.example.ts.net".to_string()))
+    );
+}
+
+#[test]
+fn it_should_tell_a_page_it_allows_what_it_may_send() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = ureq::request("OPTIONS", &url(&server, "/projects/-/tasks"))
+        .set("Origin", "http://localhost:1420")
+        .set("Access-Control-Request-Method", "POST")
+        .set("Access-Control-Request-Headers", "content-type")
+        .timeout(Duration::from_secs(10))
+        .call()
+        .unwrap();
+
+    assert_eq!(
+        (
+            response.status(),
+            response.header("access-control-allow-origin"),
+            response.header("access-control-allow-methods"),
+            response.header("access-control-allow-headers"),
+        ),
+        (
+            204,
+            Some("http://localhost:1420"),
+            Some("GET, POST, DELETE"),
+            Some("content-type"),
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let server = serve(api(&dir));
+
+    let request = with(ureq::post(&url(&server, "/projects/-/tasks")), &here(&dir))
+        .set("Origin", "https://elsewhere.example");
+    let response = answer::<ApiError>(request.send_json(json!({ "description": "Add due dates" })));
+
+    assert_eq!(
+        response,
+        (
+            403,
+            ApiError::new(
+                "origin-not-allowed",
+                "a page of 'https://elsewhere.example' may not call this server: to let it, add \
+                 the origin to `allowed_origins` under `[server]` in the factory's `server.toml`"
+            )
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_fail_to_tell_a_page_it_does_not_allow_what_it_may_send() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = ureq::request("OPTIONS", &url(&server, "/projects/-/tasks"))
+        .set("Origin", "https://elsewhere.example")
+        .set("Access-Control-Request-Method", "POST")
+        .timeout(Duration::from_secs(10))
+        .call();
+
+    let (status, allowed) = match response {
+        Err(ureq::Error::Status(status, response)) => (
+            status,
+            response
+                .header("access-control-allow-origin")
+                .map(String::from),
+        ),
+        other => panic!("not refused: {other:?}"),
+    };
+    assert_eq!((status, allowed), (403, None));
+}
+
+#[test]
+fn it_should_fail_to_serve_a_page_of_another_site_that_does_not_say_which() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let request = ureq::get(&url(&server, "/version")).set("Sec-Fetch-Site", "cross-site");
+    let response = answer::<ApiError>(request.call());
+
+    assert_eq!(
+        response,
+        (
+            403,
+            ApiError::new(
+                "origin-not-allowed",
+                "a page of another site may not call this server"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_serve_a_page_of_another_site_whose_origin_it_allows() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let request = ureq::get(&url(&server, "/version"))
+        .set("Sec-Fetch-Site", "cross-site")
+        .set("Origin", "tauri://localhost");
+    let (status, _) = answer::<VersionView>(request.call());
+
+    assert_eq!(status, 200);
+}
+
+#[test]
+fn it_should_serve_what_a_browser_asks_for_the_server_s_own_pages() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let statuses: Vec<u16> = ["same-origin", "same-site", "none"]
+        .into_iter()
+        .map(|site| {
+            let request = ureq::get(&url(&server, "/version")).set("Sec-Fetch-Site", site);
+            answer::<VersionView>(request.call()).0
+        })
+        .collect();
+
+    assert_eq!(statuses, vec![200, 200, 200]);
+}
+
+#[test]
+fn it_should_fail_to_answer_to_a_name_it_was_not_given() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = raw(
+        &server,
+        "GET /api/v1/version HTTP/1.1\r\nHost: elsewhere.example:7777\r\n\r\n",
+    );
+
+    assert_eq!(response, (403, name_not_allowed("elsewhere.example")));
+}
+
+#[test]
+fn it_should_fail_to_serve_a_page_that_reached_it_by_a_name_of_its_own() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let server = serve(api(&dir));
+    let body = r#"{"description":"Add due dates"}"#;
+
+    let response = raw(
+        &server,
+        &format!(
+            "POST /api/v1/projects/-/tasks?directory={} HTTP/1.1\r\nHost: \
+             elsewhere.example:7777\r\nOrigin: http://elsewhere.example:7777\r\nSec-Fetch-Site: \
+             same-origin\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            dir.paths().root().display(),
+            body.len()
+        ),
+    );
+
+    assert_eq!(response, (403, name_not_allowed("elsewhere.example")));
+    assert_eq!(tasks.list().unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_answer_to_a_name_it_was_given() {
+    let dir = TestFactoryDir::new();
+    let config = ServerConfig {
+        allowed_hosts: vec!["lab".to_string()],
+        ..starting_no_agent()
+    };
+    let server = serve_with(api(&dir), &config);
+
+    let (status, _) = raw::<VersionView>(
+        &server,
+        "GET /api/v1/version HTTP/1.1\r\nHost: lab:7777\r\n\r\n",
+    );
+
+    assert_eq!(status, 200);
+}
+
 /// The server on a free port of this machine, until the test ends. Its
 /// scheduler starts no agent by itself: only what a test asks to run is.
 fn serve(api: Api) -> RunningServer {
@@ -1018,8 +1235,58 @@ fn serve(api: Api) -> RunningServer {
 
 /// The server with a scheduler that starts `max_agents` agents at once.
 fn serve_scheduling(api: Api, max_agents: usize) -> RunningServer {
+    let config = ServerConfig {
+        max_agents,
+        ..ServerConfig::default()
+    };
+    serve_with(api, &config)
+}
+
+fn serve_with(api: Api, config: &ServerConfig) -> RunningServer {
     let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
-    server::start(&anywhere, &ServerConfig { max_agents }, |_| api).unwrap()
+    server::start(&anywhere, config, |_| api).unwrap()
+}
+
+/// A server whose scheduler starts no agent by itself.
+fn starting_no_agent() -> ServerConfig {
+    ServerConfig {
+        max_agents: 0,
+        ..ServerConfig::default()
+    }
+}
+
+fn name_not_allowed(name: &str) -> ApiError {
+    ApiError::new(
+        "host-not-allowed",
+        format!(
+            "this server does not answer to the name '{name}': reach it by its IP address, or \
+             add the name to `allowed_hosts` under `[server]` in the factory's `server.toml` on \
+             the server's machine and start it again"
+        ),
+    )
+}
+
+/// Asks as a web page of `origin` would: the status, and the origin the
+/// answer says may read it.
+fn from_page(
+    server: &RunningServer,
+    method: &str,
+    path: &str,
+    origin: &str,
+) -> (u16, Option<String>) {
+    let request = ureq::request(method, &url(server, path))
+        .set("Origin", origin)
+        .timeout(Duration::from_secs(10));
+    let response = match request.call() {
+        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
+        Err(error) => panic!("no answer: {error}"),
+    };
+    (
+        response.status(),
+        response
+            .header("access-control-allow-origin")
+            .map(String::from),
+    )
 }
 
 /// The factory of the repository in `dir`, with nothing outside its files:
@@ -1092,7 +1359,7 @@ fn answer<T: DeserializeOwned>(result: Result<ureq::Response, ureq::Error>) -> (
 
 /// Sends a request as it is written and reads the answer, for what no
 /// client would send.
-fn raw(server: &RunningServer, request: &str) -> (u16, ApiError) {
+fn raw<T: DeserializeOwned>(server: &RunningServer, request: &str) -> (u16, T) {
     let mut stream = TcpStream::connect(server.addresses()[0]).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))

@@ -52,7 +52,7 @@ export function ChecksPanel({ task, sessions }: { task: Task; sessions: AgentSes
         {checks.status === "failed" && <p className="notice danger">{checks.message}</p>}
         {checks.status === "done" && <CheckList checks={checks.checks} />}
       </section>
-      <Sessions sessions={sessions} />
+      <Sessions slug={task.slug} sessions={sessions} />
     </div>
   );
 }
@@ -80,7 +80,7 @@ function CheckList({ checks }: { checks: GateCheck[] }) {
   );
 }
 
-export function Sessions({ sessions }: { sessions: AgentSession[] }) {
+export function Sessions({ slug, sessions }: { slug: string; sessions: AgentSession[] }) {
   const app = useApp();
   const now = useNow();
   if (sessions.length === 0) {
@@ -94,9 +94,10 @@ export function Sessions({ sessions }: { sessions: AgentSession[] }) {
           <li key={session.log}>
             <span className="when muted">{clock(session.at, now)}</span>
             <span className="grow">
-              {phaseLabel(session.phase)} · {session.outcome}
+              {phaseLabel(session.phase)}
+              {session.outcome !== null && ` · ${session.outcome}`}
             </span>
-            <button type="button" className="button tiny" onClick={() => app.notify(`Would open ${session.log}`)}>
+            <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug, log: session.log })}>
               Open log
             </button>
           </li>

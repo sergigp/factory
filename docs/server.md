@@ -1,6 +1,6 @@
 # The factory server
 
-Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work): the server serves the API and the events and runs the agents, and the command line is its client; the app is not a client yet. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
+Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work): the server serves the API and the events and runs the agents, and the command line and the desktop app are its clients; the server does not serve the web UI yet. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
 
 ## Why
 
@@ -56,7 +56,7 @@ flowchart LR
 The same `factory` binary, with two roles:
 
 1. **`factory serve`** starts the server. On the lab it runs as a service (systemd or launchd) so it comes back after a reboot.
-2. **Every other verb is a client.** It finds the server in `FACTORY_SERVER`, or `server` in `~/.config/factory/client.toml`, and defaults to `http://127.0.0.1:7777`. It never starts a server: when nothing answers it fails with the code `server-unreachable`, naming the address, where it came from and how to set it. Before its request it asks the server's version (`GET /version`) and refuses a server that speaks another version of the API (`api-version-mismatch`). It has two users:
+2. **Every other verb is a client.** It finds the server in `FACTORY_SERVER`, or `server` in `~/.config/factory/client.toml`, and defaults to `http://127.0.0.1:7777`. An address with a name in it (`http://lab:7777`) works only once the server has that name in `allowed_hosts` (see [Security](#security)); an IP address always does. It never starts a server: when nothing answers it fails with the code `server-unreachable`, naming the address, where it came from and how to set it. Before its request it asks the server's version (`GET /version`) and refuses a server that speaks another version of the API (`api-version-mismatch`). It has two users:
    - **Agents.** This is why the command line stays: the phase skills and playbooks already speak `factory report`, `factory gate` and so on, and they keep working unchanged.
    - **You in a terminal**, on the lab or on a laptop. Optional once the app covers the human verbs.
 
@@ -70,7 +70,7 @@ A command that names a task in the current directory (no `--project`) still work
 
 **The server's own address, for its agents,** is the loopback one with the server's port when it listens on loopback or on every interface (as in a container), and else the first address it listens on.
 
-The server reads `~/.factory/server.toml` when it starts (`[server] max_agents`, at least 1), and stops its agents when it is told to stop (SIGTERM, Ctrl-C, SIGHUP when its terminal goes, SIGQUIT) or ends on a failure of its own: each agent leads a process group of its own, which is asked to end, and whatever is left of it after a few seconds is killed. A server that is killed outright (SIGKILL) cannot do that: its agents go on, and should be stopped by hand before it is started again. The signals are the server's from before its first agent can start. A run that is checking a gate when the server stops is left behind after at most 20 seconds, and the server says on its error stream which tasks those were.
+The server reads `~/.factory/server.toml` when it starts (`[server] max_agents`, at least 1, and `allowed_origins` and `allowed_hosts`, see [Security](#security)), and stops its agents when it is told to stop (SIGTERM, Ctrl-C, SIGHUP when its terminal goes, SIGQUIT) or ends on a failure of its own: each agent leads a process group of its own, which is asked to end, and whatever is left of it after a few seconds is killed. A server that is killed outright (SIGKILL) cannot do that: its agents go on, and should be stopped by hand before it is started again. The signals are the server's from before its first agent can start. A run that is checking a gate when the server stops is left behind after at most 20 seconds, and the server says on its error stream which tasks those were.
 
 ## The API
 
@@ -108,9 +108,9 @@ JSON over HTTP, under `/api/v1` (left out of the table), so the web UI can have 
 
 A name in the path wins over the query. `directory` is an absolute path on the server's machine; a relative one is refused (`invalid-input`), and so is the `repository` of `POST /projects`. `GET /tasks` is `list --all`: `?project=` is refused there, as `--all` with `--project` is.
 
-**Errors** keep the shape and the codes of today's `--json`: `{ "error": "<message>", "code": "<code>" }` (see the error codes in the [README](../README.md#error-codes)). The HTTP status follows the code: `not-found` and the other `*-not-found` codes are 404, `internal` is 500, `invalid-input` is 400, every other refusal is 409. Every answer of the API's router that is not a success has that shape, also what never reaches the core: a request it cannot read (a body that is not the JSON expected or is over 2 MB, a query, a name in the path that is not UTF-8) is `invalid-input`, 400; a route it does not have, or a verb of a task it does not know, is `not-found`, 404; a route asked with a method it does not take is `not-found` too, with status 405, the one status that does not follow from the code. The one exception is below the router: the HTTP layer refuses a malformed request, or a request line over about 64 KB, with a bare status and no body (400, 414), which the command line reports as `internal`. A failed gate and an `advance` that did not move the task are a 200 with their normal view and nothing added, as they exit 1 today with no code: the client reads `passed` in the gate's view and `moved` in the advance's, prints the view and exits 1 when it is false.
+**Errors** keep the shape and the codes of today's `--json`: `{ "error": "<message>", "code": "<code>" }` (see the error codes in the [README](../README.md#error-codes)). The HTTP status follows the code: `not-found` and the other `*-not-found` codes are 404, `internal` is 500, `invalid-input` is 400, `origin-not-allowed` and `host-not-allowed` are 403 (a web page that may not call the server, and a name the server does not answer to, see [Security](#security); both are refused before the route is looked at), every other refusal is 409. Every answer of the API's router that is not a success has that shape, also what never reaches the core: a request it cannot read (a body that is not the JSON expected or is over 2 MB, a query, a name in the path that is not UTF-8) is `invalid-input`, 400; a route it does not have, or a verb of a task it does not know, is `not-found`, 404; a route asked with a method it does not take is `not-found` too, with status 405, the one status that does not follow from the code. The one exception is below the router: the HTTP layer refuses a malformed request, or a request line over about 64 KB, with a bare status and no body (400, 414), which the command line reports as `internal`. A failed gate and an `advance` that did not move the task are a 200 with their normal view and nothing added, as they exit 1 today with no code: the client reads `passed` in the gate's view and `moved` in the advance's, prints the view and exits 1 when it is false.
 
-**Events** are Server-Sent Events whose data is `{ "project", "task", "kind" }`, where `kind` is `changed`, `waits-on-human`, `agent-started` or `agent-finished`. `changed` is sent after each command that succeeded, and `waits-on-human` after it when the command made the task's next move a human's; a task that is added waiting on a human only gets `changed`. `task` is null for `init`. A run of the scheduler sends `changed` then `agent-started` when it starts an agent's session (starting it is recorded on the task), and when the session's phase ends `agent-finished`, `changed` and, if the task is now a human's, `waits-on-human`. A run that fails sends `agent-finished` if a session was at work, then `changed`. Pausing and resuming the scheduler send no event. A listener gets the events from when it connects: it asks the API for the state first. They replace the desktop app's file watcher: the server is the only writer, so it knows every change as it makes it, and it never has to watch a folder.
+**Events** are Server-Sent Events whose data is `{ "project", "task", "kind" }`, where `kind` is `changed`, `waits-on-human`, `agent-started` or `agent-finished`. `changed` is sent after each command that succeeded, and `waits-on-human` after it when the command made the task's next move a human's; a task that is added waiting on a human only gets `changed`. `task` is null for `init`. A run of the scheduler sends `changed` then `agent-started` when it starts an agent's session (starting it is recorded on the task), and when the session's phase ends `agent-finished`, `changed` and, if the task is now a human's, `waits-on-human`. A run that fails sends `agent-finished` if a session was at work, then `changed`. Pausing and resuming the scheduler send no event. A listener gets the events from when it connects: it asks the API for the state first. They replaced the desktop app's file watcher: the server is the only writer, so it knows every change as it makes it, and it never has to watch a folder.
 
 ## Running agents
 
@@ -134,23 +134,40 @@ Everything is on the lab:
 
 The task files stay JSON. With one writer, a database is not needed to stay consistent; moving to SQLite later is an option, not a requirement.
 
-The laptop keeps nothing except the client's server address.
+The laptop keeps nothing of the factory: the command line keeps the server's address (`~/.config/factory/client.toml`), and the app keeps its two settings, the server's address and the SSH host of the server's machine.
 
 ## The front ends
 
-The desktop app already talks to the factory through one interface, `Factory` in `apps/desktop/src/api/factory.ts`, answered today by a fake in memory. The server adds a second implementation over `fetch` and `EventSource`. No screen changes.
+The front end talks to the factory through one interface, `Factory` in `apps/desktop/src/api/factory.ts`. The server answers it over `fetch` and `EventSource` (`http-factory.ts`, `server-events.ts`); a fake in memory still does for work on the screens (`VITE_FACTORY=fake`). The front end redraws on every event and each time the event stream connects, since it did not hear what happened before.
+
+The front end makes the human's move and nothing else: after `plan`, `build`, `feedback` or `answer` it does not ask for a `run`, the scheduler starts the agent. Its "Start agent" is the one place it asks for a `run`.
 
 - **The web UI** is the front end built with Vite and served by `factory serve` at `/`. On a phone it is a page, added to the home screen if wanted. Nothing to install.
 - **The desktop app** loads the same front end and adds:
-  - a setting for the server's address;
+  - a setting for the server's address, kept in the window's `localStorage`. Without one the app talks to `http://127.0.0.1:7777`; the web UI talks to the server that served it;
   - system notifications when a task starts waiting on you (from the `waits-on-human` event);
-  - "open the worktree": on another machine it opens the editor over SSH to the lab (for example VS Code's `vscode://vscode-remote/ssh-remote+<host><path>`), not a local path.
+  - "open the worktree": a setting names the lab's SSH host, and the app opens VS Code over SSH there (`vscode://vscode-remote/ssh-remote+<host><path>`). With no host set it opens the path on this machine (`vscode://file<path>`), which is right when the server runs here.
 - **The plan, the questions and the verification report** come from the API as data. That was needed anyway (S6, S7 in [desktop-app.md](desktop-app.md)); with a remote server there is no worktree on the laptop to open instead.
 
 ## Security
 
 - **The server binds to `127.0.0.1` and to the addresses it is given,** on the lab the tailnet address; never to every interface by default. Tailscale ACLs decide which devices reach it. `--allow-all-interfaces` exists for a container, where the ports that are published decide what is reachable.
 - **No accounts in the first version.** One user, on their own tailnet.
+- **Only known web pages may call the API.** With no accounts, a page of any website the user visits could otherwise send requests to the server from their own browser, which is on the tailnet. Two checks, both made before anything is done:
+  1. **The name the server is reached by, on every request** (`Host`), whatever it asks for. It must be an IP address, `localhost`, or a name listed in `allowed_hosts` under `[server]` in `~/.factory/server.toml` (without the port: `lab`, `lab.example.ts.net`). Any other name is refused with `host-not-allowed` (403). This is what stops DNS rebinding: a page that points a name of its own at the server's address would pass for one of the server's own pages, and its requests still carry that name. A request with no `Host` at all is let through; every browser sends one. It also means the command line and the app reach the server by its IP address, or by a name only once that name is in `allowed_hosts`.
+  2. **The page a request to the API comes from** (`Origin`, `Sec-Fetch-Site`). Let through:
+     - a request with neither header: the command line, an agent, `curl`;
+     - the server's own pages: an `Origin` whose host and port are the ones the request was sent to, whatever the scheme (`tailscale serve` speaks HTTPS for it), or no `Origin` with `Sec-Fetch-Site` `same-origin`, `same-site` or `none`;
+     - the desktop app's window: `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`;
+     - the front end's development server: `http://localhost:1420`, `http://127.0.0.1:1420`;
+     - the origins listed in `allowed_origins` under `[server]`, each as `scheme://host[:port]`.
+
+     Refused with `origin-not-allowed` (403): any other `Origin`, reads included, and a request with `Sec-Fetch-Site: cross-site` and no `Origin`, which is what a browser sends for another site's image, script or link (`GET …/gate` runs a project's checks, and a followed log holds a stream). Not sending the CORS headers would not be enough: it stops a page from reading an answer, not from sending a `POST` that needs no preflight.
+
+     The allowed pages are told they may read the answer (`Access-Control-Allow-Origin` with that origin, never `*`), and their preflight is answered (`GET`, `POST`, `DELETE`, with a `content-type`).
+
+  What is not covered: a browser so old that it sends no `Sec-Fetch-Site` can still make another site's plain `GET` reach the API (it cannot read the answer), and any program on a device of the tailnet can call the API, as the command line does.
+- **The desktop app may connect to any `http:` or `https:` address** (`connect-src` in its content security policy): the server's address is a setting, so the policy cannot name it. Scripts and pages still come only from the app itself.
 - **Agents can call any verb.** Their allowlist has `Bash(factory *)`, so an agent could approve its own plan with `factory build`. That is true today too; with a server it can be closed: the server gives each agent a token scoped to its task and to the agent verbs (`report`, `gate`, `question add`, `finding add`, `status`, `instructions`), and refuses human verbs from it.
 - **HTTPS** through `tailscale serve`, when the phone needs it (web push requires it).
 
@@ -161,7 +178,7 @@ Each step is usable on its own.
 1. **One API in the core.** Done. A `Command` per verb that changes state and a `Query` per verb that reads, returning views and the coded errors (`factory_core::api`). Each is sent with a project selector: the caller's directory and, optionally, a project's name. The command line calls it in-process. A refactor: no behaviour changes. `run` is not part of it: it is a request to the server's scheduler (step 3).
 2. **`factory serve`, without agents.** Done. A `factory-server` crate serving that API and the event stream, with the plan and the logs of a task as data. The command line is a client over HTTP; its tests call the API in-process, behind the same trait.
 3. **The scheduler.** Done. The server runs agents; `factory run` is a request. Concurrency and pause.
-4. **The app as a client.** The `Factory` implementation over HTTP; the file watcher goes. Build the human verbs (step 4 of the app) here, not over the binary.
+4. **The app as a client.** Done. The `Factory` implementation over HTTP and the event stream; the file watcher is gone. The server answers the app's window across origins (see [Security](#security)). The human verbs, the plan and the agents' logs come from the API.
 5. **The web UI and the lab.** The server serves the front end; run it as a service on the lab, reach it over Tailscale from the laptop and the phone.
 6. **Notifications.** Desktop first, from the event stream. Phone after: web push, or a push service such as ntfy.
 

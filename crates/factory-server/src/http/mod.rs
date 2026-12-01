@@ -7,7 +7,9 @@ pub mod dto;
 pub mod error;
 mod events;
 mod extract;
+pub mod hosts;
 mod log_stream;
+pub mod origins;
 mod projects;
 mod scheduler;
 mod tasks;
@@ -20,6 +22,7 @@ use std::path::PathBuf;
 use axum::Router;
 use axum::extract::{FromRef, OriginalUri};
 use axum::http::Method;
+use axum::middleware;
 use axum::routing::{get, post};
 use factory_core::api::project_selector::ProjectSelector;
 
@@ -29,6 +32,8 @@ use crate::scheduler::Scheduler;
 use crate::{API_ROOT, ELSEWHERE};
 use dto::RequestQuery;
 use error::HttpError;
+use hosts::AllowedHosts;
+use origins::AllowedOrigins;
 
 const MISSING_DIRECTORY: &str = "name a project, or say where you work: /projects/-/… needs the `project` or the `directory` query parameter";
 
@@ -59,8 +64,15 @@ impl FromRef<ApiServices> for EventBus {
 }
 
 /// Every route of the API. Whatever else is asked for is refused as JSON
-/// too.
-pub fn router(factory: Factory, scheduler: Scheduler) -> Router {
+/// too. So is a request sent to a name outside `hosts`, whatever it asks
+/// for, and whatever a web page of an origin outside `origins` asks the
+/// API for.
+pub fn router(
+    factory: Factory,
+    scheduler: Scheduler,
+    origins: AllowedOrigins,
+    hosts: AllowedHosts,
+) -> Router {
     let events = factory.events();
     let task = "/projects/{project}/tasks/{task}";
     let api = Router::new()
@@ -98,12 +110,16 @@ pub fn router(factory: Factory, scheduler: Scheduler) -> Router {
         .route(&format!("{task}/run"), post(tasks::run))
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)
+        .layer(middleware::from_fn_with_state(origins, origins::guard))
         .with_state(ApiServices {
             factory,
             events,
             scheduler,
         });
-    Router::new().nest(API_ROOT, api).fallback(no_route)
+    Router::new()
+        .nest(API_ROOT, api)
+        .fallback(no_route)
+        .layer(middleware::from_fn_with_state(hosts, hosts::guard))
 }
 
 /// The project a request is about: the one its route names, or, when the

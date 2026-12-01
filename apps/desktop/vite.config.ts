@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
@@ -7,6 +7,15 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+
+  // Relative asset paths, so the build works wherever it is served from:
+  // the desktop app's window, or the factory server's `/`.
+  base: "./",
+
+  // The tests run on the fake factory: there is no server to talk to.
+  test: {
+    env: { VITE_FACTORY: "fake" },
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

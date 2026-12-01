@@ -1,5 +1,5 @@
-/** What the app asks the factory for. Today a fake in memory answers; the
- * `factory` binary will, later. The shapes mirror the binary's JSON. */
+/** What the app asks the factory for. The factory server answers, over
+ * HTTP, or a fake in memory. The shapes are the server's JSON. */
 
 export const PHASES = [
   "backlog",
@@ -85,17 +85,19 @@ export interface HistoryEntry {
   note: string | null;
 }
 
-/** One markdown file of a task's plan. */
+/** One file of a task's plan, shown as markdown. */
 export interface PlanFile {
   path: string;
   markdown: string;
 }
 
-/** One agent session: what `factory run` started for a phase. */
+/** One agent session: what was started for a phase. */
 export interface AgentSession {
   at: string;
   phase: Phase;
-  outcome: string;
+  /** What the session ended with, when that is known. */
+  outcome: string | null;
+  /** The name of the session's log, to ask the factory for it. */
   log: string;
 }
 
@@ -123,10 +125,12 @@ export interface Answer {
   comment: string;
 }
 
-/** The factory refused a move. `message` is the factory's, word for word. */
 /** The refusals the app says in its own words, or reacts to. */
-export type RefusalCode = "work-would-be-lost" | "pull-request-not-merged" | "already-exists";
+export const REFUSAL_CODES = ["work-would-be-lost", "pull-request-not-merged", "already-exists"] as const;
 
+export type RefusalCode = (typeof REFUSAL_CODES)[number];
+
+/** The factory refused a move. `message` is the factory's, word for word. */
 export class Refusal extends Error {
   /** What kind of refusal. Without one, the app can only show the message. */
   readonly code: RefusalCode | null;
@@ -149,11 +153,14 @@ export interface Factory {
   close(project: string, slug: string): Promise<void>;
   cancel(project: string, slug: string, discardWork: boolean): Promise<void>;
   remove(project: string, slug: string): Promise<void>;
-  /** Starts the agents for a task, as `factory run <task>` does. Returns at
-   * once: the board changes as the agents work. */
+  /** Starts the agent of a task now, as `factory run <task>` does, without
+   * waiting for the factory to start it by itself. Returns at once: the
+   * board changes as the agents work. */
   run(project: string, slug: string): Promise<void>;
   /** Runs the checks of the task's phase without moving it. */
   gate(project: string, slug: string): Promise<GateCheck[]>;
+  /** What an agent session wrote, by the name of its log. */
+  log(project: string, slug: string, name: string): Promise<string>;
   /** Calls `onChange` whenever something changed. Returns how to stop. */
   onChange(onChange: () => void): () => void;
 }

@@ -3,7 +3,9 @@ import { factory } from "../api/current-factory";
 import type { TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
+import { openInEditor } from "../app/open-outside";
 import { clock, useNow } from "../app/time";
+import { messageOf } from "../app/useBoard";
 import { PublishedActions } from "../board/TaskCard";
 import { historySentence, needOf, phaseLabel } from "../board/task-text";
 
@@ -56,7 +58,7 @@ export function TaskAside({ detail, onDone }: { detail: TaskDetail; onDone(): vo
         {task.pull_request_url && <p className="mono small muted">{task.pull_request_url}</p>}
         {task.worktree && (
           <div className="actions">
-            <button type="button" className="button tiny" onClick={() => app.notify(`Would open ${task.worktree} in VS Code`)}>
+            <button type="button" className="button tiny" onClick={() => openInEditor(task.worktree ?? "").catch((error) => app.notify(messageOf(error)))}>
               Open worktree in VS Code
             </button>
           </div>

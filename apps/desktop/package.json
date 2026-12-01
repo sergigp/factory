@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:fake": "VITE_FACTORY=fake vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",

@@ -66,7 +66,7 @@ export function createTask(description: string, slug: string | null, taken: stri
     asked: false,
     audited: false,
   };
-  return record(fresh, "added", "backlog", null, now);
+  return record(fresh, "created", "backlog", null, now);
 }
 
 export function plan(fake: FakeTask, project: string, now: Date): FakeTask {
@@ -76,12 +76,12 @@ export function plan(fake: FakeTask, project: string, now: Date): FakeTask {
     ...fake,
     task: { ...fake.task, worktree: `~/.factory/${project}/worktrees/${slug}`, branch: slug },
   };
-  return record(withWorktree, "plan", "planning", null, now);
+  return record(withWorktree, "started", "planning", null, now);
 }
 
 export function build(fake: FakeTask, now: Date): FakeTask {
   requirePhase(fake, "build", ["ready-to-build"]);
-  return record(fake, "build", "building", "plan approved", now);
+  return record(fake, "approved", "building", null, now);
 }
 
 export function feedback(fake: FakeTask, text: string, now: Date): FakeTask {
@@ -103,10 +103,10 @@ export function answer(fake: FakeTask, given: Answer, now: Date): FakeTask {
   const note = answerNote(fake, given);
   const next = { ...fake, questions, findings };
   if (undecided > 0) {
-    return record(next, "answer", fake.task.phase, note, now);
+    return record(next, "decided", fake.task.phase, note, now);
   }
   const unblocked = { ...next, task: { ...next.task, blocked: null, failed_gates: 0, failed_checks: null } };
-  return record(unblocked, "answer", planGap ? "planning" : fake.task.phase, note, now);
+  return record(unblocked, "answered", planGap ? "planning" : fake.task.phase, note, now);
 }
 
 export function close(fake: FakeTask, now: Date): FakeTask {
@@ -119,7 +119,7 @@ export function close(fake: FakeTask, now: Date): FakeTask {
     );
   }
   const closed = { ...fake, task: { ...fake.task, worktree: null, branch: null } };
-  return record(closed, "close", "closed", null, now);
+  return record(closed, "closed", "closed", null, now);
 }
 
 export function cancel(fake: FakeTask, discardWork: boolean, now: Date): FakeTask {
@@ -137,7 +137,7 @@ export function cancel(fake: FakeTask, discardWork: boolean, now: Date): FakeTas
     uncommitted_files: 0,
     task: { ...fake.task, worktree: null, blocked: null, agent_running: false },
   };
-  return record(cancelled, "cancel", "cancelled", null, now);
+  return record(cancelled, "cancelled", "cancelled", null, now);
 }
 
 /** Somebody merged the pull request on GitHub. The task does not change:

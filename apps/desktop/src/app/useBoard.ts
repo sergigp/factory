@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
 import type { ProjectBoard, TaskDetail } from "../api/factory";
+import { coalesced } from "./coalesced";
 
 export type Loaded<T> = { status: "loading" } | { status: "failed"; message: string } | { status: "loaded"; value: T };
 
@@ -20,10 +21,11 @@ function useFactory<T>(read: () => Promise<T>, key: string): Loaded<T> {
   useEffect(() => {
     let current = true;
     setState({ status: "loading" });
-    const load = () =>
+    const load = coalesced(() =>
       read()
         .then((value) => current && setState({ status: "loaded", value }))
-        .catch((error) => current && setState({ status: "failed", message: messageOf(error) }));
+        .catch((error) => current && setState({ status: "failed", message: messageOf(error) })),
+    );
     load();
     const stop = factory.onChange(load);
     return () => {

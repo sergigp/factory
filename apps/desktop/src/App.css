@@ -761,6 +761,13 @@ textarea.input {
   border-radius: 8px;
 }
 
+.output.log {
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .rows {
   display: flex;
   flex-direction: column;

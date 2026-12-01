@@ -85,7 +85,7 @@ Through the factory server, as designed in [server.md](server.md):
 
 - **Reads:** the UI asks the server's API and redraws on its events. Logs are streamed by the server.
 - **Writes:** the UI never edits task files. Each move is a request the server turns into the same core call as the binary's verb, so every move passes the transition table and the gates.
-- **Writers:** today the command line, agents and the watcher-based app share the task files, so the core writes each file atomically and takes a lock per task. With the server it is the only writer; the locks stay, and cost nothing.
+- **Writers:** the server is the only writer of the task files: the command line, the agents and the app all go through it. The core still writes each file atomically and takes a lock per task; the locks cost nothing.
 
 ## State
 

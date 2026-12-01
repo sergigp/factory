@@ -3,7 +3,9 @@ import { factory } from "../api/current-factory";
 import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { startPlanning } from "../app/moves";
+import { openOutside } from "../app/open-outside";
 import { ago, shortDate, useNow } from "../app/time";
+import { messageOf } from "../app/useBoard";
 import { isWaitingOnYou, needOf, statusOf } from "./task-text";
 
 /** A task on the board: what it is and where it stands. A task that waits
@@ -63,7 +65,7 @@ export function PublishedActions({ task }: { task: Task }) {
 
   return (
     <>
-      <button type="button" className="button compact" onClick={() => app.notify(`Would open ${task.pull_request_url}`)}>
+      <button type="button" className="button compact" onClick={() => openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>
         Open pull request
       </button>
       <button type="button" className="button compact" disabled={checking} onClick={close}>

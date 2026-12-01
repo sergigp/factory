@@ -17,6 +17,8 @@ use crate::SERVER_VARIABLE;
 use crate::events::{Event, EventBus};
 use crate::factory::Factory;
 use crate::http;
+use crate::http::hosts::AllowedHosts;
+use crate::http::origins::AllowedOrigins;
 use crate::listen_addresses::{ListenAddresses, local_url};
 use crate::scheduler::Scheduler;
 use crate::scheduler::file_pause_repository::FilePauseRepository;
@@ -159,7 +161,12 @@ fn launch(
         agents,
         config.max_agents,
     )?;
-    let router = http::router(Factory::new(api, events.clone()), scheduler.clone());
+    let router = http::router(
+        Factory::new(api, events.clone()),
+        scheduler.clone(),
+        AllowedOrigins::new(&config.allowed_origins),
+        AllowedHosts::new(&config.allowed_hosts),
+    );
     let serving = runtime.spawn(serve(listeners, router));
     runtime.spawn(wake_on_events(scheduler.clone(), events.subscribe()));
     runtime.spawn(schedule(scheduler.clone()));

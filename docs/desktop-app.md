@@ -81,7 +81,8 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView. The front en
 
 - **Reads:** the app asks the server's API and redraws on its events (`GET /events`). It shows the core's read models (`views`), the same ones the command line prints with `--json`.
 - **Writes:** each action is one request to the server, which calls the same service as the command line's verb. A refusal comes back with the core's message and its code.
-- **One interface:** the front end reaches the factory only through `Factory` in `src/api/factory.ts`. Today a fake in memory answers it; the server's HTTP client will be the second implementation.
+- **One interface:** the front end reaches the factory only through `Factory` in `src/api/factory.ts`. The server answers it over HTTP (`http-factory.ts`); a fake in memory answers it for work on the screens and in the tests.
+- **Settings:** two, kept in the window's `localStorage` and changed in the app's Settings dialog. The server's address: without one, the page's own origin when the server serves it, and `http://127.0.0.1:7777` in the desktop app's window and under the development server (`VITE_FACTORY_SERVER` names another default). The SSH host of the server's machine, for opening a worktree in VS Code over SSH (T2); without one the worktree opens as a folder of this machine.
 
 ### What the core still needs for the app
 
@@ -89,13 +90,14 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView. The front en
 |---|---|
 | ~~List the projects under `~/.factory/`, each with its repository path~~ | Done: `wiring::project_finder()`. |
 | ~~Read a project's tasks without being inside its repository~~ | Done: `wiring::task_finder(project)`. Acting on a project (the human verbs) still needs its full services. |
-| Read a task's plan as data | S6. Planned as `GET …/tasks/{t}/plan` in [server.md](server.md). Questions and findings are already read models. |
+| ~~Read a task's plan as data~~ | Done: `GET …/tasks/{t}/plan` in [server.md](server.md). Questions and findings are already read models. |
+| What each agent session ended with | The task screen lists the sessions from their logs (`GET …/logs`), which say when and in which phase, not the outcome. |
 | ~~The history as a read model in the core~~ | Done: `views::history_view`. |
-| ~~A rule for which files to watch~~ | Done: each project's tasks folder. |
+| ~~A rule for which files to watch~~ | Not needed any more: the server's events say what changed. |
 
 ## What depends on work not done yet
 
-- **The server ([server.md](server.md)).** Until the app is its client (step 4 there), the front end runs on its fake, and nothing in the app reads or changes real tasks.
+- **The scheduler on screen.** The app does not show the server's queue or its pauses (`GET /scheduler`): a task that waits for a free agent, or whose project is paused, reads as "no agent is running".
 - **The plan (S6):** the factory knows only where a task's plan is (`plan` in the planning config), not its format. The app shows the files under that path as they are.
 
 Questions and findings are structured records with ids, so the app can show their options and take an answer per question (S7, A4).
@@ -117,22 +119,21 @@ Questions and findings are structured records with ids, so the app can show thei
 
 | Path | What it holds |
 |---|---|
-| `src-tauri/src/lib.rs` | Starts the app and the watcher. |
-| `src-tauri/src/watcher.rs` | Watches every project's tasks folder and tells the front end when something changed. Goes away once the server's events replace it. |
-| `src/api/` | `Factory`, the interface the front end asks the factory through, its types (the core's views as JSON), and the fake that answers it today. The only place the front end reaches the back end. |
-| `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown. |
+| `src-tauri/` | The native shell: the window, the content security policy (`tauri.conf.json`) and what the window may ask the system (`capabilities/`): opening links and `vscode://` addresses. No code of the factory. |
+| `src/api/` | `Factory`, the interface the front end asks the factory through, and its types (the core's views as JSON); the server over HTTP (`http-factory.ts`) and its event stream (`server-events.ts`); the fake; the settings. `current-factory.ts` picks the server or the fake. The only place the front end reaches the back end. |
+| `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown, opening a worktree or a link outside the app. |
 | `src/board/` | The board: a column per phase, the cards, the strip of tasks waiting on the human. |
-| `src/task/`, `src/dialogs/` | A task's detail (checks, findings) and the dialogs of the human verbs (new task, cancel). |
+| `src/task/`, `src/dialogs/` | A task's detail (checks, findings, plan, sessions) and the dialogs: new task, cancel, an agent session's log, the settings. |
 
-To run it:
+To run it, with `factory serve` running:
 
 ```bash
 cd apps/desktop && npm install && npm run tauri dev
 ```
 
-To test its Rust side: `cargo test -p factory-desktop`.
+`npm run dev` alone serves the same front end to a browser, at `http://localhost:1420`, against the server on this machine; `VITE_FACTORY_SERVER=http://<address> npm run dev` against another.
 
-To work on the screens without the app, run `npm run dev` and open the page in a browser: the fake answers with a sample board, and the verbs change it in memory.
+To work on the screens without a server, run `npm run dev:fake` (`VITE_FACTORY=fake`): the fake answers with a sample board, and the verbs change it in memory. The tests (`npm test`) run on the fake and on a stubbed `fetch`.
 
 ## A possible order
 
@@ -140,8 +141,8 @@ Each step is usable on its own.
 
 1. **Skeleton:** the app opens and lists the projects. Done.
 2. **Board:** columns per phase, cards, the waiting list across projects. Done, over the fake.
-3. **Task detail and human verbs over the fake:** fields, history, checks, findings; add, plan, build, feedback, answer, cancel, remove. In progress.
-4. **On the server:** the `Factory` implementation over HTTP and the event stream; the watcher goes. Steps 2 and 4 of [server.md](server.md#order-of-work) come first.
-5. **The plan and the agents' logs** from the server.
+3. **Task detail and human verbs:** fields, history, checks, findings; add, plan, build, feedback, answer, cancel, remove. Done.
+4. **On the server:** the `Factory` implementation over HTTP and the event stream; the watcher is gone. Done.
+5. **The plan and the agents' logs** from the server. Done: the plan's files, and each session's log as it was written.
 6. **In a browser:** the server serves the front end, so the phone has the board.
 7. **Notifications** when a task starts waiting on the human: desktop first, then the phone.

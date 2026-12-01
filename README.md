@@ -6,7 +6,7 @@ The binary owns the rules: task state, legal moves, gates and round caps. Agents
 
 The binary also starts the agents: its server spawns a fresh headless agent for each phase of every task that waits on one, waits for it, and goes on until the task waits on you. [docs/how-it-works.md](docs/how-it-works.md) walks through it with diagrams.
 
-The factory runs as a server, `factory serve`, and every other verb is its client: start it on the machine that holds the repositories, and type the verbs there or on another machine. The server runs the agents by itself, a few at a time, so nothing has to stay open in a terminal. The desktop app and a phone are to become its clients too: see [docs/server.md](docs/server.md).
+The factory runs as a server, `factory serve`, and every other verb is its client: start it on the machine that holds the repositories, and type the verbs there or on another machine. The server runs the agents by itself, a few at a time, so nothing has to stay open in a terminal. The desktop app is its client too, and a phone is to become one: see [docs/server.md](docs/server.md).
 
 ## Requirements
 
@@ -28,7 +28,7 @@ cargo install --path crates/factory-cli
 | `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the API every front end calls: a command or a query per verb. |
 | `crates/factory-server` | `factory serve`: the core's API over HTTP, the stream of what changed, and the scheduler that starts the agents. |
 | `crates/factory-cli` | The `factory` binary: `serve`, and one thin command per verb, which parses arguments, sends the verb to the server and prints. |
-| `apps/desktop` | The board: Tauri with React and TypeScript. Early: the screens run on a fake until the app is a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
+| `apps/desktop` | The board: Tauri with React and TypeScript, a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
 | `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
@@ -170,6 +170,8 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `playbook-wrong-phase` | The playbook is written for another phase. |
 | `project-not-found` | `--project` names a project the factory is not set up for. |
 | `not-in-repository` | Run outside a git repository without `--project`. |
+| `origin-not-allowed` | The API was called by a web page of an origin the server does not allow (see `allowed_origins` in `server.toml`). The command line never gets it. |
+| `host-not-allowed` | The server was reached by a name it does not answer to: use its IP address, or add the name to `allowed_hosts` in the server's `server.toml`. |
 | `log-not-found` | The API was asked for an agent's log the task does not have. |
 | `server-unreachable` | No factory server answers at the address the command line uses; the message names the address, where it came from and how to set it. |
 | `api-version-mismatch` | The server speaks another version of the API than the command line; the message names both versions. |
@@ -219,8 +221,14 @@ The server has a file of its own, `~/.factory/server.toml`, read when it starts.
 
 ```toml
 [server]
-max_agents = 3   # how many agents the scheduler starts at once; at least 1
+max_agents = 3         # how many agents the scheduler starts at once; at least 1
+allowed_origins = []   # more origins whose web pages may call the server, as "https://host[:port]"
+allowed_hosts = []     # names the server may be reached by, as "lab" or "lab.example.ts.net"
 ```
+
+The server answers to its IP addresses and to `localhost`. To reach it by a name, from the command line (`FACTORY_SERVER=http://lab:7777`), the app or a browser, list the name in `allowed_hosts` and start the server again; otherwise it refuses with `host-not-allowed`.
+
+The desktop app's window, the front end's development server and the server's own pages may always call it; a page of any other origin is refused (`origin-not-allowed`). See [docs/server.md](docs/server.md#security).
 
 An agent may also run the program of every command the project declared (`Bash(cargo *)` for the commands above). A tool outside the list is refused without asking; `factory config` shows the list in effect.
 

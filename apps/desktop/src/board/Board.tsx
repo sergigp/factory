@@ -33,6 +33,9 @@ export function Board({ projects, project, onProject }: Props) {
           </button>
         )}
         <span className="grow" />
+        <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>
+          Settings
+        </button>
         <button type="button" className="button primary" onClick={() => app.show({ name: "new-task" })}>
           <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8">
             <path d="M5 1v8M1 5h8" />

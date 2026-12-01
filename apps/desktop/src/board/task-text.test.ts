@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { Task } from "../api/factory";
-import { isWaitingOnYou, needOf, statusOf } from "./task-text";
+import type { HistoryEntry, Phase, Task } from "../api/factory";
+import { historySentence, isWaitingOnYou, needOf, statusOf } from "./task-text";
 
 it("should ask for answers if a blocked task has open questions", () => {
   const blocked = task({ phase: "planning", blocked: "the planner has questions", open_questions: 3 });
@@ -58,6 +58,50 @@ it("should need nothing if the task is closed or cancelled", () => {
   expect([needOf(task({ phase: "closed" })), needOf(task({ phase: "cancelled", blocked: "old reason" }))]).toEqual(["nothing", "nothing"]);
 });
 
+it("should say in words everything the factory records in a task's history", () => {
+  const history = [
+    entry("created", "backlog", "backlog"),
+    entry("started", "backlog", "planning"),
+    entry("agent started", "planning", "planning"),
+    entry("needs-human", "planning", "planning", "the planner has questions"),
+    entry("answered", "planning", "planning", "Q1=b"),
+    entry("reported done", "planning", "planning"),
+    entry("gate failed", "planning", "planning", "questions answered"),
+    entry("agent stalled", "planning", "planning", "the agent reported no outcome"),
+    entry("done", "planning", "ready-to-build"),
+    entry("feedback", "ready-to-build", "planning", "split the migration"),
+    entry("approved", "ready-to-build", "building"),
+    entry("reported plan-gap", "building", "building", "no migration in the plan"),
+    entry("plan-gap", "building", "planning", "no migration in the plan"),
+    entry("decided", "verification", "verification", "F2=fix"),
+    entry("closed", "published", "closed"),
+    entry("cancelled", "building", "cancelled"),
+  ];
+
+  expect(history.map(historySentence)).toEqual([
+    "Task added to the backlog.",
+    "You started planning.",
+    "An agent started planning.",
+    "Stopped for you: the planner has questions.",
+    "You answered: Q1=b.",
+    "The agent said it is done.",
+    "Checks failed: questions answered.",
+    "The agent ended with nothing to act on: the agent reported no outcome.",
+    "Moved to Ready to build.",
+    "You sent the plan back: split the migration.",
+    "You approved the plan.",
+    "The agent found a gap in the plan: no migration in the plan.",
+    "Back to Planning for a gap in the plan: no migration in the plan.",
+    "You decided on findings: F2=fix.",
+    "You closed the task.",
+    "You cancelled the task.",
+  ]);
+});
+
+it("should show as it is a history event it does not know", () => {
+  expect(historySentence(entry("reopened", "closed", "backlog", "by hand"))).toEqual("reopened: by hand.");
+});
+
 function task(overrides: Partial<Task>): Task {
   return {
     slug: "a-task",
@@ -77,4 +121,8 @@ function task(overrides: Partial<Task>): Task {
     updated_at: "2026-12-01T12:00:00.000Z",
     ...overrides,
   };
+}
+
+function entry(event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
+  return { at: "2026-12-01T10:00:00+00:00", event, from, to, note };
 }
