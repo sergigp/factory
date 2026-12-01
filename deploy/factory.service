@@ -1,0 +1,43 @@
+# The factory server on the lab, as a systemd user unit: it runs as you,
+# with your `claude` login, your `gh` login and your git config.
+#
+#     cp deploy/factory.service ~/.config/systemd/user/
+#     systemctl --user daemon-reload
+#     systemctl --user enable --now factory
+#     sudo loginctl enable-linger "$USER"       # start at boot, without a login
+#
+# Logs: `journalctl --user -u factory -f`.
+
+[Unit]
+Description=factory server
+Documentation=https://github.com/sergigp/factory/blob/main/docs/server.md#running-on-the-lab
+# A user unit cannot be ordered after tailscaled.service: ExecStartPre waits
+# for the tailnet address instead.
+After=network-online.target
+
+[Service]
+Type=exec
+# Optional overrides (FACTORY_HOME, PATH, ...), one VAR=value per line.
+EnvironmentFile=-%h/.config/factory/factory.env
+# What the server and its agents find: factory, claude, gh, openspec, and
+# whatever the projects' gates need (cargo, npm, ...). Set PATH in the file
+# above if they live elsewhere.
+Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# An agent is a fresh process, updated when you update claude, not by itself.
+Environment=DISABLE_AUTOUPDATER=1
+
+# tailscaled being up is not the address being there: wait for it, a minute
+# at most; failing that, the start fails and is tried again.
+ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until tailscale ip -4 >/dev/null 2>&1; do sleep 1; done'
+# Reachable from the tailnet and from the lab itself, and from nowhere else.
+ExecStart=/bin/sh -c 'exec factory serve --listen 127.0.0.1:7777 --listen "$$(tailscale ip -4 | head -n1):7777"'
+
+Restart=on-failure
+RestartSec=5
+# SIGTERM goes to the server, which stops its agents itself (a gate at work
+# gets up to 20 seconds); whatever is left after 30 is killed.
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

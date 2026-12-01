@@ -41,7 +41,7 @@ impl ListenAddresses {
 
 /// Where a process on the server's machine reaches a server bound to
 /// `addresses`: this machine's own address if the server listens on it or
-/// on every interface, as in a container, or else the first address it
+/// on every interface, or else the first address it
 /// listens on.
 pub fn local_url(addresses: &[SocketAddr]) -> Option<String> {
     let local = |address: &SocketAddr| match address.ip().to_canonical() {
