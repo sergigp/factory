@@ -303,3 +303,4 @@ The `skills/` directory holds the instructions of each phase (`factory-plan`, `f
 - [docs/desktop-app.md](docs/desktop-app.md): the board, in the desktop app and in a browser.
 - [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
 - [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.
+- [docs/mutation-testing.md](docs/mutation-testing.md): how strong the tests are, and how to check it.
