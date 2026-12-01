@@ -237,6 +237,24 @@ mod tests {
     }
 
     #[test]
+    fn it_should_take_a_word_only_if_the_slug_still_fits() {
+        let (first, exact, too_long) = ("x".repeat(20), "y".repeat(29), "y".repeat(30));
+        let slugs: Vec<Result<TaskSlug, ValidationError>> =
+            [format!("{first} {exact}"), format!("{first} {too_long} z")]
+                .into_iter()
+                .map(|text| TaskSlug::from_description(&TaskDescription::new(text).unwrap()))
+                .collect();
+
+        assert_eq!(
+            slugs,
+            vec![
+                TaskSlug::new(format!("{first}-{exact}")),
+                TaskSlug::new(format!("{first}-z")),
+            ]
+        );
+    }
+
+    #[test]
     fn it_should_skip_filler_words() {
         let slugs: Vec<Result<TaskSlug, ValidationError>> = [
             "let me fix a typo in a todo without removing it and adding it again",

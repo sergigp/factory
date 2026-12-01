@@ -359,6 +359,33 @@ mod tests {
     }
 
     #[test]
+    fn it_should_resume_the_task_once_its_only_finding_is_decided() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_decisions()]);
+        let findings = finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
+        let resumed = after(
+            task_in(Phase::Verification),
+            "answered",
+            Phase::Verification,
+            Phase::Verification,
+            Some("F1=leave"),
+        );
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["F1=leave".to_string()],
+        );
+
+        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![finding("F1", FindingStatus::Left)]
+        );
+        assert_eq!(tasks.list().unwrap(), vec![resumed]);
+    }
+
+    #[test]
     fn it_should_keep_the_task_blocked_if_a_finding_is_still_undecided() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_decisions()]);
@@ -436,6 +463,36 @@ mod tests {
                 Some("F1=fix, F2=plan"),
             )]
         );
+    }
+
+    #[test]
+    fn it_should_keep_what_a_human_wrote_last_with_their_decisions() {
+        let dir = TestFactoryDir::new();
+        let earlier = Task {
+            comment: Some("keep the fix small".to_string()),
+            ..task_in(Phase::Verification)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&earlier));
+        finding_repository(&dir, &[finding("F1", FindingStatus::Left)]);
+        let expected = Task {
+            comment: Some("and add a test".to_string()),
+            ..after(
+                earlier,
+                "decided",
+                Phase::Verification,
+                Phase::Verification,
+                Some("F1=fix; and add a test"),
+            )
+        };
+
+        run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["F1=fix".to_string(), "and add a test".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
 
     #[test]

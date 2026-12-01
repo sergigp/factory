@@ -21,6 +21,7 @@ mod tests {
         SLUG, client, question, question_repository, slug, task_in, task_repository,
     };
     use factory_core::domain::question::question::Question;
+    use factory_core::domain::question::question_option::QuestionOption;
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::repositories::file_question_repository::QuestionRepository;
@@ -61,6 +62,35 @@ mod tests {
             context: None,
             options: vec![],
             recommendation: "keep the current exit codes".to_string(),
+            ..question("Q1", QuestionStatus::Open)
+        };
+
+        let response = run(&client(&dir), SLUG.to_string(), args);
+
+        assert_eq!(response, Ok(QuestionView::from(expected.clone())));
+        assert_eq!(questions.list(&slug()).unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_offer_an_option_for_every_letter() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[task_in(Phase::Planning)]);
+        let questions = question_repository(&dir, &[]);
+        let texts: Vec<String> = ('a'..='z')
+            .map(|letter| format!("option {letter}"))
+            .collect();
+        let args = QuestionArgs {
+            option: texts.clone(),
+            ..with_options()
+        };
+        let expected = Question {
+            options: ('a'..='z')
+                .zip(texts)
+                .map(|(letter, text)| QuestionOption {
+                    key: letter.to_string(),
+                    text,
+                })
+                .collect(),
             ..question("Q1", QuestionStatus::Open)
         };
 

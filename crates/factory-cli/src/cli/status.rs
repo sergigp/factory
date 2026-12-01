@@ -11,7 +11,7 @@ pub fn run(client: &Client, task: String) -> Result<TaskView, CliError> {
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, client, config_repository, finding, finding_repository, playbook,
+        SLUG, after, client, config_repository, finding, finding_repository, playbook,
         playbook_repository, reported_in, slug, some_config, task_in, task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
@@ -135,6 +135,83 @@ mod tests {
                 vec![],
             ]
         );
+    }
+
+    #[test]
+    fn it_should_say_who_makes_the_next_move_in_every_situation() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let situations = [
+            task_in(Phase::Backlog),
+            task_in(Phase::Planning),
+            task_in(Phase::ReadyToBuild),
+            Task {
+                blocked: Some("which format?".to_string()),
+                ..task_in(Phase::Verification)
+            },
+            task_in(Phase::Published),
+            task_in(Phase::Closed),
+            task_in(Phase::Cancelled),
+        ];
+
+        let waits_on: Vec<String> = situations
+            .into_iter()
+            .map(|task| {
+                task_repository(&dir, &[task]);
+                run(&client(&dir), SLUG.to_string()).unwrap().waits_on
+            })
+            .collect();
+
+        assert_eq!(
+            waits_on,
+            [
+                "human", "agent", "human", "human", "nobody", "nobody", "nobody"
+            ]
+            .map(String::from)
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_checks_that_failed_last_only_while_in_their_phase() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let failed_twice = Task {
+            failed_gates: 2,
+            ..after(
+                after(
+                    after(
+                        task_in(Phase::Building),
+                        "gate failed",
+                        Phase::Building,
+                        Phase::Building,
+                        Some("test"),
+                    ),
+                    "gate failed",
+                    Phase::Building,
+                    Phase::Building,
+                    Some("lint"),
+                ),
+                "agent started",
+                Phase::Building,
+                Phase::Building,
+                None,
+            )
+        };
+        let moved_on = Task {
+            phase: Phase::Verification,
+            failed_gates: 0,
+            ..failed_twice.clone()
+        };
+
+        let failed_checks: Vec<Option<String>> = [failed_twice, moved_on]
+            .into_iter()
+            .map(|task| {
+                task_repository(&dir, &[task]);
+                run(&client(&dir), SLUG.to_string()).unwrap().failed_checks
+            })
+            .collect();
+
+        assert_eq!(failed_checks, vec![Some("lint".to_string()), None]);
     }
 
     #[test]

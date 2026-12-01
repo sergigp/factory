@@ -305,3 +305,4 @@ The `skills/` directory holds the instructions of each phase (`factory-plan`, `f
 - [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
 - [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.
 - [docs/testing.md](docs/testing.md): how the tests are organised, how to run them, and CI.
+- [docs/mutation-testing.md](docs/mutation-testing.md): how strong the tests are, and how to check it.
