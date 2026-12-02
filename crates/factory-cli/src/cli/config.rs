@@ -128,6 +128,22 @@ mod tests {
     }
 
     #[test]
+    fn it_should_allow_no_tool_for_a_command_without_a_program() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default()
+                .with_check("only a variable", "FOO=1")
+                .with_check("only a negation", "!"),
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read"])));
+    }
+
+    #[test]
     fn it_should_fail_to_show_the_configuration_if_not_initialised() {
         let dir = TestFactoryDir::new();
 
