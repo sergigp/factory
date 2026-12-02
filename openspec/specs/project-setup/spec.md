@@ -28,7 +28,8 @@ project.
 - **WHEN** a project `todo-cli` has a task `add-due-dates`
 - **THEN** its config is `<home>/todo-cli/config.toml`
 - **AND** the task's record is `<home>/todo-cli/tasks/add-due-dates/task.json`
-- **AND** the task's agent logs are in `<home>/todo-cli/tasks/add-due-dates/logs/`
+- **AND** the task's agent session logs are in `<home>/todo-cli/tasks/add-due-dates/logs/agents/`
+- **AND** the task's timeline log is `<home>/todo-cli/tasks/add-due-dates/logs/factory.jsonl`
 - **AND** the task's worktree defaults to `<home>/todo-cli/worktrees/add-due-dates`
 
 ### Requirement: Repository resolution

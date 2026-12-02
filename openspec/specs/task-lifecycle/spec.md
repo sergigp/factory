@@ -243,7 +243,7 @@ On every move to another phase the system SHALL clear the blocked reason (unless
 - **THEN** its `worktree` is null
 
 ### Requirement: Blocked state
-A task SHALL be blockable only inside `planning`, `building`, `verification` or `publishing`, carrying the reason in `blocked`; blocked is not a phase. It SHALL become blocked when its agent reports `needs-human`, when a round cap is exceeded, or when it enters `planning` after a plan gap (see `phase-gates`). Only `factory answer` SHALL unblock it in place (see `questions`). A stored reason under the legacy key `needs_human` SHALL be read as `blocked`.
+A task SHALL be blockable only inside `planning`, `building`, `verification` or `publishing`, carrying the reason in `blocked`; blocked is not a phase. It SHALL become blocked when its agent reports `needs-human`, when a round cap is exceeded, when it enters `planning` after a plan gap (see `phase-gates`), or when a run finds its worktree gone, with reason `the task's worktree is missing` (see `agent-runs`). Only `factory answer` SHALL unblock it in place (see `questions`). A stored reason under the legacy key `needs_human` SHALL be read as `blocked`.
 
 #### Scenario: Blocked task refuses a report
 - **WHEN** an agent reports `done` on a task blocked with `which date format?`
@@ -280,7 +280,7 @@ Every task view SHALL carry `next_steps`, the full commands legal for the task n
 - **THEN** `factory status` shows the single next step `factory answer add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>`
 
 ### Requirement: History
-The system SHALL append one history entry for every move and every in-phase event, with `at` (RFC 3339), `event`, `from`, `to` (equal when the task stayed) and `note` (nullable). Events SHALL be `created`, `started`, `approved`, `feedback`, `reported <outcome>`, `needs-human`, `gate failed`, `done`, `plan-gap`, `answered`, `decided`, `agent started`, `agent stalled`, `closed` and `cancelled`.
+The system SHALL append one history entry for every move and every in-phase event, with `at` (RFC 3339), `event`, `from`, `to` (equal when the task stayed) and `note` (nullable). Events SHALL be `created`, `started`, `approved`, `feedback`, `reported <outcome>`, `needs-human`, `gate failed`, `done`, `plan-gap`, `answered`, `decided`, `agent started`, `agent stalled`, `worktree missing`, `closed` and `cancelled`.
 
 #### Scenario: History of a task
 - **WHEN** a task was created, planned and then had a gate fail on `test`

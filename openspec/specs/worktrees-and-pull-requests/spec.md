@@ -24,9 +24,10 @@ branch (`branch`) only while its phase has a worktree, i.e. any phase except `ba
 ### Requirement: Worktree location
 The task's worktree SHALL be at `<worktrees dir>/<slug>`. The worktrees dir SHALL default to
 `<FACTORY_HOME>/<project>/worktrees`, outside the repository. The project's
-`worktrees_dir` config key, when set, SHALL override it: a value starting with `~/` is under
-the user's home; any other value is joined to the repository root, so an absolute path is
-used as is.
+`worktrees_dir` config key, when set, SHALL override it, read as in `project-setup`: `~` is
+the user's home, a value starting with `~/` is under it, any other value starting with `~` is
+refused, and any other value is joined to the repository root, so an absolute path is used
+as is.
 
 #### Scenario: Default location
 - **WHEN** no `worktrees_dir` is configured, FACTORY_HOME is `/f` and the repository is `/src/todo-cli`
