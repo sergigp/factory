@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 
-use super::task_log_entry::{LoggedCheck, TaskLogEntry};
+use super::task_log_entry::{LoggedCheck, TaskLogEntry, TaskLogEvent};
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
@@ -52,9 +52,39 @@ impl Timeline {
     /// dropped.
     pub fn merge(
         history: Vec<HistoryEntry>,
-        _log: Vec<TaskLogEntry>,
+        log: Vec<TaskLogEntry>,
         _sessions: Vec<SessionStart>,
     ) -> Self {
-        Self(history.into_iter().map(TimelineEntry::History).collect())
+        let mut entries: Vec<TimelineEntry> = history
+            .into_iter()
+            .map(TimelineEntry::History)
+            .chain(log.into_iter().filter_map(TimelineEntry::logged))
+            .collect();
+        entries.sort_by_key(TimelineEntry::at);
+        Self(entries)
+    }
+}
+
+impl TimelineEntry {
+    pub fn at(&self) -> DateTime<Utc> {
+        match self {
+            Self::History(entry) => entry.at,
+            Self::Session { at, .. } | Self::Gate { at, .. } | Self::RunFailed { at, .. } => *at,
+        }
+    }
+
+    /// The entry a factory log entry stands for, if it stands for one.
+    fn logged(entry: TaskLogEntry) -> Option<Self> {
+        let TaskLogEntry { at, phase, event } = entry;
+        match event {
+            TaskLogEvent::RunFailed { message } => Some(Self::RunFailed { at, phase, message }),
+            TaskLogEvent::Gate { passed, checks } => Some(Self::Gate {
+                at,
+                phase,
+                passed,
+                checks,
+            }),
+            TaskLogEvent::SessionEnded { .. } => None,
+        }
     }
 }

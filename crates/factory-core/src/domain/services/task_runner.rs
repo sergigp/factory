@@ -18,6 +18,7 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -39,7 +40,6 @@ pub struct TaskRunner {
     advancer: TaskAdvancer,
     agents: Arc<dyn AgentRunner>,
     pull_requests: Arc<dyn PullRequestRepository>,
-    #[allow(dead_code)]
     task_log: Arc<dyn TaskLogRepository>,
     locks: TaskLocks,
     paths: FactoryPaths,
@@ -102,12 +102,21 @@ impl TaskRunnerApi for TaskRunner {
             .try_acquire_run(slug)?
             .ok_or_else(|| TaskError::AlreadyRunning(slug.clone()))?;
         observer.run_held(slug);
+        let phase = found.phase;
+        self.drive(found, observer)
+            .inspect_err(|error| self.log_failure(slug, phase, error))
+    }
+}
+
+impl TaskRunner {
+    /// Runs the task's phases while the next move is an agent's.
+    fn drive(&self, found: Task, observer: &dyn RunObserver) -> Result<TaskRun, TaskError> {
         let mut task = found;
         let mut phases = vec![];
         if task.waits_on_agent() {
             self.ensure_ready(&task)?;
         }
-        observer.run_accepted(slug);
+        observer.run_accepted(&task.slug);
         while task.waits_on_agent() {
             let Some(run) = self.run_phase(&task, observer)? else {
                 break;
@@ -118,9 +127,22 @@ impl TaskRunnerApi for TaskRunner {
         }
         Ok(TaskRun { phases, task })
     }
-}
 
-impl TaskRunner {
+    /// Writes why the run failed to the task's factory log, in the phase
+    /// the task is in now. The run's own error is what the caller gets:
+    /// one the log cannot take is not worth hiding it.
+    fn log_failure(&self, slug: &TaskSlug, started_in: Phase, error: &TaskError) {
+        let phase = self.finder.find(slug).map_or(started_in, |task| task.phase);
+        let entry = TaskLogEntry {
+            at: self.clock.now(),
+            phase,
+            event: TaskLogEvent::RunFailed {
+                message: error.to_string(),
+            },
+        };
+        let _ = self.task_log.append(slug, &entry);
+    }
+
     /// Runs the task's phase, or nothing if the observer says not to go
     /// on.
     fn run_phase(

@@ -8,7 +8,7 @@
 
 - [x] 2.1 `it_should_show_the_history_of_a_task_as_its_timeline`: the timeline lists the task's history entries.
 - [x] 2.2 `it_should_fail_the_timeline_of_a_missing_task`: `not-found` for an unknown slug.
-- [ ] 2.3 `it_should_log_a_refused_run_without_changing_the_task`: a preflight failure appends `run-failed` and leaves `updated_at` and history alone.
+- [x] 2.3 `it_should_log_a_refused_run_without_changing_the_task`: a preflight failure appends `run-failed` and leaves `updated_at` and history alone.
 - [ ] 2.4 `it_should_log_nothing_when_the_task_is_already_running`: `already-running` appends nothing.
 - [ ] 2.5 `it_should_log_how_a_session_ended`: `session-ended` with the exit sentence and log name shows on the session entry.
 - [ ] 2.6 `it_should_show_a_session_once_without_its_agent_started_entry`: `agent started` history entries are dropped from the timeline.

@@ -29,6 +29,6 @@ pub trait TimelineFinderApi: Send + Sync {
 impl TimelineFinderApi for TimelineFinder {
     fn find(&self, slug: &TaskSlug) -> Result<Timeline, TaskError> {
         let task = self.finder.find(slug)?;
-        Ok(Timeline::merge(task.history, vec![], vec![]))
+        Ok(Timeline::merge(task.history, self.log.list(slug)?, vec![]))
     }
 }

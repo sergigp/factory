@@ -11,6 +11,8 @@ use super::error::ApiError;
 use super::project_selector::ProjectSelector;
 use super::query::Query;
 use super::reply::Reply;
+use crate::domain::agent::run_observer::SilentObserver;
+use crate::domain::agent::task_run::TaskRun;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::finding::finding_status::FindingStatus;
@@ -18,6 +20,7 @@ use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
@@ -32,11 +35,12 @@ use crate::infrastructure::repositories::github_pull_request_repository::FakePul
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
+use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::test_support::{
     SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
-    playbook, playbook_repository, question, question_repository, reported_in, slug, some_config,
-    some_task, task_in, task_repository,
+    now, playbook, playbook_repository, question, question_repository, reported_in, slug,
+    some_config, some_task, task_in, task_repository,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::config_view::ConfigView;
@@ -1058,8 +1062,46 @@ fn it_should_fail_the_timeline_of_a_missing_task() {
     );
 }
 
+#[test]
+fn it_should_log_a_refused_run_without_changing_the_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+    let api = api_over(&dir, Ports::fake(an_hour_later(), dir.playbooks_dir()));
+
+    let run = run(&api, &dir);
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(run, Err(ApiError::new("not-ready-to-run", NOT_READY)));
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![
+                history("created", "backlog", "backlog", None),
+                TimelineEntryView::RunFailed {
+                    at: LATER.to_string(),
+                    phase: "planning".to_string(),
+                    message: NOT_READY.to_string(),
+                },
+            ],
+        }))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
+
+/// When a clock an hour ahead of the tasks' says it is.
+const LATER: &str = "2026-01-01T01:00:00+00:00";
+/// Why a task in planning cannot run in a project with no playbooks.
+const NOT_READY: &str = "cannot run 'add-due-dates': no playbook declared for planning; set \
+                         `playbook` under [planning] in the config; no playbook declared for \
+                         building; set `playbook` under [building] in the config; no playbook \
+                         declared for verification; set `playbook` under [verification] in the \
+                         config; no playbook declared for publishing; set `playbook` under \
+                         [publishing] in the config";
 
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
@@ -1106,6 +1148,16 @@ fn check(name: &str, detail: &str) -> GateCheckView {
         passed: true,
         detail: detail.to_string(),
     }
+}
+
+/// Runs the task, as the server's scheduler does.
+fn run(api: &Api, dir: &TestFactoryDir) -> Result<TaskRun, ApiError> {
+    let services = api.open(&here(dir))?;
+    Ok(services.runner.run(&slug(), &SilentObserver)?)
+}
+
+fn an_hour_later() -> Arc<FixedClock> {
+    Arc::new(FixedClock::new(now() + chrono::Duration::hours(1)))
 }
 
 fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEntryView {
