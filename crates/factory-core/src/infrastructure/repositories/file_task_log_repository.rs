@@ -1,5 +1,5 @@
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use anyhow::Context;
 
@@ -26,7 +26,8 @@ impl FileTaskLogRepository {
 
 impl TaskLogRepository for FileTaskLogRepository {
     /// One write of one whole line, so entries appended at once never
-    /// interleave.
+    /// interleave; a line left cut short is ended first, so it does not
+    /// swallow this one.
     fn append(&self, slug: &TaskSlug, entry: &TaskLogEntry) -> anyhow::Result<()> {
         let path = self.paths.factory_log(slug);
         let dir = self.paths.logs_dir(slug);
@@ -34,9 +35,16 @@ impl TaskLogRepository for FileTaskLogRepository {
         let line = serde_json::to_string(entry).context("could not serialise a log entry")? + "\n";
         OpenOptions::new()
             .create(true)
+            .read(true)
             .append(true)
             .open(&path)
-            .and_then(|mut file| file.write_all(line.as_bytes()))
+            .and_then(|mut file| {
+                let line = match ends_cut_short(&mut file)? {
+                    true => format!("\n{line}"),
+                    false => line,
+                };
+                file.write_all(line.as_bytes())
+            })
             .with_context(|| format!("could not write {}", path.display()))
     }
 
@@ -52,6 +60,17 @@ impl TaskLogRepository for FileTaskLogRepository {
             .filter_map(|line| serde_json::from_str(line).ok())
             .collect())
     }
+}
+
+/// Whether the file's last line has no newline: a write cut short.
+fn ends_cut_short(file: &mut File) -> std::io::Result<bool> {
+    if file.metadata()?.len() == 0 {
+        return Ok(false);
+    }
+    let mut last = [0u8; 1];
+    file.seek(SeekFrom::End(-1))?;
+    file.read_exact(&mut last)?;
+    Ok(last[0] != b'\n')
 }
 
 #[cfg(test)]
@@ -106,6 +125,23 @@ mod tests {
         assert_eq!(
             repository.list(&slug()).ok(),
             Some(vec![gate(), run_failed()])
+        );
+    }
+
+    #[test]
+    fn it_should_append_after_a_line_cut_short() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskLogRepository::new(dir.paths());
+        repository.append(&slug(), &run_failed()).unwrap();
+        let log = dir.paths().factory_log(&slug());
+        let written = std::fs::read_to_string(&log).unwrap();
+        std::fs::write(&log, format!("{written}{{\"at\": \"2026-12")).unwrap();
+
+        repository.append(&slug(), &gate()).unwrap();
+
+        assert_eq!(
+            repository.list(&slug()).ok(),
+            Some(vec![run_failed(), gate()])
         );
     }
 
