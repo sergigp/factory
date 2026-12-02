@@ -309,6 +309,26 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_as_not_blocked_before_checking_the_answers() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[task_in(Phase::Building)]);
+        question_repository(
+            &dir,
+            &[Question {
+                answer: Some("a".to_string()),
+                ..question("Q1", QuestionStatus::Answered)
+            }],
+        );
+
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=b".to_string()]);
+
+        assert_eq!(
+            response,
+            Err(CliError::new("not-blocked", "task is not blocked"))
+        );
+    }
+
+    #[test]
     fn it_should_fail_to_answer_while_findings_wait_for_a_decision() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_decisions()]);
