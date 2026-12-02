@@ -1431,6 +1431,30 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow() {
 }
 
 #[test]
+fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api_does_not_have() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+    let refused = ApiError::new(
+        "origin-not-allowed",
+        "a page of 'https://elsewhere.example' may not call this server: to let it, add \
+         the origin to `allowed_origins` under `[server]` in the factory's `server.toml`",
+    );
+
+    let responses: Vec<(u16, ApiError)> = ["/api/v1/bogus", "/api/v2/version", "//api/v1/version"]
+        .into_iter()
+        .map(|path| {
+            answer(
+                at(&server, "GET", path)
+                    .set("Origin", "https://elsewhere.example")
+                    .call(),
+            )
+        })
+        .collect();
+
+    assert_eq!(responses, vec![(403, refused); 3]);
+}
+
+#[test]
 fn it_should_fail_to_tell_a_page_it_does_not_allow_what_it_may_send() {
     let dir = TestFactoryDir::new();
     let server = serve(api(&dir));
