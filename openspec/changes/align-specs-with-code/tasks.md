@@ -16,6 +16,6 @@ None: no adapter changes.
 
 ## 4. Verification
 
-- [ ] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui`
-- [ ] 4.2 `openspec validate --specs` and `openspec validate align-specs-with-code --type change`
-- [ ] 4.3 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory and `factory init` a scratch repository with no playbooks declared. Add a task, open it on the served board with the Playwright MCP browser, and check that "Start planning" is disabled and the missing playbooks are listed under it. Stop the server and delete the temporary `FACTORY_HOME`.
+- [x] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui`
+- [x] 4.2 `openspec validate --specs` and `openspec validate align-specs-with-code --type change`
+- [x] 4.3 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory and `factory init` a scratch repository with no playbooks declared. Add a task, open it on the served board with the Playwright MCP browser, and check that "Start planning" is disabled and the missing playbooks are listed under it. Stop the server and delete the temporary `FACTORY_HOME`.
