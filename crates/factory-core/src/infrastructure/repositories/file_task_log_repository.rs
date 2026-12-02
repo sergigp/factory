@@ -44,13 +44,10 @@ impl TaskLogRepository for FileTaskLogRepository {
         let path = self.paths.factory_log(slug);
         let content = fs::read_to_string(&path)
             .with_context(|| format!("could not read {}", path.display()))?;
-        content
+        Ok(content
             .lines()
-            .map(|line| {
-                serde_json::from_str(line)
-                    .with_context(|| format!("could not parse {}", path.display()))
-            })
-            .collect()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect())
     }
 }
 
@@ -84,6 +81,28 @@ mod tests {
                  \"detail\":\"`cargo clippy` failed\"}]}\n"
                     .to_string()
             )
+        );
+    }
+
+    #[test]
+    fn it_should_skip_lines_it_cannot_read() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskLogRepository::new(dir.paths());
+        repository.append(&slug(), &gate()).unwrap();
+        repository.append(&slug(), &run_failed()).unwrap();
+        let log = dir.paths().factory_log(&slug());
+        let written = std::fs::read_to_string(&log).unwrap();
+        let (first, second) = written.split_once('\n').unwrap();
+        let unknown = "{\"at\":\"2026-01-01T00:00:00Z\",\"phase\":\"building\",\"kind\":\"later\"}";
+        std::fs::write(
+            &log,
+            format!("{first}\n{unknown}\n{second}{{\"at\": \"2026-12"),
+        )
+        .unwrap();
+
+        assert_eq!(
+            repository.list(&slug()).ok(),
+            Some(vec![gate(), run_failed()])
         );
     }
 

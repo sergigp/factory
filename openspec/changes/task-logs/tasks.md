@@ -43,7 +43,7 @@
 
 FileTaskLogRepository:
 - [x] 3.1 `it_should_read_back_entries_in_the_order_they_were_appended`: one JSON object per line with `at`, `kind`, `phase`.
-- [ ] 3.2 `it_should_skip_lines_it_cannot_read`: truncated and unknown-kind lines are skipped.
+- [x] 3.2 `it_should_skip_lines_it_cannot_read`: truncated and unknown-kind lines are skipped.
 - [ ] 3.3 `it_should_read_no_entries_without_a_factory_log`.
 
 FactoryPaths:
