@@ -72,6 +72,13 @@ impl ServerConfig {
                 file.display()
             );
         }
+        if config.server.pass_interval_secs == 0 {
+            anyhow::bail!(
+                "`pass_interval_secs` is 0 in {}: the scheduler would pass over the queue \
+                 without pause; give it at least 1",
+                file.display()
+            );
+        }
         Ok(config.server)
     }
 }
@@ -156,7 +163,11 @@ mod tests {
     #[test]
     fn it_should_pass_every_sixty_seconds_by_default() {
         let home = tempfile::tempdir().unwrap();
-        std::fs::write(home.path().join("server.toml"), "[server]\nmax_agents = 2\n").unwrap();
+        std::fs::write(
+            home.path().join("server.toml"),
+            "[server]\nmax_agents = 2\n",
+        )
+        .unwrap();
 
         let config = ServerConfig::find(home.path()).unwrap();
 
@@ -180,6 +191,24 @@ mod tests {
                 pass_interval_secs: 10,
                 ..some_config(3)
             }
+        );
+    }
+
+    #[test]
+    fn it_should_refuse_a_pass_interval_of_zero() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("server.toml");
+        std::fs::write(&file, "[server]\npass_interval_secs = 0\n").unwrap();
+
+        let error = ServerConfig::find(home.path()).map_err(|error| error.to_string());
+
+        assert_eq!(
+            error,
+            Err(format!(
+                "`pass_interval_secs` is 0 in {}: the scheduler would pass over the queue \
+                 without pause; give it at least 1",
+                file.display()
+            ))
         );
     }
 
