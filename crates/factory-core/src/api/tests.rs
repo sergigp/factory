@@ -266,6 +266,7 @@ fn it_should_fail_to_answer_with_an_unknown_decision() {
 #[test]
 fn it_should_close_a_task_whose_pull_request_is_merged() {
     let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
     let merged = PullRequest {
         url: "https://example.test/pr/1".to_string(),

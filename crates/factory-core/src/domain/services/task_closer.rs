@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
-use crate::domain::task::errors::TaskError;
+use crate::domain::task::errors::{CLOSE_REMEDY, TaskError};
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
@@ -63,8 +64,15 @@ impl TaskCloser {
         }
     }
 
-    fn ensure_clean(&self, _slug: &TaskSlug) -> Result<(), TaskError> {
-        let _ = &self.configs;
-        Ok(())
+    fn ensure_clean(&self, slug: &TaskSlug) -> Result<(), TaskError> {
+        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
+        let worktree = Worktree::for_task(slug, &config.base_branch);
+        match self.worktrees.find(&worktree)? {
+            Some(state) if !state.is_clean() => Err(TaskError::WorkWouldBeLost {
+                files: state.uncommitted_files,
+                remedy: CLOSE_REMEDY,
+            }),
+            _ => Ok(()),
+        }
     }
 }
