@@ -19,7 +19,7 @@
 FilePlaybookRepository:
 
 - [x] 3.1 `it_should_find_a_playbook_in_a_set_folder` — `typescript/build.md` found with its phase and path.
-- [ ] 3.2 `it_should_find_what_was_written_in_a_set` — `write` of `shared/publish` then `find` returns it.
+- [x] 3.2 `it_should_find_what_was_written_in_a_set` — `write` of `shared/publish` then `find` returns it.
 - [ ] 3.3 `it_should_find_a_playbook_through_symlinked_directories` — playbooks dir and `typescript/` both symlinks to directories; `find` returns `<playbooks>/typescript/build.md`.
 - [ ] 3.4 `it_should_not_read_files_next_to_a_playbook` — an unusable `typescript/references/conventions.md` does not affect finding `typescript/build`.
 

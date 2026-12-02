@@ -185,6 +185,25 @@ mod tests {
     }
 
     #[test]
+    fn it_should_find_what_was_written_in_a_set() {
+        let dir = TestFactoryDir::new();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+        let playbook = Playbook {
+            name: name("shared/publish"),
+            phase: Phase::Publishing,
+            description: "Opens the pull request.".to_string(),
+            path: dir.playbooks_dir().join("shared").join("publish.md"),
+        };
+
+        repository.write(&playbook);
+
+        assert_eq!(
+            repository.find(&name("shared/publish")).unwrap(),
+            Some(playbook)
+        );
+    }
+
+    #[test]
     fn it_should_find_nothing_if_the_file_is_missing() {
         let dir = TestFactoryDir::new();
         let repository = FilePlaybookRepository::new(dir.playbooks_dir());
