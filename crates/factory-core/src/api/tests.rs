@@ -130,6 +130,22 @@ fn it_should_add_a_task() {
 }
 
 #[test]
+fn it_should_add_a_task_in_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &FactoryConfig::initial(dir.paths().root()));
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "Add due dates".to_string(),
+        slug: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(some_task()))));
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
 fn it_should_move_a_task_to_planning() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);

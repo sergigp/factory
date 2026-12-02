@@ -15,7 +15,7 @@
 - [x] 2.7 `it_should_refuse_to_plan_in_a_project_that_is_not_ready`: `project-not-ready` "project '<p>' is not ready: …", task still in backlog, no worktree created.
 - [x] 2.8 `it_should_refuse_to_plan_a_task_not_in_backlog_before_checking_readiness`: a building task in a project that is not ready → `illegal-move`.
 - [x] 2.9 `it_should_refuse_to_build_in_a_project_that_is_not_ready`: the task stays in `ready-to-build`.
-- [ ] 2.10 `it_should_add_a_task_in_a_project_that_is_not_ready`: `add` succeeds.
+- [x] 2.10 `it_should_add_a_task_in_a_project_that_is_not_ready`: `add` succeeds.
 - [ ] 2.11 `it_should_refuse_to_run_when_an_earlier_phase_has_no_playbook`: a publishing task, planning has no playbook → `project-not-ready`, no agent started (replaces the `not-ready-to-run` tests in `task_runner.rs`).
 - [ ] 2.12 `it_should_report_readiness_after_init`: `init` reply has `readiness.ready: false` and the 4 playbooks; the text shows "not ready to run tasks yet:" lines.
 - [ ] 2.13 `it_should_list_projects_with_their_readiness`: `projects` JSON and text ("  not ready:" lines).
