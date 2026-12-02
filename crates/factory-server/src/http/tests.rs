@@ -348,6 +348,23 @@ fn it_should_serve_the_web_ui() {
 
 #[cfg(feature = "web-ui")]
 #[test]
+fn it_should_serve_the_web_ui_to_a_page_of_any_origin() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = at(&server, "GET", "/")
+        .set("Origin", "https://elsewhere.example")
+        .call()
+        .unwrap();
+
+    assert_eq!(
+        (response.status(), response.into_string().unwrap()),
+        (200, INDEX.to_string())
+    );
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
 fn it_should_answer_for_the_web_ui_without_its_body_if_only_asked_what_it_is() {
     let dir = TestFactoryDir::new();
     let server = serve(api(&dir));
@@ -1182,6 +1199,61 @@ fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
 }
 
 #[test]
+fn it_should_fail_to_follow_the_events_of_a_project_it_does_not_know() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = follow(&server, "/projects/nope/tasks/add-due-dates/events", &[]);
+
+    assert_eq!(
+        response,
+        (
+            404,
+            Ok(ApiError::new(
+                "project-not-found",
+                "project 'nope' not found; `factory projects` lists the projects the factory is set up for"
+            ))
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_follow_the_events_of_a_task_it_does_not_know() {
+    let dir = TestFactoryDir::new();
+    let repository = dir.paths().root().display().to_string();
+    initialise_project(&dir.home(), "repository", &repository);
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = follow(&server, "/projects/repository/tasks/ghost/events", &[]);
+
+    assert_eq!(
+        response,
+        (
+            404,
+            Ok(ApiError::new("not-found", "task 'ghost' not found"))
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_have() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = follow(&server, "/projects/-/tasks/ghost/events", &here(&dir));
+
+    assert_eq!(
+        response,
+        (
+            404,
+            Ok(ApiError::new("not-found", "task 'ghost' not found"))
+        )
+    );
+}
+
+#[test]
 fn it_should_follow_the_log_of_a_session_at_work() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
@@ -1376,6 +1448,50 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow() {
 }
 
 #[test]
+fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api_does_not_have() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+    let refused = ApiError::new(
+        "origin-not-allowed",
+        "a page of 'https://elsewhere.example' may not call this server: to let it, add \
+         the origin to `allowed_origins` under `[server]` in the factory's `server.toml`",
+    );
+
+    let responses: Vec<(u16, ApiError)> = ["/api/v1/bogus", "/api/v2/version", "//api/v1/version"]
+        .into_iter()
+        .map(|path| {
+            answer(
+                at(&server, "GET", path)
+                    .set("Origin", "https://elsewhere.example")
+                    .call(),
+            )
+        })
+        .collect();
+
+    assert_eq!(responses, vec![(403, refused); 3]);
+}
+
+#[test]
+fn it_should_tell_a_page_it_allows_that_the_api_has_no_route() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(
+        at(&server, "GET", "/api/v1/bogus")
+            .set("Origin", "tauri://localhost")
+            .call(),
+    );
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route /api/v1/bogus")
+        )
+    );
+}
+
+#[test]
 fn it_should_fail_to_tell_a_page_it_does_not_allow_what_it_may_send() {
     let dir = TestFactoryDir::new();
     let server = serve(api(&dir));
@@ -1550,10 +1666,7 @@ fn from_page(
     let request = ureq::request(method, &url(server, path))
         .set("Origin", origin)
         .timeout(Duration::from_secs(10));
-    let response = match request.call() {
-        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-        Err(error) => panic!("no answer: {error}"),
-    };
+    let response = response_of(request.call());
     (
         response.status(),
         response
@@ -1648,11 +1761,16 @@ fn with(request: ureq::Request, query: &[(&'static str, String)]) -> ureq::Reque
         .timeout(Duration::from_secs(10))
 }
 
-fn answer<T: DeserializeOwned>(result: Result<ureq::Response, ureq::Error>) -> (u16, T) {
-    let response = match result {
+/// The response, whatever its status: only a request that got none fails.
+fn response_of(result: Result<ureq::Response, ureq::Error>) -> ureq::Response {
+    match result {
         Ok(response) | Err(ureq::Error::Status(_, response)) => response,
         Err(error) => panic!("no answer: {error}"),
-    };
+    }
+}
+
+fn answer<T: DeserializeOwned>(result: Result<ureq::Response, ureq::Error>) -> (u16, T) {
+    let response = response_of(result);
     (response.status(), response.into_json().unwrap())
 }
 
@@ -1685,6 +1803,20 @@ fn raw<T: DeserializeOwned>(server: &RunningServer, request: &str) -> (u16, T) {
     let mut body = vec![0; length];
     reader.read_exact(&mut body).unwrap();
     (status, serde_json::from_slice(&body).unwrap())
+}
+
+/// What a stream route answers: its refusal, or, when it streams, the
+/// type of what it streams, without waiting for anything to be sent.
+fn follow(
+    server: &RunningServer,
+    path: &str,
+    query: &[(&'static str, String)],
+) -> (u16, Result<ApiError, String>) {
+    let response = response_of(with(ureq::get(&url(server, path)), query).call());
+    match response.status() {
+        200 => (200, Err(response.content_type().to_string())),
+        status => (status, Ok(response.into_json().unwrap())),
+    }
 }
 
 /// Listens to the events from now on.

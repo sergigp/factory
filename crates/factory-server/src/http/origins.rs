@@ -15,6 +15,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use super::error::HttpError;
+use super::is_of_the_api;
 
 /// The pages that may always call the server: the desktop app's window
 /// (`tauri://localhost` on macOS and Linux, `tauri.localhost` on Windows)
@@ -67,19 +68,24 @@ impl AllowedOrigins {
     }
 }
 
-/// Lets through what no page sent (the command line, an agent), what the
-/// server's own pages sent, and what a page of an allowed origin sent,
-/// which is told that it may read the answer. A page of another origin is
-/// refused before anything is done; so is what a browser sends for a page
-/// of another site without saying which (`Sec-Fetch-Site: cross-site` with
-/// no `Origin`: an image, a script, a link). The names the server answers
-/// to are checked before this (`hosts`), so a page cannot pass for the
-/// server's own by reaching it under a name of its own.
+/// Looks only at what is asked under `/api`, whether a route answers it or
+/// not: the web UI is for any page. Lets through what no page sent (the
+/// command line, an agent), what the server's own pages sent, and what a
+/// page of an allowed origin sent, which is told that it may read the
+/// answer. A page of another origin is refused before the route is looked
+/// at; so is what a browser sends for a page of another site without
+/// saying which (`Sec-Fetch-Site: cross-site` with no `Origin`: an image, a
+/// script, a link). The names the server answers to are checked before
+/// this (`hosts`), so a page cannot pass for the server's own by reaching
+/// it under a name of its own.
 pub async fn guard(
     State(allowed): State<AllowedOrigins>,
     request: Request,
     next: Next,
 ) -> Response {
+    if !is_of_the_api(request.uri().path()) {
+        return next.run(request).await;
+    }
     let Some(origin) = request.headers().get(ORIGIN).cloned() else {
         return match is_cross_site(&request) {
             true => HttpError::cross_site().into_response(),
