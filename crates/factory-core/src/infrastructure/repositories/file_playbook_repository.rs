@@ -168,6 +168,23 @@ mod tests {
     }
 
     #[test]
+    fn it_should_find_a_playbook_in_a_set_folder() {
+        let dir = TestFactoryDir::new();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+        let path = written(&dir, "typescript/build", "---\nphase: building\n---\n");
+
+        assert_eq!(
+            repository.find(&name("typescript/build")).unwrap(),
+            Some(Playbook {
+                name: name("typescript/build"),
+                phase: Phase::Building,
+                description: String::new(),
+                path,
+            })
+        );
+    }
+
+    #[test]
     fn it_should_find_nothing_if_the_file_is_missing() {
         let dir = TestFactoryDir::new();
         let repository = FilePlaybookRepository::new(dir.playbooks_dir());
@@ -218,7 +235,7 @@ mod tests {
 
     fn written(dir: &TestFactoryDir, name: &str, content: &str) -> PathBuf {
         let path = dir.playbooks_dir().join(format!("{name}.md"));
-        fs::create_dir_all(dir.playbooks_dir()).unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, content).unwrap();
         path
     }
