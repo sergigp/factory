@@ -57,6 +57,10 @@ it("should need the project to be ready when an agent's move has no agent", () =
   expect([needOf(parked, NOT_READY), isWaitingOnYou(parked), needOf(parked, READY)]).toEqual(["not-ready", true, "agent-idle"]);
 });
 
+it("should say the project is not ready in the status line", () => {
+  expect(statusOf(task({ phase: "planning" }), NOT_READY)).toEqual({ text: "Waiting on you: the project is not ready", tone: "human" });
+});
+
 it("should ask to merge if the task is published", () => {
   expect(needOf(task({ phase: "published" }), READY)).toEqual("merge");
 });

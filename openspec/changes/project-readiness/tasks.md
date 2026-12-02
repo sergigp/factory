@@ -30,7 +30,7 @@
 - [x] 2.22 `it_should_carry_the_recorded_problem_in_task_views`: after a problem is recorded, `GET …/tasks/{t}` and `GET /tasks` carry `problem`.
 - [x] 2.23 `it_should_answer_project_not_ready_with_409`: `POST …/plan` in a project that is not ready.
 - [x] 2.24 `it("should need the project to be ready when an agent's move has no agent")`: `needOf` gives `not-ready`, and `agent-idle` when ready.
-- [ ] 2.25 `it("should say the project is not ready in the status line")`
+- [x] 2.25 `it("should say the project is not ready in the status line")`
 - [ ] 2.26 `it("should say the problem of an idle task in its status line")`
 - [ ] 2.27 `it("should show what is missing above the board of a project that is not ready")`
 - [ ] 2.28 `it("should not show the notice for a ready project")`

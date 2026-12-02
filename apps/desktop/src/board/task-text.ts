@@ -85,6 +85,7 @@ export function statusOf(task: Task, readiness: Readiness): { text: string; tone
     case "agent":
       return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
     case "not-ready":
+      return { text: "Waiting on you: the project is not ready", tone: "human" };
     case "agent-idle":
       return { text: "Waiting on you: no agent is running", tone: "human" };
     case "merge":
