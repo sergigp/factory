@@ -110,6 +110,36 @@ mod tests {
     }
 
     #[test]
+    fn it_should_drop_the_comment_of_an_earlier_resume_if_the_agent_needs_a_human() {
+        let dir = TestFactoryDir::new();
+        let resumed = Task {
+            comment: Some("keep it small".to_string()),
+            ..task_in(Phase::Building)
+        };
+        let tasks = task_repository(&dir, &[resumed]);
+        let expected = Task {
+            blocked: Some("which date format?".to_string()),
+            ..after(
+                task_in(Phase::Building),
+                "needs-human",
+                Phase::Building,
+                Phase::Building,
+                Some("which date format?"),
+            )
+        };
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            "needs-human".to_string(),
+            Some("which date format?".to_string()),
+        );
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
     fn it_should_forget_an_outcome_nobody_acted_on_if_the_agent_then_needs_a_human() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);

@@ -54,9 +54,9 @@ pub trait TaskAnswererApi: Send + Sync {
     /// A blocked task resumes in the same phase with its rounds reset, once
     /// no question is open and no finding waits for a decision: a human
     /// settles everything the factory stopped for. Until then, the answers
-    /// and decisions given are recorded and the task stays blocked. A task that is not blocked only
-    /// takes decisions, which is how a human overrules a finding the agent
-    /// left.
+    /// and decisions given are recorded and the task stays blocked. A task
+    /// that is not blocked only takes decisions, which is how a human
+    /// overrules a finding the agent left.
     fn answer(
         &self,
         slug: &TaskSlug,
@@ -80,20 +80,19 @@ impl TaskAnswererApi for TaskAnswerer {
         let questions = self.questions.list(slug)?;
         let answered = answered(&questions, answers)?;
         let decided = self.decided(&task, decisions)?;
-        let undecided = self.undecided_after(slug, &decided)?;
+        let undecided = self.undecided_after(&task, &decided)?;
         let unanswered = unanswered_after(&questions, answers);
         let resumes = task.blocked.is_some() && undecided.is_empty() && unanswered.is_empty();
         let note = note(decisions, answers, &comment);
         let now = self.clock.now();
-        let next = match (resumes, answers.is_empty() && decisions.is_empty()) {
+        let nothing_given = answers.is_empty() && decisions.is_empty();
+        let next = match (resumes, nothing_given) {
             (true, _) => task.answer(note, comment, now)?,
             (false, false) => task.decide(note.unwrap_or_default(), comment, now),
             (false, true) => return Err(not_answerable(&task, &undecided, &unanswered)),
         };
 
-        self.save_findings(slug, &decided)?;
-        self.save_questions(slug, &answered)?;
-        self.tasks.save(&next)?;
+        self.save(slug, &decided, &answered, &next)?;
         Ok(next)
     }
 }
@@ -118,20 +117,37 @@ impl TaskAnswerer {
     }
 
     /// The findings that would still wait for a decision once `decided` is
-    /// saved.
+    /// saved. Only verification takes decisions, so elsewhere none waits.
     fn undecided_after(
         &self,
-        slug: &TaskSlug,
+        task: &Task,
         decided: &[Finding],
     ) -> Result<Vec<FindingId>, AnswerError> {
+        if Finding::ensure_phase(task.phase).is_err() {
+            return Ok(vec![]);
+        }
         Ok(self
             .findings
-            .list(slug)?
+            .list(&task.slug)?
             .iter()
             .filter(|finding| finding.awaits_decision())
             .map(|finding| finding.id)
             .filter(|id| decided.iter().all(|decided| decided.id != *id))
             .collect())
+    }
+
+    /// Records the answer: the findings and questions it settled, then the
+    /// task.
+    fn save(
+        &self,
+        slug: &TaskSlug,
+        decided: &[Finding],
+        answered: &[Question],
+        next: &Task,
+    ) -> Result<(), AnswerError> {
+        self.save_findings(slug, decided)?;
+        self.save_questions(slug, answered)?;
+        Ok(self.tasks.save(next)?)
     }
 
     fn save_findings(&self, slug: &TaskSlug, findings: &[Finding]) -> Result<(), AnswerError> {
@@ -150,10 +166,10 @@ impl TaskAnswerer {
 /// Questions are only answered while the task waits on a human: a task
 /// that is not blocked takes decisions only.
 fn ensure_blocked_for(task: &Task, answers: &[(QuestionId, String)]) -> Result<(), AnswerError> {
-    if answers.is_empty() || task.blocked.is_some() {
+    if answers.is_empty() {
         return Ok(());
     }
-    Err(TaskError::NotBlocked.into())
+    Ok(task.ensure_blocked()?)
 }
 
 /// A human says one thing about each question and each finding in a call.
@@ -166,12 +182,12 @@ fn ensure_said_once(
     Ok(())
 }
 
-fn given_once<Id>(ids: impl Iterator<Item = Id>) -> Result<(), ValidationError>
+fn given_once<Id>(mut ids: impl Iterator<Item = Id>) -> Result<(), ValidationError>
 where
     Id: Copy + Eq + Hash + Display,
 {
     let mut seen = HashSet::new();
-    match ids.into_iter().find(|id| !seen.insert(*id)) {
+    match ids.find(|id| !seen.insert(*id)) {
         Some(id) => Err(ValidationError(format!("{id} is given more than once"))),
         None => Ok(()),
     }

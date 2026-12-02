@@ -298,6 +298,38 @@ mod tests {
     }
 
     #[test]
+    fn it_should_drop_the_comment_of_an_earlier_resume_if_the_round_cap_is_reached() {
+        let dir = TestFactoryDir::new();
+        let twice_failed = Task {
+            failed_gates: 2,
+            comment: Some("keep it small".to_string()),
+            ..reported_in(Phase::Building, Outcome::Done, None)
+        };
+        let tasks = task_repository(&dir, &[twice_failed]);
+        let client = checking_client(
+            &dir,
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(committed_worktree()),
+            FakeCheckRunner::failing(&["test"]),
+        );
+        let expected = Task {
+            failed_gates: 3,
+            blocked: Some("round cap reached in building; gate failed: test".to_string()),
+            ..after(
+                task_in(Phase::Building),
+                "gate failed",
+                Phase::Building,
+                Phase::Building,
+                Some("test"),
+            )
+        };
+
+        run(&client, SLUG.to_string()).unwrap();
+
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
     fn it_should_keep_a_task_in_building_if_work_is_not_committed() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);

@@ -218,6 +218,50 @@ mod tests {
     }
 
     #[test]
+    fn it_should_resume_with_the_comment_of_an_earlier_partial_answer() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[
+                question("Q1", QuestionStatus::Open),
+                question("Q2", QuestionStatus::Open),
+            ],
+        );
+        let partly_answered = after(
+            waiting_on_questions(),
+            "decided",
+            Phase::Planning,
+            Phase::Planning,
+            Some("Q1=b; keep it small"),
+        );
+        let resumed = Task {
+            comment: Some("keep it small".to_string()),
+            ..after(
+                Task {
+                    blocked: None,
+                    ..partly_answered
+                },
+                "answered",
+                Phase::Planning,
+                Phase::Planning,
+                Some("Q2=a"),
+            )
+        };
+        run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=b".to_string(), "keep it small".to_string()],
+        )
+        .unwrap();
+
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q2=a".to_string()]);
+
+        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![resumed]);
+    }
+
+    #[test]
     fn it_should_fail_to_resume_with_a_comment_while_questions_are_open() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_questions()]);
@@ -246,9 +290,30 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_resume_with_a_comment_if_task_is_not_blocked() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let asked = vec![question("Q1", QuestionStatus::Open)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["carry on".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("not-blocked", "task is not blocked"))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+    }
+
+    #[test]
     fn it_should_fail_to_answer_a_defaulted_question() {
         let dir = TestFactoryDir::new();
-        task_repository(&dir, &[waiting_on_questions()]);
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
         let asked = vec![question("Q1", QuestionStatus::Defaulted)];
         let questions = question_repository(&dir, &asked);
 
@@ -262,6 +327,7 @@ mod tests {
             ))
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
     }
 
     #[test]
@@ -396,14 +462,12 @@ mod tests {
     #[test]
     fn it_should_fail_as_not_blocked_before_checking_the_answers() {
         let dir = TestFactoryDir::new();
-        task_repository(&dir, &[task_in(Phase::Building)]);
-        question_repository(
-            &dir,
-            &[Question {
-                answer: Some("a".to_string()),
-                ..question("Q1", QuestionStatus::Answered)
-            }],
-        );
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let asked = vec![Question {
+            answer: Some("a".to_string()),
+            ..question("Q1", QuestionStatus::Answered)
+        }];
+        let questions = question_repository(&dir, &asked);
 
         let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=b".to_string()]);
 
@@ -411,6 +475,8 @@ mod tests {
             response,
             Err(CliError::new("not-blocked", "task is not blocked"))
         );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
     }
 
     #[test]
@@ -464,6 +530,45 @@ mod tests {
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
+    }
+
+    #[test]
+    fn it_should_resume_a_task_blocked_outside_verification_despite_findings() {
+        let dir = TestFactoryDir::new();
+        let gap = Task {
+            blocked: Some("plan gap: no spec for overdue".to_string()),
+            ..task_in(Phase::Planning)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&gap));
+        let pending = vec![finding("F1", FindingStatus::NeedsDecision)];
+        let findings = finding_repository(&dir, &pending);
+        let resumed = Task {
+            blocked: None,
+            comment: Some("close the gap".to_string()),
+            ..after(
+                gap,
+                "answered",
+                Phase::Planning,
+                Phase::Planning,
+                Some("close the gap"),
+            )
+        };
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["close the gap".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Ok(TaskView::from(TaskSummary {
+                findings_awaiting_decision: 1,
+                ..idle(resumed.clone())
+            }))
+        );
+        assert_eq!(findings.list(&slug()).unwrap(), pending);
+        assert_eq!(tasks.list().unwrap(), vec![resumed]);
     }
 
     #[test]

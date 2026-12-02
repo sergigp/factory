@@ -130,7 +130,8 @@ impl Task {
     }
 
     /// A human resumes the task. The answer goes to the history; what they
-    /// wrote beyond answering stays on the task for the agent that resumes.
+    /// wrote beyond answering stays on the task for the agent that resumes,
+    /// or else what they wrote with a partial answer since it got blocked.
     pub fn answer(
         self,
         answer: Option<String>,
@@ -141,7 +142,7 @@ impl Task {
         Ok(Self {
             blocked: None,
             failed_gates: 0,
-            comment: given(comment),
+            comment: given(comment).or_else(|| self.comment.clone()),
             ..self.recorded("answered", answer, now)
         })
     }
@@ -173,9 +174,10 @@ impl Task {
             .map(|_| format!("round cap reached in {phase}; {reason}"));
         Self {
             failed_gates,
-            blocked,
             reported: None,
-            ..self.recorded(AGENT_STALLED, Some(reason), now)
+            ..self
+                .recorded(AGENT_STALLED, Some(reason), now)
+                .blocked_by(blocked)
         }
     }
 
@@ -317,7 +319,7 @@ impl Task {
         }
     }
 
-    fn ensure_blocked(&self) -> Result<(), TaskError> {
+    pub fn ensure_blocked(&self) -> Result<(), TaskError> {
         match self.blocked {
             Some(_) => Ok(()),
             None => Err(TaskError::NotBlocked),
@@ -365,9 +367,10 @@ impl Task {
         }
         let reason = given(reason).ok_or(TaskError::MissingReason(Outcome::NeedsHuman))?;
         Ok(Self {
-            blocked: Some(reason.clone()),
             reported: None,
-            ..self.recorded(Outcome::NeedsHuman.as_str(), Some(reason), now)
+            ..self
+                .recorded(Outcome::NeedsHuman.as_str(), Some(reason.clone()), now)
+                .blocked_by(Some(reason))
         })
     }
 
@@ -401,9 +404,26 @@ impl Task {
             .map(|_| format!("round cap reached in {phase}; gate failed: {failures}"));
         Self {
             failed_gates,
-            blocked,
             reported: None,
-            ..self.recorded(GATE_FAILED, Some(failures), now)
+            ..self
+                .recorded(GATE_FAILED, Some(failures), now)
+                .blocked_by(blocked)
+        }
+    }
+
+    /// Blocks the task when there is a reason, dropping its comment: what a
+    /// human wrote for an earlier resume must not reach the next one.
+    fn blocked_by(self, reason: Option<String>) -> Self {
+        match reason {
+            Some(reason) => Self {
+                blocked: Some(reason),
+                comment: None,
+                ..self
+            },
+            None => Self {
+                blocked: None,
+                ..self
+            },
         }
     }
 
