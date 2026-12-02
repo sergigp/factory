@@ -131,7 +131,17 @@ impl FactoryConfig {
 /// The program a check command runs: its first word after a leading `!`
 /// and any `NAME=value` words.
 fn program(command: &str) -> Option<&str> {
-    command.split_whitespace().find(|word| *word != "!")
+    command
+        .split_whitespace()
+        .find(|word| *word != "!" && !is_assignment(word))
+}
+
+/// `NAME=value`, which the shell reads as a variable for the command.
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 fn declared(commands: &[(&str, &Option<String>)]) -> Vec<Check> {

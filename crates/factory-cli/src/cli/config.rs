@@ -114,6 +114,20 @@ mod tests {
     }
 
     #[test]
+    fn it_should_allow_the_program_after_variable_assignments() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_check("tests", "RUST_LOG=debug FOO=1 cargo test"),
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read", "Bash(cargo *)"])));
+    }
+
+    #[test]
     fn it_should_fail_to_show_the_configuration_if_not_initialised() {
         let dir = TestFactoryDir::new();
 
