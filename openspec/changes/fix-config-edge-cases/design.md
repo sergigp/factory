@@ -171,7 +171,7 @@ Behaviour tests:
 9. `it_should_refuse_a_worktrees_dir_in_another_users_home` (wiring `Services::open`): `~bob/trees` fails with the worktrees_dir message.
 
 13. `it_should_allow_the_program_after_a_quoted_variable_value` (CLI `config`): `RUSTFLAGS="-D warnings" cargo clippy` → `Bash(cargo *)`.
-14. `it_should_allow_a_negation_only_at_the_start` (FactoryConfig): `! ! x` → `Bash(! *)`, `FOO=1 ! x` → `Bash(! *)`.
+14. `it_should_allow_no_tool_for_a_negation_out_of_place` (FactoryConfig): `! ! x` and `FOO=1 ! x` add no tool.
 15. `it_should_split_on_whitespace_a_command_whose_quotes_do_not_balance` (FactoryConfig): `FOO="a cmd` → `Bash(cmd *)`.
 16. `it_should_list_logs_in_the_order_their_sessions_started` (CLI `logs`): `-10`, `-2` and the unnumbered log of one second list as unnumbered, `-2`, `-10`.
 17. `should read the phase of a numbered session log` (desktop http-factory): `…Z-building-2.jsonl` is a Building session.
