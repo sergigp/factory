@@ -204,6 +204,31 @@ mod tests {
     }
 
     #[test]
+    fn it_should_find_a_playbook_through_symlinked_directories() {
+        let dir = TestFactoryDir::new();
+        let library = tempfile::tempdir().unwrap();
+        let typescript = tempfile::tempdir().unwrap();
+        fs::write(
+            typescript.path().join("build.md"),
+            "---\nphase: building\n---\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(typescript.path(), library.path().join("typescript")).unwrap();
+        std::os::unix::fs::symlink(library.path(), dir.playbooks_dir()).unwrap();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+
+        assert_eq!(
+            repository.find(&name("typescript/build")).unwrap(),
+            Some(Playbook {
+                name: name("typescript/build"),
+                phase: Phase::Building,
+                description: String::new(),
+                path: dir.playbooks_dir().join("typescript").join("build.md"),
+            })
+        );
+    }
+
+    #[test]
     fn it_should_find_nothing_if_the_file_is_missing() {
         let dir = TestFactoryDir::new();
         let repository = FilePlaybookRepository::new(dir.playbooks_dir());
