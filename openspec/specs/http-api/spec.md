@@ -46,7 +46,7 @@ The API SHALL have these routes, each answering the JSON of the view named in it
 - **THEN** the answer is the scheduler status (see `scheduler`)
 
 ### Requirement: Task query routes
-The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: the task itself, `/history`, `/gate`, `/instructions`, `/plan`, `/logs`, `/questions`, `/findings` and `/events`, all `GET`.
+The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: the task itself, `/history`, `/gate`, `/instructions`, `/plan`, `/logs`, `/timeline`, `/questions`, `/findings` and `/events`, all `GET`.
 
 #### Scenario: Task views
 - **WHEN** a client reads the task, `/history`, `/gate`, `/instructions` or `/plan`
@@ -64,6 +64,11 @@ The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p
 #### Scenario: Failing gate is not an error
 - **WHEN** a client reads `…/gate` and the `lint` check fails
 - **THEN** the answer is 200 with `passed: false` and the check `{"name": "lint", "passed": false, "detail": "`cargo clippy` failed"}`
+
+#### Scenario: Timeline
+- **WHEN** a client sends `GET …/timeline`
+- **THEN** the answer is `{slug, entries}`, the task's timeline oldest first (see `task-timeline`)
+- **AND** for a task that does not exist it is 404 `not-found`
 
 ### Requirement: Task command routes
 The API SHALL have these command routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: `DELETE` on the task (`remove`), `POST /plan`, `POST /run`, `POST /questions`, `POST /findings`, `POST /findings/fixed`, and `POST /{verb}` for `build`, `close`, `advance`, `feedback`, `answer`, `cancel` and `report`. An `advance` that did not move the task SHALL still be 200.
