@@ -41,10 +41,14 @@ impl TaskCanceller {
 }
 
 pub trait TaskCancellerApi: Send + Sync {
-    /// A human cancels a task from any phase that is not terminal. Its open
-    /// pull request is closed and its worktree is removed. The branch is
-    /// kept, so committed work can be recovered. Uncommitted files would be
-    /// lost with the worktree, so they stop the cancel unless `discard_work`.
+    /// A human cancels a task from any phase that is not terminal. Its
+    /// worktree is removed, then its open pull request is closed. The branch
+    /// is kept, so committed work can be recovered. Uncommitted files would
+    /// be lost with the worktree, so they stop the cancel unless
+    /// `discard_work`. Every check and lookup comes before any change, so a
+    /// failure up to the worktree's removal changes nothing; a failure to
+    /// close the pull request leaves the task in its phase without a
+    /// worktree, and cancelling again finishes it.
     fn cancel(&self, slug: &TaskSlug, discard_work: bool) -> Result<Task, TaskError>;
 }
 

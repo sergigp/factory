@@ -42,6 +42,8 @@ impl TaskCloser {
 pub trait TaskCloserApi: Send + Sync {
     /// A human closes a published task once its pull request is merged: the
     /// worktree and the branch have nothing left to do and are removed.
+    /// Uncommitted files in the worktree would be lost, so they stop the
+    /// close and nothing is removed.
     fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
 }
 
