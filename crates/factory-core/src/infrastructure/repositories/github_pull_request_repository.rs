@@ -29,7 +29,6 @@ type LoginCheck = (Instant, Result<(), String>);
 /// with it: asking GitHub takes a while, and the login rarely changes.
 #[derive(Clone, Default)]
 pub struct GhLoginCache {
-    #[allow(dead_code)]
     last: Arc<Mutex<Option<LoginCheck>>>,
 }
 
@@ -44,7 +43,6 @@ pub struct GithubPullRequestRepository {
     /// The `gh` program: the one on the `PATH`, or a script in tests.
     gh: String,
     /// Where the login check's last answer is kept.
-    #[allow(dead_code)]
     login: GhLoginCache,
 }
 
@@ -74,12 +72,16 @@ impl GithubPullRequestRepository {
 
 impl PullRequestRepository for GithubPullRequestRepository {
     fn check(&self) -> anyhow::Result<()> {
-        let output = process::run(&self.gh, &["auth", "status"], self.paths.root())
-            .context("`gh` is needed to open the pull request")?;
-        if !output.success {
-            bail!("`gh` is not logged in to GitHub; run `gh auth login`");
-        }
-        Ok(())
+        let mut last = self.login.last.lock().unwrap_or_else(|e| e.into_inner());
+        let answer = match last.as_ref() {
+            Some((at, answer)) if at.elapsed() < GhLoginCache::TTL => answer.clone(),
+            _ => {
+                let answer = self.ask_login().map_err(|problem| format!("{problem:#}"));
+                *last = Some((Instant::now(), answer.clone()));
+                answer
+            }
+        };
+        answer.map_err(anyhow::Error::msg)
     }
 
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
@@ -112,6 +114,18 @@ impl PullRequestRepository for GithubPullRequestRepository {
                 pull_request.url,
                 output.stderr.trim()
             );
+        }
+        Ok(())
+    }
+}
+
+impl GithubPullRequestRepository {
+    /// Asks `gh` whether it is logged in to GitHub.
+    fn ask_login(&self) -> anyhow::Result<()> {
+        let output = process::run(&self.gh, &["auth", "status"], self.paths.root())
+            .context("`gh` is needed to open the pull request")?;
+        if !output.success {
+            bail!("`gh` is not logged in to GitHub; run `gh auth login`");
         }
         Ok(())
     }
@@ -258,6 +272,27 @@ mod tests {
                 Ok(()),
                 Err("`gh` is not logged in to GitHub; run `gh auth login`".to_string())
             ]
+        );
+    }
+
+    #[test]
+    fn it_should_reuse_the_gh_login_check_within_a_minute() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("gh-calls");
+        let repository = repository(
+            &dir,
+            &format!(
+                r#"[ "$*" = "auth status" ] && echo called >> '{}'
+exit 0"#,
+                calls.display()
+            ),
+        );
+
+        let checks = [repository.check().is_ok(), repository.check().is_ok()];
+
+        assert_eq!(
+            (checks, std::fs::read_to_string(&calls).unwrap()),
+            ([true, true], "called\n".to_string())
         );
     }
 

@@ -49,7 +49,7 @@
 
 ### GithubPullRequestRepository with GhLoginCache
 
-- [ ] 3.3 `it_should_reuse_the_gh_login_check_within_a_minute`: a fake `gh` script counting its calls; two `check()`s within the TTL make one call.
+- [x] 3.3 `it_should_reuse_the_gh_login_check_within_a_minute`: a fake `gh` script counting its calls; two `check()`s within the TTL make one call.
 
 ## 4. Verification
 
