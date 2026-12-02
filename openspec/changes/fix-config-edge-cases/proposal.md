@@ -15,7 +15,8 @@ missing playbook stops a run.
   are written in `config.toml`, not ordered by name.
 - `[agent] timeout_minutes = 0` makes `run` refuse to start (`not-ready-to-run`)
   instead of killing the agent as timed out.
-- The allowed tools derived from check commands skip a leading `!` and leading
+- The allowed tools derived from check commands split the command as the shell does
+  (quoted values with spaces stay one word), then skip one leading `!` and leading
   `NAME=value` words to find the program; a command with no program left adds no tool.
 - `worktrees_dir = "~"` means `$HOME`; a value starting with `~<user>` is refused with
   a clear error. Relative paths still resolve against the repository root.
@@ -23,7 +24,8 @@ missing playbook stops a run.
   project home would be the shared playbooks folder.
 - A second session of the same phase started in the same second logs to
   `<ts>-<phase>-2.jsonl` (then `-3`, …) instead of appending to the first's log.
-  Existing logs are read as before.
+  Existing logs are read as before. `logs` lists such sessions in the order they
+  started, and the board reads their phase.
 - Docs only: README and the comment `init` writes say a run refuses while the task's
   phase or any later phase has no playbook (the behaviour is intended and unchanged);
   README warns that a relative `worktrees_dir` puts worktrees inside the repository.
@@ -40,17 +42,19 @@ None.
   order, program detection), a repository named `playbooks` is refused.
 - `phase-gates`: declared checks run in written order.
 - `agent-runs`: readiness refuses a zero timeout; same-second session logs get their
-  own file.
+  own file, listed in session order.
+- `desktop-task-screen`: a numbered session log keeps its phase.
 
 ## Impact
 
 - `factory-core`: config types (phase checks map), allowed tools, config view,
   config repository (playbooks guard), factory paths (worktrees dir, session log name),
   task runner (readiness, log path), wiring.
-- Dependencies: `indexmap` (serde). The `toml` crate already reads tables in document order.
+- Dependencies: `indexmap` (serde), `shlex`. The `toml` crate already reads tables in document order.
 - No HTTP, CLI flag or stored-file format change. `config` JSON keeps its shape; only
   the order of keys inside `*_checks` changes. Log files of earlier sessions are
   untouched.
+- Desktop app: the session log name parser.
 - Docs: README configuration section and `init`'s config comment.
 
 ```mermaid

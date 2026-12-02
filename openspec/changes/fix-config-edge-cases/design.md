@@ -6,8 +6,10 @@
 - A same-second session gets `-2`, `-3`… picked by checking the files on disk; one run per task at a time makes check-then-create safe. The other option was sub-second timestamps, which would rename every log.
 - `~user` in `worktrees_dir` is refused rather than looked up in the user database. A literal `~foo` folder is no longer possible.
 - The `playbooks` guard sits with the same-repository guard in the config repository, so every command, `init` included, hits it.
+- A check command is split with the `shlex` crate (falling back to whitespace when quotes don't balance), not a hand-written splitter; only one leading `!` is skipped.
+- Same-second logs are put in session order where the `logs` query lists them (the log list view), not by renaming logs (`-2` sorts before `.jsonl`) or changing the generic file listing.
 - Changed types: `PhaseConfig.checks`, `ConfigView.*_checks` (now `IndexMap`), `AgentConfig::check_timeout`, `FactoryPaths::with_worktrees_dir` (fallible), `FactoryPaths::session_log`. No new ports.
-- HTTP/CLI/stored files: none; `config` JSON keeps its shape, only the order of keys in `*_checks` changes.
+- HTTP/CLI/stored files: none, except the `logs` order of same-second sessions; `config` JSON keeps its shape, only the order of keys in `*_checks` changes.
 - Out of scope: `sh -c …` checks still grant `Bash(sh *)`; refusing relative `worktrees_dir`; README/hint fix for the intended playbook rule is docs only.
 - Assumptions: `serde_json` keeps the order when the CLI reads `ConfigView` into an `IndexMap` (it visits keys in stream order).
 - Check: the ## Test Plan test names are the behaviour contract; review those and the final /audit-change result, not the prose below.
@@ -119,6 +121,18 @@ fn program(command: &str) -> Option<&str>;
 ```
 
 ```rust
+// crates/factory-core/src/views/log_view.rs
+/// Where a log's session comes among the task's: `<stem>.jsonl` is the
+/// first of its second, `<stem>-<n>.jsonl` the n-th.
+fn session_order(name: &str) -> (&str, u32);
+```
+
+```typescript
+// apps/desktop/src/api/http-factory.ts
+const LOG_NAME = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-(.+?)(?:-\d+)?\.jsonl$/;
+```
+
+```rust
 // crates/factory-core/src/infrastructure/shared/factory_paths.rs
 impl FactoryPaths {
     pub fn with_worktrees_dir(self, configured: &str) -> anyhow::Result<Self>;
@@ -134,7 +148,7 @@ impl TomlConfigRepository {
 }
 ```
 
-Dependencies: `indexmap` with `serde` (workspace).
+Dependencies: `indexmap` with `serde` (workspace), `shlex`.
 
 ## Call Stack
 
@@ -155,6 +169,12 @@ Behaviour tests:
 7. `it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second` (TaskRunner): with `<ts>-building.jsonl` already there, the session's log is `<ts>-building-2.jsonl`.
 8. `it_should_refuse_a_repository_named_playbooks` (api `init`): fails with the reserved-name message, nothing written under the home.
 9. `it_should_refuse_a_worktrees_dir_in_another_users_home` (wiring `Services::open`): `~bob/trees` fails with the worktrees_dir message.
+
+13. `it_should_allow_the_program_after_a_quoted_variable_value` (CLI `config`): `RUSTFLAGS="-D warnings" cargo clippy` → `Bash(cargo *)`.
+14. `it_should_allow_a_negation_only_at_the_start` (FactoryConfig): `! ! x` → `Bash(! *)`, `FOO=1 ! x` → `Bash(! *)`.
+15. `it_should_split_on_whitespace_a_command_whose_quotes_do_not_balance` (FactoryConfig): `FOO="a cmd` → `Bash(cmd *)`.
+16. `it_should_list_logs_in_the_order_their_sessions_started` (CLI `logs`): `-10`, `-2` and the unnumbered log of one second list as unnumbered, `-2`, `-10`.
+17. `should read the phase of a numbered session log` (desktop http-factory): `…Z-building-2.jsonl` is a Building session.
 
 Infrastructure tests:
 - factory paths

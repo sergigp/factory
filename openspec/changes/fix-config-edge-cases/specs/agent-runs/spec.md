@@ -37,3 +37,23 @@ file does not exist, so no two sessions share a log.
 #### Scenario: Two sessions in the same second
 - **WHEN** two building sessions start at 2026-01-01 00:01:00 UTC, one after the other
 - **THEN** the first logs to `logs/20260101T000100Z-building.jsonl` and the second to `logs/20260101T000100Z-building-2.jsonl`, and the `logs` query lists both
+
+### Requirement: Reading logs
+The `logs` query SHALL list a task's log files as `{name, bytes}` in the order their
+sessions started: by name, with a numbered `<stem>-<n>.jsonl` after `<stem>.jsonl` and
+the numbered ones in numeric order. The
+`log` query SHALL return `{name, content}` of one listed file, with invalid UTF-8
+replaced, and fail with code `log-not-found` for any name not listed. Both SHALL fail
+with `not-found` for a missing task.
+
+#### Scenario: List logs
+- **WHEN** a task has `20260101T000100Z-building.jsonl` (3 bytes) and `20260101T000000Z-planning.jsonl` (6 bytes)
+- **THEN** `logs` returns the planning log then the building log with their sizes, shown as "<name>  <bytes> bytes", or "<slug>  no logs" when there are none
+
+#### Scenario: Sessions started in the same second
+- **WHEN** a task has `20260101T000000Z-building-10.jsonl`, `20260101T000000Z-building-2.jsonl` and `20260101T000000Z-building.jsonl`
+- **THEN** `logs` returns them as `…-building.jsonl`, `…-building-2.jsonl`, `…-building-10.jsonl`, so the last listed is the newest session
+
+#### Scenario: Name outside the logs
+- **WHEN** `log` is asked for `../task.json`
+- **THEN** it fails with code `log-not-found` and "log '../task.json' not found for task 'add-due-dates'"

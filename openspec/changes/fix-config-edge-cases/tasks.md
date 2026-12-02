@@ -16,6 +16,13 @@
 - [x] 2.8 `it_should_refuse_a_repository_named_playbooks`: `init` in a repository named `playbooks` fails with the reserved-name message and writes nothing.
 - [x] 2.9 `it_should_refuse_a_worktrees_dir_in_another_users_home`: `~bob/trees` makes opening the project fail with the worktrees_dir message.
 
+- [ ] 2.10 `it_should_allow_the_program_after_a_quoted_variable_value`: split commands with `shlex` (add the dependency).
+- [ ] 2.11 `it_should_allow_a_negation_only_at_the_start`: skip only one leading `!`.
+- [ ] 2.12 `it_should_split_on_whitespace_a_command_whose_quotes_do_not_balance`.
+- [ ] 2.13 `it_should_list_logs_in_the_order_their_sessions_started`: numbered logs after the unnumbered one, in numeric order.
+- [ ] 2.14 `should read the phase of a numbered session log` (desktop).
+- [ ] 2.15 Reserved-name message: drop "or set FACTORY_HOME" (code and the tests that pin the message); the `playbooks` init test compares the whole directory listing, not a count.
+
 ## 3. Infrastructure adapters (TDD)
 
 - [x] 3.1 Factory paths: `it_should_put_worktrees_in_the_home_directory_for_a_bare_tilde`.
@@ -26,4 +33,5 @@
 
 - [x] 4.1 Docs: README configuration section (playbook comment: a run refuses while the task's phase or any later one has no playbook; `worktrees_dir` comment: `~`, and that a relative dir puts worktrees inside the repository; checks run in written order) and `init`'s config comment (`PLAYBOOKS_HINT`), updating the test that pins the written config; update the `create_log` comment that says sessions share a log.
 - [x] 4.2 Run `scripts/run-tests.sh --lint --rust --web`; all pass.
+- [ ] 4.4 Run `scripts/run-tests.sh --lint --rust --web --web-ui` after 2.10–2.15; all pass.
 - [x] 4.3 Manual (agent): with `FACTORY_HOME` in a temp dir and a temp git repo, start `factory serve --listen 127.0.0.1:<free port>`; `factory init`, write a config with `[building.checks]` `zeta` then `alpha` = `! true` / `FOO=1 true`, `timeout_minutes = 0`; check `factory config` lists `zeta` before `alpha` and allowed tools include `Bash(true *)` and no `Bash(! *)`/`Bash(FOO=1 *)`; check `factory run <task>` fails with the timeout problem; set `worktrees_dir = "~bob/x"` and check commands fail with the worktrees_dir message; `factory init` in a repo dir named `playbooks` fails; stop the server and delete the temp home.
