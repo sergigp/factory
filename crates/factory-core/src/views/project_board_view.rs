@@ -65,6 +65,9 @@ impl fmt::Display for ProjectBoardListView {
                     writeln!(f)?;
                 }
                 writeln!(f, "{}  ({})", project.name, project.repository)?;
+                if !project.readiness.ready {
+                    writeln!(f, "not ready: {}", project.readiness.missing.join("; "))?;
+                }
                 match &project.error {
                     Some(error) => writeln!(f, "could not read the tasks: {error}"),
                     None => write!(

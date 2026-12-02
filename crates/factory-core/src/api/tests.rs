@@ -732,6 +732,38 @@ fn it_should_list_the_tasks_of_every_project() {
 }
 
 #[test]
+fn it_should_list_every_project_with_its_readiness() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+
+    let response =
+        outside(home.path()).query(&nowhere(home.path()), Query::ListAll { waiting: false });
+
+    assert_eq!(
+        response.as_ref().map(ToString::to_string),
+        Ok(format!(
+            "todo-cli  (/code/todo-cli)\n\
+             not ready: {}\n\
+             no tasks; add one with `factory add \"<description>\"`\n",
+            without_playbooks().missing.join("; ")
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Board(ProjectBoardListView {
+            projects: vec![ProjectBoardView {
+                name: "todo-cli".to_string(),
+                repository: "/code/todo-cli".to_string(),
+                readiness: without_playbooks(),
+                tasks: vec![],
+                error: None,
+            }],
+            waiting_only: false,
+        }))
+    );
+}
+
+#[test]
 fn it_should_fail_to_list_every_project_if_a_project_is_named() {
     let home = tempfile::tempdir().unwrap();
     initialise_project(home.path(), "todo-cli", "/code/todo-cli");
