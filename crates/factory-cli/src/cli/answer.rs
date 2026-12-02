@@ -425,6 +425,29 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_with_decisions_pending_if_findings_and_questions_wait() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_decisions()]);
+        finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["just a comment".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "decisions-pending",
+                "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan>"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
+    }
+
+    #[test]
     fn it_should_decide_the_findings_and_resume_the_task() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_decisions()]);
