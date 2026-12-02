@@ -7,6 +7,7 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::task_log_entry::{LoggedCheck, TaskLogEntry, TaskLogEvent};
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
@@ -27,7 +28,6 @@ pub struct TaskAdvancer {
     tasks: Arc<dyn TaskRepository>,
     gate_checker: GateChecker,
     pull_requests: Arc<dyn PullRequestRepository>,
-    #[allow(dead_code)]
     task_log: Arc<dyn TaskLogRepository>,
     clock: Arc<dyn Clock>,
 }
@@ -64,6 +64,7 @@ impl TaskAdvancerApi for TaskAdvancer {
         let task = self.finder.find(slug)?;
         let from = task.phase;
         let gate = self.check_gate(&task)?;
+        self.log_gate(&task, &gate)?;
         let advanced = task.advance(&gate, self.clock.now())?;
         let advanced = self.attach_pull_request(from, advanced)?;
         self.tasks.save(&advanced)?;
@@ -82,6 +83,23 @@ impl TaskAdvancer {
         } else {
             Ok(GateReport::not_required())
         }
+    }
+
+    /// Writes the gate round to the task's factory log, if the move needed
+    /// one, before the move it decides.
+    fn log_gate(&self, task: &Task, gate: &GateReport) -> Result<(), TaskError> {
+        if !task.requires_gate() {
+            return Ok(());
+        }
+        let entry = TaskLogEntry {
+            at: self.clock.now(),
+            phase: task.phase,
+            event: TaskLogEvent::Gate {
+                passed: gate.passed(),
+                checks: gate.checks.iter().map(LoggedCheck::from).collect(),
+            },
+        };
+        Ok(self.task_log.append(&task.slug, &entry)?)
     }
 
     /// Publishing ends with an open pull request; the task remembers it.

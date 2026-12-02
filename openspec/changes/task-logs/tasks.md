@@ -15,7 +15,7 @@
 - [x] 2.7 `it_should_give_a_session_the_outcome_its_agent_reported`: a reported `done` becomes the session's outcome.
 - [x] 2.8 `it_should_give_a_session_no_outcome_when_its_agent_reported_nothing`: a stalled session has a null outcome.
 - [x] 2.9 `it_should_show_a_session_without_an_end_when_none_is_logged`: a session log without `session-ended` has null `ended` and `seconds`.
-- [ ] 2.10 `it_should_log_a_failed_gate_round_with_every_check`: `advance` with a failing check appends `gate` with every check and detail.
+- [x] 2.10 `it_should_log_a_failed_gate_round_with_every_check`: `advance` with a failing check appends `gate` with every check and detail.
 - [ ] 2.11 `it_should_log_a_passing_gate_round`: a passing gate appends `gate` with `passed` true.
 - [ ] 2.12 `it_should_log_nothing_for_a_gate_query`: `factory gate` appends nothing.
 - [ ] 2.13 `it_should_put_the_gate_round_before_its_history_entry`: on equal `at`, factory log entries come first.

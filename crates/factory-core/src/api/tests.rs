@@ -36,6 +36,7 @@ use crate::infrastructure::repositories::file_task_repository::{
 };
 use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
@@ -1256,6 +1257,37 @@ fn it_should_show_a_session_without_an_end_when_none_is_logged() {
     );
 }
 
+#[test]
+fn it_should_log_a_failed_gate_round_with_every_check() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::failing(&["lint"])));
+
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        gates(response),
+        vec![TimelineEntryView::Gate {
+            at: LATER.to_string(),
+            phase: "building".to_string(),
+            passed: false,
+            checks: vec![
+                check("questions answered", "no questions"),
+                check("work committed", "1 commit(s) ahead of main"),
+                check("build", "cargo build"),
+                check("test", "cargo test"),
+                GateCheckView {
+                    passed: false,
+                    ..check("lint", "`cargo clippy` failed")
+                },
+            ],
+        }]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -1379,6 +1411,30 @@ fn history_events(reply: Result<Reply, ApiError>) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// The gate rounds of a timeline.
+fn gates(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
+    TimelineView::try_from(reply.unwrap())
+        .unwrap()
+        .entries
+        .into_iter()
+        .filter(|entry| matches!(entry, TimelineEntryView::Gate { .. }))
+        .collect()
+}
+
+/// A factory an hour after its tasks were made, whose task's worktree is a
+/// commit ahead of main and whose checks run as `checks` says.
+fn checking(dir: &TestFactoryDir, checks: FakeCheckRunner) -> Ports {
+    Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        checks: Arc::new(checks),
+        ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+    }
 }
 
 /// The sessions of a timeline.
