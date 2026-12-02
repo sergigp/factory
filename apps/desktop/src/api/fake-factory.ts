@@ -1,7 +1,6 @@
 import { Refusal, type Factory, type GateCheck, type ProjectBoard, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
-import { LINT_OUTPUT } from "./fake-task";
 import type { FakeTask } from "./fake-task";
 
 /** How long a fake agent takes over one phase. */
@@ -12,7 +11,6 @@ const CHECKS_MS = 1500;
 /** How long until somebody merges a pull request opened in this session.
  * Closing the task before that is refused, as the real factory does. */
 const MERGE_MS = 15_000;
-
 
 /** What the app can ask of a factory, but hearing what changed. */
 export type Verb = Exclude<keyof Factory, "onChange">;
@@ -171,7 +169,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         return ["questions answered", "work committed", "build", "test", "lint"].map((name) => ({
           name,
           passed: !failed.includes(name),
-          detail: failed.includes(name) ? LINT_OUTPUT : "",
+          detail: failed.includes(name) ? fakeTask.LINT_OUTPUT : "",
         }));
       }, CHECKS_MS),
     log: (project, slug, name) =>

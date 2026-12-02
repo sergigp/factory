@@ -15,6 +15,7 @@ use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
 const GATE_FAILED: &str = "gate failed";
 pub(crate) const AGENT_STARTED: &str = "agent started";
+pub(crate) const REPORTED_PREFIX: &str = "reported ";
 const AGENT_STALLED: &str = "agent stalled";
 const WORKTREE_MISSING: &str = "worktree missing";
 const ANSWERED: &str = "answered";
@@ -403,7 +404,7 @@ impl Task {
                 outcome,
                 note: note.clone(),
             }),
-            ..self.recorded(&format!("reported {outcome}"), note, now)
+            ..self.recorded(&format!("{REPORTED_PREFIX}{outcome}"), note, now)
         })
     }
 

@@ -13,6 +13,13 @@ import {
   type TimelineEntry,
 } from "./factory";
 
+/** A run the factory could not make, as its factory log keeps it. */
+export interface RunFailure {
+  at: string;
+  phase: Phase;
+  message: string;
+}
+
 /** A task of the fake factory: what the app sees, plus what only the fake
  * knows, to play the part of git, GitHub and the agents. */
 export interface FakeTask extends TaskDetail {
@@ -24,13 +31,6 @@ export interface FakeTask extends TaskDetail {
   audited: boolean;
   /** The runs the factory could not make, oldest first. */
   run_failures: RunFailure[];
-}
-
-/** A run the factory could not make, as its factory log keeps it. */
-export interface RunFailure {
-  at: string;
-  phase: Phase;
-  message: string;
 }
 
 /** What a failed check prints, in the fake. */
@@ -46,6 +46,7 @@ const GATE_CHECKS = ["build", "test", "lint"];
 
 /** How long a fake agent's session lasts, as the fake factory times it. */
 const AGENT_SECONDS = 6;
+
 const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
 
@@ -210,10 +211,9 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
 export function timelineOf(fake: FakeTask): TimelineEntry[] {
   const failures: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
   const gates: TimelineEntry[] = fake.history.filter((entry) => entry.event === "gate failed").map(failedGate);
-  const logged = [...failures, ...gates];
   const sessions: TimelineEntry[] = fake.sessions.map((session) => ({ kind: "session", ...session }));
   const history: TimelineEntry[] = fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
-  return [...sessions, ...logged, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return [...sessions, ...failures, ...gates, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 /** The gate round a `gate failed` entry records: the checks its note
