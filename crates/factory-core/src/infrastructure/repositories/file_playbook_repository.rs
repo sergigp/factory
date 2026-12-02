@@ -28,7 +28,8 @@ impl FilePlaybookRepository {
     /// Writes a playbook as a user would, to seed a test.
     #[cfg(any(test, feature = "test-support"))]
     pub fn write(&self, playbook: &Playbook) {
-        fs::create_dir_all(&self.dir).expect("create playbooks dir");
+        let folder = playbook.path.parent().unwrap_or(&self.dir);
+        fs::create_dir_all(folder).expect("create playbook folder");
         let content = format!(
             "---\nname: {}\nphase: {}\ndescription: {}\n---\n\n# {}\n",
             playbook.name, playbook.phase, playbook.description, playbook.name
