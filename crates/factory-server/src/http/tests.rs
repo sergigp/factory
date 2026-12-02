@@ -1104,6 +1104,36 @@ fn it_should_fail_to_run_a_task_no_agent_works_on() {
 }
 
 #[test]
+fn it_should_answer_project_not_ready_with_409() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/plan",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new(
+                "project-not-ready",
+                format!(
+                    "project 'repository' is not ready: {}",
+                    without_playbooks().missing.join("; ")
+                )
+            )
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
 fn it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
