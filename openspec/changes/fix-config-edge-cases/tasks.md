@@ -12,7 +12,7 @@
 - [x] 2.4 `it_should_allow_the_program_after_variable_assignments`: `RUST_LOG=debug FOO=1 cargo test` allows `Bash(cargo *)`.
 - [x] 2.5 `it_should_allow_no_tool_for_a_command_without_a_program`: `FOO=1` and `!` add no tool.
 - [x] 2.6 `it_should_refuse_to_run_with_a_zero_timeout`: `not-ready-to-run` with "`timeout_minutes` under [agent] must be at least 1", no agent started, task unchanged.
-- [ ] 2.7 `it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second`: a taken log name gives `<ts>-<phase>-2.jsonl`.
+- [x] 2.7 `it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second`: a taken log name gives `<ts>-<phase>-2.jsonl`.
 - [ ] 2.8 `it_should_refuse_a_repository_named_playbooks`: `init` in a repository named `playbooks` fails with the reserved-name message and writes nothing.
 - [ ] 2.9 `it_should_refuse_a_worktrees_dir_in_another_users_home`: `~bob/trees` makes opening the project fail with the worktrees_dir message.
 

@@ -99,7 +99,12 @@ impl FactoryPaths {
     /// `<stem>-<n>.jsonl` for the lowest free `n` from 2, so no two
     /// sessions share a log.
     pub fn session_log(&self, slug: &TaskSlug, stem: &str) -> PathBuf {
-        self.logs_dir(slug).join(format!("{stem}.jsonl"))
+        let logs = self.logs_dir(slug);
+        std::iter::once(format!("{stem}.jsonl"))
+            .chain((2..).map(|n| format!("{stem}-{n}.jsonl")))
+            .map(|name| logs.join(name))
+            .find(|log| !log.exists())
+            .expect("an unbounded range of names has a free one")
     }
 
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {

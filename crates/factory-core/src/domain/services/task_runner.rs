@@ -740,6 +740,34 @@ mod tests {
     }
 
     #[test]
+    fn it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::NeedsHuman,
+            Some("2 question(s)"),
+        )]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        std::fs::create_dir_all(dir.paths().logs_dir(&slug())).unwrap();
+        std::fs::write(log(&dir, Phase::Planning), "an earlier session\n").unwrap();
+
+        let response = run(&runner).map(|run| run.phases[0].log.clone());
+
+        let second = dir
+            .paths()
+            .logs_dir(&slug())
+            .join("20260101T000000Z-planning-2.jsonl");
+        let (phase, worktree, task_dir, tools, timeout, _) = session(&dir, Phase::Planning);
+        assert_eq!(response, Ok(Some(second.clone())));
+        assert_eq!(
+            started(&agents),
+            vec![(phase, worktree, task_dir, tools, timeout, second)]
+        );
+    }
+
+    #[test]
     fn it_should_act_on_a_report_nobody_acted_on_without_starting_an_agent() {
         let dir = TestFactoryDir::new();
         let reported = Task {
