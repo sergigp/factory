@@ -1428,6 +1428,32 @@ fn it_should_remove_the_factory_log_with_the_task() {
     assert!(!dir.paths().factory_log(&slug()).exists());
 }
 
+#[test]
+fn it_should_order_sessions_that_started_in_the_same_second() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-building-2.jsonl", "{}\n");
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    let session = |log: &str| TimelineEntryView::Session {
+        at: AT.to_string(),
+        phase: "building".to_string(),
+        log: log.to_string(),
+        ended: None,
+        seconds: None,
+        outcome: None,
+    };
+    assert_eq!(
+        sessions(response),
+        vec![
+            session("20260101T000000Z-building.jsonl"),
+            session("20260101T000000Z-building-2.jsonl"),
+        ]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 

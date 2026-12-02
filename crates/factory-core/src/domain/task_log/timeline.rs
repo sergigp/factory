@@ -61,6 +61,15 @@ impl SessionStart {
             log: name.to_string(),
         })
     }
+
+    /// Which of the sessions that started in its second it is: 1 for
+    /// `<stem>.jsonl`, `n` for `<stem>-<n>.jsonl`.
+    fn number(&self) -> u32 {
+        let stem = self.log.strip_suffix(".jsonl").unwrap_or(&self.log);
+        stem.rsplit_once('-')
+            .and_then(|(_, n)| n.parse().ok())
+            .unwrap_or(1)
+    }
 }
 
 impl Timeline {
@@ -102,7 +111,7 @@ impl TimelineEntry {
         history: &[HistoryEntry],
         log: &[TaskLogEntry],
     ) -> Vec<Self> {
-        starts.sort_by_key(|start| start.at);
+        starts.sort_by_key(|start| (start.at, start.number()));
         let nexts: Vec<Option<DateTime<Utc>>> = starts
             .iter()
             .skip(1)
