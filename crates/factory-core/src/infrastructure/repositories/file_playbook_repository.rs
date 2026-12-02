@@ -107,6 +107,8 @@ fn unquoted(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -224,6 +226,37 @@ mod tests {
                 phase: Phase::Building,
                 description: String::new(),
                 path: dir.playbooks_dir().join("typescript").join("build.md"),
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_not_read_files_next_to_a_playbook() {
+        let dir = TestFactoryDir::new();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+        let path = written(&dir, "typescript/build", "---\nphase: building\n---\n");
+        written(
+            &dir,
+            "typescript/references/conventions",
+            "# no frontmatter\n",
+        );
+        written(
+            &dir,
+            "typescript/references/unreadable",
+            "---\nphase: building\n---\n",
+        );
+        let unreadable = dir
+            .playbooks_dir()
+            .join("typescript/references/unreadable.md");
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+
+        assert_eq!(
+            repository.find(&name("typescript/build")).unwrap(),
+            Some(Playbook {
+                name: name("typescript/build"),
+                phase: Phase::Building,
+                description: String::new(),
+                path,
             })
         );
     }
