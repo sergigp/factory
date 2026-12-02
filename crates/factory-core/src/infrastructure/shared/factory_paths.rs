@@ -2,6 +2,10 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::task::task_slug::TaskSlug;
 
+/// The one library of playbooks, shared by every project, in the factory's
+/// home. No project may take its name.
+pub const PLAYBOOKS_DIR: &str = "playbooks";
+
 /// Where the factory keeps a project's files: everything lives in the
 /// project's home, `~/.factory/<project>/`, so nothing is added to the
 /// repository.
@@ -41,17 +45,23 @@ impl FactoryPaths {
         }
     }
 
-    /// Uses the directory a project configured: absolute, starting with
-    /// `~/`, or relative to the repository root.
-    pub fn with_worktrees_dir(self, configured: &str) -> Self {
+    /// Uses the directory a project configured: absolute, `~` or starting
+    /// with `~/`, or relative to the repository root. Another user's home
+    /// (`~bob/...`) is refused.
+    pub fn with_worktrees_dir(self, configured: &str) -> anyhow::Result<Self> {
         let worktrees_dir = match configured.strip_prefix("~/") {
             Some(rest) => home_dir().join(rest),
+            None if configured == "~" => home_dir(),
+            None if configured.starts_with('~') => anyhow::bail!(
+                "worktrees_dir `{configured}` is not supported: use an absolute path, `~`, a \
+                 path starting with `~/`, or one relative to the repository"
+            ),
             None => self.root.join(configured),
         };
-        Self {
+        Ok(Self {
             worktrees_dir,
             ..self
-        }
+        })
     }
 
     /// The repository's main checkout.
@@ -93,6 +103,18 @@ impl FactoryPaths {
     /// What the task's agents printed, one file per session.
     pub fn logs_dir(&self, slug: &TaskSlug) -> PathBuf {
         self.task_dir(slug).join("logs")
+    }
+
+    /// Where a session's log goes: `<stem>.jsonl` in the task's logs, or
+    /// `<stem>-<n>.jsonl` for the lowest free `n` from 2, so no two
+    /// sessions share a log.
+    pub fn session_log(&self, slug: &TaskSlug, stem: &str) -> PathBuf {
+        let logs = self.logs_dir(slug);
+        std::iter::once(format!("{stem}.jsonl"))
+            .chain((2..).map(|n| format!("{stem}-{n}.jsonl")))
+            .map(|name| logs.join(name))
+            .find(|log| !log.exists())
+            .expect("an unbounded range of names has a free one")
     }
 
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
@@ -187,6 +209,7 @@ mod tests {
             .map(|configured| {
                 FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli")
                     .with_worktrees_dir(configured)
+                    .unwrap()
                     .worktree(&slug)
             })
             .collect();
@@ -199,5 +222,54 @@ mod tests {
                 PathBuf::from("/code/todo-cli/.trees/add-due-dates"),
             ]
         );
+    }
+
+    #[test]
+    fn it_should_put_worktrees_in_the_home_directory_for_a_bare_tilde() {
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+
+        let worktree = FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli")
+            .with_worktrees_dir("~")
+            .map(|paths| paths.worktree(&slug));
+
+        assert_eq!(worktree.unwrap(), home_dir().join("add-due-dates"));
+    }
+
+    #[test]
+    fn it_should_fail_for_a_worktrees_dir_in_another_users_home() {
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+
+        let worktree = FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli")
+            .with_worktrees_dir("~bob/trees")
+            .map(|paths| paths.worktree(&slug))
+            .map_err(|error| error.to_string());
+
+        assert_eq!(
+            worktree,
+            Err(
+                "worktrees_dir `~bob/trees` is not supported: use an absolute path, `~`, a \
+                 path starting with `~/`, or one relative to the repository"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_number_session_logs_whose_name_is_taken() {
+        let dir = TestFactoryDir::new();
+        let paths = dir.paths();
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+        let logs = paths.logs_dir(&slug);
+        std::fs::create_dir_all(&logs).unwrap();
+        [
+            "20260101T000000Z-building.jsonl",
+            "20260101T000000Z-building-2.jsonl",
+        ]
+        .iter()
+        .for_each(|name| std::fs::write(logs.join(name), "").unwrap());
+
+        let log = paths.session_log(&slug, "20260101T000000Z-building");
+
+        assert_eq!(log, logs.join("20260101T000000Z-building-3.jsonl"));
     }
 }

@@ -11,9 +11,11 @@ pub fn run(client: &Client) -> Result<ConfigView, CliError> {
 mod tests {
     use super::*;
     use crate::cli::test_support::{client, commit_config, config_repository, some_config};
+    use factory_core::domain::config::agent_config::AgentConfig;
+    use factory_core::domain::config::commands::Commands;
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
-    use std::collections::BTreeMap;
+    use indexmap::IndexMap;
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -43,13 +45,13 @@ mod tests {
                 building_playbook: Some("rust-build".to_string()),
                 verification_playbook: Some("rust-audit".to_string()),
                 publishing_playbook: None,
-                planning_checks: BTreeMap::new(),
-                building_checks: BTreeMap::from([(
+                planning_checks: IndexMap::new(),
+                building_checks: IndexMap::from([(
                     "tasks done".to_string(),
                     "scripts/tasks-done {task}".to_string()
                 )]),
-                verification_checks: BTreeMap::new(),
-                publishing_checks: BTreeMap::new(),
+                verification_checks: IndexMap::new(),
+                publishing_checks: IndexMap::new(),
                 build: Some("cargo build".to_string()),
                 test: Some("cargo test".to_string()),
                 lint: Some("cargo clippy".to_string()),
@@ -72,6 +74,110 @@ mod tests {
                 .map(String::from)
                 .to_vec(),
             })
+        );
+    }
+
+    #[test]
+    fn it_should_list_checks_in_the_order_they_are_written() {
+        let dir = TestFactoryDir::new();
+        std::fs::create_dir_all(dir.paths().home()).unwrap();
+        std::fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n\n[building]\n\
+             checks = { zeta = \"echo zeta\", alpha = \"echo alpha\" }\n",
+        )
+        .unwrap();
+
+        let checks = run(&client(&dir)).map(|config| config.building_checks);
+
+        assert_eq!(
+            checks.map(|checks| checks.into_iter().collect::<Vec<_>>()),
+            Ok(vec![
+                ("zeta".to_string(), "echo zeta".to_string()),
+                ("alpha".to_string(), "echo alpha".to_string()),
+            ])
+        );
+    }
+
+    #[test]
+    fn it_should_allow_the_program_after_a_negation() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_check("no todos", "! grep -r TODO src"),
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read", "Bash(grep *)"])));
+    }
+
+    #[test]
+    fn it_should_allow_the_program_after_variable_assignments() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_check("tests", "RUST_LOG=debug FOO=1 cargo test"),
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read", "Bash(cargo *)"])));
+    }
+
+    #[test]
+    fn it_should_allow_the_program_after_a_quoted_variable_value() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            commands: Commands {
+                lint: Some("RUSTFLAGS=\"-D warnings\" cargo clippy".to_string()),
+                ..Commands::default()
+            },
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read", "Bash(cargo *)"])));
+    }
+
+    #[test]
+    fn it_should_allow_no_tool_for_a_command_without_a_program() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default()
+                .with_check("only a variable", "FOO=1")
+                .with_check("only a negation", "!"),
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read"])));
+    }
+
+    #[test]
+    fn it_should_refuse_a_worktrees_dir_in_another_users_home() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            worktrees_dir: Some("~bob/trees".to_string()),
+            ..some_config()
+        };
+        config_repository(&dir, &config);
+
+        let response = run(&client(&dir));
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "internal",
+                "worktrees_dir `~bob/trees` is not supported: use an absolute path, `~`, a path \
+                 starting with `~/`, or one relative to the repository"
+            ))
         );
     }
 
@@ -111,5 +217,22 @@ mod tests {
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
+    }
+
+    /// A config whose agent may only read, declaring no build commands, so
+    /// the allowed tools in effect are those of the checks a test adds.
+    fn only_read() -> FactoryConfig {
+        FactoryConfig {
+            commands: Commands::default(),
+            agent: AgentConfig {
+                allowed_tools: vec!["Read".to_string()],
+                ..AgentConfig::default()
+            },
+            ..some_config()
+        }
+    }
+
+    fn tools_of(tools: &[&str]) -> Vec<String> {
+        tools.iter().map(|tool| tool.to_string()).collect()
     }
 }

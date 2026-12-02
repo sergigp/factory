@@ -137,8 +137,8 @@ fn is_program(command: &str) -> bool {
         .is_some_and(|folders| std::env::split_paths(&folders).any(|dir| dir.join(path).is_file()))
 }
 
-/// Two sessions of a phase started within the same second share a log:
-/// the second is added to it, so nothing an agent printed is lost.
+/// Each session gets a log of its own; one that is already there is added
+/// to rather than replaced, so nothing an agent printed is lost.
 fn create_log(session: &AgentSession) -> anyhow::Result<File> {
     if let Some(dir) = session.log.parent() {
         fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;

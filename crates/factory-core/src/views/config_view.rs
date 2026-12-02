@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use indexmap::IndexMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -18,10 +18,10 @@ pub struct ConfigView {
     pub publishing_playbook: Option<String>,
     /// The commands declared for each phase's gate, by name. The build, test
     /// and lint commands below are added to building and verification.
-    pub planning_checks: BTreeMap<String, String>,
-    pub building_checks: BTreeMap<String, String>,
-    pub verification_checks: BTreeMap<String, String>,
-    pub publishing_checks: BTreeMap<String, String>,
+    pub planning_checks: IndexMap<String, String>,
+    pub building_checks: IndexMap<String, String>,
+    pub verification_checks: IndexMap<String, String>,
+    pub publishing_checks: IndexMap<String, String>,
     pub build: Option<String>,
     pub test: Option<String>,
     pub lint: Option<String>,
@@ -149,8 +149,8 @@ mod tests {
              planning check:  plan validates: openspec validate {task}\n\
              building check:  tasks done: scripts/tasks-done {task}\n\
              verification check:  no todos: ! grep -r TODO src\n\
-             publishing check:  a: true\n\
              publishing check:  ci green: gh pr checks {task}\n\
+             publishing check:  a: true\n\
              build:                 cargo build\n\
              test:                  cargo test\n\
              lint:                  cargo clippy\n\
@@ -193,10 +193,10 @@ mod tests {
             building_playbook: None,
             verification_playbook: None,
             publishing_playbook: None,
-            planning_checks: BTreeMap::new(),
-            building_checks: BTreeMap::new(),
-            verification_checks: BTreeMap::new(),
-            publishing_checks: BTreeMap::new(),
+            planning_checks: IndexMap::new(),
+            building_checks: IndexMap::new(),
+            verification_checks: IndexMap::new(),
+            publishing_checks: IndexMap::new(),
             build: None,
             test: None,
             lint: None,
@@ -207,7 +207,7 @@ mod tests {
         }
     }
 
-    fn checks(declared: &[(&str, &str)]) -> BTreeMap<String, String> {
+    fn checks(declared: &[(&str, &str)]) -> IndexMap<String, String> {
         declared
             .iter()
             .map(|(name, command)| (name.to_string(), command.to_string()))

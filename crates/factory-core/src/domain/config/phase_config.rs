@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use indexmap::IndexMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -9,10 +9,10 @@ pub struct PhaseConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playbook: Option<String>,
     /// Commands the factory runs itself before the task may leave the
-    /// phase, by the name the gate shows them with. `{task}` in a command
-    /// stands for the task's slug.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub checks: BTreeMap<String, String>,
+    /// phase, in the order written, by the name the gate shows them with.
+    /// `{task}` in a command stands for the task's slug.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub checks: IndexMap<String, String>,
     /// Planning only: where a task's plan goes, relative to the task's
     /// worktree. `{task}` stands for the task's slug.
     #[serde(default, skip_serializing_if = "Option::is_none")]

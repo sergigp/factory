@@ -10,6 +10,8 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task_slug::TaskSlug;
 
 const TASK: &str = "{task}";
+/// The shell's word that negates a command's exit status.
+const NEGATION: &str = "!";
 
 /// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,7 +96,7 @@ impl FactoryConfig {
             .flat_map(|config| config.checks.values().cloned())
             .chain(self.command_checks().into_iter().map(|check| check.command));
         let programs = declared
-            .filter_map(|command| command.split_whitespace().next().map(String::from))
+            .filter_map(|command| program(&command))
             .map(|program| format!("Bash({program} *)"));
         self.agent
             .allowed_tools
@@ -128,9 +130,99 @@ impl FactoryConfig {
     }
 }
 
+/// The program a check command runs: its first word after one leading `!`
+/// and any `NAME=value` words, split as the shell splits them, or on
+/// whitespace when the quotes do not balance. A `!` anywhere else is no
+/// program: allowing it would allow every negated command.
+fn program(command: &str) -> Option<String> {
+    let words = shell_words(command);
+    let negated = words.first().is_some_and(|word| word == NEGATION);
+    words
+        .into_iter()
+        .skip(usize::from(negated))
+        .find(|word| !is_assignment(word))
+        .filter(|word| word != NEGATION)
+}
+
+fn shell_words(command: &str) -> Vec<String> {
+    shlex::split(command).unwrap_or_else(|| command.split_whitespace().map(String::from).collect())
+}
+
+/// `NAME=value`, which the shell reads as a variable for the command.
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
 fn declared(commands: &[(&str, &Option<String>)]) -> Vec<Check> {
     commands
         .iter()
         .filter_map(|(name, command)| command.as_ref().map(|command| Check::new(name, command)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::some_config;
+
+    #[test]
+    fn it_should_allow_the_program_after_a_negation_and_variable_assignments() {
+        let config = config_with_checks(&[
+            ("negated", "! one --flag"),
+            ("underscored", "_X=1 two"),
+            ("mixed", "A1_b=1 three"),
+        ]);
+
+        assert_eq!(
+            config.allowed_tools(),
+            vec!["Read", "Bash(one *)", "Bash(two *)", "Bash(three *)"]
+        );
+    }
+
+    #[test]
+    fn it_should_allow_words_that_are_not_variable_assignments_as_the_program() {
+        let config = config_with_checks(&[
+            ("digit first", "1X=1 one"),
+            ("dash", "A-B=1 two"),
+            ("no name", "=x three"),
+        ]);
+
+        assert_eq!(
+            config.allowed_tools(),
+            vec!["Read", "Bash(1X=1 *)", "Bash(A-B=1 *)", "Bash(=x *)"]
+        );
+    }
+
+    #[test]
+    fn it_should_allow_no_tool_for_a_negation_out_of_place() {
+        let config = config_with_checks(&[("twice", "! ! grep x"), ("late", "FOO=1 ! grep x")]);
+
+        assert_eq!(config.allowed_tools(), vec!["Read"]);
+    }
+
+    #[test]
+    fn it_should_split_on_whitespace_a_command_whose_quotes_do_not_balance() {
+        let config = config_with_checks(&[("unbalanced", "FOO=\"a cmd --flag")]);
+
+        assert_eq!(config.allowed_tools(), vec!["Read", "Bash(cmd *)"]);
+    }
+
+    fn config_with_checks(checks: &[(&str, &str)]) -> FactoryConfig {
+        FactoryConfig {
+            building: checks
+                .iter()
+                .fold(PhaseConfig::default(), |phase, (name, command)| {
+                    phase.with_check(name, command)
+                }),
+            commands: Commands::default(),
+            agent: AgentConfig {
+                allowed_tools: vec!["Read".to_string()],
+                ..AgentConfig::default()
+            },
+            ..some_config()
+        }
+    }
 }

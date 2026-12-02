@@ -150,12 +150,16 @@ impl TaskRunner {
     /// Everything that would stop the task somewhere on its way, found
     /// before any agent is paid for.
     fn ensure_ready(&self, task: &Task) -> Result<(), TaskError> {
-        let problems: Vec<String> = [self.agents.check(), self.pull_requests.check()]
-            .into_iter()
-            .filter_map(Result::err)
-            .map(|problem| format!("{problem:#}"))
-            .chain(self.missing_playbooks(task.phase))
-            .collect();
+        let problems: Vec<String> = [
+            self.agents.check(),
+            self.timeout_check()?,
+            self.pull_requests.check(),
+        ]
+        .into_iter()
+        .filter_map(Result::err)
+        .map(|problem| format!("{problem:#}"))
+        .chain(self.missing_playbooks(task.phase))
+        .collect();
         if problems.is_empty() {
             return Ok(());
         }
@@ -163,6 +167,15 @@ impl TaskRunner {
             slug: task.slug.clone(),
             problems: problems.join("; "),
         })
+    }
+
+    /// A configured timeout no agent could run within; nothing to say when
+    /// the project is not set up, which the session reports.
+    fn timeout_check(&self) -> Result<anyhow::Result<()>, TaskError> {
+        Ok(self
+            .configs
+            .find()?
+            .map_or(Ok(()), |config| config.agent.check_timeout()))
     }
 
     /// What is wrong with the playbook of the phase and of each one after
@@ -226,8 +239,7 @@ impl TaskRunner {
     fn log_for(&self, task: &Task) -> PathBuf {
         let at = self.clock.now().format(LOG_TIMESTAMP);
         self.paths
-            .logs_dir(&task.slug)
-            .join(format!("{at}-{}.jsonl", task.phase))
+            .session_log(&task.slug, &format!("{at}-{}", task.phase))
     }
 
     /// Records that an agent starts, unless the observer says not to go
@@ -296,6 +308,7 @@ mod tests {
     use crate::api::error::ApiError;
     use crate::domain::agent::agent_exit::AgentExit;
     use crate::domain::agent::run_observer::SilentObserver;
+    use crate::domain::config::agent_config::AgentConfig;
     use crate::domain::config::factory_config::FactoryConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::domain::pull_request::pull_request::PullRequest;
@@ -696,6 +709,62 @@ mod tests {
         );
         assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
         assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_refuse_to_run_with_a_zero_timeout() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let config = FactoryConfig {
+            agent: AgentConfig {
+                timeout_minutes: 0,
+                ..AgentConfig::default()
+            },
+            ..declared()
+        };
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "not-ready-to-run",
+                "cannot run 'add-due-dates': `timeout_minutes` under [agent] must be at least 1"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::NeedsHuman,
+            Some("2 question(s)"),
+        )]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        std::fs::create_dir_all(dir.paths().logs_dir(&slug())).unwrap();
+        std::fs::write(log(&dir, Phase::Planning), "an earlier session\n").unwrap();
+
+        let response = run(&runner).map(|run| run.phases[0].log.clone());
+
+        let second = dir
+            .paths()
+            .logs_dir(&slug())
+            .join("20260101T000000Z-planning-2.jsonl");
+        let (phase, worktree, task_dir, tools, timeout, _) = session(&dir, Phase::Planning);
+        assert_eq!(response, Ok(Some(second.clone())));
+        assert_eq!(
+            started(&agents),
+            vec![(phase, worktree, task_dir, tools, timeout, second)]
+        );
     }
 
     #[test]

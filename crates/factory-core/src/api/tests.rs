@@ -943,6 +943,33 @@ fn it_should_list_the_logs_of_a_task() {
 }
 
 #[test]
+fn it_should_list_logs_in_the_order_their_sessions_started() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-building-10.jsonl", "{}\n");
+    log_file(&dir, "20260101T000000Z-building-2.jsonl", "{}\n");
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Logs { task: task() });
+
+    let summary = |name: &str| LogSummaryView {
+        name: name.to_string(),
+        bytes: 3,
+    };
+    assert_eq!(
+        response,
+        Ok(Reply::Logs(LogListView {
+            slug: "add-due-dates".to_string(),
+            logs: vec![
+                summary("20260101T000000Z-building.jsonl"),
+                summary("20260101T000000Z-building-2.jsonl"),
+                summary("20260101T000000Z-building-10.jsonl"),
+            ],
+        }))
+    );
+}
+
+#[test]
 fn it_should_show_a_log() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);

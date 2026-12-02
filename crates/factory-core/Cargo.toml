@@ -12,9 +12,11 @@ test-support = ["dep:tempfile"]
 anyhow.workspace = true
 chrono.workspace = true
 deunicode = "1.6.2"
+indexmap.workspace = true
 libc = "0.2"
 serde.workspace = true
 serde_json.workspace = true
+shlex = "2"
 tempfile = { workspace = true, optional = true }
 thiserror = "2"
 toml = "0.8"

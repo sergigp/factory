@@ -25,5 +25,6 @@ ureq.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
+indexmap.workspace = true
 factory-core = { path = "../factory-core", features = ["test-support"] }
 tempfile.workspace = true

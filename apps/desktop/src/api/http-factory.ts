@@ -18,8 +18,9 @@ import type { ServerEvents } from "./server-events";
 const API_ROOT = "/api/v1";
 /** What stands in a route for a name that travels in the query instead. */
 const ELSEWHERE = "-";
-/** A session's log is named after when it started and its phase. */
-const LOG_NAME = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-(.+)\.jsonl$/;
+/** A session's log is named after when it started and its phase, with a
+ * number when another session of the phase started in the same second. */
+const LOG_NAME = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-(.+?)(?:-\d+)?\.jsonl$/;
 
 type Fetch = typeof fetch;
 type Query = Record<string, string>;

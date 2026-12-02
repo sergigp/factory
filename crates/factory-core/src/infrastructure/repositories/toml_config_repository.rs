@@ -5,9 +5,9 @@ use anyhow::{Context, bail};
 
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::phase::Phase;
-use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR};
 
-const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows (<name>.md in ~/.factory/playbooks; a\n# phase without one does not run), and commands the factory runs itself before the\n# task may leave the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
+const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows (<name>.md in ~/.factory/playbooks; a\n# run refuses to start while the task's phase or any later one has none), and\n# commands the factory runs itself, in the order written, before the task may leave\n# the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
 const COMMANDS_HINT: &str = "\n# Commands the factory runs itself to check a task's gates, in the task's worktree.\n# [commands]\n# build = \"cargo build\"\n# test = \"cargo test\"\n# lint = \"cargo clippy -- -D warnings\"\n";
 
 pub trait ConfigRepository: Send + Sync {
@@ -29,6 +29,7 @@ impl TomlConfigRepository {
 
 impl ConfigRepository for TomlConfigRepository {
     fn find(&self) -> anyhow::Result<Option<FactoryConfig>> {
+        self.ensure_not_playbooks()?;
         let config = self.read(&self.paths.config_file())?;
         self.ensure_same_repository(config.as_ref())?;
         Ok(config)
@@ -72,6 +73,20 @@ impl TomlConfigRepository {
             .with_context(|| format!("could not parse {}", path.display()))
     }
 
+    /// A project's home is named after its repository's directory, so one
+    /// named `playbooks` would be the shared playbooks folder.
+    fn ensure_not_playbooks(&self) -> anyhow::Result<()> {
+        let home = self.paths.home();
+        if home.file_name().is_some_and(|name| name == PLAYBOOKS_DIR) {
+            bail!(
+                "a repository named `{PLAYBOOKS_DIR}` cannot be a project: {} holds the shared \
+                 playbooks; rename the repository's directory",
+                home.display()
+            );
+        }
+        Ok(())
+    }
+
     /// Projects are named after the repository's directory, so two
     /// repositories with the same name would share one home.
     fn ensure_same_repository(&self, own: Option<&FactoryConfig>) -> anyhow::Result<()> {
@@ -94,6 +109,32 @@ mod tests {
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::test_support::commit_config;
+
+    #[test]
+    fn it_should_read_inline_table_checks_in_the_order_written() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        fs::create_dir_all(dir.paths().home()).unwrap();
+        fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n[building]\n\
+             checks = { zeta = \"echo zeta\", alpha = \"echo alpha\" }\n",
+        )
+        .unwrap();
+
+        let checks: Option<Vec<(String, String)>> = repository
+            .find()
+            .unwrap()
+            .map(|config| config.building.checks.into_iter().collect());
+
+        assert_eq!(
+            checks,
+            Some(vec![
+                ("zeta".to_string(), "echo zeta".to_string()),
+                ("alpha".to_string(), "echo alpha".to_string()),
+            ])
+        );
+    }
 
     #[test]
     fn it_should_find_a_saved_config() {
@@ -210,6 +251,23 @@ mod tests {
         let repository = TomlConfigRepository::new(dir.paths());
 
         assert_eq!(repository.find().unwrap(), None);
+    }
+
+    #[test]
+    fn it_should_fail_to_find_the_config_of_a_repository_named_playbooks() {
+        let repository = TomlConfigRepository::new(FactoryPaths::in_home(
+            "/code/playbooks",
+            "/home/me/.factory",
+        ));
+
+        assert_eq!(
+            repository.find().map_err(|error| error.to_string()),
+            Err(
+                "a repository named `playbooks` cannot be a project: /home/me/.factory/playbooks \
+                 holds the shared playbooks; rename the repository's directory"
+                    .to_string()
+            )
+        );
     }
 
     fn initial(dir: &TestFactoryDir) -> FactoryConfig {

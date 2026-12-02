@@ -53,13 +53,9 @@ use crate::infrastructure::repositories::toml_config_repository::{
 };
 use crate::infrastructure::shared::agent_host::AgentHost;
 use crate::infrastructure::shared::clock::{Clock, SystemClock};
-use crate::infrastructure::shared::factory_paths::{FactoryPaths, factory_home};
+use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR, factory_home};
 use crate::infrastructure::shared::repository_root;
 use crate::infrastructure::shared::task_lock::{TaskLockGuard, TaskLocks};
-
-/// The one library of playbooks, shared by every project, in the factory's
-/// home.
-const PLAYBOOKS_DIR: &str = "playbooks";
 
 /// Everything a caller needs to act on one repository's tasks.
 pub struct Services {
@@ -388,7 +384,7 @@ pub fn task_lister(paths: FactoryPaths) -> TaskLister {
 fn locate(paths: FactoryPaths) -> anyhow::Result<FactoryPaths> {
     let config = TomlConfigRepository::new(paths.clone()).find()?;
     Ok(match config.and_then(|config| config.worktrees_dir) {
-        Some(configured) => paths.with_worktrees_dir(&configured),
+        Some(configured) => paths.with_worktrees_dir(&configured)?,
         None => paths,
     })
 }

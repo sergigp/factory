@@ -46,6 +46,31 @@ it("should show a task with its questions, findings, history, plan and sessions"
   ]);
 });
 
+it("should read the phase of a numbered session log", async () => {
+  const server = stubServer([
+    answer(200, task("add-tags")),
+    answer(200, { slug: "add-tags", open: 0, questions: [] }),
+    answer(200, { slug: "add-tags", open: 0, findings: [] }),
+    answer(200, []),
+    answer(200, { slug: "add-tags", files: [] }),
+    answer(200, {
+      slug: "add-tags",
+      logs: [
+        { name: "20261201T101500Z-building.jsonl", bytes: 12 },
+        { name: "20261201T101500Z-building-2.jsonl", bytes: 12 },
+      ],
+    }),
+  ]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const detail = await factory.task("todo-cli", "add-tags");
+
+  expect(detail.sessions).toEqual([
+    { at: "2026-12-01T10:15:00Z", phase: "building", outcome: null, log: "20261201T101500Z-building.jsonl" },
+    { at: "2026-12-01T10:15:00Z", phase: "building", outcome: null, log: "20261201T101500Z-building-2.jsonl" },
+  ]);
+});
+
 it("should add a task", async () => {
   const server = stubServer([answer(200, task("add-tags"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
