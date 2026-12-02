@@ -19,7 +19,7 @@
 - [x] 2.10 `it_should_allow_the_program_after_a_quoted_variable_value`: split commands with `shlex` (add the dependency).
 - [x] 2.11 `it_should_allow_no_tool_for_a_negation_out_of_place`: skip only one leading `!`; a `!` left as the program adds no tool.
 - [x] 2.12 `it_should_split_on_whitespace_a_command_whose_quotes_do_not_balance`.
-- [ ] 2.13 `it_should_list_logs_in_the_order_their_sessions_started`: numbered logs after the unnumbered one, in numeric order.
+- [x] 2.13 `it_should_list_logs_in_the_order_their_sessions_started`: numbered logs after the unnumbered one, in numeric order.
 - [ ] 2.14 `should read the phase of a numbered session log` (desktop).
 - [ ] 2.15 Reserved-name message: drop "or set FACTORY_HOME" (code and the tests that pin the message); the `playbooks` init test compares the whole directory listing, not a count.
 
