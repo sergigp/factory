@@ -123,7 +123,7 @@ export function historySentence(entry: HistoryEntry): string {
     case "answered":
       return `You answered${note}.`;
     case "decided":
-      return `You decided on findings${note}.`;
+      return `You decided${note}.`;
     case "agent started":
       return `An agent started ${phaseLabel(entry.to).toLowerCase()}.`;
     case "agent stalled":
