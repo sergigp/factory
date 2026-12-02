@@ -56,6 +56,12 @@ pub enum AnswerError {
         waiting: String,
         decisions: String,
     },
+    #[error("{waiting} wait(s) for an answer: factory answer {slug} {answers}")]
+    QuestionsPending {
+        slug: TaskSlug,
+        waiting: String,
+        answers: String,
+    },
     #[error(transparent)]
     Question(#[from] QuestionError),
     #[error(transparent)]
@@ -92,6 +98,7 @@ impl ErrorCode for AnswerError {
     fn code(&self) -> &'static str {
         match self {
             Self::DecisionsPending { .. } => "decisions-pending",
+            Self::QuestionsPending { .. } => "questions-pending",
             Self::Question(cause) => cause.code(),
             Self::Finding(cause) => cause.code(),
             Self::Task(cause) => cause.code(),
@@ -174,6 +181,11 @@ mod tests {
                 waiting: "F2".to_string(),
                 decisions: "F2=<fix|leave|plan>".to_string(),
             },
+            AnswerError::QuestionsPending {
+                slug: slug(),
+                waiting: "Q1".to_string(),
+                answers: "Q1=<answer>".to_string(),
+            },
             AnswerError::Question(QuestionError::NotFound(QuestionId::new("Q9").unwrap())),
             AnswerError::Finding(FindingError::NotFound(FindingId::new("F9").unwrap())),
             AnswerError::Task(TaskError::NotBlocked),
@@ -187,6 +199,7 @@ mod tests {
             codes,
             vec![
                 "decisions-pending",
+                "questions-pending",
                 "question-not-found",
                 "finding-not-found",
                 "not-blocked",

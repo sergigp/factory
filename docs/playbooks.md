@@ -211,7 +211,7 @@ For everything that is not a verification finding: a requirement that is unclear
 | `question`, `context` | The question, and why it matters: which decision it unlocks. |
 | `options` | The answers offered, lettered by the binary in the order given. Empty for an open-ended question; never just one. |
 | `recommendation` | Always present: the letter of an option, or the agent's own answer in words for an open-ended question. |
-| `status` | `open`, `answered`, or `defaulted`. |
+| `status` | `open` or `answered`; `defaulted` only in tasks answered by an earlier version of the factory, which left the question to the recommendation. |
 | `answer` | An option's letter, or the human's own words. |
 
 A question must stand on its own: a human answers it from a board, not from a conversation, so the context, the options and what each one costs have to be in it.
@@ -220,9 +220,9 @@ Commands:
 
 - `factory question add <task> --question … [--context …] [--option … --option …] --recommendation …`: the agent asks. Asking does not pause the task; the phase skill reports `needs-human` once everything is asked, which blocks the task.
 - `factory question list <task> [--open]`: what the task asked, with the answers. `--json` for an agent.
-- `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, shown as `comment` in the task's status until the next answer or the end of the phase. The task resumes in its phase.
+- `factory answer <task> Q1=b Q2="only on weekdays" "any comment"`: the human answers. An argument that starts with a question's id answers that question, with a letter or in their own words; anything else is a comment, shown as `comment` in the task's status until the next answer or the end of the phase. The task resumes in its phase once every question is answered.
 
-**Answering always resumes the task.** A question the human did not answer becomes `defaulted`: it is left to the agent, who goes with its recommendation and records it as an assumption. So "stop asking and get on with it" needs no special answer, and a resumed task never has a question still waiting.
+**A human settles every question.** The factory stopped for a human, so a human answers each question, if only by picking the recommendation. Answers to some of the questions are recorded and the task stays blocked; a comment alone while questions are open is refused (`questions-pending`). A resumed task never has a question still waiting. To say "stop asking and get on with it", answer every question and say so in the comment.
 
 ## Planning in rounds
 

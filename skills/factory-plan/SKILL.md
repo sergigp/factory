@@ -27,8 +27,9 @@ project's business: it is in the playbook, not here.
      task arrives blocked: by the time you run, they have answered, and their
      answer is the `comment`.
    - `factory question list <task> --json`: every question asked so far. `answered`
-     is a decision. `defaulted` means the human left it to you: go with your
-     recommendation and record it as an assumption.
+     is a decision. `defaulted` (only in tasks answered by an earlier factory) means
+     the human left it to you: go with your recommendation and record it as an
+     assumption.
    - `comment` in the status: what the human wrote beyond their answers when they
      last resumed the task, if anything.
    - `<task_dir>/exploration.md`, if it exists: the notes of the earlier rounds.
@@ -49,8 +50,7 @@ project's business: it is in the playbook, not here.
 
    Options are lettered a, b, c in the order given. An open-ended question has no
    `--option`, and its `--recommendation` is your own answer in words. Every question
-   has a recommendation: a human may leave a question to you, and then you go with
-   it.
+   has a recommendation: a human can accept it in one move.
 7. `factory report <task> needs-human --reason "<n> question(s): factory question list <task> --open"`,
    then stop. The task is blocked. When a human answers, planning runs again from
    step 1.

@@ -612,6 +612,42 @@ mod tests {
     }
 
     #[test]
+    fn it_should_drop_the_comment_of_an_earlier_resume_if_the_agent_stalls_past_the_cap() {
+        let dir = TestFactoryDir::new();
+        let stalled_once = Task {
+            failed_gates: 1,
+            comment: Some("keep it small".to_string()),
+            ..in_worktree(Phase::Publishing)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&stalled_once));
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Failed(
+            Some(1),
+        ))]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents, &declared());
+        let log = log(&dir, Phase::Publishing).display().to_string();
+        let failed = format!(
+            "the agent exited with status 1 without reporting an outcome; its log is {log}"
+        );
+        let stalled_twice = Task {
+            failed_gates: 2,
+            comment: None,
+            blocked: Some(format!("round cap reached in publishing; {failed}")),
+            ..after(
+                agent_started(stalled_once, Phase::Publishing),
+                "agent stalled",
+                Phase::Publishing,
+                Phase::Publishing,
+                Some(&failed),
+            )
+        };
+
+        run(&runner).unwrap();
+
+        assert_eq!(tasks.list().unwrap(), vec![stalled_twice]);
+    }
+
+    #[test]
     fn it_should_start_nothing_if_what_the_run_needs_is_missing() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);

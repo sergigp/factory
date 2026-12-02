@@ -32,7 +32,7 @@ As built in the first slice.
 | `factory report <task> <outcome> [--reason]` | Records the outcome an agent reports for the current phase, the last thing it does. `needs-human` blocks the task at once; `done` and `plan-gap` wait for whoever started the agent to act on them. `plan-gap` and `needs-human` need a reason. |
 | `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
 | `factory advance <task>` | Acts on the reported outcome: checks the gate itself, then moves the task, or counts a failed round. |
-| `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions and the decisions on its findings (`F2=fix`), unblocks the task and resets the rounds. While a finding still waits for a decision the task stays blocked. |
+| `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions and the decisions on its findings (`F2=fix`), unblocks the task and resets the rounds. While a question is open or a finding still waits for a decision, the task stays blocked. |
 | `factory close <task>` | Published to Closed, once the pull request is merged: removes the worktree and the branch. |
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or closed task, which frees its slug. |
@@ -151,7 +151,7 @@ An unattended agent cannot ask a question interactively:
 
 1. The agent records each question with `factory question add` and reports a needs-human outcome.
 2. The binary blocks the task and leaves the phase unchanged.
-3. A human answers by id with `factory answer`. A question they skip is left to the agent's recommendation.
+3. A human answers by id with `factory answer`, every question, even if only with the recommendation. Until every question is answered the task stays blocked.
 4. The driver runs the phase again; the agent reads the answers from the factory.
 
 Every agent phase works this way, planning included. Verification asks through its findings instead, decided with the same `factory answer` (`F2=fix`). The shapes are in [playbooks.md](playbooks.md).

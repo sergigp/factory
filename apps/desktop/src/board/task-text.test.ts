@@ -92,7 +92,7 @@ it("should say in words everything the factory records in a task's history", () 
     "You approved the plan.",
     "The agent found a gap in the plan: no migration in the plan.",
     "Back to Planning for a gap in the plan: no migration in the plan.",
-    "You decided on findings: F2=fix.",
+    "You decided: F2=fix.",
     "You closed the task.",
     "You cancelled the task.",
   ]);

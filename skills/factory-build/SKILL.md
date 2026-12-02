@@ -84,8 +84,7 @@ factory question add <task> --question "<the question>" \
 
 Options are lettered a, b, c in the order given. An open-ended question has no
 `--option`, and its `--recommendation` is your own answer in words. Every question
-has a recommendation: a human may leave a question to you, and then you go with
-it.
+has a recommendation: a human can accept it in one move.
 
 ## If the gate fails
 

@@ -128,6 +128,7 @@ mod tests {
             ("already-running", StatusCode::CONFLICT),
             ("not-initialised", StatusCode::CONFLICT),
             ("decisions-pending", StatusCode::CONFLICT),
+            ("questions-pending", StatusCode::CONFLICT),
             ("not-askable", StatusCode::CONFLICT),
             ("question-not-open", StatusCode::CONFLICT),
             ("single-option", StatusCode::CONFLICT),

@@ -142,7 +142,7 @@ The app SHALL say each history event as a sentence, appending ": <note>" where s
 
 #### Scenario: Human events
 - **WHEN** the events are created, started, approved, feedback, answered, decided, closed, cancelled
-- **THEN** they read "Task added to the backlog.", "You started planning.", "You approved the plan[note].", "You sent the plan back[note].", "You answered[note].", "You decided on findings[note].", "You closed the task.", "You cancelled the task."
+- **THEN** they read "Task added to the backlog.", "You started planning.", "You approved the plan[note].", "You sent the plan back[note].", "You answered[note].", "You decided[note].", "You closed the task.", "You cancelled the task."
 
 #### Scenario: Agent and factory events
 - **WHEN** the events are agent started, agent stalled, reported done, reported plan-gap, needs-human, gate failed, done, plan-gap

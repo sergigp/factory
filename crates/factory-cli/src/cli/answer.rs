@@ -177,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_leave_unanswered_questions_to_the_recommendation() {
+    fn it_should_keep_the_task_blocked_while_questions_are_open() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_questions()]);
         let questions = question_repository(
@@ -187,35 +187,147 @@ mod tests {
                 question("Q2", QuestionStatus::Open),
             ],
         );
+        let waiting = after(
+            waiting_on_questions(),
+            "decided",
+            Phase::Planning,
+            Phase::Planning,
+            Some("Q1=b"),
+        );
+
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=b".to_string()]);
+
+        assert_eq!(
+            response,
+            Ok(TaskView::from(TaskSummary {
+                open_questions: 1,
+                ..idle(waiting.clone())
+            }))
+        );
+        assert_eq!(
+            questions.list(&slug()).unwrap(),
+            vec![
+                Question {
+                    answer: Some("b".to_string()),
+                    ..question("Q1", QuestionStatus::Answered)
+                },
+                question("Q2", QuestionStatus::Open),
+            ]
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting]);
+    }
+
+    #[test]
+    fn it_should_resume_with_the_comment_of_an_earlier_partial_answer() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[
+                question("Q1", QuestionStatus::Open),
+                question("Q2", QuestionStatus::Open),
+            ],
+        );
+        let partly_answered = after(
+            waiting_on_questions(),
+            "decided",
+            Phase::Planning,
+            Phase::Planning,
+            Some("Q1=b; keep it small"),
+        );
         let resumed = Task {
-            comment: Some("write the plan now".to_string()),
+            comment: Some("keep it small".to_string()),
             ..after(
-                task_in(Phase::Planning),
+                Task {
+                    blocked: None,
+                    ..partly_answered
+                },
                 "answered",
                 Phase::Planning,
                 Phase::Planning,
-                Some("Q2=a, Q1 left to the recommendation; write the plan now"),
+                Some("Q2=a"),
             )
         };
+        run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=b".to_string(), "keep it small".to_string()],
+        )
+        .unwrap();
+
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q2=a".to_string()]);
+
+        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![resumed]);
+    }
+
+    #[test]
+    fn it_should_fail_to_resume_with_a_comment_while_questions_are_open() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        let asked = vec![
+            question("Q1", QuestionStatus::Open),
+            question("Q2", QuestionStatus::Open),
+        ];
+        let questions = question_repository(&dir, &asked);
 
         let response = run(
             &client(&dir),
             SLUG.to_string(),
-            vec!["Q2=a".to_string(), "write the plan now".to_string()],
+            vec!["write the plan now".to_string()],
         );
 
-        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
         assert_eq!(
-            questions.list(&slug()).unwrap(),
-            vec![
-                question("Q1", QuestionStatus::Defaulted),
-                Question {
-                    answer: Some("a".to_string()),
-                    ..question("Q2", QuestionStatus::Answered)
-                },
-            ]
+            response,
+            Err(CliError::new(
+                "questions-pending",
+                "Q1, Q2 wait(s) for an answer: factory answer add-due-dates \
+                 Q1=<answer> Q2=<answer>"
+            ))
         );
-        assert_eq!(tasks.list().unwrap(), vec![resumed]);
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
+    }
+
+    #[test]
+    fn it_should_fail_to_resume_with_a_comment_if_task_is_not_blocked() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let asked = vec![question("Q1", QuestionStatus::Open)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["carry on".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("not-blocked", "task is not blocked"))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_answer_a_defaulted_question() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        let asked = vec![question("Q1", QuestionStatus::Defaulted)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=a".to_string()]);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "question-not-open",
+                "Q1 is defaulted, so it cannot be answered again"
+            ))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
     }
 
     #[test]
@@ -231,12 +343,7 @@ mod tests {
         ];
         let questions = question_repository(&dir, &asked);
 
-        let responses = [
-            vec!["Q2=a", "Q1=b"],
-            vec!["Q2=a", "Q9=b"],
-            vec!["Q2=a", "Q2= "],
-        ]
-        .map(|answers| {
+        let responses = [vec!["Q2=a", "Q1=b"], vec!["Q2=a", "Q9=b"], vec!["Q2= "]].map(|answers| {
             run(
                 &client(&dir),
                 SLUG.to_string(),
@@ -283,6 +390,96 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_answer_alongside_decisions_if_task_is_not_blocked() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let findings = finding_repository(&dir, &[finding("F1", FindingStatus::Left)]);
+        let asked = vec![question("Q2", QuestionStatus::Open)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["F1=fix".to_string(), "Q2=b".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("not-blocked", "task is not blocked"))
+        );
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![finding("F1", FindingStatus::Left)]
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Verification)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_answer_a_question_twice_in_one_call() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        let asked = vec![question("Q1", QuestionStatus::Open)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=a".to_string(), "Q1=b".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("invalid-input", "Q1 is given more than once"))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
+    }
+
+    #[test]
+    fn it_should_fail_to_decide_a_finding_twice_in_one_call() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let findings = finding_repository(&dir, &[finding("F1", FindingStatus::Left)]);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["F1=fix".to_string(), "F1=plan".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("invalid-input", "F1 is given more than once"))
+        );
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![finding("F1", FindingStatus::Left)]
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Verification)]);
+    }
+
+    #[test]
+    fn it_should_fail_as_not_blocked_before_checking_the_answers() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+        let asked = vec![Question {
+            answer: Some("a".to_string()),
+            ..question("Q1", QuestionStatus::Answered)
+        }];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=b".to_string()]);
+
+        assert_eq!(
+            response,
+            Err(CliError::new("not-blocked", "task is not blocked"))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+    }
+
+    #[test]
     fn it_should_fail_to_answer_while_findings_wait_for_a_decision() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_decisions()]);
@@ -310,6 +507,68 @@ mod tests {
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
+    }
+
+    #[test]
+    fn it_should_fail_with_decisions_pending_if_findings_and_questions_wait() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_decisions()]);
+        finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["just a comment".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "decisions-pending",
+                "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan>"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
+    }
+
+    #[test]
+    fn it_should_resume_a_task_blocked_outside_verification_despite_findings() {
+        let dir = TestFactoryDir::new();
+        let gap = Task {
+            blocked: Some("plan gap: no spec for overdue".to_string()),
+            ..task_in(Phase::Planning)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&gap));
+        let pending = vec![finding("F1", FindingStatus::NeedsDecision)];
+        let findings = finding_repository(&dir, &pending);
+        let resumed = Task {
+            blocked: None,
+            comment: Some("close the gap".to_string()),
+            ..after(
+                gap,
+                "answered",
+                Phase::Planning,
+                Phase::Planning,
+                Some("close the gap"),
+            )
+        };
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["close the gap".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Ok(TaskView::from(TaskSummary {
+                findings_awaiting_decision: 1,
+                ..idle(resumed.clone())
+            }))
+        );
+        assert_eq!(findings.list(&slug()).unwrap(), pending);
+        assert_eq!(tasks.list().unwrap(), vec![resumed]);
     }
 
     #[test]
