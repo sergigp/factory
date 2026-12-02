@@ -15,9 +15,8 @@ pub trait ConfigRepository: Send + Sync {
     fn save(&self, config: &FactoryConfig) -> anyhow::Result<()>;
 }
 
-/// Stores the configuration as `config.toml` in the project's home. A
-/// `.factory/config.toml` committed in the repository is read instead when
-/// it exists.
+/// Stores the configuration as `config.toml` in the project's home, the
+/// only place it is read from.
 pub struct TomlConfigRepository {
     paths: FactoryPaths,
 }
@@ -30,9 +29,9 @@ impl TomlConfigRepository {
 
 impl ConfigRepository for TomlConfigRepository {
     fn find(&self) -> anyhow::Result<Option<FactoryConfig>> {
-        let own = self.read(&self.paths.config_file())?;
-        self.ensure_same_repository(own.as_ref())?;
-        Ok(self.read(&self.paths.repository_config_file())?.or(own))
+        let config = self.read(&self.paths.config_file())?;
+        self.ensure_same_repository(config.as_ref())?;
+        Ok(config)
     }
 
     fn save(&self, config: &FactoryConfig) -> anyhow::Result<()> {
@@ -94,6 +93,7 @@ mod tests {
     use crate::domain::config::commands::Commands;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::commit_config;
 
     #[test]
     fn it_should_find_a_saved_config() {
@@ -177,25 +177,6 @@ mod tests {
     }
 
     #[test]
-    fn it_should_prefer_a_config_committed_in_the_repository() {
-        let dir = TestFactoryDir::new();
-        let repository = TomlConfigRepository::new(dir.paths());
-        repository.save(&initial(&dir)).unwrap();
-        let committed = dir.paths().repository_config_file();
-        fs::create_dir_all(committed.parent().unwrap()).unwrap();
-        fs::write(&committed, "base_branch = \"trunk\"\n").unwrap();
-
-        assert_eq!(
-            repository.find().unwrap(),
-            Some(FactoryConfig {
-                repository: None,
-                base_branch: "trunk".to_string(),
-                ..initial(&dir)
-            })
-        );
-    }
-
-    #[test]
     fn it_should_fail_if_the_project_home_belongs_to_another_repository() {
         let dir = TestFactoryDir::new();
         let repository = TomlConfigRepository::new(dir.paths());
@@ -212,6 +193,15 @@ mod tests {
                 dir.paths().root().display()
             ))
         );
+    }
+
+    #[test]
+    fn it_should_not_read_a_config_committed_in_the_repository() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        commit_config(&dir, "base_branch = \"trunk\"\n");
+
+        assert_eq!(repository.find().unwrap(), None);
     }
 
     #[test]

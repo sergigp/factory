@@ -149,4 +149,8 @@ impl AgentRunner for SlowToCheck {
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
         self.agents.run(session)
     }
+
+    fn finds_worktree(&self, session: &AgentSession) -> bool {
+        self.agents.finds_worktree(session)
+    }
 }

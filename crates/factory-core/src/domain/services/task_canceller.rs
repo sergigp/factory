@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
-use crate::domain::task::errors::TaskError;
+use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::task::errors::{CANCEL_REMEDY, TaskError};
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::worktree::Worktree;
@@ -40,10 +41,14 @@ impl TaskCanceller {
 }
 
 pub trait TaskCancellerApi: Send + Sync {
-    /// A human cancels a task from any phase that is not terminal. Its open
-    /// pull request is closed and its worktree is removed. The branch is
-    /// kept, so committed work can be recovered. Uncommitted files would be
-    /// lost with the worktree, so they stop the cancel unless `discard_work`.
+    /// A human cancels a task from any phase that is not terminal. Its
+    /// worktree is removed, then its open pull request is closed. The branch
+    /// is kept, so committed work can be recovered. Uncommitted files would
+    /// be lost with the worktree, so they stop the cancel unless
+    /// `discard_work`. Every check and lookup comes before any change, so a
+    /// failure up to the worktree's removal changes nothing; a failure to
+    /// close the pull request leaves the task in its phase without a
+    /// worktree, and cancelling again finishes it.
     fn cancel(&self, slug: &TaskSlug, discard_work: bool) -> Result<Task, TaskError>;
 }
 
@@ -54,8 +59,11 @@ impl TaskCancellerApi for TaskCanceller {
         let cancelled = task.cancel(self.clock.now())?;
         if had_worktree {
             self.ensure_nothing_is_lost(slug, discard_work)?;
-            self.close_open_pull_request(slug)?;
+            let open_pull_request = self.open_pull_request(slug)?;
             self.worktrees.detach(slug)?;
+            if let Some(pull_request) = open_pull_request {
+                self.pull_requests.close(&pull_request)?;
+            }
         }
         self.tasks.save(&cancelled)?;
         Ok(cancelled)
@@ -70,19 +78,15 @@ impl TaskCanceller {
         let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
         let worktree = Worktree::for_task(slug, &config.base_branch);
         match self.worktrees.find(&worktree)? {
-            Some(state) if !state.is_clean() => {
-                Err(TaskError::WorkWouldBeLost(state.uncommitted_files))
-            }
+            Some(state) if !state.is_clean() => Err(TaskError::WorkWouldBeLost {
+                files: state.uncommitted_files,
+                remedy: CANCEL_REMEDY,
+            }),
             _ => Ok(()),
         }
     }
 
-    fn close_open_pull_request(&self, slug: &TaskSlug) -> Result<(), TaskError> {
-        match self.pull_requests.find(slug)? {
-            Some(pull_request) if pull_request.is_open() => {
-                Ok(self.pull_requests.close(&pull_request)?)
-            }
-            _ => Ok(()),
-        }
+    fn open_pull_request(&self, slug: &TaskSlug) -> Result<Option<PullRequest>, TaskError> {
+        Ok(self.pull_requests.find(slug)?.filter(PullRequest::is_open))
     }
 }

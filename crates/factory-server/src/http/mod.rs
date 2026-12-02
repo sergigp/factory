@@ -72,7 +72,8 @@ impl FromRef<ApiServices> for EventBus {
 /// Every route of the API, and the web UI everywhere outside `/api`.
 /// Whatever else is asked for is refused as JSON too. So is a request sent
 /// to a name outside `hosts`, whatever it asks for, and whatever a web page
-/// of an origin outside `origins` asks the API for.
+/// of an origin outside `origins` asks under `/api`, a route of the API or
+/// not.
 pub fn router(
     factory: Factory,
     scheduler: Scheduler,
@@ -116,7 +117,6 @@ pub fn router(
         .route(&format!("{task}/run"), post(tasks::run))
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)
-        .layer(middleware::from_fn_with_state(origins, origins::guard))
         .with_state(ApiServices {
             factory,
             events,
@@ -125,6 +125,7 @@ pub fn router(
     Router::new()
         .nest(API_ROOT, api)
         .fallback(no_route)
+        .layer(middleware::from_fn_with_state(origins, origins::guard))
         .layer(middleware::from_fn_with_state(hosts, hosts::guard))
 }
 

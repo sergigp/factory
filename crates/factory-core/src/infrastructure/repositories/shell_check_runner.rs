@@ -1,17 +1,20 @@
 use crate::domain::gate::check::Check;
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::worktree::MISSING_WORKTREE;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::process;
 
 const DETAIL_LINES: usize = 30;
 
 pub trait CheckRunner: Send + Sync {
-    /// Runs a check in the task's worktree and says whether it passed.
+    /// Runs a check in the task's worktree and says whether it passed. A
+    /// check whose worktree is missing fails without being run.
     fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck>;
 }
 
-/// Runs each check through `sh -c`; the exit status decides.
+/// Runs each check through `sh -c`; the exit status decides. A check whose
+/// worktree is gone fails without being run.
 pub struct ShellCheckRunner {
     paths: FactoryPaths,
 }
@@ -24,7 +27,11 @@ impl ShellCheckRunner {
 
 impl CheckRunner for ShellCheckRunner {
     fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck> {
-        let output = process::run("sh", &["-c", &check.command], &self.paths.worktree(slug))?;
+        let worktree = self.paths.worktree(slug);
+        if !worktree.exists() {
+            return Ok(GateCheck::fail(&check.name, MISSING_WORKTREE));
+        }
+        let output = process::run("sh", &["-c", &check.command], &worktree)?;
         Ok(if output.success {
             GateCheck::pass(&check.name, check.command.as_str())
         } else {
@@ -117,6 +124,21 @@ mod tests {
                 .unwrap(),
             GateCheck::pass("lint", "test -f marker")
         );
+    }
+
+    #[test]
+    fn it_should_fail_a_check_without_running_it_if_the_worktree_is_missing() {
+        let dir = TestFactoryDir::new();
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+        let runner = ShellCheckRunner::new(dir.paths());
+
+        assert_eq!(
+            runner
+                .run(&slug, &Check::new("build", "mkdir -p ../add-due-dates"))
+                .unwrap(),
+            GateCheck::fail("build", "the task's worktree is missing")
+        );
+        assert!(!dir.paths().worktree(&slug).exists());
     }
 
     fn worktree(dir: &TestFactoryDir) -> TaskSlug {

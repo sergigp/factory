@@ -91,7 +91,7 @@ When the gate passes, advance SHALL move the task to the next phase with history
 - **THEN** the task is `published` and `pull_request_url` is the pull request's URL
 
 ### Requirement: Failed gate counts a round
-When the gate fails, advance SHALL keep the task in its phase, add one to `failed_gates`, discard the reported outcome, and add history event `gate failed` with the failed check names joined by `, ` as note. While `failed_gates` is above 0 the task's `failed_checks` SHALL show the note of the latest `gate failed` entry; otherwise it SHALL be null.
+When the gate fails, advance SHALL keep the task in its phase, add one to `failed_gates`, discard the reported outcome, and add history event `gate failed` with the failed check names joined by `, ` as note. The task's `failed_checks` SHALL show the note of the latest `gate failed` entry since the task last entered its phase or a human last answered it; when there is none since then, or `failed_gates` is 0, it SHALL be null.
 
 #### Scenario: Building gate fails
 - **WHEN** `done` was reported in `building` and checks `tasks done` and `test` fail
@@ -101,6 +101,18 @@ When the gate fails, advance SHALL keep the task in its phase, add one to `faile
 #### Scenario: Failed checks after a move
 - **WHEN** a task whose last gate failed on `lint` in `building` later moves to `verification`
 - **THEN** its `failed_checks` is null
+
+#### Scenario: Agent stalls in the next phase
+- **WHEN** a task whose gate failed on `lint` in `building` moves to `verification` and the verification agent ends without reporting
+- **THEN** its `failed_gates` is 1 and its `failed_checks` is null
+
+#### Scenario: Agent stalls after a human answered
+- **WHEN** a task blocked in `building` after its gate failed on `test` is answered and the building agent then ends without reporting
+- **THEN** its `failed_gates` is 1 and its `failed_checks` is null
+
+#### Scenario: Agent stalls after a failed gate in the same phase
+- **WHEN** a task's gate failed on `lint` in `building` and the next building agent ends without reporting
+- **THEN** its `failed_gates` is 2 and its `failed_checks` is `lint`
 
 ### Requirement: Round caps
 Failed rounds SHALL be capped per phase: `planning` 2, `building` 2, `verification` 2, `publishing` 1; other phases have no cap (`round_cap` null). A round is a failed gate or an agent that ended without reporting. When a round makes `failed_gates` exceed the cap, the task SHALL be blocked in its phase. The count SHALL reset when the task changes phase and when a human answers it (see `questions`).
@@ -216,7 +228,7 @@ A project SHALL be able to declare checks per phase as `[<phase>] checks` (name 
 - **THEN** the publishing gate is `questions answered`, `pull request open`, `ci green`
 
 ### Requirement: Running a check
-Each declared check SHALL run with `sh -c` in the task's worktree and pass if it exits with status 0. A passing check's detail SHALL be its command; a failing one's SHALL be ``` `<command>` failed:``` followed by the last 30 lines of its stdout then stderr, or ``` `<command>` failed, printing nothing``` when it printed nothing.
+Each declared check SHALL run with `sh -c` in the task's worktree and pass if it exits with status 0. A passing check's detail SHALL be its command; a failing one's SHALL be ``` `<command>` failed:``` followed by the last 30 lines of its stdout then stderr, or ``` `<command>` failed, printing nothing``` when it printed nothing. When the task's worktree does not exist, the check SHALL NOT be run and SHALL fail with detail `the task's worktree is missing`.
 
 #### Scenario: Failing command output
 - **WHEN** a check runs `echo one; echo two >&2; exit 3`
@@ -225,6 +237,14 @@ Each declared check SHALL run with `sh -c` in the task's worktree and pass if it
 #### Scenario: Passing command
 - **WHEN** a check runs `true`
 - **THEN** it passes with detail `true`
+
+#### Scenario: Worktree missing
+- **WHEN** a task in `building` whose worktree was removed is gated in a project declaring build, test and lint
+- **THEN** `factory gate` replies with `passed` false and the checks `questions answered`, then `work committed`, `build`, `test` and `lint`, each of the last four failing with `the task's worktree is missing`
+
+#### Scenario: Advance without a worktree counts a round
+- **WHEN** `done` was reported in `planning`, the project declares the planning check `a plan exists`, and the task's worktree was removed
+- **THEN** `factory advance` keeps the task in `planning` with `failed_gates` 1 and history `gate failed: a plan exists`
 
 ### Requirement: Gate query
 `factory gate <task>` SHALL check the gate of the task's current phase without moving the task, counting a round, or needing a reported outcome, and return `{ "slug", "phase", "passed", "checks": [{ "name", "passed", "detail" }] }`. The command SHALL exit with failure when the gate fails (see `cli`).
@@ -257,7 +277,7 @@ As text the gate SHALL print `<slug>  [<phase>]  gate passes`, `gate fails` or `
 - **THEN** the text shows `add-due-dates  [building] -> [verification]` and `now:          in verification, the next move is the agent's that works this phase`
 
 ### Requirement: Gate error codes
-`report`, `advance` and `gate` SHALL fail without changing the task, with one of: `invalid-input`, `not-found`, `invalid-outcome`, `missing-reason`, `blocked`, `no-outcome-reported`, `not-initialised`, or `internal` for a check that could not be started or a storage, git or GitHub failure.
+`report`, `advance` and `gate` SHALL fail without changing the task, with one of: `invalid-input`, `not-found`, `invalid-outcome`, `missing-reason`, `blocked`, `no-outcome-reported`, `not-initialised`, or `internal` for a check that could not be started although the task's worktree exists, or a storage, git or GitHub failure.
 
 #### Scenario: Invalid slug
 - **WHEN** `factory advance ../etc` is run

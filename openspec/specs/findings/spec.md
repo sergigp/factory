@@ -201,7 +201,7 @@ worst severity first (`critical`, `high`, `medium`, `low`), then by id, returnin
 
 #### Scenario: How to decide
 - **WHEN** any finding needs a decision
-- **THEN** the last line reads `  decide:  factory answer <slug> F<n>=<fix|leave> …` with one entry per such finding
+- **THEN** the last line reads `  decide:  factory answer <slug> F<n>=<fix|leave|plan> …` with one entry per such finding
 
 ### Requirement: Markdown verification report
 The system SHALL print, with `factory finding list <task> --markdown`, the verification

@@ -12,7 +12,9 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::cli::test_support::{client_outside, initialise_project};
+    use crate::cli::init;
+    use crate::cli::test_support::{client, client_outside, commit_config, initialise_project};
+    use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
     use factory_core::views::project_view::ProjectView;
 
@@ -34,6 +36,23 @@ mod tests {
         assert_eq!(
             response.unwrap().to_string(),
             "api       /code/api\ntodo-cli  /code/todo-cli\n"
+        );
+    }
+
+    #[test]
+    fn it_should_list_a_project_initialised_beside_a_committed_config() {
+        let dir = TestFactoryDir::new();
+        commit_config(&dir, "base_branch = \"trunk\"\n");
+        init::run(&client(&dir), None).unwrap();
+
+        let response = run(&client_outside(&dir.home(), None));
+
+        assert_eq!(
+            response,
+            Ok(ProjectListView(vec![project_view(
+                "repository",
+                &dir.paths().root().display().to_string()
+            )]))
         );
     }
 

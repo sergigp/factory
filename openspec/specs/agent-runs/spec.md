@@ -148,6 +148,15 @@ program that cannot be started SHALL fail the run with "could not start the agen
 - **WHEN** the agent prints to stdout and stderr
 - **THEN** both appear in the session's log and nothing is read from the terminal
 
+### Requirement: Agent start without a worktree
+A task whose worktree folder does not exist SHALL NOT start an agent: the run SHALL block
+the task in its phase with reason `the task's worktree is missing` and history event
+`worktree missing`, and end.
+
+#### Scenario: Worktree missing
+- **WHEN** the server runs a task in `planning` with `done` reported, the planning check `a plan exists` declared, and its worktree folder removed
+- **THEN** the gate fails on `a plan exists` with `failed_gates` 1, no agent is started, and the task ends blocked in `planning` with `the task's worktree is missing`, waiting on `human`
+
 ### Requirement: Agent environment
 The agent SHALL inherit the factory's environment with `PATH` prefixed by the directory
 of the running `factory` binary. When the server runs it, `FACTORY_SERVER` SHALL be set

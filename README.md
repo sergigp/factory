@@ -290,7 +290,6 @@ Nothing is written inside the repository. Each repository is a project under `~/
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
 - `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `exploration.md` (planning's notes) and `logs/` (what each agent printed, one file per session) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
-- A team that wants to share the config can commit `.factory/config.toml` in the repository; it is read instead of the project's own.
 
 ## Agent skills
 

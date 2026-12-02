@@ -103,7 +103,7 @@ impl FindingListView {
         }
         let decisions: Vec<String> = awaiting
             .iter()
-            .map(|finding| format!("{}=<fix|leave>", finding.id))
+            .map(|finding| format!("{}=<fix|leave|plan>", finding.id))
             .collect();
         writeln!(
             f,

@@ -19,6 +19,8 @@ pub trait AgentRunner: Send + Sync {
     fn check(&self) -> anyhow::Result<()>;
     /// Runs the agent to its end and says how its session ended.
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit>;
+    /// Whether the session's worktree is there for the agent to work in.
+    fn finds_worktree(&self, session: &AgentSession) -> bool;
 }
 
 /// Runs each session as a headless Claude Code process in the task's
@@ -70,6 +72,10 @@ impl AgentRunner for ClaudeAgentRunner {
         }
         let child = self.spawn(session)?;
         wait(child, session.timeout, &self.host)
+    }
+
+    fn finds_worktree(&self, session: &AgentSession) -> bool {
+        session.worktree.exists()
     }
 }
 
@@ -221,6 +227,8 @@ pub type AgentScript = Box<dyn Fn(&AgentSession) -> AgentExit + Send + Sync>;
 pub struct InMemoryAgentRunner {
     /// Why no agent can be started, if none can.
     missing: Option<String>,
+    /// Whether the sessions' worktree is there.
+    worktree: bool,
     scripts: std::sync::Mutex<std::collections::VecDeque<AgentScript>>,
     sessions: std::sync::Mutex<Vec<AgentSession>>,
 }
@@ -230,6 +238,7 @@ impl InMemoryAgentRunner {
     pub fn with(scripts: Vec<AgentScript>) -> Self {
         Self {
             missing: None,
+            worktree: true,
             scripts: std::sync::Mutex::new(scripts.into()),
             sessions: std::sync::Mutex::new(vec![]),
         }
@@ -240,6 +249,14 @@ impl InMemoryAgentRunner {
         Self {
             missing: Some(problem.to_string()),
             ..Self::with(vec![])
+        }
+    }
+
+    /// A machine where the session's worktree is gone.
+    pub fn without_worktree(self) -> Self {
+        Self {
+            worktree: false,
+            ..self
         }
     }
 
@@ -268,6 +285,10 @@ impl AgentRunner for InMemoryAgentRunner {
                 session.phase
             ),
         }
+    }
+
+    fn finds_worktree(&self, _session: &AgentSession) -> bool {
+        self.worktree
     }
 }
 
@@ -516,6 +537,22 @@ mod tests {
                 "could not start the agent with `no-such-agent-program` in {}",
                 session.worktree.display()
             )
+        );
+    }
+
+    #[test]
+    fn it_should_not_find_a_worktree_that_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let present = session(dir.path(), Duration::from_secs(1));
+        let gone = AgentSession {
+            worktree: dir.path().join("gone"),
+            ..present.clone()
+        };
+        let runner = ClaudeAgentRunner::new("true", None);
+
+        assert_eq!(
+            [&present, &gone].map(|session| runner.finds_worktree(session)),
+            [true, false]
         );
     }
 

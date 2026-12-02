@@ -11,10 +11,13 @@ use super::report::Report;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use crate::domain::gate::gate_report::GateReport;
+use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
 const GATE_FAILED: &str = "gate failed";
 const AGENT_STARTED: &str = "agent started";
 const AGENT_STALLED: &str = "agent stalled";
+const WORKTREE_MISSING: &str = "worktree missing";
+const ANSWERED: &str = "answered";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -143,7 +146,7 @@ impl Task {
             blocked: None,
             failed_gates: 0,
             comment: given(comment).or_else(|| self.comment.clone()),
-            ..self.recorded("answered", answer, now)
+            ..self.recorded(ANSWERED, answer, now)
         })
     }
 
@@ -160,6 +163,14 @@ impl Task {
     /// The factory started an agent for the task's phase.
     pub fn agent_started(self, now: DateTime<Utc>) -> Self {
         self.recorded(AGENT_STARTED, None, now)
+    }
+
+    /// The task's worktree is gone: no agent can work, a human must.
+    pub fn lose_worktree(self, now: DateTime<Utc>) -> Self {
+        Self {
+            blocked: Some(MISSING_WORKTREE.to_string()),
+            ..self.recorded(WORKTREE_MISSING, None, now)
+        }
     }
 
     /// The phase's agent ended and left nothing for the factory to act on.
@@ -247,8 +258,9 @@ impl Task {
         }
     }
 
-    /// The checks that failed the last time the gate was tried, while the
-    /// task is still in the phase where it failed.
+    /// The checks that failed the last time the gate was tried in this
+    /// round: since the task entered its phase or a human last answered it,
+    /// the two points where the count of failed rounds starts again.
     pub fn failed_checks(&self) -> Option<String> {
         if self.failed_gates == 0 {
             return None;
@@ -256,6 +268,7 @@ impl Task {
         self.history
             .iter()
             .rev()
+            .take_while(|entry| entry.from == entry.to && entry.event != ANSWERED)
             .find(|entry| entry.event == GATE_FAILED)
             .and_then(|entry| entry.note.clone())
     }
