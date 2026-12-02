@@ -47,7 +47,7 @@ pub fn still_paused_note(client: &Client, view: &SchedulerView) -> Option<String
 
 ## Test Plan
 1. Behaviour tests
-   1. `it_should_start_a_task_another_process_released_on_the_next_timed_pass` (server, `server.rs`): run lock held while the server starts with `pass_interval_secs = 1`, then released with no event; the agent is started within a few seconds. Shared Api builder moves from `scheduler/tests.rs` into `test_support.rs`.
+   1. `it_should_start_a_task_another_process_released_on_the_next_timed_pass` (server, `http/tests.rs`, next to the other tests that start a real server): run lock held while the server starts with `pass_interval_secs = 1`, then released with no event; the agent is started within a few seconds.
    2. `it_should_keep_a_task_waiting_while_a_run_asked_for_holds_the_only_place` (scheduler): `max_agents` 1, `run c-asked`, pass → `a-first` queued; after `c-asked` ends, a pass starts `a-first` (regression test pinning the documented behaviour; expected to pass at once).
    3. `it_should_start_nothing_once_it_is_stopped` (scheduler, existing): expectation changes to `server-stopping`.
    4. `it_should_answer_every_code_with_the_status_it_stands_for` (http error, existing): adds `("server-stopping", 503)`.

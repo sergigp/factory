@@ -9,6 +9,10 @@ const FILE: &str = "server.toml";
 /// How many agents the scheduler starts at once when nothing says.
 const DEFAULT_MAX_AGENTS: usize = 3;
 
+/// How many seconds pass between two timed passes of the scheduler when
+/// nothing says.
+const DEFAULT_PASS_INTERVAL_SECS: u64 = 60;
+
 /// What `server.toml` says under `[server]`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default)]
@@ -16,6 +20,10 @@ pub struct ServerConfig {
     /// How many agents the scheduler starts at once. A task started by
     /// name (`run`) does not wait for a place.
     pub max_agents: usize,
+    /// How many seconds pass between two passes of the scheduler over the
+    /// queue that nothing asked for: a task freed outside the server is
+    /// started by the next one.
+    pub pass_interval_secs: u64,
     /// The origins (`scheme://host[:port]`) whose web pages may call the
     /// server, on top of the ones that always may: the desktop app's
     /// window, the front end's development server and the server's own
@@ -37,6 +45,7 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             max_agents: DEFAULT_MAX_AGENTS,
+            pass_interval_secs: DEFAULT_PASS_INTERVAL_SECS,
             allowed_origins: Vec::new(),
             allowed_hosts: Vec::new(),
         }
@@ -160,6 +169,7 @@ mod tests {
     fn some_config(max_agents: usize) -> ServerConfig {
         ServerConfig {
             max_agents,
+            pass_interval_secs: 60,
             allowed_origins: vec![],
             allowed_hosts: vec![],
         }

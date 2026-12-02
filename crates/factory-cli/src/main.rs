@@ -18,6 +18,7 @@ use cli::{
 };
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::scheduler_view::SchedulerView;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -58,7 +59,7 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
 
     match command {
         Commands::Serve { .. } => unreachable!("handled before a client is built"),
-        Commands::Run { task: None, .. } => show(json, &run::resume(&client)?),
+        Commands::Run { task: None, .. } => show_resumed(json, &client, &run::resume(&client)?),
         Commands::Run {
             task: Some(task),
             follow: true,
@@ -69,7 +70,7 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Scheduler { command } => match command {
             SchedulerCommands::Status => show(json, &scheduler::status(&client)?),
             SchedulerCommands::Pause => show(json, &scheduler::pause(&client)?),
-            SchedulerCommands::Resume => show(json, &scheduler::resume(&client)?),
+            SchedulerCommands::Resume => show_resumed(json, &client, &scheduler::resume(&client)?),
         },
         Commands::Projects => show(json, &projects::run(&client)?),
         Commands::List { all: true, waiting } => show(json, &list::run_all(&client, waiting)?),
@@ -125,6 +126,15 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
 fn show_advance(json: bool, view: &AdvanceView) -> Result<ExitCode, CliError> {
     print_view(json, view)?;
     Ok(success_or_failure(view.moved))
+}
+
+/// Prints the scheduler a resume left, and says on stderr, but not in
+/// JSON, why the project named is still paused if it is.
+fn show_resumed(json: bool, client: &Client, view: &SchedulerView) -> Result<ExitCode, CliError> {
+    if let Some(note) = scheduler::still_paused_note(client, view).filter(|_| !json) {
+        eprintln!("{note}");
+    }
+    show(json, view)
 }
 
 /// Prints the view and succeeds: the exit code of every verb whose view

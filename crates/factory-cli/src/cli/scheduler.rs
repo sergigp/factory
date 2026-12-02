@@ -21,6 +21,12 @@ pub fn status(client: &Client) -> Result<SchedulerView, CliError> {
     })
 }
 
+/// What to tell a user who resumed the project named with `--project`
+/// and still sees it paused, because every project is.
+pub fn still_paused_note(_client: &Client, _view: &SchedulerView) -> Option<String> {
+    None
+}
+
 /// Stops the scheduler starting agents: for the project named with
 /// `--project`, or for every project.
 pub fn pause(client: &Client) -> Result<SchedulerView, CliError> {

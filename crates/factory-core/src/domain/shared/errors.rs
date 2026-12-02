@@ -7,6 +7,10 @@ pub struct ValidationError(pub String);
 /// not be read, a failed `git` or `gh` call, any infrastructure error.
 pub const INTERNAL: &str = "internal";
 
+/// The code of a request a stopping server refuses: it may be asked again
+/// once the server is back.
+pub const SERVER_STOPPING: &str = "server-stopping";
+
 /// A stable, kebab-case name for a kind of refusal, so a program can tell
 /// one refusal from another without reading its message.
 ///

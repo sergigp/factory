@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Add `SERVER_STOPPING` in `factory-core` errors, `ServerConfig::pass_interval_secs` (default 60, not yet validated), `schedule(scheduler, interval)` in `server.rs` taking the interval from the config but still waiting only on `woken()`, `cli::scheduler::still_paused_note` returning `None`, and `main` printing its note on stderr without `--json` after `run` (no task) and `scheduler resume`; update `ServerConfig` literals in tests; move the scheduler tests' Api builder into `factory-server`'s `test_support.rs`. Verify: workspace builds and `scripts/run-tests.sh --rust` passes, no new tests; commit.
+- [x] 1.1 Add `SERVER_STOPPING` in `factory-core` errors, `ServerConfig::pass_interval_secs` (default 60, not yet validated), `schedule(scheduler, interval)` in `server.rs` taking the interval from the config but still waiting only on `woken()`, `cli::scheduler::still_paused_note` returning `None`, and `main` printing its note on stderr without `--json` after `run` (no task) and `scheduler resume`; update `ServerConfig` literals in tests. Verify: workspace builds and `scripts/run-tests.sh --rust` passes, no new tests; commit.
 
 ## 2. Behaviour (TDD)
 
