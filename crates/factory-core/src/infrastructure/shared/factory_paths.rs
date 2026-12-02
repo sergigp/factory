@@ -115,11 +115,11 @@ impl FactoryPaths {
         self.logs_dir(slug).join("factory.jsonl")
     }
 
-    /// Where a session's log goes: `<stem>.jsonl` in the task's logs, or
-    /// `<stem>-<n>.jsonl` for the lowest free `n` from 2, so no two
-    /// sessions share a log.
+    /// Where a session's log goes: `<stem>.jsonl` in the task's agent
+    /// logs, or `<stem>-<n>.jsonl` for the lowest free `n` from 2, so no
+    /// two sessions share a log.
     pub fn session_log(&self, slug: &TaskSlug, stem: &str) -> PathBuf {
-        let logs = self.logs_dir(slug);
+        let logs = self.agent_logs_dir(slug);
         std::iter::once(format!("{stem}.jsonl"))
             .chain((2..).map(|n| format!("{stem}-{n}.jsonl")))
             .map(|name| logs.join(name))
@@ -265,11 +265,25 @@ mod tests {
     }
 
     #[test]
+    fn it_should_put_session_logs_in_the_agents_folder() {
+        let paths = FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli");
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+
+        assert_eq!(
+            paths.session_log(&slug, "20260101T000100Z-building"),
+            PathBuf::from(
+                "/home/me/.factory/todo-cli/tasks/add-due-dates/logs/agents/\
+                 20260101T000100Z-building.jsonl"
+            )
+        );
+    }
+
+    #[test]
     fn it_should_number_session_logs_whose_name_is_taken() {
         let dir = TestFactoryDir::new();
         let paths = dir.paths();
         let slug = TaskSlug::new("add-due-dates").unwrap();
-        let logs = paths.logs_dir(&slug);
+        let logs = paths.agent_logs_dir(&slug);
         std::fs::create_dir_all(&logs).unwrap();
         [
             "20260101T000000Z-building.jsonl",

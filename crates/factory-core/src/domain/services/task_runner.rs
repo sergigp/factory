@@ -757,14 +757,14 @@ mod tests {
             Some("2 question(s)"),
         )]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
-        std::fs::create_dir_all(dir.paths().logs_dir(&slug())).unwrap();
+        std::fs::create_dir_all(dir.paths().agent_logs_dir(&slug())).unwrap();
         std::fs::write(log(&dir, Phase::Planning), "an earlier session\n").unwrap();
 
         let response = run(&runner).map(|run| run.phases[0].log.clone());
 
         let second = dir
             .paths()
-            .logs_dir(&slug())
+            .agent_logs_dir(&slug())
             .join("20260101T000000Z-planning-2.jsonl");
         let (phase, worktree, task_dir, tools, timeout, _) = session(&dir, Phase::Planning);
         assert_eq!(response, Ok(Some(second.clone())));
@@ -1178,7 +1178,7 @@ mod tests {
 
     fn log(dir: &TestFactoryDir, phase: Phase) -> PathBuf {
         dir.paths()
-            .logs_dir(&slug())
+            .agent_logs_dir(&slug())
             .join(format!("20260101T000000Z-{phase}.jsonl"))
     }
 

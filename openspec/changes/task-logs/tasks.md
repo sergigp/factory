@@ -47,7 +47,7 @@ FileTaskLogRepository:
 - [x] 3.3 `it_should_read_no_entries_without_a_factory_log`.
 
 FactoryPaths:
-- [ ] 3.4 `it_should_put_session_logs_in_the_agents_folder`: `session_log` and its numbering under `logs/agents/`.
+- [x] 3.4 `it_should_put_session_logs_in_the_agents_folder`: `session_log` and its numbering under `logs/agents/`.
 
 ## 4. Verification
 
