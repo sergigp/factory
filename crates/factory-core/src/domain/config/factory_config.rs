@@ -203,6 +203,13 @@ mod tests {
         assert_eq!(config.allowed_tools(), vec!["Read"]);
     }
 
+    #[test]
+    fn it_should_split_on_whitespace_a_command_whose_quotes_do_not_balance() {
+        let config = config_with_checks(&[("unbalanced", "FOO=\"a cmd --flag")]);
+
+        assert_eq!(config.allowed_tools(), vec!["Read", "Bash(cmd *)"]);
+    }
+
     fn config_with_checks(checks: &[(&str, &str)]) -> FactoryConfig {
         FactoryConfig {
             building: checks
