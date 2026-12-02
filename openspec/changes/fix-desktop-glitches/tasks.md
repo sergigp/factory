@@ -13,6 +13,8 @@
 - [x] 2.5 `it("should cancel a backlog task naming no branch")` — the cancel notice is "Cancelled." when the task had no branch.
 - [x] 2.6 `it("should open the task of a notification clicked, closing any dialog")` — today's click behaviour, kept as a regression test.
 - [x] 2.7 `it("should stay where it is if the notification's project is no longer on the board")` — a click about an unlisted project leaves the screen and says so.
+- [x] 2.8 `it("should start planning the task added, not add it again, on Enter")` — in the added state the form submits through "Start planning" (audit finding).
+- [x] 2.9 `it("should keep the dialog busy while planning the task added starts")` — "Start planning" is disabled while planning is asked (audit finding).
 
 ## 3. Infrastructure adapters (TDD)
 
@@ -20,6 +22,6 @@ None.
 
 ## 4. Verification
 
-- [ ] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui` passes.
+- [x] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui` passes.
 - [ ] 4.2 Manual (agent): build `factory` with the web UI, start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory and a project from `factory init` in a temporary git repository; add a backlog task with the CLI, open the served board in the Playwright MCP browser, cancel the task from its screen and assert the notice reads exactly "Cancelled."; stop the server and delete the temporary directories.
 - [ ] 4.3 Manual (human): in the Tauri window, click a notification about a task whose project was removed from the factory meanwhile: the window comes forward, the screen stays as it was and "<project> is no longer on the board." shows. (Planning refused right after an add cannot be provoked on the real factory on demand; it is covered by 2.1–2.4.)
