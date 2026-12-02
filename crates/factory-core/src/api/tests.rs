@@ -210,6 +210,27 @@ fn it_should_refuse_to_plan_a_task_not_in_backlog_before_checking_readiness() {
 }
 
 #[test]
+fn it_should_refuse_to_build_in_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
+
+    let response = api(&dir).execute(&here(&dir), Command::Build { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "project-not-ready",
+            format!(
+                "project 'repository' is not ready: {}",
+                without_playbooks().missing.join("; ")
+            )
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::ReadyToBuild)]);
+}
+
+#[test]
 fn it_should_start_the_build_of_an_approved_plan() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
