@@ -10,7 +10,7 @@ pub fn run(client: &Client) -> Result<ConfigView, CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::test_support::{client, config_repository, some_config};
+    use crate::cli::test_support::{client, commit_config, config_repository, some_config};
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use std::collections::BTreeMap;
@@ -86,5 +86,16 @@ mod tests {
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
+    }
+
+    #[test]
+    fn it_should_show_the_project_home_config_over_a_committed_one() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        commit_config(&dir, "base_branch = \"trunk\"\n");
+
+        let response = run(&client(&dir));
+
+        assert_eq!(response, Ok(ConfigView::from(some_config())));
     }
 }

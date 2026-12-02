@@ -8,7 +8,7 @@
 
 - [x] 2.1 `it_should_initialise_a_repository_with_a_config_committed_in_it` — `init` creates the home config (`created: true`, `base_branch: "main"`) even though `.factory/config.toml` is committed. GREEN: `TomlConfigRepository::find` reads only the home config; remove `FactoryPaths::repository_config_file` and the test `it_should_prefer_a_config_committed_in_the_repository`, which pins the removed behaviour.
 - [x] 2.2 `it_should_list_a_project_initialised_beside_a_committed_config` — after that `init`, `projects` lists the project with its repository.
-- [ ] 2.3 `it_should_show_the_project_home_config_over_a_committed_one` — `config` shows the home config's base branch, not the committed file's.
+- [x] 2.3 `it_should_show_the_project_home_config_over_a_committed_one` — `config` shows the home config's base branch, not the committed file's.
 - [ ] 2.4 `it_should_fail_as_not_initialised_with_only_a_committed_config` — `config` fails with `not-initialised` when only the committed file exists.
 
 ## 3. Infrastructure adapters (TDD)
