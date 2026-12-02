@@ -308,6 +308,7 @@ mod tests {
     use crate::api::error::ApiError;
     use crate::domain::agent::agent_exit::AgentExit;
     use crate::domain::agent::run_observer::SilentObserver;
+    use crate::domain::config::agent_config::AgentConfig;
     use crate::domain::config::factory_config::FactoryConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::domain::pull_request::pull_request::PullRequest;
@@ -704,6 +705,34 @@ mod tests {
                  rust-audit.md in the playbooks directory (~/.factory/playbooks, or \
                  $FACTORY_HOME/playbooks); no playbook declared for publishing; set `playbook` \
                  under [publishing] in the config"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_refuse_to_run_with_a_zero_timeout() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let config = FactoryConfig {
+            agent: AgentConfig {
+                timeout_minutes: 0,
+                ..AgentConfig::default()
+            },
+            ..declared()
+        };
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "not-ready-to-run",
+                "cannot run 'add-due-dates': `timeout_minutes` under [agent] must be at least 1"
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
