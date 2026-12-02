@@ -68,7 +68,7 @@ mod tests {
              done flag not persisted on error\n  \
              F1   low       correctness  left            src/todo.rs:42\n       \
              done flag not persisted on error\n  \
-             decide:  factory answer add-due-dates F3=<fix|leave>\n"
+             decide:  factory answer add-due-dates F3=<fix|leave|plan>\n"
         );
     }
 
