@@ -1,20 +1,25 @@
 import { useState } from "react";
+import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { addTask, startPlanning } from "../app/moves";
 import { Dialog } from "./Dialog";
 
-/** Captures a task: what is wanted, and optionally its short name. */
+/** Captures a task: what is wanted, and optionally its short name. A task
+ * added whose planning is refused stays here, added, to start planning it. */
 export function NewTaskDialog({ onClose }: { onClose(): void }) {
   const app = useApp();
   const [description, setDescription] = useState("");
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The task added whose planning was refused; null until then. */
+  const [added, setAdded] = useState<Task | null>(null);
   const empty = description.trim() === "";
 
   const add = async (start: boolean) => {
     setBusy(true);
+    let task: Task | null = null;
     const done = await app.act(async () => {
-      const task = await addTask(app.project, description, slug.trim() || null);
+      task = await addTask(app.project, description, slug.trim() || null);
       if (start) {
         await startPlanning(app.project, task.slug);
       }
@@ -22,6 +27,8 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
     setBusy(false);
     if (done) {
       onClose();
+    } else if (task) {
+      setAdded(task);
     }
   };
 
@@ -31,18 +38,30 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
       subtitle={`In ${app.project}`}
       onClose={onClose}
       footer={
-        <>
-          <button type="button" className="link" onClick={onClose}>
-            Cancel
-          </button>
-          <span className="grow" />
-          <button type="button" className="button" disabled={busy || empty} onClick={() => add(false)}>
-            Add to backlog
-          </button>
-          <button type="submit" form="new-task" className="button primary" disabled={busy || empty}>
-            Add and start planning
-          </button>
-        </>
+        added ? (
+          <>
+            <button type="button" className="link" onClick={onClose}>
+              Close
+            </button>
+            <span className="grow" />
+            <button type="button" className="button primary">
+              Start planning
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="link" onClick={onClose}>
+              Cancel
+            </button>
+            <span className="grow" />
+            <button type="button" className="button" disabled={busy || empty} onClick={() => add(false)}>
+              Add to backlog
+            </button>
+            <button type="submit" form="new-task" className="button primary" disabled={busy || empty}>
+              Add and start planning
+            </button>
+          </>
+        )
       }
     >
       <form
@@ -53,6 +72,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
           void add(true);
         }}
       >
+        {added && <p className="strong">Added to the backlog as {added.slug}. Planning did not start.</p>}
         <div className="field">
           <label htmlFor="new-description" className="strong">
             What do you want?
@@ -62,6 +82,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
             className="input"
             rows={5}
             autoFocus
+            readOnly={added !== null}
             placeholder="In your own words. The planner asks if something is unclear."
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -74,6 +95,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
           <input
             id="new-slug"
             className="input mono"
+            readOnly={added !== null}
             placeholder="derived from the description"
             value={slug}
             onChange={(event) => setSlug(event.target.value)}

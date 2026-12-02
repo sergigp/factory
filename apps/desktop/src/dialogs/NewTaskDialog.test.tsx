@@ -74,14 +74,18 @@ it("should fail to add if the factory refuses the short name, in its words", asy
   expect(alert).toHaveTextContent("'Not A Name' is not a valid task name: use lowercase letters, digits and dashes");
 });
 
-it("should keep the task if starting its planning is refused", async () => {
+it("should say the task was added and offer to start planning if planning is refused", async () => {
   theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
   const user = await renderApp();
 
   await describeTask(user, "Archive todos older than a year", "archive-old");
   await user.click(screen.getByRole("button", { name: "Add and start planning" }));
 
-  expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("project 'todo-cli' is paused");
+  const dialog = screen.getByRole("dialog", { name: "New task" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("project 'todo-cli' is paused");
+  expect(dialog).toHaveTextContent("Added to the backlog as archive-old. Planning did not start.");
+  expect(within(dialog).getAllByRole("button").map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
+  expect([screen.getByLabelText("What do you want?"), screen.getByLabelText("Short name (optional)")].map((field) => field.hasAttribute("readonly"))).toEqual([true, true]);
   expect((await boardTask("archive-old")).phase).toEqual("backlog");
 });
 
