@@ -1,11 +1,16 @@
+use std::collections::HashSet;
+use std::fmt::Display;
+use std::hash::Hash;
 use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::finding::decision::Decision;
 use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
+use crate::domain::question::errors::QuestionError;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
+use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::errors::{AnswerError, TaskError};
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -71,6 +76,7 @@ impl TaskAnswererApi for TaskAnswerer {
     ) -> Result<Task, AnswerError> {
         let task = self.finder.find(slug)?;
         ensure_blocked_for(&task, answers)?;
+        given_once(answers.iter().map(|(id, _)| *id)).map_err(QuestionError::from)?;
         let questions = self.questions.list(slug)?;
         let answered = answered(&questions, answers)?;
         let decided = self.decided(&task, decisions)?;
@@ -162,6 +168,18 @@ fn ensure_blocked_for(task: &Task, answers: &[(QuestionId, String)]) -> Result<(
         return Ok(());
     }
     Err(TaskError::NotBlocked.into())
+}
+
+/// A human says one thing about each question or finding in a call.
+fn given_once<Id>(ids: impl Iterator<Item = Id>) -> Result<(), ValidationError>
+where
+    Id: Copy + Eq + Hash + Display,
+{
+    let mut seen = HashSet::new();
+    match ids.into_iter().find(|id| !seen.insert(*id)) {
+        Some(id) => Err(ValidationError(format!("{id} is given more than once"))),
+        None => Ok(()),
+    }
 }
 
 fn answered(

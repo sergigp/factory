@@ -231,12 +231,7 @@ mod tests {
         ];
         let questions = question_repository(&dir, &asked);
 
-        let responses = [
-            vec!["Q2=a", "Q1=b"],
-            vec!["Q2=a", "Q9=b"],
-            vec!["Q2=a", "Q2= "],
-        ]
-        .map(|answers| {
+        let responses = [vec!["Q2=a", "Q1=b"], vec!["Q2=a", "Q9=b"], vec!["Q2= "]].map(|answers| {
             run(
                 &client(&dir),
                 SLUG.to_string(),
@@ -306,6 +301,27 @@ mod tests {
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Verification)]);
+    }
+
+    #[test]
+    fn it_should_fail_to_answer_a_question_twice_in_one_call() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        let asked = vec![question("Q1", QuestionStatus::Open)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=a".to_string(), "Q1=b".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("invalid-input", "Q1 is given more than once"))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
     }
 
     #[test]
