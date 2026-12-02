@@ -27,10 +27,12 @@ use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
+use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
+use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
@@ -46,7 +48,7 @@ use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
     now, playbook, playbook_repository, question, question_repository, ready_for_agents,
-    reported_in, slug, some_config, some_task, task_in, task_repository,
+    reported_in, slug, some_config, some_task, task_in, task_log_repository, task_repository,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::config_view::ConfigView;
@@ -1400,6 +1402,30 @@ fn it_should_list_session_logs_from_the_agents_folder_only() {
             ))
         )
     );
+}
+
+#[test]
+fn it_should_remove_the_factory_log_with_the_task() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Cancelled)]);
+    task_log_repository(&dir)
+        .append(
+            &slug(),
+            &TaskLogEntry {
+                at: now(),
+                phase: Phase::Planning,
+                event: TaskLogEvent::RunFailed {
+                    message: "cannot run 'add-due-dates'".to_string(),
+                },
+            },
+        )
+        .unwrap();
+
+    api(&dir)
+        .execute(&here(&dir), Command::Remove { task: task() })
+        .unwrap();
+
+    assert!(!dir.paths().factory_log(&slug()).exists());
 }
 
 /// When every test's clock says it is.
