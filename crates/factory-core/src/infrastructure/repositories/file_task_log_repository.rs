@@ -1,3 +1,8 @@
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+
+use anyhow::Context;
+
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::task_log_entry::TaskLogEntry;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -10,7 +15,6 @@ pub trait TaskLogRepository: Send + Sync {
 
 /// Keeps a task's factory log as `logs/factory.jsonl`, one entry per line.
 pub struct FileTaskLogRepository {
-    #[allow(dead_code)]
     paths: FactoryPaths,
 }
 
@@ -21,11 +25,90 @@ impl FileTaskLogRepository {
 }
 
 impl TaskLogRepository for FileTaskLogRepository {
-    fn append(&self, _slug: &TaskSlug, _entry: &TaskLogEntry) -> anyhow::Result<()> {
-        Ok(())
+    /// One write of one whole line, so entries appended at once never
+    /// interleave.
+    fn append(&self, slug: &TaskSlug, entry: &TaskLogEntry) -> anyhow::Result<()> {
+        let path = self.paths.factory_log(slug);
+        let dir = self.paths.logs_dir(slug);
+        fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
+        let line = serde_json::to_string(entry).context("could not serialise a log entry")? + "\n";
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .and_then(|mut file| file.write_all(line.as_bytes()))
+            .with_context(|| format!("could not write {}", path.display()))
     }
 
-    fn list(&self, _slug: &TaskSlug) -> anyhow::Result<Vec<TaskLogEntry>> {
-        Ok(vec![])
+    fn list(&self, slug: &TaskSlug) -> anyhow::Result<Vec<TaskLogEntry>> {
+        let path = self.paths.factory_log(slug);
+        let content = fs::read_to_string(&path)
+            .with_context(|| format!("could not read {}", path.display()))?;
+        content
+            .lines()
+            .map(|line| {
+                serde_json::from_str(line)
+                    .with_context(|| format!("could not parse {}", path.display()))
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::task::phase::Phase;
+    use crate::domain::task_log::task_log_entry::{LoggedCheck, TaskLogEvent};
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::{now, slug};
+
+    #[test]
+    fn it_should_read_back_entries_in_the_order_they_were_appended() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskLogRepository::new(dir.paths());
+
+        repository.append(&slug(), &run_failed()).unwrap();
+        repository.append(&slug(), &gate()).unwrap();
+
+        assert_eq!(
+            (
+                repository.list(&slug()).unwrap(),
+                std::fs::read_to_string(dir.paths().factory_log(&slug())).unwrap_or_default()
+            ),
+            (
+                vec![run_failed(), gate()],
+                "{\"at\":\"2026-01-01T00:00:00Z\",\"phase\":\"planning\",\"kind\":\"run-failed\",\
+                 \"message\":\"cannot run 'add-due-dates'\"}\n\
+                 {\"at\":\"2026-01-01T00:00:00Z\",\"phase\":\"building\",\"kind\":\"gate\",\
+                 \"passed\":false,\"checks\":[{\"name\":\"lint\",\"passed\":false,\
+                 \"detail\":\"`cargo clippy` failed\"}]}\n"
+                    .to_string()
+            )
+        );
+    }
+
+    fn run_failed() -> TaskLogEntry {
+        TaskLogEntry {
+            at: now(),
+            phase: Phase::Planning,
+            event: TaskLogEvent::RunFailed {
+                message: "cannot run 'add-due-dates'".to_string(),
+            },
+        }
+    }
+
+    fn gate() -> TaskLogEntry {
+        TaskLogEntry {
+            at: now(),
+            phase: Phase::Building,
+            event: TaskLogEvent::Gate {
+                passed: false,
+                checks: vec![LoggedCheck {
+                    name: "lint".to_string(),
+                    passed: false,
+                    detail: "`cargo clippy` failed".to_string(),
+                }],
+            },
+        }
     }
 }
