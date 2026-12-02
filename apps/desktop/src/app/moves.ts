@@ -4,12 +4,8 @@ import type { Answer, Task } from "../api/factory";
 /** The human's moves. Each one changes the task; when that leaves the next
  * move to an agent, the factory starts it by itself. */
 
-export async function addTask(project: string, description: string, slug: string | null, start: boolean): Promise<Task> {
-  const task = await factory.add(project, description, slug);
-  if (start) {
-    await startPlanning(project, task.slug);
-  }
-  return task;
+export function addTask(project: string, description: string, slug: string | null): Promise<Task> {
+  return factory.add(project, description, slug);
 }
 
 export function startPlanning(project: string, slug: string): Promise<void> {

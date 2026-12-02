@@ -1,21 +1,43 @@
 import { useState } from "react";
+import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { addTask } from "../app/moves";
+import { addTask, startPlanning } from "../app/moves";
 import { Dialog } from "./Dialog";
 
-/** Captures a task: what is wanted, and optionally its short name. */
+/** Captures a task: what is wanted, and optionally its short name. A task
+ * added whose planning is refused stays here, added, to start planning it. */
 export function NewTaskDialog({ onClose }: { onClose(): void }) {
   const app = useApp();
   const [description, setDescription] = useState("");
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The task added whose planning was refused; null until then. */
+  const [added, setAdded] = useState<Task | null>(null);
   const empty = description.trim() === "";
+  const locked = added !== null;
 
   const add = async (start: boolean) => {
     setBusy(true);
-    const added = await app.act(() => addTask(app.project, description, slug.trim() || null, start));
+    const done = await app.act(async () => {
+      const task = await addTask(app.project, description, slug.trim() || null);
+      if (start) {
+        await startPlanning(app.project, task.slug).catch((error: unknown) => {
+          setAdded(task);
+          throw error;
+        });
+      }
+    });
     setBusy(false);
-    if (added) {
+    if (done) {
+      onClose();
+    }
+  };
+
+  const plan = async (task: Task) => {
+    setBusy(true);
+    const done = await app.act(() => startPlanning(app.project, task.slug));
+    setBusy(false);
+    if (done) {
       onClose();
     }
   };
@@ -28,15 +50,23 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
       footer={
         <>
           <button type="button" className="link" onClick={onClose}>
-            Cancel
+            {added ? "Close" : "Cancel"}
           </button>
           <span className="grow" />
-          <button type="button" className="button" disabled={busy || empty} onClick={() => add(false)}>
-            Add to backlog
-          </button>
-          <button type="submit" form="new-task" className="button primary" disabled={busy || empty}>
-            Add and start planning
-          </button>
+          {added ? (
+            <button type="submit" form="new-task" className="button primary" disabled={busy}>
+              Start planning
+            </button>
+          ) : (
+            <>
+              <button type="button" className="button" disabled={busy || empty} onClick={() => add(false)}>
+                Add to backlog
+              </button>
+              <button type="submit" form="new-task" className="button primary" disabled={busy || empty}>
+                Add and start planning
+              </button>
+            </>
+          )}
         </>
       }
     >
@@ -45,9 +75,10 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          void add(true);
+          void (added ? plan(added) : add(true));
         }}
       >
+        {added && <p className="strong">Added to the backlog as {added.slug}. Planning did not start.</p>}
         <div className="field">
           <label htmlFor="new-description" className="strong">
             What do you want?
@@ -57,6 +88,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
             className="input"
             rows={5}
             autoFocus
+            readOnly={locked}
             placeholder="In your own words. The planner asks if something is unclear."
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -69,6 +101,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
           <input
             id="new-slug"
             className="input mono"
+            readOnly={locked}
             placeholder="derived from the description"
             value={slug}
             onChange={(event) => setSlug(event.target.value)}

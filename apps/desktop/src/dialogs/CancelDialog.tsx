@@ -21,7 +21,7 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
       await factory.cancel(app.project, task.slug, discard);
       onClose();
       app.go({ name: "board" });
-      app.notify(`Cancelled. The branch ${task.branch ?? task.slug} is kept.`);
+      app.notify(task.branch ? `Cancelled. The branch ${task.branch} is kept.` : "Cancelled.");
     } catch (error) {
       if (error instanceof Refusal && error.code === "work-would-be-lost") {
         setWorkAtRisk(true);

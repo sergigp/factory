@@ -31,7 +31,7 @@ it("should say what cancelling a task with a pull request does", async () => {
   ]);
 });
 
-it("should cancel a task and go back to the board", async () => {
+it("should cancel a backlog task naming no branch", async () => {
   const user = await renderApp();
   const dialog = await askToCancel(user, "Move finished todos out of the main list into an archive file.");
 
@@ -41,7 +41,7 @@ it("should cancel a task and go back to the board", async () => {
   ]);
   await user.click(within(dialog).getByRole("button", { name: "Cancel task" }));
 
-  expect(await screen.findByText("Cancelled. The branch archive-done-todos is kept.")).toHaveRole("status");
+  expect(await screen.findByRole("status")).toHaveTextContent(/^Cancelled\.$/);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "3 cancelled" })).toBeInTheDocument();
   expect((await boardTask("archive-done-todos")).phase).toEqual("cancelled");
