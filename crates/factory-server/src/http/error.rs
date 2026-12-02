@@ -127,7 +127,7 @@ mod tests {
             ("work-would-be-lost", StatusCode::CONFLICT),
             ("pull-request-not-merged", StatusCode::CONFLICT),
             ("no-agent-works", StatusCode::CONFLICT),
-            ("not-ready-to-run", StatusCode::CONFLICT),
+            ("project-not-ready", StatusCode::CONFLICT),
             ("already-running", StatusCode::CONFLICT),
             ("not-initialised", StatusCode::CONFLICT),
             ("decisions-pending", StatusCode::CONFLICT),

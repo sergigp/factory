@@ -24,6 +24,8 @@ use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_option::QuestionOption;
 use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::services::playbook_finder::PlaybookFinder;
+use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::task_lister::TaskLister;
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
@@ -33,6 +35,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
+use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
@@ -44,12 +47,15 @@ use crate::infrastructure::repositories::file_task_log_repository::FileTaskLogRe
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
+use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
+use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::infrastructure::shared::task_lock::TaskLocks;
+use crate::views::readiness_view::ReadinessView;
 
 pub const SLUG: &str = "add-due-dates";
 
@@ -241,13 +247,26 @@ pub fn commit_config(dir: &TestFactoryDir, content: &str) {
 pub fn ready_for_agents(dir: &TestFactoryDir) {
     let config = FactoryConfig {
         repository: Some(dir.paths().root().display().to_string()),
+        ..with_playbooks(some_config())
+    };
+    config_repository(dir, &config);
+    playbooks_for_every_phase(dir);
+}
+
+/// `config` with a playbook declared for every phase an agent works in.
+pub fn with_playbooks(config: FactoryConfig) -> FactoryConfig {
+    FactoryConfig {
         planning: PhaseConfig::with_playbook("openspec-plan"),
         building: PhaseConfig::with_playbook("rust-build"),
         verification: PhaseConfig::with_playbook("rust-audit"),
         publishing: PhaseConfig::with_playbook("pr-with-evidence"),
-        ..some_config()
-    };
-    config_repository(dir, &config);
+        ..config
+    }
+}
+
+/// The playbooks `with_playbooks` declares, in the playbooks directory of
+/// `dir`.
+pub fn playbooks_for_every_phase(dir: &TestFactoryDir) -> Arc<FilePlaybookRepository> {
     playbook_repository(
         dir,
         &[
@@ -256,7 +275,28 @@ pub fn ready_for_agents(dir: &TestFactoryDir) {
             playbook(dir, "rust-audit", Phase::Verification),
             playbook(dir, "pr-with-evidence", Phase::Publishing),
         ],
-    );
+    )
+}
+
+/// The readiness of the project of `dir`, named `repository`, on the
+/// ports given.
+pub fn readiness_checker(
+    dir: &TestFactoryDir,
+    configs: Arc<dyn ConfigRepository>,
+    playbooks: PlaybookFinder,
+    agents: Arc<dyn AgentRunner>,
+    pull_requests: Arc<dyn PullRequestRepository>,
+    programs: FakeProgramFinder,
+) -> ReadinessChecker {
+    ReadinessChecker::new(
+        "repository".to_string(),
+        dir.paths().root().to_path_buf(),
+        configs,
+        playbooks,
+        agents,
+        pull_requests,
+        Arc::new(programs),
+    )
 }
 
 /// Reads the tasks given, with the questions, findings and locks of the
@@ -287,5 +327,28 @@ pub fn idle(task: Task) -> TaskSummary {
         agent_running: false,
         open_questions: 0,
         findings_awaiting_decision: 0,
+    }
+}
+
+/// The readiness of a project that misses nothing.
+pub fn ready() -> ReadinessView {
+    ReadinessView {
+        ready: true,
+        missing: vec![],
+    }
+}
+
+/// The readiness of a project that declares no playbook, as `init` leaves
+/// it: one item per agent phase.
+pub fn without_playbooks() -> ReadinessView {
+    ReadinessView {
+        ready: false,
+        missing: ["planning", "building", "verification", "publishing"]
+            .map(|phase| {
+                format!(
+                    "no playbook declared for {phase}; set `playbook` under [{phase}] in the config"
+                )
+            })
+            .to_vec(),
     }
 }

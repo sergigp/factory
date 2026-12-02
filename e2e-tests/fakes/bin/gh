@@ -1,16 +1,14 @@
 #!/usr/bin/env node
 // `gh` for the factory and its agents: logged in, and keeping the pull
 // requests in `$E2E_STATE/pulls/<branch>.json` instead of on GitHub. A test
-// merges one by changing its state there (`merge` in helpers/factory.js);
-// `$E2E_STATE/gh-auth-delay-ms` makes the login check take that long, and
-// each one is counted in `$E2E_STATE/gh-auth-checks`.
+// merges one by changing its state there (`merge` in helpers/factory.js).
 //
 //   gh auth status
 //   gh pr create --head <branch> --title <title> [--body <body>]
 //   gh pr view <branch> --json url,state
 //   gh pr close <url>
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const STATE = process.env.E2E_STATE
@@ -22,12 +20,6 @@ const PULLS = join(STATE, 'pulls')
 const [command, sub, ...rest] = process.argv.slice(2)
 
 if (command === 'auth' && sub === 'status') {
-  appendFileSync(join(STATE, 'gh-auth-checks'), 'asked\n')
-  // A slow login check holds the factory's preflight for that long.
-  const delay = join(STATE, 'gh-auth-delay-ms')
-  if (existsSync(delay)) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(readFileSync(delay, 'utf8')))
-  }
   console.log('Logged in to github.com as e2e')
 } else if (command === 'pr' && sub === 'create') {
   const branch = flag(rest, '--head')

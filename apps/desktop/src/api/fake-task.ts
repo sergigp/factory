@@ -69,6 +69,7 @@ export function createTask(description: string, slug: string | null, taken: stri
     blocked: null,
     failed_gates: 0,
     failed_checks: null,
+    problem: null,
     pull_request_url: null,
     worktree: null,
     branch: null,

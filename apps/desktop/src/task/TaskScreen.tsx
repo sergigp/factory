@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PHASES, type Task, type TaskDetail } from "../api/factory";
+import { PHASES, type ProjectBoard, type Readiness, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useTaskDetail } from "../app/useBoard";
 import { isWaitingOnYou, needOf, phaseLabel, statusOf } from "../board/task-text";
@@ -17,17 +17,19 @@ type View = (typeof VIEWS)[number];
 
 interface Props {
   slug: string;
-  /** The project's tasks, to walk through the ones that wait on the human. */
-  tasks: Task[];
+  /** The task's project: its tasks, to walk through the ones that wait on
+   * the human, and its readiness. */
+  project: ProjectBoard;
 }
 
 /** One task: what it needs from the human in the middle, the task itself
  * and its history on the side. */
-export function TaskScreen({ slug, tasks }: Props) {
+export function TaskScreen({ slug, project }: Props) {
   const app = useApp();
   const detail = useTaskDetail(app.project, slug);
   const [view, setView] = useState<View>("Task");
-  const waiting = tasks.filter(isWaitingOnYou);
+  const { readiness } = project;
+  const waiting = project.tasks.filter(isWaitingOnYou);
   const position = waiting.findIndex((task) => task.slug === slug);
   const next = waiting.find((task) => task.slug !== slug && waiting.indexOf(task) > position) ?? waiting.find((task) => task.slug !== slug);
   const toBoard = () => app.go({ name: "board" });
@@ -45,7 +47,7 @@ export function TaskScreen({ slug, tasks }: Props) {
           Board
         </button>
         <span className="muted">{app.project}</span>
-        {detail.status === "loaded" && <TaskTitle task={detail.value.task} />}
+        {detail.status === "loaded" && <TaskTitle task={detail.value.task} readiness={readiness} />}
         <span className="grow" />
         {position >= 0 && (
           <span className="muted">
@@ -66,7 +68,7 @@ export function TaskScreen({ slug, tasks }: Props) {
       )}
       {detail.status === "loaded" && (
         <>
-          <PhaseBar task={detail.value.task} />
+          <PhaseBar task={detail.value.task} readiness={readiness} />
           <div className="split">
             <main className="split-main">
               <div className="tabs" role="tablist" aria-label="Views">
@@ -77,14 +79,14 @@ export function TaskScreen({ slug, tasks }: Props) {
                 ))}
               </div>
               {view === "Task" ? (
-                <TaskMain key={`${slug}-${needOf(detail.value.task)}`} detail={detail.value} onDone={onDone} />
+                <TaskMain key={`${slug}-${needOf(detail.value.task, readiness)}`} detail={detail.value} readiness={readiness} onDone={onDone} />
               ) : (
                 <div role="tabpanel" aria-label="Logs">
                   <LogsTab task={detail.value.task} />
                 </div>
               )}
             </main>
-            <TaskAside detail={detail.value} onDone={onDone} />
+            <TaskAside detail={detail.value} readiness={readiness} onDone={onDone} />
           </div>
         </>
       )}
@@ -92,8 +94,8 @@ export function TaskScreen({ slug, tasks }: Props) {
   );
 }
 
-function TaskTitle({ task }: { task: Task }) {
-  const status = statusOf(task);
+function TaskTitle({ task, readiness }: { task: Task; readiness: Readiness }) {
+  const status = statusOf(task, readiness);
   return (
     <>
       <span className="title" title={task.description}>
@@ -108,7 +110,7 @@ function TaskTitle({ task }: { task: Task }) {
   );
 }
 
-function PhaseBar({ task }: { task: Task }) {
+function PhaseBar({ task, readiness }: { task: Task; readiness: Readiness }) {
   if (task.phase === "cancelled") {
     return <p className="phasebar-note">Cancelled</p>;
   }
@@ -118,7 +120,7 @@ function PhaseBar({ task }: { task: Task }) {
       {PHASES.map((phase, index) => (
         <li
           key={phase}
-          className={index < current ? "past" : index === current ? `current tone-${statusOf(task).tone}` : ""}
+          className={index < current ? "past" : index === current ? `current tone-${statusOf(task, readiness).tone}` : ""}
           aria-current={index === current ? "step" : undefined}
         >
           {phaseLabel(phase)}
@@ -128,9 +130,9 @@ function PhaseBar({ task }: { task: Task }) {
   );
 }
 
-function TaskMain({ detail, onDone }: { detail: TaskDetail; onDone(): void }) {
+function TaskMain({ detail, readiness, onDone }: { detail: TaskDetail; readiness: Readiness; onDone(): void }) {
   const { task } = detail;
-  switch (needOf(task)) {
+  switch (needOf(task, readiness)) {
     case "questions":
       return <QuestionsPanel task={task} questions={detail.questions} onDone={onDone} />;
     case "findings":
@@ -140,19 +142,19 @@ function TaskMain({ detail, onDone }: { detail: TaskDetail; onDone(): void }) {
     case "plan":
       return <PlanViewer task={task} files={detail.plan_files} />;
     default:
-      return <Overview detail={detail} />;
+      return <Overview detail={detail} readiness={readiness} />;
   }
 }
 
 /** A task that needs nothing right now: where it stands and what it has. */
-function Overview({ detail }: { detail: TaskDetail }) {
+function Overview({ detail, readiness }: { detail: TaskDetail; readiness: Readiness }) {
   const { task } = detail;
   const answered = detail.questions.filter((question) => question.status === "answered");
   return (
     <>
       <div className="form">
         <div>
-          <h1>{statusOf(task).text}</h1>
+          <h1>{statusOf(task, readiness).text}</h1>
           {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
         </div>
         <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />

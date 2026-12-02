@@ -1,4 +1,4 @@
-import type { AgentSession, HistoryEntry, Outcome, Phase, SchedulerStatus, Task } from "../api/factory";
+import type { AgentSession, HistoryEntry, Outcome, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
 export type Need =
@@ -8,6 +8,7 @@ export type Need =
   | "blocked"
   | "plan"
   | "agent"
+  | "not-ready"
   | "agent-idle"
   | "merge"
   | "nothing";
@@ -33,11 +34,15 @@ const AGENT_WORK: Partial<Record<Phase, string>> = {
   publishing: "opening the pull request",
 };
 
+/** Readiness does not decide whether a task waits on the human: a task
+ * with no agent waits on them either way (not-ready or agent-idle). */
+const READY: Readiness = { ready: true, missing: [] };
+
 export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
-export function needOf(task: Task): Need {
+export function needOf(task: Task, readiness: Readiness): Need {
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
@@ -53,19 +58,22 @@ export function needOf(task: Task): Need {
   if (task.phase === "published") {
     return "merge";
   }
-  return task.agent_running ? "agent" : "agent-idle";
+  if (task.agent_running) {
+    return "agent";
+  }
+  return readiness.ready ? "agent-idle" : "not-ready";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
  * a human gets it going again. That includes a task that is an agent's to
  * move while no agent runs. The backlog is not there: nothing is stopped. */
 export function isWaitingOnYou(task: Task): boolean {
-  return ["questions", "findings", "blocked", "plan", "agent-idle"].includes(needOf(task));
+  return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(needOf(task, READY));
 }
 
 /** Where the task stands, in one sentence. */
-export function statusOf(task: Task): { text: string; tone: Tone } {
-  switch (needOf(task)) {
+export function statusOf(task: Task, readiness: Readiness): { text: string; tone: Tone } {
+  switch (needOf(task, readiness)) {
     case "questions":
       return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
     case "findings":
@@ -76,8 +84,10 @@ export function statusOf(task: Task): { text: string; tone: Tone } {
       return { text: "Waiting on you: approve the plan", tone: "human" };
     case "agent":
       return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
+    case "not-ready":
+      return { text: "Waiting on you: the project is not ready", tone: "human" };
     case "agent-idle":
-      return { text: "Waiting on you: no agent is running", tone: "human" };
+      return { text: `Waiting on you: ${task.problem ?? "no agent is running"}`, tone: "human" };
     case "merge":
       return { text: "Pull request is open. Review and merge it on GitHub.", tone: "neutral" };
     case "start":
@@ -88,16 +98,20 @@ export function statusOf(task: Task): { text: string; tone: Tone } {
 }
 
 /** Why the task waits on the human, as a full sentence for the strip. */
-export function waitingSentence(task: Task): string {
-  switch (needOf(task)) {
+export function waitingSentence(task: Task, readiness: Readiness): string {
+  switch (needOf(task, readiness)) {
     case "questions":
       return `The planner has ${count(task.open_questions, "question")} for you.`;
     case "findings":
       return `Verification found ${count(task.findings_awaiting_decision, "thing")} that ${task.findings_awaiting_decision === 1 ? "needs" : "need"} your decision.`;
     case "plan":
       return "The plan is written and needs your approval before anything is built.";
+    case "not-ready":
+      return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent starts until the project is ready.`;
     case "agent-idle":
-      return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent is running.`;
+      return task.problem === null
+        ? `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent is running.`
+        : `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and its last run did not go through: ${task.problem}.`;
     default:
       return `Stopped in ${phaseLabel(task.phase)}: ${task.blocked}.`;
   }

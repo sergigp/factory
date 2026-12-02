@@ -2,6 +2,7 @@
 //! scripts in this process. Each test asks for the passes over the queue
 //! itself, so nothing here depends on when the server would make one.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::domain::agent::agent_exit::AgentExit;
+use factory_core::domain::agent::agent_session::AgentSession;
 use factory_core::domain::pull_request::pull_request::PullRequest;
 use factory_core::domain::pull_request::pull_request_state::PullRequestState;
 use factory_core::domain::task::outcome::Outcome;
@@ -26,10 +28,15 @@ use factory_core::infrastructure::repositories::file_task_repository::{
 };
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use factory_core::infrastructure::repositories::toml_config_repository::{
+    ConfigRepository, TomlConfigRepository,
+};
 use factory_core::infrastructure::shared::agent_host::AgentHost;
-use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
-use factory_core::test_support::{SLUG, clock, initialise_project, now, slug, task_in};
+use factory_core::test_support::{
+    SLUG, clock, initialise_project, now, slug, task_in, with_playbooks, without_playbooks,
+};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::wiring::{Ports, TestWiring};
 use tokio::sync::broadcast;
@@ -42,6 +49,7 @@ use crate::test_support::{
 };
 
 const PROJECT: &str = "repository";
+const NOT_READY: &str = "yarrtube";
 const PLANNING_LOG: &str = "20260101T000000Z-planning.jsonl";
 
 #[test]
@@ -190,6 +198,113 @@ fn it_should_go_on_starting_agents_for_the_projects_that_are_not_paused() {
 
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_not_start_tasks_of_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let not_ready = not_ready_project(&dir, &[waiting("json-output", 1)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+    assert_eq!(not_ready.list().unwrap(), vec![waiting("json-output", 1)]);
+}
+
+#[test]
+fn it_should_start_a_task_once_its_project_becomes_ready() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    let not_ready = Arc::new(not_ready_project(&dir, &[waiting("json-output", 0)]));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&not_ready)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    scheduler.schedule();
+    let before = scheduler.wait_idle(LONG).then(|| started(&agents));
+    declare_playbooks(&dir, NOT_READY);
+    scheduler.schedule();
+
+    assert_eq!(before, Some(vec![]));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec!["json-output"]);
+}
+
+#[test]
+fn it_should_show_why_a_task_of_a_project_that_is_not_ready_waits() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[waiting("json-output", 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+
+    let status = scheduler.status();
+
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            queue: vec![QueuedTaskView {
+                project: NOT_READY.to_string(),
+                problem: Some(format!(
+                    "project 'yarrtube' is not ready: {}",
+                    without_playbooks().missing.join("; ")
+                )),
+                ..queued("json-output", 0)
+            }],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
+fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let gone = Arc::new(GoneAtCheck {
+        agents: agents.clone(),
+        checks: AtomicUsize::new(0),
+        gone_at: 2,
+    });
+    let scheduler = scheduler_over(&dir, EventBus::new(), gone, 3);
+
+    scheduler.schedule();
+    let refused = scheduler.wait_idle(LONG).then(|| started(&agents));
+    scheduler.schedule();
+
+    assert_eq!(refused, Some(vec![]));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_announce_a_change_of_readiness() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, Arc::new(InMemoryAgentRunner::with(vec![])), 3);
+
+    scheduler.schedule();
+    scheduler.schedule();
+    let unchanged = all(&mut heard);
+    declare_playbooks(&dir, NOT_READY);
+    scheduler.schedule();
+    scheduler.schedule();
+
+    assert_eq!(unchanged, vec![]);
+    assert_eq!(
+        all(&mut heard),
+        vec![Event {
+            project: NOT_READY.to_string(),
+            task: None,
+            kind: EventKind::Changed,
+        }]
+    );
 }
 
 #[test]
@@ -401,37 +516,6 @@ fn it_should_fail_to_run_a_task_an_agent_already_runs() {
 }
 
 #[test]
-fn it_should_say_a_task_changed_once_its_agent_could_not_be_started() {
-    let dir = TestFactoryDir::new();
-    let tasks = project(&dir, &[waiting(SLUG, 0)]);
-    let agents = Arc::new(InMemoryAgentRunner::missing(
-        "the agent's command `claude` was not found",
-    ));
-    let events = EventBus::new();
-    let mut heard = events.subscribe();
-    let scheduler = scheduler(&dir, events, agents, 3);
-
-    scheduler.schedule();
-
-    assert!(scheduler.wait_idle(LONG));
-    assert_eq!(
-        scheduler.status(),
-        Ok(SchedulerView {
-            queue: vec![QueuedTaskView {
-                problem: Some(
-                    "cannot run 'add-due-dates': the agent's command `claude` was not found"
-                        .to_string()
-                ),
-                ..queued(SLUG, 0)
-            }],
-            ..idle(3)
-        })
-    );
-    assert_eq!(all(&mut heard), vec![event(SLUG, EventKind::Changed)]);
-    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
-}
-
-#[test]
 fn it_should_start_a_task_once_another_process_stops_running_it() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
@@ -479,8 +563,8 @@ fn it_should_fail_to_run_a_task_whose_agent_cannot_be_started() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "not-ready-to-run",
-            "cannot run 'add-due-dates': the agent's command `claude` was not found"
+            "project-not-ready",
+            "project 'repository' is not ready: the agent's command `claude` was not found"
         ))
     );
 }
@@ -969,6 +1053,53 @@ fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
         dir.paths().root(),
         ports,
     )))
+}
+
+/// Agents whose command is missing at one check only: the `gone_at`th,
+/// counted from 1.
+struct GoneAtCheck {
+    agents: Arc<InMemoryAgentRunner>,
+    checks: AtomicUsize,
+    gone_at: usize,
+}
+
+impl AgentRunner for GoneAtCheck {
+    fn check(&self) -> anyhow::Result<()> {
+        let check = self.checks.fetch_add(1, Ordering::SeqCst) + 1;
+        if check == self.gone_at {
+            anyhow::bail!("the agent's command `claude` was not found");
+        }
+        self.agents.check()
+    }
+
+    fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+        self.agents.run(session)
+    }
+
+    fn finds_worktree(&self, session: &AgentSession) -> bool {
+        self.agents.finds_worktree(session)
+    }
+}
+
+/// A project named `yarrtube`, set up by `init` and no further: it
+/// declares no playbook, so it is not ready. With these tasks.
+fn not_ready_project(dir: &TestFactoryDir, tasks: &[Task]) -> FileTaskRepository {
+    initialise_project(&dir.home(), NOT_READY, "/code/yarrtube");
+    let repository = FileTaskRepository::new(FactoryPaths::at(
+        "/code/yarrtube",
+        dir.home().join(NOT_READY),
+    ));
+    tasks.iter().for_each(|task| repository.save(task).unwrap());
+    repository
+}
+
+/// Declares a playbook for every phase in the config of `project`, whose
+/// files `project()` wrote.
+fn declare_playbooks(dir: &TestFactoryDir, project: &str) {
+    let paths = FactoryPaths::at("/code/yarrtube", dir.home().join(project));
+    let configs = TomlConfigRepository::new(paths);
+    let config = configs.find().unwrap().unwrap();
+    configs.save(&with_playbooks(config)).unwrap();
 }
 
 /// A caller that works in the repository of `dir`.

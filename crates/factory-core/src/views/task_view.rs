@@ -53,6 +53,9 @@ pub struct TaskView {
     /// The checks that failed the last time the gate was tried in this
     /// phase, if it has failed.
     pub failed_checks: Option<String>,
+    /// Why the task's last run from the queue did not start or failed, as
+    /// the scheduler recorded it. Only the server fills it in.
+    pub problem: Option<String>,
     pub next_steps: Vec<String>,
     pub updated_at: String,
 }
@@ -72,6 +75,7 @@ impl From<Task> for TaskView {
         Self {
             next_steps: task.next_steps(),
             failed_checks: task.failed_checks(),
+            problem: None,
             branch: task.branch(),
             task_dir: None,
             playbook: None,
@@ -176,6 +180,9 @@ impl fmt::Display for TaskView {
         if self.agent_running {
             writeln!(f, "  agent:        running")?;
         }
+        if let Some(problem) = &self.problem {
+            writeln!(f, "  problem:      {problem}")?;
+        }
         self.next_steps
             .iter()
             .try_for_each(|step| writeln!(f, "  next:         {step}"))
@@ -236,6 +243,31 @@ mod tests {
              \x20 description:  Add due dates\n\
              \x20 waits on:     agent\n"
         );
+    }
+
+    #[test]
+    fn it_should_show_the_problem_line_in_the_task_status() {
+        let view = TaskView {
+            branch: None,
+            round_cap: None,
+            next_steps: vec![],
+            problem: Some("task 'add-due-dates' has no worktree to work in".to_string()),
+            ..task()
+        };
+        let unset = serde_json::to_value(TaskView {
+            problem: None,
+            ..task()
+        })
+        .unwrap();
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building]\n\
+             \x20 description:  Add due dates\n\
+             \x20 waits on:     agent\n\
+             \x20 problem:      task 'add-due-dates' has no worktree to work in\n"
+        );
+        assert_eq!(unset.get("problem"), Some(&serde_json::Value::Null));
     }
 
     #[test]

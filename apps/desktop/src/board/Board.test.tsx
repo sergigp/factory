@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { ProjectBoard } from "../api/factory";
-import { boardProject } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { Board } from "./Board";
 
@@ -74,10 +74,29 @@ it("should show how to start in a project with no tasks", async () => {
 });
 
 it("should say a project could not be read", async () => {
-  const broken: ProjectBoard = { name: "broken", repository: "~/broken", tasks: [], error: "config.toml: missing field `repository`" };
+  const broken: ProjectBoard = { name: "broken", repository: "~/broken", tasks: [], error: "config.toml: missing field `repository`", readiness: READY };
   renderInApp(<Board projects={[broken]} project={broken} onProject={() => undefined} />, "broken");
 
   expect(screen.getByText("Could not read this project: config.toml: missing field `repository`")).toBeInTheDocument();
+});
+
+it("should show what is missing above the board of a project that is not ready", async () => {
+  const fresh: ProjectBoard = { ...(await boardProject("dotfiles")), readiness: WITHOUT_PLAYBOOKS };
+  renderInApp(<Board projects={[fresh]} project={fresh} onProject={() => undefined} />, "dotfiles");
+
+  const notice = screen.getByRole("alert");
+  expect([
+    within(notice).getByText("This project is not ready: nothing can start in it until it is.").tagName,
+    within(notice).getAllByRole("listitem").map((item) => item.textContent),
+    notice.compareDocumentPosition(screen.getByRole("heading", { name: "No tasks in dotfiles yet" })) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ]).toEqual(["P", WITHOUT_PLAYBOOKS.missing, Node.DOCUMENT_POSITION_FOLLOWING]);
+});
+
+it("should not show the notice for a ready project", async () => {
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  expect(screen.queryByText("This project is not ready: nothing can start in it until it is.")).not.toBeInTheDocument();
 });
 
 async function allProjects(): Promise<ProjectBoard[]> {

@@ -11,6 +11,7 @@ pub mod playbook_finder;
 pub mod project_finder;
 pub mod question_finder;
 pub mod question_recorder;
+pub mod readiness_checker;
 pub mod task_advancer;
 pub mod task_answerer;
 pub mod task_canceller;

@@ -65,7 +65,7 @@ The factory's output is now an open pull request (`published`); a human reviews 
 - **#13 Commit guidance.** The playbook convention covers "commit, do not push". Still unsaid: the commit convention, and one commit or several.
 - **#15 Whether documentation outside the task list (the README) is in scope for building.**
 - **Verification's gate for findings: done.** The gate fails while a finding waits for a decision or for a decided fix. What it cannot check is that the agent recorded everything it found.
-- **A missing playbook: done for the server's runs,** whose preflight refuses to start while the task's phase, or one still ahead of it, has none. An agent driven by hand could still report done there.
+- **A missing playbook: done for the server's runs,** whose preflight, the project's readiness, refuses to start while any agent phase has none. An agent driven by hand could still report done there.
 - **"Update the plan" is not a decision.** A finding is decided `fix` or `leave`. When the code is right and the plan is stale, the only choice is `leave`.
 
 ## 6. Playbook follow-ups, deferred
@@ -151,13 +151,13 @@ Done, after the first real tasks showed the verbs were uneven:
 - "The needs-human flag" is `blocked` on the task, in the status and in the docs. The outcome an agent reports is still `needs-human`.
 - `--run` is gone from the human verbs: they only change state, and the server's scheduler starts the agents. `factory run <task>` asks it to start one task now.
 - `--advance` is gone from `report`: an agent says how its phase ended and stops, and whoever started it checks the gate. `factory advance` stays for driving a task by hand.
-- A run has a preflight: the agent's command, the `gh` login, and a playbook for the task's phase and each one after it.
+- A run has a preflight, the project's readiness: `git`, the agent's command, the `gh` login, a `timeout_minutes` of at least 1, the programs the project's checks and commands run, and a playbook for every agent phase. `plan` and `build` check it too, before they change anything.
 - Task files written before the renames are still read.
 
 Still open:
 
-- **The preflight does not check the tools a playbook needs** (`openspec`, the project's own commands), only what the binary itself uses.
-- **A task the scheduler cannot start waits until something asks again.** It is shown with why in `factory scheduler status`, and tried again when the task changes or on `factory run`; fixing the cause alone (installing a playbook, logging `gh` in) does not start it.
+- **The preflight does not check the tools a playbook needs beyond the declared ones.** The programs the project's checks and commands run are checked now (`openspec` when a check runs it); a tool a playbook tells the agent to use and no check runs is not.
+- **A task the scheduler cannot start waits until something asks again, unless its project was not ready.** Done for readiness: a task of a project that is not ready is started by itself once the project is (a playbook installed, `gh` logged in). Any other failure is still shown with why in `factory scheduler status` and tried again only when the task changes or on `factory run`.
 
 - **`factory feedback` only works in `ready-to-build`.** It should work in every phase, published included: after the first real tasks, the moment a human has something to say was most often when reading the pull request, and then the only moves are `close` and `cancel`. To decide before building it:
   - Where the task goes. Feedback on the plan goes back to planning; feedback on the code ("rename this", "this test is flaky") only needs building. Either the human says which, or planning always runs and decides that the plan stands.

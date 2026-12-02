@@ -26,15 +26,15 @@ The API SHALL have these routes, each answering the JSON of the view named in it
 
 #### Scenario: Projects
 - **WHEN** a client sends `GET /projects`
-- **THEN** the answer is an array of `{name, repository}`
+- **THEN** the answer is an array of `{name, repository, readiness}`, `readiness` being `{ready, missing}` (see `project-readiness`)
 
 #### Scenario: Init
 - **WHEN** a client sends `POST /projects` with `{"repository": "<absolute path>"}`
-- **THEN** the repository is set up and the answer is the `init` view (`created`, `base_branch`, `config_file`, …)
+- **THEN** the repository is set up and the answer is the `init` view (`created`, `base_branch`, `config_file`, `readiness`, …)
 
 #### Scenario: Board of every project
 - **WHEN** a client sends `GET /tasks`, optionally with `waiting=true`
-- **THEN** the answer is an array of `{name, repository, tasks, error}`, one per project, `error` set when that project's tasks could not be read
+- **THEN** the answer is an array of `{name, repository, readiness, tasks, error}`, one per project, `error` set when that project's tasks could not be read, and each task carrying its `problem`
 - **AND** with a `project` query the answer is 400 `invalid-input` "--all lists every project; it cannot be combined with --project"
 
 #### Scenario: Project routes
@@ -137,7 +137,7 @@ Every API answer that is not a success SHALL have the body `{"error": "<message>
 #### Scenario: Status per code
 - **WHEN** the API refuses with `project-not-found`, `question-not-found`, `finding-not-found`, `playbook-not-found` or `log-not-found`
 - **THEN** the status is 404
-- **AND** `illegal-move`, `blocked`, `not-blocked`, `already-running`, `no-agent-works`, `not-ready-to-run`, `not-initialised`, `decisions-pending`, `pull-request-not-merged`, `work-would-be-lost`, `already-exists`, `not-in-repository` and every other code are 409
+- **AND** `illegal-move`, `blocked`, `not-blocked`, `already-running`, `no-agent-works`, `project-not-ready`, `not-initialised`, `decisions-pending`, `pull-request-not-merged`, `work-would-be-lost`, `already-exists`, `not-in-repository` and every other code are 409
 
 #### Scenario: Illegal move
 - **WHEN** a client posts `…/tasks/add-due-dates/build` for a task in the backlog
@@ -154,6 +154,10 @@ Every API answer that is not a success SHALL have the body `{"error": "<message>
 #### Scenario: Run on a stopping server
 - **WHEN** a client posts `…/tasks/add-due-dates/run` while the server is stopping
 - **THEN** the answer is 503 with `{"error": "the factory server is stopping: it starts no agent", "code": "server-stopping"}`
+
+#### Scenario: Project not ready
+- **WHEN** a client posts `…/tasks/add-due-dates/plan` in a project that is not ready
+- **THEN** the answer is 409 with code `project-not-ready`, and no worktree is created
 
 ### Requirement: Unknown routes, verbs and methods
 A path under `/api` matching no route SHALL be 404 `not-found` "the API has no route <path>"; a task verb not listed SHALL be 404 `not-found` "the API has no verb '<verb>'". A route asked with a method it does not take SHALL be refused with code `not-found` and status 405, "the API has no <METHOD> <path>": the one status that does not follow from the code. `HEAD` SHALL be answered on every `GET` route.

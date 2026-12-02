@@ -72,6 +72,7 @@ function waiting(changes: Partial<Task>): Task {
     blocked: null,
     failed_gates: 0,
     failed_checks: null,
+    problem: null,
     pull_request_url: null,
     worktree: null,
     branch: null,

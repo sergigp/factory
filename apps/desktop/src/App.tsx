@@ -107,7 +107,7 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
         <>
           {dialog === null && <Messages />}
           {route.name === "task" ? (
-            <TaskScreen key={route.slug} slug={route.slug} tasks={project.tasks} />
+            <TaskScreen key={route.slug} slug={route.slug} project={project} />
           ) : (
             <Board projects={projects} project={project} onProject={selectProject} />
           )}

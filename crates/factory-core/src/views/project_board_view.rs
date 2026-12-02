@@ -2,6 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::readiness_view::ReadinessView;
 use super::task_view::{TaskListView, TaskView};
 use crate::domain::project::project::Project;
 use crate::domain::task::errors::TaskError;
@@ -12,6 +13,7 @@ use crate::domain::task::task_summary::TaskSummary;
 pub struct ProjectBoardView {
     pub name: String,
     pub repository: String,
+    pub readiness: ReadinessView,
     pub tasks: Vec<TaskView>,
     /// Set when this project's tasks could not be read; the other projects
     /// are still shown.
@@ -31,7 +33,11 @@ pub struct ProjectBoardListView {
 
 impl ProjectBoardView {
     /// A project whose tasks could not be read is still shown, with why.
-    pub fn new(project: Project, tasks: Result<Vec<TaskSummary>, TaskError>) -> Self {
+    pub fn new(
+        project: Project,
+        readiness: ReadinessView,
+        tasks: Result<Vec<TaskSummary>, TaskError>,
+    ) -> Self {
         let (tasks, error) = match tasks {
             Ok(tasks) => (tasks.into_iter().map(TaskView::from).collect(), None),
             Err(error) => (vec![], Some(format!("{:#}", anyhow::Error::from(error)))),
@@ -39,6 +45,7 @@ impl ProjectBoardView {
         Self {
             name: project.name,
             repository: project.repository.display().to_string(),
+            readiness,
             tasks,
             error,
         }
@@ -58,6 +65,9 @@ impl fmt::Display for ProjectBoardListView {
                     writeln!(f)?;
                 }
                 writeln!(f, "{}  ({})", project.name, project.repository)?;
+                if !project.readiness.ready {
+                    writeln!(f, "not ready: {}", project.readiness.missing.join("; "))?;
+                }
                 match &project.error {
                     Some(error) => writeln!(f, "could not read the tasks: {error}"),
                     None => write!(
@@ -79,7 +89,7 @@ mod tests {
 
     use super::*;
     use crate::domain::task::phase::Phase;
-    use crate::test_support::task_in;
+    use crate::test_support::{ready, task_in};
 
     #[test]
     fn it_should_show_every_project_with_its_tasks() {
@@ -87,9 +97,10 @@ mod tests {
             projects: vec![
                 ProjectBoardView::new(
                     project("todo-cli"),
+                    ready(),
                     Ok(vec![summary(Phase::Building), summary(Phase::Backlog)]),
                 ),
-                ProjectBoardView::new(project("api"), Ok(vec![])),
+                ProjectBoardView::new(project("api"), ready(), Ok(vec![])),
             ],
             waiting_only: false,
         };
@@ -111,11 +122,12 @@ mod tests {
             projects: vec![
                 ProjectBoardView::new(
                     project("todo-cli"),
+                    ready(),
                     Err(TaskError::Infrastructure(
                         anyhow::anyhow!("Permission denied").context("could not read tasks"),
                     )),
                 ),
-                ProjectBoardView::new(project("api"), Ok(vec![])),
+                ProjectBoardView::new(project("api"), ready(), Ok(vec![])),
             ],
             waiting_only: true,
         };

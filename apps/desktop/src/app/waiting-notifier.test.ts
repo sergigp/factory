@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { ProjectBoard, Task } from "../api/factory";
 import { createServerEvents, type EventStream } from "../api/server-events";
 import type { SystemNotification, SystemNotifications, TaskTarget } from "../api/system-notifications";
+import { READY } from "../test-support/fake-board";
 import { createWaitingNotifier } from "./waiting-notifier";
 
 const TARGET: TaskTarget = { project: "todo-cli", task: "add-tags" };
@@ -245,7 +246,7 @@ function settled(): Promise<void> {
 }
 
 function board(tasks: Task[]): ProjectBoard {
-  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null };
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null, readiness: READY };
 }
 
 function task(changes: Partial<Task>): Task {
@@ -256,6 +257,7 @@ function task(changes: Partial<Task>): Task {
     blocked: null,
     failed_gates: 0,
     failed_checks: null,
+    problem: null,
     pull_request_url: null,
     worktree: null,
     branch: null,

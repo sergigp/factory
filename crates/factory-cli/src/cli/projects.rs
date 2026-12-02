@@ -13,7 +13,9 @@ mod tests {
 
     use super::*;
     use crate::cli::init;
-    use crate::cli::test_support::{client, client_outside, commit_config, initialise_project};
+    use crate::cli::test_support::{
+        client, client_outside, commit_config, initialise_project, without_playbooks,
+    };
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
     use factory_core::views::project_view::ProjectView;
@@ -33,9 +35,17 @@ mod tests {
                 project_view("todo-cli", "/code/todo-cli"),
             ]))
         );
+        let not_ready: String = without_playbooks()
+            .missing
+            .iter()
+            .map(|item| format!("    - {item}\n"))
+            .collect();
         assert_eq!(
             response.unwrap().to_string(),
-            "api       /code/api\ntodo-cli  /code/todo-cli\n"
+            format!(
+                "api       /code/api\n  not ready:\n{not_ready}todo-cli  /code/todo-cli\n  not \
+                 ready:\n{not_ready}"
+            )
         );
     }
 
@@ -68,6 +78,7 @@ mod tests {
         ProjectView {
             name: name.to_string(),
             repository: PathBuf::from(repository).display().to_string(),
+            readiness: without_playbooks(),
         }
     }
 }

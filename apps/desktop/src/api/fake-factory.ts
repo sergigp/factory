@@ -1,4 +1,4 @@
-import { Refusal, type Factory, type GateCheck, type ProjectBoard, type SchedulerStatus } from "./factory";
+import { type Factory, type GateCheck, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -23,6 +23,12 @@ export interface FakeFactory extends Factory {
   refuse(verb: Verb, error: Error): void;
   /** Calls of `verb` go through again. */
   allow(verb: Verb): void;
+  /** The project reads as `readiness` from now on, as when its setup
+   * changes on the server. */
+  setReadiness(project: string, readiness: Readiness): void;
+  /** The task carries `problem`, as when the scheduler could not start its
+   * agent. */
+  setProblem(project: string, slug: string, problem: string): void;
   /** Back to the sample board, with nothing refused. Agents started before
    * do nothing any more. */
   reset(): void;
@@ -38,6 +44,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
    * since finds the generation moved on, and does nothing. */
   let generation = 0;
   const refusals = new Map<Verb, Error>();
+  const readiness = new Map<string, Readiness>();
   const listeners = new Set<() => void>();
 
   const changed = () => listeners.forEach((listener) => listener());
@@ -115,6 +122,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
   const seed = () => {
     generation += 1;
     refusals.clear();
+    readiness.clear();
     projects = seedProjects(now());
     projects.forEach((project) =>
       project.tasks.filter((task) => task.task.agent_running).forEach((task) => drive(project.name, task.task.slug)),
@@ -129,6 +137,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         projects.map((project) => ({
           name: project.name,
           repository: project.repository,
+          readiness: readiness.get(project.name) ?? { ready: true, missing: [] },
           tasks: project.tasks.map((task) => task.task),
           error: null,
         })),
@@ -200,6 +209,13 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     },
     allow: (verb) => {
       refusals.delete(verb);
+    },
+    setProblem: (project, slug, problem) => {
+      change(project, slug, (task) => ({ ...task, task: { ...task.task, problem } }));
+    },
+    setReadiness: (project, set) => {
+      readiness.set(project, set);
+      changed();
     },
     reset: () => {
       seed();

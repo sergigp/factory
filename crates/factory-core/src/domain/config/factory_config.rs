@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::agent_config::AgentConfig;
 use super::commands::Commands;
+use super::declared_program::DeclaredProgram;
 use super::phase_config::PhaseConfig;
 use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
@@ -12,6 +13,14 @@ use crate::domain::task::task_slug::TaskSlug;
 const TASK: &str = "{task}";
 /// The shell's word that negates a command's exit status.
 const NEGATION: &str = "!";
+/// First words the shell runs itself: no program to look up.
+const SHELL_BUILTINS: [&str; 32] = [
+    "cd", "export", "set", "unset", "source", ".", ":", "exec", "eval", "exit", "command", "type",
+    "time", "read", "trap", "wait", "umask", "ulimit", "alias", "local", "return", "shift", "test",
+    "[", "[[", "true", "false", "if", "for", "while", "until", "case",
+];
+/// What a first word starts with when it opens a subshell or a group.
+const SHELL_OPENERS: [char; 2] = ['(', '{'];
 
 /// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,6 +120,25 @@ impl FactoryConfig {
             })
     }
 
+    /// The program each declared check and command runs first, once per
+    /// program, in written order, naming the first declaration that uses
+    /// it. A shell builtin or keyword is no program.
+    pub fn declared_programs(&self) -> Vec<DeclaredProgram> {
+        self.declarations()
+            .into_iter()
+            .filter_map(|(used_by, command)| {
+                program(&command)
+                    .filter(|program| is_looked_up(program))
+                    .map(|program| DeclaredProgram { program, used_by })
+            })
+            .fold(vec![], |mut programs, declared| {
+                if !programs.iter().any(|seen| seen.program == declared.program) {
+                    programs.push(declared);
+                }
+                programs
+            })
+    }
+
     fn phase_config(&self, phase: Phase) -> Option<&PhaseConfig> {
         match phase {
             Phase::Planning => Some(&self.planning),
@@ -119,6 +147,24 @@ impl FactoryConfig {
             Phase::Publishing => Some(&self.publishing),
             _ => None,
         }
+    }
+
+    /// Every declared check and command, in written order, each with where
+    /// it is declared: the phases' checks, then the commands.
+    fn declarations(&self) -> Vec<(String, String)> {
+        let checks = Phase::ALL
+            .into_iter()
+            .filter_map(|phase| self.phase_config(phase).map(|config| (phase, config)))
+            .flat_map(|(phase, config)| {
+                config.checks.iter().map(move |(name, command)| {
+                    (format!("the {phase} check '{name}'"), command.clone())
+                })
+            });
+        let commands = self
+            .command_checks()
+            .into_iter()
+            .map(|check| (format!("the {} command", check.name), check.command));
+        checks.chain(commands).collect()
     }
 
     fn command_checks(&self) -> Vec<Check> {
@@ -142,6 +188,16 @@ fn program(command: &str) -> Option<String> {
         .skip(usize::from(negated))
         .find(|word| !is_assignment(word))
         .filter(|word| word != NEGATION)
+}
+
+/// Whether a first word names a program the factory can look up: not one
+/// the shell runs itself, nor one it expands into what the factory cannot
+/// tell.
+fn is_looked_up(program: &str) -> bool {
+    !SHELL_BUILTINS.contains(&program)
+        && !program.starts_with(SHELL_OPENERS)
+        && !program.starts_with('~')
+        && !program.contains('$')
 }
 
 fn shell_words(command: &str) -> Vec<String> {
@@ -208,6 +264,75 @@ mod tests {
         let config = config_with_checks(&[("unbalanced", "FOO=\"a cmd --flag")]);
 
         assert_eq!(config.allowed_tools(), vec!["Read", "Bash(cmd *)"]);
+    }
+
+    #[test]
+    fn it_should_take_the_program_a_command_runs_first() {
+        let config = FactoryConfig {
+            commands: Commands {
+                build: Some("cargo build".to_string()),
+                test: Some("cargo test".to_string()),
+                lint: None,
+            },
+            ..config_with_checks(&[("no todo", "! FOO=1 grep -r TODO src")])
+        };
+
+        assert_eq!(
+            config.declared_programs(),
+            vec![
+                DeclaredProgram {
+                    program: "grep".to_string(),
+                    used_by: "the building check 'no todo'".to_string(),
+                },
+                DeclaredProgram {
+                    program: "cargo".to_string(),
+                    used_by: "the build command".to_string(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_not_look_up_shell_builtins() {
+        let config = FactoryConfig {
+            commands: Commands::default(),
+            ..config_with_checks(&[("web tests", "cd web && npm test")])
+        };
+
+        assert_eq!(config.declared_programs(), vec![]);
+    }
+
+    #[test]
+    fn it_should_not_look_up_shell_syntax() {
+        let config = FactoryConfig {
+            commands: Commands {
+                lint: Some("(cd web && npm run lint)".to_string()),
+                ..Commands::default()
+            },
+            ..config_with_checks(&[
+                ("grouped", "{ cargo fmt --check; }"),
+                ("placeholder", ": placeholder"),
+                ("bash test", "[[ -f x ]]"),
+                ("has jq", "command -v jq"),
+                ("done", "exit 0"),
+            ])
+        };
+
+        assert_eq!(config.declared_programs(), vec![]);
+    }
+
+    #[test]
+    fn it_should_not_look_up_a_program_the_shell_expands() {
+        let config = FactoryConfig {
+            commands: Commands {
+                lint: Some("~/bin/x run".to_string()),
+                test: Some("$CARGO test".to_string()),
+                ..Commands::default()
+            },
+            ..config_with_checks(&[("home tool", "$HOME/bin/x"), ("tools", "${TOOLS}/x")])
+        };
+
+        assert_eq!(config.declared_programs(), vec![]);
     }
 
     fn config_with_checks(checks: &[(&str, &str)]) -> FactoryConfig {

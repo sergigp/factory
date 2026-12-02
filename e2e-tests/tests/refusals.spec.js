@@ -32,35 +32,27 @@ test('a gate that keeps failing stops the task, and the board shows what failed'
   await expect(page.getByRole('tabpanel').getByText('Write the plan file this time.')).toBeVisible()
 })
 
-test("the factory's refusal to start an agent it cannot find is shown in its own words", async ({ page, factory }) => {
+test('a project that is not set up says what it misses, starts nothing, and starts once it is set up', async ({ page, factory }) => {
   const missing = join(factory.paths.root, 'no-such-agent')
   factory.useAgentCommand(missing)
-  factory.slowLoginCheck(2000)
   factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
   await page.goto('/')
-  await page.getByRole('region', { name: 'Backlog' }).getByRole('button', { name: 'Start planning' }).click()
 
-  // While the scheduler's run holds the task, checking what its agent
-  // needs, the board reads it (another client's change makes it): an agent
-  // seems to run it. Once the run gives up, the board must hear that none
-  // does.
-  await expect.poll(() => factory.loginChecks()).toBe(1)
-  factory.cli('add', 'Add reminders', '--slug', 'add-reminders')
-  const planning = page.getByRole('region', { name: 'Planning' })
-  await expect(planning.getByText('Agent is planning')).toBeVisible()
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
-  await expect(waiting.getByText('It is ready for planning, and no agent is running.')).toBeVisible()
+  // The board says what the project misses, and planning cannot start.
+  const notReady = page.getByRole('alert').filter({ hasText: 'This project is not ready' })
+  await expect(notReady).toContainText(`the agent's command \`${missing}\` was not found`)
+  const backlog = page.getByRole('region', { name: 'Backlog' })
+  await expect(backlog.getByRole('button', { name: 'Start planning' })).toBeDisabled()
 
-  factory.slowLoginCheck(0)
-  await waiting.getByRole('button', { name: 'Start agent' }).click()
-  const refusal = page.getByRole('alert')
-  await expect(refusal.getByText('The factory refused')).toBeVisible()
-  await expect(refusal.getByText(`the agent's command \`${missing}\` was not found`, { exact: false })).toBeVisible()
+  // Another client is refused too, and the task stays where it was.
+  expect(() => factory.cli('plan', 'add-due-dates')).toThrow(/project 'todo-cli' is not ready/)
+  expect(factory.status('add-due-dates')).toMatchObject({ phase: 'backlog', worktree: null })
 
-  // Once the config names an agent that is there, starting it works.
+  // Once the config names an agent that is there, planning starts.
   factory.useAgentCommand(null)
-  await waiting.getByRole('button', { name: 'Start agent' }).click()
-  await expect(refusal).toBeHidden()
+  await expect(notReady).toBeHidden()
+  await backlog.getByRole('button', { name: 'Start planning' }).click()
+  const waiting = page.getByRole('region', { name: 'Waiting on you' })
   await expect(waiting.getByRole('button', { name: 'Review plan' })).toBeVisible()
 })
 

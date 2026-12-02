@@ -1,4 +1,4 @@
-import type { ProjectBoard, Task } from "../api/factory";
+import type { ProjectBoard, Readiness, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { factory } from "../api/current-factory";
 import { openInEditor } from "../app/open-outside";
@@ -7,13 +7,15 @@ import { count, isWaitingOnYou, needOf, waitingSentence } from "./task-text";
 
 interface Props {
   tasks: Task[];
+  /** The readiness of the project the tasks are in. */
+  readiness: Readiness;
   /** Other projects with something waiting, so nothing is missed from here. */
   elsewhere: ProjectBoard[];
   onProject(name: string): void;
 }
 
 /** What stopped for the human in this project, each with its next move. */
-export function WaitingStrip({ tasks, elsewhere, onProject }: Props) {
+export function WaitingStrip({ tasks, readiness, elsewhere, onProject }: Props) {
   const waiting = tasks.filter(isWaitingOnYou);
   const others = elsewhere
     .map((project) => ({ name: project.name, waiting: project.tasks.filter(isWaitingOnYou).length }))
@@ -34,7 +36,7 @@ export function WaitingStrip({ tasks, elsewhere, onProject }: Props) {
       {waiting.length > 0 && (
         <div className="strip-cards">
           {waiting.map((task) => (
-            <WaitingCard key={task.slug} task={task} />
+            <WaitingCard key={task.slug} task={task} readiness={readiness} />
           ))}
         </div>
       )}
@@ -42,9 +44,9 @@ export function WaitingStrip({ tasks, elsewhere, onProject }: Props) {
   );
 }
 
-function WaitingCard({ task }: { task: Task }) {
+function WaitingCard({ task, readiness }: { task: Task; readiness: Readiness }) {
   const app = useApp();
-  const need = needOf(task);
+  const need = needOf(task, readiness);
   const open = () => app.go({ name: "task", slug: task.slug });
   const openWorktree = (worktree: string) => openInEditor(worktree).catch((error) => app.notify(messageOf(error)));
 
@@ -53,7 +55,7 @@ function WaitingCard({ task }: { task: Task }) {
       <button type="button" className="card-title" onClick={open}>
         {task.description}
       </button>
-      <p>{waitingSentence(task)}</p>
+      <p>{waitingSentence(task, readiness)}</p>
       {need === "blocked" && task.failed_checks && <p className="muted">Failed check: {task.failed_checks}.</p>}
       <div className="actions">
         {need === "plan" && (

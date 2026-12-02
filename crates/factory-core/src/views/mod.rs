@@ -10,6 +10,7 @@ pub mod plan_view;
 pub mod project_board_view;
 pub mod project_view;
 pub mod question_view;
+pub mod readiness_view;
 pub mod remove_view;
 pub mod scheduler_view;
 pub mod task_view;

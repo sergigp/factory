@@ -28,13 +28,14 @@ use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRun
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, after, clock, config_repository, idle, initialise_project, reported_in, slug,
-    some_config, some_task, task_in, task_repository,
+    SLUG, after, clock, config_repository, idle, initialise_project, ready_for_agents, reported_in,
+    slug, some_config, some_task, task_in, task_repository, without_playbooks,
 };
 use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::gate_view::{GateCheckView, GateView};
 use factory_core::views::log_view::{LogListView, LogSummaryView, LogView};
 use factory_core::views::plan_view::{PlanFileView, PlanView};
+use factory_core::views::project_board_view::ProjectBoardListView;
 use factory_core::views::project_view::{ProjectListView, ProjectView};
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::{TaskListView, TaskView};
@@ -126,6 +127,7 @@ fn it_should_list_the_projects() {
             ProjectListView(vec![ProjectView {
                 name: "todo-cli".to_string(),
                 repository: "/code/todo-cli".to_string(),
+                readiness: without_playbooks(),
             }])
         )
     );
@@ -925,6 +927,7 @@ fn it_should_refuse_the_timeline_of_a_missing_task() {
 #[test]
 fn it_should_send_an_event_after_a_command() {
     let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
     task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
     let server = serve(api(&dir));
     let mut events = listen(&server);
@@ -1101,6 +1104,68 @@ fn it_should_fail_to_run_a_task_no_agent_works_on() {
 }
 
 #[test]
+fn it_should_answer_project_not_ready_with_409() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/plan",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new(
+                "project-not-ready",
+                format!(
+                    "project 'repository' is not ready: {}",
+                    without_playbooks().missing.join("; ")
+                )
+            )
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let server = serve(api_with(&dir, &agents));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new(
+                "project-not-ready",
+                format!(
+                    "project 'repository' is not ready: {}",
+                    without_playbooks().missing.join("; ")
+                )
+            )
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+    assert_eq!(started(&agents), Vec::<String>::new());
+}
+
+#[test]
 fn it_should_start_an_agent_for_a_task_a_command_left_waiting_on_one() {
     let dir = TestFactoryDir::new();
     let approved = Task {
@@ -1156,6 +1221,55 @@ fn it_should_start_the_agents_of_the_tasks_that_wait_when_it_starts() {
             .collect::<Vec<_>>(),
         vec![Some("a question".to_string())]
     );
+}
+
+#[test]
+fn it_should_carry_the_recorded_problem_in_task_views() {
+    let dir = TestFactoryDir::new();
+    let nowhere = Task {
+        worktree_path: None,
+        ..waiting(SLUG, 0)
+    };
+    project(&dir, &[nowhere]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    server.scheduler().schedule();
+    assert!(server.scheduler().wait_idle(LONG));
+    let problem = Some("task 'add-due-dates' has no worktree to work in".to_string());
+
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    let board = get::<ProjectBoardListView>(&server, "/tasks", &[]);
+
+    let problems = (
+        status.1.problem,
+        (board.1.projects.into_iter())
+            .flat_map(|project| project.tasks)
+            .map(|task| task.problem)
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(problems, (problem.clone(), vec![problem]));
+}
+
+#[test]
+fn it_should_carry_the_recorded_problem_in_a_project_s_task_list() {
+    let dir = TestFactoryDir::new();
+    let nowhere = Task {
+        worktree_path: None,
+        ..waiting(SLUG, 0)
+    };
+    project(&dir, &[nowhere]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    server.scheduler().schedule();
+    assert!(server.scheduler().wait_idle(LONG));
+    let problem = Some("task 'add-due-dates' has no worktree to work in".to_string());
+
+    let list = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+
+    let problems = (list.1.tasks.into_iter())
+        .map(|task| task.problem)
+        .collect::<Vec<_>>();
+    assert_eq!(problems, vec![problem]);
 }
 
 #[test]

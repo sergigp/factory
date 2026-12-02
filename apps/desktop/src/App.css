@@ -964,6 +964,26 @@ textarea.input {
   border: 1px solid var(--danger-border);
 }
 
+.notice.warning {
+  margin: 12px 20px 0;
+  color: var(--text);
+  background: var(--human-soft);
+  border-color: var(--human-border);
+}
+
+.notice.warning p {
+  margin: 0;
+  color: var(--human);
+}
+
+.missing {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .refusal {
   display: flex;
   align-items: center;

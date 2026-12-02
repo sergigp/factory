@@ -1,3 +1,6 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use anyhow::{Context, bail};
 use serde::Deserialize;
 
@@ -19,11 +22,28 @@ pub trait PullRequestRepository: Send + Sync {
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()>;
 }
 
+/// When `gh auth status` was last asked, and what it answered.
+type LoginCheck = (Instant, Result<(), String>);
+
+/// The last answer of `gh auth status`, shared by every repository built
+/// with it: asking GitHub takes a while, and the login rarely changes.
+#[derive(Clone, Default)]
+pub struct GhLoginCache {
+    last: Arc<Mutex<Option<LoginCheck>>>,
+}
+
+impl GhLoginCache {
+    /// How long an answer is reused, a failure as well as a success.
+    pub const TTL: Duration = Duration::from_secs(60);
+}
+
 /// Talks to GitHub through the `gh` CLI, which carries the user's own login.
 pub struct GithubPullRequestRepository {
     paths: FactoryPaths,
     /// The `gh` program: the one on the `PATH`, or a script in tests.
     gh: String,
+    /// Where the login check's last answer is kept.
+    login: GhLoginCache,
 }
 
 #[derive(Deserialize)]
@@ -37,18 +57,31 @@ impl GithubPullRequestRepository {
         Self {
             paths,
             gh: "gh".to_string(),
+            login: GhLoginCache::default(),
+        }
+    }
+
+    /// `check` reuses an answer of `cache` younger than its TTL.
+    pub fn with_login_cache(self, cache: GhLoginCache) -> Self {
+        Self {
+            login: cache,
+            ..self
         }
     }
 }
 
 impl PullRequestRepository for GithubPullRequestRepository {
     fn check(&self) -> anyhow::Result<()> {
-        let output = process::run(&self.gh, &["auth", "status"], self.paths.root())
-            .context("`gh` is needed to open the pull request")?;
-        if !output.success {
-            bail!("`gh` is not logged in to GitHub; run `gh auth login`");
-        }
-        Ok(())
+        let mut last = self.login.last.lock().unwrap_or_else(|e| e.into_inner());
+        let answer = match last.as_ref() {
+            Some((at, answer)) if at.elapsed() < GhLoginCache::TTL => answer.clone(),
+            _ => {
+                let answer = self.ask_login().map_err(|problem| format!("{problem:#}"));
+                *last = Some((Instant::now(), answer.clone()));
+                answer
+            }
+        };
+        answer.map_err(anyhow::Error::msg)
     }
 
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
@@ -81,6 +114,20 @@ impl PullRequestRepository for GithubPullRequestRepository {
                 pull_request.url,
                 output.stderr.trim()
             );
+        }
+        Ok(())
+    }
+}
+
+impl GithubPullRequestRepository {
+    /// Asks `gh` whether it is logged in to GitHub.
+    /// Asked from a folder no project owns: every project shares the
+    /// answer, so one whose repository is gone must not spoil it.
+    fn ask_login(&self) -> anyhow::Result<()> {
+        let output = process::run(&self.gh, &["auth", "status"], &std::env::temp_dir())
+            .context("`gh` is needed to open the pull request")?;
+        if !output.success {
+            bail!("`gh` is not logged in to GitHub; run `gh auth login`");
         }
         Ok(())
     }
@@ -231,12 +278,94 @@ mod tests {
     }
 
     #[test]
+    fn it_should_reuse_the_gh_login_check_within_a_minute() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("gh-calls");
+        let repository = repository(
+            &dir,
+            &format!(
+                r#"[ "$*" = "auth status" ] && echo called >> '{}'
+exit 0"#,
+                calls.display()
+            ),
+        );
+
+        let checks = [repository.check().is_ok(), repository.check().is_ok()];
+
+        assert_eq!(
+            (checks, std::fs::read_to_string(&calls).unwrap()),
+            ([true, true], "called\n".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_share_the_gh_login_check_between_repositories() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("gh-calls");
+        let gh = format!(
+            r#"[ "$*" = "auth status" ] && echo called >> '{}'
+exit 0"#,
+            calls.display()
+        );
+        let cache = GhLoginCache::default();
+        let first = repository(&dir, &gh).with_login_cache(cache.clone());
+        let second = repository(&dir, &gh).with_login_cache(cache.clone());
+
+        let checks = [first.check().is_ok(), second.check().is_ok()];
+
+        assert_eq!(
+            (checks, std::fs::read_to_string(&calls).unwrap()),
+            ([true, true], "called\n".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_ask_gh_again_if_the_login_check_is_older_than_a_minute() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("gh-calls");
+        let cache = GhLoginCache::default();
+        let stale = Instant::now()
+            .checked_sub(GhLoginCache::TTL + Duration::from_secs(1))
+            .unwrap();
+        *cache.last.lock().unwrap() = Some((stale, Err("stale answer".to_string())));
+        let repository = repository(
+            &dir,
+            &format!(
+                r#"[ "$*" = "auth status" ] && echo called >> '{}'
+exit 0"#,
+                calls.display()
+            ),
+        )
+        .with_login_cache(cache);
+
+        let check = repository.check().map_err(|problem| problem.to_string());
+
+        assert_eq!(
+            (check, std::fs::read_to_string(&calls).ok()),
+            (Ok(()), Some("called\n".to_string()))
+        );
+    }
+
+    #[test]
+    fn it_should_check_that_gh_is_logged_in_if_the_repository_is_gone() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, "exit 0");
+        std::fs::remove_dir_all(dir.paths().root()).unwrap();
+
+        assert_eq!(
+            repository.check().map_err(|problem| format!("{problem:#}")),
+            Ok(())
+        );
+    }
+
+    #[test]
     fn it_should_fail_the_check_if_gh_is_not_installed() {
         let dir = TestFactoryDir::new();
         let missing = dir.home().join("no-such-gh").display().to_string();
         let repository = GithubPullRequestRepository {
             paths: dir.paths(),
             gh: missing.clone(),
+            login: GhLoginCache::default(),
         };
 
         assert_eq!(
@@ -244,7 +373,7 @@ mod tests {
             Err(format!(
                 "`gh` is needed to open the pull request: could not run `{missing}` in {}: No \
                  such file or directory (os error 2)",
-                dir.paths().root().display()
+                std::env::temp_dir().display()
             ))
         );
     }
@@ -378,6 +507,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
         GithubPullRequestRepository {
             paths: dir.paths(),
             gh: gh.display().to_string(),
+            login: GhLoginCache::default(),
         }
     }
 

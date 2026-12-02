@@ -36,8 +36,8 @@ pub enum TaskError {
     PullRequestNotMerged(TaskSlug),
     #[error("no agent works in {0}: there is nothing to run")]
     NoAgentWorks(Phase),
-    #[error("cannot run '{slug}': {problems}")]
-    NotReadyToRun { slug: TaskSlug, problems: String },
+    #[error("project '{project}' is not ready: {missing}")]
+    ProjectNotReady { project: String, missing: String },
     #[error("an agent is already running task '{0}'")]
     AlreadyRunning(TaskSlug),
     #[error("the factory is not initialised in this repository; run `factory init`")]
@@ -86,7 +86,7 @@ impl ErrorCode for TaskError {
             Self::WorkWouldBeLost { .. } => "work-would-be-lost",
             Self::PullRequestNotMerged(_) => "pull-request-not-merged",
             Self::NoAgentWorks(_) => "no-agent-works",
-            Self::NotReadyToRun { .. } => "not-ready-to-run",
+            Self::ProjectNotReady { .. } => "project-not-ready",
             Self::AlreadyRunning(_) => "already-running",
             Self::NotInitialised => "not-initialised",
             Self::Infrastructure(_) => INTERNAL,
@@ -138,9 +138,9 @@ mod tests {
             },
             TaskError::PullRequestNotMerged(slug()),
             TaskError::NoAgentWorks(Phase::ReadyToBuild),
-            TaskError::NotReadyToRun {
-                slug: slug(),
-                problems: "no agent".to_string(),
+            TaskError::ProjectNotReady {
+                project: "todo-cli".to_string(),
+                missing: "no agent".to_string(),
             },
             TaskError::AlreadyRunning(slug()),
             TaskError::NotInitialised,
@@ -164,7 +164,7 @@ mod tests {
                 "work-would-be-lost",
                 "pull-request-not-merged",
                 "no-agent-works",
-                "not-ready-to-run",
+                "project-not-ready",
                 "already-running",
                 "not-initialised",
                 "internal",

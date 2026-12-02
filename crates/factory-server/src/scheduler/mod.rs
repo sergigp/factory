@@ -25,15 +25,17 @@ use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
+use factory_core::api::reply::Reply;
 use factory_core::domain::services::task_finder::TaskFinderApi;
 use factory_core::domain::services::task_runner::TaskRunnerApi;
 use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
-use factory_core::views::project_board_view::ProjectBoardListView;
+use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
+use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
-use factory_core::views::task_view::TaskView;
+use factory_core::views::task_view::{TaskListView, TaskView};
 use tokio::sync::Notify;
 
 use crate::events::{Event, EventBus, EventKind};
@@ -43,6 +45,7 @@ use run_events::RunEvents;
 
 const AGENT: &str = "agent";
 const ALREADY_RUNNING: &str = "already-running";
+const PROJECT_NOT_READY: &str = "project-not-ready";
 const STOPPING: &str = "the factory server is stopping: it starts no agent";
 
 /// How long `pause` and `stop` wait, at most, for the runs that were
@@ -110,6 +113,8 @@ struct State {
     stopping: bool,
     /// Why the tasks could not be read the last time, if they could not.
     unreadable: Option<String>,
+    /// Each project's readiness as the last pass found it.
+    readiness: HashMap<String, ReadinessView>,
 }
 
 struct Inner {
@@ -221,7 +226,8 @@ impl Scheduler {
     /// One pass over the queue: starts a run for the tasks that wait for
     /// an agent, the one waiting longest first, while fewer than
     /// `max_agents` are at work. A paused project's tasks are passed over,
-    /// and so is a task whose last run failed, until it changes. The pass
+    /// so are the tasks of a project that is not ready, until it is, and so
+    /// is a task whose last run failed, until it changes. The pass
     /// waits for no run: one that is refused gives its place back and asks
     /// for another pass.
     pub fn schedule(&self) {
@@ -239,6 +245,28 @@ impl Scheduler {
             })
             .flatten()
             .for_each(|starting| self.start_unattended(starting));
+    }
+
+    /// The task views of a reply, each with the problem the scheduler
+    /// recorded for it: the replies of a task, of a project's tasks and of
+    /// every project's. `project` names the project of the first two.
+    pub fn with_problems(&self, project: &str, reply: Reply) -> Reply {
+        match reply {
+            Reply::Task(task) => Reply::Task(self.with_problem(project, task)),
+            Reply::Tasks(list) => Reply::Tasks(TaskListView {
+                tasks: (list.tasks.into_iter())
+                    .map(|task| self.with_problem(project, task))
+                    .collect(),
+                ..list
+            }),
+            Reply::Board(board) => Reply::Board(ProjectBoardListView {
+                projects: (board.projects.into_iter())
+                    .map(|board| self.board_with_problems(board))
+                    .collect(),
+                ..board
+            }),
+            other => other,
+        }
     }
 
     /// Asks for a pass over the queue, soon.
@@ -299,7 +327,8 @@ impl Scheduler {
 
     /// Every task that waits on an agent and that none is running, here or
     /// in another process, the one whose last change is oldest first, each
-    /// with the problem of its last run if it is still as that run left it.
+    /// with the problem of its last run if it is still as that run left it,
+    /// or else why its project is not ready.
     ///
     /// The tasks are read without the state's lock, so a run can fail
     /// meanwhile: only the problems recorded before the reading are
@@ -311,6 +340,13 @@ impl Scheduler {
             .api
             .query(&nowhere(), Query::ListAll { waiting: false })?
             .try_into()?;
+        self.note_readiness(&board);
+        let not_ready: HashMap<String, ReadinessView> = board
+            .projects
+            .iter()
+            .filter(|project| !project.readiness.ready)
+            .map(|project| (project.name.clone(), project.readiness.clone()))
+            .collect();
         let mut waiting: Vec<(TaskKey, String)> = board
             .projects
             .into_iter()
@@ -336,12 +372,72 @@ impl Scheduler {
             .filter(|(task, _)| !state.runs.iter().any(|run| run.key == *task))
             .map(|(task, since)| QueuedTaskView {
                 paused: state.pauses.covers(&task.project),
-                problem: (state.problems.get(&task)).map(|problem| problem.message.clone()),
+                problem: (state.problems.get(&task))
+                    .map(|problem| problem.message.clone())
+                    .or_else(|| {
+                        (not_ready.get(&task.project))
+                            .and_then(|readiness| not_ready_message(&task.project, readiness))
+                    }),
                 project: task.project,
                 task: task.task,
                 waiting_since: since,
             })
             .collect())
+    }
+
+    fn board_with_problems(&self, board: ProjectBoardView) -> ProjectBoardView {
+        let name = board.name.clone();
+        ProjectBoardView {
+            tasks: (board.tasks.into_iter())
+                .map(|task| self.with_problem(&name, task))
+                .collect(),
+            ..board
+        }
+    }
+
+    /// The task with the problem of its last run, if it is still as that
+    /// run left it.
+    fn with_problem(&self, project: &str, task: TaskView) -> TaskView {
+        let mut state = self.state();
+        let problem = (state.problems.get_mut(&key(project, &task.slug))).and_then(|problem| {
+            problem
+                .holds(&task.updated_at)
+                .then(|| problem.message.clone())
+        });
+        drop(state);
+        TaskView { problem, ..task }
+    }
+
+    /// Remembers each project's readiness, and says when it changed since
+    /// the last pass: `changed` for the project. A project seen for the
+    /// first time changed nothing.
+    fn note_readiness(&self, board: &ProjectBoardListView) {
+        let changed: Vec<String> = {
+            let mut state = self.state();
+            let mut changed = Vec::new();
+            for project in &board.projects {
+                match state.readiness.get_mut(&project.name) {
+                    Some(last) if *last != project.readiness => {
+                        *last = project.readiness.clone();
+                        changed.push(project.name.clone());
+                    }
+                    Some(_) => {}
+                    None => {
+                        state
+                            .readiness
+                            .insert(project.name.clone(), project.readiness.clone());
+                    }
+                }
+            }
+            changed
+        };
+        changed.into_iter().for_each(|project| {
+            self.inner.events.publish(Event {
+                project,
+                task: None,
+                kind: EventKind::Changed,
+            })
+        });
     }
 
     /// Says on the error stream that the tasks cannot be read, once per
@@ -517,11 +613,14 @@ impl Scheduler {
     }
 
     /// A task another run holds has no problem, and neither has one whose
-    /// agent was stopped with the server. The task is read before the
+    /// agent was stopped with the server, nor one of a project that is not
+    /// ready: its readiness says when it is started again. The task is read before the
     /// problem is recorded, so a reading of the tasks made after it finds
     /// the task as the run left it.
     fn remember_problem(&self, starting: &Starting, error: &ApiError) {
-        if error.code == ALREADY_RUNNING || self.state().stopping {
+        if [ALREADY_RUNNING, PROJECT_NOT_READY].contains(&error.code.as_ref())
+            || self.state().stopping
+        {
             return;
         }
         let status = Query::Status {
@@ -664,6 +763,18 @@ fn key(project: &str, task: &str) -> TaskKey {
 /// project, or asks about all of them.
 fn nowhere() -> ProjectSelector {
     ProjectSelector::directory(PathBuf::new())
+}
+
+/// Why nothing starts in a project that is not ready, as a run would be
+/// refused: `None` for a ready one.
+fn not_ready_message(project: &str, readiness: &ReadinessView) -> Option<String> {
+    (!readiness.ready).then(|| {
+        TaskError::ProjectNotReady {
+            project: project.to_string(),
+            missing: readiness.missing.join("; "),
+        }
+        .to_string()
+    })
 }
 
 /// When a task last changed. One that does not say sorts first.

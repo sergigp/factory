@@ -39,9 +39,11 @@ impl IntoResponse for LogsAnswer {
     }
 }
 
-/// `GET /projects/{p}/tasks`.
+/// `GET /projects/{p}/tasks`, each task with the problem the scheduler
+/// recorded for it.
 pub async fn list(
     State(factory): State<Factory>,
+    State(scheduler): State<Scheduler>,
     Segments(project): Segments<String>,
     Params(query): Params<RequestQuery>,
 ) -> Answer {
@@ -49,7 +51,7 @@ pub async fn list(
     let query = Query::List {
         waiting: query.waiting,
     };
-    ask(factory, project, query).await
+    ask_with_problems(factory, scheduler, project, query).await
 }
 
 /// `POST /projects/{p}/tasks`.
@@ -67,15 +69,17 @@ pub async fn add(
     change(factory, project, command).await
 }
 
-/// `GET /projects/{p}/tasks/{t}`.
+/// `GET /projects/{p}/tasks/{t}`, with the problem the scheduler recorded
+/// for the task.
 pub async fn status(
     State(factory): State<Factory>,
+    State(scheduler): State<Scheduler>,
     Segments((project, task)): OnTask,
     Params(query): Params<RequestQuery>,
 ) -> Answer {
     let project = selector(project, &query)?;
     let task = task_named(task, &query);
-    ask(factory, project, Query::Status { task }).await
+    ask_with_problems(factory, scheduler, project, Query::Status { task }).await
 }
 
 /// `DELETE /projects/{p}/tasks/{t}`.
@@ -370,6 +374,22 @@ async fn ask(factory: Factory, project: ProjectSelector, query: Query) -> Answer
     run_blocking(move || factory.query(&project, query))
         .await
         .map(Json)
+}
+
+/// A query whose task views carry the problems the scheduler recorded.
+async fn ask_with_problems(
+    factory: Factory,
+    scheduler: Scheduler,
+    project: ProjectSelector,
+    query: Query,
+) -> Answer {
+    run_blocking(move || {
+        let reply = factory.query(&project, query)?;
+        let name = factory.project_name(&project)?;
+        Ok(scheduler.with_problems(&name, reply))
+    })
+    .await
+    .map(Json)
 }
 
 async fn change(factory: Factory, project: ProjectSelector, command: Command) -> Answer {

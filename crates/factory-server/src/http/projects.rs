@@ -11,6 +11,7 @@ use super::error::HttpError;
 use super::extract::{Body, Params, Segments};
 use super::{absolute, selector};
 use crate::factory::Factory;
+use crate::scheduler::Scheduler;
 
 /// `GET /projects`: every project the factory is set up for.
 pub async fn list(State(factory): State<Factory>) -> Result<Json<Reply>, HttpError> {
@@ -44,9 +45,11 @@ pub async fn config(
         .map(Json)
 }
 
-/// `GET /tasks`: the tasks of every project.
+/// `GET /tasks`: the tasks of every project, each with the problem the
+/// scheduler recorded for it.
 pub async fn board(
     State(factory): State<Factory>,
+    State(scheduler): State<Scheduler>,
     Params(params): Params<RequestQuery>,
 ) -> Result<Json<Reply>, HttpError> {
     let project = ProjectSelector {
@@ -56,7 +59,10 @@ pub async fn board(
     let query = Query::ListAll {
         waiting: params.waiting,
     };
-    run_blocking(move || factory.query(&project, query))
-        .await
-        .map(Json)
+    run_blocking(move || {
+        let reply = factory.query(&project, query)?;
+        Ok(scheduler.with_problems("", reply))
+    })
+    .await
+    .map(Json)
 }

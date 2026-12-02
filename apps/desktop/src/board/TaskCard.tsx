@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { factory } from "../api/current-factory";
-import { Refusal, type Task } from "../api/factory";
+import { Refusal, type Readiness, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { startPlanning } from "../app/moves";
 import { openOutside } from "../app/open-outside";
@@ -10,11 +10,11 @@ import { isWaitingOnYou, needOf, statusOf } from "./task-text";
 
 /** A task on the board: what it is and where it stands. A task that waits
  * on the human has its move in the strip above, not here. */
-export function TaskCard({ task }: { task: Task }) {
+export function TaskCard({ task, readiness }: { task: Task; readiness: Readiness }) {
   const app = useApp();
   const now = useNow();
-  const need = needOf(task);
-  const status = statusOf(task);
+  const need = needOf(task, readiness);
+  const status = statusOf(task, readiness);
   const waiting = isWaitingOnYou(task);
   const closed = task.phase === "closed";
 
@@ -32,7 +32,13 @@ export function TaskCard({ task }: { task: Task }) {
         </>
       )}
       {need === "start" && (
-        <button type="button" className="button compact" onClick={() => app.act(() => startPlanning(app.project, task.slug))}>
+        <button
+          type="button"
+          className="button compact"
+          disabled={!readiness.ready}
+          title={readiness.ready ? undefined : "The project is not ready"}
+          onClick={() => app.act(() => startPlanning(app.project, task.slug))}
+        >
           Start planning
         </button>
       )}

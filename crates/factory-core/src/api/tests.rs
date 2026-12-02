@@ -50,6 +50,7 @@ use crate::test_support::{
     SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
     now, playbook, playbook_repository, question, question_repository, ready_for_agents,
     reported_in, slug, some_config, some_task, task_in, task_log_repository, task_repository,
+    without_playbooks,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::config_view::ConfigView;
@@ -81,6 +82,7 @@ fn it_should_initialise_the_factory() {
             created: true,
             base_branch: "main".to_string(),
             config_file: dir.paths().config_file().display().to_string(),
+            readiness: without_playbooks(),
         }))
     );
     assert_eq!(
@@ -102,11 +104,43 @@ fn it_should_initialise_the_repository_of_the_directory_whatever_project_is_name
             created: true,
             base_branch: "main".to_string(),
             config_file: dir.paths().config_file().display().to_string(),
+            readiness: without_playbooks(),
         }))
     );
     assert_eq!(
         configs.find().unwrap(),
         Some(FactoryConfig::initial(dir.paths().root()))
+    );
+}
+
+#[test]
+fn it_should_report_readiness_after_init() {
+    let dir = TestFactoryDir::new();
+    let config_file = dir.paths().config_file().display().to_string();
+
+    let response = api(&dir).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response.as_ref().map(ToString::to_string),
+        Ok(format!(
+            "initialised with base branch 'main'; declare the build, test and lint commands in \
+             {config_file}\n\
+             not ready to run tasks yet:\n{}",
+            without_playbooks()
+                .missing
+                .iter()
+                .map(|item| format!("  - {item}\n"))
+                .collect::<String>()
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Init(InitView {
+            created: true,
+            base_branch: "main".to_string(),
+            config_file,
+            readiness: without_playbooks(),
+        }))
     );
 }
 
@@ -127,9 +161,25 @@ fn it_should_add_a_task() {
 }
 
 #[test]
+fn it_should_add_a_task_in_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &FactoryConfig::initial(dir.paths().root()));
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "Add due dates".to_string(),
+        slug: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(some_task()))));
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
 fn it_should_move_a_task_to_planning() {
     let dir = TestFactoryDir::new();
-    config_repository(&dir, &some_config());
+    ready_for_agents(&dir);
     let tasks = task_repository(&dir, &[some_task()]);
     let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
     let api = api_over(
@@ -159,8 +209,78 @@ fn it_should_move_a_task_to_planning() {
 }
 
 #[test]
+fn it_should_refuse_to_plan_in_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Plan { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "project-not-ready",
+            format!(
+                "project 'repository' is not ready: {}",
+                without_playbooks().missing.join("; ")
+            )
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    assert_eq!(worktrees.list(), vec![]);
+}
+
+#[test]
+fn it_should_refuse_to_plan_a_task_not_in_backlog_before_checking_readiness() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+
+    let response = api(&dir).execute(&here(&dir), Command::Plan { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot plan a task in building"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+}
+
+#[test]
+fn it_should_refuse_to_build_in_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
+
+    let response = api(&dir).execute(&here(&dir), Command::Build { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "project-not-ready",
+            format!(
+                "project 'repository' is not ready: {}",
+                without_playbooks().missing.join("; ")
+            )
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::ReadyToBuild)]);
+}
+
+#[test]
 fn it_should_start_the_build_of_an_approved_plan() {
     let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
     let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
     let expected = Task {
         phase: Phase::Building,
@@ -523,6 +643,35 @@ fn it_should_list_every_project() {
         Ok(Reply::Projects(ProjectListView(vec![ProjectView {
             name: "todo-cli".to_string(),
             repository: "/code/todo-cli".to_string(),
+            readiness: without_playbooks(),
+        }])))
+    );
+}
+
+#[test]
+fn it_should_list_projects_with_their_readiness() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+
+    let response = outside(home.path()).query(&nowhere(home.path()), Query::Projects);
+
+    assert_eq!(
+        response.as_ref().map(ToString::to_string),
+        Ok(format!(
+            "todo-cli  /code/todo-cli\n  not ready:\n{}",
+            without_playbooks()
+                .missing
+                .iter()
+                .map(|item| format!("    - {item}\n"))
+                .collect::<String>()
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Projects(ProjectListView(vec![ProjectView {
+            name: "todo-cli".to_string(),
+            repository: "/code/todo-cli".to_string(),
+            readiness: without_playbooks(),
         }])))
     );
 }
@@ -573,7 +722,40 @@ fn it_should_list_the_tasks_of_every_project() {
             projects: vec![ProjectBoardView {
                 name: "todo-cli".to_string(),
                 repository: "/code/todo-cli".to_string(),
+                readiness: without_playbooks(),
                 tasks: vec![TaskView::from(some_task())],
+                error: None,
+            }],
+            waiting_only: false,
+        }))
+    );
+}
+
+#[test]
+fn it_should_list_every_project_with_its_readiness() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+
+    let response =
+        outside(home.path()).query(&nowhere(home.path()), Query::ListAll { waiting: false });
+
+    assert_eq!(
+        response.as_ref().map(ToString::to_string),
+        Ok(format!(
+            "todo-cli  (/code/todo-cli)\n\
+             not ready: {}\n\
+             no tasks; add one with `factory add \"<description>\"`\n",
+            without_playbooks().missing.join("; ")
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Board(ProjectBoardListView {
+            projects: vec![ProjectBoardView {
+                name: "todo-cli".to_string(),
+                repository: "/code/todo-cli".to_string(),
+                readiness: without_playbooks(),
+                tasks: vec![],
                 error: None,
             }],
             waiting_only: false,
@@ -1081,7 +1263,7 @@ fn it_should_log_a_refused_run_without_changing_the_task() {
     let run = run(&api, &dir);
     let response = api.query(&here(&dir), Query::Timeline { task: task() });
 
-    assert_eq!(run, Err(ApiError::new("not-ready-to-run", NOT_READY)));
+    assert_eq!(run, Err(ApiError::new("project-not-ready", NOT_READY)));
     assert_eq!(
         response,
         Ok(Reply::Timeline(TimelineView {
@@ -1552,7 +1734,7 @@ const AT: &str = "2026-01-01T00:00:00+00:00";
 /// When a clock an hour ahead of the tasks' says it is.
 const LATER: &str = "2026-01-01T01:00:00+00:00";
 /// Why a task in planning cannot run in a project with no playbooks.
-const NOT_READY: &str = "cannot run 'add-due-dates': no playbook declared for planning; set \
+const NOT_READY: &str = "project 'repository' is not ready: no playbook declared for planning; set \
                          `playbook` under [planning] in the config; no playbook declared for \
                          building; set `playbook` under [building] in the config; no playbook \
                          declared for verification; set `playbook` under [verification] in the \
