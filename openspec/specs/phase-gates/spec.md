@@ -1,0 +1,264 @@
+# phase-gates Specification
+
+## Purpose
+How a phase where an agent works ends: the outcome an agent reports (`factory report`), acting on it (`factory advance`), the objective checks the factory runs itself before a task may leave its phase (the gate, also readable with `factory gate`), round caps, and an agent that ends without reporting. Phases, human verbs and the blocked state are in `task-lifecycle`; answering, which resets rounds, is in `questions`; starting agents is in `agent-runs`.
+
+## Requirements
+
+### Requirement: Outcomes
+The system SHALL accept exactly three outcomes: `done`, `plan-gap` and `needs-human`. Any other name SHALL fail with `invalid-input`.
+
+#### Scenario: Unknown outcome
+- **WHEN** an agent runs `factory report add-due-dates finished`
+- **THEN** the command fails with code `invalid-input` and message `unknown outcome 'finished'; expected one of: done, plan-gap, needs-human`
+
+### Requirement: Transition table
+The system SHALL act on outcomes only by this table: `planning` + `done` → `ready-to-build`; `building` + `done` → `verification`; `building` + `plan-gap` → `planning`; `verification` + `done` → `publishing`; `verification` + `plan-gap` → `planning`; `publishing` + `done` → `published`. `needs-human` SHALL be valid in `planning`, `building`, `verification` and `publishing` and never moves the task. Any other pairing SHALL fail with `invalid-outcome`.
+
+#### Scenario: Plan gap not valid in planning
+- **WHEN** an agent reports `plan-gap` on a task in `planning`
+- **THEN** the command fails with code `invalid-outcome` and message `outcome 'plan-gap' is not valid in planning`
+
+#### Scenario: Needs human where no agent works
+- **WHEN** `needs-human` is reported on a task in `published`
+- **THEN** the command fails with code `invalid-outcome` and message `outcome 'needs-human' is not valid in published`
+
+#### Scenario: Outcome in a human phase
+- **WHEN** `done` is reported on a task in `backlog` or `ready-to-build`
+- **THEN** the command fails with code `invalid-outcome`
+
+### Requirement: Report an outcome
+`factory report <task> <outcome> [--reason <text>]` SHALL record a `done` or `plan-gap` outcome without moving the task: `reported` shows it, history gains `reported <outcome>` with the trimmed reason as note, and the next step becomes `factory advance <task>`. A new report SHALL replace one not yet acted on. Reporting on a blocked task SHALL fail with `blocked`.
+
+#### Scenario: Report done
+- **WHEN** an agent reports `done` on a task in `building`
+- **THEN** the task stays in `building` with `reported` `done` and history event `reported done`
+
+#### Scenario: Plan gap with its reason
+- **WHEN** an agent reports `plan-gap --reason "no spec for overdue"` in `verification`
+- **THEN** the task records `plan-gap` with history note `no spec for overdue`
+
+### Requirement: Reasons required
+`plan-gap` and `needs-human` reports MUST carry a reason that is not empty after trimming; otherwise the command SHALL fail with `missing-reason` and leave the task unchanged.
+
+#### Scenario: Missing or blank reason
+- **WHEN** `plan-gap` is reported with no reason or a reason of only spaces
+- **THEN** the command fails with code `missing-reason` and message `a plan-gap report needs a reason; pass --reason`
+
+#### Scenario: Needs human without a reason
+- **WHEN** `needs-human` is reported with no reason
+- **THEN** the command fails with code `missing-reason` and message `a needs-human report needs a reason; pass --reason`
+
+### Requirement: Needs human blocks at once
+A `needs-human` report SHALL block the task immediately in its phase, with the reason as the blocked reason and history event `needs-human`, and SHALL discard any outcome reported earlier and not acted on. It SHALL NOT need `advance`.
+
+#### Scenario: Agent asks for a human
+- **WHEN** an agent reports `needs-human --reason "which date format?"` in `building`
+- **THEN** the task stays in `building`, blocked with `which date format?`, and waits on `human`
+
+#### Scenario: Earlier outcome forgotten
+- **WHEN** `done` was reported and not acted on, then `needs-human` is reported
+- **THEN** the task is blocked and its `reported` is null
+
+### Requirement: Advance acts on the report
+`factory advance <task>` SHALL act on the reported outcome. A `done` outcome SHALL be gated: the gate of the current phase is checked first. A `plan-gap` outcome SHALL NOT be gated: the task SHALL move to `planning` blocked with `plan gap: <reason>`, with history event `plan-gap` and the reason as the task's note.
+
+#### Scenario: Nothing reported
+- **WHEN** a task in `building` has no reported outcome
+- **THEN** `factory advance` fails with code `no-outcome-reported` and message `no outcome reported in building; run \`factory report\` first`
+
+#### Scenario: Blocked task
+- **WHEN** the task is blocked with `plan gap`
+- **THEN** `factory advance` fails with code `blocked` and message `task is blocked: plan gap`
+
+#### Scenario: Plan gap goes back to planning for a human
+- **WHEN** `plan-gap` with reason `no spec for overdue tasks` was reported in `building`, even with failing build, test and lint
+- **THEN** advance runs no checks and the task is in `planning`, blocked with `plan gap: no spec for overdue tasks`, waiting on `human`
+
+### Requirement: Passing gate moves the task
+When the gate passes, advance SHALL move the task to the next phase with history event `done` whose note is the report's reason. A task leaving `planning` with a note it entered with (feedback or plan-gap reason) and a report without reason SHALL get note `plan revised after: <note>`. A move from `publishing` to `published` SHALL record the pull request's URL in `pull_request_url`.
+
+#### Scenario: Plan done
+- **WHEN** `done` was reported in `planning` and the gate passes
+- **THEN** the task moves to `ready-to-build`, waits on `human`, with next steps `factory build add-due-dates` and `factory feedback add-due-dates "<text>"`
+
+#### Scenario: Revised plan
+- **WHEN** a task re-planned after feedback `the design has no test plan` reports `done` and the gate passes
+- **THEN** it moves to `ready-to-build` with note `plan revised after: the design has no test plan`
+
+#### Scenario: Published with its pull request
+- **WHEN** `done` was reported in `publishing` and the pull request is open
+- **THEN** the task is `published` and `pull_request_url` is the pull request's URL
+
+### Requirement: Failed gate counts a round
+When the gate fails, advance SHALL keep the task in its phase, add one to `failed_gates`, discard the reported outcome, and add history event `gate failed` with the failed check names joined by `, ` as note. While `failed_gates` is above 0 the task's `failed_checks` SHALL show the note of the latest `gate failed` entry; otherwise it SHALL be null.
+
+#### Scenario: Building gate fails
+- **WHEN** `done` was reported in `building` and checks `tasks done` and `test` fail
+- **THEN** the task stays in `building` with `failed_gates` 1, `reported` null, and history `gate failed: tasks done, test`
+- **AND** its next steps are the report commands again
+
+#### Scenario: Failed checks after a move
+- **WHEN** a task whose last gate failed on `lint` in `building` later moves to `verification`
+- **THEN** its `failed_checks` is null
+
+### Requirement: Round caps
+Failed rounds SHALL be capped per phase: `planning` 2, `building` 2, `verification` 2, `publishing` 1; other phases have no cap (`round_cap` null). A round is a failed gate or an agent that ended without reporting. When a round makes `failed_gates` exceed the cap, the task SHALL be blocked in its phase. The count SHALL reset when the task changes phase and when a human answers it (see `questions`).
+
+#### Scenario: Third failed building gate
+- **WHEN** a task in `building` with `failed_gates` 2 fails its gate on `test`
+- **THEN** `failed_gates` is 3, the task is blocked with `round cap reached in building; gate failed: test`, and its only next step is `factory answer add-due-dates`
+
+#### Scenario: Second failed publishing gate
+- **WHEN** a task in `publishing` with `failed_gates` 1 fails `pull request open`
+- **THEN** it is blocked with `round cap reached in publishing; gate failed: pull request open`
+
+#### Scenario: Rounds reset on the next phase
+- **WHEN** a task in `verification` with `failed_gates` 2 passes its gate
+- **THEN** it is in `publishing` with `failed_gates` 0
+
+#### Scenario: Text form of the count
+- **WHEN** a task in `building` has `failed_gates` 2
+- **THEN** its text status shows `failed gates: 2 (a human is needed at 3)`
+
+### Requirement: Agent ends without reporting
+When a phase's agent ends with the task still in the phase, not blocked, nothing reported and no history entry added since it started, the system SHALL count a round with history event `agent stalled` and note `<how it ended> without reporting an outcome; its log is <log path>`. Past the cap the block reason SHALL be `round cap reached in <phase>; <note>`.
+
+#### Scenario: How the agent ended
+- **WHEN** the agent ended by itself, exited with status 1, was killed, or ran out of time
+- **THEN** the note starts with `the agent ended`, `the agent exited with status 1`, `the agent was killed` or `the agent ran out of time and was stopped`
+
+#### Scenario: Agent times out then fails in publishing
+- **WHEN** the publishing agent runs out of time without reporting, then a fresh one exits with status 1 without reporting
+- **THEN** the first adds `agent stalled` with `failed_gates` 1
+- **AND** the second blocks the task with `round cap reached in publishing; the agent exited with status 1 without reporting an outcome; its log is <path>`
+
+#### Scenario: Report left for the run
+- **WHEN** the agent reported `done` and ended without advancing
+- **THEN** the run acts on the report as `factory advance` does and counts no stall
+
+#### Scenario: Agent advanced by hand
+- **WHEN** the agent ran `factory advance` itself and the gate failed
+- **THEN** exactly one round is counted for that session
+
+### Requirement: Gate contents per phase
+The factory SHALL check the gate itself; nothing an agent says counts. In order, after `questions answered`: `planning` runs its declared checks; `building` `work committed`, declared checks, `build`, `test`, `lint`; `verification` `work committed`, `findings settled`, declared checks, `build`, `test`, `lint`; `publishing` `pull request open`, declared checks. Other phases SHALL have no checks, which passes. The gate SHALL pass only if every check passes.
+
+#### Scenario: Verification gate passes
+- **WHEN** a task in `verification` has no questions, 1 commit ahead of `main`, no findings, and build, test and lint pass
+- **THEN** the checks are `questions answered` (`no questions`), `work committed` (`1 commit(s) ahead of main`), `findings settled` (`no findings`), `build`, `test`, `lint`, all passing
+
+#### Scenario: Planning with nothing declared
+- **WHEN** the project declares no planning checks
+- **THEN** the planning gate is only `questions answered`
+
+#### Scenario: Phase without a gate
+- **WHEN** the task is in `backlog`
+- **THEN** the gate has no checks and passes
+
+#### Scenario: Gate without config
+- **WHEN** a task in `building` is gated in a project with no config
+- **THEN** the command fails with code `not-initialised` and message `the factory is not initialised in this repository; run \`factory init\``
+
+### Requirement: Questions answered check
+Every gate SHALL include `questions answered`, failing while any question the task asked is open with detail `open: <ids joined by ", ">; report needs-human instead`, and passing with `no questions` or `<n> question(s), none open`.
+
+#### Scenario: Open question fails the gate
+- **WHEN** Q1 is answered and Q2 is open
+- **THEN** `questions answered` fails with `open: Q2; report needs-human instead`
+
+### Requirement: Work committed check
+The `building` and `verification` gates SHALL include `work committed`: it fails with `the task's worktree is missing`, `<n> uncommitted file(s) in <worktree path>`, or `no commits ahead of <base branch>`, and passes with `<n> commit(s) ahead of <base branch>`.
+
+#### Scenario: Uncommitted files
+- **WHEN** the worktree has 3 uncommitted files
+- **THEN** `work committed` fails with `3 uncommitted file(s) in /worktrees/add-due-dates`
+
+#### Scenario: Nothing committed
+- **WHEN** the worktree is clean with 0 commits ahead of `main`
+- **THEN** `work committed` fails with `no commits ahead of main`
+
+#### Scenario: Worktree missing
+- **WHEN** the task has no worktree
+- **THEN** `work committed` fails with `the task's worktree is missing`
+
+### Requirement: Findings settled check
+The `verification` gate SHALL include `findings settled`, failing while any finding is `needs-decision`, `to-fix` or `plan-gap` (see `findings`) with detail `open: <id> (<status>), …`, and passing with `no findings` or `<n> finding(s), none open`.
+
+#### Scenario: Open findings
+- **WHEN** F1 is fixed, F2 needs a decision, F3 is to fix and F4 is a plan gap
+- **THEN** `findings settled` fails with `open: F2 (needs-decision), F3 (to-fix), F4 (plan-gap)`
+
+#### Scenario: Settled findings
+- **WHEN** every one of 4 findings is `fixed` or `left`
+- **THEN** `findings settled` passes with `4 finding(s), none open`
+
+### Requirement: Pull request open check
+The `publishing` gate SHALL include `pull request open`, passing with the URL when the task's branch has an open pull request, failing with `<url> is not open` when it is merged or closed, and with `no pull request for branch '<slug>'` when there is none.
+
+#### Scenario: Merged pull request
+- **WHEN** the branch's pull request is merged
+- **THEN** `pull request open` fails with `<url> is not open` and the task stays in `publishing`
+
+#### Scenario: No pull request
+- **WHEN** the branch has no pull request
+- **THEN** `pull request open` fails with `no pull request for branch 'add-due-dates'`
+
+### Requirement: Declared checks
+A project SHALL be able to declare checks per phase as `[<phase>] checks` (name → shell command) and `build`, `test`, `lint` under `[commands]` (see `project-setup`). Declared phase checks SHALL run ordered by name; `build`, `test`, `lint` SHALL run in that order, only those declared, and only in `building` and `verification`. `{task}` in a command SHALL become the task's slug.
+
+#### Scenario: Declared checks with placeholders
+- **WHEN** planning declares `plan validates` = `openspec validate {task} --type change` and `a plan exists` = `test -d openspec/changes/{task}`, and the first fails
+- **THEN** the gate shows `questions answered`, then `a plan exists` passing with `test -d openspec/changes/add-due-dates`, then `plan validates` failing with ``` `openspec validate add-due-dates --type change` failed```
+
+#### Scenario: Publishing runs no build commands
+- **WHEN** publishing declares `ci green` = `gh pr checks {task}` and `[commands]` declares build, test and lint
+- **THEN** the publishing gate is `questions answered`, `pull request open`, `ci green`
+
+### Requirement: Running a check
+Each declared check SHALL run with `sh -c` in the task's worktree and pass if it exits with status 0. A passing check's detail SHALL be its command; a failing one's SHALL be ``` `<command>` failed:``` followed by the last 30 lines of its stdout then stderr, or ``` `<command>` failed, printing nothing``` when it printed nothing.
+
+#### Scenario: Failing command output
+- **WHEN** a check runs `echo one; echo two >&2; exit 3`
+- **THEN** it fails with detail ``` `echo one; echo two >&2; exit 3` failed:``` then `one` and `two` on their own lines
+
+#### Scenario: Passing command
+- **WHEN** a check runs `true`
+- **THEN** it passes with detail `true`
+
+### Requirement: Gate query
+`factory gate <task>` SHALL check the gate of the task's current phase without moving the task, counting a round, or needing a reported outcome, and return `{ "slug", "phase", "passed", "checks": [{ "name", "passed", "detail" }] }`. The command SHALL exit with failure when the gate fails (see `cli`).
+
+#### Scenario: Failing gate leaves the task alone
+- **WHEN** an agent runs `factory gate` on a task in `building` whose `lint` fails
+- **THEN** the reply has `passed` false and lists every check
+- **AND** the task's phase, `failed_gates` and history are unchanged
+
+#### Scenario: Missing task
+- **WHEN** no task has that slug
+- **THEN** `factory gate` fails with code `not-found`
+
+### Requirement: Gate text form
+As text the gate SHALL print `<slug>  [<phase>]  gate passes`, `gate fails` or `has no gate`, then one line `  pass  <name>` or `  FAIL  <name>` per check, with every line of a failed check's detail indented beneath it.
+
+#### Scenario: Failing check detail
+- **WHEN** `test` fails with a three-line detail
+- **THEN** a `FAIL  test` line is followed by the three detail lines, indented
+
+### Requirement: Advance reply
+`factory advance` SHALL reply with `{ "slug", "from", "to", "moved", "blocked", "waits_on", "checks", "next_steps" }`, with the gate's checks (empty when none ran) and the task's legal commands after the advance. As text it SHALL print `<slug>  [<from>] -> [<to>]` or `<slug>  stays in [<from>]: gate failed`, the checks, any `blocked:` reason, `now: in <to>, the next move is <whose>` after a move, and the next steps. It SHALL exit with failure when the task did not move (see `cli`).
+
+#### Scenario: Task stays
+- **WHEN** the building gate fails on `test`
+- **THEN** the reply has `moved` false and `from` and `to` `building`
+
+#### Scenario: Task moves
+- **WHEN** the building gate passes
+- **THEN** the text shows `add-due-dates  [building] -> [verification]` and `now:          in verification, the next move is the agent's that works this phase`
+
+### Requirement: Gate error codes
+`report`, `advance` and `gate` SHALL fail without changing the task, with one of: `invalid-input`, `not-found`, `invalid-outcome`, `missing-reason`, `blocked`, `no-outcome-reported`, `not-initialised`, or `internal` for a check that could not be started or a storage, git or GitHub failure.
+
+#### Scenario: Invalid slug
+- **WHEN** `factory advance ../etc` is run
+- **THEN** the command fails with code `invalid-input`

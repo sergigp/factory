@@ -1,0 +1,206 @@
+# project-setup Specification
+
+## Purpose
+How the factory locates its files (`FACTORY_HOME`), sets a repository up as a project
+(`init`), reads a project's `config.toml` (keys, defaults, overrides), shows the
+configuration in effect (`config`), lists projects (`projects`) and selects the project a
+command or query acts on. Running agents is `agent-runs`; gates and checks are
+`phase-gates`; worktree creation is `worktrees-and-pull-requests`.
+
+## Requirements
+
+### Requirement: Factory home
+The system SHALL keep every file it owns under the factory home: the directory in
+`FACTORY_HOME`, or `$HOME/.factory` when it is unset. Each project SHALL live in
+`<factory home>/<project>/`, `<project>` being the directory name of the repository's
+main checkout. Playbooks SHALL live in `<factory home>/playbooks/`, shared by every
+project.
+
+#### Scenario: Default home
+- **WHEN** `FACTORY_HOME` is unset and the repository's main checkout is `/code/todo-cli`
+- **THEN** the project's home is `$HOME/.factory/todo-cli`
+
+#### Scenario: Overridden home
+- **WHEN** `FACTORY_HOME=/tmp/f` is set
+- **THEN** every project's files, and the playbooks, live under `/tmp/f`
+
+#### Scenario: Project layout
+- **WHEN** a project `todo-cli` has a task `add-due-dates`
+- **THEN** its config is `<home>/todo-cli/config.toml`
+- **AND** the task's record is `<home>/todo-cli/tasks/add-due-dates/task.json`
+- **AND** the task's agent logs are in `<home>/todo-cli/tasks/add-due-dates/logs/`
+- **AND** the task's worktree defaults to `<home>/todo-cli/worktrees/add-due-dates`
+
+### Requirement: Repository resolution
+The system SHALL resolve the repository a directory belongs to as the main checkout of
+the git repository containing it, whether the directory is the main checkout, a folder
+inside it, or a folder inside any of its worktrees.
+
+#### Scenario: From a subfolder
+- **WHEN** a command is run from `<repo>/src/cli`
+- **THEN** it acts on the project of `<repo>`
+
+#### Scenario: From a worktree
+- **WHEN** a command is run inside a linked worktree of `<repo>`
+- **THEN** it acts on the project of `<repo>`, not of the worktree's directory
+
+### Requirement: Project selection
+Every command and query except `init`, `projects` and the all-projects listing SHALL act
+on the project named with `--project <name>` when one is given, whatever the directory;
+otherwise on the repository containing the caller's directory. A named project SHALL be
+one of the listed projects (see "Projects listing"), opened from its recorded repository
+path without consulting git.
+
+#### Scenario: Named project from anywhere
+- **WHEN** a query names project `todo-cli` from a directory outside any repository
+- **THEN** it acts on `todo-cli`
+
+#### Scenario: Unknown project
+- **WHEN** a command names project `api` and no listed project has that name
+- **THEN** it fails with code `project-not-found` and message "project 'api' not found; `factory projects` lists the projects the factory is set up for"
+
+#### Scenario: Outside a repository with no project named
+- **WHEN** a command or query names no project and the directory is not inside a git repository
+- **THEN** it fails with code `not-in-repository` and message "not inside a git repository: <dir>; pass --project <name> (see `factory projects`) or cd into a repository"
+
+### Requirement: Initialisation
+`init` SHALL set up the repository containing the caller's directory, or the one at
+`--repository <path>` (absolute, on the factory's machine), ignoring `--project`. With no
+configuration in effect it SHALL write `<project home>/config.toml`; with one in effect it
+SHALL write nothing. It SHALL never write inside the repository. The reply SHALL carry
+`created`, `base_branch` (of the configuration in effect) and `config_file` (the project
+home's `config.toml` path).
+
+#### Scenario: First init
+- **WHEN** `factory init` runs in a repository with no configuration
+- **THEN** `config.toml` is created in the project's home
+- **AND** the reply is `created: true`, `base_branch: "main"`
+- **AND** the text output is "initialised with base branch 'main'; declare the build, test and lint commands in <config_file>"
+
+#### Scenario: Already initialised
+- **WHEN** `factory init` runs where a configuration is already in effect
+- **THEN** nothing is written
+- **AND** the reply is `created: false` with the base branch in effect, shown as "already initialised with base branch '<branch>'"
+
+#### Scenario: Init with a project name
+- **WHEN** `init` is sent with `--project api` from inside repository `todo-cli`
+- **THEN** it sets up `todo-cli`
+
+#### Scenario: Init outside a repository
+- **WHEN** `init` runs from a directory that is not inside a git repository
+- **THEN** it fails with code `not-in-repository`
+
+### Requirement: Initial configuration file
+The file `init` writes SHALL contain `repository` (the main checkout's absolute path),
+`base_branch = "main"` and an `[agent]` table with every agent default written out. It
+SHALL end with commented examples of the phase tables when no phase declares a playbook,
+and of `[commands]` when no command is declared.
+
+#### Scenario: Fresh file
+- **WHEN** `init` creates the config of `/code/todo-cli`
+- **THEN** it has `repository = "/code/todo-cli"`, `base_branch = "main"`, `[agent]` with `command = "claude"`, `timeout_minutes = 60` and the default `allowed_tools`
+- **AND** commented `# [planning]` ... `# [publishing]` and `# [commands]` examples follow
+
+### Requirement: Committed configuration override
+When the repository's main checkout contains `.factory/config.toml`, the system SHALL
+use it as the configuration in effect instead of the project home's `config.toml`.
+
+#### Scenario: Committed config wins
+- **WHEN** the project home's config says `base_branch = "main"` and the repository's `.factory/config.toml` says `base_branch = "trunk"`
+- **THEN** the configuration in effect has base branch `trunk`
+
+#### Scenario: Init with only a committed config
+- **WHEN** `init` runs in a repository that has `.factory/config.toml` and no project home config
+- **THEN** it replies `created: false` and writes no project home config
+
+### Requirement: One repository per project home
+The system SHALL refuse to act on a repository whose project home's `config.toml` names
+a different `repository`. A home config without `repository` SHALL be accepted.
+
+#### Scenario: Same directory name, different repository
+- **WHEN** `<home>/todo-cli/config.toml` has `repository = "/code/other/todo-cli"` and a command runs in `/code/todo-cli`
+- **THEN** it fails with "<home>/todo-cli belongs to the repository at /code/other/todo-cli, not to /code/todo-cli; set FACTORY_HOME to keep this repository's tasks elsewhere" and changes nothing
+
+### Requirement: Configuration keys
+The configuration SHALL be TOML with top-level `repository` (optional), `base_branch`
+(required) and `worktrees_dir` (optional); optional tables `[planning]`, `[building]`,
+`[verification]`, `[publishing]` each with `playbook` and `checks` (gate name to shell
+command), plus `plan` in `[planning]`; `[commands]` with optional `build`, `test`,
+`lint`; and `[agent]`. Unknown keys SHALL be ignored. Playbook names and commands SHALL
+NOT be validated on read.
+
+#### Scenario: Minimal config
+- **WHEN** a config contains only `base_branch = "main"`
+- **THEN** no phase declares a playbook or checks, no command is declared, and the agent defaults apply
+
+#### Scenario: Unusable config
+- **WHEN** the config in effect is not valid TOML or lacks `base_branch`
+- **THEN** every command and query on the project fails, naming the file that could not be parsed
+
+#### Scenario: Plan path and task placeholder
+- **WHEN** `[planning] plan = "openspec/changes/{task}"` and the task is `add-due-dates`
+- **THEN** the task's plan is `openspec/changes/add-due-dates` inside its worktree
+- **AND** `{task}` in a check command is likewise replaced by the slug
+
+### Requirement: Worktrees directory
+`worktrees_dir` SHALL be taken as absolute, as under `$HOME` when it starts with `~/`, or
+else as relative to the repository root. Without it, worktrees SHALL go in
+`<project home>/worktrees`.
+
+#### Scenario: Configured worktrees directory
+- **WHEN** `worktrees_dir` is `/tmp/trees`, `~/.herdr/worktrees/todo-cli`, or `.trees`
+- **THEN** task `add-due-dates`'s worktree is `/tmp/trees/add-due-dates`, `$HOME/.herdr/worktrees/todo-cli/add-due-dates`, or `<repo>/.trees/add-due-dates` respectively
+
+### Requirement: Agent defaults
+Each `[agent]` key SHALL take its default when missing: `command = "claude"`,
+`timeout_minutes = 60`, `allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep",
+"Bash(git *)", "Bash(gh *)", "Bash(factory *)", "Bash(openspec *)"]`, and no `model`.
+
+#### Scenario: Partial agent table
+- **WHEN** `[agent]` declares only `model = "opus"`
+- **THEN** the command is `claude`, the timeout 60 minutes, the default tools apply and the model is `opus`
+
+### Requirement: Allowed tools in effect
+The tools an agent may use SHALL be `[agent] allowed_tools` in order, then
+`Bash(<program> *)` for the first word of every declared check command (phases planning,
+building, verification, publishing; checks by name within a phase), then of `build`,
+`test`, `lint`, keeping only the first occurrence of each.
+
+#### Scenario: Programs of declared commands are allowed
+- **WHEN** `allowed_tools = ["Read"]` and `[commands] build = "cargo build"`, `test = "cargo test"`
+- **THEN** the allowed tools in effect are `Read`, `Bash(cargo *)`
+
+### Requirement: Configuration query
+`config` SHALL return the configuration in effect with JSON fields `base_branch`, `plan`,
+`planning_playbook`, `building_playbook`, `verification_playbook`,
+`publishing_playbook`, `planning_checks`, `building_checks`, `verification_checks`,
+`publishing_checks`, `build`, `test`, `lint`, `agent_command`, `agent_model`,
+`agent_timeout_minutes` and `agent_allowed_tools` (the allowed tools in effect).
+
+#### Scenario: Text form
+- **WHEN** `factory config` runs in an initialised repository with no playbooks or commands
+- **THEN** each playbook, plan, build, test and lint shows `(not declared)`
+- **AND** it shows `agent command:         claude`, `agent timeout:         60 minutes` and the allowed tools joined by ", "
+- **AND** an agent model line appears only when a model is set, and each declared check shows as "<phase> check:  <name>: <command>"
+
+#### Scenario: Not initialised
+- **WHEN** `factory config` runs in a repository with no configuration
+- **THEN** it fails with code `not-initialised` and message "the factory is not initialised in this repository; run `factory init`"
+
+### Requirement: Projects listing
+`projects` SHALL list, ordered by name, every folder directly under the factory home
+whose own `config.toml` parses and names a `repository`, as a JSON array of
+`{name, repository}`. Other folders SHALL be skipped silently, and a committed
+`.factory/config.toml` SHALL NOT count.
+
+#### Scenario: List projects
+- **WHEN** the home has `todo-cli` (repository `/code/todo-cli`) and `api` (repository `/code/work/api`)
+- **THEN** `projects` returns `api` then `todo-cli` with their repositories, shown as an aligned name column then the repository
+
+#### Scenario: Skip folders that are not projects
+- **WHEN** the home also has `worktrees/` (no config), `broken/` (invalid TOML) and `anonymous/` (config without `repository`)
+- **THEN** none of them is listed
+
+#### Scenario: No projects
+- **WHEN** the factory home does not exist or holds no project
+- **THEN** the list is empty, shown as "no projects; run `factory init` inside a repository"

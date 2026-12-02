@@ -1,0 +1,178 @@
+# scheduler Specification
+
+## Purpose
+The factory server's scheduler: it starts an agent for every task whose next move is an agent's, a limited number at a time, starts a named task at once on request (`run`), can be paused for one project or all of them, and remembers its pauses across restarts.
+How a run drives a task through its phases is `agent-runs`; the HTTP routes are `http-api`; the events a run emits are `live-events`; the `serve` process and `server.toml` are `server-runtime`.
+
+## Requirements
+
+### Requirement: Automatic start of waiting tasks
+In each pass the scheduler SHALL start a run for every eligible task, across every project, until `max_agents` runs are at work, without waiting for the runs it starts. A task SHALL be eligible when its next move is an agent's (`waits_on` = `agent`), no agent runs it (in this server or another process), its project is not paused, and it has no unresolved problem.
+
+#### Scenario: Server starts with a task waiting on an agent
+- **WHEN** the server starts and a task is in planning with a worktree and no agent running it
+- **THEN** the scheduler starts an agent for it without any client request
+
+#### Scenario: Task waiting on a human is not started
+- **WHEN** a pass runs over a project with a task waiting on an agent and a task in `ready-to-build`
+- **THEN** only the task waiting on an agent is started
+
+#### Scenario: Task held by another process
+- **WHEN** another process holds a task's run lock and a pass runs
+- **THEN** the task is neither started nor listed in the queue
+- **AND** once the other process releases it, the next pass starts it
+
+### Requirement: When passes are made
+The scheduler SHALL make a pass when the server starts, after every event the server publishes (see `live-events`), whenever one of its runs ends, and after a resume. It SHALL NOT make passes on a timer. A pass that fails unexpectedly SHALL be reported on the error stream and SHALL NOT stop later passes.
+
+#### Scenario: A human command leaves a task waiting on an agent
+- **WHEN** a client sends `build` for a task in `ready-to-build` and the scheduler has a free place
+- **THEN** the `changed` event wakes the scheduler and it starts the building agent without a `run` request
+
+#### Scenario: No pass without a reason
+- **WHEN** nothing happens on the server
+- **THEN** the scheduler makes no pass
+
+### Requirement: Concurrency limit
+The scheduler SHALL have at most `max_agents` runs at work before it stops taking tasks from the queue (`max_agents` from `server.toml`, see `server-runtime`). Runs started by name (`run`) SHALL count towards that number but SHALL never be refused for lack of a place. When a run ends, its place SHALL be given back and another pass made.
+
+#### Scenario: More waiting tasks than places
+- **WHEN** three tasks wait on an agent and `max_agents` is 2
+- **THEN** two runs start and the third task stays in the queue
+- **AND** once a run ends, the next pass starts the third task
+
+### Requirement: Queue order
+The queue SHALL be ordered by the time each task last changed (`updated_at`), oldest first, then by project name, then by task slug; a task whose `updated_at` is not an RFC 3339 time SHALL sort first. Passes SHALL start tasks in this order.
+
+#### Scenario: Oldest waiting task goes first
+- **WHEN** tasks `a-newest` (changed 1 s ago), `b-oldest` (3 s ago) and `c-older` (2 s ago) wait and `max_agents` is 2
+- **THEN** `b-oldest` and `c-older` are started and `a-newest` stays queued
+
+### Requirement: Pausing
+The scheduler SHALL be pausable for every project (no project named) or for one project by name. While a project is paused, by name or because everything is, no agent SHALL be started for it from the queue; agents at work SHALL finish their current phase, and their run SHALL end before starting the next phase's agent. Once a pause request has answered, no agent SHALL start for what it paused. Pausing SHALL answer with the scheduler status.
+
+#### Scenario: Pause one project
+- **WHEN** project `api` is paused
+- **THEN** no agent is started for `api` tasks and tasks of other projects keep being started
+
+#### Scenario: Pause everything
+- **WHEN** the scheduler is paused with no project named
+- **THEN** the answer has `paused: true` and every queued task shows `paused: true`
+- **AND** no agent is started from the queue
+
+#### Scenario: Agent at work when paused
+- **WHEN** a building agent is at work, the scheduler is paused, and the agent then reports `done`
+- **THEN** the task advances to `verification`, no verification agent is started, and the task is queued as paused
+
+#### Scenario: Run getting ready when paused
+- **WHEN** a run is still checking its preflight and the scheduler is paused
+- **THEN** the pause answers `paused: true`, no agent is started, the task is unchanged and no event is emitted
+
+### Requirement: Resuming
+The scheduler SHALL be resumable for every project or for one project by name. Resuming everything SHALL clear the global pause and every per-project pause; resuming one project SHALL clear only its per-project pause, so it stays paused while everything is. Resuming SHALL forget the problems of the tasks it resumes, make a pass, and answer with the scheduler status.
+
+#### Scenario: Resume everything after pausing by name too
+- **WHEN** the scheduler was paused for everything and for `api` by name, then resumed with no project named
+- **THEN** `paused` is `false`, `paused_projects` is empty and waiting tasks are started
+
+#### Scenario: Resume one project while everything is paused
+- **WHEN** everything is paused and `api` is resumed by name
+- **THEN** `api` stays paused
+
+### Requirement: Pause or resume of an unknown project
+Pausing a project the factory is not set up for SHALL be refused with `project-not-found` and change nothing. Resuming an unknown project SHALL be refused with `project-not-found`, unless that name is currently paused by name, in which case it SHALL be resumed.
+
+#### Scenario: Pause unknown project
+- **WHEN** a client pauses project `api` and no project `api` exists
+- **THEN** the request fails with `project-not-found` "project 'api' not found; `factory projects` lists the projects the factory is set up for"
+- **AND** the scheduler status is unchanged
+
+#### Scenario: Resume unknown project
+- **WHEN** a client resumes project `api`, which does not exist and is not paused by name
+- **THEN** the request fails with `project-not-found`
+
+### Requirement: Pauses persist across restarts
+The scheduler SHALL save its pauses to `scheduler.json` in the factory's home before they take effect, written whole and atomically, and a starting server SHALL restore them; no file SHALL mean nothing is paused. A file that cannot be read or parsed SHALL make the server fail to start with "could not read <path>". A pause that cannot be saved SHALL fail the request and not take effect.
+
+#### Scenario: Restart while paused
+- **WHEN** the scheduler is paused for `api` and for everything, and the server is restarted
+- **THEN** the restarted scheduler reports `paused: true` and `paused_projects: ["api"]` and starts no agent
+
+#### Scenario: Saved file contents
+- **WHEN** the scheduler is paused for everything and for `api`
+- **THEN** `scheduler.json` contains pretty-printed JSON `{"paused": true, "paused_projects": ["api"]}` (two-space indent, names sorted) followed by a newline
+
+### Requirement: Run a task now
+A request to run a named task SHALL start its agent at once: ahead of the queue, past `max_agents`, and whatever is paused; that run SHALL be driven through its phases even while its project is paused. It SHALL answer with the task's status (`agent_running: true`) once the run holds the task and its preflight passed, before the agent ends. A successful run SHALL clear the task's recorded problem.
+
+#### Scenario: Run ahead of the queue past the limit
+- **WHEN** `max_agents` is 1, `a-first` is running from the queue, and a client runs `c-asked`
+- **THEN** both `a-first` and `c-asked` are running and `b-second` stays queued
+
+#### Scenario: Run while paused
+- **WHEN** the scheduler is paused and a client runs a task waiting on an agent
+- **THEN** the agent is started and the answer is the task with `agent_running: true`
+
+### Requirement: Run refusals
+A run request SHALL be refused, starting nothing and leaving the task unchanged, when the task cannot be driven by an agent now, is already being driven, its agent cannot be started, or the server is stopping.
+
+#### Scenario: Refusal codes
+- **WHEN** a client runs a task that is invalid, unknown, blocked, in a phase no agent works in, already running, not startable, or the server is stopping
+- **THEN** the request fails respectively with `invalid-input` (bad slug), `project-not-found` or `not-found`, `blocked` "task is blocked: <reason>", `no-agent-works` "no agent works in <phase>: there is nothing to run", `already-running` "an agent is already running task '<slug>'", `not-ready-to-run` "cannot run '<slug>': <why>", or `internal` "the factory server is stopping: it starts no agent"
+
+#### Scenario: Run a task already running
+- **WHEN** a client runs a task whose agent is at work, here or in another process
+- **THEN** the request fails with `already-running` and the running agent is unaffected
+
+#### Scenario: Run a task whose agent command is missing
+- **WHEN** a client runs a task and the agent's command cannot be found
+- **THEN** the request fails with `not-ready-to-run` "cannot run 'add-due-dates': the agent's command `claude` was not found"
+
+### Requirement: Tasks that cannot start
+When a run picked from the queue fails (preflight or error), the scheduler SHALL record the error message as the task's `problem`, keep the task queued with it, and go on with the other tasks. It SHALL NOT start that task from the queue again until the task changes, its project or everything is resumed, or it is run by name. No problem SHALL be recorded when the task was already running elsewhere or the server was stopping.
+
+#### Scenario: Task without a worktree in the queue
+- **WHEN** `a-nowhere` (no worktree) and `b-next` wait and `max_agents` is 1
+- **THEN** `b-next` is started and `a-nowhere` is listed with problem "task 'a-nowhere' has no worktree to work in"
+- **AND** further passes, even after other tasks change, do not try `a-nowhere` again
+
+#### Scenario: Failing task changes
+- **WHEN** a task with a problem is changed
+- **THEN** the next pass starts it again
+
+#### Scenario: Resume retries failing tasks
+- **WHEN** a task with a problem is fixed and the scheduler or its project is resumed
+- **THEN** the task is started again
+
+### Requirement: Scheduler status
+The scheduler status SHALL be `{max_agents, paused, paused_projects, running, queue}`: `paused` for every project; `paused_projects` sorted; `running` the tasks it drives as `{project, task, log}`; `queue` the tasks waiting on an agent that it does not drive, in queue order, as `{project, task, waiting_since, paused, problem}`.
+
+#### Scenario: Status while busy
+- **WHEN** `b-oldest` and `c-older` run and `a-newest` waits, with `max_agents` 2
+- **THEN** status is `max_agents: 2`, `paused: false`, `paused_projects: []`, `running` lists both with `log` set to their session log's file name, and `queue` lists `a-newest` with `waiting_since` its `updated_at`, `paused: false` and `problem: null`
+
+#### Scenario: Between two sessions
+- **WHEN** a run is checking a gate between two phases
+- **THEN** its `running` entry has `log: null`
+
+### Requirement: Unreadable tasks
+When the tasks cannot be read, the scheduler SHALL start nothing, the status SHALL fail with `internal`, and the server SHALL say on its error stream, once per distinct reason, "factory server: the scheduler starts no agent: it cannot read the tasks: <reason>", then "factory server: the scheduler can read the tasks again" once they can.
+
+#### Scenario: Unreadable factory home
+- **WHEN** the factory home is a file instead of a directory
+- **THEN** status fails with code `internal` and no agent is started
+
+### Requirement: Scheduler on server stop and restart
+When the server stops, the scheduler SHALL stop starting agents for good, wait up to 5 seconds for runs already allowed to start an agent, stop every agent at work, and wait up to 15 seconds for the runs to end. Tasks whose agents were stopped SHALL stay in their phase, so a restarted server picks them up from the queue. Tasks still driven after the wait SHALL be named on the error stream.
+
+#### Scenario: Stopped scheduler
+- **WHEN** the scheduler is stopped and then a pass runs and a client runs a task
+- **THEN** no agent is started and the run fails with `internal` "the factory server is stopping: it starts no agent"
+
+#### Scenario: Stop while a run is getting ready
+- **WHEN** the server stops while a run is checking its preflight
+- **THEN** no agent is started, the task is unchanged and no event is emitted
+
+#### Scenario: Runs left behind
+- **WHEN** a run is still checking a gate after the wait
+- **THEN** the server prints "factory server: stopped while still driving <project>/<task>: a gate's checks may still be running for them" on standard error

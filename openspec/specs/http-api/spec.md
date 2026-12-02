@@ -1,0 +1,223 @@
+# http-api Specification
+
+## Purpose
+The factory server's JSON API over HTTP under `/api/v1`: its routes, how a request names its project and task, request bodies and queries, response and error shapes, the error-code to HTTP-status mapping, and the host and origin checks that guard it.
+What each verb does is specified by the domain capabilities (`task-lifecycle`, `phase-gates`, `questions`, `findings`, `project-setup`, `agent-runs`, `scheduler`); the streams are `live-events`; the web UI outside `/api` is `server-runtime`.
+
+## Requirements
+
+### Requirement: API root and version
+Every API route SHALL live under `/api/v1`. `GET /api/v1/version` SHALL answer `{"version": "<binary version>", "api_version": 1}`. A path whose first non-empty, non-`.` segment is `api` SHALL never be answered by the web UI: one matching no route SHALL be refused with `not-found` "the API has no route <path>" (404).
+
+#### Scenario: Version
+- **WHEN** a client sends `GET /api/v1/version` to a 0.1.0 build
+- **THEN** the answer is 200 with `{"version": "0.1.0", "api_version": 1}`
+
+#### Scenario: Other API version
+- **WHEN** a client sends `GET /api/v2/version`
+- **THEN** the answer is 404 with `{"error": "the API has no route /api/v2/version", "code": "not-found"}`
+
+#### Scenario: Extra slashes
+- **WHEN** a client sends `GET //api/v1/version`
+- **THEN** the answer is 404 with `{"error": "the API has no route //api/v1/version", "code": "not-found"}`
+
+### Requirement: Project and scheduler routes
+The API SHALL have these routes, each answering the JSON of the view named in its scenario: `GET /projects`, `POST /projects`, `GET /tasks`, `GET /projects/{p}/config`, `GET /projects/{p}/tasks`, `POST /projects/{p}/tasks`, `GET /scheduler`, `POST /scheduler/pause`, `POST /scheduler/resume`, `GET /events` (paths relative to `/api/v1`).
+
+#### Scenario: Projects
+- **WHEN** a client sends `GET /projects`
+- **THEN** the answer is an array of `{name, repository}`
+
+#### Scenario: Init
+- **WHEN** a client sends `POST /projects` with `{"repository": "<absolute path>"}`
+- **THEN** the repository is set up and the answer is the `init` view (`created`, `base_branch`, `config_file`, …)
+
+#### Scenario: Board of every project
+- **WHEN** a client sends `GET /tasks`, optionally with `waiting=true`
+- **THEN** the answer is an array of `{name, repository, tasks, error}`, one per project, `error` set when that project's tasks could not be read
+- **AND** with a `project` query the answer is 400 `invalid-input` "--all lists every project; it cannot be combined with --project"
+
+#### Scenario: Project routes
+- **WHEN** a client sends `GET /projects/{p}/config`, `GET /projects/{p}/tasks` (optionally `waiting=true`), or `POST /projects/{p}/tasks` with `{description, slug?}`
+- **THEN** the answer is the config view, an array of tasks, or the new task, respectively
+
+#### Scenario: Scheduler routes
+- **WHEN** a client sends `GET /scheduler`, or `POST /scheduler/pause` or `POST /scheduler/resume` with optional `{project}`
+- **THEN** the answer is the scheduler status (see `scheduler`)
+
+### Requirement: Task query routes
+The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: the task itself, `/history`, `/gate`, `/instructions`, `/plan`, `/logs`, `/questions`, `/findings` and `/events`, all `GET`.
+
+#### Scenario: Task views
+- **WHEN** a client reads the task, `/history`, `/gate`, `/instructions` or `/plan`
+- **THEN** the answer is the task view, an array of `{at, event, from, to, note}`, `{slug, phase, passed, checks: [{name, passed, detail}]}`, `{instructions}`, or `{slug, files: [{path, content}]}`
+
+#### Scenario: Logs
+- **WHEN** a client sends `GET …/logs`, or `GET …/logs?name=<name>`
+- **THEN** the answer is `{slug, logs: [{name, bytes}]}`, or `{name, content}` of that log
+- **AND** with `follow=true` the answer is a log stream (see `live-events`)
+
+#### Scenario: Questions and findings
+- **WHEN** a client sends `GET …/questions` (optionally `open=true`) or `GET …/findings`
+- **THEN** the answer is `{slug, open, questions}` or `{slug, open, findings}`
+
+#### Scenario: Failing gate is not an error
+- **WHEN** a client reads `…/gate` and the `lint` check fails
+- **THEN** the answer is 200 with `passed: false` and the check `{"name": "lint", "passed": false, "detail": "`cargo clippy` failed"}`
+
+### Requirement: Task command routes
+The API SHALL have these command routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: `DELETE` on the task (`remove`), `POST /plan`, `POST /run`, `POST /questions`, `POST /findings`, `POST /findings/fixed`, and `POST /{verb}` for `build`, `close`, `advance`, `feedback`, `answer`, `cancel` and `report`. An `advance` that did not move the task SHALL still be 200.
+
+#### Scenario: Verb bodies
+- **WHEN** a client posts a verb
+- **THEN** `build`, `close`, `advance`, `plan` and `run` need no body (one sent to `run` is ignored), `feedback` takes `{text}`, `answer` `{answers?: [{question, answer}], decisions?: [{finding, decision}], comment?}`, `cancel` `{force?}` (default false), `report` `{outcome, reason?}`, `questions` `{question, context?, options, recommendation}`, `findings` `{severity, category, location, summary, status, risk?, recommendation?}`, `findings/fixed` `{ids}`
+
+#### Scenario: Verb answers
+- **WHEN** a command succeeds
+- **THEN** `DELETE` answers `{slug, phase}`, `advance` answers `{slug, from, to, moved, blocked, waits_on, checks, next_steps}`, `questions` the question, `findings` the finding, and the others the task
+
+#### Scenario: Advance that does not move
+- **WHEN** a client posts `…/advance` and the gate fails
+- **THEN** the answer is 200 with `moved: false` and `from` equal to `to`
+
+### Requirement: Project and task selection
+A route's `{p}` SHALL name the project unless it is `-`; then the `project` query SHALL name it or, without one, the project SHALL be the one whose repository contains the `directory` query, which SHALL be an absolute path on the server's machine. A `{t}` of `-` SHALL be replaced by the `task` query when given. Names given this way SHALL be passed on as typed and refused as the core refuses them.
+
+#### Scenario: Project of a directory
+- **WHEN** a client sends `GET /api/v1/projects/-/tasks?directory=<absolute repo path>`
+- **THEN** the answer lists that repository's project's tasks
+
+#### Scenario: Project by name
+- **WHEN** a client sends `GET /api/v1/projects/repository/tasks` with no query
+- **THEN** the answer lists project `repository`'s tasks
+
+#### Scenario: Neither project nor directory
+- **WHEN** a client sends `GET /api/v1/projects/-/tasks` with no query
+- **THEN** the answer is 400 `invalid-input` "name a project, or say where you work: /projects/-/… needs the `project` or the `directory` query parameter"
+
+#### Scenario: Relative directory
+- **WHEN** the `directory` query is `code/todo-cli`
+- **THEN** the answer is 400 `invalid-input` "`directory` must be an absolute path on the server's machine, not 'code/todo-cli'"
+
+#### Scenario: Project named `-`
+- **WHEN** a client sends `GET /api/v1/projects/-/tasks?project=-&directory=<repo>`
+- **THEN** the answer is 404 `project-not-found` "project '-' not found; `factory projects` lists the projects the factory is set up for"
+
+#### Scenario: Task slug from the query
+- **WHEN** a client sends `GET /api/v1/projects/-/tasks/-?task=..&directory=<repo>`
+- **THEN** the answer is 400 `invalid-input` "task slug must be kebab-case, start with a letter and be at most 50 characters: '..'"
+
+#### Scenario: Relative repository on init
+- **WHEN** a client sends `POST /api/v1/projects` with `{"repository": "."}`
+- **THEN** the answer is 400 `invalid-input` "`repository` must be an absolute path on the server's machine, not '.'"
+
+### Requirement: Reading requests
+Request bodies SHALL be JSON, with unknown fields ignored and an empty or all-whitespace body read as `{}`. Boolean query parameters (`waiting`, `open`, `follow`) SHALL default to false. A body, query or path segment that cannot be read SHALL be refused with `invalid-input` (400), the message starting with "invalid body: ", "invalid query: " or "invalid path: ". Bodies over 2 MiB SHALL be refused that way.
+
+#### Scenario: Missing field
+- **WHEN** a client sends `POST /api/v1/projects/-/tasks?directory=<repo>` with `{}`
+- **THEN** the answer is 400 `invalid-input` "invalid body: missing field `description` at line 1 column 2"
+
+#### Scenario: Body too large
+- **WHEN** a client sends a body of 2 MiB + 1 byte
+- **THEN** the answer is 400 `invalid-input` "invalid body: Failed to buffer the request body: length limit exceeded"
+
+#### Scenario: Path not UTF-8
+- **WHEN** a client sends `GET /api/v1/projects/-/tasks/%ff`
+- **THEN** the answer is 400 `invalid-input` "invalid path: Invalid UTF-8 in `task`"
+
+### Requirement: Error shape and status mapping
+Every API answer that is not a success SHALL have the body `{"error": "<message>", "code": "<code>"}`, with a status that follows the code: `invalid-input` 400, `internal` 500, `origin-not-allowed` and `host-not-allowed` 403, `not-found` and every code ending in `-not-found` 404, every other code 409. A refused command SHALL change nothing.
+
+#### Scenario: Status per code
+- **WHEN** the API refuses with `project-not-found`, `question-not-found`, `finding-not-found`, `playbook-not-found` or `log-not-found`
+- **THEN** the status is 404
+- **AND** `illegal-move`, `blocked`, `not-blocked`, `already-running`, `no-agent-works`, `not-ready-to-run`, `not-initialised`, `decisions-pending`, `pull-request-not-merged`, `work-would-be-lost`, `already-exists`, `not-in-repository` and every other code are 409
+
+#### Scenario: Illegal move
+- **WHEN** a client posts `…/tasks/add-due-dates/build` for a task in the backlog
+- **THEN** the answer is 409 with `{"error": "cannot build a task in backlog", "code": "illegal-move"}` and the task is unchanged
+
+#### Scenario: Unknown task
+- **WHEN** a client reads `…/tasks/add-due-dates` and there is no such task
+- **THEN** the answer is 404 with `{"error": "task 'add-due-dates' not found", "code": "not-found"}`
+
+#### Scenario: Unreadable factory home
+- **WHEN** the factory home is a file and a client sends `GET /api/v1/projects`
+- **THEN** the answer is 500 `internal` "could not read <home>: Not a directory (os error 20)"
+
+### Requirement: Unknown routes, verbs and methods
+A path under `/api` matching no route SHALL be 404 `not-found` "the API has no route <path>"; a task verb not listed SHALL be 404 `not-found` "the API has no verb '<verb>'". A route asked with a method it does not take SHALL be refused with code `not-found` and status 405, "the API has no <METHOD> <path>": the one status that does not follow from the code. `HEAD` SHALL be answered on every `GET` route.
+
+#### Scenario: Unknown route
+- **WHEN** a client sends `GET /api/v1/boards`
+- **THEN** the answer is 404 "the API has no route /api/v1/boards"
+
+#### Scenario: Unknown verb
+- **WHEN** a client posts `…/tasks/y/bogus`
+- **THEN** the answer is 404 "the API has no verb 'bogus'"
+
+#### Scenario: Wrong method
+- **WHEN** a client sends `DELETE /api/v1/projects`, `GET …/tasks/y/build`, `GET …/tasks/y/bogus` or `POST …/tasks/y/history`
+- **THEN** the answer is 405 with code `not-found`, e.g. "the API has no DELETE /api/v1/projects"
+
+### Requirement: Host check
+Every request, to the API or the web UI, SHALL be refused before anything is done with `host-not-allowed` (403) unless its `Host` (port and one trailing dot ignored, case-insensitive) is an IPv4 address, a bracketed IPv6 address, `localhost`, or a name in `allowed_hosts` (see `server-runtime`). A request with no `Host` SHALL be let through.
+
+#### Scenario: Unknown name
+- **WHEN** a request is sent with `Host: elsewhere.example:7777`
+- **THEN** the answer is 403 `host-not-allowed` "this server does not answer to the name 'elsewhere.example': reach it by its IP address, or add the name to `allowed_hosts` under `[server]` in the factory's `server.toml` on the server's machine and start it again"
+
+#### Scenario: Allowed name
+- **WHEN** `allowed_hosts` contains `lab` and a request is sent with `Host: lab:7777`
+- **THEN** the request is served
+
+#### Scenario: Look-alike names
+- **WHEN** the `Host` is `127.0.0.1.elsewhere.example`, `localhost.elsewhere.example`, `[lab]`, `lab..` or empty
+- **THEN** the request is refused with `host-not-allowed`
+
+#### Scenario: Rebinding page
+- **WHEN** a page reaches the server as `elsewhere.example:7777` with `Origin: http://elsewhere.example:7777` and posts a new task
+- **THEN** the answer is 403 `host-not-allowed` and no task is added
+
+### Requirement: Origin check
+Requests to API routes SHALL be let through when they carry no `Origin` and no `Sec-Fetch-Site: cross-site`, or an `Origin` that is allowed: `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`, `http://localhost:1420`, `http://127.0.0.1:1420`, an `allowed_origins` entry (trailing `/` ignored), or one whose host and port equal the request's `Host`, whatever the scheme. Others SHALL be refused before anything is done with `origin-not-allowed` (403).
+
+#### Scenario: Desktop app
+- **WHEN** a request to `/api/v1/version` carries `Origin: tauri://localhost`
+- **THEN** it is 200
+
+#### Scenario: Server's own page
+- **WHEN** a request carries an `Origin` of `http://<the address it was sent to>`
+- **THEN** it is served
+
+#### Scenario: Configured origin
+- **WHEN** `allowed_origins` is `["https://lab.example.ts.net/"]` and a request carries `Origin: https://lab.example.ts.net`
+- **THEN** it is served
+
+#### Scenario: Unknown origin
+- **WHEN** a page of `https://elsewhere.example` posts a new task
+- **THEN** the answer is 403 `origin-not-allowed` "a page of 'https://elsewhere.example' may not call this server: to let it, add the origin to `allowed_origins` under `[server]` in the factory's `server.toml`" and no task is added
+
+#### Scenario: Cross-site request without Origin
+- **WHEN** a request carries `Sec-Fetch-Site: cross-site` and no `Origin`
+- **THEN** the answer is 403 `origin-not-allowed` "a page of another site may not call this server"
+
+#### Scenario: Same-site browser request
+- **WHEN** a request carries `Sec-Fetch-Site` `same-origin`, `same-site` or `none` and no `Origin`
+- **THEN** it is served
+
+### Requirement: CORS headers
+Answers to a request from an allowed origin SHALL carry `Access-Control-Allow-Origin: <that origin>` (never `*`) and `Vary: origin`. A preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin SHALL be answered 204 with `Access-Control-Allow-Methods: GET, POST, DELETE`, `Access-Control-Allow-Headers: content-type` and `Access-Control-Max-Age: 600`.
+
+#### Scenario: Allowed preflight
+- **WHEN** an `OPTIONS` request to `/api/v1/projects/-/tasks` carries `Origin: http://localhost:1420` and `Access-Control-Request-Method: POST`
+- **THEN** the answer is 204 with `Access-Control-Allow-Origin: http://localhost:1420`, `Access-Control-Allow-Methods: GET, POST, DELETE` and `Access-Control-Allow-Headers: content-type`
+
+#### Scenario: Preflight from an unknown origin
+- **WHEN** an `OPTIONS` preflight carries `Origin: https://elsewhere.example`
+- **THEN** the answer is 403 without `Access-Control-Allow-Origin`
+
+#### Scenario: Allowed read
+- **WHEN** a `GET /api/v1/version` carries `Origin: tauri://localhost`
+- **THEN** the answer carries `Access-Control-Allow-Origin: tauri://localhost`

@@ -42,6 +42,7 @@ cargo build --release --locked -p factory-cli --features web-ui    # or: cargo i
 | `.github/` | CI: `scripts/run-tests.sh --ci` on every push to `main` and every pull request. |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
+| `openspec/` | The factory's own specs (`specs/`, what it does now) and the changes in flight (`changes/`), planned and archived with [OpenSpec](https://github.com/Fission-AI/OpenSpec). The `openspec-*` skills under `.claude/skills/` (linked to `.agents/skills/`) drive them. |
 | `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
 
 ## Quick start

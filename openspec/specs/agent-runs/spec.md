@@ -1,0 +1,253 @@
+# agent-runs Specification
+
+## Purpose
+How the factory drives one task with headless agents: the instructions each phase's
+agent gets, how a phase's playbook is resolved, how the agent program is started
+(command line, environment, timeout, stopping), where each session's log goes and how it
+is read back, and the per-task locks. When and how many runs start is `scheduler`; what
+happens to a reported outcome is `phase-gates`; phases and transitions are
+`task-lifecycle`.
+
+## Requirements
+
+### Requirement: Phases with an agent
+An agent SHALL work only in `planning`, `building`, `verification` and `publishing`.
+No other phase SHALL have instructions or a playbook.
+
+#### Scenario: Instructions in a phase without an agent
+- **WHEN** the instructions of a task in `ready-to-build` are asked for
+- **THEN** it fails with code `no-agent-works` and message "no agent works in ready-to-build: there is nothing to run"
+
+### Requirement: Phase instructions
+The `instructions` query SHALL return a brief naming the task and its worktree, a blank
+line, then the factory's built-in skill for the task's current phase (`factory-plan`,
+`factory-build`, `factory-verify` or `factory-publish`) without its frontmatter. It SHALL
+NOT depend on whether the task is blocked and SHALL NOT include the playbook's text. The
+text form SHALL end in exactly one newline.
+
+#### Scenario: Brief
+- **WHEN** the instructions of `add-due-dates` in `building` with worktree `/worktrees/add-due-dates` are asked for
+- **THEN** the first line is "You do the building phase of the factory task `add-due-dates`. Nobody is present: never ask anything in the conversation and never stop to wait for an answer. Follow the instructions below exactly, and end by reporting the outcome to the factory."
+- **AND** lines 3 to 6 are "Task: add-due-dates", "Worktree: /worktrees/add-due-dates", "" and "# Factory: building"
+
+#### Scenario: Task without a worktree
+- **WHEN** the task has no worktree
+- **THEN** the brief says "Worktree: (none)"
+
+### Requirement: Playbook resolution
+For an agent phase the system SHALL resolve the playbook declared under the phase's table
+in the configuration in effect to `<factory home>/playbooks/<name>.md`, shared by every
+project, with no built-in fallback, and SHALL fail when it is not declared, its name is
+invalid, the file is missing or unusable, or it is written for another phase.
+
+#### Scenario: Declared and present
+- **WHEN** `[building] playbook = "rust-build"` and `<factory home>/playbooks/rust-build.md` says `phase: building`
+- **THEN** the building phase's playbook is that file
+
+#### Scenario: Not initialised
+- **WHEN** there is no configuration
+- **THEN** resolution fails with code `not-initialised`
+
+#### Scenario: Not declared
+- **WHEN** `[publishing]` declares no playbook
+- **THEN** resolution fails with code `playbook-not-declared` and "no playbook declared for publishing; set `playbook` under [publishing] in the config"
+
+#### Scenario: Invalid name
+- **WHEN** the declared name is empty, longer than 50 characters, or not lowercase letters, digits and single hyphens starting with a letter and not ending with a hyphen (e.g. `../audit`, `audit.md`, `Rust`, `rust_audit`, `1-audit`, `audit-`, `rust--audit`)
+- **THEN** resolution fails with code `invalid-input` and "playbook name must be kebab-case, start with a letter and be at most 50 characters: '<name>'"
+
+#### Scenario: File missing
+- **WHEN** `rust-audit.md` does not exist in the playbooks directory
+- **THEN** resolution fails with code `playbook-not-found` and "playbook 'rust-audit' not found; create rust-audit.md in the playbooks directory (~/.factory/playbooks, or $FACTORY_HOME/playbooks)"
+
+#### Scenario: Written for another phase
+- **WHEN** `[building] playbook = "openspec-plan"` and that file says `phase: planning`
+- **THEN** resolution fails with code `playbook-wrong-phase` and "playbook 'openspec-plan' is written for planning, but it is declared for building"
+
+### Requirement: Playbook file format
+A playbook SHALL start with a `---` line, then `key: value` lines, closed by another
+`---` line (trailing whitespace allowed on fences). Keys and values SHALL be trimmed and
+a value in matching single or double quotes unquoted. `phase` SHALL be required and be a
+phase name; `description` SHALL be optional. An unusable file SHALL fail with code
+`internal` and "could not read the playbook at <path>: <reason>".
+
+#### Scenario: Quoted description with colons
+- **WHEN** the frontmatter has `description: "Audits a Rust change: design, tests."`
+- **THEN** the description is `Audits a Rust change: design, tests.`
+
+#### Scenario: Unusable frontmatter
+- **WHEN** the file has no opening fence, no closing fence, no `phase`, or `phase: auditing`
+- **THEN** the reason is respectively "it does not start with a frontmatter", "its frontmatter is not closed", "its frontmatter has no `phase`" or "unknown phase 'auditing'"
+
+### Requirement: Playbook in the task status
+The task status SHALL include `playbook`, the path of the resolved playbook of the task's
+phase (absent for phases without an agent), or `playbook_problem` with the resolution
+failure message instead; a playbook problem SHALL NOT make the status query fail.
+
+#### Scenario: Missing playbook shown
+- **WHEN** the status of a task in `verification` is asked for and its playbook file is missing
+- **THEN** the status succeeds with `playbook_problem` "playbook '<name>' not found; ..." and no `playbook`
+
+### Requirement: Running a task
+Running a task SHALL, while the task's next move is an agent's, start a fresh agent for
+its current phase, wait for it, act on what it left, and continue with the next phase. It
+SHALL stop without error when the task waits on a human or on nobody, or before a phase
+when its caller declines to continue, and SHALL return each phase run (phase, session
+end, log path) and the final task.
+
+#### Scenario: Drive to the pull request
+- **WHEN** a task in `building` is run and each agent reports done and each gate passes
+- **THEN** agents run for `building`, `verification` and `publishing` in order and the run ends with the task in `published`
+
+#### Scenario: Stop where a human decides
+- **WHEN** a task in `planning` is run and its agent reports done
+- **THEN** the run ends with the task in `ready-to-build` after one phase
+
+#### Scenario: Not an agent's move
+- **WHEN** a task in `ready-to-build` is run
+- **THEN** no agent starts, no readiness check is made and the task is returned unchanged
+
+#### Scenario: Missing task
+- **WHEN** a task that does not exist is run
+- **THEN** it fails with code `not-found` ("task '<slug>' not found")
+
+### Requirement: Readiness before any agent starts
+Before starting any agent, the run SHALL check that the agent command is runnable, that
+pull requests are reachable (see `worktrees-and-pull-requests`), and that the playbook of
+the task's phase and of every later agent phase resolves. On any failure it SHALL start
+nothing, change nothing, and fail with code `not-ready-to-run` and "cannot run
+'<slug>': <problems>", problems joined by "; " in that order.
+
+#### Scenario: Everything missing
+- **WHEN** a task in `building` is run, `claude` is not installed, `gh` is not logged in, `rust-audit.md` is missing for verification and publishing declares no playbook
+- **THEN** it fails with "cannot run 'add-due-dates': the agent's command `claude` was not found; install it, or set `command` under [agent] in the config; <gh problem>; playbook 'rust-audit' not found; create rust-audit.md in the playbooks directory (~/.factory/playbooks, or $FACTORY_HOME/playbooks); no playbook declared for publishing; set `playbook` under [publishing] in the config"
+
+#### Scenario: Agent command resolution
+- **WHEN** `[agent] command` contains a path separator
+- **THEN** it is runnable only if that file exists
+- **AND** a bare name is runnable only if a file of that name is in a `PATH` folder
+
+### Requirement: Agent command line
+Each agent session SHALL run `[agent] command` with the arguments `--print
+<instructions> --output-format stream-json --verbose --permission-mode dontAsk
+--allowedTools <allowed tools in effect joined by ","> --add-dir <project
+home>/tasks/<slug>`, then `--model <model>` only when `[agent] model` is set.
+
+#### Scenario: Command line
+- **WHEN** an agent runs with instructions "do the phase", allowed tools `Read`, `Bash(git *)` and model `opus`
+- **THEN** its arguments are `--print`, `do the phase`, `--output-format`, `stream-json`, `--verbose`, `--permission-mode`, `dontAsk`, `--allowedTools`, `Read,Bash(git *)`, `--add-dir`, `<task dir>`, `--model`, `opus`
+
+### Requirement: Agent process
+The agent SHALL run with the task's worktree as working directory, stdin closed, stdout
+and stderr both appended to the session's log, in a process group of its own. A task
+without a worktree SHALL fail the run with "task '<slug>' has no worktree to work in". A
+program that cannot be started SHALL fail the run with "could not start the agent with
+`<command>` in <worktree>".
+
+#### Scenario: Output goes to the log
+- **WHEN** the agent prints to stdout and stderr
+- **THEN** both appear in the session's log and nothing is read from the terminal
+
+### Requirement: Agent environment
+The agent SHALL inherit the factory's environment with `PATH` prefixed by the directory
+of the running `factory` binary. When the server runs it, `FACTORY_SERVER` SHALL be set
+to `http://<address>` of the server: a loopback address it listens on, `127.0.0.1` or
+`::1` with its port when it listens on an unspecified address, else its first address.
+
+#### Scenario: Server address for the agent
+- **WHEN** the server listens on `127.0.0.1:7777`
+- **THEN** each agent it starts sees `FACTORY_SERVER=http://127.0.0.1:7777`
+
+#### Scenario: Agent finds this factory
+- **WHEN** the agent runs `factory`
+- **THEN** it runs the same binary that started it, wherever it is installed
+
+### Requirement: Agent session end
+The system SHALL describe how a session ended as "the agent ended" (status 0), "the agent
+exited with status <n>", "the agent was killed" (ended by a signal), or "the agent ran
+out of time and was stopped". A session still running after `[agent] timeout_minutes`
+SHALL have its whole process group killed with SIGKILL and count as timed out.
+
+#### Scenario: Timeout
+- **WHEN** an agent runs past its timeout
+- **THEN** it and every process of its group are killed and the session is timed out
+
+#### Scenario: Error exit
+- **WHEN** the agent exits with status 3
+- **THEN** the session ended "the agent exited with status 3" and its stderr is in its log
+
+### Requirement: Acting on what the agent left
+The system SHALL record `agent started` in the task's history before each agent starts.
+After the session it SHALL leave the task as is when it left the phase, is blocked, or
+gained history entries; act on a reported outcome as `advance` does (see `phase-gates`);
+otherwise record `agent stalled`, which counts as a round (see `phase-gates`).
+
+#### Scenario: Agent ends without reporting
+- **WHEN** a publishing agent times out without reporting
+- **THEN** the task records `agent stalled` with "the agent ran out of time and was stopped without reporting an outcome; its log is <log path>"
+
+#### Scenario: Leftover report
+- **WHEN** a task in `publishing` has a reported `done` outcome nobody acted on and is run
+- **THEN** it advances to `published` with no agent started, and that phase run has no session end and no log
+
+### Requirement: Stopping with the server
+When the server hosting the agents stops, the system SHALL start no new agent, send
+SIGTERM to each running agent's process group, wait up to 5 seconds for the group to end,
+then SIGKILL what is left. The run SHALL fail without recording a stall, even when the
+agent ended by itself meanwhile.
+
+#### Scenario: Stop while running
+- **WHEN** the server stops while an agent's child ignores SIGTERM
+- **THEN** the child is killed after the grace period and the run fails with "the agent was stopped: the factory is stopping"
+
+#### Scenario: Stop before start
+- **WHEN** an agent would start after the server began stopping
+- **THEN** no process starts, no log is created, and the run fails with "the agent was not started: the factory is stopping"
+
+### Requirement: Session logs
+Each session SHALL log to
+`<project home>/tasks/<slug>/logs/<YYYYMMDDTHHMMSSZ>-<phase>.jsonl`, named after the UTC
+time it started. Two sessions of the same phase started in the same second SHALL append
+to the same file.
+
+#### Scenario: Log name
+- **WHEN** a building agent starts at 2026-01-01 00:01:00 UTC
+- **THEN** its log is `logs/20260101T000100Z-building.jsonl`
+
+### Requirement: Reading logs
+The `logs` query SHALL list a task's log files ordered by name as `{name, bytes}`. The
+`log` query SHALL return `{name, content}` of one listed file, with invalid UTF-8
+replaced, and fail with code `log-not-found` for any name not listed. Both SHALL fail
+with `not-found` for a missing task.
+
+#### Scenario: List logs
+- **WHEN** a task has `20260101T000100Z-building.jsonl` (3 bytes) and `20260101T000000Z-planning.jsonl` (6 bytes)
+- **THEN** `logs` returns the planning log then the building log with their sizes, shown as "<name>  <bytes> bytes", or "<slug>  no logs" when there are none
+
+#### Scenario: Name outside the logs
+- **WHEN** `log` is asked for `../task.json`
+- **THEN** it fails with code `log-not-found` and "log '../task.json' not found for task 'add-due-dates'"
+
+### Requirement: Task locks
+The system SHALL serialise every change to a task's record with an exclusive file lock
+`<project home>/tasks/<slug>.lock`, and task creation with `tasks/_creation.lock`. A run
+SHALL hold a separate lock `tasks/<slug>.run.lock` for its whole duration, so the
+agent's own commands are not blocked. Removing a task SHALL delete its lock files.
+
+#### Scenario: Agent commands during a run
+- **WHEN** the running agent reports or asks a question on its task
+- **THEN** its command takes the task lock and proceeds while the run lock stays held
+
+### Requirement: One run per task
+A run of a task while another run holds its run lock, in any process, SHALL fail with
+code `already-running` ("an agent is already running task '<slug>'") and start nothing.
+The operating system SHALL release a run lock when its process ends, and the task status
+SHALL report `agent_running` true exactly while a run lock is held.
+
+#### Scenario: Second run refused
+- **WHEN** a run holds the run lock of `add-due-dates` and another run of it is asked for
+- **THEN** it fails with code `already-running` and no agent starts
+
+#### Scenario: Crash frees the run
+- **WHEN** the process running a task dies
+- **THEN** the task no longer reports `agent_running` and can be run again
