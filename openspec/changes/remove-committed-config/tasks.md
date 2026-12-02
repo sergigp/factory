@@ -13,7 +13,7 @@
 
 ## 3. Infrastructure adapters (TDD)
 
-- [ ] 3.1 `TomlConfigRepository`: `it_should_not_read_a_config_committed_in_the_repository` — `find` returns `None` when only `.factory/config.toml` exists under the root.
+- [x] 3.1 `TomlConfigRepository`: `it_should_not_read_a_config_committed_in_the_repository` — `find` returns `None` when only `.factory/config.toml` exists under the root.
 
 ## 4. Verification
 

@@ -93,6 +93,7 @@ mod tests {
     use crate::domain::config::commands::Commands;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::commit_config;
 
     #[test]
     fn it_should_find_a_saved_config() {
@@ -192,6 +193,15 @@ mod tests {
                 dir.paths().root().display()
             ))
         );
+    }
+
+    #[test]
+    fn it_should_not_read_a_config_committed_in_the_repository() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        commit_config(&dir, "base_branch = \"trunk\"\n");
+
+        assert_eq!(repository.find().unwrap(), None);
     }
 
     #[test]
