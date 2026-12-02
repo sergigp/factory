@@ -165,7 +165,7 @@ The fake agent SHALL act as a real one through the `factory` command line: it re
 - **THEN** the session waits until `$E2E_STATE/release-<phase>` exists (consuming it), then takes the next behaviour; after 60 seconds unreleased it exits 3
 
 ### Requirement: Fake gh
-The fake `gh` SHALL be first on the server's `PATH` and keep pull requests in `$E2E_STATE/pulls/<branch>.json`. It SHALL support `gh auth status` (logged in; each call counted in `gh-auth-checks`, delayed by `gh-auth-delay-ms` when that file exists), `gh pr create --head --title [--body]` (numbered URLs `https://github.com/example/todo-cli/pull/<n>`, state `OPEN`), `gh pr view <branch> --json url,state` and `gh pr close <url>` (state `CLOSED`); anything else SHALL exit 1.
+The fake `gh` SHALL be first on the server's `PATH` and keep pull requests in `$E2E_STATE/pulls/<branch>.json`. It SHALL support `gh auth status` (logged in), `gh pr create --head --title [--body]` (numbered URLs `https://github.com/example/todo-cli/pull/<n>`, state `OPEN`), `gh pr view <branch> --json url,state` and `gh pr close <url>` (state `CLOSED`); anything else SHALL exit 1.
 
 #### Scenario: Merge from a test
 - **WHEN** a test calls `merge(slug)`
