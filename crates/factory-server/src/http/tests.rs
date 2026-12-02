@@ -1251,6 +1251,28 @@ fn it_should_carry_the_recorded_problem_in_task_views() {
 }
 
 #[test]
+fn it_should_carry_the_recorded_problem_in_a_project_s_task_list() {
+    let dir = TestFactoryDir::new();
+    let nowhere = Task {
+        worktree_path: None,
+        ..waiting(SLUG, 0)
+    };
+    project(&dir, &[nowhere]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    server.scheduler().schedule();
+    assert!(server.scheduler().wait_idle(LONG));
+    let problem = Some("task 'add-due-dates' has no worktree to work in".to_string());
+
+    let list = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+
+    let problems = (list.1.tasks.into_iter())
+        .map(|task| task.problem)
+        .collect::<Vec<_>>();
+    assert_eq!(problems, vec![problem]);
+}
+
+#[test]
 fn it_should_start_a_task_another_process_released_on_the_next_timed_pass() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
