@@ -22,6 +22,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `scripts/run-tests.sh --lint --rust --web --web-ui` and verify everything passes.
-- [ ] 4.2 Manual (agent): with `FACTORY_HOME` in a temporary directory and `server.toml` `pass_interval_secs = 2`, start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_SERVER` pointing at it; verify `factory scheduler pause`, then `factory --project <p> run` prints the view with `scheduler:  paused` and the note on stderr, the same with `--json` prints nothing on stderr; `factory --project <p> scheduler status --json` lists only `<p>` in `paused_projects`; `pass_interval_secs = 0` makes `serve` fail with the spec's message. Stop the server and delete the temporary home.
+- [x] 4.1 Run `scripts/run-tests.sh --lint --rust --web --web-ui` and verify everything passes.
+- [x] 4.2 Manual (agent): with `FACTORY_HOME` in a temporary directory and `server.toml` `pass_interval_secs = 2`, start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_SERVER` pointing at it; verify `factory scheduler pause`, then `factory --project <p> run` prints the view with `scheduler:  paused` and the note on stderr, the same with `--json` prints nothing on stderr; `factory --project <p> scheduler status --json` lists only `<p>` in `paused_projects`; `pass_interval_secs = 0` makes `serve` fail with the spec's message. Stop the server and delete the temporary home.
 - [ ] 4.3 Manual (human): on the lab, after `scripts/update-factory.sh`, confirm the service starts with no `pass_interval_secs` in `~/.factory/server.toml` and tasks keep being picked up.
