@@ -1103,6 +1103,38 @@ fn it_should_fail_to_run_a_task_no_agent_works_on() {
 }
 
 #[test]
+fn it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let server = serve(api_with(&dir, &agents));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new(
+                "project-not-ready",
+                format!(
+                    "project 'repository' is not ready: {}",
+                    without_playbooks().missing.join("; ")
+                )
+            )
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+    assert_eq!(started(&agents), Vec::<String>::new());
+}
+
+#[test]
 fn it_should_start_an_agent_for_a_task_a_command_left_waiting_on_one() {
     let dir = TestFactoryDir::new();
     let approved = Task {
