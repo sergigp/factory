@@ -45,6 +45,7 @@ use run_events::RunEvents;
 
 const AGENT: &str = "agent";
 const ALREADY_RUNNING: &str = "already-running";
+const PROJECT_NOT_READY: &str = "project-not-ready";
 const STOPPING: &str = "the factory server is stopping: it starts no agent";
 
 /// How long `pause` and `stop` wait, at most, for the runs that were
@@ -535,11 +536,14 @@ impl Scheduler {
     }
 
     /// A task another run holds has no problem, and neither has one whose
-    /// agent was stopped with the server. The task is read before the
+    /// agent was stopped with the server, nor one of a project that is not
+    /// ready: its readiness says when it is started again. The task is read before the
     /// problem is recorded, so a reading of the tasks made after it finds
     /// the task as the run left it.
     fn remember_problem(&self, starting: &Starting, error: &ApiError) {
-        if error.code == ALREADY_RUNNING || self.state().stopping {
+        if [ALREADY_RUNNING, PROJECT_NOT_READY].contains(&error.code.as_ref())
+            || self.state().stopping
+        {
             return;
         }
         let status = Query::Status {

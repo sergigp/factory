@@ -209,6 +209,24 @@ fn it_should_not_start_tasks_of_a_project_that_is_not_ready() {
 }
 
 #[test]
+fn it_should_start_a_task_once_its_project_becomes_ready() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    let not_ready = Arc::new(not_ready_project(&dir, &[waiting("json-output", 0)]));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&not_ready)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    scheduler.schedule();
+    let before = scheduler.wait_idle(LONG).then(|| started(&agents));
+    declare_playbooks(&dir, NOT_READY);
+    scheduler.schedule();
+
+    assert_eq!(before, Some(vec![]));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec!["json-output"]);
+}
+
+#[test]
 fn it_should_start_agents_again_once_it_is_resumed() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
@@ -1002,6 +1020,24 @@ fn not_ready_project(dir: &TestFactoryDir, tasks: &[Task]) -> FileTaskRepository
     ));
     tasks.iter().for_each(|task| repository.save(task).unwrap());
     repository
+}
+
+/// Declares a playbook for every phase in the config of `project`, whose
+/// files `project()` wrote.
+fn declare_playbooks(dir: &TestFactoryDir, project: &str) {
+    let config = dir.home().join(project).join("config.toml");
+    let declared = ["planning", "building", "verification", "publishing"]
+        .iter()
+        .zip([
+            "openspec-plan",
+            "rust-build",
+            "rust-audit",
+            "pr-with-evidence",
+        ])
+        .map(|(phase, playbook)| format!("\n[{phase}]\nplaybook = \"{playbook}\"\n"))
+        .collect::<String>();
+    let written = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(config, written + &declared).unwrap();
 }
 
 /// A caller that works in the repository of `dir`.
