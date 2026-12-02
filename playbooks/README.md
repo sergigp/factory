@@ -15,7 +15,8 @@ The first three are one set: they share a plan format, an OpenSpec change named 
 the task.
 
 They are kept here to be reviewed. To use them, link the whole directory as the
-factory's playbooks directory, as you would any other library:
+factory's playbooks directory, as you would any other library, once the server has
+started (it creates the factory's home, `~/.factory`):
 
 ```bash
 ln -s "$PWD"/playbooks ~/.factory/playbooks

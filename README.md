@@ -70,10 +70,10 @@ On the server, as the user the factory runs as, in a clone of this repository:
 ```bash
 claude                                                             # log in once (/login): the agents' login
 gh auth login && gh auth setup-git                                 # git pushes over HTTPS with gh's login
-ln -s <path of a playbooks library> ~/.factory/playbooks          # the whole library, sets and references
 
-scripts/update-factory.sh                                          # builds, installs factory and its service, starts it
+scripts/update-factory.sh                                          # builds, installs factory and its service, starts it (it creates ~/.factory)
 sudo loginctl enable-linger "$USER"                                # start at boot, without a login
+ln -s <path of a playbooks library> ~/.factory/playbooks          # the whole library, sets and references
 
 factory init --repository <path of a clone>
 ```
