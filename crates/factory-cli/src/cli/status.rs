@@ -225,13 +225,7 @@ mod tests {
             Phase::Building,
             Some("lint"),
         );
-        task_repository(
-            &dir,
-            &[Task {
-                failed_gates: 2,
-                ..stalled(failed, Phase::Building)
-            }],
-        );
+        task_repository(&dir, &[stalled(failed, Phase::Building, 2)]);
 
         let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
 
@@ -253,13 +247,7 @@ mod tests {
             phase: Phase::Verification,
             ..after(failed, "done", Phase::Building, Phase::Verification, None)
         };
-        task_repository(
-            &dir,
-            &[Task {
-                failed_gates: 1,
-                ..stalled(moved, Phase::Verification)
-            }],
-        );
+        task_repository(&dir, &[stalled(moved, Phase::Verification, 1)]);
 
         let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
 
@@ -284,13 +272,7 @@ mod tests {
             Phase::Building,
             Some("the test database is back"),
         );
-        task_repository(
-            &dir,
-            &[Task {
-                failed_gates: 1,
-                ..stalled(answered, Phase::Building)
-            }],
-        );
+        task_repository(&dir, &[stalled(answered, Phase::Building, 1)]);
 
         let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
 
@@ -542,15 +524,18 @@ mod tests {
     }
 
     /// The task after an agent started in its phase and ended without
-    /// reporting.
-    fn stalled(task: Task, phase: Phase) -> Task {
+    /// reporting, with the rounds it has failed so far.
+    fn stalled(task: Task, phase: Phase, failed_gates: u32) -> Task {
         let started = after(task, "agent started", phase, phase, None);
-        after(
-            started,
-            "agent stalled",
-            phase,
-            phase,
-            Some("the agent ended without reporting an outcome"),
-        )
+        Task {
+            failed_gates,
+            ..after(
+                started,
+                "agent stalled",
+                phase,
+                phase,
+                Some("the agent ended without reporting an outcome"),
+            )
+        }
     }
 }
