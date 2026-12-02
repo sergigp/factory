@@ -316,7 +316,6 @@ mod tests {
     use crate::api::error::ApiError;
     use crate::domain::agent::agent_exit::AgentExit;
     use crate::domain::agent::run_observer::SilentObserver;
-    use crate::domain::config::agent_config::AgentConfig;
     use crate::domain::config::factory_config::FactoryConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::domain::pull_request::pull_request::PullRequest;
@@ -671,77 +670,13 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "walking skeleton: readiness is checked by ReadinessChecker (tasks 2.3, 2.11)"]
-    fn it_should_start_nothing_if_what_the_run_needs_is_missing() {
+    fn it_should_refuse_to_run_when_an_earlier_phase_has_no_playbook() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
-        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
-        let agents = Arc::new(InMemoryAgentRunner::missing(
-            "the agent's command `claude` was not found",
-        ));
-        let configs = config_repository(
-            &dir,
-            &FactoryConfig {
-                building: PhaseConfig::with_playbook("rust-build"),
-                verification: PhaseConfig::with_playbook("rust-audit"),
-                ..some_config()
-            },
-        );
-        let playbooks = PlaybookFinder::new(
-            configs.clone(),
-            playbook_repository(&dir, &[playbook(&dir, "rust-build", Phase::Building)]),
-        );
-        let readiness = readiness_checker(
-            &dir,
-            configs.clone(),
-            playbooks,
-            agents.clone(),
-            Arc::new(FakePullRequestRepository::unreachable(
-                "`gh` is not logged in to GitHub",
-            )),
-            FakeProgramFinder::all(),
-        );
-        let runner = TaskRunner::new(
-            tasks.clone(),
-            configs,
-            advancer,
-            agents.clone(),
-            task_log_repository(&dir),
-            readiness,
-            TaskLocks::new(dir.paths()),
-            dir.paths(),
-            clock(),
-        );
-
-        let response = run(&runner);
-
-        assert_eq!(
-            response,
-            Err(ApiError::new(
-                "project-not-ready",
-                "cannot run 'add-due-dates': the agent's command `claude` was not found; `gh` \
-                 is not logged in to GitHub; playbook 'rust-audit' not found; create \
-                 rust-audit.md in the playbooks directory (~/.factory/playbooks, or \
-                 $FACTORY_HOME/playbooks); no playbook declared for publishing; set `playbook` \
-                 under [publishing] in the config"
-            ))
-        );
-        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
-        assert_eq!(started(&agents), vec![]);
-    }
-
-    #[test]
-    #[ignore = "walking skeleton: readiness is checked by ReadinessChecker (tasks 2.3, 2.11)"]
-    fn it_should_refuse_to_run_with_a_zero_timeout() {
-        let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
         let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
         let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
         let config = FactoryConfig {
-            agent: AgentConfig {
-                timeout_minutes: 0,
-                ..AgentConfig::default()
-            },
+            planning: PhaseConfig::default(),
             ..declared()
         };
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
@@ -752,10 +687,11 @@ mod tests {
             response,
             Err(ApiError::new(
                 "project-not-ready",
-                "cannot run 'add-due-dates': `timeout_minutes` under [agent] must be at least 1"
+                "project 'repository' is not ready: no playbook declared for planning; set \
+                 `playbook` under [planning] in the config"
             ))
         );
-        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Publishing)]);
         assert_eq!(started(&agents), vec![]);
     }
 
@@ -967,7 +903,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "walking skeleton: readiness is checked by ReadinessChecker (tasks 2.3, 2.11)"]
     fn it_should_not_say_a_run_it_refuses_is_accepted() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
@@ -982,7 +917,7 @@ mod tests {
             response,
             Err(ApiError::new(
                 "project-not-ready",
-                "cannot run 'add-due-dates': no agent"
+                "project 'repository' is not ready: no agent"
             ))
         );
         assert_eq!(observer.seen(), Vec::<&str>::new());
