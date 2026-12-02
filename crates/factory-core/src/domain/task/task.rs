@@ -254,6 +254,7 @@ impl Task {
         self.history
             .iter()
             .rev()
+            .take_while(|entry| entry.from == entry.to)
             .find(|entry| entry.event == GATE_FAILED)
             .and_then(|entry| entry.note.clone())
     }

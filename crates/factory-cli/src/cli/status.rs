@@ -239,6 +239,34 @@ mod tests {
     }
 
     #[test]
+    fn it_should_not_show_the_checks_of_an_earlier_phase_after_a_stall() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let failed = after(
+            task_in(Phase::Building),
+            "gate failed",
+            Phase::Building,
+            Phase::Building,
+            Some("lint"),
+        );
+        let moved = Task {
+            phase: Phase::Verification,
+            ..after(failed, "done", Phase::Building, Phase::Verification, None)
+        };
+        task_repository(
+            &dir,
+            &[Task {
+                failed_gates: 1,
+                ..stalled(moved, Phase::Verification)
+            }],
+        );
+
+        let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
+
+        assert_eq!(response, Ok(None));
+    }
+
+    #[test]
     fn it_should_show_a_playbook_only_where_an_agent_works() {
         let dir = TestFactoryDir::new();
         let declared = FactoryConfig {
