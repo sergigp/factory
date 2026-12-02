@@ -174,6 +174,9 @@ impl PullRequestRepository for FakePullRequestRepository {
     }
 
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
+        if let Some(problem) = &self.failing_lookup {
+            bail!("{problem}");
+        }
         Ok(self
             .pull_requests
             .lock()

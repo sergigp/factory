@@ -347,6 +347,36 @@ mod tests {
     }
 
     #[test]
+    fn it_should_change_nothing_if_the_pull_request_cannot_be_looked_up() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
+        config_repository(&dir, &some_config());
+
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: Arc::new(
+                        FakePullRequestRepository::empty().failing_lookup("HTTP 502: Bad Gateway"),
+                    ),
+                    worktrees: worktrees.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+            false,
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("internal", "HTTP 502: Bad Gateway"))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
+        assert_eq!(worktrees.list(), vec![worktree()]);
+    }
+
+    #[test]
     fn it_should_fail_to_cancel_a_closed_task() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Closed)]);
