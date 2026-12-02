@@ -111,7 +111,6 @@ The factory writes nothing inside a repository, so a team is not made to see it.
 - `config.toml`: the repository's absolute path, its build, test and lint commands, the playbook of each phase, its base branch and optionally its worktrees directory. The path is the project's identity: a second repository with the same directory name is refused.
 - `tasks/<slug>/task.json`: the description, phase, why it is blocked, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.json` (what the task asked and the answers), `exploration.md` (planning's notes) and `logs/` sit next to it.
 - `worktrees/<slug>/`: the task's worktree, outside the repository so its tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
-- A team that wants to share the configuration can commit `.factory/config.toml` in the repository. It is read instead of the project's own when it exists.
 - One slug names the task, its worktree, its branch and its OpenSpec change.
 
 In this repository, the phase skills live under `skills/` in the root, where they can be reviewed. They are installed into `~/.claude/skills/` to be used.

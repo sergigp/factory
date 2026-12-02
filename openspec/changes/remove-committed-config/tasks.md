@@ -17,6 +17,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Docs: remove the "commit `.factory/config.toml`" lines from `README.md` and `docs/implementation-notes.md`, and the doc comments mentioning it in `toml_config_repository.rs` and `factory_paths.rs`.
+- [x] 4.1 Docs: remove the "commit `.factory/config.toml`" lines from `README.md` and `docs/implementation-notes.md`, and the doc comments mentioning it in `toml_config_repository.rs` and `factory_paths.rs`.
 - [ ] 4.2 Run `scripts/run-tests.sh --lint --rust --web`; everything passes.
 - [ ] 4.3 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory, in a git repository holding only `.factory/config.toml` (`base_branch = "trunk"`). Check that `factory init` replies `created: true` with base branch `main`, that `factory projects` lists the project, and that `factory --project <name> config` run from outside the repository shows `main`. Then stop the server and delete the temporary `FACTORY_HOME`.
