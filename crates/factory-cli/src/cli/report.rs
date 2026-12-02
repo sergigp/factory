@@ -110,6 +110,32 @@ mod tests {
     }
 
     #[test]
+    fn it_should_forget_an_outcome_nobody_acted_on_if_the_agent_then_needs_a_human() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
+        let expected = Task {
+            blocked: Some("the tests need a database".to_string()),
+            ..after(
+                task_in(Phase::Building),
+                "needs-human",
+                Phase::Building,
+                Phase::Building,
+                Some("the tests need a database"),
+            )
+        };
+
+        run(
+            &client(&dir),
+            SLUG.to_string(),
+            "needs-human".to_string(),
+            Some("the tests need a database".to_string()),
+        )
+        .unwrap();
+
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
     fn it_should_fail_to_report_needs_human_without_a_reason() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);

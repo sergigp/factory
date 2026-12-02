@@ -292,6 +292,22 @@ fn git(repository: &Path, args: &[&str]) {
 
 fn script(path: &Path, body: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::write(
+        path,
+        format!("#!/bin/sh\n[ -n \"$FACTORY_TEST_PROBE\" ] && exit 0\n{body}\n"),
+    )
+    .unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_runnable(path);
+}
+
+/// The other test of this binary may fork while a script is being written:
+/// its child holds the script open until it execs, and running the script
+/// meanwhile fails with "Text file busy". The probe runs it without its body.
+fn wait_until_runnable(script: &Path) {
+    const TEXT_FILE_BUSY: i32 = 26;
+    while let Err(error) = Command::new(script).env("FACTORY_TEST_PROBE", "1").output() {
+        assert_eq!(error.raw_os_error(), Some(TEXT_FILE_BUSY), "{error}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }

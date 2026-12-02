@@ -1,0 +1,205 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { Refusal } from "../api/factory";
+import { saveSettings } from "../api/settings";
+import { boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { openTask, renderApp } from "../test-support/render-app";
+
+const DUE_DATES = "Set a due date on a todo and see what is overdue.";
+const COMPLETIONS = "Generate shell completions for bash, zsh and fish.";
+const ARCHIVE = "Move finished todos out of the main list into an archive file.";
+
+it("should show the task's details and its history, the latest first", async () => {
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  const task = screen.getByRole("heading", { name: "Task" }).closest("section");
+  expect(Array.from(task!.querySelectorAll("p")).map((line) => line.textContent)).toEqual([
+    DUE_DATES,
+    "add-due-dates · branch add-due-dates",
+  ]);
+  expect(within(history()).getAllByRole("listitem").map((entry) => entry.lastElementChild?.textContent)).toEqual([
+    "Moved to Ready to build: checks passed.",
+    "You answered: Q1.",
+    "Stopped for you: the planner has questions.",
+    "You started planning.",
+    "Task added to the backlog.",
+  ]);
+});
+
+it("should approve the plan and go back to the board", async () => {
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+
+  await user.click(screen.getByRole("button", { name: "Approve plan, start building" }));
+
+  expect(await screen.findByText("Plan approved. An agent started building.")).toHaveRole("status");
+  expect(screen.getByRole("button", { name: "New task" })).toBeInTheDocument();
+  expect((await boardTask("add-due-dates")).phase).toEqual("building");
+});
+
+it("should send the plan back with feedback", async () => {
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+
+  expect(screen.getByRole("button", { name: "Send feedback, plan again" })).toBeDisabled();
+  await user.type(screen.getByLabelText("Or send it back"), "Accept words like tomorrow");
+  await user.click(screen.getByRole("button", { name: "Send feedback, plan again" }));
+
+  expect(await screen.findByText("Feedback sent. The task is back in Planning.")).toHaveRole("status");
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  expect([detail.task.phase, detail.history[detail.history.length - 1]?.note]).toEqual(["planning", "Accept words like tomorrow"]);
+});
+
+it("should fail to approve the plan if the factory refuses, and stay on the task", async () => {
+  theFake().refuse("build", new Refusal("the plan does not validate: openspec validate failed"));
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+
+  await user.click(screen.getByRole("button", { name: "Approve plan, start building" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("the plan does not validate: openspec validate failed");
+  expect(screen.getByRole("button", { name: "Approve plan, start building" })).toBeEnabled();
+  expect((await boardTask("add-due-dates")).phase).toEqual("ready-to-build");
+});
+
+it("should answer a blocked task with a comment and resume its phase", async () => {
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.type(screen.getByLabelText("Comment for the agent (optional)"), "Remove the unused import");
+  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
+
+  expect(await screen.findByText("Answer sent. An agent resumed building.")).toHaveRole("status");
+  const detail = await theFake().task("todo-cli", "shell-completions");
+  expect([detail.task.blocked, detail.task.failed_gates, detail.task.agent_running, detail.history[detail.history.length - 1]?.note]).toEqual([
+    null,
+    0,
+    true,
+    "Remove the unused import",
+  ]);
+});
+
+it("should fail to answer a blocked task if the factory refuses", async () => {
+  theFake().refuse("answer", new Refusal("task is not blocked"));
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("task is not blocked");
+  expect(screen.getByRole("button", { name: "Answer and resume building" })).toBeEnabled();
+});
+
+it("should start planning a backlog task", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Start planning" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+});
+
+it("should start the agent of a task no agent runs", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+  await openTask(user, "Retry a failed download three times before giving up.");
+
+  expect(within(aside()).getByRole("heading", { name: "No agent is running" })).toBeInTheDocument();
+  await user.click(within(aside()).getByRole("button", { name: "Start agent" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+});
+
+it("should offer the pull request of a published task", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "A --sort created option on the list command.");
+
+  expect(aside()).toHaveTextContent("Review and merge the pull request on GitHub, then close the task.");
+  expect(aside()).toHaveTextContent("https://github.com/sample/todo-cli/pull/14");
+  expect(within(aside()).getByRole("button", { name: "Open pull request" })).toBeInTheDocument();
+  expect(within(aside()).getByRole("button", { name: "Close if merged" })).toBeInTheDocument();
+});
+
+it("should open the worktree in VS Code", async () => {
+  const window = fakeDesktopWindow();
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.click(screen.getByRole("button", { name: "Open worktree in VS Code" }));
+
+  await waitFor(() => expect(window.opened).toEqual(["vscode://file/~/.factory/worktrees/shell-completions"]));
+});
+
+it("should open the worktree over SSH if the server's host is set", async () => {
+  saveSettings({ serverAddress: null, sshHost: "lab" });
+  const window = fakeDesktopWindow();
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.click(screen.getByRole("button", { name: "Open worktree in VS Code" }));
+
+  await waitFor(() => expect(window.opened).toEqual(["vscode://vscode-remote/ssh-remote+lab/~/.factory/worktrees/shell-completions"]));
+});
+
+it("should say if the system fails to open the worktree", async () => {
+  fakeDesktopWindow(new Error("no application handles vscode: links"));
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.click(screen.getByRole("button", { name: "Open worktree in VS Code" }));
+
+  expect(await screen.findByText("no application handles vscode: links")).toHaveRole("status");
+});
+
+it("should offer to cancel a task in progress, not to remove it", async () => {
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.click(within(aside()).getByRole("button", { name: "Cancel task" }));
+
+  expect(within(aside()).queryByRole("button", { name: "Remove record" })).not.toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Cancel this task?" })).toBeInTheDocument();
+});
+
+it("should remove the record of a backlog task and go back to the board", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Remove record" }));
+
+  expect(await screen.findByRole("button", { name: "New task" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("button", { name: ARCHIVE })).not.toBeInTheDocument());
+  expect((await boardProject("todo-cli")).tasks.map((task) => task.slug)).not.toContain("archive-done-todos");
+});
+
+it("should fail to remove a record if the factory refuses, and stay on the task", async () => {
+  theFake().refuse("remove", new Refusal("the task is locked by another command"));
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Remove record" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("the task is locked by another command");
+  expect(screen.getByRole("heading", { name: "History" })).toBeInTheDocument();
+});
+
+it("should offer only to remove the record of a closed task", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Add a done command.");
+
+  expect(within(aside()).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remove record"]);
+  expect(within(history()).getByText("You closed the task.")).toBeInTheDocument();
+});
+
+function aside(): HTMLElement {
+  return screen.getByRole("complementary");
+}
+
+function history(): HTMLElement {
+  return screen.getByRole("heading", { name: "History" }).closest("section") ?? document.body;
+}

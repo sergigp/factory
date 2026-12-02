@@ -8,6 +8,11 @@ use crate::domain::task::task_slug::TaskSlug;
 /// Told what happens while a task is driven, as it happens: an agent's
 /// session can take a long time, and whoever started it wants to follow it.
 pub trait RunObserver {
+    /// The run holds the task: from here on, whoever reads the task finds
+    /// an agent running it, until the run ends, also when it ends before
+    /// it is accepted.
+    fn run_held(&self, _slug: &TaskSlug) {}
+
     /// The run holds the task and everything it needs is there: from here
     /// on it only waits for agents and gates.
     fn run_accepted(&self, _slug: &TaskSlug) {}

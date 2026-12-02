@@ -96,6 +96,7 @@ impl TaskRunnerApi for TaskRunner {
             .locks
             .try_acquire_run(slug)?
             .ok_or_else(|| TaskError::AlreadyRunning(slug.clone()))?;
+        observer.run_held(slug);
         let mut task = found;
         let mut phases = vec![];
         if task.waits_on_agent() {
@@ -432,6 +433,41 @@ mod tests {
         let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::failing(&["ci green"]));
         let agents = Arc::new(InMemoryAgentRunner::with(vec![
             reports(tasks.clone(), Outcome::Done, None),
+            advances_by_hand(tasks.clone(), advancer.clone()),
+        ]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let failed_once = Task {
+            failed_gates: 1,
+            ..gate_failed(in_worktree(Phase::Publishing), Phase::Publishing)
+        };
+        let failed_twice = Task {
+            failed_gates: 2,
+            blocked: Some("round cap reached in publishing; gate failed: ci green".to_string()),
+            ..gate_failed(failed_once.clone(), Phase::Publishing)
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![
+                    phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_once),
+                    phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_twice),
+                ],
+                task: failed_twice.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![failed_twice]);
+    }
+
+    #[test]
+    fn it_should_count_a_gate_the_agent_tried_by_hand_as_its_round() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::failing(&["ci green"]));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![
+            advances_by_hand(tasks.clone(), advancer.clone()),
             advances_by_hand(tasks.clone(), advancer.clone()),
         ]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());

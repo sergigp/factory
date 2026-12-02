@@ -45,3 +45,33 @@ impl Transport for InProcessTransport {
         Err(CliError::new(INTERNAL, NO_SERVER))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::test_support::{SLUG, client, task_repository, waiting_on_an_agent};
+    use crate::cli::transport::SchedulerRequest;
+    use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+
+    #[test]
+    fn it_should_fail_to_ask_for_agents_with_no_server() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_an_agent()]);
+        let client = client(&dir);
+
+        let asked = (
+            client.run(SLUG),
+            client.scheduler(SchedulerRequest::Status),
+            client.events(SLUG).map(|_| ()),
+        );
+
+        assert_eq!(
+            asked,
+            (
+                Err(CliError::new(INTERNAL, NO_SERVER)),
+                Err(CliError::new(INTERNAL, NO_SERVER)),
+                Err(CliError::new(INTERNAL, NO_SERVER)),
+            )
+        );
+    }
+}

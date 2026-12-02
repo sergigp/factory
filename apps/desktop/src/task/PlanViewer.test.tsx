@@ -1,0 +1,81 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { saveSettings } from "../api/settings";
+import { boardTask, theFake } from "../test-support/fake-board";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { renderInApp } from "../test-support/render-in-app";
+import { PlanViewer } from "./PlanViewer";
+
+it("should show the plan's first file, with a tab for each", async () => {
+  await renderPlan();
+
+  expect(screen.getAllByRole("tab").map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
+    ["proposal.md", "true"],
+    ["design.md", "false"],
+    ["tasks.md", "false"],
+    ["specs/todo-add/spec.md", "false"],
+  ]);
+  expect(screen.getByText("openspec/changes/add-due-dates/proposal.md")).toBeInTheDocument();
+  expect(screen.getByRole("tabpanel")).toContainElement(screen.getByRole("heading", { level: 2, name: "Why" }));
+});
+
+it("should show the file of the tab chosen, as markdown", async () => {
+  const user = userEvent.setup();
+  await renderPlan();
+
+  await user.click(screen.getByRole("tab", { name: "design.md" }));
+
+  expect(screen.getByRole("tab", { name: "design.md" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("heading", { level: 2, name: "Types & Signatures" })).toBeInTheDocument();
+  expect(screen.getByRole("tabpanel").querySelector("pre code")).toHaveTextContent("pub struct DueDate(NaiveDate);");
+});
+
+it("should open the file shown in VS Code", async () => {
+  const window = fakeDesktopWindow();
+  const user = userEvent.setup();
+  await renderPlan();
+
+  await user.click(screen.getByRole("tab", { name: "tasks.md" }));
+  await user.click(screen.getByRole("button", { name: "Open in VS Code" }));
+
+  await waitFor(() =>
+    expect(window.opened).toEqual(["vscode://file/~/.factory/worktrees/add-due-dates/openspec/changes/add-due-dates/tasks.md"]),
+  );
+});
+
+it("should open the file over SSH if the server's host is set", async () => {
+  saveSettings({ serverAddress: null, sshHost: "lab" });
+  const window = fakeDesktopWindow();
+  const user = userEvent.setup();
+  await renderPlan();
+
+  await user.click(screen.getByRole("button", { name: "Open in VS Code" }));
+
+  await waitFor(() =>
+    expect(window.opened).toEqual([
+      "vscode://vscode-remote/ssh-remote+lab/~/.factory/worktrees/add-due-dates/openspec/changes/add-due-dates/proposal.md",
+    ]),
+  );
+});
+
+it("should say if the system fails to open the file", async () => {
+  fakeDesktopWindow(new Error("no application handles vscode: links"));
+  const user = userEvent.setup();
+  const { asked } = await renderPlan();
+
+  await user.click(screen.getByRole("button", { name: "Open in VS Code" }));
+
+  await waitFor(() => expect(asked.notices).toEqual(["no application handles vscode: links"]));
+});
+
+it("should say a task has no plan files yet", async () => {
+  renderInApp(<PlanViewer task={await boardTask("archive-done-todos")} files={[]} />);
+
+  expect(screen.getByText("This task has no plan files yet.")).toBeInTheDocument();
+});
+
+async function renderPlan() {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
+}

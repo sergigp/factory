@@ -13,9 +13,10 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, client_over, config_repository, ports, reported_in, slug, some_config,
+        SLUG, after, client_over, config_repository, now, ports, reported_in, slug, some_config,
         task_in, task_repository,
     };
+    use chrono::Duration;
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::pull_request::pull_request::PullRequest;
@@ -513,6 +514,84 @@ mod tests {
                 ]
             ))
         );
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_keep_a_task_in_publishing_if_its_pull_request_is_not_open() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[reported_in(Phase::Publishing, Outcome::Done, None)]);
+        let client = checking_client(
+            &dir,
+            Arc::new(FakePullRequestRepository::with(
+                &slug(),
+                pull_request(PullRequestState::Merged),
+            )),
+            Arc::new(InMemoryWorktreeRepository::empty()),
+            FakeCheckRunner::passing(),
+        );
+        let expected = Task {
+            failed_gates: 1,
+            ..after(
+                task_in(Phase::Publishing),
+                "gate failed",
+                Phase::Publishing,
+                Phase::Publishing,
+                Some("pull request open"),
+            )
+        };
+
+        let response = run(&client, SLUG.to_string());
+
+        assert_eq!(
+            response,
+            Ok(advance_view(
+                Phase::Publishing,
+                &expected,
+                vec![
+                    check("questions answered", true, "no questions"),
+                    check(
+                        "pull request open",
+                        false,
+                        "https://example.test/pr/1 is not open"
+                    )
+                ]
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_start_the_next_phase_with_its_rounds_reset() {
+        let dir = TestFactoryDir::new();
+        let yesterday = now() - Duration::days(1);
+        let retried = Task {
+            failed_gates: 2,
+            updated_at: yesterday,
+            ..reported_in(Phase::Verification, Outcome::Done, None)
+        };
+        let tasks = task_repository(&dir, &[retried]);
+        let client = checking_client(
+            &dir,
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(committed_worktree()),
+            FakeCheckRunner::passing(),
+        );
+        let expected = Task {
+            phase: Phase::Publishing,
+            failed_gates: 0,
+            updated_at: now(),
+            ..after(
+                task_in(Phase::Verification),
+                "done",
+                Phase::Verification,
+                Phase::Publishing,
+                None,
+            )
+        };
+
+        run(&client, SLUG.to_string()).unwrap();
+
         assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
 

@@ -72,3 +72,97 @@ impl fmt::Display for ProjectBoardListView {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::domain::task::phase::Phase;
+    use crate::test_support::task_in;
+
+    #[test]
+    fn it_should_show_every_project_with_its_tasks() {
+        let view = ProjectBoardListView {
+            projects: vec![
+                ProjectBoardView::new(
+                    project("todo-cli"),
+                    Ok(vec![summary(Phase::Building), summary(Phase::Backlog)]),
+                ),
+                ProjectBoardView::new(project("api"), Ok(vec![])),
+            ],
+            waiting_only: false,
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "todo-cli  (/home/me/todo-cli)\n\
+             add-due-dates                    building               \n\
+             add-due-dates                    backlog                \n\
+             \n\
+             api  (/home/me/api)\n\
+             no tasks; add one with `factory add \"<description>\"`\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_why_the_tasks_of_a_project_could_not_be_read() {
+        let view = ProjectBoardListView {
+            projects: vec![
+                ProjectBoardView::new(
+                    project("todo-cli"),
+                    Err(TaskError::Infrastructure(
+                        anyhow::anyhow!("Permission denied").context("could not read tasks"),
+                    )),
+                ),
+                ProjectBoardView::new(project("api"), Ok(vec![])),
+            ],
+            waiting_only: true,
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "todo-cli  (/home/me/todo-cli)\n\
+             could not read the tasks: could not read tasks: Permission denied\n\
+             \n\
+             api  (/home/me/api)\n\
+             no task is waiting on you\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_how_to_set_up_a_project_if_there_is_none() {
+        let views = [false, true].map(|waiting_only| {
+            ProjectBoardListView {
+                projects: vec![],
+                waiting_only,
+            }
+            .to_string()
+        });
+
+        assert_eq!(
+            views,
+            [
+                "no projects; run `factory init` inside a repository\n",
+                "no projects; run `factory init` inside a repository\n"
+            ]
+            .map(String::from)
+        );
+    }
+
+    fn project(name: &str) -> Project {
+        Project {
+            name: name.to_string(),
+            repository: PathBuf::from("/home/me").join(name),
+        }
+    }
+
+    fn summary(phase: Phase) -> TaskSummary {
+        TaskSummary {
+            task: task_in(phase),
+            agent_running: false,
+            open_questions: 0,
+            findings_awaiting_decision: 0,
+        }
+    }
+}

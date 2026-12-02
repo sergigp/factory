@@ -165,3 +165,100 @@ impl fmt::Display for QuestionListView {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::question::question_status::QuestionStatus;
+    use crate::test_support::{question, slug};
+
+    #[test]
+    fn it_should_count_one_question_in_the_singular() {
+        let printed = [QuestionStatus::Defaulted, QuestionStatus::Open].map(|status| {
+            QuestionListView::new(
+                &slug(),
+                vec![Question {
+                    context: None,
+                    ..question("Q1", status)
+                }],
+            )
+            .to_string()
+        });
+
+        assert_eq!(
+            printed,
+            [
+                "add-due-dates  1 question, none open\n\
+                 \x20 Q1   [planning, defaulted]\n\
+                 \x20      What happens to a todo that is already done?\n\
+                 \x20        a) no-op, exit 0  <- recommended\n\
+                 \x20        b) error, exit 1\n\
+                 \x20      left to the recommendation: a) no-op, exit 0\n",
+                "add-due-dates  1 question, open\n\
+                 \x20 Q1   [planning, open]\n\
+                 \x20      What happens to a todo that is already done?\n\
+                 \x20        a) no-op, exit 0  <- recommended\n\
+                 \x20        b) error, exit 1\n\
+                 \x20 answer:  factory answer add-due-dates Q1=<answer>\n",
+            ]
+            .map(String::from)
+        );
+    }
+
+    #[test]
+    fn it_should_say_none_of_several_questions_is_open() {
+        let open_ended = |id: &str| Question {
+            context: None,
+            options: vec![],
+            recommendation: "keep it".to_string(),
+            ..question(id, QuestionStatus::Defaulted)
+        };
+        let view = QuestionListView::new(&slug(), vec![open_ended("Q1"), open_ended("Q2")]);
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  2 questions, none open\n\
+             \x20 Q1   [planning, defaulted]\n\
+             \x20      What happens to a todo that is already done?\n\
+             \x20      left to the recommendation: keep it\n\
+             \x20 Q2   [planning, defaulted]\n\
+             \x20      What happens to a todo that is already done?\n\
+             \x20      left to the recommendation: keep it\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_recommendation_of_an_open_ended_question() {
+        let view = QuestionView {
+            context: None,
+            options: vec![],
+            recommendation: "keep it as it is".to_string(),
+            ..QuestionView::from(question("Q1", QuestionStatus::Open))
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "  Q1   [planning, open]\n\
+             \x20      What happens to a todo that is already done?\n\
+             \x20      recommended: keep it as it is\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_an_answer_that_is_no_option_as_it_was_given() {
+        let view = QuestionView {
+            context: None,
+            options: vec![],
+            recommendation: "keep it as it is".to_string(),
+            answer: Some("drop it".to_string()),
+            ..QuestionView::from(question("Q1", QuestionStatus::Answered))
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "  Q1   [planning, answered]\n\
+             \x20      What happens to a todo that is already done?\n\
+             \x20      answer: drop it\n"
+        );
+    }
+}
