@@ -192,6 +192,24 @@ fn it_should_refuse_to_plan_in_a_project_that_is_not_ready() {
 }
 
 #[test]
+fn it_should_refuse_to_plan_a_task_not_in_backlog_before_checking_readiness() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+
+    let response = api(&dir).execute(&here(&dir), Command::Plan { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot plan a task in building"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+}
+
+#[test]
 fn it_should_start_the_build_of_an_approved_plan() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
