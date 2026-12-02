@@ -10,6 +10,12 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::process;
 
+/// How long `gh auth status` may take before the check gives up: it asks
+/// GitHub, and every read of readiness waits for it.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(5);
+/// What `gh auth status` says when no account is logged in.
+const NOT_LOGGED_IN: &str = "not logged in";
+
 /// What `gh` says when a branch simply has no pull request.
 const NO_PULL_REQUEST: [&str; 2] = ["no pull requests found", "no git remotes found"];
 
@@ -44,6 +50,8 @@ pub struct GithubPullRequestRepository {
     gh: String,
     /// Where the login check's last answer is kept.
     login: GhLoginCache,
+    /// How long the login check waits for `gh`.
+    login_timeout: Duration,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +66,7 @@ impl GithubPullRequestRepository {
             paths,
             gh: "gh".to_string(),
             login: GhLoginCache::default(),
+            login_timeout: LOGIN_TIMEOUT,
         }
     }
 
@@ -123,13 +132,31 @@ impl GithubPullRequestRepository {
     /// Asks `gh` whether it is logged in to GitHub.
     /// Asked from a folder no project owns: every project shares the
     /// answer, so one whose repository is gone must not spoil it.
+    ///
+    /// `gh` saying no account is logged in is the one failure that asks the
+    /// user to log in; any other is told in `gh`'s own words.
     fn ask_login(&self) -> anyhow::Result<()> {
-        let output = process::run(&self.gh, &["auth", "status"], &std::env::temp_dir())
-            .context("`gh` is needed to open the pull request")?;
-        if !output.success {
+        let output = process::run_within(
+            &self.gh,
+            &["auth", "status"],
+            &std::env::temp_dir(),
+            self.login_timeout,
+        )
+        .context("`gh` is needed to open the pull request")?;
+        let Some(output) = output else {
+            bail!(
+                "could not check the `gh` login: `gh auth status` did not answer within {:?}",
+                self.login_timeout
+            );
+        };
+        if output.success {
+            return Ok(());
+        }
+        let said = format!("{}\n{}", output.stdout, output.stderr);
+        if said.to_lowercase().contains(NOT_LOGGED_IN) {
             bail!("`gh` is not logged in to GitHub; run `gh auth login`");
         }
-        Ok(())
+        bail!("could not check the `gh` login: {}", output.tail(1).trim())
     }
 }
 
@@ -359,6 +386,44 @@ exit 0"#,
     }
 
     #[test]
+    fn it_should_say_what_gh_said_if_the_login_check_fails_for_another_reason() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(
+            &dir,
+            "echo 'github.com' >&2; echo '  X Timeout trying to log in to github.com' >&2; exit 1",
+        );
+
+        assert_eq!(
+            repository.check().map_err(|problem| problem.to_string()),
+            Err(
+                "could not check the `gh` login: X Timeout trying to log in to github.com"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_give_up_the_login_check_if_gh_does_not_answer_in_time() {
+        let dir = TestFactoryDir::new();
+        let repository = GithubPullRequestRepository {
+            login_timeout: Duration::from_millis(100),
+            ..repository(
+                &dir,
+                r#"[ "$*" = "auth status" ] && exec sleep 5
+exit 0"#,
+            )
+        };
+
+        assert_eq!(
+            repository.check().map_err(|problem| problem.to_string()),
+            Err(
+                "could not check the `gh` login: `gh auth status` did not answer within 100ms"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
     fn it_should_fail_the_check_if_gh_is_not_installed() {
         let dir = TestFactoryDir::new();
         let missing = dir.home().join("no-such-gh").display().to_string();
@@ -366,6 +431,7 @@ exit 0"#,
             paths: dir.paths(),
             gh: missing.clone(),
             login: GhLoginCache::default(),
+            login_timeout: LOGIN_TIMEOUT,
         };
 
         assert_eq!(
@@ -508,6 +574,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
             paths: dir.paths(),
             gh: gh.display().to_string(),
             login: GhLoginCache::default(),
+            login_timeout: LOGIN_TIMEOUT,
         }
     }
 
