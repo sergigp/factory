@@ -50,6 +50,10 @@ impl FactoryPaths {
     pub fn with_worktrees_dir(self, configured: &str) -> anyhow::Result<Self> {
         let worktrees_dir = match configured.strip_prefix("~/") {
             Some(rest) => home_dir().join(rest),
+            None if configured.len() > 1 && configured.starts_with('~') => anyhow::bail!(
+                "worktrees_dir `{configured}` is not supported: use an absolute path, `~`, a \
+                 path starting with `~/`, or one relative to the repository"
+            ),
             None => self.root.join(configured),
         };
         Ok(Self {

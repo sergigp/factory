@@ -14,7 +14,7 @@
 - [x] 2.6 `it_should_refuse_to_run_with_a_zero_timeout`: `not-ready-to-run` with "`timeout_minutes` under [agent] must be at least 1", no agent started, task unchanged.
 - [x] 2.7 `it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second`: a taken log name gives `<ts>-<phase>-2.jsonl`.
 - [x] 2.8 `it_should_refuse_a_repository_named_playbooks`: `init` in a repository named `playbooks` fails with the reserved-name message and writes nothing.
-- [ ] 2.9 `it_should_refuse_a_worktrees_dir_in_another_users_home`: `~bob/trees` makes opening the project fail with the worktrees_dir message.
+- [x] 2.9 `it_should_refuse_a_worktrees_dir_in_another_users_home`: `~bob/trees` makes opening the project fail with the worktrees_dir message.
 
 ## 3. Infrastructure adapters (TDD)
 

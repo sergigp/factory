@@ -144,6 +144,27 @@ mod tests {
     }
 
     #[test]
+    fn it_should_refuse_a_worktrees_dir_in_another_users_home() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            worktrees_dir: Some("~bob/trees".to_string()),
+            ..some_config()
+        };
+        config_repository(&dir, &config);
+
+        let response = run(&client(&dir));
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "internal",
+                "worktrees_dir `~bob/trees` is not supported: use an absolute path, `~`, a path \
+                 starting with `~/`, or one relative to the repository"
+            ))
+        );
+    }
+
+    #[test]
     fn it_should_fail_to_show_the_configuration_if_not_initialised() {
         let dir = TestFactoryDir::new();
 
