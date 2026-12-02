@@ -1,6 +1,6 @@
 # How it works
 
-A walk through the factory as it is built: what happens when you type a command, how the binary drives a task with agents, what each agent is told and what the binary checks. The rules themselves are in [phases.md](phases.md) and [flow.md](flow.md). Where this is going, a server with every front end as a client, is in [server.md](server.md).
+A walk through the factory as it is built: what happens when you type a command, how the binary drives a task with agents, what each agent is told and what the binary checks. The rules themselves are in [phases.md](phases.md). The server, with every front end as its client, is in [server.md](server.md).
 
 ## The parts
 
@@ -31,7 +31,7 @@ flowchart TD
     claude -. is .-> agent
 ```
 
-- `crates/factory-cli/src/main.rs` parses the verb, sends it to the factory server as one HTTP request, and prints the view it answers with.
+- `crates/factory-cli` parses the verb (`src/cli/mod.rs`), sends it to the factory server as one HTTP request (`src/cli/<verb>.rs`), and prints the view it answers with.
 - `crates/factory-server` is `factory serve`: it turns each request into a command or a query of the core's API, answers with the view or the refusal, and tells whoever listens to `GET /events` what changed. Its scheduler starts the agents.
 - `crates/factory-core/src/api` is the one way in: it finds the project (the repository you are in, or the one named with `--project`) and calls one service. A command that changes a task holds that task's lock while it does; `add` holds the creation lock, since the task does not exist yet; a query takes no lock.
 - `crates/factory-core/src/wiring.rs` builds every service for that project.
@@ -60,6 +60,7 @@ sequenceDiagram
     Core->>Disk: read config.toml
     Core->>Disk: read tasks/add-due-dates/task.json
     Note over Core: Task::plan, in memory:<br/>must be in backlog, moves to planning,<br/>adds a history entry
+    Note over Core: the project's readiness:<br/>not ready fails with project-not-ready
     Core->>Git: git worktree add -b add-due-dates
     Core->>Disk: write task.json.tmp, rename over task.json
     Core-->>Api: the task
@@ -69,7 +70,7 @@ sequenceDiagram
     CLI-->>You: the task's status
 ```
 
-Nothing is saved before the last step. If git fails, the task is still in the backlog.
+Nothing is saved before the last step. If the project is not ready or git fails, the task is still in the backlog.
 
 ## What you type, and what runs
 
@@ -198,7 +199,7 @@ Two locks, both files next to the task's folder:
 
 The task lock is not held while an agent works, which is why the agent's own `factory report` is not kept waiting.
 
-**The preflight** runs before the first agent of a run, so a task does not get three phases in and then stop on something that was knowable at the start. It is the project's readiness, the same check `plan` and `build` make before they change anything: it fails with `project-not-ready`, naming everything missing, unless `git`, the agent's command and every program the project's checks and commands run are found, `gh` is logged in (its answer is kept for a minute), `timeout_minutes` is at least 1, and every agent phase, not only the ones still ahead of the task, has a usable playbook.
+**The preflight** runs before the first agent of a run, so a task does not get three phases in and then stop on something that was knowable at the start. It is the project's readiness, the same check `plan` and `build` make before they change anything: it fails with `project-not-ready`, naming everything missing, unless `git`, the agent's command and every program the project's checks and commands run are found, `gh` is logged in (`gh auth status`, given up after 5 seconds; its answer is kept for a minute), `timeout_minutes` is at least 1, and every agent phase, not only the ones still ahead of the task, has a usable playbook.
 
 **Each agent** runs with `FACTORY_SERVER` set to the server's own address on its machine, so its `factory report` reaches the server that started it, and in a process group of its own, so only the server stops it.
 
@@ -228,7 +229,7 @@ flowchart TD
 
 | Layer | Where | Says |
 |---|---|---|
-| Skill | `skills/factory-<phase>/SKILL.md`, compiled into the binary | The protocol: read the status, nobody is present, never push in building, check with `factory gate`, end with `factory report` and stop. |
+| Skill | `skills/factory-<plan\|build\|verify\|publish>/SKILL.md`, compiled into the binary | The protocol: read the status, nobody is present, never push in building, check with `factory gate`, end with `factory report` and stop. |
 | Playbook | `~/.factory/playbooks/<name>.md`, declared per phase in the config | How this kind of project does the work. |
 | Allowlist | `[agent] allowed_tools` in the config | What the process may use at all. Anything else is refused, and the agent works around it or reports needs-human. |
 
@@ -285,10 +286,13 @@ After each of them except the last, the server starts the agents again by itself
 ```
 ~/.factory/
   playbooks/<name>.md                  the playbooks, shared by every project
+  server.toml                          the server's config
+  scheduler.json                       what the scheduler is paused for
   <project>/
     config.toml                        base branch, playbooks, checks, commands, [agent]
     tasks/
       <slug>.lock, <slug>.run.lock     the two locks
+      _creation.lock                   held by add, while the task does not exist yet
       <slug>/
         task.json                      phase, blocked, rounds, history
         questions.json                 what the task asked, and your answers

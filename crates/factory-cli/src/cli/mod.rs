@@ -149,9 +149,10 @@ pub enum Commands {
     /// Act on the reported outcome: check the gate and move the task.
     Advance { task: String },
     /// Answer a blocked task, so it resumes in its phase: its questions,
-    /// the findings that wait for your decision, or just a comment. A
-    /// question left unanswered is handed to the agent's recommendation;
-    /// the task stays blocked while a finding still waits for a decision.
+    /// the findings that wait for your decision, or just a comment. The
+    /// task stays blocked while a question has no answer or a finding
+    /// still waits for a decision; a comment alone is refused while
+    /// questions wait for an answer.
     Answer {
         task: String,
         /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`),
@@ -217,7 +218,8 @@ pub enum FindingCommands {
         #[command(flatten)]
         finding: FindingArgs,
     },
-    /// Mark findings a human decided to fix as fixed.
+    /// Mark findings as fixed: the ones a human decided to fix, and the
+    /// plan-gap ones once the plan covers them.
     Fixed {
         task: String,
         #[arg(required = true)]

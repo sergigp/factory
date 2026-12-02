@@ -38,7 +38,7 @@ it is in the playbook, not here.
      --category <plan|conventions|correctness|tests> \
      --location <file:line> --summary "<one line>" \
      --status <fixed|needs-decision|plan-gap|left> \
-     [--risk "<what is at stake>" --recommendation <fix|leave>]
+     [--risk "<what is at stake>" --recommendation <fix|leave|plan>]
    ```
 
    Which status a finding gets is the playbook's decision. `needs-decision` needs

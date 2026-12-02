@@ -16,20 +16,25 @@ skills name no tool: no OpenSpec, no language, no pull request skill.
 
 Each skill is named after its phase, like the binary's `factory plan`. A phase skill
 ends by reporting how the phase went and stops; it never moves the task. Whoever
-started it checks the gate and moves it: `factory run`, or `factory-next` with
-`factory advance`.
+started it checks the gate and moves it: the server's scheduler, or `factory-next`
+with `factory advance`.
 
 ## Two ways they are used
 
-- **By the binary.** `factory run` starts a fresh `claude -p` for each phase and sends
-  that phase's skill as the prompt: the four phase skills are compiled into the binary,
-  so this needs nothing installed. `factory instructions <task>` prints the prompt.
-  `factory-next` is not used here: the binary is the driver.
+- **By the server.** The scheduler of `factory serve` starts a fresh `claude -p` for
+  each phase of every task whose next move is an agent's, and sends that phase's skill
+  as the prompt (`factory run <task>` only asks it to start one now): the four phase
+  skills are compiled into the binary, so this needs nothing installed.
+  `factory instructions <task>` prints the prompt. `factory-next` is not used here: the
+  server is the driver.
 - **By hand, in a conversation.** Linked into `~/.claude/skills/`, they let an agent
   session run a phase, with `factory-next` as the driver that picks the phase and starts
-  a subagent for it.
+  a subagent for it. Pause the scheduler for the project first
+  (`factory --project <p> scheduler pause`), or the server starts its own agent for the
+  same task.
 
-A change to a phase skill reaches `factory run` when the binary is built again.
+A change to a phase skill reaches the server's agents when the binary is built again
+and the running server reinstalled (`scripts/update-factory.sh`).
 
 To use them in a conversation, link them into `~/.claude/skills/`:
 

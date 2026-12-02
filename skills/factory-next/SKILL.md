@@ -10,6 +10,11 @@ You are the driver. The `factory` binary owns the rules: it decides which moves 
 legal, checks every gate itself and counts rounds. You pick the next legal step and get
 it done. Never edit a task's `task.json` by hand, and never try to get round a gate.
 
+The server's scheduler starts its own agent for every task whose next move is an
+agent's. Before driving a task by hand, pause it for the project
+(`factory --project <p> scheduler pause`), and `factory --project <p> scheduler resume` when you are
+done; otherwise the server and you work on the same task at once.
+
 `factory` commands work from the main checkout and from any of its worktrees. The
 factory keeps its own files outside the repository; `task_dir` in the status is where
 this task's are.
@@ -55,9 +60,10 @@ subagent returns and `reported` is not null, run `factory advance <task>`. It ch
 the gate and moves the task; if the gate fails it says which checks failed, the task
 stays in its phase, and you run the phase again in a fresh subagent.
 
-`factory run <task>` does all of this without you: it starts a fresh headless agent
-for each phase and advances the task. Offer it when the user wants the task driven
-with nobody watching.
+The server does all of this without you: its scheduler starts a fresh headless agent
+for each phase and advances the task. Offer to resume the scheduler, or
+`factory run <task>` to start the task now, when the user wants the task driven with
+nobody watching.
 
 ## 4. After each step
 

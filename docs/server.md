@@ -1,6 +1,6 @@
 # The factory server
 
-Design for running the factory on one always-on machine and reaching it from anywhere: the desktop app, a phone, or a terminal on another computer. Being built in the steps of [Order of work](#order-of-work): the server serves the API, the events and the web UI and runs the agents, and the command line, the desktop app and a browser are its clients; the desktop app notifies. The phone's notifications are left. What exists today is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
+The factory runs as a server on one always-on machine and is reached from anywhere: the desktop app, a phone, or a terminal on another computer. The server serves the API, the events and the web UI and runs the agents; the command line, the desktop app and a browser are its clients, and the desktop app notifies. Not built yet: the phone's notifications and agent tokens (see [Security](#security)). How a task moves through it is in [how-it-works.md](how-it-works.md); the app is in [desktop-app.md](desktop-app.md).
 
 ## Why
 
@@ -48,7 +48,7 @@ flowchart LR
 | `factory serve` | the lab | Serves the API, pushes events, runs the agent scheduler, serves the web UI. Owns `~/.factory/` on that machine. |
 | `factory <verb>` | anywhere | A thin client: turns the verb into one request, prints the reply. Same verbs, flags and `--json` output as today. |
 | Web UI | a browser, the phone included | The React front end of `apps/desktop`, served by the server as a page. |
-| Desktop app | a laptop | The same front end in a Tauri window, plus what only a native app can do: system notifications, a menu bar item, opening a worktree in an editor. |
+| Desktop app | a laptop | The same front end in a Tauri window, plus what only a native app can do: system notifications and opening a worktree in an editor. |
 | Agents | the lab | `claude -p` in the task's worktree, started by the server. They use the command line (`factory report`, `gate`, `question`, `finding`) against the server on `localhost`: the server starts each one with `FACTORY_SERVER` set to its own address on the machine. |
 
 ### What the command line becomes
@@ -202,7 +202,7 @@ flowchart LR
 
   What is not covered: a browser so old that it sends no `Sec-Fetch-Site` can still make another site's plain `GET` reach the API (it cannot read the answer), and any program on a device of the tailnet can call the API, as the command line does.
 - **The desktop app may connect to any `http:` or `https:` address** (`connect-src` in its content security policy): the server's address is a setting, so the policy cannot name it. Scripts and pages still come only from the app itself.
-- **Agents can call any verb.** Their allowlist has `Bash(factory *)`, so an agent could approve its own plan with `factory build`. That is true today too; with a server it can be closed: the server gives each agent a token scoped to its task and to the agent verbs (`report`, `gate`, `question add`, `finding add`, `status`, `instructions`), and refuses human verbs from it.
+- **Agents can call any verb.** Their allowlist has `Bash(factory *)`, so an agent could approve its own plan with `factory build`. Not built yet, and planned for later (see [Decided](#decided)): the server would give each agent a token scoped to its task and to the agent verbs (`report`, `gate`, `question add`, `finding add`, `status`, `instructions`), and refuse human verbs from it.
 - **HTTPS** through `tailscale serve`, when the phone needs it (web push requires it).
 
 ## Order of work
@@ -215,13 +215,6 @@ Each step is usable on its own.
 4. **The app as a client.** Done. The `Factory` implementation over HTTP and the event stream; the file watcher is gone. The server answers the app's window across origins (see [Security](#security)). The human verbs, the plan and the agents' logs come from the API.
 5. **The web UI and the lab.** Done. The server serves the front end (the `web-ui` feature); it runs on the lab as a systemd user service (`deploy/factory.service`), reached over Tailscale from the laptop and the phone. See [Running on the lab](#running-on-the-lab).
 6. **Notifications.** Done on the desktop, from the event stream (`tauri-plugin-notification`). The phone is left: web push, or a push service such as ntfy (see [Open decisions](#open-decisions)).
-
-## What does not change
-
-- The phases, transitions, gates, round caps and outcomes.
-- The task files and the layout of `~/.factory/`.
-- The phase skills and the playbooks: agents keep calling `factory`.
-- The verbs, their flags and their `--json` output.
 
 ## Decided
 

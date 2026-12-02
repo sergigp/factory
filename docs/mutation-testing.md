@@ -36,6 +36,8 @@ cargo mutants --test-package factory-core --test-package factory-cli --test-pack
 
 The score is the share of viable mutants the tests catch; a mutant that makes the tests hang (`timeout`) counts as caught. Unviable mutants (the change does not compile) are left out.
 
+These scores are from #3: they predate the task log (`domain/task_log`) and the readiness checks (`domain/project/readiness.rs`, `services/readiness_checker.rs`).
+
 | Scope | Viable | Before | After |
 |---|---|---|---|
 | `domain/task`, `domain/services`, `domain/gate` | 277 | 256 caught, 21 missed (92.4%) | 272 caught, 5 missed (98.2%) |
@@ -51,7 +53,6 @@ The rules:
 - `task_runner.rs` `left -> false`, and `||` → `&&` in `left`: every way a task leaves its phase or waits on a human writes history, so the next branch (history grew) returns the task anyway. They differ only if an agent reported again in the phase it moved to, and then the run acts on it in its next pass.
 - `task.rs` `Task::stall`, deleting `reported: None`: a task is only stalled when nothing was reported.
 - `task.rs` `Task::next_steps`, the terminal guard → `false`: a terminal task is never blocked nor carries a report, so it falls to the last arm, which lists no outcome for a terminal phase: `[]` either way.
-- `task.rs` `Task::ensure_blocked -> Ok(())`: `TaskAnswerer` only calls `Task::answer` on a blocked task, so the entity's own guard cannot be reached through the API. It stays as the entity's invariant.
 - `task_runner.rs` `log_for` and `timeout` → `Default::default()` time out rather than fail: they are caught, slowly.
 
 The scheduler:

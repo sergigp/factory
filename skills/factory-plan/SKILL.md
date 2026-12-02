@@ -7,7 +7,8 @@ argument-hint: "<task-slug>"
 # Factory: planning
 
 **Deliverable:** a plan in the task's worktree, committed, complete enough to be built
-without further questions. **Gate (checked by the binary):** the plan validates.
+without further questions. **Gate (checked by the binary):** no question left open, and the planning checks the
+project declares (whether the plan validates, for example).
 
 Planning works in rounds, with nobody present. A round ends with questions for a human
 or with the plan. Several rounds are expected: a plan that leaves questions open fails

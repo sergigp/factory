@@ -1,10 +1,10 @@
 # The desktop app
 
-The base for building the factory's desktop app. It says what the app is, what it must do and what constrains it. The factory itself is defined in [phase.md](phase.md), [phases.md](phases.md) and [flow.md](flow.md); how it is built is in [implementation-notes.md](implementation-notes.md). The server it talks to is in [server.md](server.md).
+The base for building the factory's desktop app. It says what the app is, what it must do and what constrains it. The factory itself is defined in [phases.md](phases.md); how it works is in [how-it-works.md](how-it-works.md). The server it talks to is in [server.md](server.md).
 
 ## What it is
 
-A task board for the software factory: the place where a human sees every task, in every repository, and makes the moves that are theirs. It replaces `factory list --waiting` and `factory status` as the way to follow work, and the human verbs (`build`, `feedback`, `answer`, `cancel`) as the way to act on it.
+A task board for the software factory: the place where a human sees every task, in every repository, and makes the moves that are theirs. It replaces `factory list --waiting` and `factory status` as the way to follow work, and the human verbs (`add`, `plan`, `build`, `feedback`, `answer`, `cancel`, `remove`) as the way to act on it.
 
 It is a front end only. The rules stay in the core, behind the factory server, and agents keep doing the work of a phase. The app never judges work and holds no rules of its own.
 
@@ -31,7 +31,7 @@ One developer, running the factory on several repositories on an always-on machi
 |---|---|
 | S1 | Show every project: each repository the factory is set up for. |
 | S2 | Show a project's tasks as a board with one column per phase, in the order of [phases.md](phases.md). Cancelled tasks are kept apart. |
-| S3 | Mark on each card whose move it is (human, agent, factory, nobody) and, if the task is blocked, the reason. |
+| S3 | Mark on each card whose move it is (human, agent, nobody) and, if the task is blocked, the reason. |
 | S4 | Show one list, across projects, of the tasks waiting on the human. This is the app's main screen. |
 | S5 | Show a task in detail: description, phase, note, failed gates and cap, branch, worktree, pull request link, and its history. |
 | S5b | Show, in a task's Logs tab, what happened to it latest first: its history, its agent sessions (how each ended, how long it ran, what it reported, its log), the runs that could not start and why, and each gate round, opened to its checks. Above it, where the task stands with the scheduler: running, waiting, or why no agent started. |
@@ -87,17 +87,6 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView. The front en
 - **One interface:** the front end reaches the factory only through `Factory` in `src/api/factory.ts`. The server answers it over HTTP (`http-factory.ts`); a fake in memory answers it for work on the screens and in the tests.
 - **Settings:** two, kept in the window's `localStorage` and changed in the app's Settings dialog. The server's address, for where the front end does not come from the server: the desktop app's window carries its own copy and the development server is Vite, so they have to be told where the server is; without one they talk to `http://127.0.0.1:7777` (`VITE_FACTORY_SERVER` names another default). A page the server serves does not ask for it and talks to the server it came from, whatever was saved. The SSH host of the server's machine, for opening a worktree in VS Code over SSH (T2); without one the worktree opens as a folder of this machine.
 
-### What the core still needs for the app
-
-| Need | For |
-|---|---|
-| ~~List the projects under `~/.factory/`, each with its repository path~~ | Done: `wiring::project_finder()`. |
-| ~~Read a project's tasks without being inside its repository~~ | Done: `wiring::task_finder(project)`. Acting on a project (the human verbs) still needs its full services. |
-| ~~Read a task's plan as data~~ | Done: `GET …/tasks/{t}/plan` in [server.md](server.md). Questions and findings are already read models. |
-| ~~What each agent session ended with~~ | Done: the task's timeline (`GET …/timeline`) gives each session its end, its length and what its agent reported. |
-| ~~The history as a read model in the core~~ | Done: `views::history_view`. |
-| ~~A rule for which files to watch~~ | Not needed any more: the server's events say what changed. |
-
 ## What depends on work not done yet
 
 - **The scheduler on screen.** Only a task's Logs tab reads the server's scheduler (`GET /scheduler`): the board does not show its queue or its pauses, so there a task that waits for a free agent, or whose project is paused, reads as "no agent is running".
@@ -148,27 +137,19 @@ A task that no longer waits on the human when the app reads it (it was answered 
 | `src/api/` | `Factory`, the interface the front end asks the factory through, and its types (the core's views as JSON); the server over HTTP (`http-factory.ts`) and its event stream (`server-events.ts`); the fake; the settings; the system's notifications (`system-notifications.ts`). `current-factory.ts` picks the server or the fake. The only place the front end reaches the back end. |
 | `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown, opening a worktree or a link outside the app, the notifications (`waiting-notifier.ts`, and their words in `waiting-notification.ts`). |
 | `src/board/` | The board: a column per phase, the cards, the strip of tasks waiting on the human. |
-| `src/task/`, `src/dialogs/` | A task's detail (checks, findings, plan, sessions), its Logs tab and the dialogs: new task, cancel, an agent session's log, the settings. |
+| `src/task/`, `src/dialogs/` | A task's detail (checks, questions, findings, plan, sessions, the side with its history), its Logs tab and the dialogs: new task, cancel, an agent session's log, the settings. |
 
-To run it, with `factory serve` running:
+To run it from the checkout:
 
 ```bash
-nvm use   # Node 24, from .nvmrc
-cd apps/desktop && npm install && npm run tauri dev
+scripts/run-desktop.sh                          # against the server on this machine: a `factory serve` must be running
+scripts/run-desktop.sh --server http://<address>:7777   # against another server
+scripts/run-desktop.sh --fake                   # the sample board, no server
 ```
 
-`npm run dev` alone serves the same front end to a browser, at `http://localhost:1420`, against the server on this machine; `VITE_FACTORY_SERVER=http://<address> npm run dev` against another.
+It needs Node 24 (`nvm use`, from `.nvmrc`), npm and cargo, installs `apps/desktop`'s dependencies when they are missing or older than the lockfile, and runs `npm run tauri dev`.
+
+`npm run dev` in `apps/desktop` serves the same front end to a browser, at `http://localhost:1420`, against the server on this machine; `VITE_FACTORY_SERVER=http://<address> npm run dev` against another.
 
 To work on the screens without a server, run `npm run dev:fake` (`VITE_FACTORY=fake`): the fake answers with a sample board, and the verbs change it in memory. The tests (`npm test`) run on the fake and on a stubbed `fetch`.
 
-## A possible order
-
-Each step is usable on its own.
-
-1. **Skeleton:** the app opens and lists the projects. Done.
-2. **Board:** columns per phase, cards, the waiting list across projects. Done, over the fake.
-3. **Task detail and human verbs:** fields, history, checks, findings; add, plan, build, feedback, answer, cancel, remove. Done.
-4. **On the server:** the `Factory` implementation over HTTP and the event stream; the watcher is gone. Done.
-5. **The plan and the agents' logs** from the server. Done: the plan's files, and each session's log as it was written.
-6. **In a browser:** the server serves the front end, so the phone has the board. Done: `factory serve` built with the `web-ui` feature serves it at `/`, and the screens fit a phone's width (see [server.md](server.md#the-front-ends)).
-7. **Notifications** when a task starts waiting on the human: desktop first, then the phone. Done on the desktop.
