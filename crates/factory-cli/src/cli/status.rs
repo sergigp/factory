@@ -331,6 +331,22 @@ mod tests {
     }
 
     #[test]
+    fn it_should_show_a_set_playbook_by_its_path() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &building_with("typescript/build"));
+        playbook_repository(&dir, &[playbook(&dir, "typescript/build", Phase::Building)]);
+        task_repository(&dir, &[task_in(Phase::Building)]);
+
+        let view = run(&client(&dir), SLUG.to_string()).unwrap();
+
+        let path = dir.playbooks_dir().join("typescript").join("build.md");
+        assert_eq!(
+            (view.playbook, view.playbook_problem),
+            (Some(path.display().to_string()), None)
+        );
+    }
+
+    #[test]
     fn it_should_show_why_a_phase_has_no_usable_playbook() {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[task_in(Phase::Building)]);
