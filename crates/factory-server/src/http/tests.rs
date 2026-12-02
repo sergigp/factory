@@ -71,6 +71,19 @@ fn it_should_say_its_versions() {
 }
 
 #[test]
+fn it_should_create_the_factory_home_when_it_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+
+    let _server = serve(outside(&home));
+
+    assert_eq!(
+        (home.is_dir(), home.join("playbooks").exists()),
+        (true, false)
+    );
+}
+
+#[test]
 fn it_should_add_a_task() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
@@ -239,8 +252,9 @@ fn it_should_fail_to_build_a_task_in_the_backlog() {
 fn it_should_fail_if_the_factory_home_cannot_be_read() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
-    std::fs::write(&home, "not a directory").unwrap();
     let server = serve(outside(&home));
+    std::fs::remove_dir_all(&home).unwrap();
+    std::fs::write(&home, "not a directory").unwrap();
 
     let response = get::<ApiError>(&server, "/projects", &[]);
 

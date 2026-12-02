@@ -36,7 +36,7 @@ The factory moves a task through phases ([phases.md](phases.md)). The `factory` 
 - **Scaling hints:** whether a playbook may be told the size of the change, or that it runs as a subagent, to decide whether to fan out.
 - **Showing the plan.** The status shows the plan's path, but the plan lives in a worktree outside the repository, which a human cannot open from a session's file pane.
 - **Closing the plan.** With OpenSpec a change is archived once merged. The factory stops at the pull request, so nothing does it.
-- **Where playbooks are kept.** They live in this repository's `playbooks/` and are copied to `~/.factory/playbooks`. Whether they belong here or with the user's other tooling is open.
+- **Where playbooks are kept.** They live in this repository's `playbooks/`, and a library is linked whole as `~/.factory/playbooks`. Whether this repository keeps any once a library of their own (`factory-playbooks`) holds them is open.
 - **The preflight does not check the tools a playbook needs.** It checks the programs the declared checks and commands run; a tool a playbook tells the agent to use and no check runs is not checked.
 
 ## Commands

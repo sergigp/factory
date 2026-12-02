@@ -153,6 +153,9 @@ fn launch(
             .collect(),
     );
     let api = factory(&agents);
+    let home = api.home();
+    std::fs::create_dir_all(&home)
+        .with_context(|| format!("could not create {}", home.display()))?;
     let events = EventBus::new();
     let scheduler = Scheduler::new(
         api.clone(),

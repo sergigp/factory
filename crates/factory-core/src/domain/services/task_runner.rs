@@ -696,6 +696,62 @@ mod tests {
     }
 
     #[test]
+    fn it_should_run_a_phase_with_set_playbooks() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::NeedsHuman,
+            Some("1 question(s)"),
+        )]));
+        playbook_repository(
+            &dir,
+            &[
+                playbook(&dir, "typescript/plan", Phase::Planning),
+                playbook(&dir, "typescript/build", Phase::Building),
+                playbook(&dir, "typescript/audit", Phase::Verification),
+                playbook(&dir, "typescript/publish", Phase::Publishing),
+            ],
+        );
+        let config = FactoryConfig {
+            planning: PhaseConfig::with_playbook("typescript/plan"),
+            building: PhaseConfig::with_playbook("typescript/build"),
+            verification: PhaseConfig::with_playbook("typescript/audit"),
+            publishing: PhaseConfig::with_playbook("typescript/publish"),
+            ..declared()
+        };
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
+        let waiting = Task {
+            blocked: Some("1 question(s)".to_string()),
+            ..after(
+                agent_started(in_worktree(Phase::Building), Phase::Building),
+                "needs-human",
+                Phase::Building,
+                Phase::Building,
+                Some("1 question(s)"),
+            )
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![phase_run(
+                    &dir,
+                    Phase::Building,
+                    AgentExit::Completed,
+                    &waiting
+                )],
+                task: waiting.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![waiting]);
+        assert_eq!(started(&agents), vec![session(&dir, Phase::Building)]);
+    }
+
+    #[test]
     fn it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);

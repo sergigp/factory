@@ -7,7 +7,7 @@ use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::phase::Phase;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR};
 
-const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows (<name>.md in ~/.factory/playbooks; the\n# project is not ready while any phase has none), and\n# commands the factory runs itself, in the order written, before the task may leave\n# the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
+const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows, <name> for\n# ~/.factory/playbooks/<name>.md or <set>/<name> for\n# ~/.factory/playbooks/<set>/<name>.md (the project is not ready while any phase\n# has none), and\n# commands the factory runs itself, in the order written, before the task may leave\n# the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
 const COMMANDS_HINT: &str = "\n# Commands the factory runs itself to check a task's gates, in the task's worktree.\n# [commands]\n# build = \"cargo build\"\n# test = \"cargo test\"\n# lint = \"cargo clippy -- -D warnings\"\n";
 
 pub trait ConfigRepository: Send + Sync {
@@ -188,6 +188,30 @@ mod tests {
                  {PLAYBOOKS_HINT}{COMMANDS_HINT}",
                 dir.paths().root().display()
             )
+        );
+    }
+
+    #[test]
+    fn it_should_hint_both_playbook_name_forms() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+
+        repository.save(&initial(&dir)).unwrap();
+
+        let saved = fs::read_to_string(dir.paths().config_file()).unwrap();
+        let hint: Vec<&str> = saved
+            .lines()
+            .skip_while(|line| !line.starts_with("# Per phase"))
+            .take(4)
+            .collect();
+        assert_eq!(
+            hint,
+            vec![
+                "# Per phase: the playbook its agent follows, <name> for",
+                "# ~/.factory/playbooks/<name>.md or <set>/<name> for",
+                "# ~/.factory/playbooks/<set>/<name>.md (the project is not ready while any phase",
+                "# has none), and",
+            ]
         );
     }
 

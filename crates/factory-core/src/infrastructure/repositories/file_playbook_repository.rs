@@ -13,7 +13,8 @@ pub trait PlaybookRepository: Send + Sync {
     fn find(&self, name: &PlaybookName) -> anyhow::Result<Option<Playbook>>;
 }
 
-/// Reads playbooks from one directory, `<name>.md` each. A playbook starts
+/// Reads playbooks from one directory, `<name>.md` or `<set>/<name>.md`
+/// each, and nothing next to them. A playbook starts
 /// with a frontmatter of `key: value` lines between two `---` lines, which
 /// must say the `phase` it is written for.
 pub struct FilePlaybookRepository {
@@ -28,7 +29,8 @@ impl FilePlaybookRepository {
     /// Writes a playbook as a user would, to seed a test.
     #[cfg(any(test, feature = "test-support"))]
     pub fn write(&self, playbook: &Playbook) {
-        fs::create_dir_all(&self.dir).expect("create playbooks dir");
+        let folder = playbook.path.parent().unwrap_or(&self.dir);
+        fs::create_dir_all(folder).expect("create playbook folder");
         let content = format!(
             "---\nname: {}\nphase: {}\ndescription: {}\n---\n\n# {}\n",
             playbook.name, playbook.phase, playbook.description, playbook.name
@@ -106,6 +108,8 @@ fn unquoted(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -167,6 +171,98 @@ mod tests {
     }
 
     #[test]
+    fn it_should_find_a_playbook_in_a_set_folder() {
+        let dir = TestFactoryDir::new();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+        let path = written(&dir, "typescript/build", "---\nphase: building\n---\n");
+
+        assert_eq!(
+            repository.find(&name("typescript/build")).unwrap(),
+            Some(Playbook {
+                name: name("typescript/build"),
+                phase: Phase::Building,
+                description: String::new(),
+                path,
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_find_what_was_written_in_a_set() {
+        let dir = TestFactoryDir::new();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+        let playbook = Playbook {
+            name: name("shared/publish"),
+            phase: Phase::Publishing,
+            description: "Opens the pull request.".to_string(),
+            path: dir.playbooks_dir().join("shared").join("publish.md"),
+        };
+
+        repository.write(&playbook);
+
+        assert_eq!(
+            repository.find(&name("shared/publish")).unwrap(),
+            Some(playbook)
+        );
+    }
+
+    #[test]
+    fn it_should_find_a_playbook_through_symlinked_directories() {
+        let dir = TestFactoryDir::new();
+        let library = tempfile::tempdir().unwrap();
+        let typescript = tempfile::tempdir().unwrap();
+        fs::write(
+            typescript.path().join("build.md"),
+            "---\nphase: building\n---\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(typescript.path(), library.path().join("typescript")).unwrap();
+        std::os::unix::fs::symlink(library.path(), dir.playbooks_dir()).unwrap();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+
+        assert_eq!(
+            repository.find(&name("typescript/build")).unwrap(),
+            Some(Playbook {
+                name: name("typescript/build"),
+                phase: Phase::Building,
+                description: String::new(),
+                path: dir.playbooks_dir().join("typescript").join("build.md"),
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_not_read_files_next_to_a_playbook() {
+        let dir = TestFactoryDir::new();
+        let repository = FilePlaybookRepository::new(dir.playbooks_dir());
+        let path = written(&dir, "typescript/build", "---\nphase: building\n---\n");
+        written(
+            &dir,
+            "typescript/references/conventions",
+            "# no frontmatter\n",
+        );
+        written(
+            &dir,
+            "typescript/references/unreadable",
+            "---\nphase: building\n---\n",
+        );
+        let unreadable = dir
+            .playbooks_dir()
+            .join("typescript/references/unreadable.md");
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+
+        assert_eq!(
+            repository.find(&name("typescript/build")).unwrap(),
+            Some(Playbook {
+                name: name("typescript/build"),
+                phase: Phase::Building,
+                description: String::new(),
+                path,
+            })
+        );
+    }
+
+    #[test]
     fn it_should_find_nothing_if_the_file_is_missing() {
         let dir = TestFactoryDir::new();
         let repository = FilePlaybookRepository::new(dir.playbooks_dir());
@@ -217,7 +313,7 @@ mod tests {
 
     fn written(dir: &TestFactoryDir, name: &str, content: &str) -> PathBuf {
         let path = dir.playbooks_dir().join(format!("{name}.md"));
-        fs::create_dir_all(dir.playbooks_dir()).unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, content).unwrap();
         path
     }
