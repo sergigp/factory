@@ -47,14 +47,22 @@ impl fmt::Display for InitView {
                 "initialised with base branch '{}'; declare the build, test and lint \
                  commands in {}",
                 self.base_branch, self.config_file
-            )
+            )?;
         } else {
             writeln!(
                 f,
                 "already initialised with base branch '{}'",
                 self.base_branch
-            )
+            )?;
         }
+        if self.readiness.ready {
+            return Ok(());
+        }
+        writeln!(f, "not ready to run tasks yet:")?;
+        self.readiness
+            .missing
+            .iter()
+            .try_for_each(|item| writeln!(f, "  - {item}"))
     }
 }
 

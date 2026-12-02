@@ -114,6 +114,37 @@ fn it_should_initialise_the_repository_of_the_directory_whatever_project_is_name
 }
 
 #[test]
+fn it_should_report_readiness_after_init() {
+    let dir = TestFactoryDir::new();
+    let config_file = dir.paths().config_file().display().to_string();
+
+    let response = api(&dir).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response.as_ref().map(ToString::to_string),
+        Ok(format!(
+            "initialised with base branch 'main'; declare the build, test and lint commands in \
+             {config_file}\n\
+             not ready to run tasks yet:\n{}",
+            without_playbooks()
+                .missing
+                .iter()
+                .map(|item| format!("  - {item}\n"))
+                .collect::<String>()
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Init(InitView {
+            created: true,
+            base_branch: "main".to_string(),
+            config_file,
+            readiness: without_playbooks(),
+        }))
+    );
+}
+
+#[test]
 fn it_should_add_a_task() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
