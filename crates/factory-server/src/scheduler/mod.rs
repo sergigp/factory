@@ -227,7 +227,8 @@ impl Scheduler {
     /// One pass over the queue: starts a run for the tasks that wait for
     /// an agent, the one waiting longest first, while fewer than
     /// `max_agents` are at work. A paused project's tasks are passed over,
-    /// and so is a task whose last run failed, until it changes. The pass
+    /// so are the tasks of a project that is not ready, until it is, and so
+    /// is a task whose last run failed, until it changes. The pass
     /// waits for no run: one that is refused gives its place back and asks
     /// for another pass.
     pub fn schedule(&self) {
@@ -312,7 +313,8 @@ impl Scheduler {
 
     /// Every task that waits on an agent and that none is running, here or
     /// in another process, the one whose last change is oldest first, each
-    /// with the problem of its last run if it is still as that run left it.
+    /// with the problem of its last run if it is still as that run left it,
+    /// or else why its project is not ready.
     ///
     /// The tasks are read without the state's lock, so a run can fail
     /// meanwhile: only the problems recorded before the reading are
@@ -325,6 +327,14 @@ impl Scheduler {
             .query(&nowhere(), Query::ListAll { waiting: false })?
             .try_into()?;
         self.note_readiness(&board);
+        let not_ready: HashMap<String, String> = board
+            .projects
+            .iter()
+            .filter_map(|project| {
+                not_ready_message(&project.name, &project.readiness)
+                    .map(|message| (project.name.clone(), message))
+            })
+            .collect();
         let mut waiting: Vec<(TaskKey, String)> = board
             .projects
             .into_iter()
@@ -350,7 +360,9 @@ impl Scheduler {
             .filter(|(task, _)| !state.runs.iter().any(|run| run.key == *task))
             .map(|(task, since)| QueuedTaskView {
                 paused: state.pauses.covers(&task.project),
-                problem: (state.problems.get(&task)).map(|problem| problem.message.clone()),
+                problem: (state.problems.get(&task))
+                    .map(|problem| problem.message.clone())
+                    .or_else(|| not_ready.get(&task.project).cloned()),
                 project: task.project,
                 task: task.task,
                 waiting_since: since,
@@ -686,6 +698,18 @@ fn key(project: &str, task: &str) -> TaskKey {
 /// project, or asks about all of them.
 fn nowhere() -> ProjectSelector {
     ProjectSelector::directory(PathBuf::new())
+}
+
+/// Why nothing starts in a project that is not ready, as a run would be
+/// refused: `None` for a ready one.
+fn not_ready_message(project: &str, readiness: &ReadinessView) -> Option<String> {
+    (!readiness.ready).then(|| {
+        TaskError::ProjectNotReady {
+            project: project.to_string(),
+            missing: readiness.missing.join("; "),
+        }
+        .to_string()
+    })
 }
 
 /// When a task last changed. One that does not say sorts first.

@@ -29,7 +29,9 @@ use factory_core::infrastructure::repositories::github_pull_request_repository::
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
-use factory_core::test_support::{SLUG, clock, initialise_project, now, slug, task_in};
+use factory_core::test_support::{
+    SLUG, clock, initialise_project, now, slug, task_in, without_playbooks,
+};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::wiring::{Ports, TestWiring};
 use tokio::sync::broadcast;
@@ -224,6 +226,32 @@ fn it_should_start_a_task_once_its_project_becomes_ready() {
     assert_eq!(before, Some(vec![]));
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(started(&agents), vec!["json-output"]);
+}
+
+#[test]
+fn it_should_show_why_a_task_of_a_project_that_is_not_ready_waits() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[waiting("json-output", 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 3);
+
+    let status = scheduler.status();
+
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            queue: vec![QueuedTaskView {
+                project: NOT_READY.to_string(),
+                problem: Some(format!(
+                    "project 'yarrtube' is not ready: {}",
+                    without_playbooks().missing.join("; ")
+                )),
+                ..queued("json-output", 0)
+            }],
+            ..idle(3)
+        })
+    );
 }
 
 #[test]

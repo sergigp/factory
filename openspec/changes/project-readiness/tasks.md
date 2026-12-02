@@ -23,7 +23,7 @@
 - [x] 2.15 `it_should_show_the_problem_line_in_the_task_status`: `TaskView` with `problem` set prints "problem: …"; `problem` is serialised as null when unset.
 - [x] 2.16 `it_should_not_start_tasks_of_a_project_that_is_not_ready`: two projects; only the ready one's task starts; the other's task file is unchanged.
 - [x] 2.17 `it_should_start_a_task_once_its_project_becomes_ready`: create the missing playbook; the next pass starts it with no `run`/`resume`.
-- [ ] 2.18 `it_should_show_why_a_task_of_a_project_that_is_not_ready_waits`: its queue entry `problem` is the `project-not-ready` message.
+- [x] 2.18 `it_should_show_why_a_task_of_a_project_that_is_not_ready_waits`: its queue entry `problem` is the `project-not-ready` message.
 - [ ] 2.19 `it_should_record_no_problem_when_a_run_finds_its_project_not_ready`
 - [ ] 2.20 `it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready`: `POST …/run` → 409 `project-not-ready`.
 - [ ] 2.21 `it_should_announce_a_change_of_readiness`: playbooks added → `changed` with `task: null`; no event on the first pass, and none while unchanged.
