@@ -26,6 +26,9 @@ export interface FakeFactory extends Factory {
   /** The project reads as `readiness` from now on, as when its setup
    * changes on the server. */
   setReadiness(project: string, readiness: Readiness): void;
+  /** The task carries `problem`, as when the scheduler could not start its
+   * agent. */
+  setProblem(project: string, slug: string, problem: string): void;
   /** Back to the sample board, with nothing refused. Agents started before
    * do nothing any more. */
   reset(): void;
@@ -206,6 +209,9 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     },
     allow: (verb) => {
       refusals.delete(verb);
+    },
+    setProblem: (project, slug, problem) => {
+      change(project, slug, (task) => ({ ...task, task: { ...task.task, problem } }));
     },
     setReadiness: (project, set) => {
       readiness.set(project, set);

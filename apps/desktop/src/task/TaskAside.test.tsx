@@ -127,6 +127,21 @@ it("should show the missing items beside a task of a project that is not ready",
   ]);
 });
 
+it("should show the problem beside an idle task", async () => {
+  theFake().setProblem("yarrtube", "retry-failed-downloads", "task 'retry-failed-downloads' has no worktree to work in");
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+
+  await openTask(user, "Retry a failed download three times before giving up.");
+
+  const move = within(aside()).getByRole("heading", { name: "No agent is running" }).closest("section")!;
+  expect(Array.from(move.children).map((line) => line.textContent)).toEqual([
+    "No agent is running",
+    "task 'retry-failed-downloads' has no worktree to work in",
+    "Start agent",
+  ]);
+});
+
 it("should offer the pull request of a published task", async () => {
   const user = await renderApp();
 

@@ -35,7 +35,7 @@ export function TaskAside({ detail, readiness, onDone }: { detail: TaskDetail; r
       {need === "agent-idle" && (
         <section className="move">
           <h2>No agent is running</h2>
-          <p>The task is ready for an agent, and none was started.</p>
+          <p>{task.problem ?? "The task is ready for an agent, and none was started."}</p>
           <button type="button" className="button primary" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
             Start agent
           </button>

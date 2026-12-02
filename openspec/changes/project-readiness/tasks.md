@@ -38,7 +38,7 @@
 - [x] 2.30 `it("should offer no Start agent on a waiting card when the project is not ready")`: the sentence is "It is ready for planning, and no agent starts until the project is ready."
 - [x] 2.31 `it("should say the last run's problem on an idle waiting card")`
 - [x] 2.32 `it("should show the missing items beside a task of a project that is not ready")`: TaskAside, no "Start agent".
-- [ ] 2.33 `it("should show the problem beside an idle task")`: TaskAside.
+- [x] 2.33 `it("should show the problem beside an idle task")`: TaskAside.
 
 ## 3. Infrastructure adapters (TDD)
 
