@@ -61,6 +61,12 @@ it("should say the project is not ready in the status line", () => {
   expect(statusOf(task({ phase: "planning" }), NOT_READY)).toEqual({ text: "Waiting on you: the project is not ready", tone: "human" });
 });
 
+it("should say the problem of an idle task in its status line", () => {
+  const nowhere = task({ phase: "building", problem: "task 'add-due-dates' has no worktree to work in" });
+
+  expect(statusOf(nowhere, READY)).toEqual({ text: "Waiting on you: task 'add-due-dates' has no worktree to work in", tone: "human" });
+});
+
 it("should ask to merge if the task is published", () => {
   expect(needOf(task({ phase: "published" }), READY)).toEqual("merge");
 });
