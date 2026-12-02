@@ -6,7 +6,7 @@
 
 ## 2. Behaviour (TDD)
 
-- [ ] 2.1 `it_should_print_the_findings_and_how_to_decide_them`: the `decide:` hint of `factory finding list` offers `F<n>=<fix|leave|plan>`; verify the test fails on the assertion first, then passes
+- [x] 2.1 `it_should_print_the_findings_and_how_to_decide_them`: the `decide:` hint of `factory finding list` offers `F<n>=<fix|leave|plan>`; verify the test fails on the assertion first, then passes
 
 ## 3. Infrastructure adapters (TDD)
 
