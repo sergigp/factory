@@ -20,7 +20,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        client, client_in, client_outside, commit_config, config_repository, ready, some_config,
+        client, client_in, client_outside, commit_config, config_repository, some_config,
+        without_playbooks,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::infrastructure::repositories::toml_config_repository::{
@@ -41,7 +42,7 @@ mod tests {
                 created: true,
                 base_branch: "main".to_string(),
                 config_file: dir.paths().config_file().display().to_string(),
-                readiness: ready(),
+                readiness: without_playbooks(),
             })
         );
         assert_eq!(
@@ -68,7 +69,7 @@ mod tests {
                     .join("no-repository/config.toml")
                     .display()
                     .to_string(),
-                readiness: ready(),
+                readiness: without_playbooks(),
             })
         );
         assert_eq!(
@@ -91,7 +92,7 @@ mod tests {
                 created: true,
                 base_branch: "main".to_string(),
                 config_file: dir.paths().config_file().display().to_string(),
-                readiness: ready(),
+                readiness: without_playbooks(),
             })
         );
         assert_eq!(
@@ -142,7 +143,7 @@ mod tests {
                 created: false,
                 base_branch: "trunk".to_string(),
                 config_file: dir.paths().config_file().display().to_string(),
-                readiness: ready(),
+                readiness: without_playbooks(),
             })
         );
         assert_eq!(configs.find().unwrap(), Some(existing));

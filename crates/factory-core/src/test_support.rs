@@ -324,3 +324,18 @@ pub fn ready() -> ReadinessView {
         missing: vec![],
     }
 }
+
+/// The readiness of a project that declares no playbook, as `init` leaves
+/// it: one item per agent phase.
+pub fn without_playbooks() -> ReadinessView {
+    ReadinessView {
+        ready: false,
+        missing: ["planning", "building", "verification", "publishing"]
+            .map(|phase| {
+                format!(
+                    "no playbook declared for {phase}; set `playbook` under [{phase}] in the config"
+                )
+            })
+            .to_vec(),
+    }
+}

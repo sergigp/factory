@@ -14,7 +14,7 @@ mod tests {
     use super::*;
     use crate::cli::init;
     use crate::cli::test_support::{
-        client, client_outside, commit_config, initialise_project, ready,
+        client, client_outside, commit_config, initialise_project, without_playbooks,
     };
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -70,7 +70,7 @@ mod tests {
         ProjectView {
             name: name.to_string(),
             repository: PathBuf::from(repository).display().to_string(),
-            readiness: ready(),
+            readiness: without_playbooks(),
         }
     }
 }

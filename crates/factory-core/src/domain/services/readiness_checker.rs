@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::playbook_finder::PlaybookFinder;
+use super::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
 use crate::domain::project::readiness::Readiness;
 use crate::domain::task::errors::TaskError;
+use crate::domain::task::phase::Phase;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::path_program_finder::ProgramFinder;
@@ -56,11 +57,23 @@ pub trait ReadinessCheckerApi: Send + Sync {
 
 impl ReadinessCheckerApi for ReadinessChecker {
     fn check(&self) -> Result<Readiness, TaskError> {
-        Ok(Readiness::default())
+        Ok(Readiness::new(self.missing_playbooks()))
     }
 
     fn ensure_ready(&self) -> Result<(), TaskError> {
         Ok(())
+    }
+}
+
+impl ReadinessChecker {
+    /// What is wrong with the playbook of each agent phase, in phase order.
+    fn missing_playbooks(&self) -> Vec<String> {
+        Phase::ALL
+            .into_iter()
+            .filter(|phase| phase.has_playbook())
+            .filter_map(|phase| self.playbooks.find(phase).err())
+            .map(|problem| format!("{:#}", anyhow::Error::from(problem)))
+            .collect()
     }
 }
 
@@ -95,6 +108,34 @@ mod tests {
         assert_eq!(
             checker.check().map_err(ApiError::from),
             Ok(Readiness::new(vec![]))
+        );
+    }
+
+    #[test]
+    fn it_should_list_every_undeclared_playbook_in_phase_order() {
+        let dir = TestFactoryDir::new();
+        let checker = checker(
+            &dir,
+            &FactoryConfig::initial(dir.paths().root()),
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::empty()),
+            FakeProgramFinder::all(),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "no playbook declared for planning; set `playbook` under [planning] in the config"
+                    .to_string(),
+                "no playbook declared for building; set `playbook` under [building] in the config"
+                    .to_string(),
+                "no playbook declared for verification; set `playbook` under [verification] in \
+                 the config"
+                    .to_string(),
+                "no playbook declared for publishing; set `playbook` under [publishing] in the \
+                 config"
+                    .to_string(),
+            ]))
         );
     }
 

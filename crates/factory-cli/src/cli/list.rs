@@ -23,7 +23,8 @@ mod tests {
     use super::*;
     use crate::cli::test_support::{
         client, client_outside, finding, finding_repository, idle, initialise_project, now,
-        question, question_repository, ready, slug, some_task, task_in, task_repository,
+        question, question_repository, slug, some_task, task_in, task_repository,
+        without_playbooks,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
@@ -309,7 +310,7 @@ mod tests {
         ProjectBoardView {
             name: name.to_string(),
             repository: repository.to_string(),
-            readiness: ready(),
+            readiness: without_playbooks(),
             tasks,
             error: error.map(String::from),
         }

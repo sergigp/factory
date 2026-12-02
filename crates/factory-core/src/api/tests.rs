@@ -48,8 +48,9 @@ use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir}
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
-    now, playbook, playbook_repository, question, question_repository, ready, ready_for_agents,
+    now, playbook, playbook_repository, question, question_repository, ready_for_agents,
     reported_in, slug, some_config, some_task, task_in, task_log_repository, task_repository,
+    without_playbooks,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::config_view::ConfigView;
@@ -81,7 +82,7 @@ fn it_should_initialise_the_factory() {
             created: true,
             base_branch: "main".to_string(),
             config_file: dir.paths().config_file().display().to_string(),
-            readiness: ready(),
+            readiness: without_playbooks(),
         }))
     );
     assert_eq!(
@@ -103,7 +104,7 @@ fn it_should_initialise_the_repository_of_the_directory_whatever_project_is_name
             created: true,
             base_branch: "main".to_string(),
             config_file: dir.paths().config_file().display().to_string(),
-            readiness: ready(),
+            readiness: without_playbooks(),
         }))
     );
     assert_eq!(
@@ -525,7 +526,7 @@ fn it_should_list_every_project() {
         Ok(Reply::Projects(ProjectListView(vec![ProjectView {
             name: "todo-cli".to_string(),
             repository: "/code/todo-cli".to_string(),
-            readiness: ready(),
+            readiness: without_playbooks(),
         }])))
     );
 }
@@ -576,7 +577,7 @@ fn it_should_list_the_tasks_of_every_project() {
             projects: vec![ProjectBoardView {
                 name: "todo-cli".to_string(),
                 repository: "/code/todo-cli".to_string(),
-                readiness: ready(),
+                readiness: without_playbooks(),
                 tasks: vec![TaskView::from(some_task())],
                 error: None,
             }],
