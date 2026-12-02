@@ -165,17 +165,6 @@ class Factory {
     writeFileSync(join(this.paths.state, `release-${phase}`), '')
   }
 
-  /** Makes `gh auth status`, which the preflight of every run asks, slow. */
-  slowLoginCheck(ms) {
-    writeFileSync(join(this.paths.state, 'gh-auth-delay-ms'), String(ms))
-  }
-
-  /** How many times `gh auth status` was asked. */
-  loginChecks() {
-    const file = join(this.paths.state, 'gh-auth-checks')
-    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0
-  }
-
   /** Merges the task's pull request "on GitHub". */
   merge(slug) {
     const file = join(this.paths.state, 'pulls', `${slug}.json`)
