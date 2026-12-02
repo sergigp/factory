@@ -260,6 +260,31 @@ mod tests {
     }
 
     #[test]
+    fn it_should_list_an_invalid_playbook_name_with_the_rule() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            verification: PhaseConfig::with_playbook("a/b/c"),
+            ..declared()
+        };
+        let checker = checker(
+            &dir,
+            &config,
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::empty()),
+            FakeProgramFinder::all(),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "playbook name must be <name> or <set>/<name>, each part kebab-case, starting \
+                 with a letter and at most 50 characters: 'a/b/c'"
+                    .to_string()
+            ]))
+        );
+    }
+
+    #[test]
     fn it_should_name_the_check_that_needs_a_missing_program() {
         let dir = TestFactoryDir::new();
         let config = FactoryConfig {

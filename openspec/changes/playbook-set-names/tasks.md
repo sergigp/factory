@@ -10,7 +10,7 @@
 - [x] 2.2 `playbook_name::it_should_fail_if_name_is_not_kebab_case` (update) — today's rejected values give "playbook name must be <name> or <set>/<name>, each part kebab-case, starting with a letter and at most 50 characters: '<name>'".
 - [x] 2.3 `playbook_name::it_should_fail_if_a_set_name_could_leave_the_playbooks_dir` — `a/b/c`, `../x`, `/x`, `x/`, `x//y`, `X/y`, `x/.y`, `x/..`, `./x` and a 51-char part after `/` are refused with the new message.
 - [x] 2.4 `readiness_checker::it_should_list_a_missing_set_playbook_with_its_expected_file` — missing `typescript/build` makes the project not ready with "… create typescript/build.md in the playbooks directory …".
-- [ ] 2.5 `readiness_checker::it_should_list_an_invalid_playbook_name_with_the_rule` — `a/b/c` declared: `missing` has the new invalid-name message; the config still loads.
+- [x] 2.5 `readiness_checker::it_should_list_an_invalid_playbook_name_with_the_rule` — `a/b/c` declared: `missing` has the new invalid-name message; the config still loads.
 - [ ] 2.6 `cli::status::it_should_show_a_set_playbook_by_its_path` — `playbook` is `<home>/playbooks/typescript/build.md` for a task in `building`.
 - [ ] 2.7 `task_runner::it_should_run_a_phase_with_set_playbooks` — every phase declared as `typescript/<phase>`: running a task in `building` is not refused and starts the building agent.
 
