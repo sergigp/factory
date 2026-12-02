@@ -8,7 +8,7 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::worktree::worktree::Worktree;
+use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
@@ -113,7 +113,7 @@ impl GateChecker {
         let base = &config.base_branch;
         let worktree = Worktree::for_task(slug, base);
         Ok(match self.worktrees.find(&worktree)? {
-            None => GateCheck::fail(WORK_COMMITTED, "the task's worktree is missing"),
+            None => GateCheck::fail(WORK_COMMITTED, MISSING_WORKTREE),
             Some(state) if !state.is_clean() => GateCheck::fail(
                 WORK_COMMITTED,
                 format!(

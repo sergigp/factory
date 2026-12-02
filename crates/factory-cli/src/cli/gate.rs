@@ -26,7 +26,9 @@ mod tests {
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::wiring::Ports;
 
-    use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
+    use factory_core::infrastructure::repositories::shell_check_runner::{
+        FakeCheckRunner, ShellCheckRunner,
+    };
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::views::gate_view::GateCheckView;
@@ -153,6 +155,40 @@ mod tests {
                 check("work committed", false, "no commits ahead of main"),
                 check("work committed", false, "the task's worktree is missing"),
             ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_every_command_check_if_the_worktree_is_missing() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[task_in(Phase::Building)]);
+        config_repository(&dir, &some_config());
+
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    checks: Arc::new(ShellCheckRunner::new(dir.paths())),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+        );
+
+        assert_eq!(
+            response,
+            Ok(GateView {
+                slug: "add-due-dates".to_string(),
+                phase: "building".to_string(),
+                passed: false,
+                checks: vec![
+                    check("questions answered", true, "no questions"),
+                    check("work committed", false, "the task's worktree is missing"),
+                    check("build", false, "the task's worktree is missing"),
+                    check("test", false, "the task's worktree is missing"),
+                    check("lint", false, "the task's worktree is missing"),
+                ],
+            })
         );
     }
 
