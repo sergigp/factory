@@ -14,5 +14,5 @@ No infrastructure adapter changes.
 
 ## 4. Verification
 
-- [ ] 4.1 Run `scripts/run-tests.sh --lint --rust --web`; all pass
-- [ ] 4.2 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with FACTORY_HOME in a temporary directory, set up a task in `verification` with a `needs-decision` finding, run `factory finding list <task>` and assert the last line is `  decide:  factory answer <task> F1=<fix|leave|plan>`; stop the server and delete the temporary FACTORY_HOME
+- [x] 4.1 Run `scripts/run-tests.sh --lint --rust --web`; all pass
+- [x] 4.2 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with FACTORY_HOME in a temporary directory, set up a task in `verification` with a `needs-decision` finding, run `factory finding list <task>` and assert the last line is `  decide:  factory answer <task> F1=<fix|leave|plan>`; stop the server and delete the temporary FACTORY_HOME
