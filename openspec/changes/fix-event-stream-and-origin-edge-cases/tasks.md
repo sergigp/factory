@@ -1,6 +1,6 @@
 ## 1. Walking skeleton
 
-- [ ] 1.1 Nothing to scaffold: design.md adds no types or signatures. Confirm the workspace builds and `scripts/run-tests.sh --rust` passes on the branch as is.
+- [x] 1.1 Nothing to scaffold: design.md adds no types or signatures. Confirm the workspace builds and `scripts/run-tests.sh --rust` passes on the branch as is.
 
 ## 2. Behaviour (TDD)
 
