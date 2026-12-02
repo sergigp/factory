@@ -17,7 +17,7 @@ A project SHALL be ready when nothing is missing from its readiness. Readiness S
 Readiness SHALL list what is missing in this order:
 1. `git` is not on the `PATH`;
 2. the agent's command cannot be run;
-3. `gh` cannot be run or is not logged in;
+3. `gh` cannot be run, is not logged in, or its login cannot be checked (`gh auth status` fails for another reason or does not answer in time; see `worktrees-and-pull-requests`);
 4. a config value that would break a run (`[agent] timeout_minutes` under 1);
 5. each program of a declared check or command that cannot be found, in the order they are written;
 6. the playbook of each agent phase that does not resolve, in phase order.

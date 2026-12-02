@@ -165,7 +165,7 @@ On success a verb SHALL print its result on stdout and nothing on stderr (except
 
 #### Scenario: Lists as arrays
 - **WHEN** the user runs `factory list --json`, `factory list --all --json` or `factory projects --json`
-- **THEN** stdout is a JSON array (of tasks, of projects with their tasks, of `{ "name", "repository" }`)
+- **THEN** stdout is a JSON array (of tasks, of projects with their tasks, of `{ "name", "repository", "readiness" }`)
 
 ### Requirement: Error output and exit status
 Every failure other than a usage error SHALL exit with status 1, whatever its code. Without `--json` it SHALL print `error: <message>` on stderr and nothing on stdout. With `--json` it SHALL print one compact line `{"error":"<message>","code":"<code>"}` on stdout and nothing on stderr.
@@ -258,7 +258,7 @@ The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`
 
 #### Scenario: Optional lines in order
 - **WHEN** a task has values for them
-- **THEN** after `description:` come `note:`, `comment:`, `blocked:`, `reported:`, `failed gates: <n> (a human is needed at <cap+1>)`, `failed on:`, `pull request:`, `worktree:`, `branch:`, `task files:`, `plan:`, `playbook:` (or `playbook:     none, the phase cannot run: <problem>`), `waits on:`, `agent:        running`, then the `next:` lines
+- **THEN** after `description:` come `note:`, `comment:`, `blocked:`, `reported:`, `failed gates: <n> (a human is needed at <cap+1>)`, `failed on:`, `pull request:`, `worktree:`, `branch:`, `task files:`, `plan:`, `playbook:` (or `playbook:     none, the phase cannot run: <problem>`), `waits on:`, `agent:        running`, `problem:`, then the `next:` lines
 
 ### Requirement: List text
 `list` SHALL print one line per task: the slug padded to the longest slug and at least 32 characters, a space, the phase padded to 22, a space, then `agent running` and/or `blocked: <reason>` joined by `, `. `list --all` SHALL print a `<name>  (<repository>)` heading per project, blank-line separated, above its task lines.
