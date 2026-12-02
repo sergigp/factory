@@ -134,7 +134,8 @@ impl Hold {
 }
 
 /// Agents whose preflight takes as long as a test holds it, as a `gh` that
-/// is slow to answer would.
+/// is slow to answer would, when a run checks them: a pass that reads the
+/// projects' readiness is not held.
 pub struct SlowToCheck {
     pub agents: Arc<InMemoryAgentRunner>,
     pub checking: Box<dyn Fn() + Send + Sync>,
@@ -142,7 +143,9 @@ pub struct SlowToCheck {
 
 impl AgentRunner for SlowToCheck {
     fn check(&self) -> anyhow::Result<()> {
-        (self.checking)();
+        if on_a_run() {
+            (self.checking)();
+        }
         self.agents.check()
     }
 
@@ -153,4 +156,11 @@ impl AgentRunner for SlowToCheck {
     fn finds_worktree(&self, session: &AgentSession) -> bool {
         self.agents.finds_worktree(session)
     }
+}
+
+/// Whether this is the thread of a run the scheduler started.
+fn on_a_run() -> bool {
+    std::thread::current()
+        .name()
+        .is_some_and(|name| name.starts_with("agent "))
 }
