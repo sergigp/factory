@@ -124,6 +124,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_fail_a_check_without_running_it_if_the_worktree_is_missing() {
+        let dir = TestFactoryDir::new();
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+        let runner = ShellCheckRunner::new(dir.paths());
+
+        assert_eq!(
+            runner
+                .run(&slug, &Check::new("build", "mkdir -p ../add-due-dates"))
+                .unwrap(),
+            GateCheck::fail("build", "the task's worktree is missing")
+        );
+        assert!(!dir.paths().worktree(&slug).exists());
+    }
+
     fn worktree(dir: &TestFactoryDir) -> TaskSlug {
         let slug = TaskSlug::new("add-due-dates").unwrap();
         std::fs::create_dir_all(dir.paths().worktree(&slug)).unwrap();

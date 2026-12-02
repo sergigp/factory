@@ -12,7 +12,7 @@
 ## 3. Infrastructure adapters (TDD)
 
 ### Shell check runner
-- [ ] 3.1 `it_should_fail_a_check_without_running_it_if_the_worktree_is_missing`: the runner never starts `sh` for a missing worktree and fails the check with `the task's worktree is missing`.
+- [x] 3.1 `it_should_fail_a_check_without_running_it_if_the_worktree_is_missing`: the runner never starts `sh` for a missing worktree and fails the check with `the task's worktree is missing`.
 
 ## 4. Verification
 
