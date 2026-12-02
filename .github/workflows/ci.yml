@@ -38,8 +38,8 @@ jobs:
       - name: shellcheck version
         run: shellcheck --version
 
-      # Playwright's browser and the system libraries it needs, once the
-      # end-to-end suite exists.
+      # Playwright's browser and the system libraries it needs, for the
+      # end-to-end suite.
       - name: Playwright browser
         if: hashFiles('e2e-tests/package.json') != ''
         run: |
@@ -56,5 +56,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
-          path: ${{ runner.temp }}/test-logs
+          path: |
+            ${{ runner.temp }}/test-logs
+            e2e-tests/test-results
           if-no-files-found: ignore
