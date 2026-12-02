@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { boardTask } from "../test-support/fake-board";
+import { boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { LogsTab } from "./LogsTab";
 
@@ -56,6 +56,16 @@ it("should open a failed gate round to show its checks", async () => {
     screen.queryAllByRole("row").map((row) => row.textContent),
     screen.queryByLabelText("Output of lint")?.textContent?.split("\n")[0],
   ]).toEqual([true, ["buildPass", "testPass", "lintFail"], "error: unused import: `clap_complete::Shell`"]);
+});
+
+it("should show the timeline still when the scheduler cannot be read", async () => {
+  theFake().refuse("scheduler", new Error("the factory server at http://lab:7777 does not answer"));
+  renderInApp(<LogsTab task={await boardTask("retry-failed-downloads", "yarrtube")} />, "yarrtube");
+
+  expect([await rows(), screen.queryByText(/^No agent started: /)]).toEqual([
+    [`Could not run: ${NOT_READY}`, "You started planning.", "Task added to the backlog."],
+    null,
+  ]);
 });
 
 /** Why the fake's yarrtube cannot plan its retries. */

@@ -35,7 +35,7 @@
 - [x] 2.27 `it("should say why no agent started")` (LogsTab): the scheduler line in danger tone.
 - [x] 2.28 `it("should read the newest session without an end as running")` (LogsTab).
 - [x] 2.29 `it("should open a failed gate round to show its checks")` (LogsTab).
-- [ ] 2.30 `it("should show the timeline still when the scheduler cannot be read")` (LogsTab).
+- [x] 2.30 `it("should show the timeline still when the scheduler cannot be read")` (LogsTab).
 - [ ] 2.31 `it("should show a danger notice when the timeline cannot be read")` (LogsTab).
 - [ ] 2.32 `it("should show each session's outcome")` (ChecksPanel sessions).
 
