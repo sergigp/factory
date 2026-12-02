@@ -18,7 +18,7 @@ Shared fakes and temp-directory helpers live in the core's `test_support`, behin
 
 ## Running them
 
-`scripts/run-tests.sh` runs the suites the same way locally and in CI (`--help` lists them):
+`scripts/run-tests.sh` runs the suites the same way locally and in CI (`--help` lists them). The front end and the end-to-end suite need Node 24 (LTS), the version in `.nvmrc` that CI uses (`nvm use`); newer Node works too.
 
 ```bash
 scripts/run-tests.sh --lint --rust          # fmt, clippy, shellcheck, desktop typecheck/lint; then cargo test
