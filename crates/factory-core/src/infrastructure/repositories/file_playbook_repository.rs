@@ -13,7 +13,8 @@ pub trait PlaybookRepository: Send + Sync {
     fn find(&self, name: &PlaybookName) -> anyhow::Result<Option<Playbook>>;
 }
 
-/// Reads playbooks from one directory, `<name>.md` each. A playbook starts
+/// Reads playbooks from one directory, `<name>.md` or `<set>/<name>.md`
+/// each, and nothing next to them. A playbook starts
 /// with a frontmatter of `key: value` lines between two `---` lines, which
 /// must say the `phase` it is written for.
 pub struct FilePlaybookRepository {
