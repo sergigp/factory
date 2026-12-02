@@ -245,6 +245,32 @@ mod tests {
         assert_eq!(config.allowed_tools(), vec!["Read", "Bash(cmd *)"]);
     }
 
+    #[test]
+    fn it_should_take_the_program_a_command_runs_first() {
+        let config = FactoryConfig {
+            commands: Commands {
+                build: Some("cargo build".to_string()),
+                test: Some("cargo test".to_string()),
+                lint: None,
+            },
+            ..config_with_checks(&[("no todo", "! FOO=1 grep -r TODO src")])
+        };
+
+        assert_eq!(
+            config.declared_programs(),
+            vec![
+                DeclaredProgram {
+                    program: "grep".to_string(),
+                    used_by: "the building check 'no todo'".to_string(),
+                },
+                DeclaredProgram {
+                    program: "cargo".to_string(),
+                    used_by: "the build command".to_string(),
+                },
+            ]
+        );
+    }
+
     fn config_with_checks(checks: &[(&str, &str)]) -> FactoryConfig {
         FactoryConfig {
             building: checks
