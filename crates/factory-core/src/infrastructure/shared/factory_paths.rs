@@ -234,4 +234,23 @@ mod tests {
 
         assert_eq!(worktree.unwrap(), home_dir().join("add-due-dates"));
     }
+
+    #[test]
+    fn it_should_number_session_logs_whose_name_is_taken() {
+        let dir = TestFactoryDir::new();
+        let paths = dir.paths();
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+        let logs = paths.logs_dir(&slug);
+        std::fs::create_dir_all(&logs).unwrap();
+        [
+            "20260101T000000Z-building.jsonl",
+            "20260101T000000Z-building-2.jsonl",
+        ]
+        .iter()
+        .for_each(|name| std::fs::write(logs.join(name), "").unwrap());
+
+        let log = paths.session_log(&slug, "20260101T000000Z-building");
+
+        assert_eq!(log, logs.join("20260101T000000Z-building-3.jsonl"));
+    }
 }
