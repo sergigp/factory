@@ -25,7 +25,7 @@
 - [x] 2.17 `it_should_print_a_failed_gate_with_its_checks`: pass/FAIL lines and indented detail.
 - [x] 2.18 `it_should_say_a_task_has_nothing_logged`: `<slug>  nothing logged`.
 - [x] 2.19 `it_should_show_the_timeline_of_a_task` (CLI): `factory log` returns the timeline view.
-- [ ] 2.20 `it_should_answer_the_timeline_of_a_task` (HTTP): 200 `{slug, entries}`.
+- [x] 2.20 `it_should_answer_the_timeline_of_a_task` (HTTP): 200 `{slug, entries}`.
 - [ ] 2.21 `it_should_refuse_the_timeline_of_a_missing_task` (HTTP): 404 `not-found`.
 - [ ] 2.22 `it("should read the sessions from the timeline")` (http-factory): `task()` builds sessions from `…/timeline` with their outcome.
 - [ ] 2.23 `it("should say how a session ended and what it reported")` (task-text).
