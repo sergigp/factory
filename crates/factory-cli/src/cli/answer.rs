@@ -325,6 +325,29 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_decide_a_finding_twice_in_one_call() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let findings = finding_repository(&dir, &[finding("F1", FindingStatus::Left)]);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["F1=fix".to_string(), "F1=plan".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("invalid-input", "F1 is given more than once"))
+        );
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![finding("F1", FindingStatus::Left)]
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Verification)]);
+    }
+
+    #[test]
     fn it_should_fail_as_not_blocked_before_checking_the_answers() {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[task_in(Phase::Building)]);

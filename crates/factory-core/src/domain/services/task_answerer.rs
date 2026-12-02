@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::finding::decision::Decision;
+use crate::domain::finding::errors::FindingError;
 use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::question::errors::QuestionError;
@@ -76,7 +77,7 @@ impl TaskAnswererApi for TaskAnswerer {
     ) -> Result<Task, AnswerError> {
         let task = self.finder.find(slug)?;
         ensure_blocked_for(&task, answers)?;
-        given_once(answers.iter().map(|(id, _)| *id)).map_err(QuestionError::from)?;
+        ensure_said_once(answers, decisions)?;
         let questions = self.questions.list(slug)?;
         let answered = answered(&questions, answers)?;
         let decided = self.decided(&task, decisions)?;
@@ -170,7 +171,16 @@ fn ensure_blocked_for(task: &Task, answers: &[(QuestionId, String)]) -> Result<(
     Err(TaskError::NotBlocked.into())
 }
 
-/// A human says one thing about each question or finding in a call.
+/// A human says one thing about each question and each finding in a call.
+fn ensure_said_once(
+    answers: &[(QuestionId, String)],
+    decisions: &[(FindingId, Decision)],
+) -> Result<(), AnswerError> {
+    given_once(answers.iter().map(|(id, _)| *id)).map_err(QuestionError::from)?;
+    given_once(decisions.iter().map(|(id, _)| *id)).map_err(FindingError::from)?;
+    Ok(())
+}
+
 fn given_once<Id>(ids: impl Iterator<Item = Id>) -> Result<(), ValidationError>
 where
     Id: Copy + Eq + Hash + Display,
