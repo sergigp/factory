@@ -184,6 +184,9 @@ impl PullRequestRepository for FakePullRequestRepository {
     }
 
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()> {
+        if let Some(problem) = &self.failing_close {
+            bail!("{problem}");
+        }
         self.pull_requests
             .lock()
             .unwrap()
