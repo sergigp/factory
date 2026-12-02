@@ -80,7 +80,7 @@ impl TomlConfigRepository {
         if home.file_name().is_some_and(|name| name == PLAYBOOKS_DIR) {
             bail!(
                 "a repository named `{PLAYBOOKS_DIR}` cannot be a project: {} holds the shared \
-                 playbooks; rename the repository's directory or set FACTORY_HOME",
+                 playbooks; rename the repository's directory",
                 home.display()
             );
         }
@@ -264,7 +264,7 @@ mod tests {
             repository.find().map_err(|error| error.to_string()),
             Err(
                 "a repository named `playbooks` cannot be a project: /home/me/.factory/playbooks \
-                 holds the shared playbooks; rename the repository's directory or set FACTORY_HOME"
+                 holds the shared playbooks; rename the repository's directory"
                     .to_string()
             )
         );

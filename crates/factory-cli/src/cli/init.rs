@@ -110,12 +110,16 @@ mod tests {
                 "internal",
                 format!(
                     "a repository named `playbooks` cannot be a project: {} holds the shared \
-                     playbooks; rename the repository's directory or set FACTORY_HOME",
+                     playbooks; rename the repository's directory",
                     home.path().join("playbooks").display()
                 )
             ))
         );
-        assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+        let written: Vec<_> = std::fs::read_dir(home.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(written, Vec::<std::ffi::OsString>::new());
     }
 
     #[test]

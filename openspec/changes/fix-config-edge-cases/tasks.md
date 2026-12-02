@@ -21,7 +21,7 @@
 - [x] 2.12 `it_should_split_on_whitespace_a_command_whose_quotes_do_not_balance`.
 - [x] 2.13 `it_should_list_logs_in_the_order_their_sessions_started`: numbered logs after the unnumbered one, in numeric order.
 - [x] 2.14 `should read the phase of a numbered session log` (desktop).
-- [ ] 2.15 Reserved-name message: drop "or set FACTORY_HOME" (code and the tests that pin the message); the `playbooks` init test compares the whole directory listing, not a count.
+- [x] 2.15 Reserved-name message: drop "or set FACTORY_HOME" (code and the tests that pin the message); the `playbooks` init test compares the whole directory listing, not a count.
 
 ## 3. Infrastructure adapters (TDD)
 
