@@ -1,4 +1,4 @@
-import { Refusal, type Factory, type GateCheck, type ProjectBoard } from "./factory";
+import { Refusal, type Factory, type GateCheck, type ProjectBoard, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -188,7 +188,16 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
       }),
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
-    scheduler: () => answerLater("scheduler", () => ({ running: [], queue: [] })),
+    scheduler: () =>
+      answerLater("scheduler", (): SchedulerStatus => {
+        const tasks = projects.flatMap((project) => project.tasks.map((fake) => ({ project: project.name, fake })));
+        return {
+          running: tasks.filter(({ fake }) => fake.task.agent_running).map(({ project, fake }) => ({ project, task: fake.task.slug })),
+          queue: tasks
+            .filter(({ fake }) => fake.task.waits_on === "agent" && !fake.task.agent_running)
+            .map(({ project, fake }) => ({ project, task: fake.task.slug, paused: false, problem: fakeTask.problemOf(fake) })),
+        };
+      }),
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);

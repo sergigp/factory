@@ -108,7 +108,19 @@ export function seedProjects(now: Date): FakeProject[] {
   ];
 
   const yarrtube: FakeTask[] = [
-    seeded({ slug: "retry-failed-downloads", description: "Retry a failed download three times before giving up.", phase: "planning", updated_at: ago(3) }),
+    seeded(
+      { slug: "retry-failed-downloads", description: "Retry a failed download three times before giving up.", phase: "planning", updated_at: ago(3) },
+      {
+        history: [entry(ago(5), "created", "backlog", "backlog"), entry(ago(3), "started", "backlog", "planning")],
+        run_failures: [
+          {
+            at: ago(2),
+            phase: "planning",
+            message: "cannot run 'retry-failed-downloads': no playbook declared for planning; set `playbook` under [planning] in the config",
+          },
+        ],
+      },
+    ),
     seeded({ slug: "subtitle-language-picker", description: "Let the viewer pick the subtitle language.", phase: "publishing", agent_running: true, updated_at: ago(2) }, { asked: true, audited: true }),
     seeded({ slug: "cache-channel-thumbnails", description: "Cache channel thumbnails on disk.", phase: "published", pull_request_url: "https://github.com/sample/yarrtube/pull/31", updated_at: ago(120) }, { asked: true, audited: true, pull_request_merged: true }),
     closed("log-rotation", "Rotate the server logs daily.", days(4)),
@@ -231,6 +243,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
     history: [entry(task.updated_at, "created", "backlog", "backlog")],
     plan_files: [],
     sessions: [],
+    run_failures: [],
     uncommitted_files: 0,
     pull_request_merged: false,
     asked: false,

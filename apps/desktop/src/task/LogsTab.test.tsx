@@ -16,6 +16,22 @@ it("should list the timeline latest first", async () => {
   ]);
 });
 
+it("should say why no agent started", async () => {
+  renderInApp(<LogsTab task={await boardTask("retry-failed-downloads", "yarrtube")} />, "yarrtube");
+
+  const line = await screen.findByText(/^No agent started: /).catch(() => null);
+
+  expect([line?.textContent, line?.className, (await rows())[0]]).toEqual([
+    `No agent started: ${NOT_READY}`,
+    "notice danger",
+    `Could not run: ${NOT_READY}`,
+  ]);
+});
+
+/** Why the fake's yarrtube cannot plan its retries. */
+const NOT_READY =
+  "cannot run 'retry-failed-downloads': no playbook declared for planning; set `playbook` under [planning] in the config";
+
 /** What each row of the timeline says, once it is read. */
 async function rows(): Promise<string[]> {
   const list = await screen.findByRole("list", { name: "Timeline" }).catch(() => null);

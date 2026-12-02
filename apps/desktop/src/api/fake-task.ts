@@ -22,6 +22,15 @@ export interface FakeTask extends TaskDetail {
   asked: boolean;
   /** Whether verification already raised its findings. */
   audited: boolean;
+  /** The runs the factory could not make, oldest first. */
+  run_failures: RunFailure[];
+}
+
+/** A run the factory could not make, as its factory log keeps it. */
+export interface RunFailure {
+  at: string;
+  phase: Phase;
+  message: string;
 }
 
 /** How long a fake agent's session lasts, as the fake factory times it. */
@@ -65,6 +74,7 @@ export function createTask(description: string, slug: string | null, taken: stri
     history: [],
     plan_files: [],
     sessions: [],
+    run_failures: [],
     uncommitted_files: 0,
     pull_request_merged: false,
     asked: false,
@@ -187,7 +197,15 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
 /** What happened to the task, oldest first, as the factory's timeline
  * says it. */
 export function timelineOf(fake: FakeTask): TimelineEntry[] {
-  return fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
+  const logged: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
+  const history: TimelineEntry[] = fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
+  return [...logged, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+/** Why the factory starts no agent for the task, if it waits on one: what
+ * its last run failed on. */
+export function problemOf(fake: FakeTask): string | null {
+  return fake.run_failures[fake.run_failures.length - 1]?.message ?? null;
 }
 
 /** Fills in what the factory derives from the rest of the task. */
