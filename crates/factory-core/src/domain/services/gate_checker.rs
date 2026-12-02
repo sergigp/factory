@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::finding::finding::Finding;
-use crate::domain::gate::gate_check::{GateCheck, MISSING_WORKTREE};
+use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::worktree::worktree::Worktree;
+use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;

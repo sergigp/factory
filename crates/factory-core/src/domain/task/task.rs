@@ -161,6 +161,11 @@ impl Task {
         self.recorded(AGENT_STARTED, None, now)
     }
 
+    /// The task's worktree is gone: no agent can work, a human must.
+    pub fn lose_worktree(self, _now: DateTime<Utc>) -> Self {
+        self
+    }
+
     /// The phase's agent ended and left nothing for the factory to act on.
     /// It counts as a round, like a failed gate; past the cap the task is
     /// blocked.

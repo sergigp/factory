@@ -1,5 +1,8 @@
 use crate::domain::task::task_slug::TaskSlug;
 
+/// What is said of a task whose worktree folder is gone.
+pub const MISSING_WORKTREE: &str = "the task's worktree is missing";
+
 /// The checkout a task is worked on in. Its branch is named after the task.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {

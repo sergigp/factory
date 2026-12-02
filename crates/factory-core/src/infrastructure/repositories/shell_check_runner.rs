@@ -1,6 +1,7 @@
 use crate::domain::gate::check::Check;
-use crate::domain::gate::gate_check::{GateCheck, MISSING_WORKTREE};
+use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::worktree::MISSING_WORKTREE;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::process;
 

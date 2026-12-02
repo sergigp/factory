@@ -19,6 +19,8 @@ pub trait AgentRunner: Send + Sync {
     fn check(&self) -> anyhow::Result<()>;
     /// Runs the agent to its end and says how its session ended.
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit>;
+    /// Whether the session's worktree is there for the agent to work in.
+    fn finds_worktree(&self, session: &AgentSession) -> bool;
 }
 
 /// Runs each session as a headless Claude Code process in the task's
@@ -70,6 +72,10 @@ impl AgentRunner for ClaudeAgentRunner {
         }
         let child = self.spawn(session)?;
         wait(child, session.timeout, &self.host)
+    }
+
+    fn finds_worktree(&self, _session: &AgentSession) -> bool {
+        true
     }
 }
 
@@ -243,6 +249,11 @@ impl InMemoryAgentRunner {
         }
     }
 
+    /// A machine where the session's worktree is gone.
+    pub fn without_worktree(self) -> Self {
+        self
+    }
+
     /// The sessions that were started, in order.
     pub fn sessions(&self) -> Vec<AgentSession> {
         self.sessions.lock().unwrap().clone()
@@ -268,6 +279,10 @@ impl AgentRunner for InMemoryAgentRunner {
                 session.phase
             ),
         }
+    }
+
+    fn finds_worktree(&self, _session: &AgentSession) -> bool {
+        true
     }
 }
 

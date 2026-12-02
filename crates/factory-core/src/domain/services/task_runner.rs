@@ -131,6 +131,9 @@ impl TaskRunner {
             };
         }
         let session = self.session_for(task)?;
+        if !self.agents.finds_worktree(&session) {
+            return self.block_without_worktree(slug).map(Some);
+        }
         let Some(started) = self.record_start(slug, observer)? else {
             return Ok(None);
         };
@@ -183,6 +186,22 @@ impl TaskRunner {
             exit: None,
             log: None,
             task: self.advancer.advance(slug)?.task,
+        })
+    }
+
+    /// No agent can work without the task's worktree: a human must see to
+    /// it.
+    fn block_without_worktree(&self, slug: &TaskSlug) -> Result<PhaseRun, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
+        let task = self.finder.find(slug)?;
+        let phase = task.phase;
+        let blocked = task.lose_worktree(self.clock.now());
+        self.tasks.save(&blocked)?;
+        Ok(PhaseRun {
+            phase,
+            exit: None,
+            log: None,
+            task: blocked,
         })
     }
 
