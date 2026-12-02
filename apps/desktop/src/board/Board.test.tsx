@@ -92,6 +92,13 @@ it("should show what is missing above the board of a project that is not ready",
   ]).toEqual(["P", WITHOUT_PLAYBOOKS.missing, Node.DOCUMENT_POSITION_FOLLOWING]);
 });
 
+it("should not show the notice for a ready project", async () => {
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  expect(screen.queryByText("This project is not ready: nothing can start in it until it is.")).not.toBeInTheDocument();
+});
+
 async function allProjects(): Promise<ProjectBoard[]> {
   return [await boardProject("todo-cli"), await boardProject("yarrtube"), await boardProject("dotfiles")];
 }
