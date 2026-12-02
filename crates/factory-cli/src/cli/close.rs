@@ -13,7 +13,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, client, client_over, ports, slug, task_in, task_repository,
+        SLUG, after, client, client_over, config_repository, ports, slug, some_config, task_in,
+        task_repository,
     };
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
@@ -35,6 +36,7 @@ mod tests {
         };
         let tasks = task_repository(&dir, &[published]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
+        config_repository(&dir, &some_config());
         let expected = Task {
             phase: Phase::Closed,
             ..after(
@@ -101,6 +103,37 @@ mod tests {
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
         assert_eq!(worktrees.list(), vec![worktree()]);
+    }
+
+    #[test]
+    fn it_should_fail_to_close_if_uncommitted_work_would_be_lost() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 3, 2));
+        config_repository(&dir, &some_config());
+
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: Arc::new(FakePullRequestRepository::with(
+                        &slug(),
+                        pull_request(PullRequestState::Merged),
+                    )),
+                    worktrees: worktrees.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+        );
+
+        assert_eq!(
+            response.map_err(|error| error.to_json()),
+            Err(r#"{"error":"the task's worktree has 3 uncommitted file(s) that would be lost; commit or delete them, then close again","code":"work-would-be-lost"}"#.to_string())
+        );
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
+        assert_eq!(worktrees.list(), vec![worktree()]);
+        assert_eq!(worktrees.branches(), vec![slug()]);
     }
 
     #[test]

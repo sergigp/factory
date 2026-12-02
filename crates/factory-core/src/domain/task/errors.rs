@@ -5,6 +5,11 @@ use crate::domain::finding::errors::FindingError;
 use crate::domain::question::errors::QuestionError;
 use crate::domain::shared::errors::{ErrorCode, INTERNAL};
 
+/// What a human can do about uncommitted files that stop a cancel.
+pub const CANCEL_REMEDY: &str = "commit them or pass --force";
+/// What a human can do about uncommitted files that stop a close.
+pub const CLOSE_REMEDY: &str = "commit or delete them, then close again";
+
 #[derive(Debug, thiserror::Error)]
 pub enum TaskError {
     #[error("task '{0}' not found")]
@@ -23,10 +28,8 @@ pub enum TaskError {
     NoOutcomeReported(Phase),
     #[error("a {0} report needs a reason; pass --reason")]
     MissingReason(Outcome),
-    #[error(
-        "the task's worktree has {0} uncommitted file(s) that would be lost; commit them or pass --force"
-    )]
-    WorkWouldBeLost(u32),
+    #[error("the task's worktree has {files} uncommitted file(s) that would be lost; {remedy}")]
+    WorkWouldBeLost { files: u32, remedy: &'static str },
     #[error(
         "the pull request of '{0}' is not merged; merge it first, or drop the task with `factory cancel {0}`"
     )]
@@ -74,7 +77,7 @@ impl ErrorCode for TaskError {
             Self::NotBlocked => "not-blocked",
             Self::NoOutcomeReported(_) => "no-outcome-reported",
             Self::MissingReason(_) => "missing-reason",
-            Self::WorkWouldBeLost(_) => "work-would-be-lost",
+            Self::WorkWouldBeLost { .. } => "work-would-be-lost",
             Self::PullRequestNotMerged(_) => "pull-request-not-merged",
             Self::NoAgentWorks(_) => "no-agent-works",
             Self::NotReadyToRun { .. } => "not-ready-to-run",
@@ -122,7 +125,10 @@ mod tests {
             TaskError::NotBlocked,
             TaskError::NoOutcomeReported(Phase::Building),
             TaskError::MissingReason(Outcome::NeedsHuman),
-            TaskError::WorkWouldBeLost(3),
+            TaskError::WorkWouldBeLost {
+                files: 3,
+                remedy: CANCEL_REMEDY,
+            },
             TaskError::PullRequestNotMerged(slug()),
             TaskError::NoAgentWorks(Phase::ReadyToBuild),
             TaskError::NotReadyToRun {

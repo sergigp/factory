@@ -208,6 +208,7 @@ impl Services {
             finding_fixer: FindingFixer::new(tasks.clone(), findings),
             closer: TaskCloser::new(
                 tasks.clone(),
+                configs.clone(),
                 pull_requests.clone(),
                 worktrees.clone(),
                 clock.clone(),

@@ -56,6 +56,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+    use crate::domain::task::errors::CANCEL_REMEDY;
 
     #[test]
     fn it_should_give_every_finding_error_its_own_code() {
@@ -98,7 +99,11 @@ mod tests {
     #[test]
     fn it_should_keep_the_code_of_the_task_error_it_wraps() {
         assert_eq!(
-            FindingError::Task(TaskError::WorkWouldBeLost(3)).code(),
+            FindingError::Task(TaskError::WorkWouldBeLost {
+                files: 3,
+                remedy: CANCEL_REMEDY,
+            })
+            .code(),
             "work-would-be-lost"
         );
     }
