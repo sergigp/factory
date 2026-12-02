@@ -1455,6 +1455,26 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api
 }
 
 #[test]
+fn it_should_tell_a_page_it_allows_that_the_api_has_no_route() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = answer::<ApiError>(
+        at(&server, "GET", "/api/v1/bogus")
+            .set("Origin", "tauri://localhost")
+            .call(),
+    );
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "the API has no route /api/v1/bogus")
+        )
+    );
+}
+
+#[test]
 fn it_should_fail_to_tell_a_page_it_does_not_allow_what_it_may_send() {
     let dir = TestFactoryDir::new();
     let server = serve(api(&dir));
