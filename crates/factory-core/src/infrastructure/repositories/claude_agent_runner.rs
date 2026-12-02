@@ -227,6 +227,8 @@ pub type AgentScript = Box<dyn Fn(&AgentSession) -> AgentExit + Send + Sync>;
 pub struct InMemoryAgentRunner {
     /// Why no agent can be started, if none can.
     missing: Option<String>,
+    /// Whether the sessions' worktree is there.
+    worktree: bool,
     scripts: std::sync::Mutex<std::collections::VecDeque<AgentScript>>,
     sessions: std::sync::Mutex<Vec<AgentSession>>,
 }
@@ -236,6 +238,7 @@ impl InMemoryAgentRunner {
     pub fn with(scripts: Vec<AgentScript>) -> Self {
         Self {
             missing: None,
+            worktree: true,
             scripts: std::sync::Mutex::new(scripts.into()),
             sessions: std::sync::Mutex::new(vec![]),
         }
@@ -251,7 +254,10 @@ impl InMemoryAgentRunner {
 
     /// A machine where the session's worktree is gone.
     pub fn without_worktree(self) -> Self {
-        self
+        Self {
+            worktree: false,
+            ..self
+        }
     }
 
     /// The sessions that were started, in order.
@@ -282,7 +288,7 @@ impl AgentRunner for InMemoryAgentRunner {
     }
 
     fn finds_worktree(&self, _session: &AgentSession) -> bool {
-        true
+        self.worktree
     }
 }
 

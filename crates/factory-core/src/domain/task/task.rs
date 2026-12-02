@@ -11,10 +11,12 @@ use super::report::Report;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use crate::domain::gate::gate_report::GateReport;
+use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
 const GATE_FAILED: &str = "gate failed";
 const AGENT_STARTED: &str = "agent started";
 const AGENT_STALLED: &str = "agent stalled";
+const WORKTREE_MISSING: &str = "worktree missing";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -162,8 +164,11 @@ impl Task {
     }
 
     /// The task's worktree is gone: no agent can work, a human must.
-    pub fn lose_worktree(self, _now: DateTime<Utc>) -> Self {
-        self
+    pub fn lose_worktree(self, now: DateTime<Utc>) -> Self {
+        Self {
+            blocked: Some(MISSING_WORKTREE.to_string()),
+            ..self.recorded(WORKTREE_MISSING, None, now)
+        }
     }
 
     /// The phase's agent ended and left nothing for the factory to act on.

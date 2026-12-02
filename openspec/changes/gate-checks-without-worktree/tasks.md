@@ -9,7 +9,7 @@
 
 - [x] 2.1 `it_should_fail_every_command_check_if_the_worktree_is_missing`: `factory gate` on a building task without a worktree reports `work committed`, `build`, `test`, `lint` failing with `the task's worktree is missing` instead of an `internal` error.
 - [x] 2.2 `it_should_count_a_round_if_the_worktree_is_missing`: `factory advance` in planning without a worktree fails the gate on `a plan exists` and counts a round.
-- [ ] 2.3 `it_should_block_a_task_whose_worktree_is_missing_instead_of_starting_its_agent`: a run blocks the task with `the task's worktree is missing` and history `worktree missing`, and starts no agent.
+- [x] 2.3 `it_should_block_a_task_whose_worktree_is_missing_instead_of_starting_its_agent`: a run blocks the task with `the task's worktree is missing` and history `worktree missing`, and starts no agent.
 
 ## 3. Infrastructure adapters (TDD)
 

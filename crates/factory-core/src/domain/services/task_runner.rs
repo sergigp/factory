@@ -406,6 +406,42 @@ mod tests {
     }
 
     #[test]
+    fn it_should_block_a_task_whose_worktree_is_missing_instead_of_starting_its_agent() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]).without_worktree());
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let blocked = Task {
+            blocked: Some("the task's worktree is missing".to_string()),
+            ..after(
+                in_worktree(Phase::Planning),
+                "worktree missing",
+                Phase::Planning,
+                Phase::Planning,
+                None,
+            )
+        };
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![PhaseRun {
+                    phase: Phase::Planning,
+                    exit: None,
+                    log: None,
+                    task: blocked.clone(),
+                }],
+                task: blocked.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![blocked]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
     fn it_should_stop_if_the_agent_needs_a_human() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
