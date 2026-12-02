@@ -1,5 +1,5 @@
 use crate::domain::gate::check::Check;
-use crate::domain::gate::gate_check::GateCheck;
+use crate::domain::gate::gate_check::{GateCheck, MISSING_WORKTREE};
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::process;
@@ -11,7 +11,8 @@ pub trait CheckRunner: Send + Sync {
     fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck>;
 }
 
-/// Runs each check through `sh -c`; the exit status decides.
+/// Runs each check through `sh -c`; the exit status decides. A check whose
+/// worktree is gone fails without being run.
 pub struct ShellCheckRunner {
     paths: FactoryPaths,
 }
@@ -24,7 +25,11 @@ impl ShellCheckRunner {
 
 impl CheckRunner for ShellCheckRunner {
     fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck> {
-        let output = process::run("sh", &["-c", &check.command], &self.paths.worktree(slug))?;
+        let worktree = self.paths.worktree(slug);
+        if !worktree.exists() {
+            return Ok(GateCheck::fail(&check.name, MISSING_WORKTREE));
+        }
+        let output = process::run("sh", &["-c", &check.command], &worktree)?;
         Ok(if output.success {
             GateCheck::pass(&check.name, check.command.as_str())
         } else {
