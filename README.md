@@ -194,7 +194,7 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `work-would-be-lost` | `cancel` would lose uncommitted files in the worktree; pass `--force`. |
 | `pull-request-not-merged` | `close` while the task's pull request is not merged. |
 | `no-agent-works` | No agent works in the task's phase: nothing to run or instruct. |
-| `not-ready-to-run` | `run` without what the agent needs (command, `gh` login, playbooks). |
+| `project-not-ready` | `plan`, `build` or `run` in a project that is not ready (see [Configuration](#configuration)); the message lists everything it misses. |
 | `already-running` | An agent is already running the task. |
 | `server-stopping` | `run` while the factory server is stopping: it starts no agent. Run it again once the server is back. |
 | `not-initialised` | The factory is not set up in this repository; run `factory init`. |
@@ -235,8 +235,8 @@ base_branch = "main"
 # worktrees_dir = "~/somewhere"    # absolute, ~, ~/..., or relative to the repo root
                                    # (relative puts worktrees inside the repository)
 
-# Per phase: the playbook its agent follows (a run refuses to start while the task's
-# phase or any later one has none), and checks, commands the factory runs, in the
+# Per phase: the playbook its agent follows (the project is not ready while any phase
+# has none), and checks, commands the factory runs, in the
 # order written, before the task may leave the phase. {task} stands for the task's slug.
 [planning]
 playbook = "openspec-plan"
@@ -282,6 +282,8 @@ The desktop app's window, the front end's development server and the server's ow
 An agent may also run the program of every command the project declared (`Bash(cargo *)` for the commands above; for `! grep …` or `FOO=1 cargo test` it is `grep` or `cargo`). A tool outside the list is refused without asking; `factory config` shows the list in effect.
 
 Undeclared commands are simply not checked. That includes a phase's `checks`: the factory knows no plan format, so whether a plan validates or its tasks are done is checked only if the project declares a command for it. [playbooks/README.md](playbooks/README.md) has the checks for the OpenSpec set.
+
+**A project is ready** when the server's machine has everything its agents need: `git`, the agent's command, `gh` logged in to GitHub, a `timeout_minutes` of at least 1, the program each phase check and each command runs (looked up in the server's `PATH`, or from the repository for a path such as `./check.sh`), and a usable playbook for each of the four agent phases. `factory init` and `factory projects` list what a project misses, and so does the app above its board. While a project is not ready, `plan`, `build` and `run` are refused with `project-not-ready` and the scheduler starts nothing in it; once it is ready, the scheduler starts its waiting tasks by itself. Adding a task, answering and everything else still work.
 
 A playbook is a markdown file of instructions, `~/.factory/playbooks/<name>.md`, shared by every project. `factory status <task>` shows the file for the task's phase, or why the phase has none it can use. See [docs/playbooks.md](docs/playbooks.md).
 

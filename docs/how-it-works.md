@@ -142,7 +142,7 @@ The scheduler is part of the server (`crates/factory-server/src/scheduler`). Whe
 | `factory run <task>` | Starts that task now: ahead of the others, past `max_agents`, and whatever is paused. Its run still takes one of the `max_agents` places: it jumps the queue, it does not add a place. With `--follow` it stays and prints what happens to the task until its next move is not an agent's. |
 | `factory run` | The same as `factory scheduler resume`. |
 
-A task whose agent cannot be started (the preflight below), or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again.
+A task whose agent cannot be started, or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again. The tasks of a project that is not ready (the preflight below) are passed over with the same why, but nothing is recorded against them: the scheduler starts them by itself once the project is ready, and sends `changed` for the project whenever its readiness changes.
 
 What happened to a task and what the factory did with it is in its timeline: `factory log <task>` (`--json` for the entries as data, `GET …/tasks/<task>/timeline`). It merges the task's history with its agent sessions, each with how it ended, how long it ran and what its agent reported, and with the task's factory log: the runs that could not start or failed, and each gate round with its checks. Oldest first.
 
@@ -154,7 +154,7 @@ What a run does for each phase (`TaskRunner` in `crates/factory-core/src/domain/
 
 ```mermaid
 flowchart TD
-    preflight{"Preflight, once:<br/>agent command, gh login,<br/>a playbook for every phase left"}
+    preflight{"Preflight, once:<br/>is the project ready?"}
     refuse["Fail with what is missing<br/>nothing is started"]
     whose{"Whose move is it?"}
     stop["The run ends:<br/>the task is yours, or done"]
@@ -198,7 +198,7 @@ Two locks, both files next to the task's folder:
 
 The task lock is not held while an agent works, which is why the agent's own `factory report` is not kept waiting.
 
-**The preflight** runs before the first agent of a run, so a task does not get three phases in and then stop on something that was knowable at the start. It fails, naming everything missing, unless the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a usable playbook.
+**The preflight** runs before the first agent of a run, so a task does not get three phases in and then stop on something that was knowable at the start. It is the project's readiness, the same check `plan` and `build` make before they change anything: it fails with `project-not-ready`, naming everything missing, unless `git`, the agent's command and every program the project's checks and commands run are found, `gh` is logged in (its answer is kept for a minute), `timeout_minutes` is at least 1, and every agent phase, not only the ones still ahead of the task, has a usable playbook.
 
 **Each agent** runs with `FACTORY_SERVER` set to the server's own address on its machine, so its `factory report` reaches the server that started it, and in a process group of its own, so only the server stops it.
 
@@ -264,7 +264,7 @@ The checks are all run by the binary, in the worktree, when an outcome of `done`
 
 - **Questions answered:** an agent that asks something must stop and report needs-human, not report done.
 - **A round** is a failed gate, or an agent that ended and left nothing (it crashed, ran out of time, or just stopped). Past the cap the task is blocked.
-- Before anything is started: the preflight.
+- Before anything is started: the preflight, the project's readiness.
 - `factory gate <task>` runs the same checks without moving the task or counting a round. Agents run it before they report.
 
 ## Where it stops for you

@@ -38,6 +38,8 @@ One developer, running the factory on several repositories on an always-on machi
 | S6 | Show a task's plan (the OpenSpec change: proposal, design, specs, tasks) so it can be reviewed without opening the worktree. |
 | S7 | Show a task's questions and its verification report. |
 | S8 | Update by itself when a task changes, whoever changed it: the command line, an agent or the app. |
+| S9 | Say above a project's board when the project is not ready, with everything it misses, and say it again beside a task that waits on it: "Waiting on you: the project is not ready", no "Start agent", and "Start planning" disabled. The notice goes away by itself once the project is ready (the server sends `changed` for the project). |
+| S10 | Say why the scheduler last failed to start a task (its `problem`) on its card and beside it. |
 
 ### Act
 
