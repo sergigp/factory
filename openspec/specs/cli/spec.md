@@ -1,0 +1,315 @@
+# cli Specification
+
+## Purpose
+The `factory` command line as its user (a human, a script or an agent) sees it: verbs, arguments and flags, how it finds the server and the project, what it prints on success and failure, and its exit statuses. Every verb but `serve` is a client of the factory server; what a verb does to a task is specified by its own capability (`task-lifecycle`, `phase-gates`, `questions`, `findings`, `scheduler`, `project-setup`, `agent-runs`), and `serve` itself by `server-runtime`.
+
+## Requirements
+
+### Requirement: Task and project verbs
+The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>]`, `list [--waiting] [--all]`, `status|instructions|history|plan|build|gate|advance|close|remove <TASK>`, `feedback <TASK> <TEXT>`, `report <TASK> <OUTCOME> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
+
+#### Scenario: Help and version
+- **WHEN** the user runs `factory --help`, `factory <verb> --help` or `factory --version`
+- **THEN** the help or `factory <version>` (e.g. `factory 0.1.0`) is printed and the exit status is 0
+
+#### Scenario: Outcome validated by the server
+- **WHEN** the user runs `factory report t finished`
+- **THEN** the outcome `finished` is sent as typed and the server's refusal is reported (outcomes are `done`, `plan-gap`, `needs-human`; see `phase-gates`)
+
+#### Scenario: Follow needs a task
+- **WHEN** the user runs `factory run --follow`
+- **THEN** it fails as a usage error because `<TASK>` is required
+
+### Requirement: Question and finding verbs
+The command line SHALL accept `question add <TASK> --question <Q> [--context <C>] [--option <O>]... --recommendation <R>`, `question list <TASK> [--open]`, `finding add <TASK> --severity <S> --category <C> --location <L> --summary <S> --status <S> [--risk <R>] [--recommendation <R>]`, `finding fixed <TASK> <ID>...` and `finding list <TASK> [--markdown]`, sending every value as typed for the server to validate (see `questions`, `findings`).
+
+#### Scenario: Options in order
+- **WHEN** an agent runs `factory question add t --question "Where?" --option "In the file" --option "In a table" --recommendation a`
+- **THEN** the server receives the two options in that order, lettered `a` and `b`
+
+#### Scenario: Finding fixed without ids
+- **WHEN** the user runs `factory finding fixed add-due-dates`
+- **THEN** it fails as a usage error
+
+### Requirement: Global flags
+`--json` and `--project <NAME>` SHALL be accepted before or after the verb, on every verb. `--json` SHALL switch success and error output to JSON. `--project` SHALL select a project by its name under the factory home instead of the repository of the working directory (see `project-setup`).
+
+#### Scenario: Flags after the verb
+- **WHEN** the user runs `factory status add-due-dates --json --project todo-cli`
+- **THEN** it behaves as `factory --json --project todo-cli status add-due-dates`
+
+### Requirement: Usage errors
+A command line that does not parse SHALL print the parser's message and a usage line on stderr and exit with status 2, without contacting any server, whether or not `--json` was given.
+
+#### Scenario: Unknown verb
+- **WHEN** the user runs `factory frobnicate`
+- **THEN** stderr starts with `error: unrecognized subcommand 'frobnicate'`, stdout is empty and the exit status is 2
+
+#### Scenario: Missing argument with --json
+- **WHEN** the user runs `factory --json status`
+- **THEN** a plain-text usage error is printed on stderr (not JSON) and the exit status is 2
+
+### Requirement: Server address resolution
+Every verb but `serve` SHALL talk to the server named by the `FACTORY_SERVER` environment variable, else by the `server` key of `$HOME/.config/factory/client.toml`, else `http://127.0.0.1:7777`. An empty or blank value SHALL count as unset. Surrounding whitespace and trailing `/` SHALL be removed, and `http://` SHALL be prepended to an address without `://`.
+
+#### Scenario: Variable wins
+- **WHEN** `FACTORY_SERVER=100.64.0.1:7777` and `client.toml` says `server = "http://lab:7777"`
+- **THEN** the server used is `http://100.64.0.1:7777`
+
+#### Scenario: Configuration file
+- **WHEN** `FACTORY_SERVER` is unset and `client.toml` says `server = "http://lab:7777/"`
+- **THEN** the server used is `http://lab:7777`
+
+#### Scenario: Default
+- **WHEN** `FACTORY_SERVER` is unset or empty and there is no `client.toml`
+- **THEN** the server used is `http://127.0.0.1:7777`
+
+### Requirement: Client configuration file errors
+The client configuration file SHALL be read only when `FACTORY_SERVER` is unset or blank. A missing file SHALL count as no address; a file that cannot be read or parsed SHALL fail the command with code `internal` and message `could not read <file>: <cause>`.
+
+#### Scenario: Non-string server
+- **WHEN** `FACTORY_SERVER` is unset and `client.toml` contains `server = 7777`
+- **THEN** the command fails with code `internal` and a message starting `could not read <path of client.toml>: TOML parse error`
+
+#### Scenario: Variable set
+- **WHEN** `FACTORY_SERVER` is set and `client.toml` is malformed
+- **THEN** the file is not read and the command proceeds
+
+### Requirement: Unreachable server
+Before its first request a command SHALL ask the server's version (`GET /api/v1/version`). When nothing answers it SHALL fail with code `server-unreachable`, naming the address, where it came from (`from FACTORY_SERVER`, ``from `server` in <file>`` or `the default address`) and how to name another. Connecting SHALL time out after 5 seconds; answers SHALL have no time limit.
+
+#### Scenario: No server
+- **WHEN** `FACTORY_SERVER` names a port nothing listens on and the user runs `factory projects --json`
+- **THEN** stdout is `{"error":"no factory server answers at http://<address> (from FACTORY_SERVER); start one there with \`factory serve\`, or name another with FACTORY_SERVER=<address> or \`server = \"<address>\"\` in <$HOME>/.config/factory/client.toml","code":"server-unreachable"}` and the exit status is 1
+
+### Requirement: Server identity checks
+The command line SHALL refuse a server whose API version differs from its own with code `api-version-mismatch`, SHALL pass on the server's own JSON refusal of the version request (e.g. `host-not-allowed`), and SHALL fail with code `internal` when what answers is not a factory server.
+
+#### Scenario: Other API version
+- **WHEN** the server reports API version 2 and the command line speaks version 1
+- **THEN** it fails with `api-version-mismatch` and message `the factory server at <url> speaks version 2 of the API (factory <server version>), and this factory <client version> speaks version 1; use the same version of factory on both sides`
+
+#### Scenario: Refused by host name
+- **WHEN** the server answers the version request with a `host-not-allowed` refusal
+- **THEN** the command fails with that refusal's message and code
+
+#### Scenario: Not a factory server
+- **WHEN** what answers at the address does not answer as a factory server
+- **THEN** it fails with code `internal` and message `<url> (<source>) answers, but not as a factory server`
+
+### Requirement: Transport failures
+A JSON refusal from the server SHALL be reported with its message and code unchanged. A request that fails at the network level after the version check SHALL fail with code `internal` (`the factory server at <url> did not answer the request: <cause>`), and an answer that cannot be read with code `internal` (`could not read the answer of the factory server at <url>: <cause>`).
+
+#### Scenario: Server refusal passed through
+- **WHEN** the server refuses `status` with `{"error":"task 'add-due-dates' not found","code":"not-found"}`
+- **THEN** the command fails with exactly that message and code
+
+### Requirement: Project from the working directory
+Unless `--project` is given, a project-scoped verb SHALL send its absolute working directory, and the server SHALL pick the project whose repository contains it (see `project-setup`). The path SHALL be interpreted on the server's machine, so from another machine `--project` is needed. A working directory that is not UTF-8 SHALL be refused before any request with code `invalid-input`.
+
+#### Scenario: Outside a repository
+- **WHEN** the user runs `factory list --json` in a directory that is no git repository, without `--project`
+- **THEN** stdout is `{"error":"not inside a git repository: <dir>; pass --project <name> (see \`factory projects\`) or cd into a repository","code":"not-in-repository"}` and the exit status is 1
+
+#### Scenario: From a subdirectory
+- **WHEN** the user runs `factory add "Add due dates"` from a subdirectory of an initialised repository
+- **THEN** the task is added to that repository's project
+
+#### Scenario: Unknown project
+- **WHEN** the user runs `factory --project nope list`
+- **THEN** it fails with code `project-not-found` and message `project 'nope' not found; \`factory projects\` lists the projects the factory is set up for`
+
+#### Scenario: Non-UTF-8 directory
+- **WHEN** the working directory's path is not valid UTF-8
+- **THEN** it fails with code `invalid-input` and message `the path "<path>" is not UTF-8, so it cannot be sent to the factory server`
+
+### Requirement: Names reach the server as typed
+Task and project names SHALL reach the server exactly as typed, whatever characters they contain, so that the answer is the one the API gives for that name.
+
+#### Scenario: Unusual task name
+- **WHEN** a task name is empty, `.`, `..`, `-`, `%2e`, `a/b`, `../tasks` or `a b?c#d&task=x`
+- **THEN** every verb on it fails with `invalid-input`, as the API answers in-process
+
+#### Scenario: Unusual project name
+- **WHEN** `--project` is one of those names
+- **THEN** every project-scoped verb fails with `project-not-found`
+
+### Requirement: Verbs that need no repository
+`projects`, `list --all`, `scheduler status|pause|resume`, `run` without a task and `init --repository <PATH>` SHALL work from any directory. `list --all` with `--project` SHALL fail with code `invalid-input` and message `--all lists every project; it cannot be combined with --project`.
+
+#### Scenario: Projects outside a repository
+- **WHEN** the user runs `factory projects --json` outside any repository on a server with no project
+- **THEN** stdout is `[]` and the exit status is 0
+
+#### Scenario: All with project
+- **WHEN** the user runs `factory list --all --project todo-cli`
+- **THEN** stderr is `error: --all lists every project; it cannot be combined with --project` and the exit status is 1
+
+### Requirement: Init target
+`init` SHALL set up the repository of the working directory or, with `--repository <PATH>`, the repository at that path on the server's machine; `--project` SHALL be ignored by `init`.
+
+#### Scenario: Init from another machine
+- **WHEN** the user runs `factory init --repository /home/me/code/todo-cli` against a remote server
+- **THEN** the server sets up the repository at that path on its own machine
+
+### Requirement: Success output
+On success a verb SHALL print its result on stdout and nothing on stderr (except `run --follow` progress). Without `--json` it SHALL print the human-readable view; with `--json` the result as indented, multi-line JSON and a newline, with the fields the HTTP API returns for it (see `http-api`).
+
+#### Scenario: JSON success
+- **WHEN** the user runs `factory init --json` in an initialised repository
+- **THEN** stdout is an indented JSON object with `created: false`, `base_branch` and `config_file`, and the exit status is 0
+
+#### Scenario: Lists as arrays
+- **WHEN** the user runs `factory list --json`, `factory list --all --json` or `factory projects --json`
+- **THEN** stdout is a JSON array (of tasks, of projects with their tasks, of `{ "name", "repository" }`)
+
+### Requirement: Error output and exit status
+Every failure other than a usage error SHALL exit with status 1, whatever its code. Without `--json` it SHALL print `error: <message>` on stderr and nothing on stdout. With `--json` it SHALL print one compact line `{"error":"<message>","code":"<code>"}` on stdout and nothing on stderr.
+
+#### Scenario: Refusal in text
+- **WHEN** the user runs `factory advance add-due-dates` on a backlog task with no reported outcome
+- **THEN** stdout is empty, stderr is `error: no outcome reported in backlog; run \`factory report\` first` and the exit status is 1
+
+#### Scenario: Refusal as JSON
+- **WHEN** the user runs `factory status add-due-dates --json` and no such task exists
+- **THEN** stdout is `{"error":"task 'add-due-dates' not found","code":"not-found"}`, stderr is empty and the exit status is 1
+
+#### Scenario: Client-only codes
+- **WHEN** a command fails before reaching a compatible server
+- **THEN** its code is `server-unreachable` or `api-version-mismatch`, codes only the command line produces; every other code is the API's (see `http-api`)
+
+### Requirement: Gate and advance exit status
+`gate` SHALL exit 1 when the phase has checks and one fails, else 0. `advance` SHALL exit 1 when the task stayed in its phase, 0 when it moved. Both SHALL print their normal view on stdout (JSON with `--json`), not an error.
+
+#### Scenario: Failing gate
+- **WHEN** the user runs `factory gate add-due-dates` and the planning check `plan exists` fails
+- **THEN** stdout starts with `add-due-dates  [planning]  gate fails`, stderr is empty and the exit status is 1
+
+#### Scenario: No gate
+- **WHEN** the user runs `factory gate add-due-dates` on a backlog task
+- **THEN** stdout is `add-due-dates  [backlog]  has no gate` and the exit status is 0
+
+#### Scenario: Advance that did not move, as JSON
+- **WHEN** the user runs `factory advance add-due-dates --json` and the gate fails
+- **THEN** stdout is the advance view with `moved: false` and `from` equal to `to`, and the exit status is 1
+
+### Requirement: Answer arguments
+Each argument of `answer` after the task SHALL be a question answer when the text before its first `=` is a question id (`Q<n>`), else a finding decision when it is a finding id (`F<n>`), else a comment word. Comment words SHALL be joined with single spaces into one comment, none sent when there is none.
+
+#### Scenario: Mixed arguments
+- **WHEN** the user runs `factory answer add-due-dates Q1=a F2=plan "store in UTC" x=y`
+- **THEN** the server receives answer `Q1`→`a`, decision `F2`→`plan` and comment `store in UTC x=y`
+
+#### Scenario: Value with equals sign
+- **WHEN** the user runs `factory answer t Q2=a=b`
+- **THEN** question `Q2` is answered `a=b`
+
+### Requirement: Run
+`run <TASK>` SHALL ask the server to start the task's agent now and print the task once its run holds it. `run` without a task SHALL resume the scheduler as `scheduler resume` does (scoped by `--project`) and print the scheduler view.
+
+#### Scenario: Nothing to run
+- **WHEN** the user runs `factory run t` on a task in ready-to-build
+- **THEN** it fails with code `no-agent-works` and message `no agent works in ready-to-build: there is nothing to run`
+
+#### Scenario: Resume
+- **WHEN** the user runs `factory run` while the scheduler is paused for every project
+- **THEN** the scheduler is resumed and its view is printed with `paused: false`
+
+### Requirement: Run and follow
+`run <TASK> --follow` SHALL subscribe to the task's events before starting it, print `<task>: <event kind>` on stderr per event, and return the task view on stdout once the task's next move is not an agent's or no agent runs it. If the event stream ends first it SHALL fail with code `internal`.
+
+#### Scenario: Follow until a human is needed
+- **WHEN** the user runs `factory run add-due-dates --follow` and the agent asks a question
+- **THEN** stderr starts with `add-due-dates: changed` and stdout shows the task waiting on `human`, blocked
+
+#### Scenario: Refused start
+- **WHEN** the task does not exist
+- **THEN** it fails with `not-found` and nothing is printed on stderr before the error
+
+### Requirement: Scheduler verbs and --project
+`scheduler pause|resume` SHALL act on every project, or with `--project` on that one only, and print the scheduler view. `scheduler status` with `--project` SHALL keep only that project's tasks in `running` and `queue`, leaving `paused`, `paused_projects` and `max_agents` as they are. See `scheduler`.
+
+#### Scenario: Pause one project
+- **WHEN** the user runs `factory --project todo-cli scheduler pause --json`
+- **THEN** the printed view lists `todo-cli` in `paused_projects`
+
+#### Scenario: Unknown project
+- **WHEN** the user runs `factory --project nope scheduler pause`
+- **THEN** it fails with `project-not-found`
+
+### Requirement: Task view text
+The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`, `answer`, `close`, `cancel`, `run`) SHALL be a line `<slug>  [<phase>]` followed by indented lines with labels padded to 14 characters, each only when it has a value, ending with `waits on:` and one `next:` line per legal command.
+
+#### Scenario: New task
+- **WHEN** the user runs `factory add "Add due dates to todos"`
+- **THEN** stdout is `add-due-dates-todos  [backlog]`, `  description:  Add due dates to todos`, `  waits on:     human`, `  next:         factory plan add-due-dates-todos`
+
+#### Scenario: Optional lines in order
+- **WHEN** a task has values for them
+- **THEN** after `description:` come `note:`, `comment:`, `blocked:`, `reported:`, `failed gates: <n> (a human is needed at <cap+1>)`, `failed on:`, `pull request:`, `worktree:`, `branch:`, `task files:`, `plan:`, `playbook:` (or `playbook:     none, the phase cannot run: <problem>`), `waits on:`, `agent:        running`, then the `next:` lines
+
+### Requirement: List text
+`list` SHALL print one line per task: the slug padded to the longest slug and at least 32 characters, a space, the phase padded to 22, a space, then `agent running` and/or `blocked: <reason>` joined by `, `. `list --all` SHALL print a `<name>  (<repository>)` heading per project, blank-line separated, above its task lines.
+
+#### Scenario: Empty lists
+- **WHEN** a project has no task
+- **THEN** `list` prints `no tasks; add one with \`factory add "<description>"\`` and `list --waiting` prints `no task is waiting on you`
+
+#### Scenario: Unreadable project in --all
+- **WHEN** one project's tasks cannot be read
+- **THEN** under its heading `could not read the tasks: <error>` is printed and the other projects are still listed
+
+#### Scenario: No projects
+- **WHEN** the factory has no project
+- **THEN** `list --all` and `projects` print `no projects; run \`factory init\` inside a repository`
+
+### Requirement: Gate and advance text
+`gate` SHALL print `<slug>  [<phase>]  gate passes|gate fails|has no gate`, then per check `  pass  <name>` or `  FAIL  <name>` with each detail line of a failed check indented 8 spaces. `advance` SHALL print `<slug>  [<from>] -> [<to>]` or `<slug>  stays in [<from>]: gate failed`, the checks, `blocked:` when blocked, `now:` when moved, then the `next:` lines.
+
+#### Scenario: Failing advance text
+- **WHEN** `advance` finds `questions answered` passing and `plan exists` failing with output `no plan yet`
+- **THEN** stdout is `add-due-dates  stays in [planning]: gate failed`, `  pass  questions answered`, `  FAIL  plan exists`, `        \`echo no plan yet; exit 1\` failed:`, `        no plan yet`, `  next:         factory report add-due-dates done`, `  next:         factory report add-due-dates needs-human --reason "<why>"`
+
+#### Scenario: Moved
+- **WHEN** `advance` moves a task to building
+- **THEN** a line `  now:          in building, the next move is the agent's that works this phase` is printed (or `a human's`, `a reviewer's`, `the factory's`, `nobody's`)
+
+### Requirement: Scheduler, history and project text
+`scheduler` verbs SHALL print `scheduler:  paused|running|running, paused for <names>`, `agents:     <n> at work, <max> at once`, then `  running:  <project>/<task>` per agent and `  waiting:  <project>/<task>` per queued task, suffixed `  not started: <problem>` or `  paused`. `history` SHALL print one line per entry, oldest first. `projects` SHALL print `<name>  <repository>` per project, names padded to the longest.
+
+#### Scenario: History line
+- **WHEN** the user runs `factory history t` on a task just added
+- **THEN** stdout is one line like `2026-12-02 08:15:11  [backlog]  created`, with `[<from>] -> [<to>]` for a move and `: <note>` appended when the entry has a note
+
+#### Scenario: Scheduler paused
+- **WHEN** the scheduler is paused and nothing runs, with 3 agents allowed
+- **THEN** stdout is `scheduler:  paused` and `agents:     0 at work, 3 at once`
+
+### Requirement: Question and finding text
+`question list` SHALL print `<slug>  <count>`, each question, then `  answer:  factory answer <slug> Q<n>=<answer>...` for the open ones. `finding list` SHALL print `<slug>  <count>`, each finding, then `  decide:  factory answer <slug> F<n>=<fix|leave>...` for those awaiting a decision; with `--markdown` the verification report (see `findings`). `finding add` SHALL print `recorded <id> (<status>): <summary>`.
+
+#### Scenario: Counts
+- **WHEN** a task has 2 questions, 1 open
+- **THEN** the first line is `<slug>  2 questions, 1 open` (also `no questions`, `1 question, open`, `<n> questions, none open`; findings likewise)
+
+#### Scenario: Question lines
+- **WHEN** an open question has options and a recommendation `a`
+- **THEN** it prints `  Q1   [planning, open]`, the question indented 7 spaces, `why: <context>` when given, and each option as `         a) <text>` with `  <- recommended` on the recommended one
+
+### Requirement: Remaining views as text
+`remove` SHALL print `removed <slug>  [<phase>]`. `init` SHALL print `initialised with base branch '<b>'; declare the build, test and lint commands in <config file>` or `already initialised with base branch '<b>'`. `config` SHALL print one labelled line per setting, `(not declared)` when unset. `instructions` SHALL print the instructions with trailing whitespace trimmed and one final newline.
+
+#### Scenario: Remove
+- **WHEN** the user removes a backlog task `t`
+- **THEN** stdout is `removed t  [backlog]`
+
+#### Scenario: Config checks
+- **WHEN** the planning phase declares check `plan exists`
+- **THEN** `config` prints `planning check:  plan exists: <command>` among base branch, plan, playbooks, build, test, lint, agent command, agent model (when set), agent timeout and allowed tools
+
+### Requirement: Serve verb
+`factory serve` SHALL NOT resolve a server address or a project; it SHALL start the server in this process, print `factory server listening on http://<address>` on stdout per address, and run until stopped. A refusal to start SHALL print `error: <message>` on stderr and exit 1 (see `server-runtime`).
+
+#### Scenario: Every interface refused
+- **WHEN** the user runs `factory serve --listen 0.0.0.0:0`
+- **THEN** stderr is `error: refusing to listen on every interface (0.0.0.0:0): listen on the machine's tailnet address instead (--listen <tailnet address>:0), or pass --allow-all-interfaces` and the exit status is 1

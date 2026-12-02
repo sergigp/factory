@@ -1,0 +1,332 @@
+# task-lifecycle Specification
+
+## Purpose
+A task is one deliverable that moves through a fixed sequence of phases. This capability covers the phases, the human verbs that move a task (`add`, `plan`, `build`, `feedback`, `close`, `cancel`, `remove`), the blocked state, who a task waits on, its legal next steps, its history, and the `list` and `status` reads. Outcomes, `advance`, gates and round caps are in `phase-gates`; answering is in `questions`; worktree and pull request mechanics are in `worktrees-and-pull-requests`.
+
+## Requirements
+
+### Requirement: Phases
+The system SHALL keep every task in exactly one of these phases, in this order: `backlog`, `planning`, `ready-to-build`, `building`, `verification`, `publishing`, `published`, `closed`, `cancelled`. `closed` and `cancelled` SHALL be terminal. A stored task whose phase reads `ready-for-development` SHALL be read as `ready-to-build`.
+
+#### Scenario: Terminal phase refuses every move
+- **WHEN** a human runs `plan`, `build`, `feedback`, `close` or `cancel` on a task in `closed` or `cancelled`
+- **THEN** the command fails with code `illegal-move` and the task is unchanged
+
+#### Scenario: Legacy phase name
+- **WHEN** a stored task record says `"phase": "ready-for-development"`
+- **THEN** the task is shown and handled as `ready-to-build`
+
+### Requirement: Branch while in flight
+A task SHALL have a worktree and a branch named after its slug in every phase except `backlog`, `closed` and `cancelled`, and its view SHALL show `branch` only then.
+
+#### Scenario: Branch shown only while the task has a worktree
+- **WHEN** a task is in `planning` through `published`
+- **THEN** its `branch` field is its slug
+- **AND** in `backlog`, `closed` and `cancelled` its `branch` is null
+
+### Requirement: Task slug format
+The system SHALL accept a task slug only if it is at most 50 characters, starts with a lowercase ASCII letter, contains only lowercase ASCII letters, digits and single hyphens, and does not end with a hyphen. Every verb that names a task SHALL refuse any other slug with code `invalid-input` before reading anything.
+
+#### Scenario: Valid slugs
+- **WHEN** a slug is `a`, `add-due-dates`, `v2-api` or `x1`
+- **THEN** it is accepted
+
+#### Scenario: Invalid slugs
+- **WHEN** a slug is empty, `Add`, `add_due`, `add due`, `1-add`, `-add`, `add-`, `add--due`, `../add`, or 51 characters long
+- **THEN** the verb fails with code `invalid-input` and message `task slug must be kebab-case, start with a letter and be at most 50 characters: '<slug>'`
+
+### Requirement: Add a task
+`factory add <description> [--slug <slug>]` SHALL create a task in `backlog` whose history starts with one `created` entry. The description SHALL be trimmed and MUST NOT be empty. A given slug SHALL be validated; otherwise it SHALL be derived from the description. Creating tasks SHALL be serialised so two concurrent adds cannot both take one slug. The reply SHALL be the new task's view.
+
+#### Scenario: Add with a derived slug
+- **WHEN** a human runs `factory add "Add due dates"` in an initialised project
+- **THEN** a task `add-due-dates` is created in `backlog`, waiting on `human`, with next step `factory plan add-due-dates`
+
+#### Scenario: Add with a given slug
+- **WHEN** a human runs `factory add "Add due dates" --slug due`
+- **THEN** the task is created with slug `due`
+
+#### Scenario: Slug taken
+- **WHEN** a task `add-due-dates` exists and a human adds another task with that slug
+- **THEN** the command fails with code `already-exists` and message `task 'add-due-dates' already exists`
+
+#### Scenario: Empty description
+- **WHEN** the description is empty or only whitespace
+- **THEN** the command fails with code `invalid-input` and message `task description must not be empty`
+
+#### Scenario: Invalid given slug
+- **WHEN** `--slug "Due Dates"` is given
+- **THEN** the command fails with code `invalid-input`
+
+#### Scenario: Factory not set up
+- **WHEN** the project has no factory config
+- **THEN** the command fails with code `not-initialised` and message `the factory is not initialised in this repository; run \`factory init\``
+
+### Requirement: Slug derivation
+When no slug is given, the system SHALL transliterate the description to ASCII, lowercase it, split it on every non-alphanumeric character, drop filler words unless every word is filler, and join at most the first 5 remaining words with hyphens, adding a word only if the slug stays within 50 characters.
+
+#### Scenario: Filler words
+- **WHEN** the description contains any of: a, an, the, to, of, in, on, at, for, with, without, from, by, and, or, but, so, it, its, this, that, these, those, i, me, my, we, us, our, you, let, lets, please, should, would, could, can, be, is, are, have, has, some, something
+- **THEN** those words are left out of the slug
+
+#### Scenario: Filler words skipped
+- **WHEN** the description is `Add due dates to tasks, with a filter for overdue ones`
+- **THEN** the slug is `add-due-dates-tasks-filter`
+
+#### Scenario: Accented words transliterated
+- **WHEN** the description is `Añadir fechas límite: ¡ya!`
+- **THEN** the slug is `anadir-fechas-limite-ya`
+
+#### Scenario: Word that does not fit is skipped, not cut
+- **WHEN** the description is `Internationalisation of notifications and administration dashboards`
+- **THEN** the slug is `internationalisation-notifications-administration`
+- **AND** a later word that still fits is taken after a skipped one
+
+#### Scenario: Only filler words
+- **WHEN** the description is `Let it be`
+- **THEN** the slug is `let-it-be`
+
+#### Scenario: Overlong single word
+- **WHEN** the description is one 60-letter word
+- **THEN** the slug is its first 50 letters
+
+#### Scenario: No usable words
+- **WHEN** the description is `123 !!!`
+- **THEN** the add fails with code `invalid-input` and message `cannot derive a slug from '123 !!!'; pass --slug`
+
+### Requirement: Start planning
+`factory plan <task>` SHALL move a task from `backlog` to `planning` with history event `started`, create the task's worktree and branch from the project's base branch (see `worktrees-and-pull-requests`) and record the worktree path on the task. On any failure the task SHALL stay unchanged.
+
+#### Scenario: Plan a backlog task
+- **WHEN** a human runs `factory plan add-due-dates` on a backlog task
+- **THEN** the task is in `planning`, its `worktree` is set, its `branch` is `add-due-dates`, and it waits on `agent`
+
+#### Scenario: Plan a task not in backlog
+- **WHEN** the task is in `building`
+- **THEN** the command fails with code `illegal-move` and message `cannot plan a task in building`
+
+#### Scenario: Plan a missing task
+- **WHEN** no task has that slug
+- **THEN** the command fails with code `not-found` and message `task '<slug>' not found`
+
+#### Scenario: Plan without config
+- **WHEN** the project has no factory config
+- **THEN** the command fails with code `not-initialised`
+
+### Requirement: Approve a plan
+`factory build <task>` SHALL move a task from `ready-to-build` to `building` with history event `approved`. If the task has been in `building` before, its note (the revised-plan note) SHALL be carried into `building`; otherwise the note SHALL be cleared.
+
+#### Scenario: Approve a first plan
+- **WHEN** a human runs `factory build` on a task in `ready-to-build` that was never built
+- **THEN** the task moves to `building` with no note
+
+#### Scenario: Approve a plan revised after building
+- **WHEN** the task was in `building` before and its note is `plan revised after: <reason>`
+- **THEN** the task moves to `building` and keeps that note
+
+#### Scenario: Plan not ready
+- **WHEN** the task is in `planning`
+- **THEN** the command fails with code `illegal-move` and message `cannot build a task in planning`
+
+### Requirement: Send a plan back
+`factory feedback <task> <text>` SHALL move a task from `ready-to-build` back to `planning` with history event `feedback`, using the trimmed text as the entry's note and as the task's note. The text MUST NOT be empty.
+
+#### Scenario: Feedback on a plan
+- **WHEN** a human runs `factory feedback add-due-dates "split the migration out"` on a task in `ready-to-build`
+- **THEN** the task is in `planning`, not blocked, with note `split the migration out`
+
+#### Scenario: Empty feedback
+- **WHEN** the text is empty or only whitespace
+- **THEN** the command fails with code `invalid-input` and message `feedback must not be empty`, and the task is unchanged
+
+#### Scenario: Feedback outside ready-to-build
+- **WHEN** the task is in `building`
+- **THEN** the command fails with code `illegal-move` and message `cannot give feedback on a task in building`
+
+### Requirement: Close a published task
+`factory close <task>` SHALL move a task from `published` to `closed` with history event `closed` only when the task's pull request is merged, and SHALL then remove its worktree and its branch. The phase SHALL be checked before the pull request.
+
+#### Scenario: Close after merge
+- **WHEN** the task is `published` and its pull request is merged
+- **THEN** the task is `closed`, waits on `nobody`, and its worktree and branch are gone
+
+#### Scenario: Pull request not merged
+- **WHEN** the pull request is open, closed unmerged, or missing
+- **THEN** the command fails with code `pull-request-not-merged` and message `the pull request of '<slug>' is not merged; merge it first, or drop the task with \`factory cancel <slug>\``
+- **AND** the task stays `published`
+
+#### Scenario: Close a task that is not published
+- **WHEN** the task is in `building`
+- **THEN** the command fails with code `illegal-move` and message `cannot close a task in building`
+
+### Requirement: Cancel a task
+`factory cancel <task> [--force]` SHALL move any non-terminal task, blocked or not, to `cancelled` with history event `cancelled`. For a task with a worktree it SHALL refuse if uncommitted files would be lost unless `--force`, then close the task's open pull request, then remove the worktree with whatever it holds, keeping the branch. A `backlog` task SHALL be cancelled without touching git or GitHub.
+
+#### Scenario: Cancel keeps the branch
+- **WHEN** a human cancels a blocked task in `building` whose worktree is clean
+- **THEN** the task is `cancelled`, not blocked, its worktree is removed and its branch is kept
+
+#### Scenario: Uncommitted work
+- **WHEN** the worktree has 3 uncommitted files and `--force` is not given
+- **THEN** the command fails with code `work-would-be-lost` and message `the task's worktree has 3 uncommitted file(s) that would be lost; commit them or pass --force`
+- **AND** the task is unchanged
+
+#### Scenario: Forced cancel
+- **WHEN** the worktree has uncommitted files and `--force` is given
+- **THEN** the task is cancelled and the files are discarded with the worktree
+
+#### Scenario: Worktree already gone
+- **WHEN** the task's worktree no longer exists
+- **THEN** the task is cancelled
+
+#### Scenario: Pull requests
+- **WHEN** the task has an open pull request
+- **THEN** cancelling closes it
+- **AND** a merged pull request is left alone
+
+#### Scenario: Cancel a closed task
+- **WHEN** the task is `closed`
+- **THEN** the command fails with code `illegal-move` and message `cannot cancel a task in closed`
+
+### Requirement: Remove a task record
+`factory remove <task>` SHALL delete the task's whole directory `<project home>/tasks/<slug>/` under `FACTORY_HOME` (its record, questions, findings and logs) when the task is in `backlog`, `closed` or `cancelled`, which frees its slug. It SHALL NOT touch worktrees, branches or pull requests. The reply SHALL be `{ "slug", "phase" }` with the phase the task was in, as text `removed <slug>  [<phase>]`.
+
+#### Scenario: Remove a cancelled task
+- **WHEN** a human runs `factory remove add-due-dates` on a cancelled task
+- **THEN** the reply is `{"slug":"add-due-dates","phase":"cancelled"}` and `tasks/add-due-dates/` no longer exists
+
+#### Scenario: Remove backlog and closed tasks
+- **WHEN** the task is in `backlog` or `closed`
+- **THEN** it is removed
+
+#### Scenario: Remove a task in flight
+- **WHEN** the task is in `building`
+- **THEN** the command fails with code `illegal-move` and message `cannot remove a task in building`
+
+#### Scenario: Remove a missing task
+- **WHEN** no task has that slug
+- **THEN** the command fails with code `not-found`
+
+### Requirement: Entering a phase starts clean
+On every move to another phase the system SHALL clear the blocked reason (unless the move itself blocks, see `phase-gates`), reset `failed_gates` to 0, drop any pending reported outcome, clear the human comment, set the note to the move's note or none, and forget the worktree path when the new phase has no worktree. Every move and every in-phase event SHALL update `updated_at`.
+
+#### Scenario: Rounds reset on a move
+- **WHEN** a task with 2 failed rounds in `verification` moves to `publishing`
+- **THEN** its `failed_gates` is 0 and its `comment` is null
+
+#### Scenario: Worktree path dropped on a terminal move
+- **WHEN** a task in `building` is cancelled
+- **THEN** its `worktree` is null
+
+### Requirement: Blocked state
+A task SHALL be blockable only inside `planning`, `building`, `verification` or `publishing`, carrying the reason in `blocked`; blocked is not a phase. It SHALL become blocked when its agent reports `needs-human`, when a round cap is exceeded, or when it enters `planning` after a plan gap (see `phase-gates`). Only `factory answer` SHALL unblock it in place (see `questions`). A stored reason under the legacy key `needs_human` SHALL be read as `blocked`.
+
+#### Scenario: Blocked task refuses a report
+- **WHEN** an agent reports `done` on a task blocked with `which date format?`
+- **THEN** the command fails with code `blocked` and message `task is blocked: which date format?`
+
+#### Scenario: Blocked task refuses advance
+- **WHEN** `factory advance` is run on a blocked task
+- **THEN** the command fails with code `blocked`
+
+#### Scenario: Blocked task can be cancelled
+- **WHEN** a human cancels a blocked task
+- **THEN** the task is `cancelled` and no longer blocked
+
+### Requirement: Who the task waits on
+Every task view SHALL carry `waits_on`: `nobody` for `closed`, `cancelled` and an unblocked `published` task; `human` for a blocked, `backlog` or `ready-to-build` task; `agent` otherwise. A task SHALL be waiting on a human exactly when it is blocked, in `backlog` or in `ready-to-build`.
+
+#### Scenario: Waits on per situation
+- **WHEN** tasks are in `backlog`, `planning`, `ready-to-build`, blocked in `verification`, `published`, `closed`, `cancelled`
+- **THEN** they wait on `human`, `agent`, `human`, `human`, `nobody`, `nobody`, `nobody`
+
+### Requirement: Next steps
+Every task view SHALL carry `next_steps`, the full commands legal for the task now, for whoever makes the next move. A task waiting on its agent SHALL list one `factory report <slug> <outcome>` per outcome its phase accepts, in the order `done`, `plan-gap`, `needs-human`, with ` --reason "<why>"` for the last two, or `factory advance <slug>` once an outcome is reported.
+
+#### Scenario: Next steps per situation
+- **WHEN** tasks are in `backlog`, `planning`, `ready-to-build`, `building` with `done` reported, blocked in `verification`, `published`, `closed`, `cancelled`
+- **THEN** their next steps are `factory plan add-due-dates`; `factory report add-due-dates done` and `factory report add-due-dates needs-human --reason "<why>"`; `factory build add-due-dates` and `factory feedback add-due-dates "<text>"`; `factory advance add-due-dates`; `factory answer add-due-dates`; `factory close add-due-dates`; none; none
+
+#### Scenario: Building and verification list every outcome
+- **WHEN** a task is in `building` or `verification` with nothing reported
+- **THEN** its next steps are `factory report <slug> done`, `factory report <slug> plan-gap --reason "<why>"` and `factory report <slug> needs-human --reason "<why>"`
+
+#### Scenario: Findings await a decision
+- **WHEN** a task is blocked in `verification` and findings F2 and F3 need a decision
+- **THEN** `factory status` shows the single next step `factory answer add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>`
+
+### Requirement: History
+The system SHALL append one history entry for every move and every in-phase event, with `at` (RFC 3339), `event`, `from`, `to` (equal when the task stayed) and `note` (nullable). Events SHALL be `created`, `started`, `approved`, `feedback`, `reported <outcome>`, `needs-human`, `gate failed`, `done`, `plan-gap`, `answered`, `decided`, `agent started`, `agent stalled`, `closed` and `cancelled`.
+
+#### Scenario: History of a task
+- **WHEN** a task was created, planned and then had a gate fail on `test`
+- **THEN** `factory history` lists `created`, `started` and `gate failed` with note `test`, oldest first
+
+#### Scenario: Missing task
+- **WHEN** no task has that slug
+- **THEN** `factory history` fails with code `not-found`
+
+### Requirement: History query
+`factory history <task>` SHALL return every entry oldest first as a JSON array, and as text one line per entry: `YYYY-MM-DD HH:MM:SS  [<from>]  <event>[: <note>]`, with `[<from>] -> [<to>]` when the phase changed.
+
+#### Scenario: Text form
+- **WHEN** an entry moved the task from `building` to `verification` with note `built`
+- **THEN** its line reads `<date> <time>  [building] -> [verification]  done: built`
+
+### Requirement: List tasks
+`factory list` SHALL return the project's tasks ordered by creation time, then slug, each with `agent_running`, `open_questions` and `findings_awaiting_decision`. With `--waiting` it SHALL return only the tasks waiting on a human. A task file that cannot be read SHALL be skipped with a warning rather than fail the list.
+
+#### Scenario: Oldest first
+- **WHEN** `json-output` was created after `add-due-dates`
+- **THEN** `add-due-dates` is listed first
+
+#### Scenario: Only waiting tasks
+- **WHEN** tasks are in `backlog`, `planning`, `ready-to-build`, blocked in `building`, `published` and `closed`
+- **THEN** `factory list --waiting` returns the backlog, ready-to-build and blocked tasks
+
+### Requirement: List text form
+As text, `factory list` SHALL print one line per task: its slug in a column at least 32 wide (widened to the longest slug), its phase, then `agent running` and/or `blocked: <reason>`. An empty list SHALL print `no tasks; add one with \`factory add "<description>"\``, or with `--waiting` `no task is waiting on you`.
+
+#### Scenario: Nothing waiting
+- **WHEN** only a closed task exists
+- **THEN** `factory list --waiting` prints `no task is waiting on you`
+
+#### Scenario: Running and blocked
+- **WHEN** an agent runs a task that is blocked with `a question`
+- **THEN** its line ends with `agent running, blocked: a question`
+
+### Requirement: List every project
+`factory list --all [--waiting]` SHALL list the tasks of every project, each project with `name`, `repository`, `tasks` and `error` (set when its tasks cannot be read; the other projects are still listed). Combined with `--project` it SHALL fail with `invalid-input`.
+
+#### Scenario: All projects with a project named
+- **WHEN** a human runs `factory list --all --project todo-cli`
+- **THEN** the command fails with code `invalid-input` and message `--all lists every project; it cannot be combined with --project`
+
+### Requirement: Task status
+`factory status <task>` SHALL return the task view plus `task_dir` (the task's directory under `FACTORY_HOME`), `plan` (the plan's path in the worktree, when the project declares where plans go and the task has a worktree), and in a phase where an agent works `playbook` or `playbook_problem` (see `agent-runs`).
+
+#### Scenario: Status of a missing task
+- **WHEN** no task has that slug
+- **THEN** the command fails with code `not-found`
+
+#### Scenario: Status with an invalid slug
+- **WHEN** the slug is not kebab-case
+- **THEN** the command fails with code `invalid-input`
+
+### Requirement: Task view shape
+Every reply that shows a task SHALL be a JSON object with `slug`, `description`, `phase`, `blocked`, `failed_gates`, `round_cap`, `reported`, `pull_request_url`, `worktree`, `branch`, `waits_on`, `agent_running`, `open_questions`, `findings_awaiting_decision`, `note`, `comment`, `failed_checks`, `next_steps` and `updated_at`; `task_dir`, `playbook`, `playbook_problem` and `plan` SHALL appear only when set. A command's reply SHALL reflect the task as stored after it.
+
+#### Scenario: View after a command
+- **WHEN** `factory build` succeeds
+- **THEN** the reply is the task view with `phase` `building`, `waits_on` `agent` and the building report commands as next steps
+
+### Requirement: Lifecycle error codes
+The lifecycle verbs SHALL fail without changing the task, with `{ "error": <message>, "code": <code> }` and one of: `invalid-input`, `not-found`, `already-exists`, `illegal-move`, `blocked`, `work-would-be-lost`, `pull-request-not-merged`, `not-initialised`, or `internal` for a storage, git or GitHub failure, whose message carries its causes.
+
+#### Scenario: Error shape
+- **WHEN** `factory plan` is run on an unknown task with `--json`
+- **THEN** the error is `{"error":"task 'add-due-dates' not found","code":"not-found"}`
+
+#### Scenario: Cancel needs a config to look for lost work
+- **WHEN** a task with a worktree is cancelled without `--force` in a project with no config
+- **THEN** the command fails with code `not-initialised`

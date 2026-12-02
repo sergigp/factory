@@ -1,0 +1,195 @@
+# desktop-board Specification
+
+## Purpose
+The board view of the factory's front end (the same React app runs in the desktop window and as the web board the server serves): one project's tasks by phase, what waits on the human, the project menu, the empty project, the new task and cancelled tasks dialogs, and the moves offered from the board. The factory's own rules (which moves are legal, slug derivation) are in `task-lifecycle`; this spec covers only how the board presents and invokes them.
+
+## Requirements
+
+### Requirement: Project on screen
+The board SHALL show one project at a time. Before any project is selected it SHALL show the first project the factory lists; a selected project that is no longer listed SHALL fall back to the first one.
+
+#### Scenario: First project shown
+- **WHEN** the board loads with projects `todo-cli`, `yarrtube`
+- **THEN** the board of `todo-cli` is shown
+
+### Requirement: No board to show
+In place of the board the app SHALL show "Loading…" while loading, "Could not load the board: <message>" when the board cannot be read, and "The factory is not set up for any repository yet. Run `factory init` in one." when the factory lists no project; the last two SHALL offer a Settings button.
+
+#### Scenario: Server unreachable
+- **WHEN** the board cannot be read
+- **THEN** "Could not load the board: <message>" is shown with a Settings button that opens the settings dialog
+
+#### Scenario: No project
+- **WHEN** the factory lists no project
+- **THEN** the app tells the user to run `factory init` in a repository, with a Settings button
+
+### Requirement: Top bar
+The board's top bar SHALL show the brand "Factory", the project menu, "<n> task(s) in progress" counting tasks in planning, ready-to-build, building, verification or publishing (shown only when the project has non-cancelled tasks), a "<n> cancelled" link when the project has cancelled tasks, a "Settings" link and a "New task" button.
+
+#### Scenario: Counts
+- **WHEN** a project has 5 tasks between planning and publishing and 1 cancelled task
+- **THEN** the top bar shows "5 tasks in progress" and "1 cancelled"
+
+#### Scenario: Top bar actions
+- **WHEN** the user clicks "1 cancelled", "Settings" or "New task"
+- **THEN** the cancelled tasks dialog, the settings dialog or the new task dialog opens
+
+### Requirement: Project could not be read
+When the factory reports an error for the project on screen, the board SHALL show "Could not read this project: <error>" above its content.
+
+#### Scenario: Project error
+- **WHEN** the project on screen carries an error
+- **THEN** a danger notice "Could not read this project: <error>" is shown
+
+### Requirement: Phase columns
+The board SHALL show one column per phase in the order Backlog, Planning, Ready to build, Building, Verification, Publishing, Published, Closed, each headed "<Phase> · <count>". Cancelled tasks SHALL NOT appear in any column. Within a column, cards SHALL be ordered by last update, latest first. A column with no tasks SHALL be folded into a narrow rail labelled "<Phase>, no tasks".
+
+#### Scenario: Ordering
+- **WHEN** two tasks are in Building
+- **THEN** the one updated last is on top
+
+#### Scenario: Empty column folds
+- **WHEN** no task is in Publishing
+- **THEN** the Publishing column is shown folded, headed "Publishing · 0"
+
+### Requirement: What a task waits for
+The app SHALL derive each task's need, first match wins: closed or cancelled → nothing; blocked with open questions → questions; blocked with findings awaiting decision → findings; other blocked → blocked; backlog → start; ready-to-build → plan; published → merge; else agent if an agent is running, agent-idle if not. A task SHALL count as waiting on the human when its need is questions, findings, blocked, plan or agent-idle.
+
+#### Scenario: Blocked with questions
+- **WHEN** a task is blocked and has 2 open questions and findings to decide
+- **THEN** its need is questions
+
+#### Scenario: Agent's move with no agent
+- **WHEN** a building task is not blocked and no agent runs for it
+- **THEN** it waits on the human (agent-idle)
+
+#### Scenario: Backlog is not waiting
+- **WHEN** a task is in the backlog
+- **THEN** it is not counted as waiting on the human
+
+### Requirement: Task status line
+The app SHALL say where a task stands in one line according to its need.
+
+#### Scenario: Status lines
+- **WHEN** a task's need is questions, findings, blocked, plan, agent, agent-idle, merge or start
+- **THEN** its status reads respectively "Waiting on you: <n> question(s)", "Waiting on you: <n> finding(s) to decide", "Waiting on you: <blocked reason>", "Waiting on you: approve the plan", "Agent is planning|building|verifying|opening the pull request" (by phase), "Waiting on you: no agent is running", "Pull request is open. Review and merge it on GitHub.", "Not started"
+
+### Requirement: Task cards
+Each card SHALL show the task's description as a button that opens the task screen. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A backlog card SHALL show "Added <ago>" and a "Start planning" button. Other cards SHALL show the status line and the time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
+
+#### Scenario: Agent at work
+- **WHEN** an agent is building a task
+- **THEN** its card shows "Agent is building" and offers no button
+
+#### Scenario: Start planning from the board
+- **WHEN** the user clicks "Start planning" on a backlog card
+- **THEN** the app asks the factory to plan the task and the card moves to Planning when the board updates
+- **AND** a refusal is shown in the refusal banner
+
+### Requirement: Relative times
+The app SHALL say a past time as "just now" under a minute, "<n> min ago" under an hour, "<n> h ago" under a day, and otherwise "<day> <short month>" (en-GB), refreshing every 30 seconds.
+
+#### Scenario: Hours
+- **WHEN** a task was updated 3 hours and 10 minutes ago
+- **THEN** its card says "3 h ago"
+
+#### Scenario: Days
+- **WHEN** a task was updated two days ago on 28 November
+- **THEN** its card says "28 Nov"
+
+### Requirement: Closing a published task
+"Close if merged" SHALL ask the factory to close the task, reading "Checking the pull request…" (disabled) while it waits. A refusal coded `pull-request-not-merged` SHALL be shown as a passing notice, not as a refusal; any other refusal SHALL go to the refusal banner. "Open pull request" SHALL open the task's pull request URL outside the app (see `desktop-shell`), saying any failure as a passing notice.
+
+#### Scenario: Merged
+- **WHEN** the user clicks "Close if merged" and the pull request is merged
+- **THEN** the notice "Pull request merged. Task closed." is shown
+
+#### Scenario: Not merged yet
+- **WHEN** the pull request is not merged
+- **THEN** the notice "Not merged yet. Merge the pull request on GitHub, then close the task." is shown and no refusal banner appears
+
+#### Scenario: Other refusal
+- **WHEN** closing is refused for another reason
+- **THEN** the refusal banner shows it
+
+### Requirement: Waiting on you strip
+Above the columns the board SHALL show a "Waiting on you · <n>" strip with a card per waiting task of the project, in the order the factory lists them, each with its description (opening the task), a sentence saying why and its next move; with none it SHALL say "Nothing here needs you.". For each other project with waiting tasks it SHALL show a pill "<n> waiting in <project>" that switches to that project.
+
+#### Scenario: Other projects waiting
+- **WHEN** `yarrtube` has 1 waiting task and the user is on `todo-cli`
+- **THEN** the strip shows "1 waiting in yarrtube", which switches to `yarrtube`
+
+#### Scenario: Nothing waiting
+- **WHEN** no task of the project waits on the human
+- **THEN** the strip reads "Waiting on you · 0" and "Nothing here needs you."
+
+### Requirement: Waiting card sentences and moves
+Each waiting card SHALL say why it waits and offer the move for its need. "Start agent" SHALL ask the factory to run the task's agent now, a refusal going to the banner; "Open worktree" SHALL open the worktree in VS Code (see `desktop-shell`), a failure shown as a passing notice; every other move SHALL open the task screen.
+
+#### Scenario: Questions
+- **WHEN** a task waits on 2 questions
+- **THEN** its card says "The planner has 2 questions for you." and offers "Answer 2 questions"
+
+#### Scenario: Findings
+- **WHEN** a task waits on 1 finding
+- **THEN** its card says "Verification found 1 thing that needs your decision." and offers "Decide"
+
+#### Scenario: Plan
+- **WHEN** a task's plan waits for approval
+- **THEN** its card says "The plan is written and needs your approval before anything is built." and offers "Review plan"
+
+#### Scenario: Idle agent
+- **WHEN** a building task has no agent running
+- **THEN** its card says "It is ready for building, and no agent is running." and offers "Start agent"
+
+#### Scenario: Blocked
+- **WHEN** a task is blocked in Building with reason R and failed checks C
+- **THEN** its card says "Stopped in Building: R." and "Failed check: C." and offers "See what failed" and, if it has a worktree, "Open worktree"
+
+### Requirement: Project menu
+The project menu SHALL show the current project's name and, when opened, list every project as a radio item (the current one checked) with a summary: "<n> waiting on you" (emphasised) when tasks wait on the human, else "<n> open task(s)" counting tasks not closed or cancelled, else "No open tasks". Selecting a project SHALL close the menu and show its board, also from a task screen. The menu SHALL close on Escape, a click outside, or a second click of its button, and stay open on a click inside.
+
+#### Scenario: Summaries
+- **WHEN** the menu is opened over projects with 4 waiting, 0 open and 1 open backlog task
+- **THEN** they read "4 waiting on you", "No open tasks" and "1 open task"
+
+#### Scenario: Switch from a task
+- **WHEN** the user picks another project while on a task screen
+- **THEN** the other project's board is shown
+
+### Requirement: Empty project
+A project with no non-cancelled task SHALL show "No tasks in <project> yet", a short explanation, an "Add the first task" button opening the new task dialog, and who moves a task in each phase, instead of the strip and columns.
+
+#### Scenario: Who moves
+- **WHEN** an empty project is shown
+- **THEN** it lists Backlog "You", Planning "Agent, asks you", Ready to build "You approve", Building, Verification and Publishing "Agent", Published "You merge the PR", Closed "Done"
+
+#### Scenario: First task
+- **WHEN** the user clicks "Add the first task"
+- **THEN** the new task dialog opens
+
+### Requirement: New task dialog
+The "New task" dialog SHALL ask "What do you want?" and an optional "Short name" (blank is sent as none, so the factory derives it). "Add to backlog" and "Add and start planning" SHALL be disabled while the description is blank or while adding; the latter SHALL add, then plan the task. On success the dialog SHALL close; a refusal SHALL be shown in the dialog, which stays open.
+
+#### Scenario: Description required
+- **WHEN** the description is blank
+- **THEN** both add buttons are disabled
+
+#### Scenario: Name taken
+- **WHEN** the short name is already used
+- **THEN** the dialog stays open showing "A task with that short name already exists. Pick another name."
+
+#### Scenario: Planning refused after add
+- **WHEN** the add succeeds and planning is refused
+- **THEN** the refusal is shown in the dialog and the task stays in the backlog
+
+### Requirement: Cancelled tasks dialog
+The "Cancelled tasks" dialog (subtitle "In <project>") SHALL list the project's cancelled tasks with description and "<slug> · cancelled <date>", a "History" button that closes the dialog and opens the task screen, and a "Remove record" button that removes the task without further confirmation; its footer SHALL say "Removing a record deletes the task's history. The branch is not touched.". With none it SHALL say "No cancelled tasks.".
+
+#### Scenario: Remove a record
+- **WHEN** the user clicks "Remove record"
+- **THEN** the task is removed and disappears from the list when the board updates
+
+#### Scenario: Remove refused
+- **WHEN** the factory refuses the removal
+- **THEN** the refusal is shown inside the dialog

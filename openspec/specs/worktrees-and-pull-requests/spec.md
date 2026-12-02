@@ -1,0 +1,179 @@
+# worktrees-and-pull-requests Specification
+
+## Purpose
+The git worktree and branch each task is worked in, when they are created and removed, and
+how the factory reads and closes the task's GitHub pull request through the `gh` CLI. Phase
+moves themselves are in `task-lifecycle`; the gate checks that read the worktree and the
+pull request (work committed, pull request open) are in `phase-gates`.
+
+## Requirements
+
+### Requirement: Branch naming
+Each task's branch SHALL be named exactly after the task's slug. A task SHALL expose its
+branch (`branch`) only while its phase has a worktree, i.e. any phase except `backlog`,
+`closed` and `cancelled`; otherwise `branch` SHALL be null.
+
+#### Scenario: Branch of a planning task
+- **WHEN** task `add-due-dates` is in planning
+- **THEN** its branch is `add-due-dates`
+
+#### Scenario: Backlog task
+- **WHEN** task `add-due-dates` is in backlog
+- **THEN** its `branch` is null
+
+### Requirement: Worktree location
+The task's worktree SHALL be at `<worktrees dir>/<slug>`. The worktrees dir SHALL default to
+`<FACTORY_HOME>/<project>/worktrees`, outside the repository. The project's
+`worktrees_dir` config key, when set, SHALL override it: a value starting with `~/` is under
+the user's home; any other value is joined to the repository root, so an absolute path is
+used as is.
+
+#### Scenario: Default location
+- **WHEN** no `worktrees_dir` is configured, FACTORY_HOME is `/f` and the repository is `/src/todo-cli`
+- **THEN** task `add-due-dates` is worked in `/f/todo-cli/worktrees/add-due-dates`
+
+#### Scenario: Home-relative location
+- **WHEN** `worktrees_dir = "~/.herdr/worktrees/todo-cli"`
+- **THEN** worktrees go under `$HOME/.herdr/worktrees/todo-cli/`
+
+#### Scenario: Relative location
+- **WHEN** `worktrees_dir = "../wt"` and the repository is `/src/todo-cli`
+- **THEN** worktrees go under `/src/todo-cli/../wt/`
+
+### Requirement: Worktree creation on plan
+When a task moves from `backlog` to `planning` (see `task-lifecycle`), the system SHALL
+create its worktree from the repository's main checkout and record the worktree path on the
+task, exposed as `worktree`. If the project is not initialised, planning SHALL fail with
+`not-initialised`; if git fails, the task SHALL stay in backlog.
+
+#### Scenario: New branch from the base branch
+- **WHEN** task `add-due-dates` is planned with base branch `main` and no branch `add-due-dates` exists
+- **THEN** the factory runs `git worktree prune` then `git worktree add -b add-due-dates <path> main`
+- **AND** the task's `worktree` is `<path>`
+
+#### Scenario: Branch already exists
+- **WHEN** a branch named after the slug already exists (for example kept by an earlier cancel)
+- **THEN** the factory runs `git worktree add <path> <slug>`, reusing that branch and its commits
+
+#### Scenario: Folder already exists
+- **WHEN** the worktree folder already exists
+- **THEN** creation is skipped after pruning
+
+#### Scenario: Folder deleted by hand
+- **WHEN** the worktree folder was deleted by hand and the worktree is created again
+- **THEN** stale worktree metadata is pruned and the worktree is recreated on the existing branch
+
+### Requirement: Worktree observation
+The system SHALL observe a task's worktree as missing when its folder does not exist, and
+otherwise by its path, its uncommitted entries (lines of `git status --porcelain`:
+modified, staged and untracked files), its commits ahead of the base branch
+(`git rev-list --count <base_branch>..HEAD`), and its head commit.
+
+#### Scenario: Dirty worktree with a commit
+- **WHEN** the worktree has one commit on top of the base branch, one untracked file and one modified file
+- **THEN** it is observed with 2 uncommitted files and 1 commit ahead
+
+### Requirement: Worktree path cleared on leaving
+When a task moves to a phase without a worktree (`closed`, `cancelled`), the system SHALL
+clear the task's recorded worktree path.
+
+#### Scenario: Closed task
+- **WHEN** a published task is closed
+- **THEN** its `worktree` and `branch` are null
+
+### Requirement: Pull request lookup
+The system SHALL find a task's pull request by running `gh pr view <slug> --json url,state`
+in the repository's main checkout, interpreting `state` `OPEN` as open, `MERGED` as merged
+and `CLOSED` as closed. A `gh` failure whose stderr contains `no pull requests found` or
+`no git remotes found` SHALL mean no pull request; any other failure SHALL be an error with
+code `internal`.
+
+#### Scenario: Open pull request
+- **WHEN** `gh pr view add-due-dates --json url,state` prints `{"url":"https://example.test/pr/1","state":"OPEN"}`
+- **THEN** the task's pull request is that URL, open
+
+#### Scenario: No pull request
+- **WHEN** `gh` fails with `no pull requests found for branch "add-due-dates"` or `no git remotes found`
+- **THEN** the task has no pull request
+
+#### Scenario: gh fails otherwise
+- **WHEN** `gh` fails with `HTTP 502: Bad Gateway`
+- **THEN** the lookup fails with `` `gh pr view add-due-dates` failed: HTTP 502: Bad Gateway ``
+
+#### Scenario: Unparseable output
+- **WHEN** `gh` succeeds but prints `not json`
+- **THEN** the lookup fails with `could not parse the output of `gh pr view``
+
+#### Scenario: Unknown state
+- **WHEN** `gh` reports state `DRAFT`
+- **THEN** the lookup fails with `unknown pull request state 'DRAFT'`
+
+### Requirement: Pull request URL recorded on publish
+When a task advances from `publishing` to `published`, the system SHALL look up its pull
+request and, if one is found, record its URL as the task's `pull_request_url`. The factory
+SHALL NOT open pull requests itself: the publishing agent does.
+
+#### Scenario: Published with a pull request
+- **WHEN** a task advances from publishing to published and `gh` reports a pull request
+- **THEN** the task's `pull_request_url` is its URL
+
+### Requirement: gh readiness check
+Before running an agent for a task, the system SHALL run `gh auth status` in the main
+checkout, and SHALL refuse the run as `not-ready-to-run` (see `agent-runs`) when `gh`
+cannot be run or exits non-zero.
+
+#### Scenario: gh not logged in
+- **WHEN** `gh auth status` exits non-zero
+- **THEN** running the task fails with `not-ready-to-run` mentioning `` `gh` is not logged in to GitHub; run `gh auth login` ``
+
+#### Scenario: gh not installed
+- **WHEN** `gh` cannot be executed
+- **THEN** the problem reads `` `gh` is needed to open the pull request: <cause> ``
+
+### Requirement: Close requires a merged pull request
+The system SHALL close a `published` task (see `task-lifecycle`) only when its pull request
+is merged, and SHALL then remove the worktree and delete the branch before recording the
+task `closed`. Without a merged pull request (none, open or closed) the task and worktree
+SHALL be left untouched.
+
+#### Scenario: Merged
+- **WHEN** a published task's pull request is `MERGED` and its worktree is clean
+- **THEN** the factory runs `git worktree remove <path>` (no force), `git worktree prune` and `git branch -D <slug>`
+- **AND** the task is `closed` with no worktree and no branch
+
+#### Scenario: Not merged
+- **WHEN** a published task's pull request is `OPEN`, `CLOSED`, or absent
+- **THEN** close fails with code `pull-request-not-merged` and message `the pull request of '<slug>' is not merged; merge it first, or drop the task with `factory cancel <slug>``
+- **AND** the task stays published and the worktree remains
+
+#### Scenario: Worktree already gone
+- **WHEN** the worktree folder was deleted by hand
+- **THEN** close still prunes and deletes the branch, and the task is closed
+
+### Requirement: Cancel removes the worktree and keeps the branch
+When a task is cancelled from a phase that has a worktree, the system SHALL refuse if the
+worktree has uncommitted files unless `--force` is given; otherwise it SHALL close the
+task's pull request with `gh pr close <url>` only if it is open, then remove the worktree
+with `git worktree remove --force <path>` and prune, keeping the branch. Cancelling a
+`backlog` task SHALL touch neither git nor `gh`.
+
+#### Scenario: Cancel with open pull request
+- **WHEN** a clean published task with an open pull request is cancelled
+- **THEN** the pull request is closed, the worktree removed, and branch `<slug>` kept
+
+#### Scenario: Uncommitted work
+- **WHEN** a building task's worktree has 3 uncommitted files and cancel is run without `--force`
+- **THEN** it fails with code `work-would-be-lost` and message `the task's worktree has 3 uncommitted file(s) that would be lost; commit them or pass --force`
+- **AND** the task, pull request and worktree are unchanged
+
+#### Scenario: Forced
+- **WHEN** the same cancel is run with `--force`
+- **THEN** the worktree is removed with its uncommitted files and the task is cancelled
+
+#### Scenario: Merged pull request left alone
+- **WHEN** a published task whose pull request is merged is cancelled
+- **THEN** `gh pr close` is not run
+
+#### Scenario: Worktree already gone
+- **WHEN** a planning task whose worktree folder is missing is cancelled
+- **THEN** the task is cancelled

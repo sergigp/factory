@@ -1,0 +1,186 @@
+# desktop-task-screen Specification
+
+## Purpose
+The task screen of the factory's front end (desktop window and web board alike): one task with the human's move in the middle, its details and history beside it, and the plan viewer, questions, findings and checks panels, the agent session log dialog and the cancel dialog. Which moves the factory accepts is in `task-lifecycle`, `questions`, `findings` and `phase-gates`; this spec covers how the screen presents and invokes them. The waiting/need classification is the one in `desktop-board`.
+
+## Requirements
+
+### Requirement: Task screen frame
+The task screen SHALL show a "Board" button back to the board, the project name, the task's description (full text as its tooltip) followed by "Waiting on you" when the task waits on the human or the agent status (e.g. "Agent is building") while an agent works. While loading it SHALL show "Loading…"; if the task cannot be read it SHALL show the factory's message as a danger notice. The screen SHALL be read again whenever the factory changes (see `desktop-shell`).
+
+#### Scenario: Task cannot be read
+- **WHEN** the task screen opens on a task the factory does not have
+- **THEN** a danger notice with the factory's message is shown
+
+### Requirement: Phase bar
+The screen SHALL show the phases Backlog to Closed in order, marking the earlier ones as past and the task's phase as current. A cancelled task SHALL show "Cancelled" instead of the phase bar.
+
+#### Scenario: Cancelled task
+- **WHEN** a cancelled task is opened
+- **THEN** "Cancelled" is shown and no phase bar
+
+### Requirement: Walking through what waits
+The screen SHALL show "<i> of <n> waiting on you" when the task waits on the human, counting the project's waiting tasks in board order. A "Next" button SHALL open the next waiting task after this one, wrapping to the first; from a task that does not wait it SHALL open the first waiting task. "Next" SHALL be hidden when no other task waits.
+
+#### Scenario: Wrap around
+- **WHEN** the user presses "Next" from "4 of 4 waiting on you"
+- **THEN** the first waiting task opens with "1 of 4 waiting on you"
+
+### Requirement: Main panel by need
+The middle of the screen SHALL show, by the task's need: questions → the questions panel; findings → the findings panel; blocked → the checks panel; plan → the plan viewer; anything else → an overview. The panel SHALL start fresh (its inputs reset) whenever the task's need changes.
+
+#### Scenario: Plan ready
+- **WHEN** a task in ready-to-build is opened
+- **THEN** the plan viewer is shown in the middle and the verdict beside it
+
+### Requirement: Overview
+The overview SHALL show the task's status line as heading (see `desktop-board`), "This page updates when the agent is done." while an agent runs, the agent sessions, the answered questions ("Questions · <n>", each with the chosen option's text or the answer as written), the findings table "Findings of verification · <n>" and, if the task has plan files, the plan viewer.
+
+#### Scenario: Agent running
+- **WHEN** an agent is building the task
+- **THEN** the heading reads "Agent is building" with "This page updates when the agent is done."
+
+### Requirement: After a move, back to the board
+After a successful verdict, answer or decisions sent from the task screen, the app SHALL go back to the board and show a passing notice. A refused move SHALL stay on the task with the input kept and the refusal in the banner.
+
+#### Scenario: Refused approval
+- **WHEN** approving the plan is refused
+- **THEN** the task screen stays and the refusal banner shows the factory's words
+
+### Requirement: Plan viewer
+The plan viewer SHALL show one tab per plan file, labelled by its path with the plan folder prefix removed, the first file selected; the selected file's full path; and its content rendered as markdown. "Open in VS Code" SHALL open the shown file on the server's machine (path under the task's worktree unless the factory gave an absolute path; see `desktop-shell`), saying a failure as a passing notice. With no plan files it SHALL say "This task has no plan files yet.".
+
+#### Scenario: Switch file
+- **WHEN** the user clicks the tab of another plan file
+- **THEN** that file is rendered as markdown
+
+### Requirement: Verdict on a plan
+For a task whose plan waits for approval, the side SHALL offer "Your verdict": "Approve plan, start building" and a feedback box "Or send it back" with "Send feedback, plan again", disabled while the feedback is blank. Both SHALL be disabled while a move is in flight. Notices: "Plan approved. An agent started building." and "Feedback sent. The task is back in Planning.".
+
+#### Scenario: Feedback required
+- **WHEN** the feedback box is blank
+- **THEN** "Send feedback, plan again" is disabled
+
+
+#### Scenario: Approve
+- **WHEN** the user clicks "Approve plan, start building" and the factory accepts
+- **THEN** the board is shown with the notice "Plan approved. An agent started building."
+
+#### Scenario: Send back
+- **WHEN** the user sends feedback and the factory accepts
+- **THEN** the board is shown with the notice "Feedback sent. The task is back in Planning."
+
+### Requirement: Questions panel
+The questions panel SHALL be headed "The agent has <n> question(s)" and show each open question with its id, text and context, its options as choices labelled "<key>) <text>" with the recommended one marked "· recommended" and preselected, and an "Own answer" choice whose text field selects it on focus. An open-ended question SHALL show a text box prefilled with the recommendation. An optional comment SHALL be offered. Answered questions SHALL be listed under "Answered earlier · <n>".
+
+#### Scenario: Recommendations preselected
+- **WHEN** the questions panel opens
+- **THEN** each question's recommendation is selected or written in
+
+#### Scenario: Earlier answers
+- **WHEN** a question was answered before with option key `b`
+- **THEN** it is listed under "Answered earlier" with option `b`'s text
+
+### Requirement: Sending answers
+"Send answers, resume <phase>" SHALL send an answer for every open question (the chosen option's key or the words written) and the comment. It SHALL be disabled while sending or while any chosen own answer is blank. On success the notice SHALL be "Answers sent. An agent resumed <phase>.".
+
+#### Scenario: Accept recommendations
+- **WHEN** the user sends without changing anything
+- **THEN** each question is answered with its recommendation
+
+#### Scenario: Empty own answer
+- **WHEN** "Own answer" is chosen and left blank for Q2
+- **THEN** sending is disabled and the panel says "Write your own answer for Q2, or pick an option."
+
+### Requirement: Findings panel
+The findings panel SHALL be headed "<n> finding(s) need(s) your decision" and show each finding awaiting decision with id, summary, severity, category, location and "At stake: <risk>" when given, offering "Fix it", "Leave it" and "The code is right, change the plan", the recommendation marked "· recommended" and preselected ("Fix it" without one). An optional comment SHALL be offered. Other findings SHALL be listed in a table "Already settled · <n>".
+
+#### Scenario: Settled table
+- **WHEN** a task has fixed and left findings
+- **THEN** they are listed with columns Id, Severity, Category, Where, Finding, Status and statuses such as "Fixed" and "Left"
+
+### Requirement: Sending decisions
+The send button SHALL read "Send decisions, plan again" when any decision is a plan change and "Send decisions, resume verification" otherwise, and SHALL send every decision with the comment.
+
+#### Scenario: Plan change chosen
+- **WHEN** one finding is set to "The code is right, change the plan" and the decisions are accepted
+- **THEN** the board is shown with "Decisions sent. The task is back in Planning."
+
+#### Scenario: Resume verification
+- **WHEN** all findings are fix or leave and the decisions are accepted
+- **THEN** the board is shown with "Decisions sent. An agent resumed verification."
+
+### Requirement: Checks panel
+For a task blocked without questions or findings, the middle SHALL be headed "<Phase> stopped: <reason>", add "The last attempt failed: <checks>." when known, and offer a Checks section that never runs by itself. "Run the checks now" SHALL ask the factory for the phase's gate checks, reading "Running the checks in the worktree…" while disabled; a failure SHALL be shown as a danger notice in the section.
+
+#### Scenario: Run the checks
+- **WHEN** the user clicks "Run the checks now"
+- **THEN** each check is listed as Pass or Fail, the output of each failed check is shown, and the button becomes "Run checks again"
+
+### Requirement: Answering a blocked task
+For a task blocked without questions or findings, the side SHALL offer "Your answer" with an optional comment and "Answer and resume <phase>", which sends the comment as the answer.
+
+#### Scenario: Resume
+- **WHEN** the user answers a task blocked in building and the factory accepts
+- **THEN** the board is shown with "Answer sent. An agent resumed building."
+
+### Requirement: Agent sessions and log dialog
+Where shown, "Agent sessions" SHALL list the task's sessions latest first with their time ("HH:MM" today, "<day> <Mon>" before), phase and outcome when known, each with "Open log", and be hidden when there are none. The log dialog, titled "Agent session" with the log name as subtitle, SHALL show "Loading…", then the log text as is, "The session wrote nothing." when empty, or the failure as a danger notice.
+
+#### Scenario: Missing log
+- **WHEN** the factory has no such log
+- **THEN** the dialog shows the factory's message as a danger notice
+
+### Requirement: Task details beside the task
+The side SHALL show the task's description, "<slug> · branch <branch>", the pull request URL when any, "Open worktree in VS Code" when the task has a worktree, and its history latest first, each entry with its time and a sentence for its event.
+
+#### Scenario: Details
+- **WHEN** a task with slug `add-due-dates` on branch `add-due-dates` is opened
+- **THEN** the side reads its description and "add-due-dates · branch add-due-dates"
+
+### Requirement: History sentences
+The app SHALL say each history event as a sentence, appending ": <note>" where shown as [note], and SHALL show an unknown event as "<event>[: note].".
+
+#### Scenario: Human events
+- **WHEN** the events are created, started, approved, feedback, answered, decided, closed, cancelled
+- **THEN** they read "Task added to the backlog.", "You started planning.", "You approved the plan[note].", "You sent the plan back[note].", "You answered[note].", "You decided on findings[note].", "You closed the task.", "You cancelled the task."
+
+#### Scenario: Agent and factory events
+- **WHEN** the events are agent started, agent stalled, reported done, reported plan-gap, needs-human, gate failed, done, plan-gap
+- **THEN** they read "An agent started <phase>.", "The agent ended with nothing to act on[note].", "The agent said it is done[note].", "The agent found a gap in the plan[note].", "Stopped for you[note].", "Checks failed[note].", "Moved to <Phase>[note].", "Back to <Phase> for a gap in the plan[note]."
+
+### Requirement: Moves beside the task
+The side SHALL offer: in the backlog, "Start planning" (staying on the task); with no agent running, "No agent is running" and "Start agent", asking the factory to run the task now; when published, "Open pull request" and "Close if merged" as on the board (see `desktop-board`).
+
+#### Scenario: Start agent
+- **WHEN** the user clicks "Start agent" on an idle task
+- **THEN** the factory is asked to run the task; a refusal goes to the banner
+
+### Requirement: Cancel and remove
+The side SHALL offer "Cancel task" for any task not closed or cancelled, and "Remove record" only for tasks in backlog, closed or cancelled. Removing SHALL need no confirmation, go back to the board on success and stay on the task with the refusal otherwise.
+
+#### Scenario: Task in progress
+- **WHEN** a building task is opened
+- **THEN** "Cancel task" is offered and "Remove record" is not
+
+#### Scenario: Closed task
+- **WHEN** a closed task is opened
+- **THEN** only "Remove record" is offered
+
+### Requirement: Cancel dialog
+"Cancel task" SHALL open a confirmation dialog "Cancel this task?" (subtitle "<description> · in <Phase>") saying what happens to the worktree, branch and pull request, offering "Open worktree" when there is one, "Keep the task" and "Cancel task". On success it SHALL close, go to the board and say "Cancelled. The branch <branch or slug> is kept.". A refusal other than `work-would-be-lost` SHALL close the dialog and show in the banner over the task screen.
+
+#### Scenario: What it says
+- **WHEN** the task has a worktree, branch `b` and no pull request
+- **THEN** the dialog lists "Its worktree is removed.", "Its branch b is kept, so committed work can be recovered." and "It has no pull request to close."
+
+#### Scenario: Other refusal
+- **WHEN** cancelling is refused for another reason
+- **THEN** the dialog closes and the refusal banner shows it over the task screen
+
+### Requirement: Discarding uncommitted work
+When cancelling is refused with `work-would-be-lost`, the cancel dialog SHALL stay open saying "The worktree has uncommitted work. Cancelling deletes it." with a "Discard the uncommitted work" checkbox, and "Cancel task" SHALL stay disabled until it is ticked, then cancel with force.
+
+#### Scenario: Uncommitted work
+- **WHEN** cancelling is refused because work would be lost and the user ticks the box and cancels again
+- **THEN** the task is cancelled with its uncommitted work discarded
