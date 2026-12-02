@@ -1263,7 +1263,7 @@ fn it_should_log_a_refused_run_without_changing_the_task() {
     let run = run(&api, &dir);
     let response = api.query(&here(&dir), Query::Timeline { task: task() });
 
-    assert_eq!(run, Err(ApiError::new("not-ready-to-run", NOT_READY)));
+    assert_eq!(run, Err(ApiError::new("project-not-ready", NOT_READY)));
     assert_eq!(
         response,
         Ok(Reply::Timeline(TimelineView {
@@ -1734,7 +1734,7 @@ const AT: &str = "2026-01-01T00:00:00+00:00";
 /// When a clock an hour ahead of the tasks' says it is.
 const LATER: &str = "2026-01-01T01:00:00+00:00";
 /// Why a task in planning cannot run in a project with no playbooks.
-const NOT_READY: &str = "cannot run 'add-due-dates': no playbook declared for planning; set \
+const NOT_READY: &str = "project 'repository' is not ready: no playbook declared for planning; set \
                          `playbook` under [planning] in the config; no playbook declared for \
                          building; set `playbook` under [building] in the config; no playbook \
                          declared for verification; set `playbook` under [verification] in the \
