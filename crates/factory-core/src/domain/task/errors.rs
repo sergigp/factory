@@ -175,6 +175,11 @@ mod tests {
                 waiting: "F2".to_string(),
                 decisions: "F2=<fix|leave|plan>".to_string(),
             },
+            AnswerError::QuestionsPending {
+                slug: slug(),
+                waiting: "Q1".to_string(),
+                answers: "Q1=<answer>".to_string(),
+            },
             AnswerError::Question(QuestionError::NotFound(QuestionId::new("Q9").unwrap())),
             AnswerError::Finding(FindingError::NotFound(FindingId::new("F9").unwrap())),
             AnswerError::Task(TaskError::NotBlocked),
@@ -188,6 +193,7 @@ mod tests {
             codes,
             vec![
                 "decisions-pending",
+                "questions-pending",
                 "question-not-found",
                 "finding-not-found",
                 "not-blocked",
