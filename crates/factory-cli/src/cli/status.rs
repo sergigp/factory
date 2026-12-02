@@ -215,6 +215,30 @@ mod tests {
     }
 
     #[test]
+    fn it_should_show_the_checks_of_a_failed_gate_after_a_stall_in_the_same_phase() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let failed = after(
+            task_in(Phase::Building),
+            "gate failed",
+            Phase::Building,
+            Phase::Building,
+            Some("lint"),
+        );
+        task_repository(
+            &dir,
+            &[Task {
+                failed_gates: 2,
+                ..stalled(failed, Phase::Building)
+            }],
+        );
+
+        let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
+
+        assert_eq!(response, Ok(Some("lint".to_string())));
+    }
+
+    #[test]
     fn it_should_show_a_playbook_only_where_an_agent_works() {
         let dir = TestFactoryDir::new();
         let declared = FactoryConfig {
@@ -456,5 +480,18 @@ mod tests {
                 None
             ]
         );
+    }
+
+    /// The task after an agent started in its phase and ended without
+    /// reporting.
+    fn stalled(task: Task, phase: Phase) -> Task {
+        let started = after(task, "agent started", phase, phase, None);
+        after(
+            started,
+            "agent stalled",
+            phase,
+            phase,
+            Some("the agent ended without reporting an outcome"),
+        )
     }
 }

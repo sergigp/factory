@@ -6,7 +6,7 @@
 
 ## 2. Behaviour (TDD)
 
-- [ ] 2.1 `it_should_show_the_checks_of_a_failed_gate_after_a_stall_in_the_same_phase`: a stall after a gate failure in the same phase keeps showing that gate's checks (expected regression test)
+- [x] 2.1 `it_should_show_the_checks_of_a_failed_gate_after_a_stall_in_the_same_phase`: a stall after a gate failure in the same phase keeps showing that gate's checks (expected regression test)
 - [ ] 2.2 `it_should_not_show_the_checks_of_an_earlier_phase_after_a_stall`: `failed_checks` ignores `gate failed` entries from before the task entered its phase
 - [ ] 2.3 `it_should_not_show_the_checks_from_before_an_answer_after_a_stall`: `failed_checks` ignores `gate failed` entries from before the last `answered`
 
