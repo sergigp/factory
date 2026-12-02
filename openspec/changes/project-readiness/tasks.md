@@ -45,7 +45,7 @@
 ### PathProgramFinder
 
 - [x] 3.1 `it_should_find_a_program_on_the_path`: `sh` is found, `no-such-program-xyz` is not.
-- [ ] 3.2 `it_should_find_a_relative_script_from_the_repository`: `./check.sh` in a temp dir is found from it, not from elsewhere.
+- [x] 3.2 `it_should_find_a_relative_script_from_the_repository`: `./check.sh` in a temp dir is found from it, not from elsewhere.
 
 ### GithubPullRequestRepository with GhLoginCache
 

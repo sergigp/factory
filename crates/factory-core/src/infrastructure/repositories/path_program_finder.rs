@@ -13,9 +13,9 @@ pub trait ProgramFinder: Send + Sync {
 pub struct PathProgramFinder;
 
 impl ProgramFinder for PathProgramFinder {
-    fn finds(&self, program: &str, _from: &Path) -> bool {
+    fn finds(&self, program: &str, from: &Path) -> bool {
         if program.contains('/') {
-            return true;
+            return from.join(program).is_file();
         }
         std::env::var_os("PATH")
             .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
@@ -74,6 +74,20 @@ mod tests {
         let found = [
             PathProgramFinder.finds("sh", anywhere),
             PathProgramFinder.finds("no-such-program-xyz", anywhere),
+        ];
+
+        assert_eq!(found, [true, false]);
+    }
+
+    #[test]
+    fn it_should_find_a_relative_script_from_the_repository() {
+        let repository = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::fs::write(repository.path().join("check.sh"), "#!/bin/sh\n").unwrap();
+
+        let found = [
+            PathProgramFinder.finds("./check.sh", repository.path()),
+            PathProgramFinder.finds("./check.sh", elsewhere.path()),
         ];
 
         assert_eq!(found, [true, false]);
