@@ -132,7 +132,7 @@ fn it_should_add_a_task() {
 #[test]
 fn it_should_move_a_task_to_planning() {
     let dir = TestFactoryDir::new();
-    config_repository(&dir, &some_config());
+    ready_for_agents(&dir);
     let tasks = task_repository(&dir, &[some_task()]);
     let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
     let api = api_over(
@@ -162,8 +162,39 @@ fn it_should_move_a_task_to_planning() {
 }
 
 #[test]
+fn it_should_refuse_to_plan_in_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Plan { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "project-not-ready",
+            format!(
+                "project 'repository' is not ready: {}",
+                without_playbooks().missing.join("; ")
+            )
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    assert_eq!(worktrees.list(), vec![]);
+}
+
+#[test]
 fn it_should_start_the_build_of_an_approved_plan() {
     let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
     let tasks = task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
     let expected = Task {
         phase: Phase::Building,

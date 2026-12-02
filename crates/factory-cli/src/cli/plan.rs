@@ -13,8 +13,8 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, client, client_over, config_repository, ports, slug, some_config, some_task,
-        task_in, task_repository,
+        SLUG, after, client, client_over, config_repository, playbooks_for_every_phase, ports,
+        slug, some_config, some_task, task_in, task_repository, with_playbooks,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::task::phase::Phase;
@@ -32,10 +32,11 @@ mod tests {
         let tasks = task_repository(&dir, &[some_task()]);
         let config = FactoryConfig {
             base_branch: "trunk".to_string(),
-            ..some_config()
+            ..with_playbooks(some_config())
         };
         let worktrees = Arc::new(InMemoryWorktreeRepository::empty());
         config_repository(&dir, &config);
+        playbooks_for_every_phase(&dir);
         let expected = Task {
             phase: Phase::Planning,
             worktree_path: Some("/worktrees/add-due-dates".to_string()),

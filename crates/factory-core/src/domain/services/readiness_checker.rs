@@ -15,7 +15,6 @@ const GIT: &str = "git";
 
 #[derive(Clone)]
 pub struct ReadinessChecker {
-    #[allow(dead_code)]
     project: String,
     root: PathBuf,
     configs: Arc<dyn ConfigRepository>,
@@ -76,7 +75,14 @@ impl ReadinessCheckerApi for ReadinessChecker {
     }
 
     fn ensure_ready(&self) -> Result<(), TaskError> {
-        Ok(())
+        let readiness = self.check()?;
+        if readiness.is_ready() {
+            return Ok(());
+        }
+        Err(TaskError::ProjectNotReady {
+            project: self.project.clone(),
+            missing: readiness.missing().join("; "),
+        })
     }
 }
 
@@ -132,13 +138,13 @@ mod tests {
     use crate::api::error::ApiError;
     use crate::domain::config::agent_config::AgentConfig;
     use crate::domain::config::phase_config::PhaseConfig;
-    use crate::domain::task::phase::Phase;
     use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
     use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::test_support::{
-        config_repository, playbook, playbook_repository, readiness_checker, some_config,
+        config_repository, playbooks_for_every_phase, readiness_checker, some_config,
+        with_playbooks,
     };
 
     #[test]
@@ -265,29 +271,12 @@ mod tests {
         programs: FakeProgramFinder,
     ) -> ReadinessChecker {
         let configs = config_repository(dir, config);
-        let playbooks = PlaybookFinder::new(
-            configs.clone(),
-            playbook_repository(
-                dir,
-                &[
-                    playbook(dir, "openspec-plan", Phase::Planning),
-                    playbook(dir, "rust-build", Phase::Building),
-                    playbook(dir, "rust-audit", Phase::Verification),
-                    playbook(dir, "pr-with-evidence", Phase::Publishing),
-                ],
-            ),
-        );
+        let playbooks = PlaybookFinder::new(configs.clone(), playbooks_for_every_phase(dir));
         readiness_checker(dir, configs, playbooks, agents, pull_requests, programs)
     }
 
     /// A project with a playbook declared for every phase an agent works in.
     fn declared() -> FactoryConfig {
-        FactoryConfig {
-            planning: PhaseConfig::with_playbook("openspec-plan"),
-            building: PhaseConfig::with_playbook("rust-build"),
-            verification: PhaseConfig::with_playbook("rust-audit"),
-            publishing: PhaseConfig::with_playbook("pr-with-evidence"),
-            ..some_config()
-        }
+        with_playbooks(some_config())
     }
 }

@@ -247,13 +247,26 @@ pub fn commit_config(dir: &TestFactoryDir, content: &str) {
 pub fn ready_for_agents(dir: &TestFactoryDir) {
     let config = FactoryConfig {
         repository: Some(dir.paths().root().display().to_string()),
+        ..with_playbooks(some_config())
+    };
+    config_repository(dir, &config);
+    playbooks_for_every_phase(dir);
+}
+
+/// `config` with a playbook declared for every phase an agent works in.
+pub fn with_playbooks(config: FactoryConfig) -> FactoryConfig {
+    FactoryConfig {
         planning: PhaseConfig::with_playbook("openspec-plan"),
         building: PhaseConfig::with_playbook("rust-build"),
         verification: PhaseConfig::with_playbook("rust-audit"),
         publishing: PhaseConfig::with_playbook("pr-with-evidence"),
-        ..some_config()
-    };
-    config_repository(dir, &config);
+        ..config
+    }
+}
+
+/// The playbooks `with_playbooks` declares, in the playbooks directory of
+/// `dir`.
+pub fn playbooks_for_every_phase(dir: &TestFactoryDir) -> Arc<FilePlaybookRepository> {
     playbook_repository(
         dir,
         &[
@@ -262,7 +275,7 @@ pub fn ready_for_agents(dir: &TestFactoryDir) {
             playbook(dir, "rust-audit", Phase::Verification),
             playbook(dir, "pr-with-evidence", Phase::Publishing),
         ],
-    );
+    )
 }
 
 /// The readiness of the project of `dir`, named `repository`, on the

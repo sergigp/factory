@@ -437,8 +437,8 @@ mod tests {
     use crate::cli::in_process_transport::InProcessTransport;
     use crate::cli::server_address::AddressSource;
     use crate::cli::test_support::{
-        clock, config_repository, initialise_project, ports, reported_in, some_config, some_task,
-        task_in, task_repository, without_playbooks,
+        clock, initialise_project, ports, ready_for_agents, reported_in, some_task, task_in,
+        task_repository, without_playbooks,
     };
     use factory_core::api::Api;
     use factory_core::api::command::{
@@ -890,7 +890,7 @@ mod tests {
     /// A factory with a task in each phase the commands below need.
     fn seeded() -> TestFactoryDir {
         let dir = TestFactoryDir::new();
-        config_repository(&dir, &some_config());
+        ready_for_agents(&dir);
         let blocked = Task {
             blocked: Some("1 finding needs a decision".to_string()),
             ..named("d-verifying", task_in(Phase::Verification))

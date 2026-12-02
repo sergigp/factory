@@ -28,8 +28,8 @@ use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRun
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, after, clock, config_repository, idle, initialise_project, reported_in, slug,
-    some_config, some_task, task_in, task_repository, without_playbooks,
+    SLUG, after, clock, config_repository, idle, initialise_project, ready_for_agents, reported_in,
+    slug, some_config, some_task, task_in, task_repository, without_playbooks,
 };
 use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::gate_view::{GateCheckView, GateView};
@@ -926,6 +926,7 @@ fn it_should_refuse_the_timeline_of_a_missing_task() {
 #[test]
 fn it_should_send_an_event_after_a_command() {
     let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
     task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
     let server = serve(api(&dir));
     let mut events = listen(&server);
