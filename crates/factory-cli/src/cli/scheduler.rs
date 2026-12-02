@@ -26,8 +26,16 @@ pub fn status(client: &Client) -> Result<SchedulerView, CliError> {
 
 /// What to tell a user who resumed the project named with `--project`
 /// and still sees it paused, because every project is.
-pub fn still_paused_note(_client: &Client, _view: &SchedulerView) -> Option<String> {
-    None
+pub fn still_paused_note(client: &Client, view: &SchedulerView) -> Option<String> {
+    client
+        .named_project()
+        .filter(|_| view.paused)
+        .map(|project| {
+            format!(
+                "note: every project is paused, so '{project}' still starts no agent; \
+                 `factory scheduler resume` without --project resumes them all"
+            )
+        })
 }
 
 /// Stops the scheduler starting agents: for the project named with
@@ -144,6 +152,26 @@ mod tests {
                     ..nothing_running()
                 }),
             ]
+        );
+    }
+
+    #[test]
+    fn it_should_note_that_the_project_named_stays_paused_while_everything_is() {
+        let dir = TestFactoryDir::new();
+        let server = serving(&dir);
+        pause(&client_of(&server, here(&dir))).unwrap();
+        let client = client_of(&server, here(&dir).named("repository"));
+        let view = resume(&client).unwrap();
+
+        let note = still_paused_note(&client, &view);
+
+        assert_eq!(
+            note,
+            Some(
+                "note: every project is paused, so 'repository' still starts no agent; \
+                 `factory scheduler resume` without --project resumes them all"
+                    .to_string()
+            )
         );
     }
 

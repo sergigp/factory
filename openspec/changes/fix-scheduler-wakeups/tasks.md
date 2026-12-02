@@ -11,7 +11,7 @@
 - [x] 2.3 `it_should_start_nothing_once_it_is_stopped` now expects `server-stopping`: `reserve` refuses with the new code. Add `server-stopping` to the README's error codes. Verify: red then green; commit.
 - [x] 2.4 `it_should_answer_every_code_with_the_status_it_stands_for` with `("server-stopping", 503)`: map it in `http/error.rs` and its doc comment; mention 503 in `docs/server.md`'s errors paragraph. Verify: red then green; commit.
 - [x] 2.5 `it_should_show_only_the_pauses_of_the_project_named`: `scheduler status --project` filters `paused_projects`; fix the function's doc comment. Verify: red then green; commit.
-- [ ] 2.6 `it_should_note_that_the_project_named_stays_paused_while_everything_is`: `still_paused_note` returns the spec's note. Fix the `run` help text in `cli/mod.rs` (only the named project is resumed with `--project`). Verify: red then green; commit.
+- [x] 2.6 `it_should_note_that_the_project_named_stays_paused_while_everything_is`: `still_paused_note` returns the spec's note. Fix the `run` help text in `cli/mod.rs` (only the named project is resumed with `--project`). Verify: red then green; commit.
 - [ ] 2.7 `it_should_note_nothing_when_the_project_named_runs_again`: no note when the project runs again or no project is named. Verify: test passes (keep as regression if green at once); commit.
 
 ## 3. Infrastructure adapters (TDD)
