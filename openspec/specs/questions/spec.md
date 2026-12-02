@@ -137,9 +137,8 @@ The system SHALL let a human answer a blocked task with `factory answer <task>
 [Q<n>=<answer>]... [comment words]...`. An argument whose text before the first `=` is a
 valid question id SHALL answer that question with the rest; one whose prefix is a valid
 finding id is a decision (see `findings`); any other argument SHALL be a comment word, the
-words joined by single spaces. Answers SHALL be stored trimmed: a letter or free text. A
-question id given more than once SHALL be refused. If any answer or decision is invalid,
-nothing SHALL be recorded.
+words joined by single spaces. Answers SHALL be stored trimmed: a letter or free text. If any
+answer or decision is invalid, nothing SHALL be recorded.
 
 #### Scenario: Answers with a comment
 - **WHEN** a human runs `factory answer t Q2=b "and keep" "Q3= warn = fine, but exit 0 " "it small"` on a task blocked in planning
@@ -157,7 +156,7 @@ nothing SHALL be recorded.
 
 #### Scenario: Same question twice
 - **WHEN** a human runs `factory answer t Q1=a Q1=b` on a task blocked in planning with `Q1` open
-- **THEN** it fails with code `invalid-input` and message `Q1 is given more than once`
+- **THEN** it fails with code `invalid-input` and message `Q1 is given more than once`: a question id SHALL be given once per call
 - **AND** `Q1` stays open, the task stays blocked and no history is added
 
 ### Requirement: Answering a task that is not blocked
