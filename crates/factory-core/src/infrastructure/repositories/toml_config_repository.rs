@@ -111,6 +111,32 @@ mod tests {
     use crate::test_support::commit_config;
 
     #[test]
+    fn it_should_read_inline_table_checks_in_the_order_written() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        fs::create_dir_all(dir.paths().home()).unwrap();
+        fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n[building]\n\
+             checks = { zeta = \"echo zeta\", alpha = \"echo alpha\" }\n",
+        )
+        .unwrap();
+
+        let checks: Option<Vec<(String, String)>> = repository
+            .find()
+            .unwrap()
+            .map(|config| config.building.checks.into_iter().collect());
+
+        assert_eq!(
+            checks,
+            Some(vec![
+                ("zeta".to_string(), "echo zeta".to_string()),
+                ("alpha".to_string(), "echo alpha".to_string()),
+            ])
+        );
+    }
+
+    #[test]
     fn it_should_find_a_saved_config() {
         let dir = TestFactoryDir::new();
         let repository = TomlConfigRepository::new(dir.paths());

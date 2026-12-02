@@ -1,7 +1,7 @@
 # Design
 
 ## Review
-- Checks keep their written order with `IndexMap` and the `toml` crate's `preserve_order`, not a `Vec` of `{name, command}` tables (that would change the config format).
+- Checks keep their written order with `IndexMap` (the `toml` crate reads tables in document order, so no `preserve_order` feature), not a `Vec` of `{name, command}` tables (that would change the config format).
 - Zero timeout is refused by the run's readiness check, not when the config is read (reading it is what status, listing and `config` need).
 - A same-second session gets `-2`, `-3`… picked by checking the files on disk; one run per task at a time makes check-then-create safe. The other option was sub-second timestamps, which would rename every log.
 - `~user` in `worktrees_dir` is refused rather than looked up in the user database. A literal `~foo` folder is no longer possible.
@@ -134,7 +134,7 @@ impl TomlConfigRepository {
 }
 ```
 
-Dependencies: `indexmap` with `serde` (workspace), `toml = { features = ["preserve_order"] }`.
+Dependencies: `indexmap` with `serde` (workspace).
 
 ## Call Stack
 

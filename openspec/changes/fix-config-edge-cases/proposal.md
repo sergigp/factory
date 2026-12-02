@@ -47,7 +47,7 @@ None.
 - `factory-core`: config types (phase checks map), allowed tools, config view,
   config repository (playbooks guard), factory paths (worktrees dir, session log name),
   task runner (readiness, log path), wiring.
-- Dependencies: `indexmap` (serde) and the `toml` crate's `preserve_order` feature.
+- Dependencies: `indexmap` (serde). The `toml` crate already reads tables in document order.
 - No HTTP, CLI flag or stored-file format change. `config` JSON keeps its shape; only
   the order of keys inside `*_checks` changes. Log files of earlier sessions are
   untouched.
