@@ -52,7 +52,7 @@ export function ChecksPanel({ task, sessions }: { task: Task; sessions: AgentSes
         {checks.status === "failed" && <p className="notice danger">{checks.message}</p>}
         {checks.status === "done" && <CheckList checks={checks.checks} />}
       </section>
-      <Sessions slug={task.slug} sessions={sessions} />
+      <Sessions slug={task.slug} sessions={sessions} running={task.agent_running} />
     </div>
   );
 }
@@ -81,12 +81,15 @@ export function CheckList({ checks }: { checks: GateCheck[] }) {
   );
 }
 
-export function Sessions({ slug, sessions }: { slug: string; sessions: AgentSession[] }) {
+/** Each session, latest first, with what its agent reported; the newest one
+ * with no end reads "running" while an agent works on the task. */
+export function Sessions({ slug, sessions, running }: { slug: string; sessions: AgentSession[]; running: boolean }) {
   const app = useApp();
   const now = useNow();
   if (sessions.length === 0) {
     return null;
   }
+  const newest = sessions[sessions.length - 1];
   return (
     <section className="field">
       <h2>Agent sessions</h2>
@@ -95,7 +98,7 @@ export function Sessions({ slug, sessions }: { slug: string; sessions: AgentSess
           <li key={session.log}>
             <span className="when muted">{clock(session.at, now)}</span>
             <span className="grow">
-              {phaseLabel(session.phase)} · {outcomeWords(session.outcome)}
+              {phaseLabel(session.phase)} · {running && session === newest && session.ended === null ? "running" : outcomeWords(session.outcome)}
             </span>
             <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug, log: session.log })}>
               Open log

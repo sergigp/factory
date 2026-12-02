@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { Refusal, type AgentSession, type Outcome } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
-import { ChecksPanel } from "./ChecksPanel";
+import { ChecksPanel, Sessions } from "./ChecksPanel";
 
 /** The fake runs the checks for a second and a half. */
 const CHECKS = { timeout: 5000 };
@@ -85,4 +85,16 @@ it("should show each session's outcome", async () => {
     "Planning · stopped for you",
     "Planning · reported nothing",
   ]);
+});
+
+it("should read the newest session without an end as running while an agent runs", () => {
+  const sessions: AgentSession[] = [
+    { at: "2026-11-28T10:00:00Z", phase: "planning", log: "logs/a.jsonl", ended: null, seconds: null, outcome: null },
+    { at: "2026-11-29T10:00:00Z", phase: "building", log: "logs/b.jsonl", ended: null, seconds: null, outcome: null },
+  ];
+
+  renderInApp(<Sessions slug="shell-completions" sessions={sessions} running />);
+
+  const rows = within(screen.getByRole("heading", { name: "Agent sessions" }).closest("section")!).getAllByRole("listitem");
+  expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual(["Building · running", "Planning · reported nothing"]);
 });

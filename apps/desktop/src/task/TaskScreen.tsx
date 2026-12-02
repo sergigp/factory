@@ -155,7 +155,7 @@ function Overview({ detail }: { detail: TaskDetail }) {
           <h1>{statusOf(task).text}</h1>
           {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
         </div>
-        <Sessions slug={task.slug} sessions={detail.sessions} />
+        <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
         {answered.length > 0 && (
           <section className="field">
             <h2>Questions · {answered.length}</h2>
