@@ -7,7 +7,8 @@ use crate::infrastructure::shared::process;
 const DETAIL_LINES: usize = 30;
 
 pub trait CheckRunner: Send + Sync {
-    /// Runs a check in the task's worktree and says whether it passed.
+    /// Runs a check in the task's worktree and says whether it passed. A
+    /// check whose worktree is missing fails without being run.
     fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck>;
 }
 
