@@ -1,9 +1,12 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 
 use super::task_log_entry::{LoggedCheck, TaskLogEntry, TaskLogEvent};
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
+
+/// How a session log's name says when the session started.
+pub const LOG_TIMESTAMP: &str = "%Y%m%dT%H%M%SZ";
 
 /// What happened to a task and what the factory did with it, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,8 +45,21 @@ pub struct SessionStart {
 }
 
 impl SessionStart {
-    pub fn from_log_name(_name: &str) -> Option<Self> {
-        None
+    /// `<YYYYMMDDTHHMMSSZ>-<phase>.jsonl`, or `…-<phase>-<n>.jsonl` for a
+    /// session that started in the same second as another.
+    pub fn from_log_name(name: &str) -> Option<Self> {
+        let stem = name.strip_suffix(".jsonl")?;
+        let (stamp, rest) = stem.split_once('-')?;
+        let at = NaiveDateTime::parse_from_str(stamp, LOG_TIMESTAMP).ok()?;
+        let phase = Phase::parse(rest).or_else(|| {
+            let (phase, n) = rest.rsplit_once('-')?;
+            n.parse::<u32>().ok().and_then(|_| Phase::parse(phase))
+        })?;
+        Some(Self {
+            at: at.and_utc(),
+            phase,
+            log: name.to_string(),
+        })
     }
 }
 
@@ -53,12 +69,17 @@ impl Timeline {
     pub fn merge(
         history: Vec<HistoryEntry>,
         log: Vec<TaskLogEntry>,
-        _sessions: Vec<SessionStart>,
+        sessions: Vec<SessionStart>,
     ) -> Self {
+        let sessions: Vec<TimelineEntry> = sessions
+            .into_iter()
+            .map(|start| TimelineEntry::session(start, &log))
+            .collect();
         let mut entries: Vec<TimelineEntry> = history
             .into_iter()
             .map(TimelineEntry::History)
             .chain(log.into_iter().filter_map(TimelineEntry::logged))
+            .chain(sessions)
             .collect();
         entries.sort_by_key(TimelineEntry::at);
         Self(entries)
@@ -70,6 +91,27 @@ impl TimelineEntry {
         match self {
             Self::History(entry) => entry.at,
             Self::Session { at, .. } | Self::Gate { at, .. } | Self::RunFailed { at, .. } => *at,
+        }
+    }
+
+    /// A session, with how it ended when its end is in the log.
+    fn session(start: SessionStart, log: &[TaskLogEntry]) -> Self {
+        let end = log.iter().find_map(|entry| match &entry.event {
+            TaskLogEvent::SessionEnded {
+                log,
+                ended,
+                seconds,
+                ..
+            } if *log == start.log => Some((ended.clone(), *seconds)),
+            _ => None,
+        });
+        Self::Session {
+            at: start.at,
+            phase: start.phase,
+            log: start.log,
+            ended: end.as_ref().map(|(ended, _)| ended.clone()),
+            seconds: end.map(|(_, seconds)| seconds),
+            outcome: None,
         }
     }
 

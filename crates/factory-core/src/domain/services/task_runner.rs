@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::anyhow;
+use chrono::{DateTime, Utc};
 
 use super::phase_instructions::{PhaseInstructions, PhaseInstructionsApi};
 use super::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
@@ -19,6 +20,7 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
+use crate::domain::task_log::timeline::LOG_TIMESTAMP;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -28,7 +30,6 @@ use crate::infrastructure::shared::clock::Clock;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::task_lock::TaskLocks;
 
-const LOG_TIMESTAMP: &str = "%Y%m%dT%H%M%SZ";
 const SECONDS_PER_MINUTE: u64 = 60;
 
 pub struct TaskRunner {
@@ -165,7 +166,9 @@ impl TaskRunner {
             return Ok(None);
         };
         observer.agent_started(slug, phase, &session.log);
+        let started_at = self.clock.now();
         let exit = self.agents.run(&session)?;
+        self.log_session_end(&started, &session.log, exit, started_at)?;
         Ok(Some(PhaseRun {
             phase,
             exit: Some(exit),
@@ -285,6 +288,31 @@ impl TaskRunner {
         let started = found.agent_started(self.clock.now());
         self.tasks.save(&started)?;
         Ok(Some(started))
+    }
+
+    /// Writes how the agent's session ended to the task's factory log,
+    /// before the run acts on what the agent left.
+    fn log_session_end(
+        &self,
+        started: &Task,
+        log: &Path,
+        exit: AgentExit,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), TaskError> {
+        let now = self.clock.now();
+        let entry = TaskLogEntry {
+            at: now,
+            phase: started.phase,
+            event: TaskLogEvent::SessionEnded {
+                log: log
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                ended: exit.to_string(),
+                seconds: u64::try_from((now - started_at).num_seconds()).unwrap_or(0),
+            },
+        };
+        Ok(self.task_log.append(&started.slug, &entry)?)
     }
 
     /// Acts on what the agent left on the task. The agent's word is only

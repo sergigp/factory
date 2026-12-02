@@ -11,6 +11,8 @@ use super::error::ApiError;
 use super::project_selector::ProjectSelector;
 use super::query::Query;
 use super::reply::Reply;
+use crate::domain::agent::agent_exit::AgentExit;
+use crate::domain::agent::agent_session::AgentSession;
 use crate::domain::agent::run_observer::SilentObserver;
 use crate::domain::agent::task_run::TaskRun;
 use crate::domain::config::factory_config::FactoryConfig;
@@ -25,6 +27,7 @@ use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::worktree::worktree::Worktree;
+use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::{
@@ -40,8 +43,8 @@ use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir}
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
-    now, playbook, playbook_repository, question, question_repository, reported_in, slug,
-    some_config, some_task, task_in, task_repository,
+    now, playbook, playbook_repository, question, question_repository, ready_for_agents,
+    reported_in, slug, some_config, some_task, task_in, task_repository,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::config_view::ConfigView;
@@ -1120,6 +1123,37 @@ fn it_should_log_nothing_when_the_task_is_already_running() {
     );
 }
 
+#[test]
+fn it_should_log_how_a_session_ended() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Failed(
+                Some(1),
+            ))])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: LATER.to_string(),
+            phase: "building".to_string(),
+            log: "20260101T010000Z-building.jsonl".to_string(),
+            ended: Some("the agent exited with status 1".to_string()),
+            seconds: Some(0),
+            outcome: None,
+        }]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -1188,6 +1222,40 @@ fn run(api: &Api, dir: &TestFactoryDir) -> Result<TaskRun, ApiError> {
 
 fn an_hour_later() -> Arc<FixedClock> {
     Arc::new(FixedClock::new(now() + chrono::Duration::hours(1)))
+}
+
+/// A task in `phase`, in its worktree, whose next failed round blocks it.
+fn at_its_last_round(phase: Phase) -> Task {
+    Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        failed_gates: phase.round_cap().unwrap(),
+        ..task_in(phase)
+    }
+}
+
+/// An agent that writes its log and ends as `exit` says, having reported
+/// nothing.
+fn ends(exit: AgentExit) -> AgentScript {
+    Box::new(move |session| {
+        writes_its_log(session);
+        exit
+    })
+}
+
+/// What every agent leaves, as the real one does.
+fn writes_its_log(session: &AgentSession) {
+    std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+    std::fs::write(&session.log, "{}\n").unwrap();
+}
+
+/// The sessions of a timeline.
+fn sessions(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
+    TimelineView::try_from(reply.unwrap())
+        .unwrap()
+        .entries
+        .into_iter()
+        .filter(|entry| matches!(entry, TimelineEntryView::Session { .. }))
+        .collect()
 }
 
 fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEntryView {
