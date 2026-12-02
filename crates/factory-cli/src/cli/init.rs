@@ -19,7 +19,9 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::cli::test_support::{client, client_outside, config_repository, some_config};
+    use crate::cli::test_support::{
+        client, client_outside, commit_config, config_repository, some_config,
+    };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::infrastructure::repositories::toml_config_repository::{
         ConfigRepository, TomlConfigRepository,
@@ -70,6 +72,28 @@ mod tests {
         assert_eq!(
             configs.find().unwrap(),
             Some(FactoryConfig::initial(&repository))
+        );
+    }
+
+    #[test]
+    fn it_should_initialise_a_repository_with_a_config_committed_in_it() {
+        let dir = TestFactoryDir::new();
+        let configs = Arc::new(TomlConfigRepository::new(dir.paths()));
+        commit_config(&dir, "base_branch = \"trunk\"\n");
+
+        let response = run(&client(&dir), None);
+
+        assert_eq!(
+            response,
+            Ok(InitView {
+                created: true,
+                base_branch: "main".to_string(),
+                config_file: dir.paths().config_file().display().to_string(),
+            })
+        );
+        assert_eq!(
+            configs.find().unwrap(),
+            Some(FactoryConfig::initial(dir.paths().root()))
         );
     }
 

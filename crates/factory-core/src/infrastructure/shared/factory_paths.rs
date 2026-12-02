@@ -68,12 +68,6 @@ impl FactoryPaths {
         self.home.join("config.toml")
     }
 
-    /// A configuration a team chose to commit. It wins over the project's
-    /// own when it exists.
-    pub fn repository_config_file(&self) -> PathBuf {
-        self.root.join(".factory").join("config.toml")
-    }
-
     pub fn tasks_dir(&self) -> PathBuf {
         self.home.join("tasks")
     }

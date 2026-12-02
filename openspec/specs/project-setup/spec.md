@@ -66,10 +66,10 @@ path without consulting git.
 ### Requirement: Initialisation
 `init` SHALL set up the repository containing the caller's directory, or the one at
 `--repository <path>` (absolute, on the factory's machine), ignoring `--project`. With no
-configuration in effect it SHALL write `<project home>/config.toml`; with one in effect it
-SHALL write nothing. It SHALL never write inside the repository. The reply SHALL carry
-`created`, `base_branch` (of the configuration in effect) and `config_file` (the project
-home's `config.toml` path).
+`<project home>/config.toml` it SHALL write one; with one it SHALL write nothing. It SHALL
+never write inside the repository, and SHALL NOT read any file of the repository to decide.
+The reply SHALL carry `created`, `base_branch` (of the project home's configuration) and
+`config_file` (the project home's `config.toml` path).
 
 #### Scenario: First init
 - **WHEN** `factory init` runs in a repository with no configuration
@@ -78,9 +78,15 @@ home's `config.toml` path).
 - **AND** the text output is "initialised with base branch 'main'; declare the build, test and lint commands in <config_file>"
 
 #### Scenario: Already initialised
-- **WHEN** `factory init` runs where a configuration is already in effect
+- **WHEN** `factory init` runs where the project home already has a `config.toml`
 - **THEN** nothing is written
-- **AND** the reply is `created: false` with the base branch in effect, shown as "already initialised with base branch '<branch>'"
+- **AND** the reply is `created: false` with that configuration's base branch, shown as "already initialised with base branch '<branch>'"
+
+#### Scenario: Init with a file committed in the repository
+- **WHEN** `factory init` runs in a repository that has `.factory/config.toml` (base branch `trunk`) and no project home config
+- **THEN** `config.toml` is created in the project's home
+- **AND** the reply is `created: true`, `base_branch: "main"`
+- **AND** `factory projects` then lists the project with its repository
 
 #### Scenario: Init with a project name
 - **WHEN** `init` is sent with `--project api` from inside repository `todo-cli`
@@ -100,18 +106,6 @@ and of `[commands]` when no command is declared.
 - **WHEN** `init` creates the config of `/code/todo-cli`
 - **THEN** it has `repository = "/code/todo-cli"`, `base_branch = "main"`, `[agent]` with `command = "claude"`, `timeout_minutes = 60` and the default `allowed_tools`
 - **AND** commented `# [planning]` ... `# [publishing]` and `# [commands]` examples follow
-
-### Requirement: Committed configuration override
-When the repository's main checkout contains `.factory/config.toml`, the system SHALL
-use it as the configuration in effect instead of the project home's `config.toml`.
-
-#### Scenario: Committed config wins
-- **WHEN** the project home's config says `base_branch = "main"` and the repository's `.factory/config.toml` says `base_branch = "trunk"`
-- **THEN** the configuration in effect has base branch `trunk`
-
-#### Scenario: Init with only a committed config
-- **WHEN** `init` runs in a repository that has `.factory/config.toml` and no project home config
-- **THEN** it replies `created: false` and writes no project home config
 
 ### Requirement: One repository per project home
 The system SHALL refuse to act on a repository whose project home's `config.toml` names
@@ -190,8 +184,7 @@ building, verification, publishing; checks by name within a phase), then of `bui
 ### Requirement: Projects listing
 `projects` SHALL list, ordered by name, every folder directly under the factory home
 whose own `config.toml` parses and names a `repository`, as a JSON array of
-`{name, repository}`. Other folders SHALL be skipped silently, and a committed
-`.factory/config.toml` SHALL NOT count.
+`{name, repository}`. Other folders SHALL be skipped silently.
 
 #### Scenario: List projects
 - **WHEN** the home has `todo-cli` (repository `/code/todo-cli`) and `api` (repository `/code/work/api`)
@@ -204,3 +197,15 @@ whose own `config.toml` parses and names a `repository`, as a JSON array of
 #### Scenario: No projects
 - **WHEN** the factory home does not exist or holds no project
 - **THEN** the list is empty, shown as "no projects; run `factory init` inside a repository"
+
+### Requirement: Single configuration file
+The configuration in effect for a project SHALL be its project home's `config.toml` and
+nothing else. A `.factory/config.toml` in the repository SHALL NOT be read.
+
+#### Scenario: Committed file is not read
+- **WHEN** the project home's config says `base_branch = "main"` and the repository has `.factory/config.toml` with `base_branch = "trunk"`
+- **THEN** `factory config` shows base branch `main`
+
+#### Scenario: Only a committed file
+- **WHEN** the repository has `.factory/config.toml` and the project home has no `config.toml`
+- **THEN** `factory config` fails with code `not-initialised`
