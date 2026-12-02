@@ -116,7 +116,34 @@ impl FactoryConfig {
     /// program, in written order, naming the first declaration that uses
     /// it. A shell builtin or keyword is no program.
     pub fn declared_programs(&self) -> Vec<DeclaredProgram> {
-        vec![]
+        let checks = Phase::ALL
+            .into_iter()
+            .filter_map(|phase| self.phase_config(phase).map(|config| (phase, config)))
+            .flat_map(|(phase, config)| {
+                config
+                    .checks
+                    .iter()
+                    .map(move |(name, command)| (format!("the {phase} check '{name}'"), command))
+            });
+        let commands = self
+            .command_checks()
+            .into_iter()
+            .map(|check| (format!("the {} command", check.name), check.command));
+        checks
+            .map(|(used_by, command)| (used_by, command.clone()))
+            .chain(commands)
+            .filter_map(|(used_by, command)| {
+                program(&command).map(|program| DeclaredProgram { program, used_by })
+            })
+            .fold(vec![], |mut programs, declared| {
+                if !programs
+                    .iter()
+                    .any(|seen: &DeclaredProgram| seen.program == declared.program)
+                {
+                    programs.push(declared);
+                }
+                programs
+            })
     }
 
     fn phase_config(&self, phase: Phase) -> Option<&PhaseConfig> {

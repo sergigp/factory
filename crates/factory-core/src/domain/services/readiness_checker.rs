@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
+use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::project::readiness::Readiness;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
@@ -10,9 +11,11 @@ use crate::infrastructure::repositories::github_pull_request_repository::PullReq
 use crate::infrastructure::repositories::path_program_finder::ProgramFinder;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 
+const GIT: &str = "git";
+
 #[derive(Clone)]
-#[allow(dead_code)]
 pub struct ReadinessChecker {
+    #[allow(dead_code)]
     project: String,
     root: PathBuf,
     configs: Arc<dyn ConfigRepository>,
@@ -57,7 +60,19 @@ pub trait ReadinessCheckerApi: Send + Sync {
 
 impl ReadinessCheckerApi for ReadinessChecker {
     fn check(&self) -> Result<Readiness, TaskError> {
-        Ok(Readiness::new(self.missing_playbooks()))
+        let config = self.find_config()?;
+        let missing = [
+            self.missing_git(),
+            problem(self.agents.check()),
+            problem(self.pull_requests.check()),
+            problem(config.agent.check_timeout()),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.missing_programs(&config))
+        .chain(self.missing_playbooks())
+        .collect();
+        Ok(Readiness::new(missing))
     }
 
     fn ensure_ready(&self) -> Result<(), TaskError> {
@@ -66,6 +81,33 @@ impl ReadinessCheckerApi for ReadinessChecker {
 }
 
 impl ReadinessChecker {
+    fn find_config(&self) -> Result<FactoryConfig, TaskError> {
+        self.configs.find()?.ok_or(TaskError::NotInitialised)
+    }
+
+    fn missing_git(&self) -> Option<String> {
+        (!self.programs.finds(GIT, &self.root))
+            .then(|| format!("`{GIT}` was not found in the factory server's PATH; install it"))
+    }
+
+    /// Each program of a declared check or command that cannot be found,
+    /// named after the first declaration that runs it.
+    fn missing_programs(&self, config: &FactoryConfig) -> Vec<String> {
+        config
+            .declared_programs()
+            .into_iter()
+            .filter(|declared| !self.programs.finds(&declared.program, &self.root))
+            .map(|declared| {
+                format!(
+                    "`{}`, run by {}, was not found in the factory server's PATH ({})",
+                    declared.program,
+                    declared.used_by,
+                    self.programs.search_path()
+                )
+            })
+            .collect()
+    }
+
     /// What is wrong with the playbook of each agent phase, in phase order.
     fn missing_playbooks(&self) -> Vec<String> {
         Phase::ALL
@@ -77,13 +119,18 @@ impl ReadinessChecker {
     }
 }
 
+/// What a check of the machine found wrong, if anything.
+fn problem(checked: anyhow::Result<()>) -> Option<String> {
+    checked.err().map(|problem| format!("{problem:#}"))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use super::*;
     use crate::api::error::ApiError;
-    use crate::domain::config::factory_config::FactoryConfig;
+    use crate::domain::config::agent_config::AgentConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::domain::task::phase::Phase;
     use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
@@ -134,6 +181,49 @@ mod tests {
                     .to_string(),
                 "no playbook declared for publishing; set `playbook` under [publishing] in the \
                  config"
+                    .to_string(),
+            ]))
+        );
+    }
+
+    #[test]
+    fn it_should_list_what_is_missing_in_readiness_order() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            verification: PhaseConfig::with_playbook("go-audit"),
+            agent: AgentConfig {
+                timeout_minutes: 0,
+                ..AgentConfig::default()
+            },
+            ..declared()
+        };
+        let checker = checker(
+            &dir,
+            &config,
+            Arc::new(InMemoryAgentRunner::missing(
+                "the agent's command `claude` was not found; install it, or set `command` under \
+                 [agent] in the config",
+            )),
+            Arc::new(FakePullRequestRepository::unreachable(
+                "`gh` is not logged in to GitHub; run `gh auth login`",
+            )),
+            FakeProgramFinder::without(&["git", "cargo"]),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "`git` was not found in the factory server's PATH; install it".to_string(),
+                "the agent's command `claude` was not found; install it, or set `command` under \
+                 [agent] in the config"
+                    .to_string(),
+                "`gh` is not logged in to GitHub; run `gh auth login`".to_string(),
+                "`timeout_minutes` under [agent] must be at least 1".to_string(),
+                "`cargo`, run by the build command, was not found in the factory server's PATH \
+                 (/usr/bin:/bin)"
+                    .to_string(),
+                "playbook 'go-audit' not found; create go-audit.md in the playbooks directory \
+                 (~/.factory/playbooks, or $FACTORY_HOME/playbooks)"
                     .to_string(),
             ]))
         );
