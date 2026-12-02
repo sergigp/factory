@@ -15,3 +15,15 @@ it("should open the task of a notification clicked, closing any dialog", async (
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByTitle("Retry a failed download three times before giving up.")).toBeInTheDocument();
 });
+
+it("should stay where it is if the notification's project is no longer on the board", async () => {
+  const notifications = fakeNotifier();
+  const user = await renderApp(userEvent.setup(), notifications.notifier);
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  act(() => notifications.click({ project: "gone", task: "fix-dates" }));
+
+  expect(await screen.findByRole("status")).toHaveTextContent("gone is no longer on the board.");
+  expect(screen.getByRole("dialog", { name: "New task" })).toHaveTextContent("In todo-cli");
+  expect(screen.queryByRole("heading", { name: "History" })).not.toBeInTheDocument();
+});

@@ -12,7 +12,7 @@
 - [x] 2.4 `it("should close and keep the task in the backlog after planning was refused")` — "Close" leaves the task in the backlog.
 - [x] 2.5 `it("should cancel a backlog task naming no branch")` — the cancel notice is "Cancelled." when the task had no branch.
 - [x] 2.6 `it("should open the task of a notification clicked, closing any dialog")` — today's click behaviour, kept as a regression test.
-- [ ] 2.7 `it("should stay where it is if the notification's project is no longer on the board")` — a click about an unlisted project leaves the screen and says so.
+- [x] 2.7 `it("should stay where it is if the notification's project is no longer on the board")` — a click about an unlisted project leaves the screen and says so.
 
 ## 3. Infrastructure adapters (TDD)
 

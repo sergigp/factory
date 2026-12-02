@@ -41,10 +41,16 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
     return () => clearTimeout(timer);
   }, [notice]);
 
-  /** A click on a notification opens its task, whatever was on screen. */
+  /** A click on a notification opens its task, whatever was on screen,
+   * unless the board no longer lists its project. */
   useEffect(
     () =>
       notifier?.start(({ project, task }) => {
+        const current = boardRef.current;
+        if (current.status === "loaded" && !current.value.some((candidate) => candidate.name === project)) {
+          setNotice(`${project} is no longer on the board.`);
+          return;
+        }
         setProjectName(project);
         setRefusal(null);
         setDialog(null);
