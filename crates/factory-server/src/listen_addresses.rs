@@ -99,6 +99,13 @@ mod tests {
     }
 
     #[test]
+    fn it_should_give_agents_the_first_local_address_in_listen_order() {
+        let url = local_url(&[address("0.0.0.0:7777"), address("127.0.0.1:7778")]);
+
+        assert_eq!(url, Some("http://127.0.0.1:7777".to_string()));
+    }
+
+    #[test]
     fn it_should_listen_on_every_address_given() {
         let given = vec![address("127.0.0.1:7777"), address("100.64.0.1:7777")];
 

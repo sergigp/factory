@@ -2,7 +2,7 @@
 
 ## Purpose
 How the factory locates its files (`FACTORY_HOME`), sets a repository up as a project
-(`init`), reads a project's `config.toml` (keys, defaults, overrides), shows the
+(`init`), reads a project's `config.toml` (keys and defaults), shows the
 configuration in effect (`config`), lists projects (`projects`) and selects the project a
 command or query acts on. Running agents is `agent-runs`; gates and checks are
 `phase-gates`; worktree creation is `worktrees-and-pull-requests`.
