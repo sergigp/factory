@@ -25,7 +25,7 @@ FilePlaybookRepository:
 
 TomlConfigRepository:
 
-- [ ] 3.5 `it_should_hint_both_playbook_name_forms` — the `init` config hint names `<name>` (`~/.factory/playbooks/<name>.md`) and `<set>/<name>` (`~/.factory/playbooks/<set>/<name>.md`).
+- [x] 3.5 `it_should_hint_both_playbook_name_forms` — the `init` config hint names `<name>` (`~/.factory/playbooks/<name>.md`) and `<set>/<name>` (`~/.factory/playbooks/<set>/<name>.md`).
 
 ## 4. Verification
 
