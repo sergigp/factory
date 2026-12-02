@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
+import { Refusal } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { LogsTab } from "./LogsTab";
@@ -66,6 +67,15 @@ it("should show the timeline still when the scheduler cannot be read", async () 
     [`Could not run: ${NOT_READY}`, "You started planning.", "Task added to the backlog."],
     null,
   ]);
+});
+
+it("should show a danger notice when the timeline cannot be read", async () => {
+  theFake().refuse("timeline", new Refusal("task 'add-due-dates' not found"));
+  renderInApp(<LogsTab task={await boardTask("add-due-dates")} />);
+
+  const notice = await screen.findByText("task 'add-due-dates' not found").catch(() => null);
+
+  expect(notice?.className).toEqual("notice danger");
 });
 
 /** Why the fake's yarrtube cannot plan its retries. */

@@ -15,8 +15,15 @@ export function LogsTab({ task }: { task: Task }) {
   const timeline = useTimeline(app.project, task.slug);
   const scheduler = useScheduler();
   const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug) : null;
-  if (timeline.status !== "loaded") {
+  if (timeline.status === "loading") {
     return null;
+  }
+  if (timeline.status === "failed") {
+    return (
+      <div className="form">
+        <p className="notice danger">{timeline.message}</p>
+      </div>
+    );
   }
   const sessions = timeline.value.filter((entry) => entry.kind === "session");
   const newest = sessions[sessions.length - 1];
