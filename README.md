@@ -38,7 +38,7 @@ cargo build --release --locked -p factory-cli --features web-ui    # or: cargo i
 | `apps/desktop` | The board: Tauri with React and TypeScript, a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `deploy/` | The server as a systemd user service, for an always-on machine. See [Running on a server](#running-on-a-server). |
 | `e2e-tests/` | The end-to-end suite: the board in a browser (Playwright) against a real `factory serve`, with a scripted agent and a fake `gh`. See [docs/testing.md](docs/testing.md#end-to-end). |
-| `scripts/` | Scripts for working on the factory: `run-tests.sh` runs the test suites, the same way locally and in CI (see [docs/testing.md](docs/testing.md)); `update-factory.sh` builds it and (re)installs the service. |
+| `scripts/` | Scripts for working on the factory: `run-tests.sh` runs the test suites, the same way locally and in CI (see [docs/testing.md](docs/testing.md)); `update-factory.sh` builds it and (re)installs the service; `run-desktop.sh` runs the desktop app from the checkout (`tauri dev`). |
 | `.github/` | CI: `scripts/run-tests.sh --ci` on every push to `main` and every pull request. |
 | `skills/` | The agent skills, one per phase. |
 | `docs/` | What the factory is and how it is built. |
