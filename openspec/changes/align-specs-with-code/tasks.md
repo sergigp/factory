@@ -1,7 +1,7 @@
 ## 1. Walking skeleton
 
-- [ ] 1.1 Nothing to create or wire: the change adds no types, ports, routes or verbs. Confirm that the workspace builds and the existing suites pass (`scripts/run-tests.sh --lint --rust --web`) before the first cycle.
-- [ ] 1.2 In `openspec/specs/project-setup/spec.md`, change the Purpose's "(keys, defaults, overrides)" to "(keys and defaults)".
+- [x] 1.1 Nothing to create or wire: the change adds no types, ports, routes or verbs. Confirm that the workspace builds and the existing suites pass (`scripts/run-tests.sh --lint --rust --web`) before the first cycle.
+- [x] 1.2 In `openspec/specs/project-setup/spec.md`, change the Purpose's "(keys, defaults, overrides)" to "(keys and defaults)".
 
 ## 2. Behaviour (TDD)
 
