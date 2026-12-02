@@ -1240,7 +1240,7 @@ fn it_should_give_a_session_no_outcome_when_its_agent_reported_nothing() {
 fn it_should_show_a_session_without_an_end_when_none_is_logged() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
-    session_log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n");
+    log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n");
 
     let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
 
@@ -1363,6 +1363,42 @@ fn it_should_put_the_gate_round_before_its_history_entry() {
                 },
             ],
         }))
+    );
+}
+
+#[test]
+fn it_should_list_session_logs_from_the_agents_folder_only() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n");
+    file_in_logs(&dir, "20260101T000000Z-planning.jsonl", "{}\n");
+    file_in_logs(&dir, "factory.jsonl", "{}\n");
+    let api = api(&dir);
+
+    let logs = api.query(&here(&dir), Query::Logs { task: task() });
+    let factory_log = api.query(
+        &here(&dir),
+        Query::Log {
+            task: task(),
+            name: "factory.jsonl".to_string(),
+        },
+    );
+
+    assert_eq!(
+        (logs, factory_log),
+        (
+            Ok(Reply::Logs(LogListView {
+                slug: "add-due-dates".to_string(),
+                logs: vec![LogSummaryView {
+                    name: "20260101T000100Z-building.jsonl".to_string(),
+                    bytes: 3,
+                }],
+            })),
+            Err(ApiError::new(
+                "log-not-found",
+                "log 'factory.jsonl' not found for task 'add-due-dates'"
+            ))
+        )
     );
 }
 
@@ -1536,13 +1572,14 @@ fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEnt
     }
 }
 
-fn session_log_file(dir: &TestFactoryDir, name: &str, content: &str) {
+fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
     let logs = dir.paths().agent_logs_dir(&slug());
     std::fs::create_dir_all(&logs).unwrap();
     std::fs::write(logs.join(name), content).unwrap();
 }
 
-fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
+/// A file directly in the task's logs folder, where no session logs.
+fn file_in_logs(dir: &TestFactoryDir, name: &str, content: &str) {
     let logs = dir.paths().logs_dir(&slug());
     std::fs::create_dir_all(&logs).unwrap();
     std::fs::write(logs.join(name), content).unwrap();

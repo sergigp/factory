@@ -644,7 +644,7 @@ mod tests {
             "repository",
             &dir.paths().root().display().to_string(),
         );
-        let logs = dir.paths().logs_dir(&slug_of("d-verifying"));
+        let logs = dir.paths().agent_logs_dir(&slug_of("d-verifying"));
         std::fs::create_dir_all(&logs).unwrap();
         std::fs::write(logs.join("20260101T000000Z-verification.jsonl"), "{}\n").unwrap();
         let api = api(&dir);

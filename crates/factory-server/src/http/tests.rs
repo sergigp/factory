@@ -1947,7 +1947,7 @@ fn check(name: &str, passed: bool, detail: &str) -> GateCheckView {
 }
 
 fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
-    let logs = dir.paths().logs_dir(&slug());
+    let logs = dir.paths().agent_logs_dir(&slug());
     std::fs::create_dir_all(&logs).unwrap();
     std::fs::write(logs.join(name), content).unwrap();
 }

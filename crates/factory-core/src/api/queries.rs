@@ -180,7 +180,7 @@ fn timeline(services: &Services, task: String) -> Result<TimelineView, ApiError>
 fn logs(services: &Services, task: String) -> Result<LogListView, ApiError> {
     let slug = TaskSlug::new(task)?;
     services.finder.find(&slug)?;
-    let logs = text_files::list(&services.paths.logs_dir(&slug))?;
+    let logs = text_files::list(&services.paths.agent_logs_dir(&slug))?;
     Ok(LogListView::new(&slug, logs))
 }
 
@@ -189,7 +189,7 @@ fn logs(services: &Services, task: String) -> Result<LogListView, ApiError> {
 fn log(services: &Services, task: String, name: String) -> Result<LogView, ApiError> {
     let slug = TaskSlug::new(task)?;
     services.finder.find(&slug)?;
-    let dir = services.paths.logs_dir(&slug);
+    let dir = services.paths.agent_logs_dir(&slug);
     if !text_files::list(&dir)?.iter().any(|(log, _)| *log == name) {
         return Err(ApiError::new(
             LOG_NOT_FOUND,
