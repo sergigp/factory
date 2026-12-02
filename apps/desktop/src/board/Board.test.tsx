@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import type { ProjectBoard } from "../api/factory";
+import type { ProjectBoard, Readiness } from "../api/factory";
 import { boardProject } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { Board } from "./Board";
@@ -80,6 +80,18 @@ it("should say a project could not be read", async () => {
   expect(screen.getByText("Could not read this project: config.toml: missing field `repository`")).toBeInTheDocument();
 });
 
+it("should show what is missing above the board of a project that is not ready", async () => {
+  const fresh: ProjectBoard = { ...(await boardProject("dotfiles")), readiness: WITHOUT_PLAYBOOKS };
+  renderInApp(<Board projects={[fresh]} project={fresh} onProject={() => undefined} />, "dotfiles");
+
+  const notice = screen.getByRole("alert");
+  expect([
+    within(notice).getByText("This project is not ready: nothing can start in it until it is.").tagName,
+    within(notice).getAllByRole("listitem").map((item) => item.textContent),
+    notice.compareDocumentPosition(screen.getByRole("heading", { name: "No tasks in dotfiles yet" })) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ]).toEqual(["P", WITHOUT_PLAYBOOKS.missing, Node.DOCUMENT_POSITION_FOLLOWING]);
+});
+
 async function allProjects(): Promise<ProjectBoard[]> {
   return [await boardProject("todo-cli"), await boardProject("yarrtube"), await boardProject("dotfiles")];
 }
@@ -90,3 +102,10 @@ function columnSummary(column: HTMLElement): string {
     .map((card) => card.querySelector(".card-title")?.textContent);
   return `${within(column).getByRole("heading").textContent}: ${titles.join(" / ")}`;
 }
+
+const WITHOUT_PLAYBOOKS: Readiness = {
+  ready: false,
+  missing: ["planning", "building", "verification", "publishing"].map(
+    (phase) => `no playbook declared for ${phase}; set \`playbook\` under [${phase}] in the config`,
+  ),
+};

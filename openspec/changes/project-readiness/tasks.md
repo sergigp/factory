@@ -32,7 +32,7 @@
 - [x] 2.24 `it("should need the project to be ready when an agent's move has no agent")`: `needOf` gives `not-ready`, and `agent-idle` when ready.
 - [x] 2.25 `it("should say the project is not ready in the status line")`
 - [x] 2.26 `it("should say the problem of an idle task in its status line")`
-- [ ] 2.27 `it("should show what is missing above the board of a project that is not ready")`
+- [x] 2.27 `it("should show what is missing above the board of a project that is not ready")`
 - [ ] 2.28 `it("should not show the notice for a ready project")`
 - [ ] 2.29 `it("should disable Start planning in a project that is not ready")`: no `plan` call on click.
 - [ ] 2.30 `it("should offer no Start agent on a waiting card when the project is not ready")`: the sentence is "It is ready for planning, and no agent starts until the project is ready."
