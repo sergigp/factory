@@ -74,6 +74,28 @@ mod tests {
     }
 
     #[test]
+    fn it_should_initialise_a_repository_with_a_config_committed_in_it() {
+        let dir = TestFactoryDir::new();
+        let configs = Arc::new(TomlConfigRepository::new(dir.paths()));
+        commit_config(&dir, "base_branch = \"trunk\"\n");
+
+        let response = run(&client(&dir), None);
+
+        assert_eq!(
+            response,
+            Ok(InitView {
+                created: true,
+                base_branch: "main".to_string(),
+                config_file: dir.paths().config_file().display().to_string(),
+            })
+        );
+        assert_eq!(
+            configs.find().unwrap(),
+            Some(FactoryConfig::initial(dir.paths().root()))
+        );
+    }
+
+    #[test]
     fn it_should_keep_an_existing_configuration() {
         let dir = TestFactoryDir::new();
         let existing = FactoryConfig {
@@ -93,5 +115,11 @@ mod tests {
             })
         );
         assert_eq!(configs.find().unwrap(), Some(existing));
+    }
+
+    fn commit_config(dir: &TestFactoryDir, content: &str) {
+        let committed = dir.paths().root().join(".factory/config.toml");
+        std::fs::create_dir_all(committed.parent().unwrap()).unwrap();
+        std::fs::write(committed, content).unwrap();
     }
 }
