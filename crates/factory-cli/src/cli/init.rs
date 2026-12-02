@@ -19,7 +19,9 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::cli::test_support::{client, client_outside, config_repository, some_config};
+    use crate::cli::test_support::{
+        client, client_outside, commit_config, config_repository, some_config,
+    };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::infrastructure::repositories::toml_config_repository::{
         ConfigRepository, TomlConfigRepository,
@@ -115,11 +117,5 @@ mod tests {
             })
         );
         assert_eq!(configs.find().unwrap(), Some(existing));
-    }
-
-    fn commit_config(dir: &TestFactoryDir, content: &str) {
-        let committed = dir.paths().root().join(".factory/config.toml");
-        std::fs::create_dir_all(committed.parent().unwrap()).unwrap();
-        std::fs::write(committed, content).unwrap();
     }
 }

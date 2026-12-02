@@ -223,6 +223,14 @@ pub fn config_repository(
     repository
 }
 
+/// Commits `content` as `.factory/config.toml` in the repository of `dir`,
+/// as teams did before the configuration moved to the project's home.
+pub fn commit_config(dir: &TestFactoryDir, content: &str) {
+    let committed = dir.paths().root().join(".factory/config.toml");
+    fs::create_dir_all(committed.parent().unwrap()).unwrap();
+    fs::write(committed, content).unwrap();
+}
+
 /// Sets the project of `dir` up so that an agent can be started in every
 /// phase: listed under its name, `repository`, with a playbook per phase.
 pub fn ready_for_agents(dir: &TestFactoryDir) {
