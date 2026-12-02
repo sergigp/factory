@@ -6,6 +6,7 @@ import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/mov
 import { openInEditor } from "../app/open-outside";
 import { clock, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
+import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
 import { historySentence, needOf, phaseLabel } from "../board/task-text";
 
@@ -38,6 +39,13 @@ export function TaskAside({ detail, readiness, onDone }: { detail: TaskDetail; r
           <button type="button" className="button primary" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
             Start agent
           </button>
+        </section>
+      )}
+      {need === "not-ready" && (
+        <section className="move">
+          <h2>The project is not ready</h2>
+          <p>No agent starts in it until it has:</p>
+          <MissingItems readiness={readiness} />
         </section>
       )}
       {need === "merge" && (

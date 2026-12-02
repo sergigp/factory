@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { saveSettings } from "../api/settings";
-import { boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
 
@@ -111,6 +111,20 @@ it("should start the agent of a task no agent runs", async () => {
   await user.click(within(aside()).getByRole("button", { name: "Start agent" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+});
+
+it("should show the missing items beside a task of a project that is not ready", async () => {
+  theFake().setReadiness("yarrtube", WITHOUT_PLAYBOOKS);
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+
+  await openTask(user, "Retry a failed download three times before giving up.");
+
+  const move = within(aside()).getByRole("heading", { name: "The project is not ready" }).closest("section")!;
+  expect([within(move).getAllByRole("listitem").map((item) => item.textContent), within(aside()).queryByRole("button", { name: "Start agent" })]).toEqual([
+    WITHOUT_PLAYBOOKS.missing,
+    null,
+  ]);
 });
 
 it("should offer the pull request of a published task", async () => {

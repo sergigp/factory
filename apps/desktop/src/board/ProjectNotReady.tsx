@@ -8,11 +8,18 @@ export function ProjectNotReady({ readiness }: { readiness: Readiness }) {
   return (
     <div className="notice warning" role="alert">
       <p className="strong">This project is not ready: nothing can start in it until it is.</p>
-      <ul className="missing">
-        {readiness.missing.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
+      <MissingItems readiness={readiness} />
     </div>
+  );
+}
+
+/** What a project misses to be ready, one item a line. */
+export function MissingItems({ readiness }: { readiness: Readiness }) {
+  return (
+    <ul className="missing">
+      {readiness.missing.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
   );
 }
