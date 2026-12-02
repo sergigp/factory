@@ -180,6 +180,9 @@ impl fmt::Display for TaskView {
         if self.agent_running {
             writeln!(f, "  agent:        running")?;
         }
+        if let Some(problem) = &self.problem {
+            writeln!(f, "  problem:      {problem}")?;
+        }
         self.next_steps
             .iter()
             .try_for_each(|step| writeln!(f, "  next:         {step}"))
@@ -240,6 +243,31 @@ mod tests {
              \x20 description:  Add due dates\n\
              \x20 waits on:     agent\n"
         );
+    }
+
+    #[test]
+    fn it_should_show_the_problem_line_in_the_task_status() {
+        let view = TaskView {
+            branch: None,
+            round_cap: None,
+            next_steps: vec![],
+            problem: Some("task 'add-due-dates' has no worktree to work in".to_string()),
+            ..task()
+        };
+        let unset = serde_json::to_value(TaskView {
+            problem: None,
+            ..task()
+        })
+        .unwrap();
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building]\n\
+             \x20 description:  Add due dates\n\
+             \x20 waits on:     agent\n\
+             \x20 problem:      task 'add-due-dates' has no worktree to work in\n"
+        );
+        assert_eq!(unset.get("problem"), Some(&serde_json::Value::Null));
     }
 
     #[test]
