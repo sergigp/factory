@@ -96,6 +96,7 @@ impl TaskRunnerApi for TaskRunner {
             .locks
             .try_acquire_run(slug)?
             .ok_or_else(|| TaskError::AlreadyRunning(slug.clone()))?;
+        observer.run_held(slug);
         let mut task = found;
         let mut phases = vec![];
         if task.waits_on_agent() {

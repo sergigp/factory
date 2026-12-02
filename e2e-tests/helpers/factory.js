@@ -1,0 +1,261 @@
+import { execFileSync, spawn } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+
+const FAKES = join(dirname(fileURLToPath(import.meta.url)), '..', 'fakes')
+const PROJECT = 'todo-cli'
+const PHASES = ['planning', 'building', 'verification', 'publishing']
+const READY_MS = 30_000
+const STOP_MS = 15_000
+
+/** Who the agents' commits are by: the tests need no global git identity. */
+const GIT_IDENTITY = {
+  GIT_AUTHOR_NAME: 'factory e2e',
+  GIT_AUTHOR_EMAIL: 'e2e@example.test',
+  GIT_COMMITTER_NAME: 'factory e2e',
+  GIT_COMMITTER_EMAIL: 'e2e@example.test',
+}
+
+/**
+ * A factory of its own in a temp directory: a `todo-cli` repository with
+ * one commit on `main`, the factory set up for it through `factory init`
+ * and its config, and `factory serve` on a free port of this machine. Its
+ * agent is `fakes/agent.mjs` and its `gh` is `fakes/bin/gh`, both driven by
+ * files in the state directory.
+ */
+export async function startFactory() {
+  const bin = process.env.FACTORY_BIN
+  if (!bin) {
+    throw new Error('FACTORY_BIN is not set: build `factory` with `--features web-ui` and point it at the binary')
+  }
+  const root = mkdtempSync(join(tmpdir(), 'factory-e2e-'))
+  const paths = {
+    root,
+    home: join(root, 'factory-home'),
+    repository: join(root, PROJECT),
+    state: join(root, 'state'),
+    user: join(root, 'user'),
+  }
+  for (const dir of Object.values(paths)) {
+    mkdirSync(dir, { recursive: true })
+  }
+  const env = {
+    ...process.env,
+    ...GIT_IDENTITY,
+    HOME: paths.user,
+    FACTORY_HOME: paths.home,
+    E2E_STATE: paths.state,
+    PATH: `${join(FAKES, 'bin')}:${process.env.PATH}`,
+    GIT_CONFIG_NOSYSTEM: '1',
+  }
+  delete env.FACTORY_SERVER
+
+  gitIn(paths.repository, env, 'init', '--quiet', '--initial-branch', 'main')
+  gitIn(paths.repository, env, 'commit', '--quiet', '--allow-empty', '--message', 'start')
+  mkdirSync(join(paths.home, 'playbooks'))
+  for (const phase of PHASES) {
+    writeFileSync(
+      join(paths.home, 'playbooks', `${phase}.md`),
+      `---\nname: ${phase}\nphase: ${phase}\n---\n\n# ${phase}\n\nWhatever the e2e agent is scripted to do.\n`,
+    )
+  }
+
+  const server = await serve(bin, env, join(root, 'server.log'))
+  const factory = new Factory(bin, paths, env, server)
+  try {
+    factory.cliIn(paths.repository, ['init'])
+    factory.configure()
+  } catch (error) {
+    await factory.stop()
+    throw error
+  }
+  return factory
+}
+
+class Factory {
+  constructor(bin, paths, env, server) {
+    this.bin = bin
+    this.paths = paths
+    this.env = env
+    this.server = server
+    this.url = server.url
+    this.project = PROJECT
+  }
+
+  /**
+   * The project's config as `factory init` wrote it, with the e2e agent as
+   * its command, a playbook for every phase and the checks of each gate:
+   * planning's plan must be written, building's and verification's
+   * feature must be there.
+   */
+  configure() {
+    const file = join(this.paths.home, PROJECT, 'config.toml')
+    const written = readFileSync(file, 'utf8')
+    if (!written.includes('command = "claude"')) {
+      throw new Error(`factory init wrote an unexpected config:\n${written}`)
+    }
+    const sections = [
+      '[planning]',
+      'playbook = "planning"',
+      'plan = "plan/{task}"',
+      'checks = { "plan written" = "test -f plan/{task}/proposal.md" }',
+      '[building]',
+      'playbook = "building"',
+      '[verification]',
+      'playbook = "verification"',
+      '[publishing]',
+      'playbook = "publishing"',
+      '[commands]',
+      'test = "test -f feature.txt"',
+    ]
+    writeFileSync(
+      file,
+      `${written.replace('command = "claude"', `command = ${JSON.stringify(join(FAKES, 'agent.mjs'))}`)}\n${sections.join('\n')}\n`,
+    )
+  }
+
+  /**
+   * Points the config's agent at another command, as a user editing it
+   * would; `null` puts the e2e agent back.
+   */
+  useAgentCommand(command) {
+    const file = join(this.paths.home, PROJECT, 'config.toml')
+    const config = readFileSync(file, 'utf8')
+    const line = `command = ${JSON.stringify(command ?? join(FAKES, 'agent.mjs'))}`
+    writeFileSync(file, config.replace(/^command = .*$/m, line))
+  }
+
+  /** Runs the command line against this factory's server, on its project. */
+  cli(...args) {
+    return this.cliIn(this.paths.root, ['--project', PROJECT, ...args])
+  }
+
+  /** Runs the command line against this factory's server, from `cwd`. */
+  cliIn(cwd, args) {
+    return execFileSync(this.bin, args, {
+      cwd,
+      env: { ...this.env, FACTORY_SERVER: this.url },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  }
+
+  /** The task as `factory status --json` shows it. */
+  status(slug) {
+    return JSON.parse(this.cli('status', slug, '--json'))
+  }
+
+  /**
+   * What the agent does in the sessions of a phase to come, one behaviour
+   * per session, in order: e.g. `{ planning: ['ask', 'plan'] }`. See
+   * fakes/agent.mjs for the behaviours.
+   */
+  scriptAgent(script) {
+    mkdirSync(join(this.paths.state, 'agent'), { recursive: true })
+    for (const [phase, behaviours] of Object.entries(script)) {
+      writeFileSync(join(this.paths.state, 'agent', phase), behaviours.map((line) => `${line}\n`).join(''))
+    }
+  }
+
+  /** Lets an agent that holds (`hold`) in that phase go on. */
+  release(phase) {
+    writeFileSync(join(this.paths.state, `release-${phase}`), '')
+  }
+
+  /** Makes `gh auth status`, which the preflight of every run asks, slow. */
+  slowLoginCheck(ms) {
+    writeFileSync(join(this.paths.state, 'gh-auth-delay-ms'), String(ms))
+  }
+
+  /** How many times `gh auth status` was asked. */
+  loginChecks() {
+    const file = join(this.paths.state, 'gh-auth-checks')
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0
+  }
+
+  /** Merges the task's pull request "on GitHub". */
+  merge(slug) {
+    const file = join(this.paths.state, 'pulls', `${slug}.json`)
+    const pull = JSON.parse(readFileSync(file, 'utf8'))
+    writeFileSync(file, JSON.stringify({ ...pull, state: 'MERGED' }))
+  }
+
+  /** The pull request the fake `gh` keeps for a branch, if any. */
+  pullRequest(slug) {
+    const file = join(this.paths.state, 'pulls', `${slug}.json`)
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+  }
+
+  /** What the server and the agents said, for a failed test's report. */
+  logs() {
+    const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '')
+    return {
+      server: read(join(this.paths.root, 'server.log')),
+      agent: read(join(this.paths.state, 'agent.log')),
+    }
+  }
+
+  /** Stops the server (and its agents with it) and removes the directory. */
+  async stop({ keep = false } = {}) {
+    await this.server.stop()
+    if (!keep) {
+      rmSync(this.paths.root, { recursive: true, force: true })
+    }
+  }
+}
+
+/** Starts `factory serve` on a free port and waits until it says where. */
+async function serve(bin, env, logFile) {
+  const process_ = spawn(bin, ['serve', '--listen', '127.0.0.1:0'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const log = []
+  const keep = (line) => {
+    log.push(line)
+    appendFileSync(logFile, `${line}\n`)
+  }
+  process_.stderr.setEncoding('utf8')
+  createInterface({ input: process_.stderr }).on('line', keep)
+  const lines = createInterface({ input: process_.stdout })
+  const exited = new Promise((resolve) => process_.once('exit', (code, signal) => resolve({ code, signal })))
+
+  const url = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`factory serve did not say where it listens in ${READY_MS} ms`)), READY_MS)
+    lines.on('line', (line) => {
+      keep(line)
+      const found = /listening on (http:\/\/\S+)/.exec(line)
+      if (found) {
+        clearTimeout(timer)
+        resolve(found[1])
+      }
+    })
+    exited.then(({ code, signal }) => {
+      clearTimeout(timer)
+      reject(new Error(`factory serve exited (${code ?? signal}) before listening:\n${log.join('\n')}`))
+    })
+  })
+
+  return {
+    url,
+    async stop() {
+      if (process_.exitCode !== null || process_.signalCode !== null) {
+        return
+      }
+      process_.kill('SIGTERM')
+      const stopped = await Promise.race([exited, delay(STOP_MS).then(() => null)])
+      if (stopped === null) {
+        process_.kill('SIGKILL')
+        await exited
+      }
+    },
+  }
+}
+
+function gitIn(cwd, env, ...args) {
+  execFileSync('git', args, { cwd, env, stdio: 'ignore' })
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}

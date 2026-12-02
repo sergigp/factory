@@ -22,6 +22,8 @@ pub struct RunEvents<'a> {
     key: &'a TaskKey,
     /// Where the first word goes; taken once it was given.
     accepted: Cell<Option<Sender<Result<(), ApiError>>>>,
+    /// Whether the run held the task, which readers then saw run.
+    held: Cell<bool>,
 }
 
 impl<'a> RunEvents<'a> {
@@ -34,6 +36,7 @@ impl<'a> RunEvents<'a> {
             scheduler,
             key,
             accepted: Cell::new(Some(accepted)),
+            held: Cell::new(false),
         }
     }
 
@@ -44,22 +47,16 @@ impl<'a> RunEvents<'a> {
     }
 
     /// The run failed. A session it left at work ended with it, and
-    /// whoever follows a run that was accepted is told to look again: the
-    /// task is nobody's now.
+    /// whoever follows a run that held the task is told to look again: the
+    /// task is nobody's now. That is also so of a run that failed getting
+    /// ready (its preflight): a reading made meanwhile found the task run.
     pub fn run_failed(&self) {
         if self.scheduler.session_ended(self.key) {
             self.publish(EventKind::AgentFinished);
         }
-        if self.was_accepted() {
+        if self.held.get() {
             self.publish(EventKind::Changed);
         }
-    }
-
-    fn was_accepted(&self) -> bool {
-        let waiting = self.accepted.take();
-        let accepted = waiting.is_none();
-        self.accepted.set(waiting);
-        accepted
     }
 
     fn answer(&self, word: Result<(), ApiError>) {
@@ -75,6 +72,10 @@ impl<'a> RunEvents<'a> {
 }
 
 impl RunObserver for RunEvents<'_> {
+    fn run_held(&self, _slug: &TaskSlug) {
+        self.held.set(true);
+    }
+
     fn run_accepted(&self, _slug: &TaskSlug) {
         self.scheduler.forget_problem(self.key);
         self.answer(Ok(()));
