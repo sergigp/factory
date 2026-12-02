@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { READY, boardTask, theFake } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskCard } from "./TaskCard";
@@ -29,6 +29,20 @@ it("should start planning a backlog task", async () => {
 
   await waitFor(async () => expect((await boardTask("archive-done-todos")).phase).toEqual("planning"));
   expect(asked.refusals).toEqual([]);
+});
+
+it("should disable Start planning in a project that is not ready", async () => {
+  const { asked } = renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={WITHOUT_PLAYBOOKS} />);
+  const start = screen.getByRole("button", { name: "Start planning" });
+
+  await userEvent.click(start);
+
+  expect([start.hasAttribute("disabled"), start.title, (await boardTask("archive-done-todos")).phase, asked.refusals]).toEqual([
+    true,
+    "The project is not ready",
+    "backlog",
+    [],
+  ]);
 });
 
 it("should fail to start planning if the factory refuses", async () => {

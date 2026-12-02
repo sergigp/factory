@@ -32,7 +32,13 @@ export function TaskCard({ task, readiness }: { task: Task; readiness: Readiness
         </>
       )}
       {need === "start" && (
-        <button type="button" className="button compact" onClick={() => app.act(() => startPlanning(app.project, task.slug))}>
+        <button
+          type="button"
+          className="button compact"
+          disabled={!readiness.ready}
+          title={readiness.ready ? undefined : "The project is not ready"}
+          onClick={() => app.act(() => startPlanning(app.project, task.slug))}
+        >
           Start planning
         </button>
       )}

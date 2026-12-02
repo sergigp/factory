@@ -1,8 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import type { ProjectBoard, Readiness } from "../api/factory";
-import { boardProject } from "../test-support/fake-board";
+import type { ProjectBoard } from "../api/factory";
+import { WITHOUT_PLAYBOOKS, boardProject } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { Board } from "./Board";
 
@@ -110,9 +110,3 @@ function columnSummary(column: HTMLElement): string {
   return `${within(column).getByRole("heading").textContent}: ${titles.join(" / ")}`;
 }
 
-const WITHOUT_PLAYBOOKS: Readiness = {
-  ready: false,
-  missing: ["planning", "building", "verification", "publishing"].map(
-    (phase) => `no playbook declared for ${phase}; set \`playbook\` under [${phase}] in the config`,
-  ),
-};
