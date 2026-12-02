@@ -102,6 +102,19 @@ it("should start planning a backlog task", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
 });
 
+it("should disable Start planning and list the missing items while the project is not ready", async () => {
+  theFake().setReadiness("todo-cli", WITHOUT_PLAYBOOKS);
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  const start = within(aside()).getByRole("button", { name: "Start planning" });
+  const move = start.closest("section")!;
+  expect([start.hasAttribute("disabled"), within(move).queryAllByRole("listitem").map((item) => item.textContent)]).toEqual([
+    true,
+    WITHOUT_PLAYBOOKS.missing,
+  ]);
+});
+
 it("should start the agent of a task no agent runs", async () => {
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));

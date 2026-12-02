@@ -27,9 +27,15 @@ export function TaskAside({ detail, readiness, onDone }: { detail: TaskDetail; r
       {need === "start" && (
         <section className="move">
           <h2>Your move</h2>
-          <button type="button" className="button primary" onClick={() => app.act(() => startPlanning(app.project, task.slug))}>
+          <button
+            type="button"
+            className="button primary"
+            disabled={!readiness.ready}
+            onClick={() => app.act(() => startPlanning(app.project, task.slug))}
+          >
             Start planning
           </button>
+          {!readiness.ready && <MissingItems readiness={readiness} />}
         </section>
       )}
       {need === "agent-idle" && (
