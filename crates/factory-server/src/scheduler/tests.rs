@@ -2,6 +2,7 @@
 //! scripts in this process. Each test asks for the passes over the queue
 //! itself, so nothing here depends on when the server would make one.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::domain::agent::agent_exit::AgentExit;
+use factory_core::domain::agent::agent_session::AgentSession;
 use factory_core::domain::pull_request::pull_request::PullRequest;
 use factory_core::domain::pull_request::pull_request_state::PullRequestState;
 use factory_core::domain::task::outcome::Outcome;
@@ -252,6 +254,27 @@ fn it_should_show_why_a_task_of_a_project_that_is_not_ready_waits() {
             ..idle(3)
         })
     );
+}
+
+#[test]
+fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let gone = Arc::new(GoneAtCheck {
+        agents: agents.clone(),
+        checks: AtomicUsize::new(0),
+        gone_at: 2,
+    });
+    let scheduler = scheduler_over(&dir, EventBus::new(), gone, 3);
+
+    scheduler.schedule();
+    let refused = scheduler.wait_idle(LONG).then(|| started(&agents));
+    scheduler.schedule();
+
+    assert_eq!(refused, Some(vec![]));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
 }
 
 #[test]
@@ -1036,6 +1059,32 @@ fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
         dir.paths().root(),
         ports,
     )))
+}
+
+/// Agents whose command is missing at one check only: the `gone_at`th,
+/// counted from 1.
+struct GoneAtCheck {
+    agents: Arc<InMemoryAgentRunner>,
+    checks: AtomicUsize,
+    gone_at: usize,
+}
+
+impl AgentRunner for GoneAtCheck {
+    fn check(&self) -> anyhow::Result<()> {
+        let check = self.checks.fetch_add(1, Ordering::SeqCst) + 1;
+        if check == self.gone_at {
+            anyhow::bail!("the agent's command `claude` was not found");
+        }
+        self.agents.check()
+    }
+
+    fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+        self.agents.run(session)
+    }
+
+    fn finds_worktree(&self, session: &AgentSession) -> bool {
+        self.agents.finds_worktree(session)
+    }
 }
 
 /// A project named `yarrtube`, set up by `init` and no further: it
