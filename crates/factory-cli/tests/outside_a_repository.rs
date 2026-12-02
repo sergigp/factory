@@ -65,9 +65,9 @@ fn it_should_print_only_the_message_of_a_refusal_without_json() {
 fn it_should_report_an_infrastructure_failure_as_internal() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
-    std::fs::write(&home, "not a directory").unwrap();
-
     let server = serve(&home);
+    std::fs::remove_dir_all(&home).unwrap();
+    std::fs::write(&home, "not a directory").unwrap();
 
     let output = factory(&server.address, dir.path(), &["projects", "--json"]);
 

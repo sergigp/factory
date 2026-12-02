@@ -5,7 +5,7 @@
 - `PlaybookName` splits on `/` into one or two parts and checks each with today's kebab-case rule, not `Path` normalisation: no part can be `.`, `..` or empty, so no containment check is needed.
 - Resolution stays `dir.join(format!("{name}.md"))`: the OS follows symlinked directories, no `canonicalize` (it would change the `playbook` path shown in status).
 - Frontmatter `name`: the factory never reads it (`parse` reads only `phase` and `description`), so it is left alone, not compared with the last part.
-- `factory serve` creates the factory home at start (`create_dir_all` of `api.home()` in `server::launch`, before binding), not left to a `mkdir` in the docs; never the playbooks dir (a real dir would catch the documented `ln -s` inside it).
+- `factory serve` creates the factory home at start (`create_dir_all` of `api.home()` in `server::launch`, once the `Api` is built, before serving), not left to a `mkdir` in the docs; never the playbooks dir (a real dir would catch the documented `ln -s` inside it).
 - No new or changed public types or ports; `FilePlaybookRepository::write` (test support) creates the set folder.
 - HTTP API, CLI and stored files: none; only the `invalid-input` text, the `factory init` config hint and `factory serve` creating the home change. `playbook-not-found` already prints `<name>.md`, so it names `typescript/build.md` with no code change.
 - Out of scope: a set-level config key, scanning or validating `references/`, moving `playbooks/`, the phase skills (none says a playbook has no companions), the desktop (shows no playbook name), old installs whose `~/.factory/playbooks` is a real folder (alpha).

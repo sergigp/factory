@@ -13,7 +13,7 @@
 - [x] 2.5 `readiness_checker::it_should_list_an_invalid_playbook_name_with_the_rule` — `a/b/c` declared: `missing` has the new invalid-name message; the config still loads.
 - [x] 2.6 `cli::status::it_should_show_a_set_playbook_by_its_path` — `playbook` is `<home>/playbooks/typescript/build.md` for a task in `building`.
 - [x] 2.7 `task_runner::it_should_run_a_phase_with_set_playbooks` — every phase declared as `typescript/<phase>`: running a task in `building` is not refused and starts the building agent.
-- [ ] 2.8 `http::tests::it_should_create_the_factory_home_when_it_starts` — the server creates a missing factory home when it starts, and no `playbooks` folder in it.
+- [x] 2.8 `http::tests::it_should_create_the_factory_home_when_it_starts` — the server creates a missing factory home when it starts, and no `playbooks` folder in it.
 
 ## 3. Infrastructure adapters (TDD)
 
