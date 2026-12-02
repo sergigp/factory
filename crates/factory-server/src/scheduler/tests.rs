@@ -278,6 +278,33 @@ fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
 }
 
 #[test]
+fn it_should_announce_a_change_of_readiness() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, Arc::new(InMemoryAgentRunner::with(vec![])), 3);
+
+    scheduler.schedule();
+    scheduler.schedule();
+    let unchanged = all(&mut heard);
+    declare_playbooks(&dir, NOT_READY);
+    scheduler.schedule();
+    scheduler.schedule();
+
+    assert_eq!(unchanged, vec![]);
+    assert_eq!(
+        all(&mut heard),
+        vec![Event {
+            project: NOT_READY.to_string(),
+            task: None,
+            kind: EventKind::Changed,
+        }]
+    );
+}
+
+#[test]
 fn it_should_start_agents_again_once_it_is_resumed() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);

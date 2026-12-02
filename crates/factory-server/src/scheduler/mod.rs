@@ -114,7 +114,6 @@ struct State {
     /// Why the tasks could not be read the last time, if they could not.
     unreadable: Option<String>,
     /// Each project's readiness as the last pass found it.
-    #[allow(dead_code)]
     readiness: HashMap<String, ReadinessView>,
 }
 
@@ -373,7 +372,28 @@ impl Scheduler {
     /// Remembers each project's readiness, and says when it changed since
     /// the last pass: `changed` for the project. A project seen for the
     /// first time changed nothing.
-    fn note_readiness(&self, _board: &ProjectBoardListView) {}
+    fn note_readiness(&self, board: &ProjectBoardListView) {
+        let changed: Vec<String> = {
+            let mut state = self.state();
+            board
+                .projects
+                .iter()
+                .filter(|project| {
+                    let last =
+                        (state.readiness).insert(project.name.clone(), project.readiness.clone());
+                    last.is_some_and(|last| last != project.readiness)
+                })
+                .map(|project| project.name.clone())
+                .collect()
+        };
+        changed.into_iter().for_each(|project| {
+            self.inner.events.publish(Event {
+                project,
+                task: None,
+                kind: EventKind::Changed,
+            })
+        });
+    }
 
     /// Says on the error stream that the tasks cannot be read, once per
     /// reason, and that they can again: a scheduler that starts nothing
