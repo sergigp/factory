@@ -359,7 +359,7 @@ fn it_should_fail_to_run_a_task_an_agent_already_runs() {
 }
 
 #[test]
-fn it_should_tell_nobody_of_a_task_whose_agent_cannot_be_started() {
+fn it_should_say_a_task_changed_once_its_agent_could_not_be_started() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
     let agents = Arc::new(InMemoryAgentRunner::missing(
@@ -385,7 +385,7 @@ fn it_should_tell_nobody_of_a_task_whose_agent_cannot_be_started() {
             ..idle(3)
         })
     );
-    assert_eq!(all(&mut heard), vec![]);
+    assert_eq!(all(&mut heard), vec![event(SLUG, EventKind::Changed)]);
     assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
 }
 
@@ -446,24 +446,6 @@ fn it_should_fail_to_run_a_task_whose_agent_cannot_be_started() {
 /// The run held the task while it checked what its agent needs: a client
 /// that read the task meanwhile saw an agent running it, and must hear
 /// that none does.
-#[test]
-fn it_should_say_a_task_changed_once_its_agent_could_not_be_started() {
-    let dir = TestFactoryDir::new();
-    project(&dir, &[waiting(SLUG, 0)]);
-    let agents = Arc::new(InMemoryAgentRunner::missing(
-        "the agent's command `claude` was not found",
-    ));
-    let events = EventBus::new();
-    let mut heard = events.subscribe();
-    let scheduler = scheduler(&dir, events, agents, 3);
-
-    scheduler.schedule();
-
-    assert!(scheduler.wait_idle(LONG));
-    assert!(scheduler.status().unwrap().queue[0].problem.is_some());
-    assert_eq!(all(&mut heard), vec![event(SLUG, EventKind::Changed)]);
-}
-
 #[test]
 fn it_should_fail_to_run_a_task_in_a_phase_where_no_agent_works() {
     let dir = TestFactoryDir::new();
