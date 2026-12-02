@@ -5,7 +5,7 @@ use anyhow::{Context, bail};
 
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::phase::Phase;
-use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR};
 
 const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows (<name>.md in ~/.factory/playbooks; a\n# phase without one does not run), and commands the factory runs itself before the\n# task may leave the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
 const COMMANDS_HINT: &str = "\n# Commands the factory runs itself to check a task's gates, in the task's worktree.\n# [commands]\n# build = \"cargo build\"\n# test = \"cargo test\"\n# lint = \"cargo clippy -- -D warnings\"\n";
@@ -76,6 +76,14 @@ impl TomlConfigRepository {
     /// A project's home is named after its repository's directory, so one
     /// named `playbooks` would be the shared playbooks folder.
     fn ensure_not_playbooks(&self) -> anyhow::Result<()> {
+        let home = self.paths.home();
+        if home.file_name().is_some_and(|name| name == PLAYBOOKS_DIR) {
+            bail!(
+                "a repository named `{PLAYBOOKS_DIR}` cannot be a project: {} holds the shared \
+                 playbooks; rename the repository's directory or set FACTORY_HOME",
+                home.display()
+            );
+        }
         Ok(())
     }
 

@@ -46,6 +46,19 @@ pub fn client_over(dir: &TestFactoryDir, ports: Ports) -> Client {
     )
 }
 
+/// The command line in the repository at `root`, in the factory whose
+/// home is `home`, with nothing outside the factory's files.
+pub fn client_in(home: &Path, root: &Path) -> Client {
+    in_process(
+        Api::over(Arc::new(TestWiring::new(
+            home,
+            root,
+            Ports::fake(clock(), home.join("playbooks")),
+        ))),
+        ProjectSelector::directory(root),
+    )
+}
+
 /// The command line in a directory that is no repository, in the factory
 /// whose home is `home`, asked to act on `project`.
 pub fn client_outside(home: &Path, project: Option<&str>) -> Client {

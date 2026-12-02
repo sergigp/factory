@@ -2,6 +2,10 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::task::task_slug::TaskSlug;
 
+/// The one library of playbooks, shared by every project, in the factory's
+/// home. No project may take its name.
+pub const PLAYBOOKS_DIR: &str = "playbooks";
+
 /// Where the factory keeps a project's files: everything lives in the
 /// project's home, `~/.factory/<project>/`, so nothing is added to the
 /// repository.

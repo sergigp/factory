@@ -20,7 +20,7 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        client, client_outside, commit_config, config_repository, some_config,
+        client, client_in, client_outside, commit_config, config_repository, some_config,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::infrastructure::repositories::toml_config_repository::{
@@ -95,6 +95,27 @@ mod tests {
             configs.find().unwrap(),
             Some(FactoryConfig::initial(dir.paths().root()))
         );
+    }
+
+    #[test]
+    fn it_should_refuse_a_repository_named_playbooks() {
+        let home = tempfile::tempdir().unwrap();
+        let repository = home.path().join("playbooks");
+
+        let response = run(&client_in(home.path(), &repository), None);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "internal",
+                format!(
+                    "a repository named `playbooks` cannot be a project: {} holds the shared \
+                     playbooks; rename the repository's directory or set FACTORY_HOME",
+                    home.path().join("playbooks").display()
+                )
+            ))
+        );
+        assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
     }
 
     #[test]
