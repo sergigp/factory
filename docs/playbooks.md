@@ -2,7 +2,7 @@
 
 How a project tells the factory how to do the work of a phase, and what a playbook must look like.
 
-The factory knows phases, gates and outcomes ([phase.md](phase.md), [phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**. The problems that led here are in [tooling-coupling.md](tooling-coupling.md).
+The factory knows phases, gates and outcomes ([phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**.
 
 > **Status:** built: declaring playbooks, findings, questions, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks).
 
@@ -49,7 +49,7 @@ playbook = "pr-with-evidence"
   A set of playbooks says which checks it needs; [../playbooks/README.md](../playbooks/README.md) has them for the OpenSpec set.
 - The planning table also takes `plan`: where a task's plan goes, relative to its worktree (`plan = "openspec/changes/{task}"`). The factory never reads the plan. It shows the path as `plan` in `factory status`, so a driver or a board can open it without knowing the planning tool.
 - A name resolves to `~/.factory/playbooks/<name>.md`. There is one library, at user level; a repository does not carry playbooks.
-- **A phase with no playbook declared does not run.** The server refuses to start an agent, saying `no playbook declared for <phase>`, for that phase and for any still ahead of the task. There is no built-in fallback.
+- **A project with a phase that has no playbook declared does not run.** A missing playbook for any agent phase makes the whole project not ready, whatever phase its tasks are in: the server starts no agent, and `factory plan` and `factory build` refuse (`project-not-ready`). The reason names the phase and the fix: `no playbook declared for <phase>; set `playbook` under [<phase>] in the config`. There is no built-in fallback.
 - A declared playbook whose file is missing is the same error.
 - `factory status <task> --json` shows the file of the current phase's playbook as `playbook`, so the phase skill does no lookup of its own. When the phase has none it can use, it shows `playbook_problem` instead, with the reason.
 - `factory config` shows the name declared for each phase.
@@ -285,6 +285,5 @@ Most playbooks start as a command written for a human at the keyboard. Convertin
 ## Not covered here
 
 - **Closing the plan.** With OpenSpec a change is archived once it is merged. The factory stops at the pull request, so nothing does that today.
-- **A human who wants the plan updated instead of the code.** A decision on a finding is `fix` or `leave`. "The code is right, update the plan" has no decision of its own: today it is `leave`, with the stale plan noted in the finding's risk.
 - **A missing playbook is not checked by the gate.** The server starts nothing without one, and the phase skill refuses to run; nothing in the binary stops a task driven by hand from being reported done without one.
 - Evidence and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).

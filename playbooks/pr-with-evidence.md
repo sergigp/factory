@@ -22,8 +22,8 @@ Beyond what every playbook receives:
   must show) and, if present, its `## Manual checks for the reviewer`.
 - The verification report: the output of `factory finding list <task> --markdown`.
   Paste it as it is; never write that section by hand.
-- `pull_request_url` in the task's status: set when an earlier try of this phase
-  already opened the pull request.
+- `gh pr view <task>`: shows the pull request if an earlier try of this phase
+  already opened it.
 - The `create-pull-request` skill, for the title, the template and the rules of each
   section. If it is not available: a Conventional Commits title, and a body with
   Why, What changes, Evidence and Verification sections.

@@ -7,8 +7,9 @@ argument-hint: "<task-slug>"
 # Factory: building
 
 **Deliverable:** the plan implemented, with tests, committed.
-**Gate (checked by the binary):** work committed, every task of the plan done, and
-the repository's build, test and lint commands pass.
+**Gate (checked by the binary):** work committed, no question left open, the building
+checks the project declares (every task of the plan done, for example), and the
+repository's build, test and lint commands pass.
 
 How the plan is implemented is the project's business: it is in the playbook, not
 here.

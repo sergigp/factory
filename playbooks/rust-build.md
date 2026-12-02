@@ -47,8 +47,8 @@ Beyond what every playbook receives:
      already built, there is nothing to add: say so when you finish, and do not make
      an empty commit.
 
-3. **After a failed gate** (failed rounds above 0): read which checks failed in the
-   task's history and fix those first.
+3. **After a failed gate**: `failed_checks` in the status lists the checks that
+   failed last time. Fix those first.
 
 4. **Implement the pending tasks in order.** For each:
    - Confirm the checkbox at the task's source path and line still matches its

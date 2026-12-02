@@ -14,13 +14,17 @@ are in [docs/playbooks.md](../docs/playbooks.md).
 The first three are one set: they share a plan format, an OpenSpec change named after
 the task.
 
-They are kept here to be reviewed. To use them, link them into the factory's
-playbooks directory:
+They are the set the [README](../README.md) installs: copy them into the
+factory's playbooks directory:
 
 ```bash
 mkdir -p ~/.factory/playbooks
-ln -s "$PWD"/playbooks/{openspec-plan,rust-build,rust-audit,pr-with-evidence}.md ~/.factory/playbooks/
+cp playbooks/{openspec-plan,rust-build,rust-audit,pr-with-evidence}.md ~/.factory/playbooks/
 ```
+
+The skills they name (`rust-architect`, `create-pull-request`) need the `Skill` tool,
+which is not in the agent's default `allowed_tools`: in a run with nobody present they
+are refused, and the playbook's fallback applies, unless the project allows the tool.
 
 and declare them in the project's config (`factory init` shows where it is), with
 the checks this set needs. The factory knows no plan format, so "the plan validates"

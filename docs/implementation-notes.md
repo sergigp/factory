@@ -1,6 +1,6 @@
 # Implementation notes
 
-Early thinking on how the factory works, kept up to date as it is built. [how-it-works.md](how-it-works.md) describes what exists, with diagrams. The "what" is defined in [phase.md](phase.md), [phases.md](phases.md) and [flow.md](flow.md).
+Early thinking on how the factory works, kept up to date as it is built. [how-it-works.md](how-it-works.md) describes what exists, with diagrams. The "what" is defined in [phases.md](phases.md).
 
 ## Binary, skills and driver
 
@@ -14,11 +14,12 @@ The binary routes; the agent decides. An agent is bad at limiting itself, so cap
 
 ### Binary verbs
 
-As built in the first slice.
+The verbs as they are today. [openspec/specs/cli](../openspec/specs/cli/spec.md) is the reference.
 
 | Verb | What it does |
 |---|---|
 | `factory init` | Sets the factory up for a repository: writes the project's `config.toml` in the factory's home. Nothing is written inside the repository. |
+| `factory projects` | Lists the projects the factory knows. |
 | `factory config` | Shows the configuration in effect, so an agent never needs to know where it is stored. |
 | `factory add "<description>"` | Creates a task record in Backlog. The slug is derived from the description, or given with `--slug`. |
 | `factory list [--waiting]` | Lists tasks with their phase and, if blocked, why. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
@@ -34,9 +35,12 @@ As built in the first slice.
 | `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
 | `factory advance <task>` | Acts on the reported outcome: checks the gate itself, then moves the task, or counts a failed round. |
 | `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions and the decisions on its findings (`F2=fix`), unblocks the task and resets the rounds. While a question is open or a finding still waits for a decision, the task stays blocked. |
+| `factory question add\|list <task>` | The agent asks a question; anyone lists what the task asked, with the answers. See [playbooks.md](playbooks.md#questions). |
+| `factory finding add\|list\|fixed <task>` | The agent records what verification found, lists it (`--markdown` renders the verification report), and marks a decided fix as done. See [playbooks.md](playbooks.md#findings). |
 | `factory close <task>` | Published to Closed, once the pull request is merged: removes the worktree and the branch. |
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or closed task, which frees its slug. |
+| `factory serve` | Starts the factory server, which every other verb is a client of, and which runs the agents. |
 
 `factory plan` is named after its phase because it starts it. The agents' phases have no verb of their own: the server starts whichever one the task is in, by itself or when `factory run` asks. `build` is named after the phase it starts too. `feedback`, `answer` and `cancel` are human verdicts, and `report`, `gate` and `advance` are the protocol agents use, so they keep their names.
 
@@ -75,8 +79,8 @@ Later drivers reuse the same verbs and skills, so nothing built for an earlier d
 One Cargo workspace holds every front end, so the command line and the desktop app are built on the same code and can be worked on in parallel.
 
 - `crates/factory-core`: the library. Domain, storage and adapters, the read models both front ends show (`views`), the composition root (`wiring::Services`), which builds every service and owns the per-task lock, and the API (`api`): a `Command` per verb that changes state and a `Query` per verb that reads, sent to `Api` with a `ProjectSelector` (the caller's directory, or a project's name). It answers with a view (`Reply`) or an `ApiError` carrying the error's code. What the services reach outside the factory's files (time, git, GitHub, the shell, agents) comes from a `Wiring`, so tests run the API over a temp directory and fakes.
-- `crates/factory-server`: `factory serve`. The API over HTTP with `axum` (`http`, one route per verb, under `/api/v1`), the event stream (`events`), and `Factory`, which runs a command and publishes what it changed. The agent scheduler is still to come. See [server.md](server.md).
-- `crates/factory-cli`: the `factory` binary. It parses arguments, sends one command or query through a `Transport` (`cli::client::Client`) and prints the view. The binary's transport is HTTP to the factory server (`HttpTransport`, with `ureq`); the tests' one calls the API in-process (`InProcessTransport`). `serve` starts the server. `run` is not in the API yet: it calls `TaskRunner` directly, in its own process.
+- `crates/factory-server`: `factory serve`. The API over HTTP with `axum` (`http`, one route per verb, under `/api/v1`), the event stream (`events`), and `Factory`, which runs a command and publishes what it changed. The agent scheduler (`scheduler`), which starts the agents and serves `factory run`. See [server.md](server.md).
+- `crates/factory-cli`: the `factory` binary. It parses arguments, sends one command or query through a `Transport` (`cli::client::Client`) and prints the view. The binary's transport is HTTP to the factory server (`HttpTransport`, with `ureq`); the tests' one calls the API in-process (`InProcessTransport`). `serve` starts the server. `run` and `scheduler` go to the server's scheduler, not to the core's API.
 - `apps/desktop`: the desktop board, described in [desktop-app.md](desktop-app.md). A member of the workspace but not a default member, so building and testing the core and the command line stay fast.
 - The core's fakes, temp-directory helpers and shared test values (`test_support`) are behind its `test-support` feature, for the tests of the crates built on it.
 
@@ -94,14 +98,14 @@ State is split into four layers, each with one owner.
 
 | Layer | What it holds | Lives in | Written by |
 |---|---|---|---|
-| Task state | phase, why it is blocked, round counters, PR link, session ids | task file | binary only |
+| Task state | phase, why it is blocked, round counters, PR link, note, comment, history | task file | binary only |
 | Work state | code, commits, ticked tasks, the OpenSpec change | the worktree | agent |
 | Conversation | what the agent was thinking, questions it asked | the agent session | agent runtime |
 | Phase outcome | result of the phase, with reason, questions or verdict | task file, with the task's history | agent, through `factory report` |
 
 Consequences:
 
-- **A crash loses nothing.** The worktree has the work, the task file has the phase, and the session id lets a driver resume or start fresh in the same phase.
+- **A crash loses nothing.** The worktree has the work and the task file has the phase, so a fresh agent starts again in the same phase.
 - **The outcome is the contract** between agent and binary. The binary trusts only that and the gate results.
 - **Task files live outside the repository**, in the factory's home, one project per repository.
 
@@ -114,15 +118,15 @@ The factory writes nothing inside a repository, so a team is not made to see it.
 - `worktrees/<slug>/`: the task's worktree, outside the repository so its tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
 - One slug names the task, its worktree, its branch and its OpenSpec change.
 
-In this repository, the phase skills live under `skills/` in the root, where they can be reviewed. They are installed into `~/.claude/skills/` to be used.
+In this repository, the phase skills live under `skills/` in the root, where they can be reviewed. The four phase skills are compiled into the binary, which sends the current phase's skill as the agent's prompt (`factory instructions <task>` prints it). Linking them into `~/.claude/skills/` is only for driving a task by hand from an agent session.
 
 ### Skills, not commands
 
-Phase instructions are skills, one per phase and named after it: `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, plus the driver `factory-next`. OpenSpec made the same move, from per-tool command files to skills, because skills are read by many agents while commands need a different format and location per tool. A narrow description ("use when a factory task is in `building`") keeps a skill from starting on its own.
+Phase instructions are skills, one per phase and named after it: `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, plus `factory-next`, the driver for a session run by hand. OpenSpec made the same move, from per-tool command files to skills, because skills are read by many agents while commands need a different format and location per tool. A narrow description ("use when a factory task is in `building`") keeps a skill from starting on its own.
 
 ## What happens per phase
 
-1. The driver starts the phase's skill in a fresh agent session, or resumes the session if the task was paused.
+1. The driver starts the phase's skill in a fresh agent session, every time, also when the task resumes after an answer.
 2. The agent does the work and reports an outcome with `factory report`.
 3. The binary checks the gate itself.
 4. The binary applies the transition and updates the task file, or refuses.
@@ -131,7 +135,7 @@ Phase instructions are skills, one per phase and named after it: `factory-plan`,
 
 - **Rules in deterministic code, not in a prompt.** The transition table, gates and caps are enforced by the binary.
 - **Fresh session per phase.** Verification in particular must not share context with building. An orchestrating agent uses a subagent per phase.
-- **Objective gates before trust.** Build, tests, lint and change validation are checked by the binary. An agent saying "done" is not enough.
+- **Objective gates before trust.** Build, tests, lint and the checks each phase declares are run by the binary. An agent saying "done" is not enough.
 - **Bounded loops.** Every loop has a cap, and reaching it blocks the task.
 - **Allowlisted permissions** for unattended runs, rather than skipping permission checks.
 - **Logs per phase:** transcript, duration, outcome. These are also the data for deciding later what can be trusted to run without review.
@@ -156,18 +160,3 @@ An unattended agent cannot ask a question interactively:
 4. The driver runs the phase again; the agent reads the answers from the factory.
 
 Every agent phase works this way, planning included. Verification asks through its findings instead, decided with the same `factory answer` (`F2=fix`). The shapes are in [playbooks.md](playbooks.md).
-
-## Mapping to existing tooling
-
-What already exists and which phase it covers. Phase skills wrap these pieces rather than replace them.
-
-| Phase | Existing piece | Gap |
-|---|---|---|
-| Planning | OpenSpec propose flow; `/handoff` creates the worktree and starts an agent | no trigger from a task record; OpenSpec explore not used yet |
-| Building | `/opsx:apply` | must report an outcome |
-| Verification | `/rust:audit-change`, `/typescript:audit-change` | must report a structured outcome and a findings list; findings that need a decision must go to a human instead of being decided in place |
-| Publishing | `/openspec:finish`, `create-pull-request` skill | evidence requirements are not declared anywhere yet; `/openspec:finish` archives the change, which must move to after approval |
-
-## Evidence
-
-Publishing must know which evidence a task needs (screenshots, command output, diagrams). The proposal is that planning declares it in the change, so the publishing gate has something concrete to check.

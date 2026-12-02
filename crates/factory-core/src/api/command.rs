@@ -50,7 +50,7 @@ pub enum Command {
     },
     /// Record a finding of verification.
     FindingAdd { task: String, finding: FindingInput },
-    /// Mark findings a human decided to fix as fixed.
+    /// Mark findings a human decided to fix, or plan gaps the plan now covers, as fixed.
     FindingFixed { task: String, ids: Vec<String> },
 }
 
