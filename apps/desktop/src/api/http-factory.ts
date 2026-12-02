@@ -7,7 +7,6 @@ import {
   type Finding,
   type GateCheck,
   type HistoryEntry,
-  type Phase,
   type ProjectBoard,
   type Question,
   type RefusalCode,
@@ -20,9 +19,6 @@ import type { ServerEvents } from "./server-events";
 const API_ROOT = "/api/v1";
 /** What stands in a route for a name that travels in the query instead. */
 const ELSEWHERE = "-";
-/** A session's log is named after when it started and its phase, with a
- * number when another session of the phase started in the same second. */
-const LOG_NAME = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-(.+?)(?:-\d+)?\.jsonl$/;
 
 type Fetch = typeof fetch;
 type Query = Record<string, string>;
@@ -56,13 +52,13 @@ export function createHttpFactory(address: string, send: Fetch, events: ServerEv
   return {
     board: () => get<ProjectBoard[]>({ path: "/tasks", query: {} }),
     task: async (project, slug) => {
-      const [task, questions, findings, history, plan, logs] = await Promise.all([
+      const [task, questions, findings, history, plan, timeline] = await Promise.all([
         get<Task>(ofTask(project, slug)),
         get<{ questions: Question[] }>(ofTask(project, slug, "/questions")),
         get<{ findings: Finding[] }>(ofTask(project, slug, "/findings")),
         get<HistoryEntry[]>(ofTask(project, slug, "/history")),
         get<{ files: { path: string; content: string }[] }>(ofTask(project, slug, "/plan")),
-        get<{ logs: { name: string }[] }>(ofTask(project, slug, "/logs")),
+        get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline")),
       ]);
       return {
         task,
@@ -70,7 +66,7 @@ export function createHttpFactory(address: string, send: Fetch, events: ServerEv
         findings: findings.findings,
         history,
         plan_files: plan.files.map((file) => ({ path: file.path, markdown: file.content })),
-        sessions: logs.logs.map((log) => session(log.name, task)),
+        sessions: timeline.entries.flatMap(sessionOf),
       };
     },
     add: (project, description, slug) => ask<Task>("POST", ofProject(project, "/tasks"), { description, slug }),
@@ -152,13 +148,11 @@ function answerRequest(given: Answer) {
   };
 }
 
-/** What a log's name says about its session. The server keeps no outcome
- * per session: the task's history has what each phase ended with. */
-function session(log: string, task: Task): AgentSession {
-  const named = LOG_NAME.exec(log);
-  if (!named) {
-    return { at: task.updated_at, phase: task.phase, log, ended: null, seconds: null, outcome: null };
+/** A session of the timeline, as the app shows it. */
+function sessionOf(entry: TimelineEntry): AgentSession[] {
+  if (entry.kind !== "session") {
+    return [];
   }
-  const [, year, month, day, hour, minute, second, phase] = named;
-  return { at: `${year}-${month}-${day}T${hour}:${minute}:${second}Z`, phase: phase as Phase, log, ended: null, seconds: null, outcome: null };
+  const { at, phase, log, ended, seconds, outcome } = entry;
+  return [{ at, phase, log, ended, seconds, outcome }];
 }

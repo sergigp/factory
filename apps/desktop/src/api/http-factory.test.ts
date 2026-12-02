@@ -22,7 +22,20 @@ it("should show a task with its questions, findings, history, plan and sessions"
     answer(200, { slug: "add-tags", open: 0, findings: [] }),
     answer(200, [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }]),
     answer(200, { slug: "add-tags", files: [{ path: "proposal.md", content: "## Why\n" }] }),
-    answer(200, { slug: "add-tags", logs: [{ name: "20261201T101500Z-planning.jsonl", bytes: 12 }] }),
+    answer(200, {
+      slug: "add-tags",
+      entries: [
+        {
+          kind: "session",
+          at: "2026-12-01T10:15:00+00:00",
+          phase: "planning",
+          log: "20261201T101500Z-planning.jsonl",
+          ended: null,
+          seconds: null,
+          outcome: null,
+        },
+      ],
+    }),
   ]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
@@ -34,7 +47,7 @@ it("should show a task with its questions, findings, history, plan and sessions"
     findings: [],
     history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }],
     plan_files: [{ path: "proposal.md", markdown: "## Why\n" }],
-    sessions: [{ at: "2026-12-01T10:15:00Z", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null }],
+    sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null }],
   });
   expect(server.requests.map((request) => request.url)).toEqual([
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags",
@@ -42,11 +55,11 @@ it("should show a task with its questions, findings, history, plan and sessions"
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/findings",
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/history",
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/plan",
-    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs",
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/timeline",
   ]);
 });
 
-it("should read the phase of a numbered session log", async () => {
+it("should read the sessions from the timeline", async () => {
   const server = stubServer([
     answer(200, task("add-tags")),
     answer(200, { slug: "add-tags", open: 0, questions: [] }),
@@ -55,9 +68,18 @@ it("should read the phase of a numbered session log", async () => {
     answer(200, { slug: "add-tags", files: [] }),
     answer(200, {
       slug: "add-tags",
-      logs: [
-        { name: "20261201T101500Z-building.jsonl", bytes: 12 },
-        { name: "20261201T101500Z-building-2.jsonl", bytes: 12 },
+      entries: [
+        { kind: "history", at: "2026-12-01T10:00:00+00:00", phase: "backlog", event: "created", from: "backlog", to: "backlog", note: null },
+        {
+          kind: "session",
+          at: "2026-12-01T10:15:00+00:00",
+          phase: "planning",
+          log: "20261201T101500Z-planning.jsonl",
+          ended: "the agent ended",
+          seconds: 75,
+          outcome: "done",
+        },
+        { kind: "gate", at: "2026-12-01T10:16:00+00:00", phase: "planning", passed: true, checks: [] },
       ],
     }),
   ]);
@@ -65,9 +87,18 @@ it("should read the phase of a numbered session log", async () => {
 
   const detail = await factory.task("todo-cli", "add-tags");
 
-  expect(detail.sessions).toEqual([
-    { at: "2026-12-01T10:15:00Z", phase: "building", log: "20261201T101500Z-building.jsonl", ended: null, seconds: null, outcome: null },
-    { at: "2026-12-01T10:15:00Z", phase: "building", log: "20261201T101500Z-building-2.jsonl", ended: null, seconds: null, outcome: null },
+  expect([detail.sessions, server.requests[server.requests.length - 1]?.url]).toEqual([
+    [
+      {
+        at: "2026-12-01T10:15:00+00:00",
+        phase: "planning",
+        log: "20261201T101500Z-planning.jsonl",
+        ended: "the agent ended",
+        seconds: 75,
+        outcome: "done",
+      },
+    ],
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/timeline",
   ]);
 });
 
