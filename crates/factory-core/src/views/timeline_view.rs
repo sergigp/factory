@@ -105,7 +105,89 @@ impl From<TimelineEntry> for TimelineEntryView {
 }
 
 impl fmt::Display for TimelineView {
-    fn fmt(&self, _f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Ok(())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.entries.iter().try_for_each(|entry| entry.fmt(f))
+    }
+}
+
+/// One line, `YYYY-MM-DD HH:MM:SS  [<phase>]  <what>`.
+impl fmt::Display for TimelineEntryView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::History {
+                at,
+                event,
+                from,
+                to,
+                note,
+                ..
+            } => {
+                let phases = match from == to {
+                    true => format!("[{from}]"),
+                    false => format!("[{from}] -> [{to}]"),
+                };
+                let note = note.as_ref().map(|note| format!(": {note}"));
+                writeln!(
+                    f,
+                    "{}  {phases}  {event}{}",
+                    when(at),
+                    note.unwrap_or_default()
+                )
+            }
+            Self::Session {
+                at,
+                phase,
+                log,
+                ended,
+                seconds,
+                outcome,
+            } => {
+                let ended = ended.as_deref().unwrap_or("no end recorded");
+                let duration = seconds
+                    .map(|seconds| format!(", {}m {}s", seconds / 60, seconds % 60))
+                    .unwrap_or_default();
+                let outcome = outcome.as_deref().unwrap_or("nothing");
+                writeln!(
+                    f,
+                    "{}  [{phase}]  session {log}: {ended}{duration}, reported {outcome}",
+                    when(at)
+                )
+            }
+            Self::Gate { .. } => Ok(()),
+            Self::RunFailed { at, phase, message } => {
+                writeln!(f, "{}  [{phase}]  run failed: {message}", when(at))
+            }
+        }
+    }
+}
+
+/// An RFC 3339 time as `YYYY-MM-DD HH:MM:SS`; one shorter is shown as it is.
+fn when(at: &str) -> String {
+    at.get(..19).unwrap_or(at).replace('T', " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_print_a_session_line() {
+        let view = TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![TimelineEntryView::Session {
+                at: "2026-12-02T11:50:00+00:00".to_string(),
+                phase: "building".to_string(),
+                log: "20261202T115000Z-building.jsonl".to_string(),
+                ended: Some("the agent exited with status 1".to_string()),
+                seconds: Some(75),
+                outcome: None,
+            }],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "2026-12-02 11:50:00  [building]  session 20261202T115000Z-building.jsonl: the \
+             agent exited with status 1, 1m 15s, reported nothing\n"
+        );
     }
 }
