@@ -229,6 +229,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_name_the_check_that_needs_a_missing_program() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            planning: PhaseConfig::with_playbook("openspec-plan")
+                .with_check("plan validates", "openspec validate {task} --strict"),
+            ..declared()
+        };
+        let checker = checker(
+            &dir,
+            &config,
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::empty()),
+            FakeProgramFinder::without(&["openspec"]),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "`openspec`, run by the planning check 'plan validates', was not found in the \
+                 factory server's PATH (/usr/bin:/bin)"
+                    .to_string()
+            ]))
+        );
+    }
+
     /// The readiness of a project configured with `config`, whose playbooks
     /// directory has a playbook for every phase.
     fn checker(
