@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { Refusal, type AgentSession } from "../api/factory";
+import { Refusal, type AgentSession, type Outcome } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { ChecksPanel } from "./ChecksPanel";
@@ -61,6 +61,28 @@ it("should list the agent sessions, the latest first, each with its log", async 
   const rows = within(screen.getByRole("heading", { name: "Agent sessions" }).closest("section")!).getAllByRole("listitem");
   await user.click(within(rows[1]!).getByRole("button", { name: "Open log" }));
 
-  expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual(["Building · done", "Planning"]);
+  expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual(["Building · reported done", "Planning · reported nothing"]);
   expect(asked.dialogs).toEqual([{ name: "log", slug: "shell-completions", log: "logs/a.jsonl" }]);
+});
+
+it("should show each session's outcome", async () => {
+  const session = (log: string, outcome: Outcome | null): AgentSession => ({
+    at: "2026-11-29T10:00:00Z",
+    phase: "planning",
+    log,
+    ended: "the agent ended",
+    seconds: 75,
+    outcome,
+  });
+  const sessions = [session("logs/a.jsonl", null), session("logs/b.jsonl", "needs-human"), session("logs/c.jsonl", "plan-gap"), session("logs/d.jsonl", "done")];
+
+  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={sessions} />);
+
+  const rows = within(screen.getByRole("heading", { name: "Agent sessions" }).closest("section")!).getAllByRole("listitem");
+  expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual([
+    "Planning · reported done",
+    "Planning · reported a gap in the plan",
+    "Planning · stopped for you",
+    "Planning · reported nothing",
+  ]);
 });

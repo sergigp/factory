@@ -4,7 +4,7 @@ import type { AgentSession, GateCheck, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { clock, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
-import { phaseLabel } from "../board/task-text";
+import { outcomeWords, phaseLabel } from "../board/task-text";
 
 type Checks =
   | { status: "not-run" }
@@ -95,8 +95,7 @@ export function Sessions({ slug, sessions }: { slug: string; sessions: AgentSess
           <li key={session.log}>
             <span className="when muted">{clock(session.at, now)}</span>
             <span className="grow">
-              {phaseLabel(session.phase)}
-              {session.outcome !== null && ` · ${session.outcome}`}
+              {phaseLabel(session.phase)} · {outcomeWords(session.outcome)}
             </span>
             <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug, log: session.log })}>
               Open log
