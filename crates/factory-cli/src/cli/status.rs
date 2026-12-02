@@ -215,6 +215,71 @@ mod tests {
     }
 
     #[test]
+    fn it_should_show_the_checks_of_a_failed_gate_after_a_stall_in_the_same_phase() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let failed = after(
+            task_in(Phase::Building),
+            "gate failed",
+            Phase::Building,
+            Phase::Building,
+            Some("lint"),
+        );
+        task_repository(&dir, &[stalled(failed, Phase::Building, 2)]);
+
+        let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
+
+        assert_eq!(response, Ok(Some("lint".to_string())));
+    }
+
+    #[test]
+    fn it_should_not_show_the_checks_of_an_earlier_phase_after_a_stall() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let failed = after(
+            task_in(Phase::Building),
+            "gate failed",
+            Phase::Building,
+            Phase::Building,
+            Some("lint"),
+        );
+        let moved = Task {
+            phase: Phase::Verification,
+            ..after(failed, "done", Phase::Building, Phase::Verification, None)
+        };
+        task_repository(&dir, &[stalled(moved, Phase::Verification, 1)]);
+
+        let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
+
+        assert_eq!(response, Ok(None));
+    }
+
+    #[test]
+    fn it_should_not_show_the_checks_from_before_an_answer_after_a_stall() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let failed = after(
+            task_in(Phase::Building),
+            "gate failed",
+            Phase::Building,
+            Phase::Building,
+            Some("test"),
+        );
+        let answered = after(
+            failed,
+            "answered",
+            Phase::Building,
+            Phase::Building,
+            Some("the test database is back"),
+        );
+        task_repository(&dir, &[stalled(answered, Phase::Building, 1)]);
+
+        let response = run(&client(&dir), SLUG.to_string()).map(|view| view.failed_checks);
+
+        assert_eq!(response, Ok(None));
+    }
+
+    #[test]
     fn it_should_show_a_playbook_only_where_an_agent_works() {
         let dir = TestFactoryDir::new();
         let declared = FactoryConfig {
@@ -456,5 +521,21 @@ mod tests {
                 None
             ]
         );
+    }
+
+    /// The task after an agent started in its phase and ended without
+    /// reporting, with the rounds it has failed so far.
+    fn stalled(task: Task, phase: Phase, failed_gates: u32) -> Task {
+        let started = after(task, "agent started", phase, phase, None);
+        Task {
+            failed_gates,
+            ..after(
+                started,
+                "agent stalled",
+                phase,
+                phase,
+                Some("the agent ended without reporting an outcome"),
+            )
+        }
     }
 }
