@@ -118,13 +118,14 @@ SHALL NOT open pull requests itself: the publishing agent does.
 - **THEN** the task's `pull_request_url` is its URL
 
 ### Requirement: gh readiness check
-Before running an agent for a task, the system SHALL run `gh auth status` in the main
-checkout, and SHALL refuse the run as `not-ready-to-run` (see `agent-runs`) when `gh`
-cannot be run or exits non-zero.
+As part of a project's readiness (see `project-readiness`), the system SHALL run `gh auth
+status` in the main checkout, at most once every 60 seconds for the whole server, and SHALL
+report the project not ready (`project-not-ready`) when `gh` cannot be run or exits
+non-zero.
 
 #### Scenario: gh not logged in
 - **WHEN** `gh auth status` exits non-zero
-- **THEN** running the task fails with `not-ready-to-run` mentioning `` `gh` is not logged in to GitHub; run `gh auth login` ``
+- **THEN** running the task fails with `project-not-ready` mentioning `` `gh` is not logged in to GitHub; run `gh auth login` ``
 
 #### Scenario: gh not installed
 - **WHEN** `gh` cannot be executed

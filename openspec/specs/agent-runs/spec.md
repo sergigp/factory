@@ -112,17 +112,21 @@ end, log path) and the final task.
 - **THEN** it fails with code `not-found` ("task '<slug>' not found")
 
 ### Requirement: Readiness before any agent starts
-Before starting any agent, the run SHALL check that the agent command is runnable, that
-`[agent] timeout_minutes` is at least 1, that pull requests are reachable (see
-`worktrees-and-pull-requests`), and that the playbook of the task's phase and of every
-later agent phase resolves. On any failure it SHALL start nothing, change nothing in the
-task's record (the failure goes to its factory log, see `task-timeline`), and
-fail with code `not-ready-to-run` and "cannot run '<slug>': <problems>", problems joined
-by "; " in that order.
+Before starting any agent, the run SHALL check its project's readiness (see
+`project-readiness`): the factory's own dependencies, the config values a run needs, the
+programs of the declared checks and commands, and a playbook for every agent phase, not
+only the task's phase and the ones after it. When the project is not ready it SHALL start
+nothing, change nothing in the task's record (the failure goes to its factory log, see
+`task-timeline`), and fail with code `project-not-ready` and "project '<project>' is not
+ready: <missing>", the missing items joined by "; " in readiness order.
 
 #### Scenario: Everything missing
-- **WHEN** a task in `building` is run, `claude` is not installed, `gh` is not logged in, `rust-audit.md` is missing for verification and publishing declares no playbook
-- **THEN** it fails with "cannot run 'add-due-dates': the agent's command `claude` was not found; install it, or set `command` under [agent] in the config; <gh problem>; playbook 'rust-audit' not found; create rust-audit.md in the playbooks directory (~/.factory/playbooks, or $FACTORY_HOME/playbooks); no playbook declared for publishing; set `playbook` under [publishing] in the config"
+- **WHEN** a task in `building` of project `todo-cli` is run, `claude` is not installed, `gh` is not logged in, `rust-audit.md` is missing for verification and publishing declares no playbook
+- **THEN** it fails with "project 'todo-cli' is not ready: the agent's command `claude` was not found; install it, or set `command` under [agent] in the config; <gh problem>; playbook 'rust-audit' not found; create rust-audit.md in the playbooks directory (~/.factory/playbooks, or $FACTORY_HOME/playbooks); no playbook declared for publishing; set `playbook` under [publishing] in the config"
+
+#### Scenario: An earlier phase without a playbook
+- **WHEN** a task in `publishing` is run and only planning declares no playbook
+- **THEN** no agent starts and it fails with `project-not-ready` naming "no playbook declared for planning; set `playbook` under [planning] in the config"
 
 #### Scenario: Agent command resolution
 - **WHEN** `[agent] command` contains a path separator
@@ -130,8 +134,8 @@ by "; " in that order.
 - **AND** a bare name is runnable only if a file of that name is in a `PATH` folder
 
 #### Scenario: Zero timeout
-- **WHEN** a task in `building` is run with `[agent] timeout_minutes = 0` and everything else ready
-- **THEN** no agent starts, the task is unchanged, and it fails with code `not-ready-to-run` and "cannot run 'add-due-dates': `timeout_minutes` under [agent] must be at least 1"
+- **WHEN** a task in `building` of project `todo-cli` is run with `[agent] timeout_minutes = 0` and everything else ready
+- **THEN** no agent starts, the task is unchanged, and it fails with code `project-not-ready` and "project 'todo-cli' is not ready: `timeout_minutes` under [agent] must be at least 1"
 
 ### Requirement: Agent command line
 Each agent session SHALL run `[agent] command` with the arguments `--print

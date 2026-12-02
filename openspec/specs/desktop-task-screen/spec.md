@@ -157,11 +157,27 @@ The app SHALL say each history event as a sentence, appending ": <note>" where s
 - **THEN** they read "An agent started <phase>.", "The agent ended with nothing to act on[note].", "The agent said it is done[note].", "The agent found a gap in the plan[note].", "Stopped for you[note].", "Checks failed[note].", "Moved to <Phase>[note].", "Back to <Phase> for a gap in the plan[note]."
 
 ### Requirement: Moves beside the task
-The side SHALL offer: in the backlog, "Start planning" (staying on the task); with no agent running, "No agent is running" and "Start agent", asking the factory to run the task now; when published, "Open pull request" and "Close if merged" as on the board (see `desktop-board`).
+The side SHALL offer:
+- in the backlog, "Start planning" (staying on the task), disabled with the project's missing items listed under it while the project is not ready;
+- with no agent running and a ready project, "No agent is running", the task's `problem` when it has one, and "Start agent", which asks the factory to run the task now;
+- with no agent running in a project that is not ready, "The project is not ready", the project's missing items, and no "Start agent";
+- when published, "Open pull request" and "Close if merged", as on the board (see `desktop-board`).
 
 #### Scenario: Start agent
 - **WHEN** the user clicks "Start agent" on an idle task
 - **THEN** the factory is asked to run the task; a refusal goes to the banner
+
+#### Scenario: Idle with a problem
+- **WHEN** an idle task's `problem` is "task 'a-nowhere' has no worktree to work in"
+- **THEN** the side shows "No agent is running", that problem, and "Start agent"
+
+#### Scenario: Project not ready
+- **WHEN** a planning task of `yarrtube` is opened and `yarrtube` declares no playbooks
+- **THEN** the side shows "The project is not ready" and the 4 missing playbooks, and no "Start agent" button
+
+#### Scenario: Start planning while not ready
+- **WHEN** a backlog task is opened in a project that is not ready
+- **THEN** "Start planning" is disabled and the missing items are listed under it
 
 ### Requirement: Cancel and remove
 The side SHALL offer "Cancel task" for any task not closed or cancelled, and "Remove record" only for tasks in backlog, closed or cancelled. Removing SHALL need no confirmation, go back to the board on success and stay on the task with the refusal otherwise.
