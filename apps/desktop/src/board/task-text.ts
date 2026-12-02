@@ -176,10 +176,25 @@ export function outcomeWords(outcome: Outcome | null): string {
 }
 
 /** Where the task stands with the scheduler, or null when it is nowhere
- * in it. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- walking skeleton
-export function schedulerLine(_status: SchedulerStatus, _project: string, _slug: string): { text: string; danger: boolean } | null {
-  return null;
+ * in it. A problem is said in danger tone: no agent will start until the
+ * task changes or someone asks again. */
+export function schedulerLine(status: SchedulerStatus, project: string, slug: string): { text: string; danger: boolean } | null {
+  const isTask = (entry: { project: string; task: string }) => entry.project === project && entry.task === slug;
+  if (status.running.some(isTask)) {
+    return { text: "An agent is at work.", danger: false };
+  }
+  const place = status.queue.findIndex(isTask);
+  const queued = status.queue[place];
+  if (queued === undefined) {
+    return null;
+  }
+  if (queued.problem !== null) {
+    return { text: `No agent started: ${queued.problem}`, danger: true };
+  }
+  if (queued.paused) {
+    return { text: "Waiting: the scheduler is paused.", danger: false };
+  }
+  return { text: `Waiting for an agent: ${place + 1} of ${status.queue.length} in the queue.`, danger: false };
 }
 
 /** "1m 15s", or null when not known. */

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { AgentSession, HistoryEntry, Phase, Task } from "../api/factory";
-import { historySentence, isWaitingOnYou, needOf, sessionSentence, statusOf } from "./task-text";
+import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
+import { historySentence, isWaitingOnYou, needOf, schedulerLine, sessionSentence, statusOf } from "./task-text";
 
 it("should ask for answers if a blocked task has open questions", () => {
   const blocked = task({ phase: "planning", blocked: "the planner has questions", open_questions: 3 });
@@ -115,6 +115,29 @@ it("should say how a session ended and what it reported", () => {
     "Verification agent: the agent ended, 1m 1s, stopped for you",
     "Building agent: running",
     "Building agent: no end recorded, reported nothing",
+  ]);
+});
+
+it("should say why no agent started from the scheduler", () => {
+  const status: SchedulerStatus = {
+    running: [{ project: "todo-cli", task: "add-tags" }],
+    queue: [
+      { project: "todo-cli", task: "add-due-dates", paused: false, problem: "cannot run 'add-due-dates': no playbook declared for planning" },
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+      { project: "todo-cli", task: "shell-completions", paused: true, problem: null },
+    ],
+  };
+
+  const lines = ["add-due-dates", "export-json", "shell-completions", "add-tags", "archive-done"].map((slug) =>
+    schedulerLine(status, "todo-cli", slug),
+  );
+
+  expect(lines).toEqual([
+    { text: "No agent started: cannot run 'add-due-dates': no playbook declared for planning", danger: true },
+    { text: "Waiting for an agent: 2 of 3 in the queue.", danger: false },
+    { text: "Waiting: the scheduler is paused.", danger: false },
+    { text: "An agent is at work.", danger: false },
+    null,
   ]);
 });
 
