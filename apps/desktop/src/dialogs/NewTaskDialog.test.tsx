@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { renderApp } from "../test-support/render-app";
 
 it("should offer to add only once there is a description", async () => {
@@ -87,6 +87,20 @@ it("should say the task was added and offer to start planning if planning is ref
   expect(within(dialog).getAllByRole("button").map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
   expect([screen.getByLabelText("What do you want?"), screen.getByLabelText("Short name (optional)")].map((field) => field.hasAttribute("readonly"))).toEqual([true, true]);
   expect((await boardTask("archive-old")).phase).toEqual("backlog");
+});
+
+it("should only start planning the task added when asked again", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+  await describeTask(user, "Archive todos older than a year", "archive-old");
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+  await within(screen.getByRole("dialog")).findByRole("alert");
+  theFake().allow("plan");
+
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start planning" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((await boardProject("todo-cli")).tasks.filter((task) => task.description === "Archive todos older than a year").map((task) => [task.slug, task.phase])).toEqual([["archive-old", "planning"]]);
 });
 
 it("should close without adding anything", async () => {

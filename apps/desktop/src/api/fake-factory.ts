@@ -28,6 +28,8 @@ export interface FakeFactory extends Factory {
   /** Every call of `verb` fails with `error` from now on, as a server that
    * refuses it (or cannot be reached) would. */
   refuse(verb: Verb, error: Error): void;
+  /** Calls of `verb` go through again. */
+  allow(verb: Verb): void;
   /** Back to the sample board, with nothing refused. Agents started before
    * do nothing any more. */
   reset(): void;
@@ -191,6 +193,9 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     },
     refuse: (verb, error) => {
       refusals.set(verb, error);
+    },
+    allow: (verb) => {
+      refusals.delete(verb);
     },
     reset: () => {
       seed();

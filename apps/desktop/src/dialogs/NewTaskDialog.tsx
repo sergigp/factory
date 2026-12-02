@@ -32,6 +32,12 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
     }
   };
 
+  const plan = async (task: Task) => {
+    if (await app.act(() => startPlanning(app.project, task.slug))) {
+      onClose();
+    }
+  };
+
   return (
     <Dialog
       title="New task"
@@ -44,7 +50,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
               Close
             </button>
             <span className="grow" />
-            <button type="button" className="button primary">
+            <button type="button" className="button primary" onClick={() => plan(added)}>
               Start planning
             </button>
           </>
