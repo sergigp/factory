@@ -22,7 +22,7 @@
 - [x] 2.14 `it_should_list_session_logs_from_the_agents_folder_only`: `logs`/`log` read `logs/agents/` only; `factory.jsonl` and old `logs/*.jsonl` are not sessions.
 - [x] 2.15 `it_should_remove_the_factory_log_with_the_task`: removing a task deletes its `logs/factory.jsonl`.
 - [x] 2.16 `it_should_print_a_session_line`: session text form with duration and "reported nothing".
-- [ ] 2.17 `it_should_print_a_failed_gate_with_its_checks`: pass/FAIL lines and indented detail.
+- [x] 2.17 `it_should_print_a_failed_gate_with_its_checks`: pass/FAIL lines and indented detail.
 - [ ] 2.18 `it_should_say_a_task_has_nothing_logged`: `<slug>  nothing logged`.
 - [ ] 2.19 `it_should_show_the_timeline_of_a_task` (CLI): `factory log` returns the timeline view.
 - [ ] 2.20 `it_should_answer_the_timeline_of_a_task` (HTTP): 200 `{slug, entries}`.

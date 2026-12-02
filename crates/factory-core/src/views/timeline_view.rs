@@ -6,6 +6,9 @@ use super::gate_view::GateCheckView;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
 
+/// How far the detail of a failed check is indented, under its name.
+const DETAIL_INDENT: &str = "          ";
+
 /// What happened to a task and what the factory did with it, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimelineView {
@@ -153,12 +156,35 @@ impl fmt::Display for TimelineEntryView {
                     when(at)
                 )
             }
-            Self::Gate { .. } => Ok(()),
+            Self::Gate {
+                at,
+                phase,
+                passed,
+                checks,
+            } => {
+                let verdict = if *passed { "passed" } else { "failed" };
+                writeln!(f, "{}  [{phase}]  gate {verdict}", when(at))?;
+                checks.iter().try_for_each(|check| write_check(f, check))
+            }
             Self::RunFailed { at, phase, message } => {
                 writeln!(f, "{}  [{phase}]  run failed: {message}", when(at))
             }
         }
     }
+}
+
+/// A check under its gate round, and the detail of one that failed, each
+/// line indented under it.
+fn write_check(f: &mut fmt::Formatter<'_>, check: &GateCheckView) -> fmt::Result {
+    let mark = if check.passed { "pass" } else { "FAIL" };
+    writeln!(f, "    {mark}  {}", check.name)?;
+    if check.passed {
+        return Ok(());
+    }
+    check
+        .detail
+        .lines()
+        .try_for_each(|line| writeln!(f, "{DETAIL_INDENT}{line}"))
 }
 
 /// An RFC 3339 time as `YYYY-MM-DD HH:MM:SS`; one shorter is shown as it is.
@@ -189,5 +215,40 @@ mod tests {
             "2026-12-02 11:50:00  [building]  session 20261202T115000Z-building.jsonl: the \
              agent exited with status 1, 1m 15s, reported nothing\n"
         );
+    }
+
+    #[test]
+    fn it_should_print_a_failed_gate_with_its_checks() {
+        let view = TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![TimelineEntryView::Gate {
+                at: "2026-12-02T12:04:00+00:00".to_string(),
+                phase: "building".to_string(),
+                passed: false,
+                checks: vec![
+                    check("build", true, "cargo build"),
+                    check("test", true, "cargo test"),
+                    check("lint", false, "`cargo clippy` failed:\nwarning: unused"),
+                ],
+            }],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "2026-12-02 12:04:00  [building]  gate failed\n\
+             \x20   pass  build\n\
+             \x20   pass  test\n\
+             \x20   FAIL  lint\n\
+             \x20         `cargo clippy` failed:\n\
+             \x20         warning: unused\n"
+        );
+    }
+
+    fn check(name: &str, passed: bool, detail: &str) -> GateCheckView {
+        GateCheckView {
+            name: name.to_string(),
+            passed,
+            detail: detail.to_string(),
+        }
     }
 }
