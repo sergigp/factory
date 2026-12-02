@@ -53,6 +53,12 @@ pub enum AnswerError {
         waiting: String,
         decisions: String,
     },
+    #[error("{waiting} wait(s) for an answer: factory answer {slug} {answers}")]
+    QuestionsPending {
+        slug: TaskSlug,
+        waiting: String,
+        answers: String,
+    },
     #[error(transparent)]
     Question(#[from] QuestionError),
     #[error(transparent)]
@@ -89,6 +95,7 @@ impl ErrorCode for AnswerError {
     fn code(&self) -> &'static str {
         match self {
             Self::DecisionsPending { .. } => "decisions-pending",
+            Self::QuestionsPending { .. } => "questions-pending",
             Self::Question(cause) => cause.code(),
             Self::Finding(cause) => cause.code(),
             Self::Task(cause) => cause.code(),

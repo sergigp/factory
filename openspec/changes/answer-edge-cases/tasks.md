@@ -1,6 +1,6 @@
 ## 1. Walking skeleton
 
-- [ ] 1.1 Add `AnswerError::QuestionsPending { slug, waiting, answers }` with code `questions-pending` in `crates/factory-core/src/domain/task/errors.rs` (not yet returned). Workspace builds, all existing tests pass. Commit.
+- [x] 1.1 Add `AnswerError::QuestionsPending { slug, waiting, answers }` with code `questions-pending` in `crates/factory-core/src/domain/task/errors.rs` (not yet returned). Workspace builds, all existing tests pass. Commit.
 
 ## 2. Behaviour (TDD)
 
