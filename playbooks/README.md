@@ -14,12 +14,11 @@ are in [docs/playbooks.md](../docs/playbooks.md).
 The first three are one set: they share a plan format, an OpenSpec change named after
 the task.
 
-They are the set the [README](../README.md) installs: copy them into the
-factory's playbooks directory:
+They are kept here to be reviewed. To use them, link the whole directory as the
+factory's playbooks directory, as you would any other library:
 
 ```bash
-mkdir -p ~/.factory/playbooks
-cp playbooks/{openspec-plan,rust-build,rust-audit,pr-with-evidence}.md ~/.factory/playbooks/
+ln -s "$PWD"/playbooks ~/.factory/playbooks
 ```
 
 The skills they name (`rust-architect`, `create-pull-request`) need the `Skill` tool,

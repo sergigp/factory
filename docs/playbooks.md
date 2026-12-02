@@ -48,7 +48,7 @@ playbook = "pr-with-evidence"
 
   A set of playbooks says which checks it needs; [../playbooks/README.md](../playbooks/README.md) has them for the OpenSpec set.
 - The planning table also takes `plan`: where a task's plan goes, relative to its worktree (`plan = "openspec/changes/{task}"`). The factory never reads the plan. It shows the path as `plan` in `factory status`, so a driver or a board can open it without knowing the planning tool.
-- A name resolves to `~/.factory/playbooks/<name>.md`. There is one library, at user level; a repository does not carry playbooks.
+- A name is `<name>` or `<set>/<name>`, each part kebab-case, starting with a letter and at most 50 characters. A name resolves to a file of the playbooks directory: `<name>` to `~/.factory/playbooks/<name>.md`, `<set>/<name>` to `~/.factory/playbooks/<set>/<name>.md`. A name can never leave that directory: no `..`, no absolute path, at most one `/`. The playbooks directory and a set folder may be symlinks to directories, so a library kept in its own repository is installed by linking it whole. There is one library, at user level; a repository does not carry playbooks.
 - **A project with a phase that has no playbook declared does not run.** A missing playbook for any agent phase makes the whole project not ready, whatever phase its tasks are in: the server starts no agent, and `factory plan` and `factory build` refuse (`project-not-ready`). The reason names the phase and the fix: `no playbook declared for <phase>; set `playbook` under [<phase>] in the config`. There is no built-in fallback.
 - A declared playbook whose file is missing is the same error.
 - `factory status <task> --json` shows the file of the current phase's playbook as `playbook`, so the phase skill does no lookup of its own. When the phase has none it can use, it shows `playbook_problem` instead, with the reason.
@@ -58,11 +58,17 @@ A Rust and a TypeScript project differ only in which names they declare.
 
 ### Playbooks come in sets
 
+A set is a folder of the library: `typescript/plan`, `typescript/build` and `typescript/audit` are the files `plan.md`, `build.md` and `audit.md` of `typescript/`. What several sets use, such as a publishing playbook, goes in `shared/` (`shared/publish`). A set is only a folder: the config still declares a playbook per phase, so a project can mix a set with a shared playbook, or with a playbook of its own at the top of the library.
+
 The planning playbook decides what a plan looks like and where it lives. The building and verification playbooks read that plan. So the three must agree on the plan format: `openspec-plan`, `rust-build` and `rust-audit` are one set. A playbook says which plan format it expects in its `Applies to` section, and mixing sets is the user's responsibility.
 
 **The planning playbook states the plan's contract itself**: which sections a design has, how tasks are shaped, what the proposal says about evidence. It must not leave that to a project's own configuration of the planning tool. The first real run showed why: the audit needed sections that only one project's configuration asked for, so in another project the plan validated, was approved and built, and failed in verification. What a later playbook depends on belongs in the set; a project's configuration adds only what is specific to that project.
 
 **A set also says which checks it needs** (see `checks` above), so that a plan missing its contract fails at the plan's gate.
+
+### References
+
+A playbook may point to files next to it, usually in a `references/` folder of its set (`typescript/references/conventions.md`): conventions, templates, examples. It points to them by a path relative to its own file, and the agent reads them when it needs them, with the playbook's path from `factory status` to start from. The factory never lists, reads or validates them, and never scans the playbooks directory: it hands the agent the playbook's path and nothing else. A broken reference is the playbook's problem, found by the agent that follows it.
 
 ## The file
 
@@ -119,7 +125,7 @@ Every playbook follows these. Where a playbook and these rules disagree, the rul
 4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it.
 5. **Use the factory's words.** Results are findings with the statuses below and questions in the format below, not a vocabulary of your own.
 6. **Do not weaken the checks.** No disabled tests, relaxed lint rules or edited config to get through a gate.
-7. **Be invocable anywhere.** A playbook is read as text by whichever agent runs the phase, often a subagent. It must not depend on slash commands. It may tell the agent to load a skill by name or read a file by path, and it must say what to do if that skill is not available.
+7. **Be invocable anywhere.** A playbook is read as text by whichever agent runs the phase, often a subagent. It must not depend on slash commands, nor on skills installed on the machine: what it needs beyond its own text is a file of the library (its references), read by a path relative to the playbook. It may tell the agent to load a skill by name, and then it must say what to do if that skill is not available.
 8. **Scale to the change.** If a playbook uses parallel subagents, it says when (for example, above a diff size) and works without them when the agent cannot spawn any.
 
 ## What a playbook hands back

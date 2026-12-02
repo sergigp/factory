@@ -70,8 +70,7 @@ On the server, as the user the factory runs as, in a clone of this repository:
 ```bash
 claude                                                             # log in once (/login): the agents' login
 gh auth login && gh auth setup-git                                 # git pushes over HTTPS with gh's login
-mkdir -p ~/.factory/playbooks
-cp playbooks/{openspec-plan,rust-build,rust-audit,pr-with-evidence}.md ~/.factory/playbooks/
+ln -s <path of a playbooks library> ~/.factory/playbooks          # the whole library, sets and references
 
 scripts/update-factory.sh                                          # builds, installs factory and its service, starts it
 sudo loginctl enable-linger "$USER"                                # start at boot, without a login
@@ -237,19 +236,20 @@ base_branch = "main"
 # worktrees_dir = "~/somewhere"    # absolute, ~, ~/..., or relative to the repo root
                                    # (relative puts worktrees inside the repository)
 
-# Per phase: the playbook its agent follows (the project is not ready while any phase
-# has none), and checks, commands the factory runs, in the
+# Per phase: the playbook its agent follows, <name> for ~/.factory/playbooks/<name>.md
+# or <set>/<name> for ~/.factory/playbooks/<set>/<name>.md (the project is not ready
+# while any phase has none), and checks, commands the factory runs, in the
 # order written, before the task may leave the phase. {task} stands for the task's slug.
 [planning]
-playbook = "openspec-plan"
+playbook = "typescript/plan"
 plan = "openspec/changes/{task}"   # where a task's plan goes, shown in `factory status`
 checks = { "plan validates" = "openspec validate {task} --type change --no-interactive" }
 [building]
-playbook = "rust-build"
+playbook = "typescript/build"
 [verification]
-playbook = "rust-audit"
+playbook = "typescript/audit"
 [publishing]
-playbook = "pr-with-evidence"
+playbook = "shared/publish"
 
 # Commands added to the gates of building and verification, where code may have changed.
 [commands]
@@ -287,13 +287,13 @@ Undeclared commands are simply not checked. That includes a phase's `checks`: th
 
 **A project is ready** when the server's machine has everything its agents need: `git`, the agent's command, `gh` logged in to GitHub, a `timeout_minutes` of at least 1, the program each phase check and each command runs (looked up in the server's `PATH`, or from the repository for a path such as `./check.sh`), and a usable playbook for each of the four agent phases. `factory init` and `factory projects` list what a project misses, and so does the app above its board. While a project is not ready, `plan`, `build` and `run` are refused with `project-not-ready` and the scheduler starts nothing in it; once it is ready, the scheduler starts its waiting tasks by itself. Adding a task, answering and everything else still work.
 
-A playbook is a markdown file of instructions, `~/.factory/playbooks/<name>.md`, shared by every project. `factory status <task>` shows the file for the task's phase, or why the phase has none it can use. See [docs/playbooks.md](docs/playbooks.md).
+A playbook is a markdown file of instructions, shared by every project: `<name>` is `~/.factory/playbooks/<name>.md` and `<set>/<name>` is `~/.factory/playbooks/<set>/<name>.md`, a set being a folder of the library. `factory status <task>` shows the file for the task's phase, or why the phase has none it can use. See [docs/playbooks.md](docs/playbooks.md).
 
 ## Where things live
 
 Nothing is written inside the repository. Each repository is a project under `~/.factory/` (`FACTORY_HOME` changes the place):
 
-- `~/.factory/playbooks/<name>.md`: the playbooks, shared by every project.
+- `~/.factory/playbooks/`: the playbooks library, shared by every project: `<name>.md`, or `<set>/<name>.md` in a set's folder, with the files the playbooks reference (`<set>/references/`). Usually a symlink to a library kept in its own repository.
 - `~/.factory/server.toml`: the server's config, and next to it `~/.factory/scheduler.json`: what the scheduler is paused for.
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused, and so is one named `playbooks`.
 - `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `exploration.md` (planning's notes), `logs/factory.jsonl` (what the factory did with the task: runs that failed, sessions' ends, gate rounds) and `logs/agents/` (what each agent printed, one file per session, `<time>-<phase>.jsonl`, with `-2`, `-3`… for sessions started in the same second) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
