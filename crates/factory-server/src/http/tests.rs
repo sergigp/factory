@@ -903,6 +903,26 @@ fn it_should_answer_the_timeline_of_a_task() {
 }
 
 #[test]
+fn it_should_refuse_the_timeline_of_a_missing_task() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = get::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/timeline",
+        &here(&dir),
+    );
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "task 'add-due-dates' not found")
+        )
+    );
+}
+
+#[test]
 fn it_should_send_an_event_after_a_command() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
