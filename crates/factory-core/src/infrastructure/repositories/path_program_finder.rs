@@ -22,7 +22,9 @@ impl ProgramFinder for PathProgramFinder {
     }
 
     fn search_path(&self) -> String {
-        String::new()
+        std::env::var_os("PATH")
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 }
 
@@ -91,5 +93,12 @@ mod tests {
         ];
 
         assert_eq!(found, [true, false]);
+    }
+
+    #[test]
+    fn it_should_say_the_path_it_searches() {
+        let path = std::env::var("PATH").unwrap();
+
+        assert_eq!(PathProgramFinder.search_path(), path);
     }
 }
