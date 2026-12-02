@@ -28,9 +28,14 @@ folder.
 - The factory never lists, reads or validates files next to a playbook (`references/`),
   and never scans the playbooks directory.
 - `factory init`'s commented config hint mentions both forms.
+- `factory serve` creates the factory home (`~/.factory`, or `$FACTORY_HOME`) when it
+  starts, if missing, but never the playbooks directory, so a library can be linked in as
+  `~/.factory/playbooks` once the server has started.
 - Docs: docs/playbooks.md (resolution, sets as folders, `shared/`, references, rule 7),
   README.md (configuration example, "Where things live", install by linking the whole
-  directory), playbooks/README.md (same install step).
+  directory after `scripts/update-factory.sh` has started the server),
+  playbooks/README.md (same install step), docs/todo.md (playbooks are linked, not
+  copied).
 
 ## Capabilities
 
@@ -40,15 +45,18 @@ folder.
 - `agent-runs`: "Playbook resolution" accepts `<set>/<name>`, resolves it into the set
   folder, follows symlinked directories, and states the new name rule in the
   invalid-name message.
+- `server-runtime`: "Serve command" creates the factory home when it starts, never the
+  playbooks directory.
 
 ## Impact
 
 - `factory-core`: `PlaybookName` validation; `FilePlaybookRepository` (test-support
   `write` creates the set folder); `PLAYBOOKS_HINT` in the TOML config repository.
+- `factory-server`: `server::launch` creates the factory home before binding.
 - Messages surfaced unchanged in shape by `factory status` (`playbook`,
   `playbook_problem`), readiness (`missing`), `factory projects` and runs.
 - No HTTP, CLI flag, stored-file or desktop change: the board does not show or parse
   playbook names. Agent permissions unchanged.
-- Docs: docs/playbooks.md, README.md, playbooks/README.md. The four playbooks in
+- Docs: docs/playbooks.md, README.md, playbooks/README.md, docs/todo.md. The four playbooks in
   `playbooks/` and the phase skills are not changed (no skill says a playbook is a
   single file with no companions).
