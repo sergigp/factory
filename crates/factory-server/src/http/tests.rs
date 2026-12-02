@@ -348,6 +348,23 @@ fn it_should_serve_the_web_ui() {
 
 #[cfg(feature = "web-ui")]
 #[test]
+fn it_should_serve_the_web_ui_to_a_page_of_any_origin() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = at(&server, "GET", "/")
+        .set("Origin", "https://elsewhere.example")
+        .call()
+        .unwrap();
+
+    assert_eq!(
+        (response.status(), response.into_string().unwrap()),
+        (200, INDEX.to_string())
+    );
+}
+
+#[cfg(feature = "web-ui")]
+#[test]
 fn it_should_answer_for_the_web_ui_without_its_body_if_only_asked_what_it_is() {
     let dir = TestFactoryDir::new();
     let server = serve(api(&dir));
