@@ -94,7 +94,7 @@ impl FactoryConfig {
             .flat_map(|config| config.checks.values().cloned())
             .chain(self.command_checks().into_iter().map(|check| check.command));
         let programs = declared
-            .filter_map(|command| program(&command).map(String::from))
+            .filter_map(|command| program(&command))
             .map(|program| format!("Bash({program} *)"));
         self.agent
             .allowed_tools
@@ -129,11 +129,16 @@ impl FactoryConfig {
 }
 
 /// The program a check command runs: its first word after a leading `!`
-/// and any `NAME=value` words.
-fn program(command: &str) -> Option<&str> {
-    command
-        .split_whitespace()
-        .find(|word| *word != "!" && !is_assignment(word))
+/// and any `NAME=value` words, split as the shell splits them, or on
+/// whitespace when the quotes do not balance.
+fn program(command: &str) -> Option<String> {
+    shell_words(command)
+        .into_iter()
+        .find(|word| word != "!" && !is_assignment(word))
+}
+
+fn shell_words(command: &str) -> Vec<String> {
+    shlex::split(command).unwrap_or_else(|| command.split_whitespace().map(String::from).collect())
 }
 
 /// `NAME=value`, which the shell reads as a variable for the command.

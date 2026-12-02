@@ -116,8 +116,10 @@ impl AgentConfig {
 ```rust
 // crates/factory-core/src/domain/config/factory_config.rs
 /// The program a check command runs: its first word after a leading `!`
-/// and any `NAME=value` words.
-fn program(command: &str) -> Option<&str>;
+/// and any `NAME=value` words, split as the shell splits them.
+fn program(command: &str) -> Option<String>;
+/// The command's words by `shlex`, or on whitespace when quotes do not balance.
+fn shell_words(command: &str) -> Vec<String>;
 ```
 
 ```rust

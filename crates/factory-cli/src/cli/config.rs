@@ -128,6 +128,23 @@ mod tests {
     }
 
     #[test]
+    fn it_should_allow_the_program_after_a_quoted_variable_value() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            commands: Commands {
+                lint: Some("RUSTFLAGS=\"-D warnings\" cargo clippy".to_string()),
+                ..Commands::default()
+            },
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read", "Bash(cargo *)"])));
+    }
+
+    #[test]
     fn it_should_allow_no_tool_for_a_command_without_a_program() {
         let dir = TestFactoryDir::new();
         let config = FactoryConfig {
