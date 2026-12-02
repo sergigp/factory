@@ -16,5 +16,5 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `scripts/run-tests.sh --lint --rust --web`; all pass
-- [ ] 4.2 Manual (agent): with FACTORY_HOME in a temporary directory, initialise a throwaway project, seed a task in `verification` whose history has `gate failed: lint` in `building`, the move to `verification` and an `agent stalled` (`failed_gates` 1); `factory status <task>` shows no `failed on:` line and `--json` has `failed_checks` null; then delete the temporary FACTORY_HOME
+- [x] 4.1 Run `scripts/run-tests.sh --lint --rust --web`; all pass
+- [x] 4.2 Manual (agent): with FACTORY_HOME in a temporary directory, initialise a throwaway project, seed a task in `verification` whose history has `gate failed: lint` in `building`, the move to `verification` and an `agent stalled` (`failed_gates` 1); `factory status <task>` shows no `failed on:` line and `--json` has `failed_checks` null; then delete the temporary FACTORY_HOME

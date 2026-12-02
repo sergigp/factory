@@ -105,7 +105,7 @@ The phase skill hands these over. A playbook must not look them up or ask for th
 | Base branch | What the task's branch is compared with. |
 | Note | What the task entered the phase with: feedback on a plan, the plan gap that sent it back, or `plan revised after: …` when the plan was written again since the last build. Absent on a first pass. |
 | Comment | What the human wrote, beyond their answers or decisions, when they last resumed the task in this phase. |
-| Failed checks | The checks that failed the last time the gate was tried in this phase. |
+| Failed checks | The checks that failed the last time the gate was tried in this phase, since a human last answered. |
 | Failed rounds | How many times the gate failed in this phase, and the history of which checks failed. |
 | Open decisions | Verification only, after a human decided: the findings to fix. |
 
