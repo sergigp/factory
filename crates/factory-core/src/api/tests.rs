@@ -24,6 +24,7 @@ use crate::domain::question::question::Question;
 use crate::domain::question::question_status::QuestionStatus;
 use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
 use crate::domain::services::task_runner::TaskRunnerApi;
+use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
@@ -1454,6 +1455,97 @@ fn it_should_order_sessions_that_started_in_the_same_second() {
     );
 }
 
+#[test]
+fn it_should_give_each_session_only_the_outcome_reported_during_it() {
+    let dir = TestFactoryDir::new();
+    let reported = Task {
+        history: vec![reported_at(3, Outcome::Done)],
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, &[reported]);
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+    log_file(&dir, "20260101T000010Z-building.jsonl", "{}\n");
+    session_ended(
+        &dir,
+        5,
+        "20260101T000000Z-building.jsonl",
+        "the agent ended",
+        5,
+    );
+    session_ended(
+        &dir,
+        20,
+        "20260101T000010Z-building.jsonl",
+        "the agent exited with status 1",
+        10,
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![
+            TimelineEntryView::Session {
+                at: "2026-01-01T00:00:00+00:00".to_string(),
+                phase: "building".to_string(),
+                log: "20260101T000000Z-building.jsonl".to_string(),
+                ended: Some("the agent ended".to_string()),
+                seconds: Some(5),
+                outcome: Some("done".to_string()),
+            },
+            TimelineEntryView::Session {
+                at: "2026-01-01T00:00:10+00:00".to_string(),
+                phase: "building".to_string(),
+                log: "20260101T000010Z-building.jsonl".to_string(),
+                ended: Some("the agent exited with status 1".to_string()),
+                seconds: Some(10),
+                outcome: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn it_should_give_a_session_without_an_end_the_outcome_reported_before_the_next_one() {
+    let dir = TestFactoryDir::new();
+    let reported = Task {
+        history: vec![
+            reported_at(5, Outcome::PlanGap),
+            reported_at(15, Outcome::Done),
+        ],
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, &[reported]);
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+    log_file(&dir, "20260101T000010Z-building.jsonl", "{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    let session = |at: &str, log: &str, outcome: &str| TimelineEntryView::Session {
+        at: at.to_string(),
+        phase: "building".to_string(),
+        log: log.to_string(),
+        ended: None,
+        seconds: None,
+        outcome: Some(outcome.to_string()),
+    };
+    assert_eq!(
+        sessions(response),
+        vec![
+            session(
+                "2026-01-01T00:00:00+00:00",
+                "20260101T000000Z-building.jsonl",
+                "plan-gap"
+            ),
+            session(
+                "2026-01-01T00:00:10+00:00",
+                "20260101T000010Z-building.jsonl",
+                "done"
+            ),
+        ]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -1566,11 +1658,14 @@ fn writes_its_log(session: &AgentSession) {
     std::fs::write(&session.log, "{}\n").unwrap();
 }
 
+/// Every entry of a timeline.
+fn entries(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
+    TimelineView::try_from(reply.unwrap()).unwrap().entries
+}
+
 /// The events of a timeline's history entries, in order.
 fn history_events(reply: Result<Reply, ApiError>) -> Vec<String> {
-    TimelineView::try_from(reply.unwrap())
-        .unwrap()
-        .entries
+    entries(reply)
         .into_iter()
         .filter_map(|entry| match entry {
             TimelineEntryView::History { event, .. } => Some(event),
@@ -1581,9 +1676,7 @@ fn history_events(reply: Result<Reply, ApiError>) -> Vec<String> {
 
 /// The gate rounds of a timeline.
 fn gates(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
-    TimelineView::try_from(reply.unwrap())
-        .unwrap()
-        .entries
+    entries(reply)
         .into_iter()
         .filter(|entry| matches!(entry, TimelineEntryView::Gate { .. }))
         .collect()
@@ -1605,9 +1698,7 @@ fn checking(dir: &TestFactoryDir, checks: FakeCheckRunner) -> Ports {
 
 /// The sessions of a timeline.
 fn sessions(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
-    TimelineView::try_from(reply.unwrap())
-        .unwrap()
-        .entries
+    entries(reply)
         .into_iter()
         .filter(|entry| matches!(entry, TimelineEntryView::Session { .. }))
         .collect()
@@ -1650,4 +1741,36 @@ fn files_in(dir: &Path) -> Vec<String> {
         .filter(|entry| entry.path().is_file())
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect()
+}
+
+/// A history entry, `seconds` after the tasks were made, recording that an
+/// agent reported `outcome` in building.
+fn reported_at(seconds: i64, outcome: Outcome) -> HistoryEntry {
+    HistoryEntry {
+        at: now() + chrono::Duration::seconds(seconds),
+        event: format!("reported {outcome}"),
+        from: Phase::Building,
+        to: Phase::Building,
+        note: None,
+    }
+}
+
+/// Logs that the building session logging to `log` ended as `ended`,
+/// `seconds` after the tasks were made and `ran` seconds after it started.
+fn session_ended(dir: &TestFactoryDir, seconds: i64, log: &str, ended: &str, ran: u64) {
+    let at = now() + chrono::Duration::seconds(seconds);
+    task_log_repository(dir)
+        .append(
+            &slug(),
+            &TaskLogEntry {
+                at,
+                phase: Phase::Building,
+                event: TaskLogEvent::SessionEnded {
+                    log: log.to_string(),
+                    ended: ended.to_string(),
+                    seconds: ran,
+                },
+            },
+        )
+        .unwrap();
 }

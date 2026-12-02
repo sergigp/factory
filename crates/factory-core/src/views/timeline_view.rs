@@ -248,6 +248,31 @@ mod tests {
     }
 
     #[test]
+    fn it_should_print_history_lines_with_the_phases_they_moved_between() {
+        let history = |event: &str, from: &str, to: &str| TimelineEntryView::History {
+            at: "2026-12-02T11:00:00+00:00".to_string(),
+            phase: from.to_string(),
+            event: event.to_string(),
+            from: from.to_string(),
+            to: to.to_string(),
+            note: None,
+        };
+        let view = TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![
+                history("created", "backlog", "backlog"),
+                history("started", "backlog", "planning"),
+            ],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "2026-12-02 11:00:00  [backlog]  created\n\
+             2026-12-02 11:00:00  [backlog] -> [planning]  started\n"
+        );
+    }
+
+    #[test]
     fn it_should_say_a_task_has_nothing_logged() {
         let view = TimelineView {
             slug: "add-due-dates".to_string(),
