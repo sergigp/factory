@@ -31,7 +31,9 @@ mod tests {
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
     use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
-    use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
+    use factory_core::infrastructure::repositories::shell_check_runner::{
+        FakeCheckRunner, ShellCheckRunner,
+    };
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
     #[test]
@@ -147,6 +149,50 @@ mod tests {
                         false,
                         "`openspec validate add-due-dates` failed"
                     )
+                ]
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_count_a_round_if_the_worktree_is_missing() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+        let config = FactoryConfig {
+            planning: PhaseConfig::default()
+                .with_check("a plan exists", "test -d openspec/changes/{task}"),
+            ..some_config()
+        };
+        config_repository(&dir, &config);
+        let client = client_over(
+            &dir,
+            Ports {
+                checks: Arc::new(ShellCheckRunner::new(dir.paths())),
+                ..ports(&dir)
+            },
+        );
+        let expected = Task {
+            failed_gates: 1,
+            ..after(
+                task_in(Phase::Planning),
+                "gate failed",
+                Phase::Planning,
+                Phase::Planning,
+                Some("a plan exists"),
+            )
+        };
+
+        let response = run(&client, SLUG.to_string());
+
+        assert_eq!(
+            response,
+            Ok(advance_view(
+                Phase::Planning,
+                &expected,
+                vec![
+                    check("questions answered", true, "no questions"),
+                    check("a plan exists", false, "the task's worktree is missing"),
                 ]
             ))
         );
