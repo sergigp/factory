@@ -28,6 +28,18 @@ it("should say why no agent started", async () => {
   ]);
 });
 
+it("should read the newest session without an end as running", async () => {
+  renderInApp(<LogsTab task={await boardTask("export-list-as-json")} />);
+
+  expect(await rows()).toEqual([
+    "Building agent: running",
+    "You approved the plan.",
+    "Planning agent: no end recorded, reported nothing",
+    "You started planning.",
+    "Task added to the backlog.",
+  ]);
+});
+
 /** Why the fake's yarrtube cannot plan its retries. */
 const NOT_READY =
   "cannot run 'retry-failed-downloads': no playbook declared for planning; set `playbook` under [planning] in the config";

@@ -198,8 +198,9 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
  * says it. */
 export function timelineOf(fake: FakeTask): TimelineEntry[] {
   const logged: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
+  const sessions: TimelineEntry[] = fake.sessions.map((session) => ({ kind: "session", ...session }));
   const history: TimelineEntry[] = fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
-  return [...logged, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return [...sessions, ...logged, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 /** Why the factory starts no agent for the task, if it waits on one: what
@@ -239,16 +240,16 @@ function record(fake: FakeTask, event: string, to: Phase, note: string | null, n
   });
 }
 
+/** The session of the phase's agent, ended: the one at work if the task
+ * has one, or else a new one. */
 function session(fake: FakeTask, phase: Phase, outcome: Outcome, now: Date): FakeTask {
+  const ending = { ended: "the agent ended", seconds: AGENT_SECONDS, outcome };
+  const open = fake.sessions[fake.sessions.length - 1];
+  if (open && open.ended === null && open.phase === phase) {
+    return { ...fake, sessions: [...fake.sessions.slice(0, -1), { ...open, ...ending }] };
+  }
   const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
-  const entry: AgentSession = {
-    at: now.toISOString(),
-    phase,
-    log: `logs/${stamp}-${phase}.jsonl`,
-    ended: "the agent ended",
-    seconds: AGENT_SECONDS,
-    outcome,
-  };
+  const entry: AgentSession = { at: now.toISOString(), phase, log: `logs/${stamp}-${phase}.jsonl`, ...ending };
   return { ...fake, sessions: [...fake.sessions, entry] };
 }
 

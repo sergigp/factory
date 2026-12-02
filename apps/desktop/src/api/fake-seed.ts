@@ -60,7 +60,14 @@ export function seedProjects(now: Date): FakeProject[] {
     ),
     seeded(
       { slug: "export-list-as-json", description: "A --json flag on the list command, for scripts.", phase: "building", agent_running: true, plan: "openspec/changes/export-list-as-json", updated_at: ago(14) },
-      { asked: true, history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")] },
+      {
+        asked: true,
+        history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")],
+        sessions: [
+          { at: ago(88), phase: "planning", log: "logs/20261201T103200-planning.jsonl", ended: null, seconds: null, outcome: null },
+          { at: ago(14), phase: "building", log: "logs/20261201T114600-building.jsonl", ended: null, seconds: null, outcome: null },
+        ],
+      },
     ),
     seeded(
       { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },

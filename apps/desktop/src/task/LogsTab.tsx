@@ -2,7 +2,7 @@ import type { Task, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { clock, useNow } from "../app/time";
 import { useScheduler, useTimeline } from "../app/useBoard";
-import { historySentence, schedulerLine } from "../board/task-text";
+import { historySentence, schedulerLine, sessionSentence } from "../board/task-text";
 
 /** What happened to the task and what the factory did with it, latest
  * first, under a line on where it stands with the scheduler. A scheduler
@@ -16,6 +16,8 @@ export function LogsTab({ task }: { task: Task }) {
   if (timeline.status !== "loaded") {
     return null;
   }
+  const sessions = timeline.value.filter((entry) => entry.kind === "session");
+  const newest = sessions[sessions.length - 1];
   return (
     <div className="form">
       {line && <p className={line.danger ? "notice danger" : "muted"}>{line.text}</p>}
@@ -23,7 +25,14 @@ export function LogsTab({ task }: { task: Task }) {
         {[...timeline.value].reverse().map((entry, index) => (
           <li key={index}>
             <span className="when muted">{clock(entry.at, now)}</span>
-            <span className={entry.kind === "run-failed" ? "grow tone-danger" : "grow"}>{sentence(entry)}</span>
+            <span className={entry.kind === "run-failed" ? "grow tone-danger" : "grow"}>
+              {sentence(entry, task.agent_running && entry === newest)}
+            </span>
+            {entry.kind === "session" && (
+              <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug: task.slug, log: entry.log })}>
+                Open log
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -31,10 +40,13 @@ export function LogsTab({ task }: { task: Task }) {
   );
 }
 
-function sentence(entry: TimelineEntry): string {
+/** The entry in words; `running` says a session is the one at work. */
+function sentence(entry: TimelineEntry, running: boolean): string {
   switch (entry.kind) {
     case "history":
       return historySentence(entry);
+    case "session":
+      return sessionSentence(entry, running);
     case "run-failed":
       return `Could not run: ${entry.message}`;
     default:
