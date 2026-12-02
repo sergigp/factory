@@ -49,11 +49,14 @@ For each check of a phase and each of `[commands]` `build`, `test` and `lint`, r
 - **THEN** nothing is missing for it
 
 ### Requirement: Programs that are not looked up
-Readiness SHALL NOT look up a first word that is a shell builtin or keyword (`cd`, `export`, `set`, `unset`, `source`, `.`, `exec`, `eval`, `test`, `[`, `true`, `false`, `if`, `for`, `while`, `case`), and SHALL NOT look further into the command. A program written with a `/` SHALL be found when that file exists: an absolute path as it is, a relative one from the repository's main checkout.
+Readiness SHALL NOT look up a first word that is a shell builtin or keyword (`cd`, `export`, `set`, `unset`, `source`, `.`, `:`, `exec`, `eval`, `exit`, `command`, `type`, `time`, `read`, `trap`, `wait`, `umask`, `ulimit`, `alias`, `local`, `return`, `shift`, `test`, `[`, `[[`, `true`, `false`, `if`, `for`, `while`, `until`, `case`), and SHALL NOT look further into the command.
 
 #### Scenario: Builtin first
 - **WHEN** a check is `cd web && npm test` and `npm` is not installed
 - **THEN** nothing is missing for that check
+
+### Requirement: Programs written with a path
+A program written with a `/` SHALL be found when that file exists: an absolute path as it is, a relative one from the repository's main checkout.
 
 #### Scenario: Script in the repository
 - **WHEN** a check is `./scripts/check.sh` and the repository has `scripts/check.sh`
@@ -62,6 +65,17 @@ Readiness SHALL NOT look up a first word that is a shell builtin or keyword (`cd
 #### Scenario: Script that is not there
 - **WHEN** a check is `./scripts/check.sh` and the repository has no such file
 - **THEN** `missing` has "`./scripts/check.sh`, run by the <phase> check '<name>', was not found in the factory server's PATH (<PATH>)"
+
+### Requirement: Commands the shell must read first
+Readiness SHALL NOT look up a first word that opens a subshell or group (starts with `(` or `{`), nor one the shell expands (contains `$` or starts with `~`), and SHALL NOT look further into the command: the factory cannot tell what the shell would run.
+
+#### Scenario: Subshell
+- **WHEN** a check is `(cd web && npm run lint)` and `npm` is not installed
+- **THEN** nothing is missing for that check
+
+#### Scenario: Expanded path
+- **WHEN** `[commands] lint = "~/bin/golangci-lint run"` or `test = "$CARGO test"`
+- **THEN** nothing is missing for it
 
 ### Requirement: Every phase needs a playbook
 Readiness SHALL require a playbook that resolves for every agent phase (planning, building, verification, publishing), whatever phase the project's tasks are in.
@@ -76,6 +90,10 @@ Readiness SHALL be checked afresh whenever it is asked for: by a command it can 
 #### Scenario: Playbook added
 - **WHEN** a project is not ready only because a playbook is missing, and the playbook file is then created
 - **THEN** the next command, pass or read finds the project ready
+
+#### Scenario: Repository gone
+- **WHEN** project `api`'s repository folder is gone, `gh` is logged in, and project `todo-cli` is checked after `api` within 60 seconds
+- **THEN** `todo-cli` has no `gh` item: the login is asked from a folder no project owns
 
 #### Scenario: gh logged in again
 - **WHEN** `gh` was found logged out and is then logged in

@@ -14,10 +14,13 @@ const TASK: &str = "{task}";
 /// The shell's word that negates a command's exit status.
 const NEGATION: &str = "!";
 /// First words the shell runs itself: no program to look up.
-const SHELL_BUILTINS: [&str; 16] = [
-    "cd", "export", "set", "unset", "source", ".", "exec", "eval", "test", "[", "true", "false",
-    "if", "for", "while", "case",
+const SHELL_BUILTINS: [&str; 32] = [
+    "cd", "export", "set", "unset", "source", ".", ":", "exec", "eval", "exit", "command", "type",
+    "time", "read", "trap", "wait", "umask", "ulimit", "alias", "local", "return", "shift", "test",
+    "[", "[[", "true", "false", "if", "for", "while", "until", "case",
 ];
+/// What a first word starts with when it opens a subshell or a group.
+const SHELL_OPENERS: [char; 2] = ['(', '{'];
 
 /// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,7 +128,7 @@ impl FactoryConfig {
             .into_iter()
             .filter_map(|(used_by, command)| {
                 program(&command)
-                    .filter(|program| !SHELL_BUILTINS.contains(&program.as_str()))
+                    .filter(|program| is_looked_up(program))
                     .map(|program| DeclaredProgram { program, used_by })
             })
             .fold(vec![], |mut programs, declared| {
@@ -185,6 +188,16 @@ fn program(command: &str) -> Option<String> {
         .skip(usize::from(negated))
         .find(|word| !is_assignment(word))
         .filter(|word| word != NEGATION)
+}
+
+/// Whether a first word names a program the factory can look up: not one
+/// the shell runs itself, nor one it expands into what the factory cannot
+/// tell.
+fn is_looked_up(program: &str) -> bool {
+    !SHELL_BUILTINS.contains(&program)
+        && !program.starts_with(SHELL_OPENERS)
+        && !program.starts_with('~')
+        && !program.contains('$')
 }
 
 fn shell_words(command: &str) -> Vec<String> {
@@ -284,6 +297,39 @@ mod tests {
         let config = FactoryConfig {
             commands: Commands::default(),
             ..config_with_checks(&[("web tests", "cd web && npm test")])
+        };
+
+        assert_eq!(config.declared_programs(), vec![]);
+    }
+
+    #[test]
+    fn it_should_not_look_up_shell_syntax() {
+        let config = FactoryConfig {
+            commands: Commands {
+                lint: Some("(cd web && npm run lint)".to_string()),
+                ..Commands::default()
+            },
+            ..config_with_checks(&[
+                ("grouped", "{ cargo fmt --check; }"),
+                ("placeholder", ": placeholder"),
+                ("bash test", "[[ -f x ]]"),
+                ("has jq", "command -v jq"),
+                ("done", "exit 0"),
+            ])
+        };
+
+        assert_eq!(config.declared_programs(), vec![]);
+    }
+
+    #[test]
+    fn it_should_not_look_up_a_program_the_shell_expands() {
+        let config = FactoryConfig {
+            commands: Commands {
+                lint: Some("~/bin/x run".to_string()),
+                test: Some("$CARGO test".to_string()),
+                ..Commands::default()
+            },
+            ..config_with_checks(&[("home tool", "$HOME/bin/x"), ("tools", "${TOOLS}/x")])
         };
 
         assert_eq!(config.declared_programs(), vec![]);

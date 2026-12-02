@@ -13,6 +13,8 @@
   - Everything else is checked afresh on each ask; a board read checks every project.
   - The task's `problem` is filled in by the server from the scheduler's memory; the core leaves it null.
   - A run refused as `project-not-ready` records no problem.
+  - A declared command whose first word opens a subshell or group (`(`, `{`) or is expanded by the shell (`$`, leading `~`) is skipped, not expanded: it fails open, never reported missing.
+  - `gh auth status` runs from the system temp folder, so a project whose repository is gone does not spoil the shared answer.
 - Risk: a board read costs one `gh auth status` per minute, plus a PATH lookup for each declared program and one file read for each playbook, per project.
 - Check: the ## Test Plan test names are the behaviour contract; review those and the final /audit-change result, not the prose below.
 
@@ -142,7 +144,7 @@ pub struct DeclaredProgram { pub program: String, pub used_by: String } // used_
 
 // crates/factory-core/src/domain/config/factory_config.rs
 impl FactoryConfig {
-    /// Deduplicated, in written order; builtins/keywords skipped.
+    /// Deduplicated, in written order; builtins/keywords, subshells/groups and words the shell expands skipped.
     pub fn declared_programs(&self) -> Vec<DeclaredProgram>;
 }
 ```
@@ -370,3 +372,8 @@ export function TaskCard({ task, readiness }: { task: Task; readiness: Readiness
 
 **Infrastructure: `GithubPullRequestRepository` with `GhLoginCache`**
 36. `it_should_reuse_the_gh_login_check_within_a_minute`: a fake `gh` script counting its calls; two `check()`s within the TTL make one call.
+37. `it_should_check_that_gh_is_logged_in_if_the_repository_is_gone`: the repository folder removed, a logged-in `gh` → `check()` is `Ok`.
+
+**Behaviour: core, shell words (`domain/config/factory_config.rs`)**
+38. `it_should_not_look_up_shell_syntax`: `(cd web && npm run lint)`, `{ cargo fmt --check; }`, `: placeholder`, `[[ -f x ]]`, `command -v jq` and `exit 0` give no program.
+39. `it_should_not_look_up_a_program_the_shell_expands`: `~/bin/x run`, `$HOME/bin/x`, `${TOOLS}/x` and `$CARGO test` give no program.

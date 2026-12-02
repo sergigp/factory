@@ -39,6 +39,8 @@
 - [x] 2.31 `it("should say the last run's problem on an idle waiting card")`
 - [x] 2.32 `it("should show the missing items beside a task of a project that is not ready")`: TaskAside, no "Start agent".
 - [x] 2.33 `it("should show the problem beside an idle task")`: TaskAside.
+- [x] 2.34 `it_should_not_look_up_shell_syntax`: `(cd web && npm run lint)`, `{ cargo fmt --check; }`, `: placeholder`, `[[ -f x ]]`, `command -v jq` and `exit 0` give no program.
+- [x] 2.35 `it_should_not_look_up_a_program_the_shell_expands`: `~/bin/x run`, `$HOME/bin/x`, `${TOOLS}/x` and `$CARGO test` give no program.
 
 ## 3. Infrastructure adapters (TDD)
 
@@ -50,10 +52,11 @@
 ### GithubPullRequestRepository with GhLoginCache
 
 - [x] 3.3 `it_should_reuse_the_gh_login_check_within_a_minute`: a fake `gh` script counting its calls; two `check()`s within the TTL make one call.
+- [x] 3.4 `it_should_check_that_gh_is_logged_in_if_the_repository_is_gone`: the repository folder removed, a logged-in `gh` → `check()` is `Ok`.
 
 ## 4. Verification
 
 - [x] 4.1 Run `scripts/run-tests.sh --lint --rust --web --web-ui`; everything passes.
 - [x] 4.2 Update the docs: README (Error codes: `project-not-ready` replaces `not-ready-to-run`; Configuration: readiness), `docs/how-it-works.md` (preflight is project readiness, all phases), `docs/server.md` (`readiness`, `problem`, the `changed` event with `task: null` on a flip), `docs/desktop-app.md`, and `docs/todo.md` §10 (requeue once fixed is done for readiness; the preflight now checks declared programs).
 - [x] 4.3 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory and `factory init` a scratch git repository. Check that `init` prints the 4 missing playbooks and `factory projects` shows "not ready:". Check that `factory add` succeeds, and that `factory plan` fails with `project-not-ready` and creates no worktree (`git worktree list`). Declare and create the 4 playbooks, plus `[commands] test = "no-such-tool test"`: `factory projects` names the missing `no-such-tool` with the server's PATH. Remove that command: the project is ready and `plan` succeeds. On the served board, with the Playwright MCP browser: the notice lists what is missing and "Start planning" is disabled while the project is not ready; both clear without a reload once it is ready. Then stop the server and delete the temporary `FACTORY_HOME`.
-- [ ] 4.4 Manual (human): in the Tauri window on a real project, log `gh` out (`gh auth logout`). Within about a minute the board shows the project not ready, and a task waiting on an agent reads "Waiting on you: the project is not ready". Log back in: the notice goes away and the scheduler starts the task by itself. Also judge the notice's look.
+- [x] 4.4 Manual (human): in the Tauri window on a real project, log `gh` out (`gh auth logout`). Within about a minute the board shows the project not ready, and a task waiting on an agent reads "Waiting on you: the project is not ready". Log back in: the notice goes away and the scheduler starts the task by itself. Also judge the notice's look.
