@@ -98,4 +98,18 @@ mod tests {
 
         assert_eq!(response, Ok(ConfigView::from(some_config())));
     }
+
+    #[test]
+    fn it_should_fail_as_not_initialised_with_only_a_committed_config() {
+        let dir = TestFactoryDir::new();
+        commit_config(&dir, "base_branch = \"trunk\"\n");
+
+        assert_eq!(
+            run(&client(&dir)),
+            Err(CliError::new(
+                "not-initialised",
+                "the factory is not initialised in this repository; run `factory init`"
+            ))
+        );
+    }
 }
