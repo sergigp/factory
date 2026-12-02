@@ -16,8 +16,8 @@
 
 ## 3. Infrastructure adapters (TDD)
 
-- [ ] 3.1 `it_should_pass_every_sixty_seconds_by_default` (server config file). Verify: red/regression then green; commit.
-- [ ] 3.2 `it_should_read_the_pass_interval` (server config file). Verify: red/regression then green; commit.
+- [x] 3.1 `it_should_pass_every_sixty_seconds_by_default` (server config file). Verify: red/regression then green; commit.
+- [x] 3.2 `it_should_read_the_pass_interval` (server config file). Verify: red/regression then green; commit.
 - [ ] 3.3 `it_should_refuse_a_pass_interval_of_zero` (server config file): refuse with "`pass_interval_secs` is 0 in <path>: the scheduler would pass over the queue without pause; give it at least 1". Document the key in the README's `server.toml` section and `docs/server.md`. Verify: red then green; commit.
 
 ## 4. Verification

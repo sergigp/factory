@@ -154,6 +154,36 @@ mod tests {
     }
 
     #[test]
+    fn it_should_pass_every_sixty_seconds_by_default() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("server.toml"), "[server]\nmax_agents = 2\n").unwrap();
+
+        let config = ServerConfig::find(home.path()).unwrap();
+
+        assert_eq!(config, some_config(2));
+    }
+
+    #[test]
+    fn it_should_read_the_pass_interval() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join("server.toml"),
+            "[server]\npass_interval_secs = 10\n",
+        )
+        .unwrap();
+
+        let config = ServerConfig::find(home.path()).unwrap();
+
+        assert_eq!(
+            config,
+            ServerConfig {
+                pass_interval_secs: 10,
+                ..some_config(3)
+            }
+        );
+    }
+
+    #[test]
     fn it_should_fail_if_the_file_cannot_be_read() {
         let home = tempfile::tempdir().unwrap();
         let file = home.path().join("server.toml");
