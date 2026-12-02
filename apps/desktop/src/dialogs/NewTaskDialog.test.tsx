@@ -90,11 +90,7 @@ it("should say the task was added and offer to start planning if planning is ref
 });
 
 it("should only start planning the task added when asked again", async () => {
-  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
-  const user = await renderApp();
-  await describeTask(user, "Archive todos older than a year", "archive-old");
-  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
-  await within(screen.getByRole("dialog")).findByRole("alert");
+  const user = await addWithPlanningRefused();
   theFake().allow("plan");
 
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start planning" }));
@@ -104,11 +100,7 @@ it("should only start planning the task added when asked again", async () => {
 });
 
 it("should stay added if starting its planning is refused again", async () => {
-  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
-  const user = await renderApp();
-  await describeTask(user, "Archive todos older than a year", "archive-old");
-  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
-  await within(screen.getByRole("dialog")).findByRole("alert");
+  const user = await addWithPlanningRefused();
   theFake().refuse("plan", new Refusal("the scheduler is paused"));
 
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start planning" }));
@@ -120,11 +112,7 @@ it("should stay added if starting its planning is refused again", async () => {
 });
 
 it("should close and keep the task in the backlog after planning was refused", async () => {
-  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
-  const user = await renderApp();
-  await describeTask(user, "Archive todos older than a year", "archive-old");
-  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
-  await within(screen.getByRole("dialog")).findByRole("alert");
+  const user = await addWithPlanningRefused();
 
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
 
@@ -133,11 +121,7 @@ it("should close and keep the task in the backlog after planning was refused", a
 });
 
 it("should start planning the task added, not add it again, on Enter", async () => {
-  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
-  const user = await renderApp();
-  await describeTask(user, "Archive todos older than a year", "archive-old");
-  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
-  await within(screen.getByRole("dialog")).findByRole("alert");
+  const user = await addWithPlanningRefused();
   theFake().allow("plan");
 
   await user.type(screen.getByLabelText("Short name (optional)"), "{Enter}");
@@ -147,11 +131,7 @@ it("should start planning the task added, not add it again, on Enter", async () 
 });
 
 it("should keep the dialog busy while planning the task added starts", async () => {
-  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
-  const user = await renderApp();
-  await describeTask(user, "Archive todos older than a year", "archive-old");
-  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
-  await within(screen.getByRole("dialog")).findByRole("alert");
+  const user = await addWithPlanningRefused();
   theFake().allow("plan");
   const start = within(screen.getByRole("dialog")).getByRole("button", { name: "Start planning" });
 
@@ -195,6 +175,17 @@ async function describeTask(user: UserEvent, description: string, slug: string):
   if (slug !== "") {
     await user.type(screen.getByLabelText("Short name (optional)"), slug);
   }
+}
+
+/** Adds `archive-old` with "Add and start planning" while the factory
+ * refuses to plan, once the refusal is shown. */
+async function addWithPlanningRefused(): Promise<UserEvent> {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+  await describeTask(user, "Archive todos older than a year", "archive-old");
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+  await within(screen.getByRole("dialog")).findByRole("alert");
+  return user;
 }
 
 function addButtons(): HTMLElement[] {
