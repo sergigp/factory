@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
+import type { AgentSession, HistoryEntry, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
 import { READY } from "../test-support/fake-board";
 import { historySentence, isWaitingOnYou, needOf, schedulerLine, sessionSentence, statusOf } from "./task-text";
 
@@ -49,6 +49,12 @@ it("should tell a running agent from one that was never started", () => {
     "agent-idle",
     true,
   ]);
+});
+
+it("should need the project to be ready when an agent's move has no agent", () => {
+  const parked = task({ phase: "planning" });
+
+  expect([needOf(parked, NOT_READY), isWaitingOnYou(parked), needOf(parked, READY)]).toEqual(["not-ready", true, "agent-idle"]);
 });
 
 it("should ask to merge if the task is published", () => {
@@ -183,3 +189,4 @@ function session(overrides: Partial<AgentSession>): AgentSession {
     ...overrides,
   };
 }
+const NOT_READY: Readiness = { ready: false, missing: ["no playbook declared for planning; set `playbook` under [planning] in the config"] };

@@ -35,7 +35,7 @@ const AGENT_WORK: Partial<Record<Phase, string>> = {
 };
 
 /** Readiness does not decide whether a task waits on the human: a task
- * with no agent waits on them either way. */
+ * with no agent waits on them either way (not-ready or agent-idle). */
 const READY: Readiness = { ready: true, missing: [] };
 
 export function phaseLabel(phase: Phase): string {
@@ -43,7 +43,6 @@ export function phaseLabel(phase: Phase): string {
 }
 
 export function needOf(task: Task, readiness: Readiness): Need {
-  void readiness;
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
@@ -59,7 +58,10 @@ export function needOf(task: Task, readiness: Readiness): Need {
   if (task.phase === "published") {
     return "merge";
   }
-  return task.agent_running ? "agent" : "agent-idle";
+  if (task.agent_running) {
+    return "agent";
+  }
+  return readiness.ready ? "agent-idle" : "not-ready";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
