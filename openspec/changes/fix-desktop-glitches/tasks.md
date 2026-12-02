@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Drop `start` from `addTask` in `apps/desktop/src/app/moves.ts`; `NewTaskDialog` calls `addTask` then `startPlanning` itself with today's behaviour; add the unused `added` state to `NewTaskDialog`; `App` takes an optional `notifier` prop (default `waitingNotifier`) and keeps a `boardRef`; add `test-support/fake-notifier.ts` and a `notifier` parameter to `renderApp`; update `moves.test.ts` calls and drop its two combined add-and-plan tests. Done when `scripts/run-tests.sh --lint --web` passes.
+- [x] 1.1 Drop `start` from `addTask` in `apps/desktop/src/app/moves.ts`; `NewTaskDialog` calls `addTask` then `startPlanning` itself with today's behaviour; add the unused `added` state to `NewTaskDialog`; `App` takes an optional `notifier` prop (default `waitingNotifier`) and keeps a `boardRef`; add `test-support/fake-notifier.ts` and a `notifier` parameter to `renderApp`; update `moves.test.ts` calls and drop its two combined add-and-plan tests. Done when `scripts/run-tests.sh --lint --web` passes.
 
 ## 2. Behaviour (TDD)
 

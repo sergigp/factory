@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../app/app-context";
-import { addTask } from "../app/moves";
+import { addTask, startPlanning } from "../app/moves";
 import { Dialog } from "./Dialog";
 
 /** Captures a task: what is wanted, and optionally its short name. */
@@ -13,9 +13,14 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
 
   const add = async (start: boolean) => {
     setBusy(true);
-    const added = await app.act(() => addTask(app.project, description, slug.trim() || null, start));
+    const done = await app.act(async () => {
+      const task = await addTask(app.project, description, slug.trim() || null);
+      if (start) {
+        await startPlanning(app.project, task.slug);
+      }
+    });
     setBusy(false);
-    if (added) {
+    if (done) {
       onClose();
     }
   };

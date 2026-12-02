@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppContext, type AppActions, type DialogRequest, type RefusalNotice, type Route } from "./app/app-context";
 import { waitingNotifier } from "./app/current-notifier";
+import type { WaitingNotifier } from "./app/waiting-notifier";
 import { refusalNotice } from "./app/refusal-notice";
 import { Messages } from "./app/Messages";
 import type { ProjectBoard } from "./api/factory";
@@ -16,8 +17,16 @@ import "./App.css";
 
 const NOTICE_MS = 4000;
 
-function App() {
+/** The app. `notifier` tells of tasks waiting on the human: the desktop
+ * app's own by default, none in a browser. */
+function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null }) {
   const board = useBoard();
+  /** The board as last rendered, for the notification clicks: their
+   * listener is registered once. */
+  const boardRef = useRef(board);
+  useEffect(() => {
+    boardRef.current = board;
+  }, [board]);
   const [projectName, setProjectName] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>({ name: "board" });
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
@@ -35,13 +44,13 @@ function App() {
   /** A click on a notification opens its task, whatever was on screen. */
   useEffect(
     () =>
-      waitingNotifier?.start(({ project, task }) => {
+      notifier?.start(({ project, task }) => {
         setProjectName(project);
         setRefusal(null);
         setDialog(null);
         setRoute({ name: "task", slug: task });
       }),
-    [],
+    [notifier],
   );
 
   const projects = board.status === "loaded" ? board.value : [];
