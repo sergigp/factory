@@ -16,8 +16,8 @@ impl PlaybookName {
             Ok(Self(value))
         } else {
             Err(ValidationError(format!(
-                "playbook name must be kebab-case, start with a letter and be at most \
-                 {MAX_LENGTH} characters: '{value}'"
+                "playbook name must be <name> or <set>/<name>, each part kebab-case, \
+                 starting with a letter and at most {MAX_LENGTH} characters: '{value}'"
             )))
         }
     }
@@ -116,8 +116,8 @@ mod tests {
             .into_iter()
             .map(|value| {
                 Err(ValidationError(format!(
-                    "playbook name must be kebab-case, start with a letter and be at most 50 \
-                     characters: '{value}'"
+                    "playbook name must be <name> or <set>/<name>, each part kebab-case, \
+                     starting with a letter and at most 50 characters: '{value}'"
                 )))
             })
             .collect();

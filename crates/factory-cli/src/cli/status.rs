@@ -390,8 +390,8 @@ mod tests {
                 (
                     None,
                     Some(
-                        "playbook name must be kebab-case, start with a letter and be at most \
-                         50 characters: '../rust-build'"
+                        "playbook name must be <name> or <set>/<name>, each part kebab-case, \
+                         starting with a letter and at most 50 characters: '../rust-build'"
                             .to_string()
                     )
                 ),
