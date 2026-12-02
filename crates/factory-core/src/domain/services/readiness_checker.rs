@@ -235,6 +235,31 @@ mod tests {
     }
 
     #[test]
+    fn it_should_list_a_missing_set_playbook_with_its_expected_file() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::with_playbook("typescript/build"),
+            ..declared()
+        };
+        let checker = checker(
+            &dir,
+            &config,
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::empty()),
+            FakeProgramFinder::all(),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "playbook 'typescript/build' not found; create typescript/build.md in the \
+                 playbooks directory (~/.factory/playbooks, or $FACTORY_HOME/playbooks)"
+                    .to_string()
+            ]))
+        );
+    }
+
+    #[test]
     fn it_should_name_the_check_that_needs_a_missing_program() {
         let dir = TestFactoryDir::new();
         let config = FactoryConfig {
