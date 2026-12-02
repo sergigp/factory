@@ -76,6 +76,28 @@ mod tests {
     }
 
     #[test]
+    fn it_should_list_checks_in_the_order_they_are_written() {
+        let dir = TestFactoryDir::new();
+        std::fs::create_dir_all(dir.paths().home()).unwrap();
+        std::fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n\n[building]\n\
+             checks = { zeta = \"echo zeta\", alpha = \"echo alpha\" }\n",
+        )
+        .unwrap();
+
+        let checks = run(&client(&dir)).map(|config| config.building_checks);
+
+        assert_eq!(
+            checks.map(|checks| checks.into_iter().collect::<Vec<_>>()),
+            Ok(vec![
+                ("zeta".to_string(), "echo zeta".to_string()),
+                ("alpha".to_string(), "echo alpha".to_string()),
+            ])
+        );
+    }
+
+    #[test]
     fn it_should_fail_to_show_the_configuration_if_not_initialised() {
         let dir = TestFactoryDir::new();
 
