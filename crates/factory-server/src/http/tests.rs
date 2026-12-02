@@ -38,6 +38,7 @@ use factory_core::views::plan_view::{PlanFileView, PlanView};
 use factory_core::views::project_view::{ProjectListView, ProjectView};
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::{TaskListView, TaskView};
+use factory_core::views::timeline_view::{TimelineEntryView, TimelineView};
 use factory_core::wiring::{Ports, TestWiring};
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -866,6 +867,57 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
                 "log-not-found",
                 "log '../task.json' not found for task 'add-due-dates'"
             )
+        )
+    );
+}
+
+#[test]
+fn it_should_answer_the_timeline_of_a_task() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = get::<TimelineView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/timeline",
+        &here(&dir),
+    );
+
+    assert_eq!(
+        response,
+        (
+            200,
+            TimelineView {
+                slug: "add-due-dates".to_string(),
+                entries: vec![TimelineEntryView::History {
+                    at: "2026-01-01T00:00:00+00:00".to_string(),
+                    phase: "backlog".to_string(),
+                    event: "created".to_string(),
+                    from: "backlog".to_string(),
+                    to: "backlog".to_string(),
+                    note: None,
+                }],
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_refuse_the_timeline_of_a_missing_task() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = get::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/timeline",
+        &here(&dir),
+    );
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new("not-found", "task 'add-due-dates' not found")
         )
     );
 }
@@ -1947,7 +1999,7 @@ fn check(name: &str, passed: bool, detail: &str) -> GateCheckView {
 }
 
 fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
-    let logs = dir.paths().logs_dir(&slug());
+    let logs = dir.paths().agent_logs_dir(&slug());
     std::fs::create_dir_all(&logs).unwrap();
     std::fs::write(logs.join(name), content).unwrap();
 }

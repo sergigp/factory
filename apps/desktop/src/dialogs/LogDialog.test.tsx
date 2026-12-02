@@ -16,7 +16,7 @@ it("should show what an agent session wrote", async () => {
   expect(dialog).toHaveTextContent("logs/20261201T115800-building.jsonl");
   expect(within(dialog).getByText("Loading…")).toBeInTheDocument();
   expect((await within(dialog).findByLabelText("Log logs/20261201T115800-building.jsonl")).textContent).toEqual(
-    '{"type":"system","subtype":"init","phase":"building"}\n{"type":"result","result":"check failed: lint"}\n',
+    '{"type":"system","subtype":"init","phase":"building"}\n{"type":"result","result":"done"}\n',
   );
 });
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
-import type { ProjectBoard, TaskDetail } from "../api/factory";
+import type { ProjectBoard, SchedulerStatus, TaskDetail, TimelineEntry } from "../api/factory";
 import { coalesced } from "./coalesced";
 
 export type Loaded<T> = { status: "loading" } | { status: "failed"; message: string } | { status: "loaded"; value: T };
@@ -18,12 +18,29 @@ export function useTaskDetail(project: string, slug: string): Loaded<TaskDetail>
   return useFactory(read);
 }
 
+/** What happened to a task and what the factory did with it, oldest
+ * first, read again whenever the factory changes. */
+export function useTimeline(project: string, slug: string): Loaded<TimelineEntry[]> {
+  const read = useCallback(() => factory.timeline(project, slug), [project, slug]);
+  return useFactory(read);
+}
+
+/** What the server's scheduler is doing, read again whenever the factory
+ * changes. */
+export function useScheduler(): Loaded<SchedulerStatus> {
+  return useFactory(readScheduler);
+}
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 function readBoard(): Promise<ProjectBoard[]> {
   return factory.board();
+}
+
+function readScheduler(): Promise<SchedulerStatus> {
+  return factory.scheduler();
 }
 
 /** What `read` answers, read again whenever the factory changes. What an

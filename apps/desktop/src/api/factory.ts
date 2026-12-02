@@ -91,14 +91,35 @@ export interface PlanFile {
   markdown: string;
 }
 
+/** What an agent reported at the end of its phase. */
+export type Outcome = "done" | "plan-gap" | "needs-human";
+
 /** One agent session: what was started for a phase. */
 export interface AgentSession {
   at: string;
   phase: Phase;
-  /** What the session ended with, when that is known. */
-  outcome: string | null;
   /** The name of the session's log, to ask the factory for it. */
   log: string;
+  /** How the session ended, or null while none is recorded. */
+  ended: string | null;
+  /** How long it ran, when its end is recorded. */
+  seconds: number | null;
+  /** What its agent reported, or null when it reported nothing. */
+  outcome: Outcome | null;
+}
+
+/** One thing that happened to a task, or that the factory did with it. */
+export type TimelineEntry =
+  | { kind: "history"; at: string; phase: Phase; event: string; from: Phase; to: Phase; note: string | null }
+  | { kind: "session"; at: string; phase: Phase; log: string; ended: string | null; seconds: number | null; outcome: Outcome | null }
+  | { kind: "gate"; at: string; phase: Phase; passed: boolean; checks: GateCheck[] }
+  | { kind: "run-failed"; at: string; phase: Phase; message: string };
+
+/** What the server's scheduler is doing: the tasks at work and the ones
+ * that wait for an agent, in the order they will be started. */
+export interface SchedulerStatus {
+  running: { project: string; task: string }[];
+  queue: { project: string; task: string; paused: boolean; problem: string | null }[];
 }
 
 export interface GateCheck {
@@ -161,6 +182,11 @@ export interface Factory {
   gate(project: string, slug: string): Promise<GateCheck[]>;
   /** What an agent session wrote, by the name of its log. */
   log(project: string, slug: string, name: string): Promise<string>;
+  /** What happened to a task and what the factory did with it, oldest
+   * first. */
+  timeline(project: string, slug: string): Promise<TimelineEntry[]>;
+  /** What the server's scheduler is doing now. */
+  scheduler(): Promise<SchedulerStatus>;
   /** Calls `onChange` whenever something changed. Returns how to stop. */
   onChange(onChange: () => void): () => void;
 }

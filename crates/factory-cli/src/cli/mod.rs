@@ -24,6 +24,7 @@ pub mod in_process_transport;
 pub mod init;
 pub mod instructions;
 pub mod list;
+pub mod log;
 pub mod plan;
 pub mod projects;
 pub mod question_add;
@@ -101,6 +102,9 @@ pub enum Commands {
     Instructions { task: String },
     /// Show everything that happened to a task, oldest first.
     History { task: String },
+    /// Show what happened to a task and what the factory did with it:
+    /// runs that failed, agent sessions and gate rounds, oldest first.
+    Log { task: String },
     /// Move a backlog task to planning: create its worktree and branch.
     Plan { task: String },
     /// Approve the plan of a task that is ready to build, which moves it to

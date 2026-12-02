@@ -9,4 +9,5 @@ pub mod question;
 pub mod services;
 pub mod shared;
 pub mod task;
+pub mod task_log;
 pub mod worktree;

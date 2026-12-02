@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { HistoryEntry, Phase, Task } from "../api/factory";
-import { historySentence, isWaitingOnYou, needOf, statusOf } from "./task-text";
+import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
+import { historySentence, isWaitingOnYou, needOf, schedulerLine, sessionSentence, statusOf } from "./task-text";
 
 it("should ask for answers if a blocked task has open questions", () => {
   const blocked = task({ phase: "planning", blocked: "the planner has questions", open_questions: 3 });
@@ -98,6 +98,49 @@ it("should say in words everything the factory records in a task's history", () 
   ]);
 });
 
+it("should say how a session ended and what it reported", () => {
+  const said = [
+    sessionSentence(session({ ended: "the agent exited with status 1", seconds: 75 }), false),
+    sessionSentence(session({ phase: "planning", ended: "the agent ended", seconds: 600, outcome: "done" }), false),
+    sessionSentence(session({ ended: "the agent ended", seconds: 59, outcome: "plan-gap" }), false),
+    sessionSentence(session({ phase: "verification", ended: "the agent ended", seconds: 61, outcome: "needs-human" }), false),
+    sessionSentence(session({}), true),
+    sessionSentence(session({}), false),
+  ];
+
+  expect(said).toEqual([
+    "Building agent: the agent exited with status 1, 1m 15s, reported nothing",
+    "Planning agent: the agent ended, 10m 0s, reported done",
+    "Building agent: the agent ended, 0m 59s, reported a gap in the plan",
+    "Verification agent: the agent ended, 1m 1s, stopped for you",
+    "Building agent: running",
+    "Building agent: no end recorded, reported nothing",
+  ]);
+});
+
+it("should say why no agent started from the scheduler", () => {
+  const status: SchedulerStatus = {
+    running: [{ project: "todo-cli", task: "add-tags" }],
+    queue: [
+      { project: "todo-cli", task: "add-due-dates", paused: false, problem: "cannot run 'add-due-dates': no playbook declared for planning" },
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+      { project: "todo-cli", task: "shell-completions", paused: true, problem: null },
+    ],
+  };
+
+  const lines = ["add-due-dates", "export-json", "shell-completions", "add-tags", "archive-done"].map((slug) =>
+    schedulerLine(status, "todo-cli", slug),
+  );
+
+  expect(lines).toEqual([
+    { text: "No agent started: cannot run 'add-due-dates': no playbook declared for planning", danger: true },
+    { text: "Waiting for an agent: 2 of 3 in the queue.", danger: false },
+    { text: "Waiting: the scheduler is paused.", danger: false },
+    { text: "An agent is at work.", danger: false },
+    null,
+  ]);
+});
+
 it("should show as it is a history event it does not know", () => {
   expect(historySentence(entry("reopened", "closed", "backlog", "by hand"))).toEqual("reopened: by hand.");
 });
@@ -125,4 +168,16 @@ function task(overrides: Partial<Task>): Task {
 
 function entry(event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
   return { at: "2026-12-01T10:00:00+00:00", event, from, to, note };
+}
+
+function session(overrides: Partial<AgentSession>): AgentSession {
+  return {
+    at: "2026-12-02T11:50:00+00:00",
+    phase: "building",
+    log: "20261202T115000Z-building.jsonl",
+    ended: null,
+    seconds: null,
+    outcome: null,
+    ...overrides,
+  };
 }

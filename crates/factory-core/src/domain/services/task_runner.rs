@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::anyhow;
+use chrono::{DateTime, Utc};
 
 use super::phase_instructions::{PhaseInstructions, PhaseInstructionsApi};
 use super::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
@@ -18,7 +19,10 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
+use crate::domain::task_log::timeline::LOG_TIMESTAMP;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -26,7 +30,6 @@ use crate::infrastructure::shared::clock::Clock;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::task_lock::TaskLocks;
 
-const LOG_TIMESTAMP: &str = "%Y%m%dT%H%M%SZ";
 const SECONDS_PER_MINUTE: u64 = 60;
 
 pub struct TaskRunner {
@@ -38,6 +41,7 @@ pub struct TaskRunner {
     advancer: TaskAdvancer,
     agents: Arc<dyn AgentRunner>,
     pull_requests: Arc<dyn PullRequestRepository>,
+    task_log: Arc<dyn TaskLogRepository>,
     locks: TaskLocks,
     paths: FactoryPaths,
     clock: Arc<dyn Clock>,
@@ -52,6 +56,7 @@ impl TaskRunner {
         advancer: TaskAdvancer,
         agents: Arc<dyn AgentRunner>,
         pull_requests: Arc<dyn PullRequestRepository>,
+        task_log: Arc<dyn TaskLogRepository>,
         locks: TaskLocks,
         paths: FactoryPaths,
         clock: Arc<dyn Clock>,
@@ -65,6 +70,7 @@ impl TaskRunner {
             advancer,
             agents,
             pull_requests,
+            task_log,
             locks,
             paths,
             clock,
@@ -97,12 +103,21 @@ impl TaskRunnerApi for TaskRunner {
             .try_acquire_run(slug)?
             .ok_or_else(|| TaskError::AlreadyRunning(slug.clone()))?;
         observer.run_held(slug);
+        let phase = found.phase;
+        self.drive(found, observer)
+            .inspect_err(|error| self.log_failure(slug, phase, error))
+    }
+}
+
+impl TaskRunner {
+    /// Runs the task's phases while the next move is an agent's.
+    fn drive(&self, found: Task, observer: &dyn RunObserver) -> Result<TaskRun, TaskError> {
         let mut task = found;
         let mut phases = vec![];
         if task.waits_on_agent() {
             self.ensure_ready(&task)?;
         }
-        observer.run_accepted(slug);
+        observer.run_accepted(&task.slug);
         while task.waits_on_agent() {
             let Some(run) = self.run_phase(&task, observer)? else {
                 break;
@@ -113,9 +128,22 @@ impl TaskRunnerApi for TaskRunner {
         }
         Ok(TaskRun { phases, task })
     }
-}
 
-impl TaskRunner {
+    /// Writes why the run failed to the task's factory log, in the phase
+    /// the task is in now. The run's own error is what the caller gets:
+    /// one the log cannot take is not worth hiding it.
+    fn log_failure(&self, slug: &TaskSlug, started_in: Phase, error: &TaskError) {
+        let phase = self.finder.find(slug).map_or(started_in, |task| task.phase);
+        let entry = TaskLogEntry {
+            at: self.clock.now(),
+            phase,
+            event: TaskLogEvent::RunFailed {
+                message: error.to_string(),
+            },
+        };
+        let _ = self.task_log.append(slug, &entry);
+    }
+
     /// Runs the task's phase, or nothing if the observer says not to go
     /// on.
     fn run_phase(
@@ -138,7 +166,9 @@ impl TaskRunner {
             return Ok(None);
         };
         observer.agent_started(slug, phase, &session.log);
+        let started_at = self.clock.now();
         let exit = self.agents.run(&session)?;
+        self.log_session_end(&started, &session.log, exit, started_at)?;
         Ok(Some(PhaseRun {
             phase,
             exit: Some(exit),
@@ -260,6 +290,31 @@ impl TaskRunner {
         Ok(Some(started))
     }
 
+    /// Writes how the agent's session ended to the task's factory log,
+    /// before the run acts on what the agent left.
+    fn log_session_end(
+        &self,
+        started: &Task,
+        log: &Path,
+        exit: AgentExit,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), TaskError> {
+        let now = self.clock.now();
+        let entry = TaskLogEntry {
+            at: now,
+            phase: started.phase,
+            event: TaskLogEvent::SessionEnded {
+                log: log
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                ended: exit.to_string(),
+                seconds: u64::try_from((now - started_at).num_seconds()).unwrap_or(0),
+            },
+        };
+        Ok(self.task_log.append(&started.slug, &entry)?)
+    }
+
     /// Acts on what the agent left on the task. The agent's word is only
     /// what it reported: how its session ended matters when it left nothing.
     fn settle(&self, started: &Task, exit: AgentExit, log: &Path) -> Result<Task, TaskError> {
@@ -332,7 +387,8 @@ mod tests {
     use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
         after, clock, config_repository, finding_repository, playbook, playbook_repository,
-        question_repository, reported_in, slug, some_config, task_in, task_repository,
+        question_repository, reported_in, slug, some_config, task_in, task_log_repository,
+        task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";
@@ -689,6 +745,7 @@ mod tests {
             Arc::new(FakePullRequestRepository::unreachable(
                 "`gh` is not logged in to GitHub",
             )),
+            task_log_repository(&dir),
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),
@@ -750,14 +807,14 @@ mod tests {
             Some("2 question(s)"),
         )]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
-        std::fs::create_dir_all(dir.paths().logs_dir(&slug())).unwrap();
+        std::fs::create_dir_all(dir.paths().agent_logs_dir(&slug())).unwrap();
         std::fs::write(log(&dir, Phase::Planning), "an earlier session\n").unwrap();
 
         let response = run(&runner).map(|run| run.phases[0].log.clone());
 
         let second = dir
             .paths()
-            .logs_dir(&slug())
+            .agent_logs_dir(&slug())
             .join("20260101T000000Z-planning-2.jsonl");
         let (phase, worktree, task_dir, tools, timeout, _) = session(&dir, Phase::Planning);
         assert_eq!(response, Ok(Some(second.clone())));
@@ -1050,6 +1107,7 @@ mod tests {
             advancer,
             agents,
             Arc::new(FakePullRequestRepository::empty()),
+            task_log_repository(dir),
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),
@@ -1082,7 +1140,13 @@ mod tests {
             finding_repository(dir, &[]),
             question_repository(dir, &[]),
         );
-        TaskAdvancer::new(tasks, gate_checker, pull_requests, clock())
+        TaskAdvancer::new(
+            tasks,
+            gate_checker,
+            pull_requests,
+            task_log_repository(dir),
+            clock(),
+        )
     }
 
     /// A project with a playbook for every phase an agent works in.
@@ -1164,7 +1228,7 @@ mod tests {
 
     fn log(dir: &TestFactoryDir, phase: Phase) -> PathBuf {
         dir.paths()
-            .logs_dir(&slug())
+            .agent_logs_dir(&slug())
             .join(format!("20260101T000000Z-{phase}.jsonl"))
     }
 

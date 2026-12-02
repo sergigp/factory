@@ -1,12 +1,19 @@
+import { useState } from "react";
 import { PHASES, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useTaskDetail } from "../app/useBoard";
 import { isWaitingOnYou, needOf, phaseLabel, statusOf } from "../board/task-text";
 import { ChecksPanel, Sessions } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
+import { LogsTab } from "./LogsTab";
 import { PlanViewer } from "./PlanViewer";
 import { QuestionsPanel } from "./QuestionsPanel";
 import { TaskAside } from "./TaskAside";
+
+/** The middle of the screen: what the task needs, or what happened to it. */
+const VIEWS = ["Task", "Logs"] as const;
+
+type View = (typeof VIEWS)[number];
 
 interface Props {
   slug: string;
@@ -19,6 +26,7 @@ interface Props {
 export function TaskScreen({ slug, tasks }: Props) {
   const app = useApp();
   const detail = useTaskDetail(app.project, slug);
+  const [view, setView] = useState<View>("Task");
   const waiting = tasks.filter(isWaitingOnYou);
   const position = waiting.findIndex((task) => task.slug === slug);
   const next = waiting.find((task) => task.slug !== slug && waiting.indexOf(task) > position) ?? waiting.find((task) => task.slug !== slug);
@@ -61,7 +69,20 @@ export function TaskScreen({ slug, tasks }: Props) {
           <PhaseBar task={detail.value.task} />
           <div className="split">
             <main className="split-main">
-              <TaskMain key={`${slug}-${needOf(detail.value.task)}`} detail={detail.value} onDone={onDone} />
+              <div className="tabs" role="tablist" aria-label="Views">
+                {VIEWS.map((candidate) => (
+                  <button key={candidate} type="button" role="tab" aria-selected={candidate === view} className="tab" onClick={() => setView(candidate)}>
+                    {candidate}
+                  </button>
+                ))}
+              </div>
+              {view === "Task" ? (
+                <TaskMain key={`${slug}-${needOf(detail.value.task)}`} detail={detail.value} onDone={onDone} />
+              ) : (
+                <div role="tabpanel" aria-label="Logs">
+                  <LogsTab task={detail.value.task} />
+                </div>
+              )}
             </main>
             <TaskAside detail={detail.value} onDone={onDone} />
           </div>
@@ -134,7 +155,7 @@ function Overview({ detail }: { detail: TaskDetail }) {
           <h1>{statusOf(task).text}</h1>
           {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
         </div>
-        <Sessions slug={task.slug} sessions={detail.sessions} />
+        <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
         {answered.length > 0 && (
           <section className="field">
             <h2>Questions · {answered.length}</h2>

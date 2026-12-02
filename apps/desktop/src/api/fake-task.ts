@@ -4,12 +4,21 @@ import {
   type Answer,
   type Finding,
   type HistoryEntry,
+  type Outcome,
   type Phase,
   type PlanFile,
   type Question,
   type Task,
   type TaskDetail,
+  type TimelineEntry,
 } from "./factory";
+
+/** A run the factory could not make, as its factory log keeps it. */
+export interface RunFailure {
+  at: string;
+  phase: Phase;
+  message: string;
+}
 
 /** A task of the fake factory: what the app sees, plus what only the fake
  * knows, to play the part of git, GitHub and the agents. */
@@ -20,7 +29,23 @@ export interface FakeTask extends TaskDetail {
   asked: boolean;
   /** Whether verification already raised its findings. */
   audited: boolean;
+  /** The runs the factory could not make, oldest first. */
+  run_failures: RunFailure[];
 }
+
+/** What a failed check prints, in the fake. */
+export const LINT_OUTPUT = `error: unused import: \`clap_complete::Shell\`
+ --> src/cli/completions.rs:3:5
+  |
+3 | use clap_complete::Shell;
+  |     ^^^^^^^^^^^^^^^^^^^^
+  = note: \`-D unused-imports\` implied by \`-D warnings\``;
+
+/** The checks of a gate round, in the fake. */
+const GATE_CHECKS = ["build", "test", "lint"];
+
+/** How long a fake agent's session lasts, as the fake factory times it. */
+const AGENT_SECONDS = 6;
 
 const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
@@ -61,6 +86,7 @@ export function createTask(description: string, slug: string | null, taken: stri
     history: [],
     plan_files: [],
     sessions: [],
+    run_failures: [],
     uncommitted_files: 0,
     pull_request_merged: false,
     asked: false,
@@ -170,7 +196,7 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
     case "planning":
       return fake.asked ? planReady(stopped, now) : questionsAsked(stopped, now);
     case "building":
-      return session(record(stopped, "done", "verification", "checks passed", now), "building", "checks passed", now);
+      return session(record(stopped, "done", "verification", "checks passed", now), "building", "done", now);
     case "verification":
       return fake.audited ? verified(stopped, now) : findingsRaised(stopped, now);
     case "publishing":
@@ -178,6 +204,32 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
     default:
       return settle(stopped);
   }
+}
+
+/** What happened to the task, oldest first, as the factory's timeline
+ * says it. */
+export function timelineOf(fake: FakeTask): TimelineEntry[] {
+  const failures: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
+  const gates: TimelineEntry[] = fake.history.filter((entry) => entry.event === "gate failed").map(failedGate);
+  const sessions: TimelineEntry[] = fake.sessions.map((session) => ({ kind: "session", ...session }));
+  const history: TimelineEntry[] = fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
+  return [...sessions, ...failures, ...gates, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+/** The gate round a `gate failed` entry records: the checks its note
+ * names failed, the others passed. */
+function failedGate(entry: HistoryEntry): TimelineEntry {
+  const failed = entry.note?.split(", ") ?? [];
+  const checks = GATE_CHECKS.map((name) =>
+    failed.includes(name) ? { name, passed: false, detail: LINT_OUTPUT } : { name, passed: true, detail: `cargo ${name}` },
+  );
+  return { kind: "gate", at: entry.at, phase: entry.from, passed: false, checks };
+}
+
+/** Why the factory starts no agent for the task, if it waits on one: what
+ * its last run failed on. */
+export function problemOf(fake: FakeTask): string | null {
+  return fake.run_failures[fake.run_failures.length - 1]?.message ?? null;
 }
 
 /** Fills in what the factory derives from the rest of the task. */
@@ -211,9 +263,16 @@ function record(fake: FakeTask, event: string, to: Phase, note: string | null, n
   });
 }
 
-function session(fake: FakeTask, phase: Phase, outcome: string, now: Date): FakeTask {
+/** The session of the phase's agent, ended: the one at work if the task
+ * has one, or else a new one. */
+function session(fake: FakeTask, phase: Phase, outcome: Outcome, now: Date): FakeTask {
+  const ending = { ended: "the agent ended", seconds: AGENT_SECONDS, outcome };
+  const open = fake.sessions[fake.sessions.length - 1];
+  if (open && open.ended === null && open.phase === phase) {
+    return { ...fake, sessions: [...fake.sessions.slice(0, -1), { ...open, ...ending }] };
+  }
   const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
-  const entry: AgentSession = { at: now.toISOString(), phase, outcome, log: `logs/${stamp}-${phase}.jsonl` };
+  const entry: AgentSession = { at: now.toISOString(), phase, log: `logs/${stamp}-${phase}.jsonl`, ...ending };
   return { ...fake, sessions: [...fake.sessions, entry] };
 }
 
@@ -250,7 +309,7 @@ function questionsAsked(fake: FakeTask, now: Date): FakeTask {
     },
   ];
   const asked = { ...fake, asked: true, questions: [...fake.questions, ...questions] };
-  return session(block(asked, "the planner has questions", now), "planning", "asked 2 questions", now);
+  return session(block(asked, "the planner has questions", now), "planning", "needs-human", now);
 }
 
 function planReady(fake: FakeTask, now: Date): FakeTask {
@@ -258,7 +317,7 @@ function planReady(fake: FakeTask, now: Date): FakeTask {
   const folder = `openspec/changes/${slug}`;
   const plan_files: PlanFile[] = fake.plan_files.length > 0 ? fake.plan_files : samplePlan(fake.task.description, folder);
   const planned = { ...fake, plan_files, task: { ...fake.task, plan: folder } };
-  return session(record(planned, "done", "ready-to-build", "checks passed", now), "planning", "plan written", now);
+  return session(record(planned, "done", "ready-to-build", "checks passed", now), "planning", "done", now);
 }
 
 function findingsRaised(fake: FakeTask, now: Date): FakeTask {
@@ -285,7 +344,7 @@ function findingsRaised(fake: FakeTask, now: Date): FakeTask {
     },
   ];
   const audited = { ...fake, audited: true, findings };
-  return session(block(audited, "1 finding needs a decision", now), "verification", "1 finding needs a decision", now);
+  return session(block(audited, "1 finding needs a decision", now), "verification", "needs-human", now);
 }
 
 function verified(fake: FakeTask, now: Date): FakeTask {
@@ -293,14 +352,14 @@ function verified(fake: FakeTask, now: Date): FakeTask {
     finding.status === "to-fix" ? { ...finding, status: "fixed" as const } : finding,
   );
   const fixed = { ...fake, findings };
-  return session(record(fixed, "done", "publishing", "checks passed", now), "verification", "checks passed", now);
+  return session(record(fixed, "done", "publishing", "checks passed", now), "verification", "done", now);
 }
 
 function published(fake: FakeTask, now: Date): FakeTask {
   const number = 10 + fake.task.slug.length;
   const url = `https://github.com/sample/repo/pull/${number}`;
   const open = { ...fake, task: { ...fake.task, pull_request_url: url } };
-  return session(record(open, "done", "published", "pull request open", now), "publishing", "pull request opened", now);
+  return session(record(open, "done", "published", "pull request open", now), "publishing", "done", now);
 }
 
 function answered(question: Question, given: Answer): Question {

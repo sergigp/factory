@@ -34,6 +34,7 @@ One developer, running the factory on several repositories on an always-on machi
 | S3 | Mark on each card whose move it is (human, agent, factory, nobody) and, if the task is blocked, the reason. |
 | S4 | Show one list, across projects, of the tasks waiting on the human. This is the app's main screen. |
 | S5 | Show a task in detail: description, phase, note, failed gates and cap, branch, worktree, pull request link, and its history. |
+| S5b | Show, in a task's Logs tab, what happened to it latest first: its history, its agent sessions (how each ended, how long it ran, what it reported, its log), the runs that could not start and why, and each gate round, opened to its checks. Above it, where the task stands with the scheduler: running, waiting, or why no agent started. |
 | S6 | Show a task's plan (the OpenSpec change: proposal, design, specs, tasks) so it can be reviewed without opening the worktree. |
 | S7 | Show a task's questions and its verification report. |
 | S8 | Update by itself when a task changes, whoever changed it: the command line, an agent or the app. |
@@ -91,13 +92,13 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView. The front en
 | ~~List the projects under `~/.factory/`, each with its repository path~~ | Done: `wiring::project_finder()`. |
 | ~~Read a project's tasks without being inside its repository~~ | Done: `wiring::task_finder(project)`. Acting on a project (the human verbs) still needs its full services. |
 | ~~Read a task's plan as data~~ | Done: `GET …/tasks/{t}/plan` in [server.md](server.md). Questions and findings are already read models. |
-| What each agent session ended with | The task screen lists the sessions from their logs (`GET …/logs`), which say when and in which phase, not the outcome. |
+| ~~What each agent session ended with~~ | Done: the task's timeline (`GET …/timeline`) gives each session its end, its length and what its agent reported. |
 | ~~The history as a read model in the core~~ | Done: `views::history_view`. |
 | ~~A rule for which files to watch~~ | Not needed any more: the server's events say what changed. |
 
 ## What depends on work not done yet
 
-- **The scheduler on screen.** The app does not show the server's queue or its pauses (`GET /scheduler`): a task that waits for a free agent, or whose project is paused, reads as "no agent is running".
+- **The scheduler on screen.** Only a task's Logs tab reads the server's scheduler (`GET /scheduler`): the board does not show its queue or its pauses, so there a task that waits for a free agent, or whose project is paused, reads as "no agent is running".
 - **The plan (S6):** the factory knows only where a task's plan is (`plan` in the planning config), not its format. The app shows the files under that path as they are.
 
 Questions and findings are structured records with ids, so the app can show their options and take an answer per question (S7, A4).
@@ -145,7 +146,7 @@ A task that no longer waits on the human when the app reads it (it was answered 
 | `src/api/` | `Factory`, the interface the front end asks the factory through, and its types (the core's views as JSON); the server over HTTP (`http-factory.ts`) and its event stream (`server-events.ts`); the fake; the settings; the system's notifications (`system-notifications.ts`). `current-factory.ts` picks the server or the fake. The only place the front end reaches the back end. |
 | `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown, opening a worktree or a link outside the app, the notifications (`waiting-notifier.ts`, and their words in `waiting-notification.ts`). |
 | `src/board/` | The board: a column per phase, the cards, the strip of tasks waiting on the human. |
-| `src/task/`, `src/dialogs/` | A task's detail (checks, findings, plan, sessions) and the dialogs: new task, cancel, an agent session's log, the settings. |
+| `src/task/`, `src/dialogs/` | A task's detail (checks, findings, plan, sessions), its Logs tab and the dialogs: new task, cancel, an agent session's log, the settings. |
 
 To run it, with `factory serve` running:
 

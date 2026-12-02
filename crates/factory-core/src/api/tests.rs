@@ -11,6 +11,10 @@ use super::error::ApiError;
 use super::project_selector::ProjectSelector;
 use super::query::Query;
 use super::reply::Reply;
+use crate::domain::agent::agent_exit::AgentExit;
+use crate::domain::agent::agent_session::AgentSession;
+use crate::domain::agent::run_observer::SilentObserver;
+use crate::domain::agent::task_run::TaskRun;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::finding::finding_status::FindingStatus;
@@ -18,25 +22,34 @@ use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use crate::domain::services::task_runner::TaskRunnerApi;
+use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
+use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::worktree::worktree::Worktree;
+use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
+use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
 use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
+use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
+use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
-    playbook, playbook_repository, question, question_repository, reported_in, slug, some_config,
-    some_task, task_in, task_repository,
+    now, playbook, playbook_repository, question, question_repository, ready_for_agents,
+    reported_in, slug, some_config, some_task, task_in, task_log_repository, task_repository,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::config_view::ConfigView;
@@ -52,6 +65,7 @@ use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
 use crate::views::task_view::{TaskListView, TaskView};
+use crate::views::timeline_view::{TimelineEntryView, TimelineView};
 use crate::wiring::{Ports, TestWiring};
 
 #[test]
@@ -1014,6 +1028,537 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
     );
 }
 
+#[test]
+fn it_should_show_the_history_of_a_task_as_its_timeline() {
+    let dir = TestFactoryDir::new();
+    let planned = after(
+        some_task(),
+        "started",
+        Phase::Backlog,
+        Phase::Planning,
+        None,
+    );
+    task_repository(&dir, &[planned]);
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![
+                history("created", "backlog", "backlog", None),
+                history("started", "backlog", "planning", None),
+            ],
+        }))
+    );
+}
+
+#[test]
+fn it_should_fail_the_timeline_of_a_missing_task() {
+    let dir = TestFactoryDir::new();
+
+    let response = api(&dir).query(
+        &here(&dir),
+        Query::Timeline {
+            task: "ghost".to_string(),
+        },
+    );
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'ghost' not found"))
+    );
+}
+
+#[test]
+fn it_should_log_a_refused_run_without_changing_the_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+    let api = api_over(&dir, Ports::fake(an_hour_later(), dir.playbooks_dir()));
+
+    let run = run(&api, &dir);
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(run, Err(ApiError::new("not-ready-to-run", NOT_READY)));
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![
+                history("created", "backlog", "backlog", None),
+                TimelineEntryView::RunFailed {
+                    at: LATER.to_string(),
+                    phase: "planning".to_string(),
+                    message: NOT_READY.to_string(),
+                },
+            ],
+        }))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
+}
+
+#[test]
+fn it_should_log_nothing_when_the_task_is_already_running() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Planning)]);
+    let api = api(&dir);
+    let _running = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap();
+
+    let run = run(&api, &dir);
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        run,
+        Err(ApiError::new(
+            "already-running",
+            "an agent is already running task 'add-due-dates'"
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![history("created", "backlog", "backlog", None)],
+        }))
+    );
+}
+
+#[test]
+fn it_should_log_how_a_session_ended() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Failed(
+                Some(1),
+            ))])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: LATER.to_string(),
+            phase: "building".to_string(),
+            log: "20260101T010000Z-building.jsonl".to_string(),
+            ended: Some("the agent exited with status 1".to_string()),
+            seconds: Some(0),
+            outcome: None,
+        }]
+    );
+}
+
+#[test]
+fn it_should_show_a_session_once_without_its_agent_started_entry() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Completed)])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(history_events(response), vec!["created", "agent stalled"]);
+}
+
+#[test]
+fn it_should_give_a_session_the_outcome_its_agent_reported() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![reports(
+                tasks,
+                Outcome::Done,
+            )])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: LATER.to_string(),
+            phase: "planning".to_string(),
+            log: "20260101T010000Z-planning.jsonl".to_string(),
+            ended: Some("the agent ended".to_string()),
+            seconds: Some(0),
+            outcome: Some("done".to_string()),
+        }]
+    );
+}
+
+#[test]
+fn it_should_give_a_session_no_outcome_when_its_agent_reported_nothing() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    task_repository(&dir, &[at_its_last_round(Phase::Verification)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::TimedOut)])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: LATER.to_string(),
+            phase: "verification".to_string(),
+            log: "20260101T010000Z-verification.jsonl".to_string(),
+            ended: Some("the agent ran out of time and was stopped".to_string()),
+            seconds: Some(0),
+            outcome: None,
+        }]
+    );
+}
+
+#[test]
+fn it_should_show_a_session_without_an_end_when_none_is_logged() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: "2026-01-01T00:01:00+00:00".to_string(),
+            phase: "building".to_string(),
+            log: "20260101T000100Z-building.jsonl".to_string(),
+            ended: None,
+            seconds: None,
+            outcome: None,
+        }]
+    );
+}
+
+#[test]
+fn it_should_log_a_failed_gate_round_with_every_check() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::failing(&["lint"])));
+
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        gates(response),
+        vec![TimelineEntryView::Gate {
+            at: LATER.to_string(),
+            phase: "building".to_string(),
+            passed: false,
+            checks: vec![
+                check("questions answered", "no questions"),
+                check("work committed", "1 commit(s) ahead of main"),
+                check("build", "cargo build"),
+                check("test", "cargo test"),
+                GateCheckView {
+                    passed: false,
+                    ..check("lint", "`cargo clippy` failed")
+                },
+            ],
+        }]
+    );
+}
+
+#[test]
+fn it_should_log_a_passing_gate_round() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::passing()));
+
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        gates(response),
+        vec![TimelineEntryView::Gate {
+            at: LATER.to_string(),
+            phase: "planning".to_string(),
+            passed: true,
+            checks: vec![check("questions answered", "no questions")],
+        }]
+    );
+}
+
+#[test]
+fn it_should_log_nothing_for_a_gate_query() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::failing(&["lint"])));
+
+    api.query(&here(&dir), Query::Gate { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![history("created", "backlog", "backlog", None)],
+        }))
+    );
+}
+
+#[test]
+fn it_should_put_the_gate_round_before_its_history_entry() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::passing()));
+
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![
+                history("created", "backlog", "backlog", None),
+                TimelineEntryView::Gate {
+                    at: LATER.to_string(),
+                    phase: "planning".to_string(),
+                    passed: true,
+                    checks: vec![check("questions answered", "no questions")],
+                },
+                TimelineEntryView::History {
+                    at: LATER.to_string(),
+                    phase: "planning".to_string(),
+                    event: "done".to_string(),
+                    from: "planning".to_string(),
+                    to: "ready-to-build".to_string(),
+                    note: None,
+                },
+            ],
+        }))
+    );
+}
+
+#[test]
+fn it_should_list_session_logs_from_the_agents_folder_only() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n");
+    file_in_logs(&dir, "20260101T000000Z-planning.jsonl", "{}\n");
+    file_in_logs(&dir, "factory.jsonl", "{}\n");
+    let api = api(&dir);
+
+    let logs = api.query(&here(&dir), Query::Logs { task: task() });
+    let factory_log = api.query(
+        &here(&dir),
+        Query::Log {
+            task: task(),
+            name: "factory.jsonl".to_string(),
+        },
+    );
+
+    assert_eq!(
+        (logs, factory_log),
+        (
+            Ok(Reply::Logs(LogListView {
+                slug: "add-due-dates".to_string(),
+                logs: vec![LogSummaryView {
+                    name: "20260101T000100Z-building.jsonl".to_string(),
+                    bytes: 3,
+                }],
+            })),
+            Err(ApiError::new(
+                "log-not-found",
+                "log 'factory.jsonl' not found for task 'add-due-dates'"
+            ))
+        )
+    );
+}
+
+#[test]
+fn it_should_remove_the_factory_log_with_the_task() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Cancelled)]);
+    task_log_repository(&dir)
+        .append(
+            &slug(),
+            &TaskLogEntry {
+                at: now(),
+                phase: Phase::Planning,
+                event: TaskLogEvent::RunFailed {
+                    message: "cannot run 'add-due-dates'".to_string(),
+                },
+            },
+        )
+        .unwrap();
+
+    api(&dir)
+        .execute(&here(&dir), Command::Remove { task: task() })
+        .unwrap();
+
+    assert!(!dir.paths().factory_log(&slug()).exists());
+}
+
+#[test]
+fn it_should_order_sessions_that_started_in_the_same_second() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-building-2.jsonl", "{}\n");
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    let session = |log: &str| TimelineEntryView::Session {
+        at: AT.to_string(),
+        phase: "building".to_string(),
+        log: log.to_string(),
+        ended: None,
+        seconds: None,
+        outcome: None,
+    };
+    assert_eq!(
+        sessions(response),
+        vec![
+            session("20260101T000000Z-building.jsonl"),
+            session("20260101T000000Z-building-2.jsonl"),
+        ]
+    );
+}
+
+#[test]
+fn it_should_give_each_session_only_the_outcome_reported_during_it() {
+    let dir = TestFactoryDir::new();
+    let reported = Task {
+        history: vec![reported_at(3, Outcome::Done)],
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, &[reported]);
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+    log_file(&dir, "20260101T000010Z-building.jsonl", "{}\n");
+    session_ended(
+        &dir,
+        5,
+        "20260101T000000Z-building.jsonl",
+        "the agent ended",
+        5,
+    );
+    session_ended(
+        &dir,
+        20,
+        "20260101T000010Z-building.jsonl",
+        "the agent exited with status 1",
+        10,
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![
+            TimelineEntryView::Session {
+                at: "2026-01-01T00:00:00+00:00".to_string(),
+                phase: "building".to_string(),
+                log: "20260101T000000Z-building.jsonl".to_string(),
+                ended: Some("the agent ended".to_string()),
+                seconds: Some(5),
+                outcome: Some("done".to_string()),
+            },
+            TimelineEntryView::Session {
+                at: "2026-01-01T00:00:10+00:00".to_string(),
+                phase: "building".to_string(),
+                log: "20260101T000010Z-building.jsonl".to_string(),
+                ended: Some("the agent exited with status 1".to_string()),
+                seconds: Some(10),
+                outcome: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn it_should_give_a_session_without_an_end_the_outcome_reported_before_the_next_one() {
+    let dir = TestFactoryDir::new();
+    let reported = Task {
+        history: vec![
+            reported_at(5, Outcome::PlanGap),
+            reported_at(15, Outcome::Done),
+        ],
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, &[reported]);
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+    log_file(&dir, "20260101T000010Z-building.jsonl", "{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    let session = |at: &str, log: &str, outcome: &str| TimelineEntryView::Session {
+        at: at.to_string(),
+        phase: "building".to_string(),
+        log: log.to_string(),
+        ended: None,
+        seconds: None,
+        outcome: Some(outcome.to_string()),
+    };
+    assert_eq!(
+        sessions(response),
+        vec![
+            session(
+                "2026-01-01T00:00:00+00:00",
+                "20260101T000000Z-building.jsonl",
+                "plan-gap"
+            ),
+            session(
+                "2026-01-01T00:00:10+00:00",
+                "20260101T000010Z-building.jsonl",
+                "done"
+            ),
+        ]
+    );
+}
+
+/// When every test's clock says it is.
+const AT: &str = "2026-01-01T00:00:00+00:00";
+
+/// When a clock an hour ahead of the tasks' says it is.
+const LATER: &str = "2026-01-01T01:00:00+00:00";
+/// Why a task in planning cannot run in a project with no playbooks.
+const NOT_READY: &str = "cannot run 'add-due-dates': no playbook declared for planning; set \
+                         `playbook` under [planning] in the config; no playbook declared for \
+                         building; set `playbook` under [building] in the config; no playbook \
+                         declared for verification; set `playbook` under [verification] in the \
+                         config; no playbook declared for publishing; set `playbook` under \
+                         [publishing] in the config";
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
@@ -1061,7 +1606,123 @@ fn check(name: &str, detail: &str) -> GateCheckView {
     }
 }
 
+/// Runs the task, as the server's scheduler does.
+fn run(api: &Api, dir: &TestFactoryDir) -> Result<TaskRun, ApiError> {
+    let services = api.open(&here(dir))?;
+    Ok(services.runner.run(&slug(), &SilentObserver)?)
+}
+
+fn an_hour_later() -> Arc<FixedClock> {
+    Arc::new(FixedClock::new(now() + chrono::Duration::hours(1)))
+}
+
+fn in_worktree(phase: Phase) -> Task {
+    Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(phase)
+    }
+}
+
+/// A task in `phase`, in its worktree, whose next failed round blocks it.
+fn at_its_last_round(phase: Phase) -> Task {
+    Task {
+        failed_gates: phase.round_cap().unwrap(),
+        ..in_worktree(phase)
+    }
+}
+
+/// An agent that writes its log, reports `outcome` as `factory report`
+/// does, and ends.
+fn reports(tasks: Arc<FileTaskRepository>, outcome: Outcome) -> AgentScript {
+    Box::new(move |session| {
+        writes_its_log(session);
+        OutcomeReporter::new(tasks.clone(), an_hour_later())
+            .report(&session.slug, outcome, None)
+            .unwrap();
+        AgentExit::Completed
+    })
+}
+
+/// An agent that writes its log and ends as `exit` says, having reported
+/// nothing.
+fn ends(exit: AgentExit) -> AgentScript {
+    Box::new(move |session| {
+        writes_its_log(session);
+        exit
+    })
+}
+
+/// What every agent leaves, as the real one does.
+fn writes_its_log(session: &AgentSession) {
+    std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+    std::fs::write(&session.log, "{}\n").unwrap();
+}
+
+/// Every entry of a timeline.
+fn entries(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
+    TimelineView::try_from(reply.unwrap()).unwrap().entries
+}
+
+/// The events of a timeline's history entries, in order.
+fn history_events(reply: Result<Reply, ApiError>) -> Vec<String> {
+    entries(reply)
+        .into_iter()
+        .filter_map(|entry| match entry {
+            TimelineEntryView::History { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The gate rounds of a timeline.
+fn gates(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
+    entries(reply)
+        .into_iter()
+        .filter(|entry| matches!(entry, TimelineEntryView::Gate { .. }))
+        .collect()
+}
+
+/// A factory an hour after its tasks were made, whose task's worktree is a
+/// commit ahead of main and whose checks run as `checks` says.
+fn checking(dir: &TestFactoryDir, checks: FakeCheckRunner) -> Ports {
+    Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        checks: Arc::new(checks),
+        ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+    }
+}
+
+/// The sessions of a timeline.
+fn sessions(reply: Result<Reply, ApiError>) -> Vec<TimelineEntryView> {
+    entries(reply)
+        .into_iter()
+        .filter(|entry| matches!(entry, TimelineEntryView::Session { .. }))
+        .collect()
+}
+
+fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEntryView {
+    TimelineEntryView::History {
+        at: AT.to_string(),
+        phase: from.to_string(),
+        event: event.to_string(),
+        from: from.to_string(),
+        to: to.to_string(),
+        note: note.map(String::from),
+    }
+}
+
 fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
+    let logs = dir.paths().agent_logs_dir(&slug());
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join(name), content).unwrap();
+}
+
+/// A file directly in the task's logs folder, where no session logs.
+fn file_in_logs(dir: &TestFactoryDir, name: &str, content: &str) {
     let logs = dir.paths().logs_dir(&slug());
     std::fs::create_dir_all(&logs).unwrap();
     std::fs::write(logs.join(name), content).unwrap();
@@ -1080,4 +1741,36 @@ fn files_in(dir: &Path) -> Vec<String> {
         .filter(|entry| entry.path().is_file())
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect()
+}
+
+/// A history entry, `seconds` after the tasks were made, recording that an
+/// agent reported `outcome` in building.
+fn reported_at(seconds: i64, outcome: Outcome) -> HistoryEntry {
+    HistoryEntry {
+        at: now() + chrono::Duration::seconds(seconds),
+        event: format!("reported {outcome}"),
+        from: Phase::Building,
+        to: Phase::Building,
+        note: None,
+    }
+}
+
+/// Logs that the building session logging to `log` ended as `ended`,
+/// `seconds` after the tasks were made and `ran` seconds after it started.
+fn session_ended(dir: &TestFactoryDir, seconds: i64, log: &str, ended: &str, ran: u64) {
+    let at = now() + chrono::Duration::seconds(seconds);
+    task_log_repository(dir)
+        .append(
+            &slug(),
+            &TaskLogEntry {
+                at,
+                phase: Phase::Building,
+                event: TaskLogEvent::SessionEnded {
+                    log: log.to_string(),
+                    ended: ended.to_string(),
+                    seconds: ran,
+                },
+            },
+        )
+        .unwrap();
 }

@@ -60,7 +60,14 @@ export function seedProjects(now: Date): FakeProject[] {
     ),
     seeded(
       { slug: "export-list-as-json", description: "A --json flag on the list command, for scripts.", phase: "building", agent_running: true, plan: "openspec/changes/export-list-as-json", updated_at: ago(14) },
-      { asked: true, history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")] },
+      {
+        asked: true,
+        history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")],
+        sessions: [
+          { at: ago(88), phase: "planning", log: "logs/20261201T103200-planning.jsonl", ended: null, seconds: null, outcome: null },
+          { at: ago(14), phase: "building", log: "logs/20261201T114600-building.jsonl", ended: null, seconds: null, outcome: null },
+        ],
+      },
     ),
     seeded(
       { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
@@ -68,9 +75,9 @@ export function seedProjects(now: Date): FakeProject[] {
         asked: true,
         uncommitted_files: 2,
         sessions: [
-          { at: ago(44), phase: "building", outcome: "checks failed: test, lint", log: "logs/20261201T112100-building.jsonl" },
-          { at: ago(16), phase: "building", outcome: "check failed: lint", log: "logs/20261201T114900-building.jsonl" },
-          { at: ago(4), phase: "building", outcome: "check failed: lint", log: "logs/20261201T115800-building.jsonl" },
+          { at: ago(44), phase: "building", log: "logs/20261201T112100-building.jsonl", ended: "the agent ended", seconds: 1680, outcome: "done" },
+          { at: ago(16), phase: "building", log: "logs/20261201T114900-building.jsonl", ended: "the agent ended", seconds: 540, outcome: "done" },
+          { at: ago(4), phase: "building", log: "logs/20261201T115800-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null },
         ],
         history: [
           entry(days(1), "created", "backlog", "backlog"),
@@ -108,7 +115,19 @@ export function seedProjects(now: Date): FakeProject[] {
   ];
 
   const yarrtube: FakeTask[] = [
-    seeded({ slug: "retry-failed-downloads", description: "Retry a failed download three times before giving up.", phase: "planning", updated_at: ago(3) }),
+    seeded(
+      { slug: "retry-failed-downloads", description: "Retry a failed download three times before giving up.", phase: "planning", updated_at: ago(3) },
+      {
+        history: [entry(ago(5), "created", "backlog", "backlog"), entry(ago(3), "started", "backlog", "planning")],
+        run_failures: [
+          {
+            at: ago(2),
+            phase: "planning",
+            message: "cannot run 'retry-failed-downloads': no playbook declared for planning; set `playbook` under [planning] in the config",
+          },
+        ],
+      },
+    ),
     seeded({ slug: "subtitle-language-picker", description: "Let the viewer pick the subtitle language.", phase: "publishing", agent_running: true, updated_at: ago(2) }, { asked: true, audited: true }),
     seeded({ slug: "cache-channel-thumbnails", description: "Cache channel thumbnails on disk.", phase: "published", pull_request_url: "https://github.com/sample/yarrtube/pull/31", updated_at: ago(120) }, { asked: true, audited: true, pull_request_merged: true }),
     closed("log-rotation", "Rotate the server logs daily.", days(4)),
@@ -231,6 +250,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
     history: [entry(task.updated_at, "created", "backlog", "backlog")],
     plan_files: [],
     sessions: [],
+    run_failures: [],
     uncommitted_files: 0,
     pull_request_merged: false,
     asked: false,

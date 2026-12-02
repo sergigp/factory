@@ -28,6 +28,7 @@ use crate::domain::services::task_lister::TaskLister;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::services::task_runner::TaskRunner;
+use crate::domain::services::timeline_finder::TimelineFinder;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentRunner, ClaudeAgentRunner};
 use crate::infrastructure::repositories::file_finding_repository::{
@@ -37,6 +38,9 @@ use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookR
 use crate::infrastructure::repositories::file_project_repository::FileProjectRepository;
 use crate::infrastructure::repositories::file_question_repository::{
     FileQuestionRepository, QuestionRepository,
+};
+use crate::infrastructure::repositories::file_task_log_repository::{
+    FileTaskLogRepository, TaskLogRepository,
 };
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
@@ -82,6 +86,7 @@ pub struct Services {
     pub finding_recorder: FindingRecorder,
     pub finding_finder: FindingFinder,
     pub finding_fixer: FindingFixer,
+    pub timeline: TimelineFinder,
     locks: TaskLocks,
 }
 
@@ -136,6 +141,8 @@ impl Services {
             Arc::new(FileFindingRepository::new(paths.clone()));
         let questions: Arc<dyn QuestionRepository> =
             Arc::new(FileQuestionRepository::new(paths.clone()));
+        let task_log: Arc<dyn TaskLogRepository> =
+            Arc::new(FileTaskLogRepository::new(paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
@@ -153,6 +160,7 @@ impl Services {
             tasks.clone(),
             gate_checker.clone(),
             pull_requests.clone(),
+            task_log.clone(),
             clock.clone(),
         );
         let locks = TaskLocks::new(paths.clone());
@@ -186,6 +194,7 @@ impl Services {
                 advancer,
                 agents,
                 pull_requests.clone(),
+                task_log.clone(),
                 locks.clone(),
                 paths.clone(),
                 clock.clone(),
@@ -210,6 +219,7 @@ impl Services {
                 clock.clone(),
             ),
             canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
+            timeline: TimelineFinder::new(TaskFinder::new(tasks.clone()), task_log, paths.clone()),
             remover: TaskRemover::new(tasks),
             locks,
             paths,

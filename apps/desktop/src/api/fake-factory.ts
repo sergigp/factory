@@ -1,4 +1,4 @@
-import { Refusal, type Factory, type GateCheck, type ProjectBoard } from "./factory";
+import { Refusal, type Factory, type GateCheck, type ProjectBoard, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -11,13 +11,6 @@ const CHECKS_MS = 1500;
 /** How long until somebody merges a pull request opened in this session.
  * Closing the task before that is refused, as the real factory does. */
 const MERGE_MS = 15_000;
-
-const LINT_OUTPUT = `error: unused import: \`clap_complete::Shell\`
- --> src/cli/completions.rs:3:5
-  |
-3 | use clap_complete::Shell;
-  |     ^^^^^^^^^^^^^^^^^^^^
-  = note: \`-D unused-imports\` implied by \`-D warnings\``;
 
 /** What the app can ask of a factory, but hearing what changed. */
 export type Verb = Exclude<keyof Factory, "onChange">;
@@ -176,7 +169,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         return ["questions answered", "work committed", "build", "test", "lint"].map((name) => ({
           name,
           passed: !failed.includes(name),
-          detail: failed.includes(name) ? LINT_OUTPUT : "",
+          detail: failed.includes(name) ? fakeTask.LINT_OUTPUT : "",
         }));
       }, CHECKS_MS),
     log: (project, slug, name) =>
@@ -186,6 +179,17 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           throw new Refusal(`log '${name}' not found for task '${slug}'`);
         }
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
+      }),
+    timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
+    scheduler: () =>
+      answerLater("scheduler", (): SchedulerStatus => {
+        const tasks = projects.flatMap((project) => project.tasks.map((fake) => ({ project: project.name, fake })));
+        return {
+          running: tasks.filter(({ fake }) => fake.task.agent_running).map(({ project, fake }) => ({ project, task: fake.task.slug })),
+          queue: tasks
+            .filter(({ fake }) => fake.task.waits_on === "agent" && !fake.task.agent_running)
+            .map(({ project, fake }) => ({ project, task: fake.task.slug, paused: false, problem: fakeTask.problemOf(fake) })),
+        };
       }),
     onChange: (onChange) => {
       listeners.add(onChange);

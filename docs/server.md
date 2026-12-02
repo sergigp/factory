@@ -87,6 +87,7 @@ JSON over HTTP, under `/api/v1` (left out of the table), so the web UI can have 
 | `POST /projects/{p}/tasks` `{description, slug?}` | `add` |
 | `GET /projects/{p}/tasks/{t}` | `status` |
 | `GET /projects/{p}/tasks/{t}/history` | `history` |
+| `GET /projects/{p}/tasks/{t}/timeline` | `log <task> --json`: `{ slug, entries }`, oldest first. Each entry has `at`, `phase` and a `kind`: `history` (`event`, `from`, `to`, `note`), `session` (`log`, `ended`, `seconds`, `outcome`: what its agent reported, or null), `gate` (`passed`, `checks: [{ name, passed, detail }]`) or `run-failed` (`message`) |
 | `POST /projects/{p}/tasks/{t}/{verb}` | `plan`, `build`, `feedback` `{text}`, `answer` `{answers, decisions, comment}`, `close`, `cancel` `{force}`, `report` `{outcome, reason}`, `advance` |
 | `POST /projects/{p}/tasks/{t}/run` | `run <task>`: starts the task's agent now, ahead of the queue, past `max_agents` and whatever is paused. Answers with the task (as `status`) once the run holds it and has what it needs, before its agent ends. Refused with `no-agent-works` or `blocked` when the next move is not an agent's, `already-running`, `not-ready-to-run` |
 | `GET /scheduler` | `scheduler status`: `{ max_agents, paused, paused_projects, running: [{ project, task, log }], queue: [{ project, task, waiting_since, paused, problem }] }`. `log` is the name of the log of the session at work; `problem` is why the task's last run did not start or failed |

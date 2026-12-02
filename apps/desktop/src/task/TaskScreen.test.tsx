@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
@@ -95,6 +96,30 @@ it("should show a cancelled task off the phases", async () => {
   expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
 });
 
+it("should switch between the task and its logs", async () => {
+  const user = await renderApp();
+  await openTask(user, "Set a due date on a todo and see what is overdue.");
+  const views: [string, boolean, boolean][] = [];
+  const shown = () =>
+    views.push([
+      screen.queryByRole("tablist", { name: "Views" })?.querySelector('[aria-selected="true"]')?.textContent ?? "no tab",
+      screen.queryByRole("tablist", { name: "Plan files" }) !== null,
+      screen.queryByRole("tabpanel", { name: "Logs" }) !== null,
+    ]);
+
+  shown();
+  await clickTab(user, "Logs");
+  shown();
+  await clickTab(user, "Task");
+  shown();
+
+  expect(views).toEqual([
+    ["Task", true, false],
+    ["Logs", false, true],
+    ["Task", true, false],
+  ]);
+});
+
 it("should show the task loading", () => {
   renderInApp(<TaskScreen slug="add-due-dates" tasks={[]} />);
 
@@ -116,6 +141,14 @@ it("should go back to the board", async () => {
 
   expect(asked.routes).toEqual([{ name: "board" }]);
 });
+
+/** Clicks the tab named `name`, if there is one. */
+async function clickTab(user: UserEvent, name: string) {
+  const tab = screen.queryByRole("tab", { name });
+  if (tab) {
+    await user.click(tab);
+  }
+}
 
 function phases(): [string, string][] {
   return within(screen.getByRole("list", { name: "Phases" }))

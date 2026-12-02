@@ -104,6 +104,7 @@ pub fn router(
             get(tasks::plan).post(tasks::start_planning),
         )
         .route(&format!("{task}/logs"), get(tasks::logs))
+        .route(&format!("{task}/timeline"), get(tasks::timeline))
         .route(
             &format!("{task}/questions"),
             get(tasks::questions).post(tasks::ask_question),
