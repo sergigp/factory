@@ -1206,6 +1206,35 @@ fn it_should_give_a_session_the_outcome_its_agent_reported() {
     );
 }
 
+#[test]
+fn it_should_give_a_session_no_outcome_when_its_agent_reported_nothing() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    task_repository(&dir, &[at_its_last_round(Phase::Verification)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::TimedOut)])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: LATER.to_string(),
+            phase: "verification".to_string(),
+            log: "20260101T010000Z-verification.jsonl".to_string(),
+            ended: Some("the agent ran out of time and was stopped".to_string()),
+            seconds: Some(0),
+            outcome: None,
+        }]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
