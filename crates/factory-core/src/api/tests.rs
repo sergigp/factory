@@ -1235,6 +1235,27 @@ fn it_should_give_a_session_no_outcome_when_its_agent_reported_nothing() {
     );
 }
 
+#[test]
+fn it_should_show_a_session_without_an_end_when_none_is_logged() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    session_log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n");
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: "2026-01-01T00:01:00+00:00".to_string(),
+            phase: "building".to_string(),
+            log: "20260101T000100Z-building.jsonl".to_string(),
+            ended: None,
+            seconds: None,
+            outcome: None,
+        }]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -1379,6 +1400,12 @@ fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEnt
         to: to.to_string(),
         note: note.map(String::from),
     }
+}
+
+fn session_log_file(dir: &TestFactoryDir, name: &str, content: &str) {
+    let logs = dir.paths().agent_logs_dir(&slug());
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join(name), content).unwrap();
 }
 
 fn log_file(dir: &TestFactoryDir, name: &str, content: &str) {
