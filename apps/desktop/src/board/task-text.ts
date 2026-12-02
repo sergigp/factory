@@ -109,7 +109,9 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
     case "not-ready":
       return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent starts until the project is ready.`;
     case "agent-idle":
-      return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent is running.`;
+      return task.problem === null
+        ? `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent is running.`
+        : `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and its last run did not go through: ${task.problem}.`;
     default:
       return `Stopped in ${phaseLabel(task.phase)}: ${task.blocked}.`;
   }

@@ -77,6 +77,16 @@ it("should offer no Start agent on a waiting card when the project is not ready"
   ]);
 });
 
+it("should say the last run's problem on an idle waiting card", async () => {
+  const yarrtube = await boardProject("yarrtube");
+  const tasks = yarrtube.tasks.map((task) => ({ ...task, problem: "task 'retry-failed-downloads' has no worktree to work in" }));
+  renderInApp(<WaitingStrip readiness={READY} tasks={tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+
+  expect(cards()).toEqual([
+    "Retry a failed download three times before giving up. | It is ready for planning, and its last run did not go through: task 'retry-failed-downloads' has no worktree to work in. | Start agent",
+  ]);
+});
+
 it("should fail to start the agent if the factory refuses", async () => {
   theFake().refuse("run", new Refusal("project 'yarrtube' is paused"));
   const yarrtube = await boardProject("yarrtube");
