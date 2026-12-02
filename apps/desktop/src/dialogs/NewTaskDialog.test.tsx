@@ -146,6 +146,21 @@ it("should start planning the task added, not add it again, on Enter", async () 
   expect((await boardProject("todo-cli")).tasks.filter((task) => task.description === "Archive todos older than a year").map((task) => [task.slug, task.phase])).toEqual([["archive-old", "planning"]]);
 });
 
+it("should keep the dialog busy while planning the task added starts", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+  await describeTask(user, "Archive todos older than a year", "archive-old");
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+  await within(screen.getByRole("dialog")).findByRole("alert");
+  theFake().allow("plan");
+  const start = within(screen.getByRole("dialog")).getByRole("button", { name: "Start planning" });
+
+  await user.click(start);
+
+  expect(start).toBeDisabled();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
 it("should close without adding anything", async () => {
   const user = await renderApp();
 

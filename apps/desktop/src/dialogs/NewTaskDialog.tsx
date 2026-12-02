@@ -34,7 +34,10 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
   };
 
   const plan = async (task: Task) => {
-    if (await app.act(() => startPlanning(app.project, task.slug))) {
+    setBusy(true);
+    const done = await app.act(() => startPlanning(app.project, task.slug));
+    setBusy(false);
+    if (done) {
       onClose();
     }
   };
@@ -51,7 +54,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
           </button>
           <span className="grow" />
           {added ? (
-            <button type="submit" form="new-task" className="button primary">
+            <button type="submit" form="new-task" className="button primary" disabled={busy}>
               Start planning
             </button>
           ) : (
