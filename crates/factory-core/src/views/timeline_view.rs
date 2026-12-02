@@ -109,6 +109,9 @@ impl From<TimelineEntry> for TimelineEntryView {
 
 impl fmt::Display for TimelineView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.entries.is_empty() {
+            return writeln!(f, "{}  nothing logged", self.slug);
+        }
         self.entries.iter().try_for_each(|entry| entry.fmt(f))
     }
 }
@@ -242,6 +245,16 @@ mod tests {
              \x20         `cargo clippy` failed:\n\
              \x20         warning: unused\n"
         );
+    }
+
+    #[test]
+    fn it_should_say_a_task_has_nothing_logged() {
+        let view = TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![],
+        };
+
+        assert_eq!(view.to_string(), "add-due-dates  nothing logged\n");
     }
 
     fn check(name: &str, passed: bool, detail: &str) -> GateCheckView {
