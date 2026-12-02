@@ -6,7 +6,7 @@
 
 ## 2. Behaviour (TDD)
 
-- [ ] 2.1 `it_should_find_a_project_ready_when_nothing_is_missing`: fake ports and all 4 playbooks; `check()` has empty `missing`.
+- [x] 2.1 `it_should_find_a_project_ready_when_nothing_is_missing`: fake ports and all 4 playbooks; `check()` has empty `missing`.
 - [ ] 2.2 `it_should_list_every_undeclared_playbook_in_phase_order`: a fresh `init` config; `missing` = the 4 "no playbook declared" sentences.
 - [ ] 2.3 `it_should_list_what_is_missing_in_readiness_order`: missing git, agent, gh, timeout 0, `cargo` and one playbook; exact order and sentences.
 - [ ] 2.4 `it_should_take_the_program_a_command_runs_first`: `declared_programs` skips `!` and `FOO=1`, dedupes `cargo build`/`cargo test` naming "the build command".
