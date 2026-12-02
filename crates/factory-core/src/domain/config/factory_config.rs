@@ -10,6 +10,8 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task_slug::TaskSlug;
 
 const TASK: &str = "{task}";
+/// The shell's word that negates a command's exit status.
+const NEGATION: &str = "!";
 
 /// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,13 +130,18 @@ impl FactoryConfig {
     }
 }
 
-/// The program a check command runs: its first word after a leading `!`
+/// The program a check command runs: its first word after one leading `!`
 /// and any `NAME=value` words, split as the shell splits them, or on
-/// whitespace when the quotes do not balance.
+/// whitespace when the quotes do not balance. A `!` anywhere else is no
+/// program: allowing it would allow every negated command.
 fn program(command: &str) -> Option<String> {
-    shell_words(command)
+    let words = shell_words(command);
+    let negated = words.first().is_some_and(|word| word == NEGATION);
+    words
         .into_iter()
-        .find(|word| word != "!" && !is_assignment(word))
+        .skip(usize::from(negated))
+        .find(|word| !is_assignment(word))
+        .filter(|word| word != NEGATION)
 }
 
 fn shell_words(command: &str) -> Vec<String> {
@@ -187,6 +194,13 @@ mod tests {
             config.allowed_tools(),
             vec!["Read", "Bash(1X=1 *)", "Bash(A-B=1 *)", "Bash(=x *)"]
         );
+    }
+
+    #[test]
+    fn it_should_allow_no_tool_for_a_negation_out_of_place() {
+        let config = config_with_checks(&[("twice", "! ! grep x"), ("late", "FOO=1 ! grep x")]);
+
+        assert_eq!(config.allowed_tools(), vec!["Read"]);
     }
 
     fn config_with_checks(checks: &[(&str, &str)]) -> FactoryConfig {
