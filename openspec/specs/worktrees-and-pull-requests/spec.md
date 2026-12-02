@@ -119,13 +119,21 @@ SHALL NOT open pull requests itself: the publishing agent does.
 
 ### Requirement: gh readiness check
 As part of a project's readiness (see `project-readiness`), the system SHALL run `gh auth
-status` in the main checkout, at most once every 60 seconds for the whole server, and SHALL
-report the project not ready (`project-not-ready`) when `gh` cannot be run or exits
-non-zero.
+status` from a folder no project owns, at most once every 60 seconds for the whole server,
+giving up after 5 seconds, and SHALL report the project not ready (`project-not-ready`)
+when `gh` cannot be run, exits non-zero or does not answer in time.
 
 #### Scenario: gh not logged in
-- **WHEN** `gh auth status` exits non-zero
+- **WHEN** `gh auth status` exits non-zero saying it is not logged in
 - **THEN** running the task fails with `project-not-ready` mentioning `` `gh` is not logged in to GitHub; run `gh auth login` ``
+
+#### Scenario: gh check fails for another reason
+- **WHEN** `gh auth status` exits non-zero and its last line is `X Timeout trying to log in to github.com`
+- **THEN** the problem reads `` could not check the `gh` login: X Timeout trying to log in to github.com ``
+
+#### Scenario: gh does not answer
+- **WHEN** `gh auth status` has not ended after 5 seconds
+- **THEN** it is stopped and the problem reads `` could not check the `gh` login: `gh auth status` did not answer within 5s ``
 
 #### Scenario: gh not installed
 - **WHEN** `gh` cannot be executed
