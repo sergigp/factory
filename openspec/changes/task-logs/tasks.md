@@ -11,7 +11,7 @@
 - [x] 2.3 `it_should_log_a_refused_run_without_changing_the_task`: a preflight failure appends `run-failed` and leaves `updated_at` and history alone.
 - [x] 2.4 `it_should_log_nothing_when_the_task_is_already_running`: `already-running` appends nothing.
 - [x] 2.5 `it_should_log_how_a_session_ended`: `session-ended` with the exit sentence and log name shows on the session entry.
-- [ ] 2.6 `it_should_show_a_session_once_without_its_agent_started_entry`: `agent started` history entries are dropped from the timeline.
+- [x] 2.6 `it_should_show_a_session_once_without_its_agent_started_entry`: `agent started` history entries are dropped from the timeline.
 - [ ] 2.7 `it_should_give_a_session_the_outcome_its_agent_reported`: a reported `done` becomes the session's outcome.
 - [ ] 2.8 `it_should_give_a_session_no_outcome_when_its_agent_reported_nothing`: a stalled session has a null outcome.
 - [ ] 2.9 `it_should_show_a_session_without_an_end_when_none_is_logged`: a session log without `session-ended` has null `ended` and `seconds`.

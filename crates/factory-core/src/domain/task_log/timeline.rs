@@ -77,6 +77,7 @@ impl Timeline {
             .collect();
         let mut entries: Vec<TimelineEntry> = history
             .into_iter()
+            .filter(|entry| !entry.is_agent_start())
             .map(TimelineEntry::History)
             .chain(log.into_iter().filter_map(TimelineEntry::logged))
             .chain(sessions)

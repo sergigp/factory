@@ -1154,6 +1154,25 @@ fn it_should_log_how_a_session_ended() {
     );
 }
 
+#[test]
+fn it_should_show_a_session_once_without_its_agent_started_entry() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Completed)])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(history_events(response), vec!["created", "agent stalled"]);
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -1246,6 +1265,19 @@ fn ends(exit: AgentExit) -> AgentScript {
 fn writes_its_log(session: &AgentSession) {
     std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
     std::fs::write(&session.log, "{}\n").unwrap();
+}
+
+/// The events of a timeline's history entries, in order.
+fn history_events(reply: Result<Reply, ApiError>) -> Vec<String> {
+    TimelineView::try_from(reply.unwrap())
+        .unwrap()
+        .entries
+        .into_iter()
+        .filter_map(|entry| match entry {
+            TimelineEntryView::History { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The sessions of a timeline.
