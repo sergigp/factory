@@ -2,7 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use factory_core::api::error::ApiError;
-use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 
 const INVALID_INPUT: &str = "invalid-input";
 const NOT_FOUND: &str = "not-found";
@@ -75,13 +75,15 @@ impl HttpError {
 }
 
 /// `not-found` and every `*-not-found` are 404, `invalid-input` is 400,
-/// `internal` is 500, `origin-not-allowed` and `host-not-allowed` are 403
+/// `internal` is 500, `server-stopping` is 503 (ask again once the server
+/// is back), `origin-not-allowed` and `host-not-allowed` are 403
 /// and every other refusal is 409.
 impl From<ApiError> for HttpError {
     fn from(error: ApiError) -> Self {
         let status = match error.code.as_ref() {
             INVALID_INPUT => StatusCode::BAD_REQUEST,
             INTERNAL => StatusCode::INTERNAL_SERVER_ERROR,
+            SERVER_STOPPING => StatusCode::SERVICE_UNAVAILABLE,
             ORIGIN_NOT_ALLOWED | HOST_NOT_ALLOWED => StatusCode::FORBIDDEN,
             code if code.ends_with(NOT_FOUND) => StatusCode::NOT_FOUND,
             _ => StatusCode::CONFLICT,
@@ -105,6 +107,7 @@ mod tests {
         let codes = [
             ("invalid-input", StatusCode::BAD_REQUEST),
             ("internal", StatusCode::INTERNAL_SERVER_ERROR),
+            ("server-stopping", StatusCode::SERVICE_UNAVAILABLE),
             ("origin-not-allowed", StatusCode::FORBIDDEN),
             ("host-not-allowed", StatusCode::FORBIDDEN),
             ("not-found", StatusCode::NOT_FOUND),
