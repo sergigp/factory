@@ -27,6 +27,10 @@ impl PlaybookName {
     }
 
     fn is_valid(value: &str) -> bool {
+        value.split('/').all(Self::is_valid_part)
+    }
+
+    fn is_valid_part(value: &str) -> bool {
         value.len() <= MAX_LENGTH
             && value.starts_with(|first: char| first.is_ascii_lowercase())
             && !value.ends_with('-')
@@ -63,6 +67,28 @@ mod tests {
                 Ok("x1".to_string())
             ]
         );
+    }
+
+    #[test]
+    fn it_should_accept_a_set_and_a_name() {
+        let longest = format!("{}/{}", "a".repeat(50), "b".repeat(50));
+        let values = [
+            "typescript/build",
+            "shared/publish",
+            "rust2/pr-v2",
+            longest.as_str(),
+        ];
+
+        let names: Vec<Result<String, ValidationError>> = values
+            .into_iter()
+            .map(|value| PlaybookName::new(value).map(|name| name.as_str().to_string()))
+            .collect();
+
+        let expected: Vec<Result<String, ValidationError>> = values
+            .into_iter()
+            .map(|value| Ok(value.to_string()))
+            .collect();
+        assert_eq!(names, expected);
     }
 
     #[test]
