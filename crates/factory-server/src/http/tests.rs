@@ -1116,7 +1116,9 @@ fn it_should_start_a_task_another_process_released_on_the_next_timed_pass() {
         let _ = starts.send(session.slug.to_string());
         asks(session)
     })]));
-    let another_run = TaskLocks::new(dir.paths()).try_acquire_run(&slug()).unwrap();
+    let another_run = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap();
     let config = ServerConfig {
         max_agents: 1,
         pass_interval_secs: 1,

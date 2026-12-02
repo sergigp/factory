@@ -18,7 +18,8 @@ const DEFAULT_PASS_INTERVAL_SECS: u64 = 60;
 #[serde(default)]
 pub struct ServerConfig {
     /// How many agents the scheduler starts at once. A task started by
-    /// name (`run`) does not wait for a place.
+    /// name (`run`) does not wait for a place, but takes one while it runs:
+    /// the queue waits for it as for any other run.
     pub max_agents: usize,
     /// How many seconds pass between two passes of the scheduler over the
     /// queue that nothing asked for: a task freed outside the server is
