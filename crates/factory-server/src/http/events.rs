@@ -3,6 +3,7 @@ use std::pin::Pin;
 
 use axum::extract::State;
 use axum::response::sse::{Event as SseEvent, KeepAlive, KeepAliveStream, Sse};
+use factory_core::api::query::Query;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
@@ -24,7 +25,10 @@ pub async fn stream(State(events): State<EventBus>) -> EventStream {
     sent(&events, |_| true)
 }
 
-/// `GET …/tasks/{t}/events`: the events of one task from now on.
+/// `GET …/tasks/{t}/events`: the events of one task from now on. A
+/// project or a task that cannot be found is refused as reading the task
+/// would be, before anything is streamed; the listener subscribes first,
+/// so nothing published while it is checked is lost.
 pub async fn stream_of_task(
     State(factory): State<Factory>,
     State(events): State<EventBus>,
@@ -34,7 +38,12 @@ pub async fn stream_of_task(
     let project = selector(project, &query)?;
     let task = task_named(task, &query);
     let listening = events.subscribe();
-    let project = run_blocking(move || factory.project_name(&project)).await?;
+    let followed = task.clone();
+    let project = run_blocking(move || {
+        factory.query(&project, Query::Status { task: followed })?;
+        factory.project_name(&project)
+    })
+    .await?;
     let about = move |event: &Event| {
         event.project == project && event.task.as_deref() == Some(task.as_str())
     };

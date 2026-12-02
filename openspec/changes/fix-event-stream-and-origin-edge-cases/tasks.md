@@ -4,7 +4,7 @@
 
 ## 2. Behaviour (TDD)
 
-- [ ] 2.1 `it_should_fail_to_follow_the_events_of_a_project_it_does_not_know`: the task stream refuses an unknown named project with 404 `project-not-found` before streaming.
+- [x] 2.1 `it_should_fail_to_follow_the_events_of_a_project_it_does_not_know`: the task stream refuses an unknown named project with 404 `project-not-found` before streaming.
 - [ ] 2.2 `it_should_fail_to_follow_the_events_of_a_task_it_does_not_know`: the task stream refuses an unknown task of a named project with 404 `not-found`.
 - [ ] 2.3 `it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_have`: same for a project picked by `directory`.
 - [ ] 2.4 `it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api_does_not_have`: a foreign origin gets 403 on `/api/v1/bogus`, `/api/v2/version` and `//api/v1/version`.

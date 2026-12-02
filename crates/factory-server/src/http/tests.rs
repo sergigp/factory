@@ -1182,6 +1182,25 @@ fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
 }
 
 #[test]
+fn it_should_fail_to_follow_the_events_of_a_project_it_does_not_know() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = follow(&server, "/projects/nope/tasks/add-due-dates/events", &[]);
+
+    assert_eq!(
+        response,
+        (
+            404,
+            Ok(ApiError::new(
+                "project-not-found",
+                "project 'nope' not found; `factory projects` lists the projects the factory is set up for"
+            ))
+        )
+    );
+}
+
+#[test]
 fn it_should_follow_the_log_of_a_session_at_work() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
@@ -1685,6 +1704,23 @@ fn raw<T: DeserializeOwned>(server: &RunningServer, request: &str) -> (u16, T) {
     let mut body = vec![0; length];
     reader.read_exact(&mut body).unwrap();
     (status, serde_json::from_slice(&body).unwrap())
+}
+
+/// What a stream route answers: its refusal, or, when it streams, the
+/// type of what it streams, without waiting for anything to be sent.
+fn follow(
+    server: &RunningServer,
+    path: &str,
+    query: &[(&'static str, String)],
+) -> (u16, Result<ApiError, String>) {
+    let response = match with(ureq::get(&url(server, path)), query).call() {
+        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
+        Err(error) => panic!("no answer: {error}"),
+    };
+    match response.status() {
+        200 => (200, Err(response.content_type().to_string())),
+        status => (status, Ok(response.into_json().unwrap())),
+    }
 }
 
 /// Listens to the events from now on.
