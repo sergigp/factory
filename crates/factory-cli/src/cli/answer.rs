@@ -246,6 +246,25 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_answer_a_defaulted_question() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        let asked = vec![question("Q1", QuestionStatus::Defaulted)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=a".to_string()]);
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "question-not-open",
+                "Q1 is defaulted, so it cannot be answered again"
+            ))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+    }
+
+    #[test]
     fn it_should_fail_to_answer_a_question_that_cannot_be_answered() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_questions()]);
