@@ -1,7 +1,8 @@
 # Design
 
 ## Review
-- Decision (user): timed pass interval is a `server.toml` key `[server] pass_interval_secs`, default 60, not a fixed constant; 0 refused at start like `max_agents = 0`.
+- Decision (user): timed pass interval is a `server.toml` key `[server] pass_interval_secs`, default 10, not a fixed constant; 0 and anything over 3600 refused at start like `max_agents = 0`.
+- Decision (user, after audit): default lowered from 60 to 10 (a pass reads the board once, as a board page load does) and capped at 3600: a longer wait has no use, and the cap keeps `tokio::time::timeout`'s deadline far from overflowing (an interval near `i64::MAX` seconds panicked the pass loop).
 - Decision (user): runs started by name keep taking a place among `max_agents` (jump the queue, not an extra place); only specs/docs change, no code.
 - Timed pass lives in the server's pass loop (wait for a wake-up or the interval, whichever comes first), not a file watcher on `*.run.lock`; the scheduler itself is unchanged.
 - `server-stopping` mapped to 503 explicitly, not left to the default 409: the refusal is temporary, not a conflict with the task's state.
@@ -55,6 +56,8 @@ pub fn still_paused_note(client: &Client, view: &SchedulerView) -> Option<String
    6. `it_should_note_that_the_project_named_stays_paused_while_everything_is` (cli scheduler): everything paused, resume `--project repository` → note naming `repository`.
    7. `it_should_note_nothing_when_the_project_named_runs_again` (cli scheduler): only `repository` paused, resume it → `None`; same with no `--project`.
 2. Infrastructure tests (server config file)
-   1. `it_should_pass_every_sixty_seconds_by_default` (server_config): no file → `pass_interval_secs` 60.
-   2. `it_should_read_the_pass_interval` (server_config): `pass_interval_secs = 10` read.
+   1. `it_should_pass_every_ten_seconds_by_default` (server_config): file without the key → `pass_interval_secs` 10.
+   2. `it_should_read_the_pass_interval` (server_config): `pass_interval_secs = 30` read.
    3. `it_should_refuse_a_pass_interval_of_zero` (server_config): `pass_interval_secs = 0` → the spec's message.
+   4. `it_should_refuse_a_pass_interval_over_an_hour` (server_config): `pass_interval_secs = 3601` → the spec's message.
+   5. `it_should_read_a_pass_interval_of_an_hour` (server_config): `pass_interval_secs = 3600` read.

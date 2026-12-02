@@ -11,7 +11,11 @@ const DEFAULT_MAX_AGENTS: usize = 3;
 
 /// How many seconds pass between two timed passes of the scheduler when
 /// nothing says.
-const DEFAULT_PASS_INTERVAL_SECS: u64 = 60;
+const DEFAULT_PASS_INTERVAL_SECS: u64 = 10;
+
+/// The most seconds `pass_interval_secs` may be: a task freed outside the
+/// server waits at most this long to start.
+const MAX_PASS_INTERVAL_SECS: u64 = 3600;
 
 /// What `server.toml` says under `[server]`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -76,6 +80,14 @@ impl ServerConfig {
             anyhow::bail!(
                 "`pass_interval_secs` is 0 in {}: the scheduler would pass over the queue \
                  without pause; give it at least 1",
+                file.display()
+            );
+        }
+        if config.server.pass_interval_secs > MAX_PASS_INTERVAL_SECS {
+            anyhow::bail!(
+                "`pass_interval_secs` is {} in {}: a task freed outside the server would wait \
+                 that long to start; give it at most {MAX_PASS_INTERVAL_SECS}",
+                config.server.pass_interval_secs,
                 file.display()
             );
         }
@@ -161,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_pass_every_sixty_seconds_by_default() {
+    fn it_should_pass_every_ten_seconds_by_default() {
         let home = tempfile::tempdir().unwrap();
         std::fs::write(
             home.path().join("server.toml"),
@@ -179,7 +191,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         std::fs::write(
             home.path().join("server.toml"),
-            "[server]\npass_interval_secs = 10\n",
+            "[server]\npass_interval_secs = 30\n",
         )
         .unwrap();
 
@@ -188,7 +200,7 @@ mod tests {
         assert_eq!(
             config,
             ServerConfig {
-                pass_interval_secs: 10,
+                pass_interval_secs: 30,
                 ..some_config(3)
             }
         );
@@ -213,6 +225,44 @@ mod tests {
     }
 
     #[test]
+    fn it_should_refuse_a_pass_interval_over_an_hour() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("server.toml");
+        std::fs::write(&file, "[server]\npass_interval_secs = 3601\n").unwrap();
+
+        let error = ServerConfig::find(home.path()).map_err(|error| error.to_string());
+
+        assert_eq!(
+            error,
+            Err(format!(
+                "`pass_interval_secs` is 3601 in {}: a task freed outside the server would wait \
+                 that long to start; give it at most 3600",
+                file.display()
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_read_a_pass_interval_of_an_hour() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join("server.toml"),
+            "[server]\npass_interval_secs = 3600\n",
+        )
+        .unwrap();
+
+        let config = ServerConfig::find(home.path()).unwrap();
+
+        assert_eq!(
+            config,
+            ServerConfig {
+                pass_interval_secs: 3600,
+                ..some_config(3)
+            }
+        );
+    }
+
+    #[test]
     fn it_should_fail_if_the_file_cannot_be_read() {
         let home = tempfile::tempdir().unwrap();
         let file = home.path().join("server.toml");
@@ -229,7 +279,7 @@ mod tests {
     fn some_config(max_agents: usize) -> ServerConfig {
         ServerConfig {
             max_agents,
-            pass_interval_secs: 60,
+            pass_interval_secs: 10,
             allowed_origins: vec![],
             allowed_hosts: vec![],
         }

@@ -6,7 +6,7 @@ The scheduler only looks at the queue when something happens on the server, so a
 
 ## What Changes
 
-- The scheduler also makes a pass on a timer, every `[server] pass_interval_secs` seconds (new `server.toml` key, default 60; 0 refused when the server starts), on top of the passes it makes today.
+- The scheduler also makes a pass on a timer, every `[server] pass_interval_secs` seconds (new `server.toml` key, default 10, from 1 to 3600; anything else refused when the server starts), on top of the passes it makes today.
 - A run started by name (`run <task>`) keeps taking a place among `max_agents`: it jumps the queue, it does not add a place. The specs and docs now say so plainly (behaviour unchanged).
 - **BREAKING (error code)**: `run` while the server is stopping is refused with the new code `server-stopping`, HTTP 503, instead of `internal` (500). Same message.
 - `factory scheduler status --project <p>` also keeps only `<p>` in `paused_projects`.
@@ -21,7 +21,7 @@ The scheduler only looks at the queue when something happens on the server, so a
 ### Modified Capabilities
 
 - `scheduler`: passes are also made on a timer; a run started by name takes a place among `max_agents` (stated explicitly); stopping refuses `run` with `server-stopping`.
-- `server-runtime`: `server.toml` gains `[server] pass_interval_secs`, and 0 is refused.
+- `server-runtime`: `server.toml` gains `[server] pass_interval_secs`, and 0 or more than 3600 is refused.
 - `http-api`: `server-stopping` maps to 503.
 - `cli`: `scheduler status --project` filters `paused_projects`; `run`/`scheduler resume --project` note a project that stays paused; success output allows that note on stderr.
 

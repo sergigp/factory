@@ -268,7 +268,7 @@ The server has a file of its own, `~/.factory/server.toml`, read when it starts.
 ```toml
 [server]
 max_agents = 3         # how many agents the scheduler starts at once; at least 1
-pass_interval_secs = 60 # the scheduler also looks at the queue this often, for tasks freed outside the server; at least 1
+pass_interval_secs = 10 # the scheduler also looks at the queue this often, for tasks freed outside the server; 1 to 3600
 allowed_origins = []   # more origins whose web pages may call the server, as "https://host[:port]"
 allowed_hosts = []     # names the server may be reached by, as "lab" or "lab.example.ts.net"
 ```

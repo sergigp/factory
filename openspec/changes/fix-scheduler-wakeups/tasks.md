@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [x] 1.1 Add `SERVER_STOPPING` in `factory-core` errors, `ServerConfig::pass_interval_secs` (default 60, not yet validated), `schedule(scheduler, interval)` in `server.rs` taking the interval from the config but still waiting only on `woken()`, `cli::scheduler::still_paused_note` returning `None`, and `main` printing its note on stderr without `--json` after `run` (no task) and `scheduler resume`; update `ServerConfig` literals in tests. Verify: workspace builds and `scripts/run-tests.sh --rust` passes, no new tests; commit.
+- [x] 1.1 Add `SERVER_STOPPING` in `factory-core` errors, `ServerConfig::pass_interval_secs` (default 60, not yet validated; later lowered to 10, see 3.4), `schedule(scheduler, interval)` in `server.rs` taking the interval from the config but still waiting only on `woken()`, `cli::scheduler::still_paused_note` returning `None`, and `main` printing its note on stderr without `--json` after `run` (no task) and `scheduler resume`; update `ServerConfig` literals in tests. Verify: workspace builds and `scripts/run-tests.sh --rust` passes, no new tests; commit.
 
 ## 2. Behaviour (TDD)
 
@@ -16,9 +16,10 @@
 
 ## 3. Infrastructure adapters (TDD)
 
-- [x] 3.1 `it_should_pass_every_sixty_seconds_by_default` (server config file). Verify: red/regression then green; commit.
+- [x] 3.1 `it_should_pass_every_ten_seconds_by_default` (server config file). Verify: red/regression then green; commit.
 - [x] 3.2 `it_should_read_the_pass_interval` (server config file). Verify: red/regression then green; commit.
 - [x] 3.3 `it_should_refuse_a_pass_interval_of_zero` (server config file): refuse with "`pass_interval_secs` is 0 in <path>: the scheduler would pass over the queue without pause; give it at least 1". Document the key in the README's `server.toml` section and `docs/server.md`. Verify: red then green; commit.
+- [x] 3.4 `it_should_refuse_a_pass_interval_over_an_hour` and `it_should_read_a_pass_interval_of_an_hour` (server config file): cap at 3600 and lower the default to 10, from the audit. Update README, `docs/server.md`, `docs/how-it-works.md`. Verify: red then green; commit.
 
 ## 4. Verification
 
