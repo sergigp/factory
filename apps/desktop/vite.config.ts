@@ -18,6 +18,10 @@ export default defineConfig(() => ({
     env: { VITE_FACTORY: "fake" },
     environment: "jsdom",
     setupFiles: ["src/test-setup.ts"],
+    // Node 25+ has a global localStorage of its own, on by default, which
+    // without --localstorage-file is an empty object shadowing jsdom's.
+    // Off in the workers, whatever Node runs them (Node 24 has the flag too).
+    execArgv: ["--no-experimental-webstorage"],
     coverage: {
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/test-setup.ts", "src/test-support/**"],

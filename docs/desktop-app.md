@@ -150,6 +150,7 @@ A task that no longer waits on the human when the app reads it (it was answered 
 To run it, with `factory serve` running:
 
 ```bash
+nvm use   # Node 24, from .nvmrc
 cd apps/desktop && npm install && npm run tauri dev
 ```
 
