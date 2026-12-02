@@ -236,6 +236,25 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_for_a_worktrees_dir_in_another_users_home() {
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+
+        let worktree = FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli")
+            .with_worktrees_dir("~bob/trees")
+            .map(|paths| paths.worktree(&slug))
+            .map_err(|error| error.to_string());
+
+        assert_eq!(
+            worktree,
+            Err(
+                "worktrees_dir `~bob/trees` is not supported: use an absolute path, `~`, a \
+                 path starting with `~/`, or one relative to the repository"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
     fn it_should_number_session_logs_whose_name_is_taken() {
         let dir = TestFactoryDir::new();
         let paths = dir.paths();

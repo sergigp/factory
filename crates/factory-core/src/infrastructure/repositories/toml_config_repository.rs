@@ -253,6 +253,23 @@ mod tests {
         assert_eq!(repository.find().unwrap(), None);
     }
 
+    #[test]
+    fn it_should_fail_to_find_the_config_of_a_repository_named_playbooks() {
+        let repository = TomlConfigRepository::new(FactoryPaths::in_home(
+            "/code/playbooks",
+            "/home/me/.factory",
+        ));
+
+        assert_eq!(
+            repository.find().map_err(|error| error.to_string()),
+            Err(
+                "a repository named `playbooks` cannot be a project: /home/me/.factory/playbooks \
+                 holds the shared playbooks; rename the repository's directory or set FACTORY_HOME"
+                    .to_string()
+            )
+        );
+    }
+
     fn initial(dir: &TestFactoryDir) -> FactoryConfig {
         FactoryConfig::initial(dir.paths().root())
     }

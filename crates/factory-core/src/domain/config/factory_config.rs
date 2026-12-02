@@ -150,3 +150,53 @@ fn declared(commands: &[(&str, &Option<String>)]) -> Vec<Check> {
         .filter_map(|(name, command)| command.as_ref().map(|command| Check::new(name, command)))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::some_config;
+
+    #[test]
+    fn it_should_allow_the_program_after_a_negation_and_variable_assignments() {
+        let config = config_with_checks(&[
+            ("negated", "! one --flag"),
+            ("underscored", "_X=1 two"),
+            ("mixed", "A1_b=1 three"),
+        ]);
+
+        assert_eq!(
+            config.allowed_tools(),
+            vec!["Read", "Bash(one *)", "Bash(two *)", "Bash(three *)"]
+        );
+    }
+
+    #[test]
+    fn it_should_allow_words_that_are_not_variable_assignments_as_the_program() {
+        let config = config_with_checks(&[
+            ("digit first", "1X=1 one"),
+            ("dash", "A-B=1 two"),
+            ("no name", "=x three"),
+        ]);
+
+        assert_eq!(
+            config.allowed_tools(),
+            vec!["Read", "Bash(1X=1 *)", "Bash(A-B=1 *)", "Bash(=x *)"]
+        );
+    }
+
+    fn config_with_checks(checks: &[(&str, &str)]) -> FactoryConfig {
+        FactoryConfig {
+            building: checks
+                .iter()
+                .fold(PhaseConfig::default(), |phase, (name, command)| {
+                    phase.with_check(name, command)
+                }),
+            commands: Commands::default(),
+            agent: AgentConfig {
+                allowed_tools: vec!["Read".to_string()],
+                ..AgentConfig::default()
+            },
+            ..some_config()
+        }
+    }
+}
