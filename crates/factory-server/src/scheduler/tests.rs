@@ -27,7 +27,7 @@ use factory_core::infrastructure::repositories::file_task_repository::{
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
-use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{SLUG, clock, initialise_project, now, slug, task_in};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
@@ -42,6 +42,7 @@ use crate::test_support::{
 };
 
 const PROJECT: &str = "repository";
+const NOT_READY: &str = "yarrtube";
 const PLANNING_LOG: &str = "20260101T000000Z-planning.jsonl";
 
 #[test]
@@ -190,6 +191,21 @@ fn it_should_go_on_starting_agents_for_the_projects_that_are_not_paused() {
 
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_not_start_tasks_of_a_project_that_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let not_ready = not_ready_project(&dir, &[waiting("json-output", 1)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+    assert_eq!(not_ready.list().unwrap(), vec![waiting("json-output", 1)]);
 }
 
 #[test]
@@ -974,6 +990,18 @@ fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
         dir.paths().root(),
         ports,
     )))
+}
+
+/// A project named `yarrtube`, set up by `init` and no further: it
+/// declares no playbook, so it is not ready. With these tasks.
+fn not_ready_project(dir: &TestFactoryDir, tasks: &[Task]) -> FileTaskRepository {
+    initialise_project(&dir.home(), NOT_READY, "/code/yarrtube");
+    let repository = FileTaskRepository::new(FactoryPaths::at(
+        "/code/yarrtube",
+        dir.home().join(NOT_READY),
+    ));
+    tasks.iter().for_each(|task| repository.save(task).unwrap());
+    repository
 }
 
 /// A caller that works in the repository of `dir`.
