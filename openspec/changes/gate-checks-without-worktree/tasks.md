@@ -23,5 +23,5 @@
 
 - [x] 4.1 Run `scripts/run-tests.sh --lint --rust --web`; all pass.
 - [x] 4.2 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory and the scheduler paused, plan a task with a declared planning check, remove its worktree, then check that `factory --json gate <task>` lists the check failing with `the task's worktree is missing`, and that `factory report <task> done` + `factory advance <task>` keeps it in `planning` with `failed_gates` 1; stop the server and delete the temporary `FACTORY_HOME`.
-- [ ] 4.3 Re-run `scripts/run-tests.sh --lint --rust --web` after tasks 1.2-3.2; all pass.
-- [ ] 4.4 Manual (agent): as in 4.2, with the agent command set to `true`, `factory run <task>` on a planning task with `done` reported and its worktree removed; `factory --json status <task>` shows it in `planning`, `failed_gates` 1, blocked with `the task's worktree is missing`, waiting on `human`, and its last history event is `worktree missing`.
+- [x] 4.3 Re-run `scripts/run-tests.sh --lint --rust --web` after tasks 1.2-3.2; all pass.
+- [x] 4.4 Manual (agent): as in 4.2, with the agent command set to `true`, `factory run <task>` on a planning task with `done` reported and its worktree removed; `factory --json status <task>` shows it in `planning`, `failed_gates` 1, blocked with `the task's worktree is missing`, waiting on `human`, and its last history event is `worktree missing`.
