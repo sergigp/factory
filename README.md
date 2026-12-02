@@ -197,9 +197,10 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `already-running` | An agent is already running the task. |
 | `not-initialised` | The factory is not set up in this repository; run `factory init`. |
 | `decisions-pending` | Findings still wait for a decision after `answer`. |
+| `questions-pending` | `answer` with only a comment while questions still wait for an answer. |
 | `not-askable` | A question asked in a phase no agent works in. |
 | `question-not-found` | The question does not exist. |
-| `question-not-open` | The question is already answered. |
+| `question-not-open` | The question is not open: already answered, or left to the recommendation by an earlier version of the factory (`defaulted`). |
 | `single-option` | A question with exactly one option. |
 | `too-many-options` | A question with more than 26 options. |
 | `unknown-recommendation` | The recommendation is not one of the options' letters. |

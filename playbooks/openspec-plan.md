@@ -44,8 +44,9 @@ Beyond what every playbook receives:
 - The note, when the task came back: feedback on an earlier plan, or the plan gap
   that building or verification found. It must be addressed.
 - Every question the task asked so far, with its answer. An answered question is a
-  decision. A question left to your recommendation is an assumption: go with what
-  you recommended and say so in the plan.
+  decision, even when the human picked your recommendation. A `defaulted` question
+  (only in tasks answered by an earlier factory) is an assumption: go with what you
+  recommended and say so in the plan.
 - The human's comment on the last round, if any. It may answer something you did
   not ask, push back on a direction, or ask you something.
 - The notes of the earlier rounds.
@@ -83,11 +84,9 @@ Planning creates planning artifacts only. Never edit the project's code.
    - Something material is open: end with questions (step 5).
    - Nothing material is open: write the plan (step 6). On a clear task this is
      round one; do not invent a question to have a round of questions.
-   - The human said to stop asking: their comment says so ("write the plan now"), or
-     they left every question of the batch unanswered and wrote no comment. Write the
-     plan, with your recommendations as assumptions. One question left unanswered
-     among others that were answered is only that question left to you; it does not
-     end the asking.
+   - The human said to stop asking: their comment says so ("write the plan now").
+     They answered every question of the batch; write the plan, with what is still
+     open decided by you as assumptions.
    - The human's comment asks you something or pushes back: answer it in the notes
      and reconsider. If you now agree, change the decision and say so. If you still
      disagree, or it could go either way, it is their call: make it a question of
@@ -133,8 +132,8 @@ Planning creates planning artifacts only. Never edit the project's code.
       status again after each artifact. Where the artifact has a contract below, the
       contract decides its sections: it replaces the default `template`.
    3. **Write what was decided, not what you would have chosen.** An answer goes in
-      as decided. A question left to your recommendation, and everything you decided
-      yourself, is an assumption: one line each in the `## Review` section of
+      as decided. A `defaulted` question, and everything you decided yourself, is an
+      assumption: one line each in the `## Review` section of
       `design.md`.
    4. **When revising**, read every artifact that exists and reconcile them: a
       change in the specs usually means a change in the design and the tasks. Leave
@@ -187,7 +186,7 @@ read only the first; the rest is the contract building and verification work fro
   - new or changed public types and ports: names only;
   - storage or schema changes, or "none";
   - out of scope;
-  - assumptions: what you decided without asking, and each question left to you;
+  - assumptions: what you decided without asking, and each `defaulted` question;
   - risks;
   - last line: "Check: the test names in ## Test Plan are the behaviour contract;
     review those and the verification report, not the prose below."
@@ -269,7 +268,7 @@ current, not a log. Short: a human should read it in a couple of minutes.
 - **A diagram**, when a picture is clearer than words: a data flow, a state machine,
   the pieces the change touches. Mermaid.
 - **Decided**: the answers so far, one line each.
-- **Assumed**: what you decided yourself, and the questions left to you.
+- **Assumed**: what you decided yourself, and any `defaulted` question.
 - **Risks and unknowns.**
 - **Replies**: your answer to anything the human asked or pushed back on, quoting
   it.
