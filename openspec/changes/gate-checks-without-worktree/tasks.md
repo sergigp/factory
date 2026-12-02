@@ -17,7 +17,7 @@
 - [x] 3.1 `it_should_fail_a_check_without_running_it_if_the_worktree_is_missing`: the runner never starts `sh` for a missing worktree and fails the check with `the task's worktree is missing`.
 
 ### Claude agent runner
-- [ ] 3.2 `it_should_not_find_a_worktree_that_is_gone`: `finds_worktree` is false for a session whose worktree folder does not exist, true when it exists.
+- [x] 3.2 `it_should_not_find_a_worktree_that_is_gone`: `finds_worktree` is false for a session whose worktree folder does not exist, true when it exists.
 
 ## 4. Verification
 

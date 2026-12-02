@@ -74,8 +74,8 @@ impl AgentRunner for ClaudeAgentRunner {
         wait(child, session.timeout, &self.host)
     }
 
-    fn finds_worktree(&self, _session: &AgentSession) -> bool {
-        true
+    fn finds_worktree(&self, session: &AgentSession) -> bool {
+        session.worktree.exists()
     }
 }
 
@@ -537,6 +537,22 @@ mod tests {
                 "could not start the agent with `no-such-agent-program` in {}",
                 session.worktree.display()
             )
+        );
+    }
+
+    #[test]
+    fn it_should_not_find_a_worktree_that_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let present = session(dir.path(), Duration::from_secs(1));
+        let gone = AgentSession {
+            worktree: dir.path().join("gone"),
+            ..present.clone()
+        };
+        let runner = ClaudeAgentRunner::new("true", None);
+
+        assert_eq!(
+            [&present, &gone].map(|session| runner.finds_worktree(session)),
+            [true, false]
         );
     }
 
