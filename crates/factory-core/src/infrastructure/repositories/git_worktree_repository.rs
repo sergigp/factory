@@ -191,11 +191,15 @@ impl InMemoryWorktreeRepository {
         self.branches.lock().unwrap().clone()
     }
 
-    fn remove(&self, slug: &TaskSlug) {
+    fn remove(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+        if let Some(problem) = &self.failing_removal {
+            bail!("{problem}");
+        }
         self.worktrees
             .lock()
             .unwrap()
             .retain(|(worktree, _)| &worktree.slug != slug);
+        Ok(())
     }
 }
 
@@ -232,7 +236,7 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
     }
 
     fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()> {
-        self.remove(slug);
+        self.remove(slug)?;
         self.branches
             .lock()
             .unwrap()
@@ -241,8 +245,7 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
     }
 
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()> {
-        self.remove(slug);
-        Ok(())
+        self.remove(slug)
     }
 }
 

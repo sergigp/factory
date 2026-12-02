@@ -55,10 +55,11 @@ impl TaskCancellerApi for TaskCanceller {
         let cancelled = task.cancel(self.clock.now())?;
         if had_worktree {
             self.ensure_nothing_is_lost(slug, discard_work)?;
-            if let Some(pull_request) = self.open_pull_request(slug)? {
+            let open_pull_request = self.open_pull_request(slug)?;
+            self.worktrees.detach(slug)?;
+            if let Some(pull_request) = open_pull_request {
                 self.pull_requests.close(&pull_request)?;
             }
-            self.worktrees.detach(slug)?;
         }
         self.tasks.save(&cancelled)?;
         Ok(cancelled)
