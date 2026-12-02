@@ -286,7 +286,7 @@ The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`
 - **THEN** stdout is `scheduler:  paused` and `agents:     0 at work, 3 at once`
 
 ### Requirement: Question and finding text
-`question list` SHALL print `<slug>  <count>`, each question, then `  answer:  factory answer <slug> Q<n>=<answer>...` for the open ones. `finding list` SHALL print `<slug>  <count>`, each finding, then `  decide:  factory answer <slug> F<n>=<fix|leave>...` for those awaiting a decision; with `--markdown` the verification report (see `findings`). `finding add` SHALL print `recorded <id> (<status>): <summary>`.
+`question list` SHALL print `<slug>  <count>`, each question, then `  answer:  factory answer <slug> Q<n>=<answer>...` for the open ones. `finding list` SHALL print `<slug>  <count>`, each finding, then `  decide:  factory answer <slug> F<n>=<fix|leave|plan>...` for those awaiting a decision; with `--markdown` the verification report (see `findings`). `finding add` SHALL print `recorded <id> (<status>): <summary>`.
 
 #### Scenario: Counts
 - **WHEN** a task has 2 questions, 1 open

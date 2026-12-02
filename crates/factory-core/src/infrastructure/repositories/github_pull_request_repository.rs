@@ -105,6 +105,10 @@ fn row_to_pull_request(json: &str) -> anyhow::Result<PullRequest> {
 pub struct FakePullRequestRepository {
     /// Why pull requests cannot be reached, if they cannot.
     unreachable: Option<String>,
+    /// Why looking a pull request up fails, if it does.
+    failing_lookup: Option<String>,
+    /// Why closing a pull request fails, if it does.
+    failing_close: Option<String>,
     pull_requests: std::sync::Mutex<Vec<(TaskSlug, PullRequest)>>,
 }
 
@@ -113,14 +117,16 @@ impl FakePullRequestRepository {
     pub fn empty() -> Self {
         Self {
             unreachable: None,
+            failing_lookup: None,
+            failing_close: None,
             pull_requests: std::sync::Mutex::new(vec![]),
         }
     }
 
     pub fn with(slug: &TaskSlug, pull_request: PullRequest) -> Self {
         Self {
-            unreachable: None,
             pull_requests: std::sync::Mutex::new(vec![(slug.clone(), pull_request)]),
+            ..Self::empty()
         }
     }
 
@@ -129,6 +135,22 @@ impl FakePullRequestRepository {
         Self {
             unreachable: Some(problem.to_string()),
             ..Self::empty()
+        }
+    }
+
+    /// `find` fails with `problem`.
+    pub fn failing_lookup(self, problem: &str) -> Self {
+        Self {
+            failing_lookup: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// `close` fails with `problem` and leaves the pull request open.
+    pub fn failing_close(self, problem: &str) -> Self {
+        Self {
+            failing_close: Some(problem.to_string()),
+            ..self
         }
     }
 
@@ -152,6 +174,9 @@ impl PullRequestRepository for FakePullRequestRepository {
     }
 
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
+        if let Some(problem) = &self.failing_lookup {
+            bail!("{problem}");
+        }
         Ok(self
             .pull_requests
             .lock()
@@ -162,6 +187,9 @@ impl PullRequestRepository for FakePullRequestRepository {
     }
 
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()> {
+        if let Some(problem) = &self.failing_close {
+            bail!("{problem}");
+        }
         self.pull_requests
             .lock()
             .unwrap()
