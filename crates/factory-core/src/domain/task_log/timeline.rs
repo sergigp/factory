@@ -72,12 +72,14 @@ impl Timeline {
         sessions: Vec<SessionStart>,
     ) -> Self {
         let sessions = TimelineEntry::sessions(sessions, &history, &log);
-        let mut entries: Vec<TimelineEntry> = history
+        let history = history
             .into_iter()
             .filter(|entry| !entry.is_agent_start())
-            .map(TimelineEntry::History)
+            .map(TimelineEntry::History);
+        let mut entries: Vec<TimelineEntry> = sessions
+            .into_iter()
             .chain(log.into_iter().filter_map(TimelineEntry::logged))
-            .chain(sessions)
+            .chain(history)
             .collect();
         entries.sort_by_key(TimelineEntry::at);
         Self(entries)

@@ -18,7 +18,7 @@
 - [x] 2.10 `it_should_log_a_failed_gate_round_with_every_check`: `advance` with a failing check appends `gate` with every check and detail.
 - [x] 2.11 `it_should_log_a_passing_gate_round`: a passing gate appends `gate` with `passed` true.
 - [x] 2.12 `it_should_log_nothing_for_a_gate_query`: `factory gate` appends nothing.
-- [ ] 2.13 `it_should_put_the_gate_round_before_its_history_entry`: on equal `at`, factory log entries come first.
+- [x] 2.13 `it_should_put_the_gate_round_before_its_history_entry`: on equal `at`, factory log entries come first.
 - [ ] 2.14 `it_should_list_session_logs_from_the_agents_folder_only`: `logs`/`log` read `logs/agents/` only; `factory.jsonl` and old `logs/*.jsonl` are not sessions.
 - [ ] 2.15 `it_should_remove_the_factory_log_with_the_task`: removing a task deletes its `logs/factory.jsonl`.
 - [ ] 2.16 `it_should_print_a_session_line`: session text form with duration and "reported nothing".

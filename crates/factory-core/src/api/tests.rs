@@ -1330,6 +1330,42 @@ fn it_should_log_nothing_for_a_gate_query() {
     );
 }
 
+#[test]
+fn it_should_put_the_gate_round_before_its_history_entry() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::passing()));
+
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![
+                history("created", "backlog", "backlog", None),
+                TimelineEntryView::Gate {
+                    at: LATER.to_string(),
+                    phase: "planning".to_string(),
+                    passed: true,
+                    checks: vec![check("questions answered", "no questions")],
+                },
+                TimelineEntryView::History {
+                    at: LATER.to_string(),
+                    phase: "planning".to_string(),
+                    event: "done".to_string(),
+                    from: "planning".to_string(),
+                    to: "ready-to-build".to_string(),
+                    note: None,
+                },
+            ],
+        }))
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
