@@ -13,8 +13,12 @@ pub trait ProgramFinder: Send + Sync {
 pub struct PathProgramFinder;
 
 impl ProgramFinder for PathProgramFinder {
-    fn finds(&self, _program: &str, _from: &Path) -> bool {
-        true
+    fn finds(&self, program: &str, _from: &Path) -> bool {
+        if program.contains('/') {
+            return true;
+        }
+        std::env::var_os("PATH")
+            .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
     }
 
     fn search_path(&self) -> String {
@@ -56,5 +60,22 @@ impl ProgramFinder for FakeProgramFinder {
 
     fn search_path(&self) -> String {
         self.path.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_find_a_program_on_the_path() {
+        let anywhere = Path::new("/");
+
+        let found = [
+            PathProgramFinder.finds("sh", anywhere),
+            PathProgramFinder.finds("no-such-program-xyz", anywhere),
+        ];
+
+        assert_eq!(found, [true, false]);
     }
 }
