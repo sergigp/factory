@@ -21,11 +21,19 @@ A listener that falls more than 256 events behind SHALL lose the oldest events s
 - **THEN** the listener later receives only the newest events, without an error message
 
 ### Requirement: Task event stream
-`GET /api/v1/projects/{p}/tasks/{t}/events` SHALL stream, in the same format, only the events of the project and task the route selects (selection as in `http-api`). A project named in the route or query SHALL NOT be checked for existence: an unknown one yields a stream that never sends an event.
+`GET /api/v1/projects/{p}/tasks/{t}/events` SHALL stream, in the same format, only the events of the project and task the route selects (selection as in `http-api`). Before it streams anything, the request SHALL be refused as `GET /api/v1/projects/{p}/tasks/{t}` refuses it when the project or the task cannot be found, whether the project is named or picked by directory. No event published after the client connected SHALL be missed because of that check.
 
 #### Scenario: Only the followed task
 - **WHEN** a client follows `add-due-dates` and tasks `json-output` then `add-due-dates` are cancelled
 - **THEN** the client receives exactly one `changed` event, for `add-due-dates`
+
+#### Scenario: Unknown project
+- **WHEN** a client follows `GET /api/v1/projects/nope/tasks/add-due-dates/events` and no project `nope` is set up
+- **THEN** the answer is 404 `project-not-found` "project 'nope' not found; `factory projects` lists the projects the factory is set up for", not a stream
+
+#### Scenario: Unknown task
+- **WHEN** a client follows `ghost` of a project that has no such task, the project named in the route or picked with `directory`
+- **THEN** the answer is 404 with `{"error": "task 'ghost' not found", "code": "not-found"}`, not a stream
 
 ### Requirement: Events after commands
 After every API command that succeeds, the server SHALL publish `changed` for the task the command named, or else the task its answer shows (the new task for `add`), or else with `task: null` (`init`); then `waits-on-human` if the command made the task's next move a human's when it was someone else's before. A task created waiting on a human SHALL only get `changed`. Refused commands, queries, pause and resume SHALL publish nothing.
