@@ -121,8 +121,10 @@ impl PullRequestRepository for GithubPullRequestRepository {
 
 impl GithubPullRequestRepository {
     /// Asks `gh` whether it is logged in to GitHub.
+    /// Asked from a folder no project owns: every project shares the
+    /// answer, so one whose repository is gone must not spoil it.
     fn ask_login(&self) -> anyhow::Result<()> {
-        let output = process::run(&self.gh, &["auth", "status"], self.paths.root())
+        let output = process::run(&self.gh, &["auth", "status"], &std::env::temp_dir())
             .context("`gh` is needed to open the pull request")?;
         if !output.success {
             bail!("`gh` is not logged in to GitHub; run `gh auth login`");
@@ -297,6 +299,66 @@ exit 0"#,
     }
 
     #[test]
+    fn it_should_share_the_gh_login_check_between_repositories() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("gh-calls");
+        let gh = format!(
+            r#"[ "$*" = "auth status" ] && echo called >> '{}'
+exit 0"#,
+            calls.display()
+        );
+        let cache = GhLoginCache::default();
+        let first = repository(&dir, &gh).with_login_cache(cache.clone());
+        let second = repository(&dir, &gh).with_login_cache(cache.clone());
+
+        let checks = [first.check().is_ok(), second.check().is_ok()];
+
+        assert_eq!(
+            (checks, std::fs::read_to_string(&calls).unwrap()),
+            ([true, true], "called\n".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_ask_gh_again_if_the_login_check_is_older_than_a_minute() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("gh-calls");
+        let cache = GhLoginCache::default();
+        let stale = Instant::now()
+            .checked_sub(GhLoginCache::TTL + Duration::from_secs(1))
+            .unwrap();
+        *cache.last.lock().unwrap() = Some((stale, Err("stale answer".to_string())));
+        let repository = repository(
+            &dir,
+            &format!(
+                r#"[ "$*" = "auth status" ] && echo called >> '{}'
+exit 0"#,
+                calls.display()
+            ),
+        )
+        .with_login_cache(cache);
+
+        let check = repository.check().map_err(|problem| problem.to_string());
+
+        assert_eq!(
+            (check, std::fs::read_to_string(&calls).ok()),
+            (Ok(()), Some("called\n".to_string()))
+        );
+    }
+
+    #[test]
+    fn it_should_check_that_gh_is_logged_in_if_the_repository_is_gone() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, "exit 0");
+        std::fs::remove_dir_all(dir.paths().root()).unwrap();
+
+        assert_eq!(
+            repository.check().map_err(|problem| format!("{problem:#}")),
+            Ok(())
+        );
+    }
+
+    #[test]
     fn it_should_fail_the_check_if_gh_is_not_installed() {
         let dir = TestFactoryDir::new();
         let missing = dir.home().join("no-such-gh").display().to_string();
@@ -311,7 +373,7 @@ exit 0"#,
             Err(format!(
                 "`gh` is needed to open the pull request: could not run `{missing}` in {}: No \
                  such file or directory (os error 2)",
-                dir.paths().root().display()
+                std::env::temp_dir().display()
             ))
         );
     }
