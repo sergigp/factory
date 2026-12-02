@@ -14,6 +14,21 @@ permissions:
   contents: read
 
 jobs:
+  openspec-archived:
+    name: OpenSpec changes archived
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check OpenSpec changes are archived
+        run: |
+          extra=$(find openspec/changes -mindepth 1 -maxdepth 1 ! -name archive)
+          if [ -n "$extra" ]; then
+            echo "Unarchived OpenSpec changes found (run 'opsx:archive' before merging):"
+            echo "$extra"
+            exit 1
+          fi
+
   tests:
     name: tests
     runs-on: ubuntu-latest
