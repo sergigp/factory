@@ -1,8 +1,10 @@
+import { useState } from "react";
 import type { Task, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { clock, useNow } from "../app/time";
 import { useScheduler, useTimeline } from "../app/useBoard";
 import { historySentence, schedulerLine, sessionSentence } from "../board/task-text";
+import { CheckList } from "./ChecksPanel";
 
 /** What happened to the task and what the factory did with it, latest
  * first, under a line on where it stands with the scheduler. A scheduler
@@ -22,21 +24,48 @@ export function LogsTab({ task }: { task: Task }) {
     <div className="form">
       {line && <p className={line.danger ? "notice danger" : "muted"}>{line.text}</p>}
       <ul className="rows" aria-label="Timeline">
-        {[...timeline.value].reverse().map((entry, index) => (
-          <li key={index}>
-            <span className="when muted">{clock(entry.at, now)}</span>
-            <span className={entry.kind === "run-failed" ? "grow tone-danger" : "grow"}>
-              {sentence(entry, task.agent_running && entry === newest)}
-            </span>
-            {entry.kind === "session" && (
-              <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug: task.slug, log: entry.log })}>
-                Open log
-              </button>
-            )}
-          </li>
-        ))}
+        {[...timeline.value].reverse().map((entry, index) =>
+          entry.kind === "gate" ? (
+            <GateRound key={index} round={entry} when={clock(entry.at, now)} />
+          ) : (
+            <li key={index}>
+              <span className="when muted">{clock(entry.at, now)}</span>
+              <span className={entry.kind === "run-failed" ? "grow tone-danger" : "grow"}>
+                {sentence(entry, task.agent_running && entry === newest)}
+              </span>
+              {entry.kind === "session" && (
+                <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug: task.slug, log: entry.log })}>
+                  Open log
+                </button>
+              )}
+            </li>
+          ),
+        )}
       </ul>
     </div>
+  );
+}
+
+/** A gate round, closed when shown: opened, its checks and the output of
+ * the ones that failed. */
+function GateRound({ round, when }: { round: Extract<TimelineEntry, { kind: "gate" }>; when: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <li>
+        <span className="when muted">{when}</span>
+        <span className="grow">
+          <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {sentence(round, false)}
+          </button>
+        </span>
+      </li>
+      {open && (
+        <li className="row-detail">
+          <CheckList checks={round.checks} />
+        </li>
+      )}
+    </>
   );
 }
 
@@ -49,7 +78,12 @@ function sentence(entry: TimelineEntry, running: boolean): string {
       return sessionSentence(entry, running);
     case "run-failed":
       return `Could not run: ${entry.message}`;
-    default:
-      return "";
+    case "gate":
+      return entry.passed
+        ? "Checks passed"
+        : `Checks failed: ${entry.checks
+            .filter((check) => !check.passed)
+            .map((check) => check.name)
+            .join(", ")}`;
   }
 }

@@ -33,6 +33,17 @@ export interface RunFailure {
   message: string;
 }
 
+/** What a failed check prints, in the fake. */
+export const LINT_OUTPUT = `error: unused import: \`clap_complete::Shell\`
+ --> src/cli/completions.rs:3:5
+  |
+3 | use clap_complete::Shell;
+  |     ^^^^^^^^^^^^^^^^^^^^
+  = note: \`-D unused-imports\` implied by \`-D warnings\``;
+
+/** The checks of a gate round, in the fake. */
+const GATE_CHECKS = ["build", "test", "lint"];
+
 /** How long a fake agent's session lasts, as the fake factory times it. */
 const AGENT_SECONDS = 6;
 const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
@@ -197,10 +208,22 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
 /** What happened to the task, oldest first, as the factory's timeline
  * says it. */
 export function timelineOf(fake: FakeTask): TimelineEntry[] {
-  const logged: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
+  const failures: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
+  const gates: TimelineEntry[] = fake.history.filter((entry) => entry.event === "gate failed").map(failedGate);
+  const logged = [...failures, ...gates];
   const sessions: TimelineEntry[] = fake.sessions.map((session) => ({ kind: "session", ...session }));
   const history: TimelineEntry[] = fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
   return [...sessions, ...logged, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+/** The gate round a `gate failed` entry records: the checks its note
+ * names failed, the others passed. */
+function failedGate(entry: HistoryEntry): TimelineEntry {
+  const failed = entry.note?.split(", ") ?? [];
+  const checks = GATE_CHECKS.map((name) =>
+    failed.includes(name) ? { name, passed: false, detail: LINT_OUTPUT } : { name, passed: true, detail: `cargo ${name}` },
+  );
+  return { kind: "gate", at: entry.at, phase: entry.from, passed: false, checks };
 }
 
 /** Why the factory starts no agent for the task, if it waits on one: what

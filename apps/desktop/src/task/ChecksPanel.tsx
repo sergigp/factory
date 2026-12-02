@@ -57,7 +57,8 @@ export function ChecksPanel({ task, sessions }: { task: Task; sessions: AgentSes
   );
 }
 
-function CheckList({ checks }: { checks: GateCheck[] }) {
+/** Each check as Pass or Fail, and the output of the ones that failed. */
+export function CheckList({ checks }: { checks: GateCheck[] }) {
   const failed = checks.filter((check) => !check.passed);
   return (
     <>

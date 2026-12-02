@@ -783,6 +783,11 @@ textarea.input {
   border-bottom: 1px solid var(--hairline);
 }
 
+.rows li.row-detail {
+  display: block;
+  padding: 0 0 16px;
+}
+
 .bullets {
   display: flex;
   flex-direction: column;

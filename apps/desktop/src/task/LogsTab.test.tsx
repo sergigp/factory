@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { boardTask } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
@@ -38,6 +39,23 @@ it("should read the newest session without an end as running", async () => {
     "You started planning.",
     "Task added to the backlog.",
   ]);
+});
+
+it("should open a failed gate round to show its checks", async () => {
+  const user = userEvent.setup();
+  renderInApp(<LogsTab task={await boardTask("shell-completions")} />);
+  const round = (await screen.findAllByRole("button", { name: "Checks failed: lint" }).catch(() => []))[0];
+  const closed = screen.queryByRole("table") === null;
+
+  if (round) {
+    await user.click(round);
+  }
+
+  expect([
+    closed,
+    screen.queryAllByRole("row").map((row) => row.textContent),
+    screen.queryByLabelText("Output of lint")?.textContent?.split("\n")[0],
+  ]).toEqual([true, ["buildPass", "testPass", "lintFail"], "error: unused import: `clap_complete::Shell`"]);
 });
 
 /** Why the fake's yarrtube cannot plan its retries. */
