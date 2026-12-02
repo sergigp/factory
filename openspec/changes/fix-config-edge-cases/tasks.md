@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Add `indexmap` (serde) and `toml`'s `preserve_order`; switch `PhaseConfig.checks` and `ConfigView.*_checks` to `IndexMap`; add `AgentConfig::check_timeout` (returns `Ok(())`), `factory_config::program` (returns the first word, as today), `FactoryPaths::session_log` (returns `<stem>.jsonl`) and make `FactoryPaths::with_worktrees_dir` return `anyhow::Result<Self>` (same mapping, `Ok`); add `TomlConfigRepository::ensure_not_playbooks` (returns `Ok(())`) called from `find`; route `TaskRunner::log_for` through `session_log` and call `check_timeout` from `ensure_ready`. Workspace builds, all existing tests pass.
+- [x] 1.1 Add `indexmap` (serde) and `toml`'s `preserve_order`; switch `PhaseConfig.checks` and `ConfigView.*_checks` to `IndexMap`; add `AgentConfig::check_timeout` (returns `Ok(())`), `factory_config::program` (returns the first word, as today), `FactoryPaths::session_log` (returns `<stem>.jsonl`) and make `FactoryPaths::with_worktrees_dir` return `anyhow::Result<Self>` (same mapping, `Ok`); add `TomlConfigRepository::ensure_not_playbooks` (returns `Ok(())`) called from `find`; route `TaskRunner::log_for` through `session_log` and call `check_timeout` from `ensure_ready`. Workspace builds, all existing tests pass.
 
 ## 2. Behaviour (TDD)
 

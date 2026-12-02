@@ -13,7 +13,7 @@ mod tests {
     use crate::cli::test_support::{client, commit_config, config_repository, some_config};
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
-    use std::collections::BTreeMap;
+    use indexmap::IndexMap;
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -43,13 +43,13 @@ mod tests {
                 building_playbook: Some("rust-build".to_string()),
                 verification_playbook: Some("rust-audit".to_string()),
                 publishing_playbook: None,
-                planning_checks: BTreeMap::new(),
-                building_checks: BTreeMap::from([(
+                planning_checks: IndexMap::new(),
+                building_checks: IndexMap::from([(
                     "tasks done".to_string(),
                     "scripts/tasks-done {task}".to_string()
                 )]),
-                verification_checks: BTreeMap::new(),
-                publishing_checks: BTreeMap::new(),
+                verification_checks: IndexMap::new(),
+                publishing_checks: IndexMap::new(),
                 build: Some("cargo build".to_string()),
                 test: Some("cargo test".to_string()),
                 lint: Some("cargo clippy".to_string()),

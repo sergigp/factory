@@ -29,6 +29,7 @@ impl TomlConfigRepository {
 
 impl ConfigRepository for TomlConfigRepository {
     fn find(&self) -> anyhow::Result<Option<FactoryConfig>> {
+        self.ensure_not_playbooks()?;
         let config = self.read(&self.paths.config_file())?;
         self.ensure_same_repository(config.as_ref())?;
         Ok(config)
@@ -70,6 +71,12 @@ impl TomlConfigRepository {
         toml::from_str(&content)
             .map(Some)
             .with_context(|| format!("could not parse {}", path.display()))
+    }
+
+    /// A project's home is named after its repository's directory, so one
+    /// named `playbooks` would be the shared playbooks folder.
+    fn ensure_not_playbooks(&self) -> anyhow::Result<()> {
+        Ok(())
     }
 
     /// Projects are named after the repository's directory, so two

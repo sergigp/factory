@@ -94,7 +94,7 @@ impl FactoryConfig {
             .flat_map(|config| config.checks.values().cloned())
             .chain(self.command_checks().into_iter().map(|check| check.command));
         let programs = declared
-            .filter_map(|command| command.split_whitespace().next().map(String::from))
+            .filter_map(|command| program(&command).map(String::from))
             .map(|program| format!("Bash({program} *)"));
         self.agent
             .allowed_tools
@@ -126,6 +126,12 @@ impl FactoryConfig {
             ("lint", &self.commands.lint),
         ])
     }
+}
+
+/// The program a check command runs: its first word after a leading `!`
+/// and any `NAME=value` words.
+fn program(command: &str) -> Option<&str> {
+    command.split_whitespace().next()
 }
 
 fn declared(commands: &[(&str, &Option<String>)]) -> Vec<Check> {

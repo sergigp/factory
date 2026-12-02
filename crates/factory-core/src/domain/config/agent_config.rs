@@ -42,6 +42,13 @@ impl Default for AgentConfig {
     }
 }
 
+impl AgentConfig {
+    /// Fails when no agent could run: a zero timeout stops it at once.
+    pub fn check_timeout(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
 fn default_command() -> String {
     COMMAND.to_string()
 }

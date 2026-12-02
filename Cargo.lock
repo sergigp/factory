@@ -1086,6 +1086,7 @@ dependencies = [
  "clap",
  "factory-core",
  "factory-server",
+ "indexmap 2.14.2",
  "serde",
  "serde_json",
  "tempfile",
@@ -1100,6 +1101,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "deunicode",
+ "indexmap 2.14.2",
  "libc",
  "serde",
  "serde_json",
@@ -4195,6 +4197,7 @@ version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc1beb996b9d83529a9e75c17a1686767d148d70663143c7854d8b4a09ced362"
 dependencies = [
+ "indexmap 2.14.2",
  "serde",
  "serde_spanned 0.6.9",
  "toml_datetime 0.6.11",

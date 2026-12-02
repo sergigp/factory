@@ -150,12 +150,16 @@ impl TaskRunner {
     /// Everything that would stop the task somewhere on its way, found
     /// before any agent is paid for.
     fn ensure_ready(&self, task: &Task) -> Result<(), TaskError> {
-        let problems: Vec<String> = [self.agents.check(), self.pull_requests.check()]
-            .into_iter()
-            .filter_map(Result::err)
-            .map(|problem| format!("{problem:#}"))
-            .chain(self.missing_playbooks(task.phase))
-            .collect();
+        let problems: Vec<String> = [
+            self.agents.check(),
+            self.timeout_check()?,
+            self.pull_requests.check(),
+        ]
+        .into_iter()
+        .filter_map(Result::err)
+        .map(|problem| format!("{problem:#}"))
+        .chain(self.missing_playbooks(task.phase))
+        .collect();
         if problems.is_empty() {
             return Ok(());
         }
@@ -163,6 +167,15 @@ impl TaskRunner {
             slug: task.slug.clone(),
             problems: problems.join("; "),
         })
+    }
+
+    /// A configured timeout no agent could run within; nothing to say when
+    /// the project is not set up, which the session reports.
+    fn timeout_check(&self) -> Result<anyhow::Result<()>, TaskError> {
+        Ok(self
+            .configs
+            .find()?
+            .map_or(Ok(()), |config| config.agent.check_timeout()))
     }
 
     /// What is wrong with the playbook of the phase and of each one after
@@ -226,8 +239,7 @@ impl TaskRunner {
     fn log_for(&self, task: &Task) -> PathBuf {
         let at = self.clock.now().format(LOG_TIMESTAMP);
         self.paths
-            .logs_dir(&task.slug)
-            .join(format!("{at}-{}.jsonl", task.phase))
+            .session_log(&task.slug, &format!("{at}-{}", task.phase))
     }
 
     /// Records that an agent starts, unless the observer says not to go

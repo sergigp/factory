@@ -43,15 +43,15 @@ impl FactoryPaths {
 
     /// Uses the directory a project configured: absolute, starting with
     /// `~/`, or relative to the repository root.
-    pub fn with_worktrees_dir(self, configured: &str) -> Self {
+    pub fn with_worktrees_dir(self, configured: &str) -> anyhow::Result<Self> {
         let worktrees_dir = match configured.strip_prefix("~/") {
             Some(rest) => home_dir().join(rest),
             None => self.root.join(configured),
         };
-        Self {
+        Ok(Self {
             worktrees_dir,
             ..self
-        }
+        })
     }
 
     /// The repository's main checkout.
@@ -93,6 +93,13 @@ impl FactoryPaths {
     /// What the task's agents printed, one file per session.
     pub fn logs_dir(&self, slug: &TaskSlug) -> PathBuf {
         self.task_dir(slug).join("logs")
+    }
+
+    /// Where a session's log goes: `<stem>.jsonl` in the task's logs, or
+    /// `<stem>-<n>.jsonl` for the lowest free `n` from 2, so no two
+    /// sessions share a log.
+    pub fn session_log(&self, slug: &TaskSlug, stem: &str) -> PathBuf {
+        self.logs_dir(slug).join(format!("{stem}.jsonl"))
     }
 
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
@@ -187,6 +194,7 @@ mod tests {
             .map(|configured| {
                 FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli")
                     .with_worktrees_dir(configured)
+                    .unwrap()
                     .worktree(&slug)
             })
             .collect();

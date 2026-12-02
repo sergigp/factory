@@ -388,7 +388,7 @@ pub fn task_lister(paths: FactoryPaths) -> TaskLister {
 fn locate(paths: FactoryPaths) -> anyhow::Result<FactoryPaths> {
     let config = TomlConfigRepository::new(paths.clone()).find()?;
     Ok(match config.and_then(|config| config.worktrees_dir) {
-        Some(configured) => paths.with_worktrees_dir(&configured),
+        Some(configured) => paths.with_worktrees_dir(&configured)?,
         None => paths,
     })
 }
