@@ -27,7 +27,7 @@ use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::domain::services::task_finder::TaskFinderApi;
 use factory_core::domain::services::task_runner::TaskRunnerApi;
-use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
@@ -411,7 +411,7 @@ impl Scheduler {
     fn reserve(&self, key: &TaskKey, slug: &TaskSlug) -> Result<(), ApiError> {
         let mut state = self.state();
         if state.stopping {
-            return Err(ApiError::new(INTERNAL, STOPPING));
+            return Err(ApiError::new(SERVER_STOPPING, STOPPING));
         }
         if state.has_run(key) {
             return Err(TaskError::AlreadyRunning(slug.clone()).into());

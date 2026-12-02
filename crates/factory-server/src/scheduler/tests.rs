@@ -897,7 +897,7 @@ fn it_should_start_nothing_once_it_is_stopped() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "internal",
+            "server-stopping",
             "the factory server is stopping: it starts no agent"
         ))
     );

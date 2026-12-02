@@ -195,6 +195,7 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `no-agent-works` | No agent works in the task's phase: nothing to run or instruct. |
 | `not-ready-to-run` | `run` without what the agent needs (command, `gh` login, playbooks). |
 | `already-running` | An agent is already running the task. |
+| `server-stopping` | `run` while the factory server is stopping: it starts no agent. Run it again once the server is back. |
 | `not-initialised` | The factory is not set up in this repository; run `factory init`. |
 | `decisions-pending` | Findings still wait for a decision after `answer`. |
 | `questions-pending` | `answer` with only a comment while questions still wait for an answer. |
