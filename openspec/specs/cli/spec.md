@@ -153,7 +153,7 @@ Task and project names SHALL reach the server exactly as typed, whatever charact
 - **THEN** the server sets up the repository at that path on its own machine
 
 ### Requirement: Success output
-On success a verb SHALL print its result on stdout and nothing on stderr (except `run --follow` progress). Without `--json` it SHALL print the human-readable view; with `--json` the result as indented, multi-line JSON and a newline, with the fields the HTTP API returns for it (see `http-api`).
+On success a verb SHALL print its result on stdout and nothing on stderr (except `run --follow` progress, and the note of `run`/`scheduler resume` on a project that stays paused, see "Resuming one project while everything is paused"). Without `--json` it SHALL print the human-readable view; with `--json` the result as indented, multi-line JSON and a newline, with the fields the HTTP API returns for it (see `http-api`).
 
 #### Scenario: JSON success
 - **WHEN** the user runs `factory init --json` in an initialised repository
@@ -205,7 +205,7 @@ Each argument of `answer` after the task SHALL be a question answer when the tex
 - **THEN** question `Q2` is answered `a=b`
 
 ### Requirement: Run
-`run <TASK>` SHALL ask the server to start the task's agent now and print the task once its run holds it. `run` without a task SHALL resume the scheduler as `scheduler resume` does (scoped by `--project`) and print the scheduler view.
+`run <TASK>` SHALL ask the server to start the task's agent now and print the task once its run holds it. `run` without a task SHALL resume the scheduler as `scheduler resume` does (only the project named with `--project`, or every project without it) and print the scheduler view. Its help SHALL say that with `--project` only that project is resumed.
 
 #### Scenario: Nothing to run
 - **WHEN** the user runs `factory run t` on a task in ready-to-build
@@ -214,6 +214,10 @@ Each argument of `answer` after the task SHALL be a question answer when the tex
 #### Scenario: Resume
 - **WHEN** the user runs `factory run` while the scheduler is paused for every project
 - **THEN** the scheduler is resumed and its view is printed with `paused: false`
+
+#### Scenario: Help names the project scope
+- **WHEN** the user runs `factory run --help`
+- **THEN** the help says that without a task it resumes the scheduler, for the project named with `--project` only when one is named
 
 ### Requirement: Run and follow
 `run <TASK> --follow` SHALL subscribe to the task's events before starting it, print `<task>: <event kind>` on stderr per event, and return the task view on stdout once the task's next move is not an agent's or no agent runs it. If the event stream ends first it SHALL fail with code `internal`.
@@ -227,7 +231,7 @@ Each argument of `answer` after the task SHALL be a question answer when the tex
 - **THEN** it fails with `not-found` and nothing is printed on stderr before the error
 
 ### Requirement: Scheduler verbs and --project
-`scheduler pause|resume` SHALL act on every project, or with `--project` on that one only, and print the scheduler view. `scheduler status` with `--project` SHALL keep only that project's tasks in `running` and `queue`, leaving `paused`, `paused_projects` and `max_agents` as they are. See `scheduler`.
+`scheduler pause|resume` SHALL act on every project, or with `--project` on that one only, and print the scheduler view. `scheduler status` with `--project` SHALL keep only that project's tasks in `running` and `queue`, and only that project in `paused_projects`, leaving `paused` and `max_agents` as they are. See `scheduler`.
 
 #### Scenario: Pause one project
 - **WHEN** the user runs `factory --project todo-cli scheduler pause --json`
@@ -236,6 +240,10 @@ Each argument of `answer` after the task SHALL be a question answer when the tex
 #### Scenario: Unknown project
 - **WHEN** the user runs `factory --project nope scheduler pause`
 - **THEN** it fails with `project-not-found`
+
+#### Scenario: Status of one project hides other projects' pauses
+- **WHEN** the scheduler is paused for `api` by name and the user runs `factory --project todo-cli scheduler status --json`
+- **THEN** `paused_projects` is empty
 
 ### Requirement: Task view text
 The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`, `answer`, `close`, `cancel`, `run`) SHALL be a line `<slug>  [<phase>]` followed by indented lines with labels padded to 14 characters, each only when it has a value, ending with `waits on:` and one `next:` line per legal command.
@@ -313,3 +321,18 @@ The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`
 #### Scenario: Every interface refused
 - **WHEN** the user runs `factory serve --listen 0.0.0.0:0`
 - **THEN** stderr is `error: refusing to listen on every interface (0.0.0.0:0): listen on the machine's tailnet address instead (--listen <tailnet address>:0), or pass --allow-all-interfaces` and the exit status is 1
+
+### Requirement: Resuming one project while everything is paused
+When `run` without a task or `scheduler resume` is given `--project <p>` and the answer says every project is still paused, the CLI SHALL, without `--json`, print on stderr `note: every project is paused, so '<p>' still starts no agent; \`factory scheduler resume\` without --project resumes them all`, and still print the view on stdout and exit 0. With `--json` it SHALL print nothing on stderr.
+
+#### Scenario: Run with a project while everything is paused
+- **WHEN** the scheduler is paused for every project and the user runs `factory --project todo-cli run`
+- **THEN** stdout shows the view with `scheduler:  paused`, stderr is the note naming `todo-cli`, and the exit status is 0
+
+#### Scenario: JSON stays quiet
+- **WHEN** the scheduler is paused for every project and the user runs `factory --project todo-cli scheduler resume --json`
+- **THEN** stdout is the view with `paused: true` and stderr is empty
+
+#### Scenario: Nothing to note
+- **WHEN** only `todo-cli` is paused and the user runs `factory --project todo-cli run`
+- **THEN** the view shows the scheduler running and stderr is empty

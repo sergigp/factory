@@ -127,7 +127,7 @@ Request bodies SHALL be JSON, with unknown fields ignored and an empty or all-wh
 - **THEN** the answer is 400 `invalid-input` "invalid path: Invalid UTF-8 in `task`"
 
 ### Requirement: Error shape and status mapping
-Every API answer that is not a success SHALL have the body `{"error": "<message>", "code": "<code>"}`, with a status that follows the code: `invalid-input` 400, `internal` 500, `origin-not-allowed` and `host-not-allowed` 403, `not-found` and every code ending in `-not-found` 404, every other code 409. A refused command SHALL change nothing.
+Every API answer that is not a success SHALL have the body `{"error": "<message>", "code": "<code>"}`, with a status that follows the code: `invalid-input` 400, `internal` 500, `server-stopping` 503, `origin-not-allowed` and `host-not-allowed` 403, `not-found` and every code ending in `-not-found` 404, every other code 409. A refused command SHALL change nothing.
 
 #### Scenario: Status per code
 - **WHEN** the API refuses with `project-not-found`, `question-not-found`, `finding-not-found`, `playbook-not-found` or `log-not-found`
@@ -145,6 +145,10 @@ Every API answer that is not a success SHALL have the body `{"error": "<message>
 #### Scenario: Unreadable factory home
 - **WHEN** the factory home is a file and a client sends `GET /api/v1/projects`
 - **THEN** the answer is 500 `internal` "could not read <home>: Not a directory (os error 20)"
+
+#### Scenario: Run on a stopping server
+- **WHEN** a client posts `…/tasks/add-due-dates/run` while the server is stopping
+- **THEN** the answer is 503 with `{"error": "the factory server is stopping: it starts no agent", "code": "server-stopping"}`
 
 ### Requirement: Unknown routes, verbs and methods
 A path under `/api` matching no route SHALL be 404 `not-found` "the API has no route <path>"; a task verb not listed SHALL be 404 `not-found` "the API has no verb '<verb>'". A route asked with a method it does not take SHALL be refused with code `not-found` and status 405, "the API has no <METHOD> <path>": the one status that does not follow from the code. `HEAD` SHALL be answered on every `GET` route.
