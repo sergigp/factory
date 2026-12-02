@@ -27,7 +27,7 @@
 - [x] 2.19 `it_should_record_no_problem_when_a_run_finds_its_project_not_ready`
 - [x] 2.20 `it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready`: `POST …/run` → 409 `project-not-ready`.
 - [x] 2.21 `it_should_announce_a_change_of_readiness`: playbooks added → `changed` with `task: null`; no event on the first pass, and none while unchanged.
-- [ ] 2.22 `it_should_carry_the_recorded_problem_in_task_views`: after a problem is recorded, `GET …/tasks/{t}` and `GET /tasks` carry `problem`.
+- [x] 2.22 `it_should_carry_the_recorded_problem_in_task_views`: after a problem is recorded, `GET …/tasks/{t}` and `GET /tasks` carry `problem`.
 - [ ] 2.23 `it_should_answer_project_not_ready_with_409`: `POST …/plan` in a project that is not ready.
 - [ ] 2.24 `it("should need the project to be ready when an agent's move has no agent")`: `needOf` gives `not-ready`, and `agent-idle` when ready.
 - [ ] 2.25 `it("should say the project is not ready in the status line")`

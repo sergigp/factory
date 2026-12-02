@@ -32,10 +32,10 @@ use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
-use factory_core::views::project_board_view::ProjectBoardListView;
+use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
-use factory_core::views::task_view::TaskView;
+use factory_core::views::task_view::{TaskListView, TaskView};
 use tokio::sync::Notify;
 
 use crate::events::{Event, EventBus, EventKind};
@@ -249,9 +249,24 @@ impl Scheduler {
 
     /// The task views of a reply, each with the problem the scheduler
     /// recorded for it: the replies of a task, of a project's tasks and of
-    /// every project's.
-    pub fn with_problems(&self, _project: &str, reply: Reply) -> Reply {
-        reply
+    /// every project's. `project` names the project of the first two.
+    pub fn with_problems(&self, project: &str, reply: Reply) -> Reply {
+        match reply {
+            Reply::Task(task) => Reply::Task(self.with_problem(project, task)),
+            Reply::Tasks(list) => Reply::Tasks(TaskListView {
+                tasks: (list.tasks.into_iter())
+                    .map(|task| self.with_problem(project, task))
+                    .collect(),
+                ..list
+            }),
+            Reply::Board(board) => Reply::Board(ProjectBoardListView {
+                projects: (board.projects.into_iter())
+                    .map(|board| self.board_with_problems(board))
+                    .collect(),
+                ..board
+            }),
+            other => other,
+        }
     }
 
     /// Asks for a pass over the queue, soon.
@@ -367,6 +382,29 @@ impl Scheduler {
                 waiting_since: since,
             })
             .collect())
+    }
+
+    fn board_with_problems(&self, board: ProjectBoardView) -> ProjectBoardView {
+        let name = board.name.clone();
+        ProjectBoardView {
+            tasks: (board.tasks.into_iter())
+                .map(|task| self.with_problem(&name, task))
+                .collect(),
+            ..board
+        }
+    }
+
+    /// The task with the problem of its last run, if it is still as that
+    /// run left it.
+    fn with_problem(&self, project: &str, task: TaskView) -> TaskView {
+        let mut state = self.state();
+        let problem = (state.problems.get_mut(&key(project, &task.slug))).and_then(|problem| {
+            problem
+                .holds(&task.updated_at)
+                .then(|| problem.message.clone())
+        });
+        drop(state);
+        TaskView { problem, ..task }
     }
 
     /// Remembers each project's readiness, and says when it changed since

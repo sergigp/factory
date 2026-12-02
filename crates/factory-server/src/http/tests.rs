@@ -35,6 +35,7 @@ use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::gate_view::{GateCheckView, GateView};
 use factory_core::views::log_view::{LogListView, LogSummaryView, LogView};
 use factory_core::views::plan_view::{PlanFileView, PlanView};
+use factory_core::views::project_board_view::ProjectBoardListView;
 use factory_core::views::project_view::{ProjectListView, ProjectView};
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::{TaskListView, TaskView};
@@ -1190,6 +1191,33 @@ fn it_should_start_the_agents_of_the_tasks_that_wait_when_it_starts() {
             .collect::<Vec<_>>(),
         vec![Some("a question".to_string())]
     );
+}
+
+#[test]
+fn it_should_carry_the_recorded_problem_in_task_views() {
+    let dir = TestFactoryDir::new();
+    let nowhere = Task {
+        worktree_path: None,
+        ..waiting(SLUG, 0)
+    };
+    project(&dir, &[nowhere]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    server.scheduler().schedule();
+    assert!(server.scheduler().wait_idle(LONG));
+    let problem = Some("task 'add-due-dates' has no worktree to work in".to_string());
+
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    let board = get::<ProjectBoardListView>(&server, "/tasks", &[]);
+
+    let problems = (
+        status.1.problem,
+        (board.1.projects.into_iter())
+            .flat_map(|project| project.tasks)
+            .map(|task| task.problem)
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(problems, (problem.clone(), vec![problem]));
 }
 
 #[test]
