@@ -6,7 +6,7 @@
 
 - [x] 2.1 `it_should_fail_to_follow_the_events_of_a_project_it_does_not_know`: the task stream refuses an unknown named project with 404 `project-not-found` before streaming.
 - [x] 2.2 `it_should_fail_to_follow_the_events_of_a_task_it_does_not_know`: the task stream refuses an unknown task of a named project with 404 `not-found`.
-- [ ] 2.3 `it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_have`: same for a project picked by `directory`.
+- [x] 2.3 `it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_have`: same for a project picked by `directory`.
 - [ ] 2.4 `it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api_does_not_have`: a foreign origin gets 403 on `/api/v1/bogus`, `/api/v2/version` and `//api/v1/version`.
 - [ ] 2.5 `it_should_tell_a_page_it_allows_that_the_api_has_no_route`: an allowed origin still gets 404 `not-found` on an unknown `/api` path.
 - [ ] 2.6 `it_should_serve_the_web_ui_to_a_page_of_any_origin`: paths outside `/api` are not origin-checked.

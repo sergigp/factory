@@ -1220,6 +1220,23 @@ fn it_should_fail_to_follow_the_events_of_a_task_it_does_not_know() {
 }
 
 #[test]
+fn it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_have() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = follow(&server, "/projects/-/tasks/ghost/events", &here(&dir));
+
+    assert_eq!(
+        response,
+        (
+            404,
+            Ok(ApiError::new("not-found", "task 'ghost' not found"))
+        )
+    );
+}
+
+#[test]
 fn it_should_follow_the_log_of_a_session_at_work() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
