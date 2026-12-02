@@ -1,4 +1,4 @@
-import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
+import type { AgentSession, HistoryEntry, Outcome, Phase, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
 export type Need =
@@ -149,11 +149,30 @@ export function historySentence(entry: HistoryEntry): string {
   }
 }
 
-/** A session as "<how it ended>, <duration>, <reported outcome>"; a
- * session with no end recorded reads "running" when `running`. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- walking skeleton
-export function sessionSentence(_session: AgentSession, _running: boolean): string {
-  return "";
+/** A session as "<Phase> agent: <how it ended>, <duration>, <reported
+ * outcome>". One with no end recorded is at work when `running`, and
+ * otherwise was cut short, as by a server that stopped. */
+export function sessionSentence(session: AgentSession, running: boolean): string {
+  const agent = `${phaseLabel(session.phase)} agent`;
+  if (session.ended === null && running) {
+    return `${agent}: running`;
+  }
+  const parts = [session.ended ?? "no end recorded", duration(session.seconds), outcomeWords(session.outcome)];
+  return `${agent}: ${parts.filter((part) => part !== null).join(", ")}`;
+}
+
+/** What an agent reported, in words. */
+export function outcomeWords(outcome: Outcome | null): string {
+  switch (outcome) {
+    case "done":
+      return "reported done";
+    case "plan-gap":
+      return "reported a gap in the plan";
+    case "needs-human":
+      return "stopped for you";
+    case null:
+      return "reported nothing";
+  }
 }
 
 /** Where the task stands with the scheduler, or null when it is nowhere
@@ -161,4 +180,9 @@ export function sessionSentence(_session: AgentSession, _running: boolean): stri
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- walking skeleton
 export function schedulerLine(_status: SchedulerStatus, _project: string, _slug: string): { text: string; danger: boolean } | null {
   return null;
+}
+
+/** "1m 15s", or null when not known. */
+function duration(seconds: number | null): string | null {
+  return seconds === null ? null : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }

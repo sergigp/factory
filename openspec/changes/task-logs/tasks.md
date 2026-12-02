@@ -28,7 +28,7 @@
 - [x] 2.20 `it_should_answer_the_timeline_of_a_task` (HTTP): 200 `{slug, entries}`.
 - [x] 2.21 `it_should_refuse_the_timeline_of_a_missing_task` (HTTP): 404 `not-found`.
 - [x] 2.22 `it("should read the sessions from the timeline")` (http-factory): `task()` builds sessions from `…/timeline` with their outcome.
-- [ ] 2.23 `it("should say how a session ended and what it reported")` (task-text).
+- [x] 2.23 `it("should say how a session ended and what it reported")` (task-text).
 - [ ] 2.24 `it("should say why no agent started from the scheduler")` (task-text): problem, queue place, paused, running, nothing.
 - [ ] 2.25 `it("should switch between the task and its logs")` (TaskScreen): "Task" and "Logs" tabs on every task.
 - [ ] 2.26 `it("should list the timeline latest first")` (LogsTab).
