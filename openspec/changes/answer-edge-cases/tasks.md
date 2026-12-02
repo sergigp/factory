@@ -15,6 +15,11 @@
 - [x] 2.9 `it_should_give_every_answer_error_its_own_code`: extended with `questions-pending`
 - [x] 2.10 `it("should say in words everything the factory records in a task's history")`: `decided` reads "You decided[note]."
 
+- [x] 2.11 `it_should_resume_with_the_comment_of_an_earlier_partial_answer`: a comment given with a partial answer reaches the resuming agent
+- [x] 2.12 `it_should_drop_the_comment_of_an_earlier_resume_if_*` (report, advance, task runner): a task that gets blocked drops its comment
+- [x] 2.13 `it_should_resume_a_task_blocked_outside_verification_despite_findings`: findings only wait for a decision in verification
+- [x] 2.14 `skills/factory-next/SKILL.md`: the plan-gap row says every open question needs an answer too
+
 ## 3. Infrastructure adapters (TDD)
 
 None: no adapter changes.

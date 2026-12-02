@@ -69,9 +69,9 @@ is not blocked SHALL be refused the same way.
 ### Requirement: Resuming a blocked task once nothing waits
 When the task is blocked and, after the call, no question is open and no finding waits for
 a decision, the system SHALL resume the task in the same phase with its rounds reset,
-record history `answered`, and keep the comment (if any) as the task's comment for the
-resuming agent. A comment alone SHALL be enough to resume a task with no open question.
-No question SHALL ever be left to the recommendation.
+record history `answered`, and keep the comment (see "Comment for the resuming agent"). A
+comment alone SHALL be enough to resume a task with no open question. No question SHALL
+ever be left to the recommendation.
 
 #### Scenario: Every question answered
 - **WHEN** a task blocked in planning has `Q1` and `Q2` open and a human runs `factory answer t Q1=b Q2=a write the plan now`
@@ -86,6 +86,19 @@ No question SHALL ever be left to the recommendation.
 #### Scenario: Comment only
 - **WHEN** a task blocked by a round cap, with no open question, gets `factory answer t the fixture was stale, try again`
 - **THEN** it resumes in its phase with failed rounds reset to 0 and that comment
+
+### Requirement: Comment for the resuming agent
+A task that resumes SHALL carry as its comment the one given, or else the one recorded by
+a partial answer since the task got blocked. A task that gets blocked SHALL drop its
+comment, so an older one never reaches the resuming agent.
+
+#### Scenario: Comment kept from a partial answer
+- **WHEN** a task blocked in planning has `Q1` and `Q2` open, a human runs `factory answer t Q1=b keep it small` and then `factory answer t Q2=a`
+- **THEN** the task resumes in planning with comment `keep it small`
+
+#### Scenario: Older comment dropped on blocking
+- **WHEN** a task resumed with comment `keep it small` gets blocked again with `Q3` open and a human runs `factory answer t Q3=a`
+- **THEN** the task resumes with no comment
 
 ### Requirement: Task stays blocked while questions are open
 When questions would still be open after the call, the system SHALL record the answers and

@@ -32,6 +32,27 @@ recorded.
 - **THEN** it fails with code `invalid-input` and message `F1 is given more than once`
 - **AND** `F1` stays left and no history is added
 
+### Requirement: Task stays blocked while decisions are pending
+When findings still wait for a decision after the call, the system SHALL record the
+decisions given, keep the task blocked, and add history `decided` with the decisions as
+note. When no decision is given and findings wait, it SHALL refuse with
+`decisions-pending`, recording nothing. Findings SHALL only wait for a decision while the
+task is in `verification`, the only phase that takes decisions: a task blocked in another
+phase resumes regardless of them.
+
+#### Scenario: Partial decision
+- **WHEN** `F1` and `F2` need decisions and a human runs `factory answer t F1=leave`
+- **THEN** `F1` becomes `left`, `F2` still needs a decision, and the task stays blocked with history `decided`
+- **AND** the reply shows `findings_awaiting_decision: 1`
+
+#### Scenario: Comment while decisions are pending
+- **WHEN** `F2` and `F3` wait for a decision and a human runs `factory answer t fix both`
+- **THEN** it fails with code `decisions-pending` and message `F2, F3 wait(s) for a decision: factory answer <slug> F2=<fix|leave|plan> F3=<fix|leave|plan>`
+
+#### Scenario: Blocked outside verification
+- **WHEN** a task blocked in planning by a plan gap still has `F1` needing a decision and a human runs `factory answer t close the gap`
+- **THEN** the task resumes in planning with comment `close the gap` and `F1` still needs a decision
+
 ### Requirement: Overruling findings on a task that is not blocked
 The system SHALL accept decisions on a task in `verification` that is not blocked, without
 resuming or blocking it, recording history `decided`; this is how a human overrules a

@@ -8,6 +8,8 @@
 - Changed types: `AnswerError::QuestionsPending` (code `questions-pending`, 409). Removed: the code that left open questions to the recommendation.
 - HTTP/CLI: no shape change; new refusals `questions-pending` (409) and duplicate `invalid-input` (400).
 - Out of scope: the board's questions panel on a task blocked in verification that also has findings waiting says "An agent resumed" even though the task stays blocked. This is rare, because verification asks through findings.
+- Comment on resume (found by the audit): a resume without a comment keeps the one a partial answer recorded since the task got blocked; every block (needs-human, round cap by gate or stall) drops the comment, so one from an earlier resume never reaches the next. One private `Task::blocked_by` sets the reason and drops the comment.
+- Findings only wait for a decision in verification (found by the audit): a task blocked elsewhere with a `needs-decision` finding left over (plan gap from verification) could never resume, because decisions are refused outside verification.
 - Check: the ## Test Plan test names are the behaviour contract; review those and the final /audit-change result, not the prose below.
 
 ## Types & Signatures
@@ -46,3 +48,6 @@ Behaviour tests in `crates/factory-cli/src/cli/answer.rs` (drive the core API th
 8. `it_should_fail_to_answer_a_defaulted_question`: Q1 defaulted → `question-not-open` "Q1 is defaulted, so it cannot be answered again" (expected to pass already; kept as a regression test).
 9. `it_should_give_every_answer_error_its_own_code` (crates/factory-core/src/domain/task/errors.rs): extended with `QuestionsPending` → `questions-pending`.
 10. `it("should say in words everything the factory records in a task's history")` (apps/desktop/src/board/task-text.test.ts): `decided` reads "You decided: F2=fix.".
+11. `it_should_resume_with_the_comment_of_an_earlier_partial_answer` (answer.rs): `Q1=b keep it small`, then `Q2=a` → resumes with comment `keep it small`.
+12. `it_should_drop_the_comment_of_an_earlier_resume_if_the_agent_needs_a_human` (report.rs), `it_should_drop_the_comment_of_an_earlier_resume_if_the_round_cap_is_reached` (advance.rs), `it_should_drop_the_comment_of_an_earlier_resume_if_the_agent_stalls_past_the_cap` (task_runner.rs): blocking drops the comment.
+13. `it_should_resume_a_task_blocked_outside_verification_despite_findings` (answer.rs): planning, blocked by a plan gap, `F1` needs a decision, comment only → resumes, `F1` untouched.
