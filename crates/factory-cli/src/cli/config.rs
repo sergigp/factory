@@ -11,6 +11,8 @@ pub fn run(client: &Client) -> Result<ConfigView, CliError> {
 mod tests {
     use super::*;
     use crate::cli::test_support::{client, commit_config, config_repository, some_config};
+    use factory_core::domain::config::agent_config::AgentConfig;
+    use factory_core::domain::config::commands::Commands;
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use indexmap::IndexMap;
@@ -98,6 +100,20 @@ mod tests {
     }
 
     #[test]
+    fn it_should_allow_the_program_after_a_negation() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_check("no todos", "! grep -r TODO src"),
+            ..only_read()
+        };
+        config_repository(&dir, &config);
+
+        let tools = run(&client(&dir)).map(|config| config.agent_allowed_tools);
+
+        assert_eq!(tools, Ok(tools_of(&["Read", "Bash(grep *)"])));
+    }
+
+    #[test]
     fn it_should_fail_to_show_the_configuration_if_not_initialised() {
         let dir = TestFactoryDir::new();
 
@@ -133,5 +149,22 @@ mod tests {
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
+    }
+
+    /// A config whose agent may only read, declaring no build commands, so
+    /// the allowed tools in effect are those of the checks a test adds.
+    fn only_read() -> FactoryConfig {
+        FactoryConfig {
+            commands: Commands::default(),
+            agent: AgentConfig {
+                allowed_tools: vec!["Read".to_string()],
+                ..AgentConfig::default()
+            },
+            ..some_config()
+        }
+    }
+
+    fn tools_of(tools: &[&str]) -> Vec<String> {
+        tools.iter().map(|tool| tool.to_string()).collect()
     }
 }

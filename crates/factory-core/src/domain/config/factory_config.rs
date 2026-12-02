@@ -131,7 +131,7 @@ impl FactoryConfig {
 /// The program a check command runs: its first word after a leading `!`
 /// and any `NAME=value` words.
 fn program(command: &str) -> Option<&str> {
-    command.split_whitespace().next()
+    command.split_whitespace().find(|word| *word != "!")
 }
 
 fn declared(commands: &[(&str, &Option<String>)]) -> Vec<Check> {
