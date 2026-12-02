@@ -132,6 +132,20 @@ it("should close and keep the task in the backlog after planning was refused", a
   expect((await boardTask("archive-old")).phase).toEqual("backlog");
 });
 
+it("should start planning the task added, not add it again, on Enter", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+  await describeTask(user, "Archive todos older than a year", "archive-old");
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+  await within(screen.getByRole("dialog")).findByRole("alert");
+  theFake().allow("plan");
+
+  await user.type(screen.getByLabelText("Short name (optional)"), "{Enter}");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((await boardProject("todo-cli")).tasks.filter((task) => task.description === "Archive todos older than a year").map((task) => [task.slug, task.phase])).toEqual([["archive-old", "planning"]]);
+});
+
 it("should close without adding anything", async () => {
   const user = await renderApp();
 

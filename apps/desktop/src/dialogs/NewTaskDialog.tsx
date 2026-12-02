@@ -14,21 +14,22 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
   /** The task added whose planning was refused; null until then. */
   const [added, setAdded] = useState<Task | null>(null);
   const empty = description.trim() === "";
+  const locked = added !== null;
 
   const add = async (start: boolean) => {
     setBusy(true);
-    let task: Task | null = null;
     const done = await app.act(async () => {
-      task = await addTask(app.project, description, slug.trim() || null);
+      const task = await addTask(app.project, description, slug.trim() || null);
       if (start) {
-        await startPlanning(app.project, task.slug);
+        await startPlanning(app.project, task.slug).catch((error: unknown) => {
+          setAdded(task);
+          throw error;
+        });
       }
     });
     setBusy(false);
     if (done) {
       onClose();
-    } else if (task) {
-      setAdded(task);
     }
   };
 
@@ -44,30 +45,26 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
       subtitle={`In ${app.project}`}
       onClose={onClose}
       footer={
-        added ? (
-          <>
-            <button type="button" className="link" onClick={onClose}>
-              Close
-            </button>
-            <span className="grow" />
-            <button type="button" className="button primary" onClick={() => plan(added)}>
+        <>
+          <button type="button" className="link" onClick={onClose}>
+            {added ? "Close" : "Cancel"}
+          </button>
+          <span className="grow" />
+          {added ? (
+            <button type="submit" form="new-task" className="button primary">
               Start planning
             </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="link" onClick={onClose}>
-              Cancel
-            </button>
-            <span className="grow" />
-            <button type="button" className="button" disabled={busy || empty} onClick={() => add(false)}>
-              Add to backlog
-            </button>
-            <button type="submit" form="new-task" className="button primary" disabled={busy || empty}>
-              Add and start planning
-            </button>
-          </>
-        )
+          ) : (
+            <>
+              <button type="button" className="button" disabled={busy || empty} onClick={() => add(false)}>
+                Add to backlog
+              </button>
+              <button type="submit" form="new-task" className="button primary" disabled={busy || empty}>
+                Add and start planning
+              </button>
+            </>
+          )}
+        </>
       }
     >
       <form
@@ -75,7 +72,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          void add(true);
+          void (added ? plan(added) : add(true));
         }}
       >
         {added && <p className="strong">Added to the backlog as {added.slug}. Planning did not start.</p>}
@@ -88,7 +85,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
             className="input"
             rows={5}
             autoFocus
-            readOnly={added !== null}
+            readOnly={locked}
             placeholder="In your own words. The planner asks if something is unclear."
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -101,7 +98,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
           <input
             id="new-slug"
             className="input mono"
-            readOnly={added !== null}
+            readOnly={locked}
             placeholder="derived from the description"
             value={slug}
             onChange={(event) => setSlug(event.target.value)}
