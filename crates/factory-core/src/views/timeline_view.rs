@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::gate_view::GateCheckView;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::task_log::timeline::Timeline;
+use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
 
 /// What happened to a task and what the factory did with it, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,10 +46,60 @@ pub enum TimelineEntryView {
 }
 
 impl TimelineView {
-    pub fn new(slug: &TaskSlug, _timeline: Timeline) -> Self {
+    pub fn new(slug: &TaskSlug, timeline: Timeline) -> Self {
         Self {
             slug: slug.to_string(),
-            entries: vec![],
+            entries: timeline
+                .0
+                .into_iter()
+                .map(TimelineEntryView::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<TimelineEntry> for TimelineEntryView {
+    fn from(entry: TimelineEntry) -> Self {
+        match entry {
+            TimelineEntry::History(entry) => Self::History {
+                at: entry.at.to_rfc3339(),
+                phase: entry.from.to_string(),
+                event: entry.event,
+                from: entry.from.to_string(),
+                to: entry.to.to_string(),
+                note: entry.note,
+            },
+            TimelineEntry::Session {
+                at,
+                phase,
+                log,
+                ended,
+                seconds,
+                outcome,
+            } => Self::Session {
+                at: at.to_rfc3339(),
+                phase: phase.to_string(),
+                log,
+                ended,
+                seconds,
+                outcome: outcome.map(|outcome| outcome.to_string()),
+            },
+            TimelineEntry::Gate {
+                at,
+                phase,
+                passed,
+                checks,
+            } => Self::Gate {
+                at: at.to_rfc3339(),
+                phase: phase.to_string(),
+                passed,
+                checks: checks.into_iter().map(GateCheckView::from).collect(),
+            },
+            TimelineEntry::RunFailed { at, phase, message } => Self::RunFailed {
+                at: at.to_rfc3339(),
+                phase: phase.to_string(),
+                message,
+            },
         }
     }
 }

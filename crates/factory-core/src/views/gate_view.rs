@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::task::task::Task;
+use crate::domain::task_log::task_log_entry::LoggedCheck;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateCheckView {
@@ -23,6 +24,16 @@ pub struct GateView {
 
 impl From<GateCheck> for GateCheckView {
     fn from(check: GateCheck) -> Self {
+        Self {
+            name: check.name,
+            passed: check.passed,
+            detail: check.detail,
+        }
+    }
+}
+
+impl From<LoggedCheck> for GateCheckView {
+    fn from(check: LoggedCheck) -> Self {
         Self {
             name: check.name,
             passed: check.passed,

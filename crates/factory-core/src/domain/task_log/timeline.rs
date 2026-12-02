@@ -51,10 +51,10 @@ impl Timeline {
     /// Oldest first, factory log before history on a tie; `agent started`
     /// dropped.
     pub fn merge(
-        _history: Vec<HistoryEntry>,
+        history: Vec<HistoryEntry>,
         _log: Vec<TaskLogEntry>,
         _sessions: Vec<SessionStart>,
     ) -> Self {
-        Self(vec![])
+        Self(history.into_iter().map(TimelineEntry::History).collect())
     }
 }

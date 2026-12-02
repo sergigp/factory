@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::task_finder::TaskFinder;
+use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::timeline::Timeline;
@@ -27,7 +27,8 @@ pub trait TimelineFinderApi: Send + Sync {
 }
 
 impl TimelineFinderApi for TimelineFinder {
-    fn find(&self, _slug: &TaskSlug) -> Result<Timeline, TaskError> {
-        Ok(Timeline(vec![]))
+    fn find(&self, slug: &TaskSlug) -> Result<Timeline, TaskError> {
+        let task = self.finder.find(slug)?;
+        Ok(Timeline::merge(task.history, vec![], vec![]))
     }
 }

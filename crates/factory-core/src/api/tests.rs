@@ -52,6 +52,7 @@ use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
 use crate::views::task_view::{TaskListView, TaskView};
+use crate::views::timeline_view::{TimelineEntryView, TimelineView};
 use crate::wiring::{Ports, TestWiring};
 
 #[test]
@@ -1014,6 +1015,35 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
     );
 }
 
+#[test]
+fn it_should_show_the_history_of_a_task_as_its_timeline() {
+    let dir = TestFactoryDir::new();
+    let planned = after(
+        some_task(),
+        "started",
+        Phase::Backlog,
+        Phase::Planning,
+        None,
+    );
+    task_repository(&dir, &[planned]);
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![
+                history("created", "backlog", "backlog", None),
+                history("started", "backlog", "planning", None),
+            ],
+        }))
+    );
+}
+
+/// When every test's clock says it is.
+const AT: &str = "2026-01-01T00:00:00+00:00";
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
@@ -1058,6 +1088,17 @@ fn check(name: &str, detail: &str) -> GateCheckView {
         name: name.to_string(),
         passed: true,
         detail: detail.to_string(),
+    }
+}
+
+fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEntryView {
+    TimelineEntryView::History {
+        at: AT.to_string(),
+        phase: from.to_string(),
+        event: event.to_string(),
+        from: from.to_string(),
+        to: to.to_string(),
+        note: note.map(String::from),
     }
 }
 
