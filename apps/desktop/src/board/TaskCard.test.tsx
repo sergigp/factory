@@ -2,13 +2,13 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { READY, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskCard } from "./TaskCard";
 
 it("should open the task when its title is clicked", async () => {
-  const { asked } = renderInApp(<TaskCard task={await boardTask("export-list-as-json")} />);
+  const { asked } = renderInApp(<TaskCard task={await boardTask("export-list-as-json")} readiness={READY} />);
 
   await userEvent.click(screen.getByRole("button", { name: "A --json flag on the list command, for scripts." }));
 
@@ -16,14 +16,14 @@ it("should open the task when its title is clicked", async () => {
 });
 
 it("should offer to start planning a backlog task", async () => {
-  renderInApp(<TaskCard task={await boardTask("archive-done-todos")} />);
+  renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["Move finished todos out of the main list into an archive file.", "Start planning"]);
   expect(screen.getByText(/^Added /)).toBeInTheDocument();
 });
 
 it("should start planning a backlog task", async () => {
-  const { asked } = renderInApp(<TaskCard task={await boardTask("archive-done-todos")} />);
+  const { asked } = renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={READY} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Start planning" }));
 
@@ -33,7 +33,7 @@ it("should start planning a backlog task", async () => {
 
 it("should fail to start planning if the factory refuses", async () => {
   theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
-  const { asked } = renderInApp(<TaskCard task={await boardTask("archive-done-todos")} />);
+  const { asked } = renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={READY} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Start planning" }));
 
@@ -42,21 +42,21 @@ it("should fail to start planning if the factory refuses", async () => {
 });
 
 it("should offer nothing but the task while an agent works on it", async () => {
-  renderInApp(<TaskCard task={await boardTask("export-list-as-json")} />);
+  renderInApp(<TaskCard task={await boardTask("export-list-as-json")} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["A --json flag on the list command, for scripts."]);
   expect(screen.getByText("Agent is building")).toBeInTheDocument();
 });
 
 it("should say what a blocked task waits on you for", async () => {
-  renderInApp(<TaskCard task={await boardTask("priority-levels")} />);
+  renderInApp(<TaskCard task={await boardTask("priority-levels")} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["Give each todo a priority and sort by it."]);
   expect(screen.getByText("Waiting on you: 2 findings to decide")).toBeInTheDocument();
 });
 
 it("should offer the pull request and closing a published task", async () => {
-  renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+  renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["A --sort created option on the list command.", "Open pull request", "Close if merged"]);
   expect(screen.getByText("Pull request is open. Review and merge it on GitHub.")).toBeInTheDocument();
@@ -64,7 +64,7 @@ it("should offer the pull request and closing a published task", async () => {
 
 it("should open the pull request outside the app", async () => {
   const window = fakeDesktopWindow();
-  renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+  renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Open pull request" }));
 
@@ -72,7 +72,7 @@ it("should open the pull request outside the app", async () => {
 });
 
 it("should close a task whose pull request is merged", async () => {
-  const { asked } = renderInApp(<TaskCard task={await boardTask("cache-channel-thumbnails", "yarrtube")} />, "yarrtube");
+  const { asked } = renderInApp(<TaskCard task={await boardTask("cache-channel-thumbnails", "yarrtube")} readiness={READY} />, "yarrtube");
 
   await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
 
@@ -83,7 +83,7 @@ it("should close a task whose pull request is merged", async () => {
 });
 
 it("should say not yet if the pull request is not merged", async () => {
-  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
 
@@ -93,7 +93,7 @@ it("should say not yet if the pull request is not merged", async () => {
 
 it("should fail to close if the factory refuses for another reason", async () => {
   theFake().refuse("close", new Refusal("gh is not logged in"));
-  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} />);
+  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
 
@@ -102,7 +102,7 @@ it("should fail to close if the factory refuses for another reason", async () =>
 });
 
 it("should show a closed task quietly, with when it closed", async () => {
-  renderInApp(<TaskCard task={await boardTask("add-done-command")} />);
+  renderInApp(<TaskCard task={await boardTask("add-done-command")} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["Add a done command."]);
   expect(screen.getByText(/^Closed \d+ \w+$/)).toBeInTheDocument();

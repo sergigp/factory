@@ -55,6 +55,7 @@ mod tests {
                 note: None,
                 comment: None,
                 failed_checks: None,
+                problem: None,
                 next_steps: vec!["factory plan add-due-dates".to_string()],
                 updated_at: "2026-01-01T00:00:00+00:00".to_string(),
             })

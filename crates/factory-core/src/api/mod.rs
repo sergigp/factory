@@ -24,7 +24,11 @@ use query::Query;
 use reply::Reply;
 
 use crate::domain::project::errors::ProjectError;
+use crate::domain::project::project::Project;
 use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
+use crate::domain::services::readiness_checker::ReadinessCheckerApi;
+use crate::domain::task::errors::TaskError;
+use crate::views::readiness_view::ReadinessView;
 use crate::wiring::{self, MachineWiring, Services, Wiring};
 
 #[derive(Clone)]
@@ -59,12 +63,18 @@ impl Api {
     /// project; every other query is about the project selected.
     pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
         match query {
-            Query::Projects => Ok(queries::projects(&self.projects())?.into()),
+            Query::Projects => {
+                Ok(
+                    queries::projects(&self.projects(), |project| self.readiness_of(project))?
+                        .into(),
+                )
+            }
             Query::ListAll { waiting } => Ok(queries::list_all(
                 &self.projects(),
                 |project| {
                     wiring::task_lister(wiring::project_paths_in(&self.wiring.home(), project))
                 },
+                |project| self.readiness_of(project),
                 project.project.as_deref(),
                 waiting,
             )?
@@ -112,6 +122,16 @@ impl Api {
             .repository_root(directory)
             .map_err(|_| ProjectError::NotInRepository(directory.clone()))?;
         Ok(Services::open(self.wiring.as_ref(), directory)?)
+    }
+
+    /// The project's readiness, checked now. A project whose services
+    /// cannot be opened, or whose readiness cannot be checked, is not
+    /// ready, with why.
+    fn readiness_of(&self, project: &Project) -> ReadinessView {
+        Services::open_project(self.wiring.as_ref(), project)
+            .map_err(TaskError::from)
+            .and_then(|services| services.readiness.check())
+            .map_or_else(|error| ReadinessView::unknown(&error), ReadinessView::from)
     }
 
     fn projects(&self) -> ProjectFinder {

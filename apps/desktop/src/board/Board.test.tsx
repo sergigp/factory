@@ -74,7 +74,7 @@ it("should show how to start in a project with no tasks", async () => {
 });
 
 it("should say a project could not be read", async () => {
-  const broken: ProjectBoard = { name: "broken", repository: "~/broken", tasks: [], error: "config.toml: missing field `repository`" };
+  const broken: ProjectBoard = { name: "broken", repository: "~/broken", tasks: [], error: "config.toml: missing field `repository`", readiness: { ready: true, missing: [] } };
   renderInApp(<Board projects={[broken]} project={broken} onProject={() => undefined} />, "broken");
 
   expect(screen.getByText("Could not read this project: config.toml: missing field `repository`")).toBeInTheDocument();

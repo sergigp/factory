@@ -18,6 +18,7 @@ use crate::domain::services::finding_recorder::FindingRecorderApi;
 use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::services::plan_reviewer::PlanReviewerApi;
 use crate::domain::services::question_recorder::QuestionRecorderApi;
+use crate::domain::services::readiness_checker::ReadinessCheckerApi;
 use crate::domain::services::task_advancer::TaskAdvancerApi;
 use crate::domain::services::task_answerer::TaskAnswererApi;
 use crate::domain::services::task_canceller::TaskCancellerApi;
@@ -96,7 +97,8 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
 
 fn init(services: &Services) -> Result<Reply, ApiError> {
     let initialisation = services.initialiser.initialise()?;
-    Ok(InitView::new(initialisation, &services.paths).into())
+    let readiness = services.readiness.check()?;
+    Ok(InitView::new(initialisation, readiness.into(), &services.paths).into())
 }
 
 /// Creation is serialised on its own lock, since the slug may not exist

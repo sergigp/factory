@@ -316,7 +316,7 @@ async function failure(work: Promise<unknown>): Promise<unknown> {
 }
 
 function board(tasks: Task[]): ProjectBoard {
-  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null };
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null, readiness: { ready: true, missing: [] } };
 }
 
 function task(slug: string): Task {
@@ -327,6 +327,7 @@ function task(slug: string): Task {
     blocked: null,
     failed_gates: 0,
     failed_checks: null,
+    problem: null,
     pull_request_url: null,
     worktree: null,
     branch: null,

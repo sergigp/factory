@@ -1,3 +1,6 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use anyhow::{Context, bail};
 use serde::Deserialize;
 
@@ -19,11 +22,30 @@ pub trait PullRequestRepository: Send + Sync {
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()>;
 }
 
+/// When `gh auth status` was last asked, and what it answered.
+type LoginCheck = (Instant, Result<(), String>);
+
+/// The last answer of `gh auth status`, shared by every repository built
+/// with it: asking GitHub takes a while, and the login rarely changes.
+#[derive(Clone, Default)]
+pub struct GhLoginCache {
+    #[allow(dead_code)]
+    last: Arc<Mutex<Option<LoginCheck>>>,
+}
+
+impl GhLoginCache {
+    /// How long an answer is reused, a failure as well as a success.
+    pub const TTL: Duration = Duration::from_secs(60);
+}
+
 /// Talks to GitHub through the `gh` CLI, which carries the user's own login.
 pub struct GithubPullRequestRepository {
     paths: FactoryPaths,
     /// The `gh` program: the one on the `PATH`, or a script in tests.
     gh: String,
+    /// Where the login check's last answer is kept.
+    #[allow(dead_code)]
+    login: GhLoginCache,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +59,15 @@ impl GithubPullRequestRepository {
         Self {
             paths,
             gh: "gh".to_string(),
+            login: GhLoginCache::default(),
+        }
+    }
+
+    /// `check` reuses an answer of `cache` younger than its TTL.
+    pub fn with_login_cache(self, cache: GhLoginCache) -> Self {
+        Self {
+            login: cache,
+            ..self
         }
     }
 }
@@ -237,6 +268,7 @@ mod tests {
         let repository = GithubPullRequestRepository {
             paths: dir.paths(),
             gh: missing.clone(),
+            login: GhLoginCache::default(),
         };
 
         assert_eq!(
@@ -378,6 +410,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
         GithubPullRequestRepository {
             paths: dir.paths(),
             gh: gh.display().to_string(),
+            login: GhLoginCache::default(),
         }
     }
 

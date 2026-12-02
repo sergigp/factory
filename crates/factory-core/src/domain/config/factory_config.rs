@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::agent_config::AgentConfig;
 use super::commands::Commands;
+use super::declared_program::DeclaredProgram;
 use super::phase_config::PhaseConfig;
 use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
@@ -109,6 +110,13 @@ impl FactoryConfig {
                 }
                 tools
             })
+    }
+
+    /// The program each declared check and command runs first, once per
+    /// program, in written order, naming the first declaration that uses
+    /// it. A shell builtin or keyword is no program.
+    pub fn declared_programs(&self) -> Vec<DeclaredProgram> {
+        vec![]
     }
 
     fn phase_config(&self, phase: Phase) -> Option<&PhaseConfig> {

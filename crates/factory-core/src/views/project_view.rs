@@ -2,12 +2,14 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::readiness_view::ReadinessView;
 use crate::domain::project::project::Project;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectView {
     pub name: String,
     pub repository: String,
+    pub readiness: ReadinessView,
 }
 
 /// Every project the factory is set up for.
@@ -15,18 +17,13 @@ pub struct ProjectView {
 #[serde(transparent)]
 pub struct ProjectListView(pub Vec<ProjectView>);
 
-impl From<Project> for ProjectView {
-    fn from(project: Project) -> Self {
+impl ProjectView {
+    pub fn new(project: Project, readiness: ReadinessView) -> Self {
         Self {
             name: project.name,
             repository: project.repository.display().to_string(),
+            readiness,
         }
-    }
-}
-
-impl From<Vec<Project>> for ProjectListView {
-    fn from(projects: Vec<Project>) -> Self {
-        Self(projects.into_iter().map(ProjectView::from).collect())
     }
 }
 
@@ -77,6 +74,10 @@ mod tests {
         ProjectView {
             name: name.to_string(),
             repository: repository.to_string(),
+            readiness: ReadinessView {
+                ready: true,
+                missing: vec![],
+            },
         }
     }
 }

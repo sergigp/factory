@@ -260,6 +260,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
       blocked: null,
       failed_gates: 0,
       failed_checks: null,
+      problem: null,
       pull_request_url: null,
       worktree: started ? `~/.factory/worktrees/${task.slug}` : null,
       branch: started ? task.slug : null,

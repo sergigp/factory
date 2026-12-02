@@ -34,8 +34,9 @@ use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogView};
 use crate::views::plan_view::PlanView;
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
-use crate::views::project_view::ProjectListView;
+use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::QuestionListView;
+use crate::views::readiness_view::ReadinessView;
 use crate::views::task_view::{TaskListView, TaskView};
 use crate::views::timeline_view::TimelineView;
 use crate::wiring::Services;
@@ -63,8 +64,21 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
     }
 }
 
-pub(super) fn projects(projects: &ProjectFinder) -> Result<ProjectListView, ApiError> {
-    Ok(projects.list()?.into())
+/// Every project, with its readiness.
+pub(super) fn projects(
+    projects: &ProjectFinder,
+    readiness_of: impl Fn(&Project) -> ReadinessView,
+) -> Result<ProjectListView, ApiError> {
+    Ok(ProjectListView(
+        projects
+            .list()?
+            .into_iter()
+            .map(|project| {
+                let readiness = readiness_of(&project);
+                ProjectView::new(project, readiness)
+            })
+            .collect(),
+    ))
 }
 
 /// The tasks of every project. A project whose tasks cannot be read is
@@ -72,6 +86,7 @@ pub(super) fn projects(projects: &ProjectFinder) -> Result<ProjectListView, ApiE
 pub(super) fn list_all(
     projects: &ProjectFinder,
     lister_for: impl Fn(&Project) -> TaskLister,
+    readiness_of: impl Fn(&Project) -> ReadinessView,
     project: Option<&str>,
     waiting: bool,
 ) -> Result<ProjectBoardListView, ApiError> {
@@ -84,7 +99,8 @@ pub(super) fn list_all(
             .into_iter()
             .map(|project| {
                 let tasks = read(&lister_for(&project), waiting);
-                ProjectBoardView::new(project, tasks)
+                let readiness = readiness_of(&project);
+                ProjectBoardView::new(project, readiness, tasks)
             })
             .collect(),
         waiting_only: waiting,

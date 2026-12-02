@@ -1,6 +1,9 @@
 import { fakeFactory } from "../api/current-factory";
-import type { ProjectBoard, Task } from "../api/factory";
+import type { ProjectBoard, Readiness, Task } from "../api/factory";
 import type { FakeFactory } from "../api/fake-factory";
+
+/** The readiness of a project that misses nothing. */
+export const READY: Readiness = { ready: true, missing: [] };
 
 /** The fake the app runs on in the tests. */
 export function theFake(): FakeFactory {

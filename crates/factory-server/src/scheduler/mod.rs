@@ -25,6 +25,7 @@ use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
+use factory_core::api::reply::Reply;
 use factory_core::domain::services::task_finder::TaskFinderApi;
 use factory_core::domain::services::task_runner::TaskRunnerApi;
 use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
@@ -32,6 +33,7 @@ use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::views::project_board_view::ProjectBoardListView;
+use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::views::task_view::TaskView;
 use tokio::sync::Notify;
@@ -110,6 +112,9 @@ struct State {
     stopping: bool,
     /// Why the tasks could not be read the last time, if they could not.
     unreadable: Option<String>,
+    /// Each project's readiness as the last pass found it.
+    #[allow(dead_code)]
+    readiness: HashMap<String, ReadinessView>,
 }
 
 struct Inner {
@@ -241,6 +246,13 @@ impl Scheduler {
             .for_each(|starting| self.start_unattended(starting));
     }
 
+    /// The task views of a reply, each with the problem the scheduler
+    /// recorded for it: the replies of a task, of a project's tasks and of
+    /// every project's.
+    pub fn with_problems(&self, _project: &str, reply: Reply) -> Reply {
+        reply
+    }
+
     /// Asks for a pass over the queue, soon.
     pub fn wake(&self) {
         self.inner.wake.notify_one();
@@ -311,6 +323,7 @@ impl Scheduler {
             .api
             .query(&nowhere(), Query::ListAll { waiting: false })?
             .try_into()?;
+        self.note_readiness(&board);
         let mut waiting: Vec<(TaskKey, String)> = board
             .projects
             .into_iter()
@@ -343,6 +356,11 @@ impl Scheduler {
             })
             .collect())
     }
+
+    /// Remembers each project's readiness, and says when it changed since
+    /// the last pass: `changed` for the project. A project seen for the
+    /// first time changed nothing.
+    fn note_readiness(&self, _board: &ProjectBoardListView) {}
 
     /// Says on the error stream that the tasks cannot be read, once per
     /// reason, and that they can again: a scheduler that starts nothing

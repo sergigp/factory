@@ -28,7 +28,7 @@ use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRun
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, after, clock, config_repository, idle, initialise_project, reported_in, slug,
+    SLUG, after, clock, config_repository, idle, initialise_project, ready, reported_in, slug,
     some_config, some_task, task_in, task_repository,
 };
 use factory_core::views::advance_view::AdvanceView;
@@ -126,6 +126,7 @@ fn it_should_list_the_projects() {
             ProjectListView(vec![ProjectView {
                 name: "todo-cli".to_string(),
                 repository: "/code/todo-cli".to_string(),
+                readiness: ready(),
             }])
         )
     );

@@ -7,5 +7,6 @@ pub mod file_task_log_repository;
 pub mod file_task_repository;
 pub mod git_worktree_repository;
 pub mod github_pull_request_repository;
+pub mod path_program_finder;
 pub mod shell_check_runner;
 pub mod toml_config_repository;

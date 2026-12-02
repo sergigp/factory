@@ -34,12 +34,22 @@ export interface Task {
   agent_running: boolean;
   open_questions: number;
   findings_awaiting_decision: number;
+  /** Why the task's last run from the queue did not start or failed. */
+  problem: string | null;
   updated_at: string;
+}
+
+/** Whether a project can run tasks, and what it misses, each item a
+ * sentence that says how to fix it. */
+export interface Readiness {
+  ready: boolean;
+  missing: string[];
 }
 
 export interface ProjectBoard {
   name: string;
   repository: string;
+  readiness: Readiness;
   tasks: Task[];
   error: string | null;
 }

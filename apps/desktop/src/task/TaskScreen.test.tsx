@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { theFake } from "../test-support/fake-board";
+import { READY, theFake } from "../test-support/fake-board";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
@@ -121,7 +121,7 @@ it("should switch between the task and its logs", async () => {
 });
 
 it("should show the task loading", () => {
-  renderInApp(<TaskScreen slug="add-due-dates" tasks={[]} />);
+  renderInApp(<TaskScreen slug="add-due-dates" project={{ name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null }} />);
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
 });
@@ -129,13 +129,13 @@ it("should show the task loading", () => {
 it("should fail to show a task the factory cannot read", async () => {
   theFake().refuse("task", new Refusal("task 'add-due-dates' has a broken task.toml"));
 
-  renderInApp(<TaskScreen slug="add-due-dates" tasks={[]} />);
+  renderInApp(<TaskScreen slug="add-due-dates" project={{ name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null }} />);
 
   expect(await screen.findByText("task 'add-due-dates' has a broken task.toml")).toBeInTheDocument();
 });
 
 it("should go back to the board", async () => {
-  const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" tasks={[]} />);
+  const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" project={{ name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null }} />);
 
   getByRole("button", { name: "Board" }).click();
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { factory } from "../api/current-factory";
-import type { TaskDetail } from "../api/factory";
+import type { Readiness, TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
 import { openInEditor } from "../app/open-outside";
@@ -11,11 +11,11 @@ import { historySentence, needOf, phaseLabel } from "../board/task-text";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
-export function TaskAside({ detail, onDone }: { detail: TaskDetail; onDone(): void }) {
+export function TaskAside({ detail, readiness, onDone }: { detail: TaskDetail; readiness: Readiness; onDone(): void }) {
   const app = useApp();
   const now = useNow();
   const { task } = detail;
-  const need = needOf(task);
+  const need = needOf(task, readiness);
   const removable = ["backlog", "closed", "cancelled"].includes(task.phase);
   const cancellable = task.phase !== "closed" && task.phase !== "cancelled";
 

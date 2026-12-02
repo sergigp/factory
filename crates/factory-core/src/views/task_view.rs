@@ -53,6 +53,9 @@ pub struct TaskView {
     /// The checks that failed the last time the gate was tried in this
     /// phase, if it has failed.
     pub failed_checks: Option<String>,
+    /// Why the task's last run from the queue did not start or failed, as
+    /// the scheduler recorded it. Only the server fills it in.
+    pub problem: Option<String>,
     pub next_steps: Vec<String>,
     pub updated_at: String,
 }
@@ -72,6 +75,7 @@ impl From<Task> for TaskView {
         Self {
             next_steps: task.next_steps(),
             failed_checks: task.failed_checks(),
+            problem: None,
             branch: task.branch(),
             task_dir: None,
             playbook: None,

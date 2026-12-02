@@ -129,6 +129,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         projects.map((project) => ({
           name: project.name,
           repository: project.repository,
+          readiness: { ready: true, missing: [] },
           tasks: project.tasks.map((task) => task.task),
           error: null,
         })),

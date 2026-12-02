@@ -2,6 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::readiness_view::ReadinessView;
 use crate::domain::services::factory_initialiser::Initialisation;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
@@ -10,21 +11,29 @@ pub struct InitView {
     pub created: bool,
     pub base_branch: String,
     pub config_file: String,
+    /// The project's readiness once `init` is done.
+    pub readiness: ReadinessView,
 }
 
 impl InitView {
-    pub fn new(initialisation: Initialisation, paths: &FactoryPaths) -> Self {
+    pub fn new(
+        initialisation: Initialisation,
+        readiness: ReadinessView,
+        paths: &FactoryPaths,
+    ) -> Self {
         let config_file = paths.config_file().display().to_string();
         match initialisation {
             Initialisation::Created(config) => Self {
                 created: true,
                 base_branch: config.base_branch,
                 config_file,
+                readiness,
             },
             Initialisation::AlreadyInitialised(config) => Self {
                 created: false,
                 base_branch: config.base_branch,
                 config_file,
+                readiness,
             },
         }
     }
@@ -80,6 +89,10 @@ mod tests {
             created: false,
             base_branch: "main".to_string(),
             config_file: "/home/me/.factory/todo-cli/config.toml".to_string(),
+            readiness: ReadinessView {
+                ready: true,
+                missing: vec![],
+            },
         }
     }
 }

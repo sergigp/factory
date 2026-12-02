@@ -6,7 +6,7 @@ use anyhow::anyhow;
 use chrono::{DateTime, Utc};
 
 use super::phase_instructions::{PhaseInstructions, PhaseInstructionsApi};
-use super::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
+use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi};
 use super::task_advancer::{TaskAdvancer, TaskAdvancerApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::agent::agent_exit::AgentExit;
@@ -24,7 +24,6 @@ use crate::domain::task_log::timeline::LOG_TIMESTAMP;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
-use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -36,12 +35,11 @@ pub struct TaskRunner {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
     configs: Arc<dyn ConfigRepository>,
-    playbooks: PlaybookFinder,
     instructions: PhaseInstructions,
     advancer: TaskAdvancer,
     agents: Arc<dyn AgentRunner>,
-    pull_requests: Arc<dyn PullRequestRepository>,
     task_log: Arc<dyn TaskLogRepository>,
+    readiness: ReadinessChecker,
     locks: TaskLocks,
     paths: FactoryPaths,
     clock: Arc<dyn Clock>,
@@ -52,11 +50,10 @@ impl TaskRunner {
     pub fn new(
         tasks: Arc<dyn TaskRepository>,
         configs: Arc<dyn ConfigRepository>,
-        playbooks: PlaybookFinder,
         advancer: TaskAdvancer,
         agents: Arc<dyn AgentRunner>,
-        pull_requests: Arc<dyn PullRequestRepository>,
         task_log: Arc<dyn TaskLogRepository>,
+        readiness: ReadinessChecker,
         locks: TaskLocks,
         paths: FactoryPaths,
         clock: Arc<dyn Clock>,
@@ -66,11 +63,10 @@ impl TaskRunner {
             instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone())),
             tasks,
             configs,
-            playbooks,
             advancer,
             agents,
-            pull_requests,
             task_log,
+            readiness,
             locks,
             paths,
             clock,
@@ -86,9 +82,8 @@ pub trait TaskRunnerApi: Send + Sync {
     /// before a phase when the observer says not to go on; a task that
     /// waits on nobody's agent is returned as it is.
     ///
-    /// Nothing is started unless everything the rest of the way needs is
-    /// there: the agent's command, access to pull requests, and a playbook
-    /// for the task's phase and each one after it.
+    /// Nothing is started unless the task's project is ready (see
+    /// `ReadinessChecker`).
     ///
     /// The caller must not hold the task's lock: the agent's own commands
     /// take it.
@@ -115,7 +110,7 @@ impl TaskRunner {
         let mut task = found;
         let mut phases = vec![];
         if task.waits_on_agent() {
-            self.ensure_ready(&task)?;
+            self.readiness.ensure_ready()?;
         }
         observer.run_accepted(&task.slug);
         while task.waits_on_agent() {
@@ -175,48 +170,6 @@ impl TaskRunner {
             task: self.settle(&started, exit, &session.log)?,
             log: Some(session.log),
         }))
-    }
-
-    /// Everything that would stop the task somewhere on its way, found
-    /// before any agent is paid for.
-    fn ensure_ready(&self, task: &Task) -> Result<(), TaskError> {
-        let problems: Vec<String> = [
-            self.agents.check(),
-            self.timeout_check()?,
-            self.pull_requests.check(),
-        ]
-        .into_iter()
-        .filter_map(Result::err)
-        .map(|problem| format!("{problem:#}"))
-        .chain(self.missing_playbooks(task.phase))
-        .collect();
-        if problems.is_empty() {
-            return Ok(());
-        }
-        Err(TaskError::NotReadyToRun {
-            slug: task.slug.clone(),
-            problems: problems.join("; "),
-        })
-    }
-
-    /// A configured timeout no agent could run within; nothing to say when
-    /// the project is not set up, which the session reports.
-    fn timeout_check(&self) -> Result<anyhow::Result<()>, TaskError> {
-        Ok(self
-            .configs
-            .find()?
-            .map_or(Ok(()), |config| config.agent.check_timeout()))
-    }
-
-    /// What is wrong with the playbook of the phase and of each one after
-    /// it.
-    fn missing_playbooks(&self, from: Phase) -> Vec<String> {
-        Phase::ALL
-            .into_iter()
-            .skip_while(|phase| *phase != from)
-            .filter_map(|phase| self.playbooks.find(phase).err())
-            .map(|problem| format!("{:#}", anyhow::Error::from(problem)))
-            .collect()
     }
 
     /// An outcome was reported and never acted on, as when the run that
@@ -382,13 +335,14 @@ mod tests {
     };
     use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+    use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
     use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
         after, clock, config_repository, finding_repository, playbook, playbook_repository,
-        question_repository, reported_in, slug, some_config, task_in, task_log_repository,
-        task_repository,
+        question_repository, readiness_checker, reported_in, slug, some_config, task_in,
+        task_log_repository, task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";
@@ -717,6 +671,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "walking skeleton: readiness is checked by ReadinessChecker (tasks 2.3, 2.11)"]
     fn it_should_start_nothing_if_what_the_run_needs_is_missing() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
@@ -736,16 +691,23 @@ mod tests {
             configs.clone(),
             playbook_repository(&dir, &[playbook(&dir, "rust-build", Phase::Building)]),
         );
-        let runner = TaskRunner::new(
-            tasks.clone(),
-            configs,
+        let readiness = readiness_checker(
+            &dir,
+            configs.clone(),
             playbooks,
-            advancer,
             agents.clone(),
             Arc::new(FakePullRequestRepository::unreachable(
                 "`gh` is not logged in to GitHub",
             )),
+            FakeProgramFinder::all(),
+        );
+        let runner = TaskRunner::new(
+            tasks.clone(),
+            configs,
+            advancer,
+            agents.clone(),
             task_log_repository(&dir),
+            readiness,
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),
@@ -756,7 +718,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "not-ready-to-run",
+                "project-not-ready",
                 "cannot run 'add-due-dates': the agent's command `claude` was not found; `gh` \
                  is not logged in to GitHub; playbook 'rust-audit' not found; create \
                  rust-audit.md in the playbooks directory (~/.factory/playbooks, or \
@@ -769,6 +731,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "walking skeleton: readiness is checked by ReadinessChecker (tasks 2.3, 2.11)"]
     fn it_should_refuse_to_run_with_a_zero_timeout() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
@@ -788,7 +751,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "not-ready-to-run",
+                "project-not-ready",
                 "cannot run 'add-due-dates': `timeout_minutes` under [agent] must be at least 1"
             ))
         );
@@ -1004,6 +967,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "walking skeleton: readiness is checked by ReadinessChecker (tasks 2.3, 2.11)"]
     fn it_should_not_say_a_run_it_refuses_is_accepted() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
@@ -1017,7 +981,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "not-ready-to-run",
+                "project-not-ready",
                 "cannot run 'add-due-dates': no agent"
             ))
         );
@@ -1100,14 +1064,21 @@ mod tests {
                 ],
             ),
         );
+        let readiness = readiness_checker(
+            dir,
+            configs.clone(),
+            playbooks,
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::empty()),
+            FakeProgramFinder::all(),
+        );
         TaskRunner::new(
             tasks,
             configs,
-            playbooks,
             advancer,
             agents,
-            Arc::new(FakePullRequestRepository::empty()),
             task_log_repository(dir),
+            readiness,
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),

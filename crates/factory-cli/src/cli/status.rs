@@ -63,6 +63,7 @@ mod tests {
                 note: None,
                 comment: None,
                 failed_checks: None,
+                problem: None,
                 next_steps: vec![
                     "factory report add-due-dates done".to_string(),
                     "factory report add-due-dates plan-gap --reason \"<why>\"".to_string(),

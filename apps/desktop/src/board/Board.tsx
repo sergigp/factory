@@ -1,7 +1,8 @@
-import { PHASES, type ProjectBoard, type Task } from "../api/factory";
+import { PHASES, type ProjectBoard, type Readiness, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { EmptyProject } from "./EmptyProject";
 import { ProjectMenu } from "./ProjectMenu";
+import { ProjectNotReady } from "./ProjectNotReady";
 import { TaskCard } from "./TaskCard";
 import { count, phaseLabel } from "./task-text";
 import { WaitingStrip } from "./WaitingStrip";
@@ -44,18 +45,25 @@ export function Board({ projects, project, onProject }: Props) {
         </button>
       </header>
       {project.error && <p className="notice danger">Could not read this project: {project.error}</p>}
+      <ProjectNotReady readiness={project.readiness} />
       {tasks.length === 0 ? (
         <EmptyProject project={project.name} />
       ) : (
         <>
           <WaitingStrip
             tasks={tasks}
+            readiness={project.readiness}
             elsewhere={projects.filter((other) => other.name !== project.name)}
             onProject={onProject}
           />
           <main className="columns">
             {PHASES.map((phase) => (
-              <PhaseColumn key={phase} label={phaseLabel(phase)} tasks={tasks.filter((task) => task.phase === phase)} />
+              <PhaseColumn
+                key={phase}
+                label={phaseLabel(phase)}
+                tasks={tasks.filter((task) => task.phase === phase)}
+                readiness={project.readiness}
+              />
             ))}
           </main>
         </>
@@ -66,7 +74,7 @@ export function Board({ projects, project, onProject }: Props) {
 
 /** A phase with tasks is a column; an empty one folds into a rail, so the
  * few tasks in flight get the width. */
-function PhaseColumn({ label, tasks }: { label: string; tasks: Task[] }) {
+function PhaseColumn({ label, tasks, readiness }: { label: string; tasks: Task[]; readiness: Readiness }) {
   return (
     <section className={`column${tasks.length === 0 ? " folded" : ""}`} aria-label={tasks.length === 0 ? `${label}, no tasks` : label}>
       <h2>
@@ -75,7 +83,7 @@ function PhaseColumn({ label, tasks }: { label: string; tasks: Task[] }) {
       {[...tasks]
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         .map((task) => (
-          <TaskCard key={task.slug} task={task} />
+          <TaskCard key={task.slug} task={task} readiness={readiness} />
         ))}
     </section>
   );

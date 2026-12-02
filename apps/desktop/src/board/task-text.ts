@@ -1,4 +1,4 @@
-import type { AgentSession, HistoryEntry, Outcome, Phase, SchedulerStatus, Task } from "../api/factory";
+import type { AgentSession, HistoryEntry, Outcome, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
 export type Need =
@@ -8,6 +8,7 @@ export type Need =
   | "blocked"
   | "plan"
   | "agent"
+  | "not-ready"
   | "agent-idle"
   | "merge"
   | "nothing";
@@ -33,11 +34,16 @@ const AGENT_WORK: Partial<Record<Phase, string>> = {
   publishing: "opening the pull request",
 };
 
+/** Readiness does not decide whether a task waits on the human: a task
+ * with no agent waits on them either way. */
+const READY: Readiness = { ready: true, missing: [] };
+
 export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
-export function needOf(task: Task): Need {
+export function needOf(task: Task, readiness: Readiness): Need {
+  void readiness;
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
@@ -60,12 +66,12 @@ export function needOf(task: Task): Need {
  * a human gets it going again. That includes a task that is an agent's to
  * move while no agent runs. The backlog is not there: nothing is stopped. */
 export function isWaitingOnYou(task: Task): boolean {
-  return ["questions", "findings", "blocked", "plan", "agent-idle"].includes(needOf(task));
+  return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(needOf(task, READY));
 }
 
 /** Where the task stands, in one sentence. */
-export function statusOf(task: Task): { text: string; tone: Tone } {
-  switch (needOf(task)) {
+export function statusOf(task: Task, readiness: Readiness): { text: string; tone: Tone } {
+  switch (needOf(task, readiness)) {
     case "questions":
       return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
     case "findings":
@@ -76,6 +82,7 @@ export function statusOf(task: Task): { text: string; tone: Tone } {
       return { text: "Waiting on you: approve the plan", tone: "human" };
     case "agent":
       return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
+    case "not-ready":
     case "agent-idle":
       return { text: "Waiting on you: no agent is running", tone: "human" };
     case "merge":
@@ -88,14 +95,15 @@ export function statusOf(task: Task): { text: string; tone: Tone } {
 }
 
 /** Why the task waits on the human, as a full sentence for the strip. */
-export function waitingSentence(task: Task): string {
-  switch (needOf(task)) {
+export function waitingSentence(task: Task, readiness: Readiness): string {
+  switch (needOf(task, readiness)) {
     case "questions":
       return `The planner has ${count(task.open_questions, "question")} for you.`;
     case "findings":
       return `Verification found ${count(task.findings_awaiting_decision, "thing")} that ${task.findings_awaiting_decision === 1 ? "needs" : "need"} your decision.`;
     case "plan":
       return "The plan is written and needs your approval before anything is built.";
+    case "not-ready":
     case "agent-idle":
       return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent is running.`;
     default:

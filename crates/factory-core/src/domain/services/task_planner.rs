@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::errors::TaskError;
@@ -16,6 +17,7 @@ pub struct TaskPlanner {
     tasks: Arc<dyn TaskRepository>,
     configs: Arc<dyn ConfigRepository>,
     worktrees: Arc<dyn WorktreeRepository>,
+    readiness: ReadinessChecker,
     clock: Arc<dyn Clock>,
 }
 
@@ -24,6 +26,7 @@ impl TaskPlanner {
         tasks: Arc<dyn TaskRepository>,
         configs: Arc<dyn ConfigRepository>,
         worktrees: Arc<dyn WorktreeRepository>,
+        readiness: ReadinessChecker,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -31,6 +34,7 @@ impl TaskPlanner {
             tasks,
             configs,
             worktrees,
+            readiness,
             clock,
         }
     }
@@ -38,7 +42,8 @@ impl TaskPlanner {
 
 pub trait TaskPlannerApi: Send + Sync {
     /// Moves a task from Backlog to Planning and creates its worktree and
-    /// branch from the repository's base branch.
+    /// branch from the repository's base branch. A project that is not
+    /// ready refuses, before anything is created.
     fn plan(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
 }
 
@@ -46,6 +51,7 @@ impl TaskPlannerApi for TaskPlanner {
     fn plan(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
         let config = self.find_config()?;
         let planned = self.finder.find(slug)?.plan(self.clock.now())?;
+        self.readiness.ensure_ready()?;
         let worktree = Worktree::for_task(slug, &config.base_branch);
         self.worktrees.create(&worktree)?;
         let path = self.worktrees.find(&worktree)?.map(|state| state.path);

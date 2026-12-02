@@ -437,8 +437,8 @@ mod tests {
     use crate::cli::in_process_transport::InProcessTransport;
     use crate::cli::server_address::AddressSource;
     use crate::cli::test_support::{
-        clock, config_repository, initialise_project, ports, reported_in, some_config, some_task,
-        task_in, task_repository,
+        clock, config_repository, initialise_project, ports, ready, reported_in, some_config,
+        some_task, task_in, task_repository,
     };
     use factory_core::api::Api;
     use factory_core::api::command::{
@@ -600,6 +600,7 @@ mod tests {
                 created: true,
                 base_branch: "main".to_string(),
                 config_file: dir.paths().config_file().display().to_string(),
+                readiness: ready(),
             }))
         );
         assert_eq!(

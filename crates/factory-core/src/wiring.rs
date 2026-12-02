@@ -18,6 +18,7 @@ use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::project_finder::ProjectFinder;
 use crate::domain::services::question_finder::QuestionFinder;
 use crate::domain::services::question_recorder::QuestionRecorder;
+use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_answerer::TaskAnswerer;
 use crate::domain::services::task_canceller::TaskCanceller;
@@ -49,8 +50,9 @@ use crate::infrastructure::repositories::git_worktree_repository::{
     GitWorktreeRepository, WorktreeRepository,
 };
 use crate::infrastructure::repositories::github_pull_request_repository::{
-    GithubPullRequestRepository, PullRequestRepository,
+    GhLoginCache, GithubPullRequestRepository, PullRequestRepository,
 };
+use crate::infrastructure::repositories::path_program_finder::{PathProgramFinder, ProgramFinder};
 use crate::infrastructure::repositories::shell_check_runner::{CheckRunner, ShellCheckRunner};
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
@@ -67,6 +69,7 @@ pub struct Services {
     pub initialiser: FactoryInitialiser,
     pub config_finder: ConfigFinder,
     pub playbook_finder: PlaybookFinder,
+    pub readiness: ReadinessChecker,
     pub creator: TaskCreator,
     pub finder: TaskFinder,
     pub lister: TaskLister,
@@ -134,6 +137,7 @@ impl Services {
             checks,
             agents,
             playbooks,
+            programs,
         } = ports;
         let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
@@ -156,6 +160,15 @@ impl Services {
             configs.clone(),
             Arc::new(FilePlaybookRepository::new(playbooks)),
         );
+        let readiness = ReadinessChecker::new(
+            project_name(&paths),
+            paths.root().to_path_buf(),
+            configs.clone(),
+            playbook_finder.clone(),
+            agents.clone(),
+            pull_requests.clone(),
+            programs,
+        );
         let advancer = TaskAdvancer::new(
             tasks.clone(),
             gate_checker.clone(),
@@ -169,6 +182,7 @@ impl Services {
             initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
             config_finder: ConfigFinder::new(configs.clone()),
             playbook_finder: playbook_finder.clone(),
+            readiness: readiness.clone(),
             creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
             lister: TaskLister::new(
@@ -182,19 +196,19 @@ impl Services {
                 tasks.clone(),
                 configs.clone(),
                 worktrees.clone(),
+                readiness.clone(),
                 clock.clone(),
             ),
-            reviewer: PlanReviewer::new(tasks.clone(), clock.clone()),
+            reviewer: PlanReviewer::new(tasks.clone(), readiness.clone(), clock.clone()),
             reporter: OutcomeReporter::new(tasks.clone(), clock.clone()),
             advancer: advancer.clone(),
             runner: TaskRunner::new(
                 tasks.clone(),
                 configs.clone(),
-                playbook_finder,
                 advancer,
                 agents,
-                pull_requests.clone(),
                 task_log.clone(),
+                readiness.clone(),
                 locks.clone(),
                 paths.clone(),
                 clock.clone(),
@@ -238,6 +252,7 @@ pub struct Ports {
     pub agents: Arc<dyn AgentRunner>,
     /// The folder of the playbooks every project shares.
     pub playbooks: PathBuf,
+    pub programs: Arc<dyn ProgramFinder>,
 }
 
 /// What the services are built on: where the factory keeps its files, how a
@@ -255,12 +270,17 @@ pub trait Wiring: Send + Sync {
 #[derive(Default)]
 pub struct MachineWiring {
     agents: AgentHost,
+    /// The `gh` login, checked once for every project.
+    gh_login: GhLoginCache,
 }
 
 impl MachineWiring {
     /// This machine, with its agents started and stopped by `agents`.
     pub fn hosting(agents: AgentHost) -> Self {
-        Self { agents }
+        Self {
+            agents,
+            gh_login: GhLoginCache::default(),
+        }
     }
 }
 
@@ -283,12 +303,16 @@ impl Wiring for MachineWiring {
         Ports {
             clock: Arc::new(SystemClock),
             worktrees: Arc::new(GitWorktreeRepository::new(paths.clone())),
-            pull_requests: Arc::new(GithubPullRequestRepository::new(paths.clone())),
+            pull_requests: Arc::new(
+                GithubPullRequestRepository::new(paths.clone())
+                    .with_login_cache(self.gh_login.clone()),
+            ),
             checks: Arc::new(ShellCheckRunner::new(paths.clone())),
             agents: Arc::new(
                 ClaudeAgentRunner::new(agent.command, agent.model).hosted_by(self.agents.clone()),
             ),
             playbooks: self.home().join(PLAYBOOKS_DIR),
+            programs: Arc::new(PathProgramFinder),
         }
     }
 }
@@ -335,11 +359,12 @@ impl Wiring for TestWiring {
 #[cfg(any(test, feature = "test-support"))]
 impl Ports {
     /// Nothing outside the factory's files exists: no worktree, no pull
-    /// request, no agent, and every check passes.
+    /// request, no agent, every check passes and every program is found.
     pub fn fake(clock: Arc<dyn Clock>, playbooks: impl Into<PathBuf>) -> Self {
         use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
         use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
         use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+        use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
         use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 
         Self {
@@ -349,6 +374,7 @@ impl Ports {
             checks: Arc::new(FakeCheckRunner::passing()),
             agents: Arc::new(InMemoryAgentRunner::with(vec![])),
             playbooks: playbooks.into(),
+            programs: Arc::new(FakeProgramFinder::all()),
         }
     }
 }
@@ -388,6 +414,16 @@ pub fn task_lister(paths: FactoryPaths) -> TaskLister {
         Arc::new(FileFindingRepository::new(paths.clone())),
         TaskLocks::new(paths),
     )
+}
+
+/// The project's name: the name of its home.
+fn project_name(paths: &FactoryPaths) -> String {
+    paths
+        .home()
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Applies the worktrees directory the project configured, if any.
