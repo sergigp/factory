@@ -341,13 +341,11 @@ impl Scheduler {
             .query(&nowhere(), Query::ListAll { waiting: false })?
             .try_into()?;
         self.note_readiness(&board);
-        let not_ready: HashMap<String, String> = board
+        let not_ready: HashMap<String, ReadinessView> = board
             .projects
             .iter()
-            .filter_map(|project| {
-                not_ready_message(&project.name, &project.readiness)
-                    .map(|message| (project.name.clone(), message))
-            })
+            .filter(|project| !project.readiness.ready)
+            .map(|project| (project.name.clone(), project.readiness.clone()))
             .collect();
         let mut waiting: Vec<(TaskKey, String)> = board
             .projects
@@ -376,7 +374,10 @@ impl Scheduler {
                 paused: state.pauses.covers(&task.project),
                 problem: (state.problems.get(&task))
                     .map(|problem| problem.message.clone())
-                    .or_else(|| not_ready.get(&task.project).cloned()),
+                    .or_else(|| {
+                        (not_ready.get(&task.project))
+                            .and_then(|readiness| not_ready_message(&task.project, readiness))
+                    }),
                 project: task.project,
                 task: task.task,
                 waiting_since: since,
@@ -413,16 +414,22 @@ impl Scheduler {
     fn note_readiness(&self, board: &ProjectBoardListView) {
         let changed: Vec<String> = {
             let mut state = self.state();
-            board
-                .projects
-                .iter()
-                .filter(|project| {
-                    let last =
-                        (state.readiness).insert(project.name.clone(), project.readiness.clone());
-                    last.is_some_and(|last| last != project.readiness)
-                })
-                .map(|project| project.name.clone())
-                .collect()
+            let mut changed = Vec::new();
+            for project in &board.projects {
+                match state.readiness.get_mut(&project.name) {
+                    Some(last) if *last != project.readiness => {
+                        *last = project.readiness.clone();
+                        changed.push(project.name.clone());
+                    }
+                    Some(_) => {}
+                    None => {
+                        state
+                            .readiness
+                            .insert(project.name.clone(), project.readiness.clone());
+                    }
+                }
+            }
+            changed
         };
         changed.into_iter().for_each(|project| {
             self.inner.events.publish(Event {

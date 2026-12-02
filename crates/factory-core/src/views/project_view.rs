@@ -56,6 +56,7 @@ impl fmt::Display for ProjectListView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::ready;
 
     #[test]
     fn it_should_list_the_projects_with_their_repositories() {
@@ -83,10 +84,7 @@ mod tests {
         ProjectView {
             name: name.to_string(),
             repository: repository.to_string(),
-            readiness: ReadinessView {
-                ready: true,
-                missing: vec![],
-            },
+            readiness: ready(),
         }
     }
 }

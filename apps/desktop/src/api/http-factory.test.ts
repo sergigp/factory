@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { Refusal, type ProjectBoard, type Task } from "./factory";
 import { createHttpFactory } from "./http-factory";
 import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
+import { READY } from "../test-support/fake-board";
 
 const SERVER = "http://lab:7777";
 
@@ -316,7 +317,7 @@ async function failure(work: Promise<unknown>): Promise<unknown> {
 }
 
 function board(tasks: Task[]): ProjectBoard {
-  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null, readiness: { ready: true, missing: [] } };
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null, readiness: READY };
 }
 
 function task(slug: string): Task {

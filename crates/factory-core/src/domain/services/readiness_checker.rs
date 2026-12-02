@@ -99,6 +99,7 @@ impl ReadinessChecker {
     /// Each program of a declared check or command that cannot be found,
     /// named after the first declaration that runs it.
     fn missing_programs(&self, config: &FactoryConfig) -> Vec<String> {
+        let search_path = self.programs.search_path();
         config
             .declared_programs()
             .into_iter()
@@ -106,9 +107,7 @@ impl ReadinessChecker {
             .map(|declared| {
                 format!(
                     "`{}`, run by {}, was not found in the factory server's PATH ({})",
-                    declared.program,
-                    declared.used_by,
-                    self.programs.search_path()
+                    declared.program, declared.used_by, search_path
                 )
             })
             .collect()

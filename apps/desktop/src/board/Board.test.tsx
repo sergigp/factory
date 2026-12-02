@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { ProjectBoard } from "../api/factory";
-import { WITHOUT_PLAYBOOKS, boardProject } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { Board } from "./Board";
 
@@ -74,7 +74,7 @@ it("should show how to start in a project with no tasks", async () => {
 });
 
 it("should say a project could not be read", async () => {
-  const broken: ProjectBoard = { name: "broken", repository: "~/broken", tasks: [], error: "config.toml: missing field `repository`", readiness: { ready: true, missing: [] } };
+  const broken: ProjectBoard = { name: "broken", repository: "~/broken", tasks: [], error: "config.toml: missing field `repository`", readiness: READY };
   renderInApp(<Board projects={[broken]} project={broken} onProject={() => undefined} />, "broken");
 
   expect(screen.getByText("Could not read this project: config.toml: missing field `repository`")).toBeInTheDocument();
@@ -109,4 +109,3 @@ function columnSummary(column: HTMLElement): string {
     .map((card) => card.querySelector(".card-title")?.textContent);
   return `${within(column).getByRole("heading").textContent}: ${titles.join(" / ")}`;
 }
-

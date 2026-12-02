@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { ProjectBoard } from "../api/factory";
-import { boardProject, boardTask } from "../test-support/fake-board";
+import { READY, boardProject, boardTask } from "../test-support/fake-board";
 import { ProjectMenu } from "./ProjectMenu";
 
 it("should show the current project, closed", async () => {
@@ -13,7 +13,7 @@ it("should show the current project, closed", async () => {
 });
 
 it("should list every project with how much waits there", async () => {
-  const quiet: ProjectBoard = { name: "quiet", repository: "~/quiet", tasks: [await boardTask("export-list-as-json")], error: null, readiness: { ready: true, missing: [] } };
+  const quiet: ProjectBoard = { name: "quiet", repository: "~/quiet", tasks: [await boardTask("export-list-as-json")], error: null, readiness: READY };
   render(<ProjectMenu projects={[...(await allProjects()), quiet]} current="todo-cli" onSelect={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));

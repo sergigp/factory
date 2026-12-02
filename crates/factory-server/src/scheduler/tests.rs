@@ -28,11 +28,14 @@ use factory_core::infrastructure::repositories::file_task_repository::{
 };
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use factory_core::infrastructure::repositories::toml_config_repository::{
+    ConfigRepository, TomlConfigRepository,
+};
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, clock, initialise_project, now, slug, task_in, without_playbooks,
+    SLUG, clock, initialise_project, now, slug, task_in, with_playbooks, without_playbooks,
 };
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::wiring::{Ports, TestWiring};
@@ -1093,19 +1096,10 @@ fn not_ready_project(dir: &TestFactoryDir, tasks: &[Task]) -> FileTaskRepository
 /// Declares a playbook for every phase in the config of `project`, whose
 /// files `project()` wrote.
 fn declare_playbooks(dir: &TestFactoryDir, project: &str) {
-    let config = dir.home().join(project).join("config.toml");
-    let declared = ["planning", "building", "verification", "publishing"]
-        .iter()
-        .zip([
-            "openspec-plan",
-            "rust-build",
-            "rust-audit",
-            "pr-with-evidence",
-        ])
-        .map(|(phase, playbook)| format!("\n[{phase}]\nplaybook = \"{playbook}\"\n"))
-        .collect::<String>();
-    let written = std::fs::read_to_string(&config).unwrap();
-    std::fs::write(config, written + &declared).unwrap();
+    let paths = FactoryPaths::at("/code/yarrtube", dir.home().join(project));
+    let configs = TomlConfigRepository::new(paths);
+    let config = configs.find().unwrap().unwrap();
+    configs.save(&with_playbooks(config)).unwrap();
 }
 
 /// A caller that works in the repository of `dir`.

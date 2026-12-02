@@ -69,6 +69,7 @@ impl fmt::Display for InitView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::ready;
 
     #[test]
     fn it_should_say_where_to_declare_the_commands_after_initialising() {
@@ -97,10 +98,7 @@ mod tests {
             created: false,
             base_branch: "main".to_string(),
             config_file: "/home/me/.factory/todo-cli/config.toml".to_string(),
-            readiness: ReadinessView {
-                ready: true,
-                missing: vec![],
-            },
+            readiness: ready(),
         }
     }
 }

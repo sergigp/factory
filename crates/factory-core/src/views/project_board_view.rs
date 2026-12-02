@@ -89,7 +89,7 @@ mod tests {
 
     use super::*;
     use crate::domain::task::phase::Phase;
-    use crate::test_support::task_in;
+    use crate::test_support::{ready, task_in};
 
     #[test]
     fn it_should_show_every_project_with_its_tasks() {
@@ -166,13 +166,6 @@ mod tests {
         Project {
             name: name.to_string(),
             repository: PathBuf::from("/home/me").join(name),
-        }
-    }
-
-    fn ready() -> ReadinessView {
-        ReadinessView {
-            ready: true,
-            missing: vec![],
         }
     }
 
