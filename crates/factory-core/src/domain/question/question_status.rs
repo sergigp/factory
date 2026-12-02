@@ -10,8 +10,9 @@ pub enum QuestionStatus {
     Open,
     /// A human answered it.
     Answered,
-    /// A human resumed the task without answering it: the agent goes with
-    /// its recommendation and says so as an assumption.
+    /// Left to the agent's recommendation when an earlier factory resumed
+    /// a task without an answer. Never written any more; still read, so
+    /// existing `questions.json` files keep loading.
     Defaulted,
 }
 

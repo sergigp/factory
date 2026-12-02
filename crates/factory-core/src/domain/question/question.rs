@@ -78,18 +78,6 @@ impl Question {
         })
     }
 
-    /// A human resumed the task without answering: an open question is left
-    /// to the agent's recommendation.
-    pub fn left_to_recommendation(self) -> Self {
-        if !self.is_open() {
-            return self;
-        }
-        Self {
-            status: QuestionStatus::Defaulted,
-            ..self
-        }
-    }
-
     pub fn is_open(&self) -> bool {
         self.status == QuestionStatus::Open
     }

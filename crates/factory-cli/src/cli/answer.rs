@@ -177,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_leave_unanswered_questions_to_the_recommendation() {
+    fn it_should_keep_the_task_blocked_while_questions_are_open() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_questions()]);
         let questions = question_repository(
@@ -187,35 +187,34 @@ mod tests {
                 question("Q2", QuestionStatus::Open),
             ],
         );
-        let resumed = Task {
-            comment: Some("write the plan now".to_string()),
-            ..after(
-                task_in(Phase::Planning),
-                "answered",
-                Phase::Planning,
-                Phase::Planning,
-                Some("Q2=a, Q1 left to the recommendation; write the plan now"),
-            )
-        };
-
-        let response = run(
-            &client(&dir),
-            SLUG.to_string(),
-            vec!["Q2=a".to_string(), "write the plan now".to_string()],
+        let waiting = after(
+            waiting_on_questions(),
+            "decided",
+            Phase::Planning,
+            Phase::Planning,
+            Some("Q1=b"),
         );
 
-        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
+        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=b".to_string()]);
+
+        assert_eq!(
+            response,
+            Ok(TaskView::from(TaskSummary {
+                open_questions: 1,
+                ..idle(waiting.clone())
+            }))
+        );
         assert_eq!(
             questions.list(&slug()).unwrap(),
             vec![
-                question("Q1", QuestionStatus::Defaulted),
                 Question {
-                    answer: Some("a".to_string()),
-                    ..question("Q2", QuestionStatus::Answered)
+                    answer: Some("b".to_string()),
+                    ..question("Q1", QuestionStatus::Answered)
                 },
+                question("Q2", QuestionStatus::Open),
             ]
         );
-        assert_eq!(tasks.list().unwrap(), vec![resumed]);
+        assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }
 
     #[test]

@@ -8,7 +8,7 @@
 - [x] 2.2 `it_should_fail_as_not_blocked_before_checking_the_answers`: `not-blocked` comes before `question-not-open`
 - [x] 2.3 `it_should_fail_to_answer_a_question_twice_in_one_call`: duplicate question ids → `invalid-input`, nothing saved (change the existing `["Q2=a","Q2= "]` case to `["Q2= "]`)
 - [x] 2.4 `it_should_fail_to_decide_a_finding_twice_in_one_call`: duplicate finding ids → `invalid-input`, nothing saved
-- [ ] 2.5 `it_should_keep_the_task_blocked_while_questions_are_open`: partial answers recorded, task stays blocked with history `decided`; remove the defaulting path and `it_should_leave_unanswered_questions_to_the_recommendation`
+- [x] 2.5 `it_should_keep_the_task_blocked_while_questions_are_open`: partial answers recorded, task stays blocked with history `decided`; remove the defaulting path and `it_should_leave_unanswered_questions_to_the_recommendation`
 - [ ] 2.6 `it_should_fail_to_resume_with_a_comment_while_questions_are_open`: comment only with open questions → `questions-pending`
 - [ ] 2.7 `it_should_fail_with_decisions_pending_if_findings_and_questions_wait`: `decisions-pending` wins over `questions-pending`
 - [ ] 2.8 `it_should_fail_to_answer_a_defaulted_question`: `question-not-open` for a stored `defaulted` question

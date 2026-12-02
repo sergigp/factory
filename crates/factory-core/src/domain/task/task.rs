@@ -146,8 +146,8 @@ impl Task {
         })
     }
 
-    /// A human decides findings without resuming the task: others still
-    /// wait for a decision, or the task was not blocked at all.
+    /// A human answers or decides without resuming the task: a question or
+    /// a finding still waits, or the task was not blocked at all.
     pub fn decide(self, decisions: String, comment: Option<String>, now: DateTime<Utc>) -> Self {
         let comment = given(comment).or_else(|| self.comment.clone());
         Self {

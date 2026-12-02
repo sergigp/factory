@@ -52,10 +52,9 @@ pub trait TaskAnswererApi: Send + Sync {
     /// decision is not valid.
     ///
     /// A blocked task resumes in the same phase with its rounds reset, once
-    /// no finding waits for a decision; a question left open is then handed
-    /// to the agent's recommendation, so resuming never leaves a question
-    /// waiting. While a finding still waits, the decisions given are
-    /// recorded and the task stays blocked. A task that is not blocked only
+    /// no question is open and no finding waits for a decision: a human
+    /// settles everything the factory stopped for. Until then, the answers
+    /// and decisions given are recorded and the task stays blocked. A task that is not blocked only
     /// takes decisions, which is how a human overrules a finding the agent
     /// left.
     fn answer(
@@ -82,11 +81,11 @@ impl TaskAnswererApi for TaskAnswerer {
         let answered = answered(&questions, answers)?;
         let decided = self.decided(&task, decisions)?;
         let undecided = self.undecided_after(slug, &decided)?;
-        let resumes = undecided.is_empty() && task.blocked.is_some();
-        let left = left_to_the_agent(&questions, answers, resumes);
-        let note = note(decisions, answers, &left, &comment);
+        let unanswered = unanswered_after(&questions, answers);
+        let resumes = task.blocked.is_some() && undecided.is_empty() && unanswered.is_empty();
+        let note = note(decisions, answers, &comment);
         let now = self.clock.now();
-        let next = match (resumes, decisions.is_empty()) {
+        let next = match (resumes, answers.is_empty() && decisions.is_empty()) {
             (true, _) => task.answer(note, comment, now)?,
             (false, false) => task.decide(note.unwrap_or_default(), comment, now),
             (false, true) => return Err(not_answerable(slug, &undecided)),
@@ -94,9 +93,6 @@ impl TaskAnswererApi for TaskAnswerer {
 
         self.save_findings(slug, &decided)?;
         self.save_questions(slug, &answered)?;
-        if resumes {
-            self.leave_the_rest_to_the_agent(slug)?;
-        }
         self.tasks.save(&next)?;
         Ok(next)
     }
@@ -149,17 +145,6 @@ impl TaskAnswerer {
             .iter()
             .try_for_each(|question| self.questions.save(slug, question))?)
     }
-
-    fn leave_the_rest_to_the_agent(&self, slug: &TaskSlug) -> Result<(), AnswerError> {
-        let defaulted: Vec<Question> = self
-            .questions
-            .list(slug)?
-            .into_iter()
-            .filter(Question::is_open)
-            .map(Question::left_to_recommendation)
-            .collect();
-        self.save_questions(slug, &defaulted)
-    }
 }
 
 /// Questions are only answered while the task waits on a human: a task
@@ -202,15 +187,11 @@ fn answered(
         .collect::<Result<Vec<Question>, _>>()?)
 }
 
-/// The open questions a human resumed the task without answering.
-fn left_to_the_agent(
-    questions: &[Question],
-    answers: &[(QuestionId, String)],
-    resumes: bool,
-) -> Vec<QuestionId> {
+/// The questions that would still be open once `answers` is saved.
+fn unanswered_after(questions: &[Question], answers: &[(QuestionId, String)]) -> Vec<QuestionId> {
     questions
         .iter()
-        .filter(|question| resumes && question.is_open())
+        .filter(|question| question.is_open())
         .map(|question| question.id)
         .filter(|id| answers.iter().all(|(answered, _)| answered != id))
         .collect()
@@ -236,12 +217,11 @@ fn not_answerable(slug: &TaskSlug, undecided: &[FindingId]) -> AnswerError {
     }
 }
 
-/// The answer as the task's history keeps it: `F2=fix, Q1=a, Q2 left to the
-/// recommendation; and keep it small`.
+/// The answer as the task's history keeps it: `F2=fix, Q1=a; and keep it
+/// small`.
 fn note(
     decisions: &[(FindingId, Decision)],
     answers: &[(QuestionId, String)],
-    left: &[QuestionId],
     comment: &Option<String>,
 ) -> Option<String> {
     let by_id = decisions
@@ -251,10 +231,6 @@ fn note(
             answers
                 .iter()
                 .map(|(id, answer)| format!("{id}={}", answer.trim())),
-        )
-        .chain(
-            left.iter()
-                .map(|id| format!("{id} left to the recommendation")),
         )
         .collect::<Vec<_>>()
         .join(", ");
