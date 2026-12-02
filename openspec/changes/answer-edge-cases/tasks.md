@@ -22,6 +22,6 @@ None: no adapter changes.
 ## 4. Verification
 
 - [x] 4.1 Update README (`question-not-open` wording, new `questions-pending` row, `answer` description), `docs/playbooks.md`, `docs/implementation-notes.md`, `skills/factory-next/SKILL.md`, `skills/factory-plan/SKILL.md` and `playbooks/openspec-plan.md`: no more "a skipped question is left to the recommendation"; stop asking = answer everything + comment. Commit.
-- [ ] 4.2 Run `scripts/run-tests.sh --lint --rust --web --web-ui`; all pass.
-- [ ] 4.3 Manual (agent): `factory serve --listen 127.0.0.1:<free port>` with a temporary FACTORY_HOME; via the CLI check: `F1=fix Q2=b` on a verification task that is not blocked → `not-blocked`; `Q1=a Q1=b` → `invalid-input`; partial answer keeps the task blocked with `decided`; comment only with open questions → `questions-pending`; answering all resumes. Stop the server and delete the temporary FACTORY_HOME.
+- [x] 4.2 Run `scripts/run-tests.sh --lint --rust --web --web-ui`; all pass.
+- [x] 4.3 Manual (agent): `factory serve --listen 127.0.0.1:<free port>` with a temporary FACTORY_HOME; via the CLI check: `F1=fix Q2=b` on a verification task that is not blocked → `not-blocked`; `Q1=a Q1=b` → `invalid-input`; partial answer keeps the task blocked with `decided`; comment only with open questions → `questions-pending`; answering all resumes. Stop the server and delete the temporary FACTORY_HOME.
 - [ ] 4.4 Manual (human): on the board, a blocked task's history shows "You decided: …" for a partial answer.
