@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+// `gh` for the factory and its agents: logged in, and keeping the pull
+// requests in `$E2E_STATE/pulls/<branch>.json` instead of on GitHub. A test
+// merges one by changing its state there (`merge` in helpers/factory.js);
+// `$E2E_STATE/gh-auth-delay-ms` makes the login check take that long, and
+// each one is counted in `$E2E_STATE/gh-auth-checks`.
+//
+//   gh auth status
+//   gh pr create --head <branch> --title <title> [--body <body>]
+//   gh pr view <branch> --json url,state
+//   gh pr close <url>
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const STATE = process.env.E2E_STATE
+if (!STATE) {
+  console.error('E2E_STATE is not set')
+  process.exit(2)
+}
+const PULLS = join(STATE, 'pulls')
+const [command, sub, ...rest] = process.argv.slice(2)
+
+if (command === 'auth' && sub === 'status') {
+  appendFileSync(join(STATE, 'gh-auth-checks'), 'asked\n')
+  // A slow login check holds the factory's preflight for that long.
+  const delay = join(STATE, 'gh-auth-delay-ms')
+  if (existsSync(delay)) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(readFileSync(delay, 'utf8')))
+  }
+  console.log('Logged in to github.com as e2e')
+} else if (command === 'pr' && sub === 'create') {
+  const branch = flag(rest, '--head')
+  mkdirSync(PULLS, { recursive: true })
+  const number = readdirSync(PULLS).length + 1
+  const pull = { url: `https://github.com/example/todo-cli/pull/${number}`, state: 'OPEN', title: flag(rest, '--title') }
+  writeFileSync(join(PULLS, `${branch}.json`), JSON.stringify(pull))
+  console.log(pull.url)
+} else if (command === 'pr' && sub === 'view') {
+  const file = join(PULLS, `${rest[0]}.json`)
+  if (!existsSync(file)) {
+    console.error(`no pull requests found for branch "${rest[0]}"`)
+    process.exit(1)
+  }
+  const { url, state } = JSON.parse(readFileSync(file, 'utf8'))
+  console.log(JSON.stringify({ url, state }))
+} else if (command === 'pr' && sub === 'close') {
+  for (const name of existsSync(PULLS) ? readdirSync(PULLS) : []) {
+    const pull = JSON.parse(readFileSync(join(PULLS, name), 'utf8'))
+    if (pull.url === rest[0]) {
+      writeFileSync(join(PULLS, name), JSON.stringify({ ...pull, state: 'CLOSED' }))
+    }
+  }
+} else {
+  console.error(`the fake gh does not know: gh ${process.argv.slice(2).join(' ')}`)
+  process.exit(1)
+}
+
+function flag(args, name) {
+  const at = args.indexOf(name)
+  return at >= 0 ? args[at + 1] : undefined
+}
