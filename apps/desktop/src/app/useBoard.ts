@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
-import type { ProjectBoard, TaskDetail } from "../api/factory";
+import type { ProjectBoard, TaskDetail, TimelineEntry } from "../api/factory";
 import { coalesced } from "./coalesced";
 
 export type Loaded<T> = { status: "loading" } | { status: "failed"; message: string } | { status: "loaded"; value: T };
@@ -15,6 +15,13 @@ export function useBoard(): Loaded<ProjectBoard[]> {
 /** One task with its questions, findings, plan and history, kept up to date. */
 export function useTaskDetail(project: string, slug: string): Loaded<TaskDetail> {
   const read = useCallback(() => factory.task(project, slug), [project, slug]);
+  return useFactory(read);
+}
+
+/** What happened to a task and what the factory did with it, oldest
+ * first, read again whenever the factory changes. */
+export function useTimeline(project: string, slug: string): Loaded<TimelineEntry[]> {
+  const read = useCallback(() => factory.timeline(project, slug), [project, slug]);
   return useFactory(read);
 }
 

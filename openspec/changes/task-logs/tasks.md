@@ -31,7 +31,7 @@
 - [x] 2.23 `it("should say how a session ended and what it reported")` (task-text).
 - [x] 2.24 `it("should say why no agent started from the scheduler")` (task-text): problem, queue place, paused, running, nothing.
 - [x] 2.25 `it("should switch between the task and its logs")` (TaskScreen): "Task" and "Logs" tabs on every task.
-- [ ] 2.26 `it("should list the timeline latest first")` (LogsTab).
+- [x] 2.26 `it("should list the timeline latest first")` (LogsTab).
 - [ ] 2.27 `it("should say why no agent started")` (LogsTab): the scheduler line in danger tone.
 - [ ] 2.28 `it("should read the newest session without an end as running")` (LogsTab).
 - [ ] 2.29 `it("should open a failed gate round to show its checks")` (LogsTab).

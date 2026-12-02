@@ -10,6 +10,7 @@ import {
   type Question,
   type Task,
   type TaskDetail,
+  type TimelineEntry,
 } from "./factory";
 
 /** A task of the fake factory: what the app sees, plus what only the fake
@@ -181,6 +182,12 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
     default:
       return settle(stopped);
   }
+}
+
+/** What happened to the task, oldest first, as the factory's timeline
+ * says it. */
+export function timelineOf(fake: FakeTask): TimelineEntry[] {
+  return fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
 }
 
 /** Fills in what the factory derives from the rest of the task. */
