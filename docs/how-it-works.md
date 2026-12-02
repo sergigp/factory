@@ -144,6 +144,8 @@ The scheduler is part of the server (`crates/factory-server/src/scheduler`). Whe
 
 A task whose agent cannot be started (the preflight below), or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again.
 
+What happened to a task and what the factory did with it is in its timeline: `factory log <task>` (`--json` for the entries as data, `GET …/tasks/<task>/timeline`). It merges the task's history with its agent sessions, each with how it ended, how long it ran and what its agent reported, and with the task's factory log: the runs that could not start or failed, and each gate round with its checks. Oldest first.
+
 Each run says what it does as events (`GET /api/v1/events`): `agent-started` and `agent-finished` around each session, `changed` after every move it makes on the task, and `waits-on-human` when it leaves the task to you. `GET …/tasks/<task>/logs?follow=true` sends a session's log line by line while the agent writes it.
 
 ## One phase run
@@ -292,6 +294,7 @@ After each of them except the last, the server starts the agents again by itself
         questions.json                 what the task asked, and your answers
         findings.json                  what verification found
         exploration.md                 planning's notes
-        logs/<time>-<phase>.jsonl      what each agent printed, one file per session
+        logs/factory.jsonl             what the factory did with the task: runs that failed, sessions' ends, gate rounds
+        logs/agents/<time>-<phase>.jsonl  what each agent printed, one file per session
     worktrees/<slug>/                  the task's checkout, on branch <slug>
 ```
