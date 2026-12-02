@@ -280,14 +280,14 @@ mod tests {
                 vec![
                     check("questions answered", true, "no questions"),
                     check(
-                        "a plan exists",
-                        true,
-                        "test -d openspec/changes/add-due-dates"
-                    ),
-                    check(
                         "plan validates",
                         false,
                         "`openspec validate add-due-dates --type change` failed"
+                    ),
+                    check(
+                        "a plan exists",
+                        true,
+                        "test -d openspec/changes/add-due-dates"
                     ),
                 ],
                 vec![
@@ -299,6 +299,29 @@ mod tests {
                     ),
                     check("ci green", true, "gh pr checks add-due-dates"),
                 ],
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_run_declared_checks_in_the_order_they_are_written() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[task_in(Phase::Planning)]);
+        std::fs::create_dir_all(dir.paths().home()).unwrap();
+        std::fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n\n[planning.checks]\nzeta = \"echo zeta\"\nalpha = \"echo alpha\"\n",
+        )
+        .unwrap();
+
+        let checks = run(&client(&dir), SLUG.to_string()).unwrap().checks;
+
+        assert_eq!(
+            checks,
+            vec![
+                check("questions answered", true, "no questions"),
+                check("zeta", true, "echo zeta"),
+                check("alpha", true, "echo alpha"),
             ]
         );
     }

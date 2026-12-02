@@ -1,6 +1,6 @@
 use indexmap::IndexMap;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 /// What a project declares for one phase.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -9,13 +9,9 @@ pub struct PhaseConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playbook: Option<String>,
     /// Commands the factory runs itself before the task may leave the
-    /// phase, by the name the gate shows them with. `{task}` in a command
-    /// stands for the task's slug.
-    #[serde(
-        default,
-        skip_serializing_if = "IndexMap::is_empty",
-        deserialize_with = "by_name"
-    )]
+    /// phase, in the order written, by the name the gate shows them with.
+    /// `{task}` in a command stands for the task's slug.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub checks: IndexMap<String, String>,
     /// Planning only: where a task's plan goes, relative to the task's
     /// worktree. `{task}` stands for the task's slug.
@@ -45,12 +41,4 @@ impl PhaseConfig {
     pub fn is_empty(&self) -> bool {
         self.playbook.is_none() && self.checks.is_empty() && self.plan.is_none()
     }
-}
-
-fn by_name<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<IndexMap<String, String>, D::Error> {
-    let mut checks = IndexMap::<String, String>::deserialize(deserializer)?;
-    checks.sort_keys();
-    Ok(checks)
 }

@@ -6,7 +6,7 @@
 
 ## 2. Behaviour (TDD)
 
-- [ ] 2.1 `it_should_run_declared_checks_in_the_order_they_are_written`: the gate runs and shows declared checks in written order.
+- [x] 2.1 `it_should_run_declared_checks_in_the_order_they_are_written`: the gate runs and shows declared checks in written order.
 - [ ] 2.2 `it_should_list_checks_in_the_order_they_are_written`: the `config` query keeps written order in `*_checks`.
 - [ ] 2.3 `it_should_allow_the_program_after_a_negation`: `! grep …` allows `Bash(grep *)`.
 - [ ] 2.4 `it_should_allow_the_program_after_variable_assignments`: `RUST_LOG=debug FOO=1 cargo test` allows `Bash(cargo *)`.
