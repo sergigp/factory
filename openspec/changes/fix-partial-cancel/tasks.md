@@ -8,7 +8,7 @@
 
 - [x] 2.1 `it_should_leave_the_pull_request_open_if_the_worktree_cannot_be_removed` (cli/cancel.rs): `failing_removal` makes cancel fail `internal` with the PR still open and task and worktree unchanged; drives the fake honouring `failing_removal` and the detach-before-close order.
 - [x] 2.2 `it_should_remove_the_worktree_and_keep_the_task_if_the_pull_request_cannot_be_closed` (cli/cancel.rs): `failing_close` makes cancel fail `internal`, worktree gone, branch kept, task unchanged; drives the fake honouring `failing_close`.
-- [ ] 2.3 `it_should_finish_a_cancel_whose_pull_request_could_not_be_closed` (cli/cancel.rs): a planning task with no worktree and an open PR is cancelled and its PR closed.
+- [x] 2.3 `it_should_finish_a_cancel_whose_pull_request_could_not_be_closed` (cli/cancel.rs): a planning task with no worktree and an open PR is cancelled and its PR closed.
 - [ ] 2.4 `it_should_change_nothing_if_the_pull_request_cannot_be_looked_up` (cli/cancel.rs): `failing_lookup("HTTP 502: Bad Gateway")` makes cancel fail `internal` with task and worktree unchanged; drives the fake honouring `failing_lookup`.
 - [ ] 2.5 `it_should_fail_to_close_if_uncommitted_work_would_be_lost` (cli/close.rs): merged PR and 3 uncommitted files make close fail with the whole `work-would-be-lost` JSON, task `published`, worktree and branch kept; drives `ensure_clean` (existing close tests in cli/close.rs and api/tests.rs gain a config in their setup).
 

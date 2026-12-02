@@ -307,6 +307,46 @@ mod tests {
     }
 
     #[test]
+    fn it_should_finish_a_cancel_whose_pull_request_could_not_be_closed() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with(
+            &slug(),
+            pull_request(PullRequestState::Open),
+        ));
+        config_repository(&dir, &some_config());
+        let expected = Task {
+            phase: Phase::Cancelled,
+            ..after(
+                task_in(Phase::Published),
+                "cancelled",
+                Phase::Published,
+                Phase::Cancelled,
+                None,
+            )
+        };
+
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests: pull_requests.clone(),
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+            false,
+        );
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+        assert_eq!(
+            pull_requests.list(),
+            vec![pull_request(PullRequestState::Closed)]
+        );
+    }
+
+    #[test]
     fn it_should_fail_to_cancel_a_closed_task() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Closed)]);
