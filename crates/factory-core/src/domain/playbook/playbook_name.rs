@@ -3,9 +3,11 @@ use std::fmt;
 use crate::domain::shared::errors::ValidationError;
 
 const MAX_LENGTH: usize = 50;
+const MAX_PARTS: usize = 2;
 
-/// The name a project's config declares a playbook by. It is also the
-/// playbook's file name, so it can never be a path.
+/// The name a project's config declares a playbook by: `<name>` or
+/// `<set>/<name>`, the playbook's file (in its set's folder) under the
+/// playbooks directory. Each part is kebab-case, so it can never leave it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PlaybookName(String);
 
@@ -27,7 +29,7 @@ impl PlaybookName {
     }
 
     fn is_valid(value: &str) -> bool {
-        value.split('/').all(Self::is_valid_part)
+        value.split('/').count() <= MAX_PARTS && value.split('/').all(Self::is_valid_part)
     }
 
     fn is_valid_part(value: &str) -> bool {
@@ -106,6 +108,37 @@ mod tests {
             "../audit",
             "audit.md",
             "/tmp/audit",
+            too_long.as_str(),
+        ];
+
+        let rejected: Vec<Result<PlaybookName, ValidationError>> =
+            values.into_iter().map(PlaybookName::new).collect();
+
+        let expected: Vec<Result<PlaybookName, ValidationError>> = values
+            .into_iter()
+            .map(|value| {
+                Err(ValidationError(format!(
+                    "playbook name must be <name> or <set>/<name>, each part kebab-case, \
+                     starting with a letter and at most 50 characters: '{value}'"
+                )))
+            })
+            .collect();
+        assert_eq!(rejected, expected);
+    }
+
+    #[test]
+    fn it_should_fail_if_a_set_name_could_leave_the_playbooks_dir() {
+        let too_long = format!("typescript/{}", "a".repeat(51));
+        let values = [
+            "a/b/c",
+            "../x",
+            "/x",
+            "x/",
+            "x//y",
+            "X/y",
+            "x/.y",
+            "x/..",
+            "./x",
             too_long.as_str(),
         ];
 
