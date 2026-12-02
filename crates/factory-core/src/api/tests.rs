@@ -1288,6 +1288,28 @@ fn it_should_log_a_failed_gate_round_with_every_check() {
     );
 }
 
+#[test]
+fn it_should_log_a_passing_gate_round() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::passing()));
+
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        gates(response),
+        vec![TimelineEntryView::Gate {
+            at: LATER.to_string(),
+            phase: "planning".to_string(),
+            passed: true,
+            checks: vec![check("questions answered", "no questions")],
+        }]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
