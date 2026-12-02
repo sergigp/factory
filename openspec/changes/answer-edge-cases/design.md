@@ -36,13 +36,13 @@ pub enum AnswerError {
 
 ## Test Plan
 Behaviour tests in `crates/factory-cli/src/cli/answer.rs` (drive the core API through the in-process client), then core and board:
-1. `it_should_refuse_answers_with_decisions_on_a_task_that_is_not_blocked`: `F1=fix Q2=b` on a task in verification that is not blocked → `not-blocked`; F1 left, Q2 open, history unchanged.
-2. `it_should_refuse_answers_on_a_task_that_is_not_blocked_before_checking_them`: `Q1=a` with Q1 already answered, task not blocked → `not-blocked`.
-3. `it_should_refuse_a_question_answered_twice_in_one_call`: `Q1=a Q1=b` → `invalid-input` "Q1 is given more than once"; nothing saved. The existing `["Q2=a","Q2= "]` case becomes `["Q2= "]`.
-4. `it_should_refuse_a_finding_decided_twice_in_one_call`: `F1=fix F1=plan` → `invalid-input` "F1 is given more than once"; nothing saved.
+1. `it_should_fail_to_answer_alongside_decisions_if_task_is_not_blocked`: `F1=fix Q2=b` on a task in verification that is not blocked → `not-blocked`; F1 left, Q2 open, history unchanged.
+2. `it_should_fail_as_not_blocked_before_checking_the_answers`: `Q1=a` with Q1 already answered, task not blocked → `not-blocked`.
+3. `it_should_fail_to_answer_a_question_twice_in_one_call`: `Q1=a Q1=b` → `invalid-input` "Q1 is given more than once"; nothing saved. The existing `["Q2=a","Q2= "]` case becomes `["Q2= "]`.
+4. `it_should_fail_to_decide_a_finding_twice_in_one_call`: `F1=fix F1=plan` → `invalid-input` "F1 is given more than once"; nothing saved.
 5. `it_should_keep_the_task_blocked_while_questions_are_open`: Q1, Q2 open, `Q1=b` → Q1 answered, Q2 open, task blocked, history `decided` note `Q1=b`, `open_questions: 1`. Replaces `it_should_leave_unanswered_questions_to_the_recommendation`.
-6. `it_should_refuse_a_comment_while_questions_are_open`: Q1, Q2 open, comment only → `questions-pending` "Q1, Q2 wait(s) for an answer: factory answer <slug> Q1=<answer> Q2=<answer>"; nothing saved.
-7. `it_should_refuse_with_decisions_pending_when_findings_and_questions_wait`: verification, F1 needs a decision and Q1 is open, comment only → `decisions-pending`.
+6. `it_should_fail_to_resume_with_a_comment_while_questions_are_open`: Q1, Q2 open, comment only → `questions-pending` "Q1, Q2 wait(s) for an answer: factory answer <slug> Q1=<answer> Q2=<answer>"; nothing saved.
+7. `it_should_fail_with_decisions_pending_if_findings_and_questions_wait`: verification, F1 needs a decision and Q1 is open, comment only → `decisions-pending`.
 8. `it_should_fail_to_answer_a_defaulted_question`: Q1 defaulted → `question-not-open` "Q1 is defaulted, so it cannot be answered again" (expected to pass already; kept as a regression test).
 9. `it_should_give_every_answer_error_its_own_code` (crates/factory-core/src/domain/task/errors.rs): extended with `QuestionsPending` → `questions-pending`.
 10. `it("should say in words everything the factory records in a task's history")` (apps/desktop/src/board/task-text.test.ts): `decided` reads "You decided: F2=fix.".

@@ -283,6 +283,32 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_answer_alongside_decisions_if_task_is_not_blocked() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+        let findings = finding_repository(&dir, &[finding("F1", FindingStatus::Left)]);
+        let asked = vec![question("Q2", QuestionStatus::Open)];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["F1=fix".to_string(), "Q2=b".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new("not-blocked", "task is not blocked"))
+        );
+        assert_eq!(
+            findings.list(&slug()).unwrap(),
+            vec![finding("F1", FindingStatus::Left)]
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Verification)]);
+    }
+
+    #[test]
     fn it_should_fail_to_answer_while_findings_wait_for_a_decision() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_decisions()]);

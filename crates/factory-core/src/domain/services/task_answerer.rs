@@ -70,6 +70,7 @@ impl TaskAnswererApi for TaskAnswerer {
         comment: Option<String>,
     ) -> Result<Task, AnswerError> {
         let task = self.finder.find(slug)?;
+        ensure_blocked_for(&task, answers)?;
         let questions = self.questions.list(slug)?;
         let answered = answered(&questions, answers)?;
         let decided = self.decided(&task, decisions)?;
@@ -152,6 +153,15 @@ impl TaskAnswerer {
             .collect();
         self.save_questions(slug, &defaulted)
     }
+}
+
+/// Questions are only answered while the task waits on a human: a task
+/// that is not blocked takes decisions only.
+fn ensure_blocked_for(task: &Task, answers: &[(QuestionId, String)]) -> Result<(), AnswerError> {
+    if answers.is_empty() || task.blocked.is_some() {
+        return Ok(());
+    }
+    Err(TaskError::NotBlocked.into())
 }
 
 fn answered(
