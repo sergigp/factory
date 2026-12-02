@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Add `TaskError::WorkWouldBeLostOnClose(u32)` (code `work-would-be-lost`, with its row in the errors code test), the `configs` parameter of `TaskCloser::new` wired in `wiring.rs`, `TaskCanceller::open_pull_request` (same behaviour as today's lookup, cancel order unchanged), `TaskCloser::ensure_clean` returning `Ok(())`, and the fake knobs `InMemoryWorktreeRepository::failing_removal`, `FakePullRequestRepository::failing_lookup` / `failing_close` (stored, not yet honoured). Done when `scripts/run-tests.sh --rust` passes with no new tests.
+- [x] 1.1 Turn `TaskError::WorkWouldBeLost` into `{ files, remedy }` with `CANCEL_REMEDY` / `CLOSE_REMEDY`, the `configs` parameter of `TaskCloser::new` wired in `wiring.rs`, `TaskCanceller::open_pull_request` (same behaviour as today's lookup, cancel order unchanged), `TaskCloser::ensure_clean` returning `Ok(())`, and the fake knobs `InMemoryWorktreeRepository::failing_removal`, `FakePullRequestRepository::failing_lookup` / `failing_close` (stored, not yet honoured). Done when `scripts/run-tests.sh --rust` passes with no new tests.
 
 ## 2. Behaviour (TDD)
 

@@ -142,6 +142,8 @@ pub const FAKE_HEAD: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
 pub struct InMemoryWorktreeRepository {
     worktrees: std::sync::Mutex<Vec<(Worktree, WorktreeState)>>,
     branches: std::sync::Mutex<Vec<TaskSlug>>,
+    /// Why removing a worktree fails, if it does.
+    failing_removal: Option<String>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -150,6 +152,7 @@ impl InMemoryWorktreeRepository {
         Self {
             worktrees: std::sync::Mutex::new(vec![]),
             branches: std::sync::Mutex::new(vec![]),
+            failing_removal: None,
         }
     }
 
@@ -163,6 +166,15 @@ impl InMemoryWorktreeRepository {
         Self {
             branches: std::sync::Mutex::new(vec![worktree.slug.clone()]),
             worktrees: std::sync::Mutex::new(vec![(worktree, state)]),
+            failing_removal: None,
+        }
+    }
+
+    /// `delete` and `detach` fail with `problem` and change nothing.
+    pub fn failing_removal(self, problem: &str) -> Self {
+        Self {
+            failing_removal: Some(problem.to_string()),
+            ..self
         }
     }
 

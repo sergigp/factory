@@ -7,11 +7,13 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
+use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
 
 pub struct TaskCloser {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
+    configs: Arc<dyn ConfigRepository>,
     pull_requests: Arc<dyn PullRequestRepository>,
     worktrees: Arc<dyn WorktreeRepository>,
     clock: Arc<dyn Clock>,
@@ -20,6 +22,7 @@ pub struct TaskCloser {
 impl TaskCloser {
     pub fn new(
         tasks: Arc<dyn TaskRepository>,
+        configs: Arc<dyn ConfigRepository>,
         pull_requests: Arc<dyn PullRequestRepository>,
         worktrees: Arc<dyn WorktreeRepository>,
         clock: Arc<dyn Clock>,
@@ -27,6 +30,7 @@ impl TaskCloser {
         Self {
             finder: TaskFinder::new(tasks.clone()),
             tasks,
+            configs,
             pull_requests,
             worktrees,
             clock,
@@ -44,6 +48,7 @@ impl TaskCloserApi for TaskCloser {
     fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
         let closed = self.finder.find(slug)?.close(self.clock.now())?;
         self.ensure_merged(slug)?;
+        self.ensure_clean(slug)?;
         self.worktrees.delete(slug)?;
         self.tasks.save(&closed)?;
         Ok(closed)
@@ -56,5 +61,10 @@ impl TaskCloser {
             Some(pull_request) if pull_request.is_merged() => Ok(()),
             _ => Err(TaskError::PullRequestNotMerged(slug.clone())),
         }
+    }
+
+    fn ensure_clean(&self, _slug: &TaskSlug) -> Result<(), TaskError> {
+        let _ = &self.configs;
+        Ok(())
     }
 }

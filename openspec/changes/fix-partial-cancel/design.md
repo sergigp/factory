@@ -4,7 +4,7 @@
 - Cancel order: check uncommitted files → look up PR → detach worktree → close open PR → save. Discarded: save first with best-effort cleanup, which changes the reply and can leave orphaned worktrees.
 - A failing `gh pr close` still leaves a partial cancel (worktree gone, task live). Retrying finishes it through the existing "worktree already gone" path. No rollback (re-creating the worktree) is attempted.
 - Close checks for uncommitted files with the same worktree lookup cancel uses, after the merged check, so close now reads the config for the base branch (a missing config gives `not-initialised`). Discarded: a new port method that counts uncommitted files without a base branch.
-- New error variant `TaskError::WorkWouldBeLostOnClose(u32)`, code `work-would-be-lost`, with a message without `--force` (close has no such flag).
+- `TaskError::WorkWouldBeLost` becomes `{ files, remedy }` with `CANCEL_REMEDY` / `CLOSE_REMEDY`, so close's message has no `--force` (close has no such flag). Discarded: a second variant with the same code, which breaks the one-code-per-variant test.
 - Changed: `TaskCloser::new` takes a `ConfigRepository`. Fakes gain failure knobs: `InMemoryWorktreeRepository::failing_removal`, `FakePullRequestRepository::failing_lookup` / `failing_close`.
 - HTTP API, CLI flags, stored files: none. `close` can newly answer `work-would-be-lost`; clients already show any code's message.
 - Out of scope: the no-config case for cancel without `--force`; stopping a running agent on cancel; docs wording.
@@ -15,8 +15,10 @@
 
 ```rust
 // crates/factory-core/src/domain/task/errors.rs
-#[error("the task's worktree has {0} uncommitted file(s) that would be lost; commit or delete them, then close again")]
-WorkWouldBeLostOnClose(u32), // code(): "work-would-be-lost"
+pub const CANCEL_REMEDY: &str = "commit them or pass --force";
+pub const CLOSE_REMEDY: &str = "commit or delete them, then close again";
+#[error("the task's worktree has {files} uncommitted file(s) that would be lost; {remedy}")]
+WorkWouldBeLost { files: u32, remedy: &'static str }, // was WorkWouldBeLost(u32); code(): "work-would-be-lost"
 ```
 
 ```rust
@@ -71,7 +73,7 @@ Cancel (`TaskCanceller::cancel(slug, discard_work)`):
 Close (`TaskCloser::close(slug)`):
 1. `finder.find(slug)?.close(now)` (illegal-move)
 2. `ensure_merged(slug)` (pull-request-not-merged)
-3. `ensure_clean(slug)` → `configs.find()` (not-initialised), `worktrees.find(&Worktree::for_task(slug, base))`; dirty → `WorkWouldBeLostOnClose(n)`
+3. `ensure_clean(slug)` → `configs.find()` (not-initialised), `worktrees.find(&Worktree::for_task(slug, base))`; dirty → `WorkWouldBeLost { files: n, remedy: CLOSE_REMEDY }`
 4. `worktrees.delete(slug)` → `tasks.save(&closed)`
 
 ## Test Plan
