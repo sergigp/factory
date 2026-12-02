@@ -13,6 +13,11 @@ use crate::domain::task::task_slug::TaskSlug;
 const TASK: &str = "{task}";
 /// The shell's word that negates a command's exit status.
 const NEGATION: &str = "!";
+/// First words the shell runs itself: no program to look up.
+const SHELL_BUILTINS: [&str; 16] = [
+    "cd", "export", "set", "unset", "source", ".", "exec", "eval", "test", "[", "true", "false",
+    "if", "for", "while", "case",
+];
 
 /// What a project tells the factory about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,30 +121,15 @@ impl FactoryConfig {
     /// program, in written order, naming the first declaration that uses
     /// it. A shell builtin or keyword is no program.
     pub fn declared_programs(&self) -> Vec<DeclaredProgram> {
-        let checks = Phase::ALL
+        self.declarations()
             .into_iter()
-            .filter_map(|phase| self.phase_config(phase).map(|config| (phase, config)))
-            .flat_map(|(phase, config)| {
-                config
-                    .checks
-                    .iter()
-                    .map(move |(name, command)| (format!("the {phase} check '{name}'"), command))
-            });
-        let commands = self
-            .command_checks()
-            .into_iter()
-            .map(|check| (format!("the {} command", check.name), check.command));
-        checks
-            .map(|(used_by, command)| (used_by, command.clone()))
-            .chain(commands)
             .filter_map(|(used_by, command)| {
-                program(&command).map(|program| DeclaredProgram { program, used_by })
+                program(&command)
+                    .filter(|program| !SHELL_BUILTINS.contains(&program.as_str()))
+                    .map(|program| DeclaredProgram { program, used_by })
             })
             .fold(vec![], |mut programs, declared| {
-                if !programs
-                    .iter()
-                    .any(|seen: &DeclaredProgram| seen.program == declared.program)
-                {
+                if !programs.iter().any(|seen| seen.program == declared.program) {
                     programs.push(declared);
                 }
                 programs
@@ -154,6 +144,24 @@ impl FactoryConfig {
             Phase::Publishing => Some(&self.publishing),
             _ => None,
         }
+    }
+
+    /// Every declared check and command, in written order, each with where
+    /// it is declared: the phases' checks, then the commands.
+    fn declarations(&self) -> Vec<(String, String)> {
+        let checks = Phase::ALL
+            .into_iter()
+            .filter_map(|phase| self.phase_config(phase).map(|config| (phase, config)))
+            .flat_map(|(phase, config)| {
+                config.checks.iter().map(move |(name, command)| {
+                    (format!("the {phase} check '{name}'"), command.clone())
+                })
+            });
+        let commands = self
+            .command_checks()
+            .into_iter()
+            .map(|check| (format!("the {} command", check.name), check.command));
+        checks.chain(commands).collect()
     }
 
     fn command_checks(&self) -> Vec<Check> {
@@ -269,6 +277,16 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn it_should_not_look_up_shell_builtins() {
+        let config = FactoryConfig {
+            commands: Commands::default(),
+            ..config_with_checks(&[("web tests", "cd web && npm test")])
+        };
+
+        assert_eq!(config.declared_programs(), vec![]);
     }
 
     fn config_with_checks(checks: &[(&str, &str)]) -> FactoryConfig {
