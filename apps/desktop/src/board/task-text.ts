@@ -107,6 +107,7 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
     case "plan":
       return "The plan is written and needs your approval before anything is built.";
     case "not-ready":
+      return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent starts until the project is ready.`;
     case "agent-idle":
       return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent is running.`;
     default:

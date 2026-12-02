@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { READY, boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { WaitingStrip } from "./WaitingStrip";
@@ -66,6 +66,15 @@ it("should start the agent of a task no agent runs", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
 
   await waitFor(async () => expect((await boardTask("retry-failed-downloads", "yarrtube")).agent_running).toEqual(true));
+});
+
+it("should offer no Start agent on a waiting card when the project is not ready", async () => {
+  const yarrtube = await boardProject("yarrtube");
+  renderInApp(<WaitingStrip readiness={WITHOUT_PLAYBOOKS} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+
+  expect(cards()).toEqual([
+    "Retry a failed download three times before giving up. | It is ready for planning, and no agent starts until the project is ready.",
+  ]);
 });
 
 it("should fail to start the agent if the factory refuses", async () => {

@@ -35,7 +35,7 @@
 - [x] 2.27 `it("should show what is missing above the board of a project that is not ready")`
 - [x] 2.28 `it("should not show the notice for a ready project")`
 - [x] 2.29 `it("should disable Start planning in a project that is not ready")`: no `plan` call on click.
-- [ ] 2.30 `it("should offer no Start agent on a waiting card when the project is not ready")`: the sentence is "It is ready for planning, and no agent starts until the project is ready."
+- [x] 2.30 `it("should offer no Start agent on a waiting card when the project is not ready")`: the sentence is "It is ready for planning, and no agent starts until the project is ready."
 - [ ] 2.31 `it("should say the last run's problem on an idle waiting card")`
 - [ ] 2.32 `it("should show the missing items beside a task of a project that is not ready")`: TaskAside, no "Start agent".
 - [ ] 2.33 `it("should show the problem beside an idle task")`: TaskAside.
