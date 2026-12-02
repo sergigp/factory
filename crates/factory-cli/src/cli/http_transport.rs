@@ -29,6 +29,7 @@ use factory_core::views::question_view::{QuestionListView, QuestionView};
 use factory_core::views::remove_view::RemoveView;
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::{TaskListView, TaskView};
+use factory_core::views::timeline_view::TimelineView;
 use factory_server::events::Event;
 use factory_server::http::dto::{
     AddRequest, AnswerRequest, CancelRequest, FeedbackRequest, FixedRequest, InitRequest,
@@ -185,6 +186,7 @@ impl Transport for HttpTransport {
                 Ok(FindingListView { markdown, ..view }.into())
             }
             Query::Plan { task } => self.send::<PlanView>(on(&task, "/plan"), NO_BODY),
+            Query::Timeline { task } => self.send::<TimelineView>(on(&task, "/timeline"), NO_BODY),
             Query::Logs { task } => self.send::<LogListView>(on(&task, "/logs"), NO_BODY),
             Query::Log { task, name } => {
                 self.send::<LogView>(on(&task, "/logs").query("name", &name), NO_BODY)
@@ -675,10 +677,10 @@ mod tests {
             vec![
                 (9, "invalid-input".to_string()),
                 (11, "invalid-input".to_string()),
-                (30, "log-not-found".to_string()),
-                (31, "log-not-found".to_string()),
-                (32, "invalid-input".to_string()),
-                (33, "invalid-input".to_string()),
+                (32, "log-not-found".to_string()),
+                (33, "log-not-found".to_string()),
+                (34, "invalid-input".to_string()),
+                (35, "invalid-input".to_string()),
             ]
         );
     }
@@ -865,6 +867,7 @@ mod tests {
                 markdown: false,
             },
             Query::Plan { task: task() },
+            Query::Timeline { task: task() },
             Query::Logs { task: task() },
             Query::Log {
                 task: task(),
@@ -1017,6 +1020,7 @@ mod tests {
                 markdown: true,
             },
             Query::Plan { task: task() },
+            Query::Timeline { task: task() },
             Query::Logs { task: task() },
             Query::Log {
                 task: task(),

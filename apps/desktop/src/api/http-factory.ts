@@ -11,7 +11,9 @@ import {
   type ProjectBoard,
   type Question,
   type RefusalCode,
+  type SchedulerStatus,
   type Task,
+  type TimelineEntry,
 } from "./factory";
 import type { ServerEvents } from "./server-events";
 
@@ -87,6 +89,9 @@ export function createHttpFactory(address: string, send: Fetch, events: ServerEv
       const route = ofTask(project, slug, "/logs");
       return (await get<{ content: string }>({ ...route, query: { ...route.query, name } })).content;
     },
+    timeline: async (project, slug) =>
+      (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,
+    scheduler: () => get<SchedulerStatus>({ path: "/scheduler", query: {} }),
     onChange: (onChange) => events.subscribe({ onEvent: onChange, onConnect: onChange }),
   };
 }
@@ -152,8 +157,8 @@ function answerRequest(given: Answer) {
 function session(log: string, task: Task): AgentSession {
   const named = LOG_NAME.exec(log);
   if (!named) {
-    return { at: task.updated_at, phase: task.phase, outcome: null, log };
+    return { at: task.updated_at, phase: task.phase, log, ended: null, seconds: null, outcome: null };
   }
   const [, year, month, day, hour, minute, second, phase] = named;
-  return { at: `${year}-${month}-${day}T${hour}:${minute}:${second}Z`, phase: phase as Phase, outcome: null, log };
+  return { at: `${year}-${month}-${day}T${hour}:${minute}:${second}Z`, phase: phase as Phase, log, ended: null, seconds: null, outcome: null };
 }

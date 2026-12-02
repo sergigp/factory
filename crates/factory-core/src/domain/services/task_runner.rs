@@ -19,6 +19,7 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -38,6 +39,8 @@ pub struct TaskRunner {
     advancer: TaskAdvancer,
     agents: Arc<dyn AgentRunner>,
     pull_requests: Arc<dyn PullRequestRepository>,
+    #[allow(dead_code)]
+    task_log: Arc<dyn TaskLogRepository>,
     locks: TaskLocks,
     paths: FactoryPaths,
     clock: Arc<dyn Clock>,
@@ -52,6 +55,7 @@ impl TaskRunner {
         advancer: TaskAdvancer,
         agents: Arc<dyn AgentRunner>,
         pull_requests: Arc<dyn PullRequestRepository>,
+        task_log: Arc<dyn TaskLogRepository>,
         locks: TaskLocks,
         paths: FactoryPaths,
         clock: Arc<dyn Clock>,
@@ -65,6 +69,7 @@ impl TaskRunner {
             advancer,
             agents,
             pull_requests,
+            task_log,
             locks,
             paths,
             clock,
@@ -332,7 +337,8 @@ mod tests {
     use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
         after, clock, config_repository, finding_repository, playbook, playbook_repository,
-        question_repository, reported_in, slug, some_config, task_in, task_repository,
+        question_repository, reported_in, slug, some_config, task_in, task_log_repository,
+        task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";
@@ -689,6 +695,7 @@ mod tests {
             Arc::new(FakePullRequestRepository::unreachable(
                 "`gh` is not logged in to GitHub",
             )),
+            task_log_repository(&dir),
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),
@@ -1050,6 +1057,7 @@ mod tests {
             advancer,
             agents,
             Arc::new(FakePullRequestRepository::empty()),
+            task_log_repository(dir),
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),
@@ -1082,7 +1090,13 @@ mod tests {
             finding_repository(dir, &[]),
             question_repository(dir, &[]),
         );
-        TaskAdvancer::new(tasks, gate_checker, pull_requests, clock())
+        TaskAdvancer::new(
+            tasks,
+            gate_checker,
+            pull_requests,
+            task_log_repository(dir),
+            clock(),
+        )
     }
 
     /// A project with a playbook for every phase an agent works in.

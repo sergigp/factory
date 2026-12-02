@@ -68,9 +68,9 @@ export function seedProjects(now: Date): FakeProject[] {
         asked: true,
         uncommitted_files: 2,
         sessions: [
-          { at: ago(44), phase: "building", outcome: "checks failed: test, lint", log: "logs/20261201T112100-building.jsonl" },
-          { at: ago(16), phase: "building", outcome: "check failed: lint", log: "logs/20261201T114900-building.jsonl" },
-          { at: ago(4), phase: "building", outcome: "check failed: lint", log: "logs/20261201T115800-building.jsonl" },
+          { at: ago(44), phase: "building", log: "logs/20261201T112100-building.jsonl", ended: "the agent ended", seconds: 1680, outcome: "done" },
+          { at: ago(16), phase: "building", log: "logs/20261201T114900-building.jsonl", ended: "the agent ended", seconds: 540, outcome: "done" },
+          { at: ago(4), phase: "building", log: "logs/20261201T115800-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null },
         ],
         history: [
           entry(days(1), "created", "backlog", "backlog"),

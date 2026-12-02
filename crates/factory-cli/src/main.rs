@@ -13,8 +13,8 @@ use cli::server_address::ServerAddress;
 use cli::{
     Cli, Commands, FindingCommands, QuestionCommands, SchedulerCommands, add, advance, answer,
     build, cancel, close, config, feedback, finding_add, finding_fixed, finding_list, gate,
-    history, init, instructions, list, plan, projects, question_add, question_list, remove, report,
-    run, scheduler, serve, status,
+    history, init, instructions, list, log, plan, projects, question_add, question_list, remove,
+    report, run, scheduler, serve, status,
 };
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::views::advance_view::AdvanceView;
@@ -81,6 +81,7 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Status { task } => show(json, &status::run(&client, task)?),
         Commands::Instructions { task } => show(json, &instructions::run(&client, task)?),
         Commands::History { task } => show(json, &history::run(&client, task)?),
+        Commands::Log { task } => show(json, &log::run(&client, task)?),
         Commands::Plan { task } => show(json, &plan::run(&client, task)?),
         Commands::Build { task } => show(json, &build::run(&client, task)?),
         Commands::Feedback { task, text } => show(json, &feedback::run(&client, task, text)?),

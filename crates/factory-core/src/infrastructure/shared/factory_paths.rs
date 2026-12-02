@@ -100,9 +100,19 @@ impl FactoryPaths {
         self.task_dir(slug).join("questions.json")
     }
 
-    /// What the task's agents printed, one file per session.
+    /// The task's logs: the factory's and its agents'.
     pub fn logs_dir(&self, slug: &TaskSlug) -> PathBuf {
         self.task_dir(slug).join("logs")
+    }
+
+    /// What the task's agents printed, one file per session.
+    pub fn agent_logs_dir(&self, slug: &TaskSlug) -> PathBuf {
+        self.logs_dir(slug).join("agents")
+    }
+
+    /// What the factory did with the task, one entry per line.
+    pub fn factory_log(&self, slug: &TaskSlug) -> PathBuf {
+        self.logs_dir(slug).join("factory.jsonl")
     }
 
     /// Where a session's log goes: `<stem>.jsonl` in the task's logs, or

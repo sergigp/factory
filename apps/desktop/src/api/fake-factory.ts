@@ -187,6 +187,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         }
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
       }),
+    timeline: () => answerLater("timeline", () => []),
+    scheduler: () => answerLater("scheduler", () => ({ running: [], queue: [] })),
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);

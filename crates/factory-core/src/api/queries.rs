@@ -18,6 +18,7 @@ use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use crate::domain::services::question_finder::QuestionFinderApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::{TaskLister, TaskListerApi};
+use crate::domain::services::timeline_finder::TimelineFinderApi;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
@@ -36,6 +37,7 @@ use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::ProjectListView;
 use crate::views::question_view::QuestionListView;
 use crate::views::task_view::{TaskListView, TaskView};
+use crate::views::timeline_view::TimelineView;
 use crate::wiring::Services;
 
 const ALL_WITH_PROJECT: &str = "--all lists every project; it cannot be combined with --project";
@@ -55,6 +57,7 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::QuestionList { task, open } => Ok(questions(services, task, open)?.into()),
         Query::FindingList { task, markdown } => Ok(findings(services, task, markdown)?.into()),
         Query::Plan { task } => Ok(plan(services, task)?.into()),
+        Query::Timeline { task } => Ok(timeline(services, task)?.into()),
         Query::Logs { task } => Ok(logs(services, task)?.into()),
         Query::Log { task, name } => Ok(log(services, task, name)?.into()),
     }
@@ -167,6 +170,11 @@ fn plan(services: &Services, task: String) -> Result<PlanView, ApiError> {
         _ => vec![],
     };
     Ok(PlanView::new(&slug, files))
+}
+
+fn timeline(services: &Services, task: String) -> Result<TimelineView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(TimelineView::new(&slug, services.timeline.find(&slug)?))
 }
 
 fn logs(services: &Services, task: String) -> Result<LogListView, ApiError> {

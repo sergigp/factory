@@ -1,4 +1,4 @@
-import type { HistoryEntry, Phase, Task } from "../api/factory";
+import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
 export type Need =
@@ -147,4 +147,18 @@ export function historySentence(entry: HistoryEntry): string {
     default:
       return `${entry.event}${note}.`;
   }
+}
+
+/** A session as "<how it ended>, <duration>, <reported outcome>"; a
+ * session with no end recorded reads "running" when `running`. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- walking skeleton
+export function sessionSentence(_session: AgentSession, _running: boolean): string {
+  return "";
+}
+
+/** Where the task stands with the scheduler, or null when it is nowhere
+ * in it. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- walking skeleton
+export function schedulerLine(_status: SchedulerStatus, _project: string, _slug: string): { text: string; danger: boolean } | null {
+  return null;
 }

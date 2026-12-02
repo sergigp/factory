@@ -18,6 +18,7 @@ use crate::views::project_view::ProjectListView;
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
 use crate::views::task_view::{TaskListView, TaskView};
+use crate::views::timeline_view::TimelineView;
 
 /// What a command or a query answers with: one of the views. As JSON and
 /// as text it is the view itself.
@@ -42,6 +43,7 @@ pub enum Reply {
     Plan(PlanView),
     Logs(LogListView),
     Log(LogView),
+    Timeline(TimelineView),
 }
 
 /// Lets a view become a reply, a caller that knows which view its verb
@@ -99,6 +101,7 @@ views!(
     Plan(PlanView),
     Logs(LogListView),
     Log(LogView),
+    Timeline(TimelineView),
 );
 
 #[cfg(test)]

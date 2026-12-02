@@ -13,3 +13,4 @@ pub mod question_view;
 pub mod remove_view;
 pub mod scheduler_view;
 pub mod task_view;
+pub mod timeline_view;

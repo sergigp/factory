@@ -40,6 +40,7 @@ use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookR
 use crate::infrastructure::repositories::file_question_repository::{
     FileQuestionRepository, QuestionRepository,
 };
+use crate::infrastructure::repositories::file_task_log_repository::FileTaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
@@ -212,6 +213,10 @@ pub fn task_repository(dir: &TestFactoryDir, tasks: &[Task]) -> Arc<FileTaskRepo
     let repository = Arc::new(FileTaskRepository::new(dir.paths()));
     tasks.iter().for_each(|task| repository.save(task).unwrap());
     repository
+}
+
+pub fn task_log_repository(dir: &TestFactoryDir) -> Arc<FileTaskLogRepository> {
+    Arc::new(FileTaskLogRepository::new(dir.paths()))
 }
 
 pub fn config_repository(

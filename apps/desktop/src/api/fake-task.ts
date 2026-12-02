@@ -4,6 +4,7 @@ import {
   type Answer,
   type Finding,
   type HistoryEntry,
+  type Outcome,
   type Phase,
   type PlanFile,
   type Question,
@@ -22,6 +23,8 @@ export interface FakeTask extends TaskDetail {
   audited: boolean;
 }
 
+/** How long a fake agent's session lasts, as the fake factory times it. */
+const AGENT_SECONDS = 6;
 const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
 
@@ -170,7 +173,7 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
     case "planning":
       return fake.asked ? planReady(stopped, now) : questionsAsked(stopped, now);
     case "building":
-      return session(record(stopped, "done", "verification", "checks passed", now), "building", "checks passed", now);
+      return session(record(stopped, "done", "verification", "checks passed", now), "building", "done", now);
     case "verification":
       return fake.audited ? verified(stopped, now) : findingsRaised(stopped, now);
     case "publishing":
@@ -211,9 +214,16 @@ function record(fake: FakeTask, event: string, to: Phase, note: string | null, n
   });
 }
 
-function session(fake: FakeTask, phase: Phase, outcome: string, now: Date): FakeTask {
+function session(fake: FakeTask, phase: Phase, outcome: Outcome, now: Date): FakeTask {
   const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
-  const entry: AgentSession = { at: now.toISOString(), phase, outcome, log: `logs/${stamp}-${phase}.jsonl` };
+  const entry: AgentSession = {
+    at: now.toISOString(),
+    phase,
+    log: `logs/${stamp}-${phase}.jsonl`,
+    ended: "the agent ended",
+    seconds: AGENT_SECONDS,
+    outcome,
+  };
   return { ...fake, sessions: [...fake.sessions, entry] };
 }
 
@@ -250,7 +260,7 @@ function questionsAsked(fake: FakeTask, now: Date): FakeTask {
     },
   ];
   const asked = { ...fake, asked: true, questions: [...fake.questions, ...questions] };
-  return session(block(asked, "the planner has questions", now), "planning", "asked 2 questions", now);
+  return session(block(asked, "the planner has questions", now), "planning", "needs-human", now);
 }
 
 function planReady(fake: FakeTask, now: Date): FakeTask {
@@ -258,7 +268,7 @@ function planReady(fake: FakeTask, now: Date): FakeTask {
   const folder = `openspec/changes/${slug}`;
   const plan_files: PlanFile[] = fake.plan_files.length > 0 ? fake.plan_files : samplePlan(fake.task.description, folder);
   const planned = { ...fake, plan_files, task: { ...fake.task, plan: folder } };
-  return session(record(planned, "done", "ready-to-build", "checks passed", now), "planning", "plan written", now);
+  return session(record(planned, "done", "ready-to-build", "checks passed", now), "planning", "done", now);
 }
 
 function findingsRaised(fake: FakeTask, now: Date): FakeTask {
@@ -285,7 +295,7 @@ function findingsRaised(fake: FakeTask, now: Date): FakeTask {
     },
   ];
   const audited = { ...fake, audited: true, findings };
-  return session(block(audited, "1 finding needs a decision", now), "verification", "1 finding needs a decision", now);
+  return session(block(audited, "1 finding needs a decision", now), "verification", "needs-human", now);
 }
 
 function verified(fake: FakeTask, now: Date): FakeTask {
@@ -293,14 +303,14 @@ function verified(fake: FakeTask, now: Date): FakeTask {
     finding.status === "to-fix" ? { ...finding, status: "fixed" as const } : finding,
   );
   const fixed = { ...fake, findings };
-  return session(record(fixed, "done", "publishing", "checks passed", now), "verification", "checks passed", now);
+  return session(record(fixed, "done", "publishing", "checks passed", now), "verification", "done", now);
 }
 
 function published(fake: FakeTask, now: Date): FakeTask {
   const number = 10 + fake.task.slug.length;
   const url = `https://github.com/sample/repo/pull/${number}`;
   const open = { ...fake, task: { ...fake.task, pull_request_url: url } };
-  return session(record(open, "done", "published", "pull request open", now), "publishing", "pull request opened", now);
+  return session(record(open, "done", "published", "pull request open", now), "publishing", "done", now);
 }
 
 function answered(question: Question, given: Answer): Question {

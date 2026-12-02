@@ -7,6 +7,7 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::shared::clock::Clock;
@@ -26,6 +27,8 @@ pub struct TaskAdvancer {
     tasks: Arc<dyn TaskRepository>,
     gate_checker: GateChecker,
     pull_requests: Arc<dyn PullRequestRepository>,
+    #[allow(dead_code)]
+    task_log: Arc<dyn TaskLogRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -34,6 +37,7 @@ impl TaskAdvancer {
         tasks: Arc<dyn TaskRepository>,
         gate_checker: GateChecker,
         pull_requests: Arc<dyn PullRequestRepository>,
+        task_log: Arc<dyn TaskLogRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -41,6 +45,7 @@ impl TaskAdvancer {
             tasks,
             gate_checker,
             pull_requests,
+            task_log,
             clock,
         }
     }

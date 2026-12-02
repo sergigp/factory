@@ -52,8 +52,8 @@ it("should fail to run the checks if the factory refuses", async () => {
 
 it("should list the agent sessions, the latest first, each with its log", async () => {
   const sessions: AgentSession[] = [
-    { at: "2026-11-28T10:00:00Z", phase: "planning", outcome: null, log: "logs/a.jsonl" },
-    { at: "2026-11-29T10:00:00Z", phase: "building", outcome: "check failed: lint", log: "logs/b.jsonl" },
+    { at: "2026-11-28T10:00:00Z", phase: "planning", log: "logs/a.jsonl", ended: null, seconds: null, outcome: null },
+    { at: "2026-11-29T10:00:00Z", phase: "building", log: "logs/b.jsonl", ended: "the agent ended", seconds: 75, outcome: "done" },
   ];
   const user = userEvent.setup();
   const { asked } = renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={sessions} />);
@@ -61,6 +61,6 @@ it("should list the agent sessions, the latest first, each with its log", async 
   const rows = within(screen.getByRole("heading", { name: "Agent sessions" }).closest("section")!).getAllByRole("listitem");
   await user.click(within(rows[1]!).getByRole("button", { name: "Open log" }));
 
-  expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual(["Building · check failed: lint", "Planning"]);
+  expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual(["Building · done", "Planning"]);
   expect(asked.dialogs).toEqual([{ name: "log", slug: "shell-completions", log: "logs/a.jsonl" }]);
 });

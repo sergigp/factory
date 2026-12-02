@@ -34,7 +34,7 @@ it("should show a task with its questions, findings, history, plan and sessions"
     findings: [],
     history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }],
     plan_files: [{ path: "proposal.md", markdown: "## Why\n" }],
-    sessions: [{ at: "2026-12-01T10:15:00Z", phase: "planning", outcome: null, log: "20261201T101500Z-planning.jsonl" }],
+    sessions: [{ at: "2026-12-01T10:15:00Z", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null }],
   });
   expect(server.requests.map((request) => request.url)).toEqual([
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags",
@@ -66,8 +66,8 @@ it("should read the phase of a numbered session log", async () => {
   const detail = await factory.task("todo-cli", "add-tags");
 
   expect(detail.sessions).toEqual([
-    { at: "2026-12-01T10:15:00Z", phase: "building", outcome: null, log: "20261201T101500Z-building.jsonl" },
-    { at: "2026-12-01T10:15:00Z", phase: "building", outcome: null, log: "20261201T101500Z-building-2.jsonl" },
+    { at: "2026-12-01T10:15:00Z", phase: "building", log: "20261201T101500Z-building.jsonl", ended: null, seconds: null, outcome: null },
+    { at: "2026-12-01T10:15:00Z", phase: "building", log: "20261201T101500Z-building-2.jsonl", ended: null, seconds: null, outcome: null },
   ]);
 });
 

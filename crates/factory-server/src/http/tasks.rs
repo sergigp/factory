@@ -100,6 +100,17 @@ pub async fn history(
     ask(factory, project, Query::History { task }).await
 }
 
+/// `GET …/timeline`.
+pub async fn timeline(
+    State(factory): State<Factory>,
+    Segments((project, task)): OnTask,
+    Params(query): Params<RequestQuery>,
+) -> Answer {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    ask(factory, project, Query::Timeline { task }).await
+}
+
 /// `GET …/gate`. A gate that fails is still an answer: its view says so.
 pub async fn gate(
     State(factory): State<Factory>,
