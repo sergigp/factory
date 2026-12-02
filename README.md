@@ -231,11 +231,12 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 ```toml
 repository = "/path/to/the/repository"   # the project's identity
 base_branch = "main"
-# worktrees_dir = "~/somewhere"    # absolute, ~/..., or relative to the repo root
+# worktrees_dir = "~/somewhere"    # absolute, ~, ~/..., or relative to the repo root
+                                   # (relative puts worktrees inside the repository)
 
-# Per phase: the playbook its agent follows (a phase without one does not run), and
-# checks, commands the factory runs before the task may leave the phase. {task}
-# stands for the task's slug.
+# Per phase: the playbook its agent follows (a run refuses to start while the task's
+# phase or any later one has none), and checks, commands the factory runs, in the
+# order written, before the task may leave the phase. {task} stands for the task's slug.
 [planning]
 playbook = "openspec-plan"
 plan = "openspec/changes/{task}"   # where a task's plan goes, shown in `factory status`
@@ -257,7 +258,7 @@ lint = "cargo clippy -- -D warnings"
 # present to approve it. `factory init` writes these defaults.
 [agent]
 command = "claude"
-timeout_minutes = 60
+timeout_minutes = 60   # at least 1
 allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep",
                  "Bash(git *)", "Bash(gh *)", "Bash(factory *)", "Bash(openspec *)"]
 # model = "opus"
@@ -277,7 +278,7 @@ The server answers to its IP addresses and to `localhost`. To reach it by a name
 
 The desktop app's window, the front end's development server and the server's own pages may always call it; a page of any other origin is refused (`origin-not-allowed`). See [docs/server.md](docs/server.md#security).
 
-An agent may also run the program of every command the project declared (`Bash(cargo *)` for the commands above). A tool outside the list is refused without asking; `factory config` shows the list in effect.
+An agent may also run the program of every command the project declared (`Bash(cargo *)` for the commands above; for `! grep …` or `FOO=1 cargo test` it is `grep` or `cargo`). A tool outside the list is refused without asking; `factory config` shows the list in effect.
 
 Undeclared commands are simply not checked. That includes a phase's `checks`: the factory knows no plan format, so whether a plan validates or its tasks are done is checked only if the project declares a command for it. [playbooks/README.md](playbooks/README.md) has the checks for the OpenSpec set.
 
@@ -289,8 +290,8 @@ Nothing is written inside the repository. Each repository is a project under `~/
 
 - `~/.factory/playbooks/<name>.md`: the playbooks, shared by every project.
 - `~/.factory/server.toml`: the server's config, and next to it `~/.factory/scheduler.json`: what the scheduler is paused for.
-- `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused.
-- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `exploration.md` (planning's notes) and `logs/` (what each agent printed, one file per session) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
+- `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused, and so is one named `playbooks`.
+- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `exploration.md` (planning's notes) and `logs/` (what each agent printed, one file per session, `<time>-<phase>.jsonl`, with `-2`, `-3`… for sessions started in the same second) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
 
 ## Agent skills

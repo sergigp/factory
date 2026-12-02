@@ -24,6 +24,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Docs: README configuration section (playbook comment: a run refuses while the task's phase or any later one has no playbook; `worktrees_dir` comment: `~`, and that a relative dir puts worktrees inside the repository; checks run in written order) and `init`'s config comment (`PLAYBOOKS_HINT`), updating the test that pins the written config; update the `create_log` comment that says sessions share a log.
+- [x] 4.1 Docs: README configuration section (playbook comment: a run refuses while the task's phase or any later one has no playbook; `worktrees_dir` comment: `~`, and that a relative dir puts worktrees inside the repository; checks run in written order) and `init`'s config comment (`PLAYBOOKS_HINT`), updating the test that pins the written config; update the `create_log` comment that says sessions share a log.
 - [ ] 4.2 Run `scripts/run-tests.sh --lint --rust --web`; all pass.
 - [ ] 4.3 Manual (agent): with `FACTORY_HOME` in a temp dir and a temp git repo, start `factory serve --listen 127.0.0.1:<free port>`; `factory init`, write a config with `[building.checks]` `zeta` then `alpha` = `! true` / `FOO=1 true`, `timeout_minutes = 0`; check `factory config` lists `zeta` before `alpha` and allowed tools include `Bash(true *)` and no `Bash(! *)`/`Bash(FOO=1 *)`; check `factory run <task>` fails with the timeout problem; set `worktrees_dir = "~bob/x"` and check commands fail with the worktrees_dir message; `factory init` in a repo dir named `playbooks` fails; stop the server and delete the temp home.
