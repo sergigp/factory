@@ -35,9 +35,17 @@ mod tests {
                 project_view("todo-cli", "/code/todo-cli"),
             ]))
         );
+        let not_ready: String = without_playbooks()
+            .missing
+            .iter()
+            .map(|item| format!("    - {item}\n"))
+            .collect();
         assert_eq!(
             response.unwrap().to_string(),
-            "api       /code/api\ntodo-cli  /code/todo-cli\n"
+            format!(
+                "api       /code/api\n  not ready:\n{not_ready}todo-cli  /code/todo-cli\n  not \
+                 ready:\n{not_ready}"
+            )
         );
     }
 

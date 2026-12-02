@@ -18,7 +18,7 @@
 - [x] 2.10 `it_should_add_a_task_in_a_project_that_is_not_ready`: `add` succeeds.
 - [x] 2.11 `it_should_refuse_to_run_when_an_earlier_phase_has_no_playbook`: a publishing task, planning has no playbook → `project-not-ready`, no agent started (replaces the `not-ready-to-run` tests in `task_runner.rs`).
 - [x] 2.12 `it_should_report_readiness_after_init`: `init` reply has `readiness.ready: false` and the 4 playbooks; the text shows "not ready to run tasks yet:" lines.
-- [ ] 2.13 `it_should_list_projects_with_their_readiness`: `projects` JSON and text ("  not ready:" lines).
+- [x] 2.13 `it_should_list_projects_with_their_readiness`: `projects` JSON and text ("  not ready:" lines).
 - [ ] 2.14 `it_should_list_every_project_with_its_readiness`: `list --all` entries carry `readiness`; the text shows "not ready: …".
 - [ ] 2.15 `it_should_show_the_problem_line_in_the_task_status`: `TaskView` with `problem` set prints "problem: …"; `problem` is serialised as null when unset.
 - [ ] 2.16 `it_should_not_start_tasks_of_a_project_that_is_not_ready`: two projects; only the ready one's task starts; the other's task file is unchanged.

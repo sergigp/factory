@@ -649,6 +649,34 @@ fn it_should_list_every_project() {
 }
 
 #[test]
+fn it_should_list_projects_with_their_readiness() {
+    let home = tempfile::tempdir().unwrap();
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+
+    let response = outside(home.path()).query(&nowhere(home.path()), Query::Projects);
+
+    assert_eq!(
+        response.as_ref().map(ToString::to_string),
+        Ok(format!(
+            "todo-cli  /code/todo-cli\n  not ready:\n{}",
+            without_playbooks()
+                .missing
+                .iter()
+                .map(|item| format!("    - {item}\n"))
+                .collect::<String>()
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Projects(ProjectListView(vec![ProjectView {
+            name: "todo-cli".to_string(),
+            repository: "/code/todo-cli".to_string(),
+            readiness: without_playbooks(),
+        }])))
+    );
+}
+
+#[test]
 fn it_should_show_the_configuration_in_effect() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());

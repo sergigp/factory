@@ -38,9 +38,18 @@ impl fmt::Display for ProjectListView {
             .map(|project| project.name.len())
             .max()
             .unwrap_or(0);
-        self.0
-            .iter()
-            .try_for_each(|project| writeln!(f, "{:<width$}  {}", project.name, project.repository))
+        self.0.iter().try_for_each(|project| {
+            writeln!(f, "{:<width$}  {}", project.name, project.repository)?;
+            if project.readiness.ready {
+                return Ok(());
+            }
+            writeln!(f, "  not ready:")?;
+            project
+                .readiness
+                .missing
+                .iter()
+                .try_for_each(|item| writeln!(f, "    - {item}"))
+        })
     }
 }
 
