@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::finding::finding::Finding;
-use crate::domain::gate::gate_check::GateCheck;
+use crate::domain::gate::gate_check::{GateCheck, MISSING_WORKTREE};
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
@@ -113,7 +113,7 @@ impl GateChecker {
         let base = &config.base_branch;
         let worktree = Worktree::for_task(slug, base);
         Ok(match self.worktrees.find(&worktree)? {
-            None => GateCheck::fail(WORK_COMMITTED, "the task's worktree is missing"),
+            None => GateCheck::fail(WORK_COMMITTED, MISSING_WORKTREE),
             Some(state) if !state.is_clean() => GateCheck::fail(
                 WORK_COMMITTED,
                 format!(

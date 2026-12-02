@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Add `MISSING_WORKTREE` to `domain/gate/gate_check.rs` and use it for `work committed`'s missing-worktree detail in the gate checker; no behaviour change. Done when `scripts/run-tests.sh --rust` passes.
+- [x] 1.1 Add `MISSING_WORKTREE` to `domain/gate/gate_check.rs` and use it for `work committed`'s missing-worktree detail in the gate checker; no behaviour change. Done when `scripts/run-tests.sh --rust` passes.
 
 ## 2. Behaviour (TDD)
 
