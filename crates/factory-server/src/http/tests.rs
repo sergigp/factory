@@ -1666,10 +1666,7 @@ fn from_page(
     let request = ureq::request(method, &url(server, path))
         .set("Origin", origin)
         .timeout(Duration::from_secs(10));
-    let response = match request.call() {
-        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-        Err(error) => panic!("no answer: {error}"),
-    };
+    let response = response_of(request.call());
     (
         response.status(),
         response
@@ -1764,11 +1761,16 @@ fn with(request: ureq::Request, query: &[(&'static str, String)]) -> ureq::Reque
         .timeout(Duration::from_secs(10))
 }
 
-fn answer<T: DeserializeOwned>(result: Result<ureq::Response, ureq::Error>) -> (u16, T) {
-    let response = match result {
+/// The response, whatever its status: only a request that got none fails.
+fn response_of(result: Result<ureq::Response, ureq::Error>) -> ureq::Response {
+    match result {
         Ok(response) | Err(ureq::Error::Status(_, response)) => response,
         Err(error) => panic!("no answer: {error}"),
-    };
+    }
+}
+
+fn answer<T: DeserializeOwned>(result: Result<ureq::Response, ureq::Error>) -> (u16, T) {
+    let response = response_of(result);
     (response.status(), response.into_json().unwrap())
 }
 
@@ -1810,10 +1812,7 @@ fn follow(
     path: &str,
     query: &[(&'static str, String)],
 ) -> (u16, Result<ApiError, String>) {
-    let response = match with(ureq::get(&url(server, path)), query).call() {
-        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-        Err(error) => panic!("no answer: {error}"),
-    };
+    let response = response_of(with(ureq::get(&url(server, path)), query).call());
     match response.status() {
         200 => (200, Err(response.content_type().to_string())),
         status => (status, Ok(response.into_json().unwrap())),

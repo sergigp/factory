@@ -3,6 +3,7 @@ use std::pin::Pin;
 
 use axum::extract::State;
 use axum::response::sse::{Event as SseEvent, KeepAlive, KeepAliveStream, Sse};
+use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
@@ -38,16 +39,25 @@ pub async fn stream_of_task(
     let project = selector(project, &query)?;
     let task = task_named(task, &query);
     let listening = events.subscribe();
-    let followed = task.clone();
-    let project = run_blocking(move || {
-        factory.query(&project, Query::Status { task: followed })?;
-        factory.project_name(&project)
-    })
-    .await?;
+    let project = followed_project(factory, project, task.clone()).await?;
     let about = move |event: &Event| {
         event.project == project && event.task.as_deref() == Some(task.as_str())
     };
     Ok(sent_from(listening, about))
+}
+
+/// The name of the project whose task is followed, once the task is found
+/// as reading it would find it.
+async fn followed_project(
+    factory: Factory,
+    project: ProjectSelector,
+    task: String,
+) -> Result<String, HttpError> {
+    run_blocking(move || {
+        factory.query(&project, Query::Status { task })?;
+        factory.project_name(&project)
+    })
+    .await
 }
 
 fn sent(events: &EventBus, wanted: impl Fn(&Event) -> bool + Send + 'static) -> EventStream {
