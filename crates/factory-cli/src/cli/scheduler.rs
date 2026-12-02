@@ -4,7 +4,7 @@ use super::transport::SchedulerRequest;
 use factory_core::views::scheduler_view::SchedulerView;
 
 /// What the server's scheduler is doing. With `--project`, only what it
-/// runs and what waits in that project.
+/// runs, what waits and what it is paused for by name in that project.
 pub fn status(client: &Client) -> Result<SchedulerView, CliError> {
     let view = client.scheduler(SchedulerRequest::Status)?;
     Ok(match client.named_project() {
@@ -15,10 +15,27 @@ pub fn status(client: &Client) -> Result<SchedulerView, CliError> {
             queue: (view.queue.into_iter())
                 .filter(|queued| queued.project == project)
                 .collect(),
+            paused_projects: (view.paused_projects.into_iter())
+                .filter(|paused| *paused == project)
+                .collect(),
             ..view
         },
         None => view,
     })
+}
+
+/// What to tell a user who resumed the project named with `--project`
+/// and still sees it paused, because every project is.
+pub fn still_paused_note(client: &Client, view: &SchedulerView) -> Option<String> {
+    client
+        .named_project()
+        .filter(|_| view.paused)
+        .map(|project| {
+            format!(
+                "note: every project is paused, so '{project}' still starts no agent; \
+                 `factory scheduler resume` without --project resumes them all"
+            )
+        })
 }
 
 /// Stops the scheduler starting agents: for the project named with
@@ -80,6 +97,24 @@ mod tests {
     }
 
     #[test]
+    fn it_should_show_only_the_pauses_of_the_project_named() {
+        let dir = TestFactoryDir::new();
+        let server = serving(&dir);
+        initialise_project(&dir.home(), "api", "/code/api");
+        pause(&client_of(&server, here(&dir).named("api"))).unwrap();
+
+        let response = status(&client_of(&server, here(&dir).named("repository")));
+
+        assert_eq!(
+            response,
+            Ok(SchedulerView {
+                queue: vec![queued(false)],
+                ..nothing_running()
+            })
+        );
+    }
+
+    #[test]
     fn it_should_pause_every_project_if_none_is_named() {
         let dir = TestFactoryDir::new();
         let server = serving(&dir);
@@ -118,6 +153,45 @@ mod tests {
                 }),
             ]
         );
+    }
+
+    #[test]
+    fn it_should_note_that_the_project_named_stays_paused_while_everything_is() {
+        let dir = TestFactoryDir::new();
+        let server = serving(&dir);
+        pause(&client_of(&server, here(&dir))).unwrap();
+        let client = client_of(&server, here(&dir).named("repository"));
+        let view = resume(&client).unwrap();
+
+        let note = still_paused_note(&client, &view);
+
+        assert_eq!(
+            note,
+            Some(
+                "note: every project is paused, so 'repository' still starts no agent; \
+                 `factory scheduler resume` without --project resumes them all"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_note_nothing_when_the_project_named_runs_again() {
+        let dir = TestFactoryDir::new();
+        let server = serving(&dir);
+        let named = client_of(&server, here(&dir).named("repository"));
+        let everywhere = client_of(&server, here(&dir));
+        pause(&named).unwrap();
+        let resumed_by_name = resume(&named).unwrap();
+        pause(&everywhere).unwrap();
+        let resumed_everywhere = resume(&everywhere).unwrap();
+
+        let notes = [
+            still_paused_note(&named, &resumed_by_name),
+            still_paused_note(&everywhere, &resumed_everywhere),
+        ];
+
+        assert_eq!(notes, [None, None]);
     }
 
     #[test]

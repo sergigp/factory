@@ -131,7 +131,7 @@ Each agent is a separate process with an empty context. It knows nothing of the 
 
 ### The scheduler
 
-The scheduler is part of the server (`crates/factory-server/src/scheduler`). When the server starts and after every event, it lists the tasks whose next move is an agent's and that no agent runs, the one whose last change is oldest first, and starts a run for each while fewer than `max_agents` are at work (`[server] max_agents` in `~/.factory/server.toml`, 3 by default). A run is one task driven on a thread of its own, as described below, until its next move is not an agent's.
+The scheduler is part of the server (`crates/factory-server/src/scheduler`). When the server starts, after every event, and at least every `pass_interval_secs` seconds (`[server] pass_interval_secs`, 10 by default and at most 3600: it catches a task another process let go of), it lists the tasks whose next move is an agent's and that no agent runs, the one whose last change is oldest first, and starts a run for each while fewer than `max_agents` are at work (`[server] max_agents` in `~/.factory/server.toml`, 3 by default). A run is one task driven on a thread of its own, as described below, until its next move is not an agent's.
 
 | You type | What the scheduler does |
 |---|---|
@@ -139,7 +139,7 @@ The scheduler is part of the server (`crates/factory-server/src/scheduler`). Whe
 | `factory scheduler status` | Says whether it is paused, what runs and what waits. |
 | `factory scheduler pause [--project <p>]` | Starts no agent, for every project or for one. An agent at work finishes its phase, and the task's next phase waits. Kept in `~/.factory/scheduler.json`, so a restart does not forget it. |
 | `factory scheduler resume [--project <p>]` | Starts agents again. |
-| `factory run <task>` | Starts that task now: ahead of the others, past `max_agents`, and whatever is paused. With `--follow` it stays and prints what happens to the task until its next move is not an agent's. |
+| `factory run <task>` | Starts that task now: ahead of the others, past `max_agents`, and whatever is paused. Its run still takes one of the `max_agents` places: it jumps the queue, it does not add a place. With `--follow` it stays and prints what happens to the task until its next move is not an agent's. |
 | `factory run` | The same as `factory scheduler resume`. |
 
 A task whose agent cannot be started (the preflight below), or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again.

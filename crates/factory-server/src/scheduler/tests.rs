@@ -293,6 +293,48 @@ fn it_should_run_a_task_asked_for_ahead_of_the_queue_and_past_max_agents() {
 }
 
 #[test]
+fn it_should_keep_a_task_waiting_while_a_run_asked_for_holds_the_only_place() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 3), waiting("c-asked", 1)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    scheduler.run(&here(&dir), "c-asked".to_string()).unwrap();
+    hold.wait_for(1);
+    scheduler.schedule();
+    let held_back = scheduler.status();
+    hold.release(1);
+    let emptied = scheduler.wait_idle(LONG);
+    scheduler.schedule();
+    hold.wait_for(1);
+    let after = scheduler.status();
+    hold.release(1);
+
+    assert_eq!(
+        held_back,
+        Ok(SchedulerView {
+            running: vec![running("c-asked")],
+            queue: vec![queued("a-first", 3)],
+            ..idle(1)
+        })
+    );
+    assert!(emptied);
+    assert_eq!(
+        after,
+        Ok(SchedulerView {
+            running: vec![running("a-first")],
+            ..idle(1)
+        })
+    );
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec!["c-asked", "a-first"]);
+}
+
+#[test]
 fn it_should_run_a_task_asked_for_while_it_is_paused() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
@@ -855,7 +897,7 @@ fn it_should_start_nothing_once_it_is_stopped() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "internal",
+            "server-stopping",
             "the factory server is stopping: it starts no agent"
         ))
     );

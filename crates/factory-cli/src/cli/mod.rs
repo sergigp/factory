@@ -123,7 +123,9 @@ pub enum Commands {
     /// wait for one and even if the scheduler is paused. The server drives
     /// the task for as long as the next move is an agent's; this prints
     /// the task and returns. Without a task, resumes the scheduler, which
-    /// starts an agent for every task that waits on one.
+    /// starts an agent for every task that waits on one: for every project,
+    /// or with `--project` for that project only (it stays paused while
+    /// every project is).
     Run {
         task: Option<String>,
         /// Stay and print what happens to the task, until its next move is

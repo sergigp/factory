@@ -6,7 +6,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 
 use factory_core::api::Api;
@@ -26,6 +26,7 @@ use factory_core::infrastructure::repositories::file_task_repository::TaskReposi
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
     SLUG, after, clock, config_repository, idle, initialise_project, reported_in, slug,
     some_config, some_task, task_in, task_repository,
@@ -1103,6 +1104,34 @@ fn it_should_start_the_agents_of_the_tasks_that_wait_when_it_starts() {
             .collect::<Vec<_>>(),
         vec![Some("a question".to_string())]
     );
+}
+
+#[test]
+fn it_should_start_a_task_another_process_released_on_the_next_timed_pass() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let (starts, started_for) = mpsc::channel();
+    let asks = asks_a_human(&tasks);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
+        let _ = starts.send(session.slug.to_string());
+        asks(session)
+    })]));
+    let another_run = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap();
+    let config = ServerConfig {
+        max_agents: 1,
+        pass_interval_secs: 1,
+        ..ServerConfig::default()
+    };
+    let server = serve_with(api_with(&dir, &agents), &config);
+    // The passes the server makes as it starts are over well before this.
+    std::thread::sleep(Duration::from_millis(300));
+
+    drop(another_run);
+
+    assert_eq!(started_for.recv_timeout(LONG), Ok(SLUG.to_string()));
+    assert!(server.scheduler().wait_idle(LONG));
 }
 
 #[test]

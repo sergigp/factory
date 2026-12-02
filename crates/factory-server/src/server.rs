@@ -169,7 +169,8 @@ fn launch(
     );
     let serving = runtime.spawn(serve(listeners, router));
     runtime.spawn(wake_on_events(scheduler.clone(), events.subscribe()));
-    runtime.spawn(schedule(scheduler.clone()));
+    let interval = Duration::from_secs(config.pass_interval_secs);
+    runtime.spawn(schedule(scheduler.clone(), interval));
     Ok(RunningServer {
         addresses,
         serving,
@@ -203,11 +204,13 @@ async fn serve(listeners: Vec<TcpListener>, router: axum::Router) -> anyhow::Res
     }
 }
 
-/// Passes over the queue when the server starts, and again each time the
-/// scheduler is woken.
+/// Passes over the queue when the server starts, again each time the
+/// scheduler is woken, and at the latest `interval` after the last pass:
+/// a task freed outside the server (another process let go of it) wakes
+/// nothing.
 /// A pass that panics is said on the error stream, and the next one is
 /// made as if it had not: the scheduler never stops scheduling silently.
-async fn schedule(scheduler: Scheduler) {
+async fn schedule(scheduler: Scheduler, interval: Duration) {
     loop {
         let pass = scheduler.clone();
         match tokio::task::spawn_blocking(move || pass.schedule()).await {
@@ -218,7 +221,7 @@ async fn schedule(scheduler: Scheduler) {
             // The server is stopping: there is no pass to make.
             Err(_) => return,
         }
-        scheduler.woken().await;
+        let _ = tokio::time::timeout(interval, scheduler.woken()).await;
     }
 }
 

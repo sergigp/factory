@@ -155,10 +155,10 @@ Every command acts on the repository you are in, which the server finds from you
 | `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. `--all` lists the tasks of every project, from any directory. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
-| `run [<task>] [--follow]` | Ask the server to start the task's agent now: ahead of the tasks that wait for one, past `max_agents`, and even if the scheduler is paused. The server then drives the task for as long as the next move is an agent's: a fresh agent for its phase, the gate, the next phase. Prints the task and returns once the run holds it; with `--follow`, stays and prints what happens to the task (on the error stream) until its next move is not an agent's, then prints the task. Refused unless the next move is an agent's, the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. Without a task, resumes the scheduler (as `scheduler resume`) and prints its state. |
-| `scheduler status` | Show whether the scheduler is paused, the agents at work and the tasks that wait for one, in the order they will be started. A task whose agent could not be started, or whose run ended in an error, is shown with why: the scheduler leaves it until the task changes, or until `run` or `scheduler resume` asks again. With `--project`, only that project's tasks. |
+| `run [<task>] [--follow]` | Ask the server to start the task's agent now: ahead of the tasks that wait for one, past `max_agents`, and even if the scheduler is paused. Its run takes one of the `max_agents` places: it jumps the queue, it does not add a place. The server then drives the task for as long as the next move is an agent's: a fresh agent for its phase, the gate, the next phase. Prints the task and returns once the run holds it; with `--follow`, stays and prints what happens to the task (on the error stream) until its next move is not an agent's, then prints the task. Refused unless the next move is an agent's, the agent's command is installed, `gh` is logged in, and the task's phase and each one after it has a playbook. Without a task, resumes the scheduler (as `scheduler resume`: with `--project`, that project only) and prints its state. |
+| `scheduler status` | Show whether the scheduler is paused, the agents at work and the tasks that wait for one, in the order they will be started. A task whose agent could not be started, or whose run ended in an error, is shown with why: the scheduler leaves it until the task changes, or until `run` or `scheduler resume` asks again. With `--project`, only that project's tasks and pause by name (whether everything is paused is still shown). |
 | `scheduler pause` | Stop starting agents: for every project, or with `--project` for that one. The agents at work finish their phase; nothing is cancelled. The pause survives a restart of the server. |
-| `scheduler resume` | Start agents again: for every project, also the ones paused by name, or with `--project` for that one. |
+| `scheduler resume` | Start agents again: for every project, also the ones paused by name, or with `--project` for that one. A project resumed by name stays paused while every project is: the command says so on the error stream. |
 | `instructions <task>` | Print what the agent of the task's current phase is told. |
 | `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
 | `build <task>` | Ready-to-build → building: you approve the plan. |
@@ -195,6 +195,7 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `no-agent-works` | No agent works in the task's phase: nothing to run or instruct. |
 | `not-ready-to-run` | `run` without what the agent needs (command, `gh` login, playbooks). |
 | `already-running` | An agent is already running the task. |
+| `server-stopping` | `run` while the factory server is stopping: it starts no agent. Run it again once the server is back. |
 | `not-initialised` | The factory is not set up in this repository; run `factory init`. |
 | `decisions-pending` | Findings still wait for a decision after `answer`. |
 | `questions-pending` | `answer` with only a comment while questions still wait for an answer. |
@@ -267,6 +268,7 @@ The server has a file of its own, `~/.factory/server.toml`, read when it starts.
 ```toml
 [server]
 max_agents = 3         # how many agents the scheduler starts at once; at least 1
+pass_interval_secs = 10 # the scheduler also looks at the queue this often, for tasks freed outside the server; 1 to 3600
 allowed_origins = []   # more origins whose web pages may call the server, as "https://host[:port]"
 allowed_hosts = []     # names the server may be reached by, as "lab" or "lab.example.ts.net"
 ```
