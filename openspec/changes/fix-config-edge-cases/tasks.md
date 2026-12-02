@@ -18,7 +18,7 @@
 
 ## 3. Infrastructure adapters (TDD)
 
-- [ ] 3.1 Factory paths: `it_should_put_worktrees_in_the_home_directory_for_a_bare_tilde`.
+- [x] 3.1 Factory paths: `it_should_put_worktrees_in_the_home_directory_for_a_bare_tilde`.
 - [ ] 3.2 Factory paths: `it_should_number_session_logs_whose_name_is_taken` (`-3` when `<stem>` and `-2` exist).
 - [ ] 3.3 TOML config repository: `it_should_read_inline_table_checks_in_the_order_written`.
 

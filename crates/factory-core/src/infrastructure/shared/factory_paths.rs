@@ -45,12 +45,14 @@ impl FactoryPaths {
         }
     }
 
-    /// Uses the directory a project configured: absolute, starting with
-    /// `~/`, or relative to the repository root.
+    /// Uses the directory a project configured: absolute, `~` or starting
+    /// with `~/`, or relative to the repository root. Another user's home
+    /// (`~bob/...`) is refused.
     pub fn with_worktrees_dir(self, configured: &str) -> anyhow::Result<Self> {
         let worktrees_dir = match configured.strip_prefix("~/") {
             Some(rest) => home_dir().join(rest),
-            None if configured.len() > 1 && configured.starts_with('~') => anyhow::bail!(
+            None if configured == "~" => home_dir(),
+            None if configured.starts_with('~') => anyhow::bail!(
                 "worktrees_dir `{configured}` is not supported: use an absolute path, `~`, a \
                  path starting with `~/`, or one relative to the repository"
             ),
@@ -220,5 +222,16 @@ mod tests {
                 PathBuf::from("/code/todo-cli/.trees/add-due-dates"),
             ]
         );
+    }
+
+    #[test]
+    fn it_should_put_worktrees_in_the_home_directory_for_a_bare_tilde() {
+        let slug = TaskSlug::new("add-due-dates").unwrap();
+
+        let worktree = FactoryPaths::at("/code/todo-cli", "/home/me/.factory/todo-cli")
+            .with_worktrees_dir("~")
+            .map(|paths| paths.worktree(&slug));
+
+        assert_eq!(worktree.unwrap(), home_dir().join("add-due-dates"));
     }
 }
