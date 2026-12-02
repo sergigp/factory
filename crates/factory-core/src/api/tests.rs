@@ -37,6 +37,7 @@ use crate::infrastructure::repositories::toml_config_repository::{
 };
 use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
+use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
     now, playbook, playbook_repository, question, question_repository, reported_in, slug,
@@ -1088,6 +1089,35 @@ fn it_should_log_a_refused_run_without_changing_the_task() {
         }))
     );
     assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
+}
+
+#[test]
+fn it_should_log_nothing_when_the_task_is_already_running() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Planning)]);
+    let api = api(&dir);
+    let _running = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap();
+
+    let run = run(&api, &dir);
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        run,
+        Err(ApiError::new(
+            "already-running",
+            "an agent is already running task 'add-due-dates'"
+        ))
+    );
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![history("created", "backlog", "backlog", None)],
+        }))
+    );
 }
 
 /// When every test's clock says it is.
