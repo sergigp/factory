@@ -1310,6 +1310,26 @@ fn it_should_log_a_passing_gate_round() {
     );
 }
 
+#[test]
+fn it_should_log_nothing_for_a_gate_query() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
+    let api = api_over(&dir, checking(&dir, FakeCheckRunner::failing(&["lint"])));
+
+    api.query(&here(&dir), Query::Gate { task: task() })
+        .unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Timeline(TimelineView {
+            slug: "add-due-dates".to_string(),
+            entries: vec![history("created", "backlog", "backlog", None)],
+        }))
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
