@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::outcome::Outcome;
 use super::phase::Phase;
 use super::task::AGENT_STARTED;
 
@@ -19,5 +20,16 @@ impl HistoryEntry {
     /// Whether it records that an agent started on the task.
     pub fn is_agent_start(&self) -> bool {
         self.event == AGENT_STARTED
+    }
+
+    /// The outcome an agent reported, if this records one: `reported
+    /// <outcome>`, or `needs-human` for an agent that stopped for a human.
+    pub fn reported_outcome(&self) -> Option<Outcome> {
+        match self.event.as_str() {
+            "needs-human" => Some(Outcome::NeedsHuman),
+            event => event
+                .strip_prefix("reported ")
+                .and_then(|outcome| Outcome::parse(outcome).ok()),
+        }
     }
 }

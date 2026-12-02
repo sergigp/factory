@@ -71,10 +71,7 @@ impl Timeline {
         log: Vec<TaskLogEntry>,
         sessions: Vec<SessionStart>,
     ) -> Self {
-        let sessions: Vec<TimelineEntry> = sessions
-            .into_iter()
-            .map(|start| TimelineEntry::session(start, &log))
-            .collect();
+        let sessions = TimelineEntry::sessions(sessions, &history, &log);
         let mut entries: Vec<TimelineEntry> = history
             .into_iter()
             .filter(|entry| !entry.is_agent_start())
@@ -95,24 +92,59 @@ impl TimelineEntry {
         }
     }
 
-    /// A session, with how it ended when its end is in the log.
-    fn session(start: SessionStart, log: &[TaskLogEntry]) -> Self {
+    /// Each session, with how it ended when its end is in the log, and
+    /// what its agent reported: up to its end, or without one, before the
+    /// next session started.
+    fn sessions(
+        mut starts: Vec<SessionStart>,
+        history: &[HistoryEntry],
+        log: &[TaskLogEntry],
+    ) -> Vec<Self> {
+        starts.sort_by_key(|start| start.at);
+        let nexts: Vec<Option<DateTime<Utc>>> = starts
+            .iter()
+            .skip(1)
+            .map(|next| Some(next.at))
+            .chain(std::iter::once(None))
+            .collect();
+        starts
+            .into_iter()
+            .zip(nexts)
+            .map(|(start, next)| Self::session(start, next, history, log))
+            .collect()
+    }
+
+    fn session(
+        start: SessionStart,
+        next: Option<DateTime<Utc>>,
+        history: &[HistoryEntry],
+        log: &[TaskLogEntry],
+    ) -> Self {
         let end = log.iter().find_map(|entry| match &entry.event {
             TaskLogEvent::SessionEnded {
                 log,
                 ended,
                 seconds,
                 ..
-            } if *log == start.log => Some((ended.clone(), *seconds)),
+            } if *log == start.log => Some((entry.at, ended.clone(), *seconds)),
             _ => None,
         });
+        let within = |at: DateTime<Utc>| match (&end, next) {
+            (Some((ended_at, _, _)), _) => at <= *ended_at,
+            (None, Some(next)) => at < next,
+            (None, None) => true,
+        };
+        let outcome = history
+            .iter()
+            .filter(|entry| entry.at >= start.at && within(entry.at))
+            .find_map(HistoryEntry::reported_outcome);
         Self::Session {
             at: start.at,
             phase: start.phase,
             log: start.log,
-            ended: end.as_ref().map(|(ended, _)| ended.clone()),
-            seconds: end.map(|(_, seconds)| seconds),
-            outcome: None,
+            ended: end.as_ref().map(|(_, ended, _)| ended.clone()),
+            seconds: end.map(|(_, _, seconds)| seconds),
+            outcome,
         }
     }
 

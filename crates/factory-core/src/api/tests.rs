@@ -22,6 +22,7 @@ use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
 use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
@@ -1173,6 +1174,38 @@ fn it_should_show_a_session_once_without_its_agent_started_entry() {
     assert_eq!(history_events(response), vec!["created", "agent stalled"]);
 }
 
+#[test]
+fn it_should_give_a_session_the_outcome_its_agent_reported() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![reports(
+                tasks,
+                Outcome::Done,
+            )])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+    let response = api.query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![TimelineEntryView::Session {
+            at: LATER.to_string(),
+            phase: "planning".to_string(),
+            log: "20260101T010000Z-planning.jsonl".to_string(),
+            ended: Some("the agent ended".to_string()),
+            seconds: Some(0),
+            outcome: Some("done".to_string()),
+        }]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -1243,13 +1276,31 @@ fn an_hour_later() -> Arc<FixedClock> {
     Arc::new(FixedClock::new(now() + chrono::Duration::hours(1)))
 }
 
+fn in_worktree(phase: Phase) -> Task {
+    Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(phase)
+    }
+}
+
 /// A task in `phase`, in its worktree, whose next failed round blocks it.
 fn at_its_last_round(phase: Phase) -> Task {
     Task {
-        worktree_path: Some("/worktrees/add-due-dates".to_string()),
         failed_gates: phase.round_cap().unwrap(),
-        ..task_in(phase)
+        ..in_worktree(phase)
     }
+}
+
+/// An agent that writes its log, reports `outcome` as `factory report`
+/// does, and ends.
+fn reports(tasks: Arc<FileTaskRepository>, outcome: Outcome) -> AgentScript {
+    Box::new(move |session| {
+        writes_its_log(session);
+        OutcomeReporter::new(tasks.clone(), an_hour_later())
+            .report(&session.slug, outcome, None)
+            .unwrap();
+        AgentExit::Completed
+    })
 }
 
 /// An agent that writes its log and ends as `exit` says, having reported
