@@ -17,6 +17,6 @@ None: no adapter changes.
 
 ## 4. Verification
 
-- [ ] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui` passes.
+- [x] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui` passes.
 - [ ] 4.2 `docs/server.md`: say in the events row that `…/tasks/{t}/events` refuses an unknown project or task as `GET …/tasks/{t}` does.
 - [ ] 4.3 Manual (agent): `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temp dir; curl `…/projects/nope/tasks/x/events` (404 `project-not-found`), an unknown task of an initialised project (404 `not-found`), a known task's stream (200 `text/event-stream`), `/api/v1/bogus` with `Origin: https://elsewhere.example` (403) and without it (404), `/` with the foreign origin (200); stop the server and delete the temp dir.
