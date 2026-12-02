@@ -218,6 +218,34 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_resume_with_a_comment_while_questions_are_open() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        let asked = vec![
+            question("Q1", QuestionStatus::Open),
+            question("Q2", QuestionStatus::Open),
+        ];
+        let questions = question_repository(&dir, &asked);
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["write the plan now".to_string()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "questions-pending",
+                "Q1, Q2 wait(s) for an answer: factory answer add-due-dates \
+                 Q1=<answer> Q2=<answer>"
+            ))
+        );
+        assert_eq!(questions.list(&slug()).unwrap(), asked);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
+    }
+
+    #[test]
     fn it_should_fail_to_answer_a_question_that_cannot_be_answered() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[waiting_on_questions()]);

@@ -88,7 +88,7 @@ impl TaskAnswererApi for TaskAnswerer {
         let next = match (resumes, answers.is_empty() && decisions.is_empty()) {
             (true, _) => task.answer(note, comment, now)?,
             (false, false) => task.decide(note.unwrap_or_default(), comment, now),
-            (false, true) => return Err(not_answerable(slug, &undecided)),
+            (false, true) => return Err(not_answerable(&task, &undecided, &unanswered)),
         };
 
         self.save_findings(slug, &decided)?;
@@ -197,24 +197,29 @@ fn unanswered_after(questions: &[Question], answers: &[(QuestionId, String)]) ->
         .collect()
 }
 
-/// Why an answer with no decisions changes nothing: findings wait for one,
-/// or the task is not blocked.
-fn not_answerable(slug: &TaskSlug, undecided: &[FindingId]) -> AnswerError {
-    if undecided.is_empty() {
+/// Why a comment alone changes nothing: findings wait for a decision, the
+/// task is not blocked, or questions wait for an answer.
+fn not_answerable(task: &Task, undecided: &[FindingId], unanswered: &[QuestionId]) -> AnswerError {
+    let slug = task.slug.clone();
+    if !undecided.is_empty() {
+        return AnswerError::DecisionsPending {
+            slug,
+            waiting: listed(undecided, |id| id.to_string(), ", "),
+            decisions: listed(undecided, |id| format!("{id}=<fix|leave|plan>"), " "),
+        };
+    }
+    if task.blocked.is_none() || unanswered.is_empty() {
         return TaskError::NotBlocked.into();
     }
-    let ids = |render: fn(&FindingId) -> String, separator: &str| {
-        undecided
-            .iter()
-            .map(render)
-            .collect::<Vec<_>>()
-            .join(separator)
-    };
-    AnswerError::DecisionsPending {
-        slug: slug.clone(),
-        waiting: ids(|id| id.to_string(), ", "),
-        decisions: ids(|id| format!("{id}=<fix|leave|plan>"), " "),
+    AnswerError::QuestionsPending {
+        slug,
+        waiting: listed(unanswered, |id| id.to_string(), ", "),
+        answers: listed(unanswered, |id| format!("{id}=<answer>"), " "),
     }
+}
+
+fn listed<Id>(ids: &[Id], render: fn(&Id) -> String, separator: &str) -> String {
+    ids.iter().map(render).collect::<Vec<_>>().join(separator)
 }
 
 /// The answer as the task's history keeps it: `F2=fix, Q1=a; and keep it
