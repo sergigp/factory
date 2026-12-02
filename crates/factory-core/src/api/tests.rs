@@ -1041,6 +1041,23 @@ fn it_should_show_the_history_of_a_task_as_its_timeline() {
     );
 }
 
+#[test]
+fn it_should_fail_the_timeline_of_a_missing_task() {
+    let dir = TestFactoryDir::new();
+
+    let response = api(&dir).query(
+        &here(&dir),
+        Query::Timeline {
+            task: "ghost".to_string(),
+        },
+    );
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'ghost' not found"))
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
