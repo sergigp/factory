@@ -42,6 +42,9 @@ impl TaskLogRepository for FileTaskLogRepository {
 
     fn list(&self, slug: &TaskSlug) -> anyhow::Result<Vec<TaskLogEntry>> {
         let path = self.paths.factory_log(slug);
+        if !path.exists() {
+            return Ok(vec![]);
+        }
         let content = fs::read_to_string(&path)
             .with_context(|| format!("could not read {}", path.display()))?;
         Ok(content
@@ -104,6 +107,14 @@ mod tests {
             repository.list(&slug()).ok(),
             Some(vec![gate(), run_failed()])
         );
+    }
+
+    #[test]
+    fn it_should_read_no_entries_without_a_factory_log() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskLogRepository::new(dir.paths());
+
+        assert_eq!(repository.list(&slug()).ok(), Some(vec![]));
     }
 
     fn run_failed() -> TaskLogEntry {
