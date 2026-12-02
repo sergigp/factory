@@ -131,7 +131,7 @@ Each agent is a separate process with an empty context. It knows nothing of the 
 
 ### The scheduler
 
-The scheduler is part of the server (`crates/factory-server/src/scheduler`). When the server starts and after every event, it lists the tasks whose next move is an agent's and that no agent runs, the one whose last change is oldest first, and starts a run for each while fewer than `max_agents` are at work (`[server] max_agents` in `~/.factory/server.toml`, 3 by default). A run is one task driven on a thread of its own, as described below, until its next move is not an agent's.
+The scheduler is part of the server (`crates/factory-server/src/scheduler`). When the server starts, after every event, and at least every `pass_interval_secs` seconds (`[server] pass_interval_secs`, 60 by default: it catches a task another process let go of), it lists the tasks whose next move is an agent's and that no agent runs, the one whose last change is oldest first, and starts a run for each while fewer than `max_agents` are at work (`[server] max_agents` in `~/.factory/server.toml`, 3 by default). A run is one task driven on a thread of its own, as described below, until its next move is not an agent's.
 
 | You type | What the scheduler does |
 |---|---|
