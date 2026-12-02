@@ -176,6 +176,25 @@ mod tests {
     }
 
     #[test]
+    fn it_should_note_nothing_when_the_project_named_runs_again() {
+        let dir = TestFactoryDir::new();
+        let server = serving(&dir);
+        let named = client_of(&server, here(&dir).named("repository"));
+        let everywhere = client_of(&server, here(&dir));
+        pause(&named).unwrap();
+        let resumed_by_name = resume(&named).unwrap();
+        pause(&everywhere).unwrap();
+        let resumed_everywhere = resume(&everywhere).unwrap();
+
+        let notes = [
+            still_paused_note(&named, &resumed_by_name),
+            still_paused_note(&everywhere, &resumed_everywhere),
+        ];
+
+        assert_eq!(notes, [None, None]);
+    }
+
+    #[test]
     fn it_should_fail_to_pause_a_project_that_does_not_exist() {
         let dir = TestFactoryDir::new();
         let server = serving(&dir);
