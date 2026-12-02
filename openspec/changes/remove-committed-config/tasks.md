@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Nothing to create: design.md adds no types or signatures. Confirm the workspace builds and the existing tests pass (`scripts/run-tests.sh --rust`).
+- [x] 1.1 Nothing to create: design.md adds no types or signatures. Confirm the workspace builds and the existing tests pass (`scripts/run-tests.sh --rust`).
 
 ## 2. Behaviour (TDD)
 
