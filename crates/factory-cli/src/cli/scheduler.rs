@@ -4,7 +4,7 @@ use super::transport::SchedulerRequest;
 use factory_core::views::scheduler_view::SchedulerView;
 
 /// What the server's scheduler is doing. With `--project`, only what it
-/// runs and what waits in that project.
+/// runs, what waits and what it is paused for by name in that project.
 pub fn status(client: &Client) -> Result<SchedulerView, CliError> {
     let view = client.scheduler(SchedulerRequest::Status)?;
     Ok(match client.named_project() {
@@ -14,6 +14,9 @@ pub fn status(client: &Client) -> Result<SchedulerView, CliError> {
                 .collect(),
             queue: (view.queue.into_iter())
                 .filter(|queued| queued.project == project)
+                .collect(),
+            paused_projects: (view.paused_projects.into_iter())
+                .filter(|paused| *paused == project)
                 .collect(),
             ..view
         },
@@ -83,6 +86,24 @@ mod tests {
         let response = status(&client_of(&server, here(&dir).named("api")));
 
         assert_eq!(response, Ok(nothing_running()));
+    }
+
+    #[test]
+    fn it_should_show_only_the_pauses_of_the_project_named() {
+        let dir = TestFactoryDir::new();
+        let server = serving(&dir);
+        initialise_project(&dir.home(), "api", "/code/api");
+        pause(&client_of(&server, here(&dir).named("api"))).unwrap();
+
+        let response = status(&client_of(&server, here(&dir).named("repository")));
+
+        assert_eq!(
+            response,
+            Ok(SchedulerView {
+                queue: vec![queued(false)],
+                ..nothing_running()
+            })
+        );
     }
 
     #[test]
