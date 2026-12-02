@@ -398,6 +398,59 @@ fn it_should_fail_to_answer_with_an_unknown_decision() {
 }
 
 #[test]
+fn it_should_refuse_an_unknown_decision_word_before_checking_the_task_is_blocked() {
+    let dir = TestFactoryDir::new();
+    let working = task_in(Phase::Verification);
+    let tasks = task_repository(&dir, std::slice::from_ref(&working));
+    finding_repository(&dir, &[finding("F1", FindingStatus::Left)]);
+    let command = Command::Answer {
+        task: task(),
+        answers: vec![],
+        decisions: vec![FindingDecision {
+            finding: "F1".to_string(),
+            decision: "maybe".to_string(),
+        }],
+        comment: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "unknown decision 'maybe'; expected one of: fix, leave, plan"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![working]);
+}
+
+#[test]
+fn it_should_refuse_an_empty_answer_with_decisions_pending_while_findings_wait() {
+    let dir = TestFactoryDir::new();
+    let working = task_in(Phase::Verification);
+    let tasks = task_repository(&dir, std::slice::from_ref(&working));
+    finding_repository(&dir, &[finding("F2", FindingStatus::NeedsDecision)]);
+    let command = Command::Answer {
+        task: task(),
+        answers: vec![],
+        decisions: vec![],
+        comment: Some("looks fine".to_string()),
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "decisions-pending",
+            "F2 wait(s) for a decision: factory answer add-due-dates F2=<fix|leave|plan>"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![working]);
+}
+
+#[test]
 fn it_should_close_a_task_whose_pull_request_is_merged() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
