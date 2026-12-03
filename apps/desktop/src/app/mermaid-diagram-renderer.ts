@@ -28,8 +28,9 @@ export interface DiagramRenderer {
   draw(source: string): Promise<string>;
 }
 
-/** How the app asks `mermaid` to draw: inert diagrams, in the app's colours. `strict` escapes the
- * markup in labels and turns click directives off: a diagram's text is an agent's. */
+/** How the app asks `mermaid` to draw: inert diagrams, in the app's colours. A diagram's text is an
+ * agent's: `strict` turns click directives off and sanitises the output, and labels are SVG text, not
+ * HTML, since `strict` alone still lets a sanitised `<img>` from a label into the page. */
 export function mermaidConfig(style: CSSStyleDeclaration): MermaidConfig {
   const themeVariables = Object.fromEntries(
     Object.entries(THEME_VARIABLES)
@@ -39,6 +40,7 @@ export function mermaidConfig(style: CSSStyleDeclaration): MermaidConfig {
   return {
     startOnLoad: false,
     securityLevel: "strict",
+    htmlLabels: false,
     theme: "base",
     ...(style.fontFamily ? { fontFamily: style.fontFamily } : {}),
     themeVariables: { fontSize: "13px", ...themeVariables },
