@@ -909,6 +909,18 @@ textarea.input {
   background: var(--sunken);
 }
 
+.markdown .diagram-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.markdown .diagram-reason {
+  color: var(--danger-text);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
 /* Dialogs */
 
 .dialog {

@@ -8,6 +8,7 @@ import { renderInApp } from "../test-support/render-in-app";
 import { PlanViewer } from "./PlanViewer";
 
 const MODULES_TOUCHED = "```mermaid\n---\ntitle: Modules touched\n---\nflowchart LR\n  domain --> server\n```\n";
+const BROKEN = "```mermaid\nflowchat LR\n  a --> b\n```\n";
 
 it("should show the plan's first file, with a tab for each", async () => {
   await renderPlan();
@@ -121,6 +122,14 @@ it("should show a diagram's source while it is drawn", async () => {
 
   expect(screen.getByRole("tabpanel").querySelector("pre code.language-mermaid")).toHaveTextContent("flowchart LR domain --> server");
   expect(await screen.findByRole("figure", { name: "Modules touched" })).toBeInTheDocument();
+});
+
+it("should show the source and the reason when a diagram cannot be drawn", async () => {
+  await renderMarkdown(BROKEN);
+
+  expect(await screen.findByText("This diagram could not be drawn: Parse error: no diagram type detected for: flowchat LR")).toBeInTheDocument();
+  expect(screen.getByRole("tabpanel").querySelector("pre code.language-mermaid")).toHaveTextContent("flowchat LR a --> b");
+  expect(screen.queryByRole("figure")).not.toBeInTheDocument();
 });
 
 async function renderPlan() {

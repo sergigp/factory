@@ -2,7 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { DiagramRendererContext } from "../app/mermaid-diagram-renderer";
 import { diagramTitle } from "./diagram-title";
 
-type Drawing = { state: "drawing" } | { state: "drawn"; svg: string };
+type Drawing = { state: "drawing" } | { state: "drawn"; svg: string } | { state: "failed"; reason: string };
 
 /** A mermaid block: source while drawing, the figure once drawn, the source and reason if it failed. */
 export function DiagramBlock({ source }: { source: string }) {
@@ -12,7 +12,10 @@ export function DiagramBlock({ source }: { source: string }) {
 
   useEffect(() => {
     let current = true;
-    renderer.draw(source).then((svg) => current && setDrawing({ state: "drawn", svg }));
+    renderer.draw(source).then(
+      (svg) => current && setDrawing({ state: "drawn", svg }),
+      (error: unknown) => current && setDrawing({ state: "failed", reason: reasonOf(error) }),
+    );
     return () => {
       current = false;
     };
@@ -20,6 +23,14 @@ export function DiagramBlock({ source }: { source: string }) {
 
   if (drawing.state === "drawn") {
     return <figure className="diagram" aria-label={label} dangerouslySetInnerHTML={{ __html: drawing.svg }} />;
+  }
+  if (drawing.state === "failed") {
+    return (
+      <div className="diagram-failed">
+        <p className="diagram-reason">This diagram could not be drawn: {drawing.reason}</p>
+        <Source source={source} />
+      </div>
+    );
   }
   return <Source source={source} />;
 }
@@ -30,4 +41,8 @@ function Source({ source }: { source: string }) {
       <code className="language-mermaid">{source}</code>
     </pre>
   );
+}
+
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

@@ -12,7 +12,7 @@
 - [x] 2.4 `it("should label a diagram without a title as Diagram")`.
 - [x] 2.5 `it("should keep a code block in another language as code")`.
 - [x] 2.6 `it("should show a diagram's source while it is drawn")`.
-- [ ] 2.7 `it("should show the source and the reason when a diagram cannot be drawn")`: "This diagram could not be drawn: <reason>".
+- [x] 2.7 `it("should show the source and the reason when a diagram cannot be drawn")`: "This diagram could not be drawn: <reason>".
 - [ ] 2.8 `it("should draw the other diagrams of a file when one cannot be drawn")`: draws queued one at a time.
 - [ ] 2.9 `it("should show a diagram's source and the diagram again")`: "Show source" / "Show diagram".
 - [ ] 2.10 `it("should open a diagram at full size")`: "Full size" opens `DiagramDialog` at 100%.

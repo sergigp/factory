@@ -1,6 +1,8 @@
 import type { MermaidConfig } from "mermaid";
 import type { MermaidLibrary } from "../app/mermaid-diagram-renderer";
 
+const KNOWN_TYPES = ["flowchart", "graph", "sequenceDiagram", "classDiagram", "stateDiagram-v2"];
+
 /** A stand-in for `mermaid`, which cannot lay out a diagram in jsdom. */
 export interface FakeMermaid extends MermaidLibrary {
   /** The config it was last initialized with. */
@@ -19,8 +21,17 @@ export const fakeMermaid: FakeMermaid = {
     fakeMermaid.config = config;
     fakeMermaid.initializations += 1;
   },
-  parse: async () => ({}),
-  render: async (id, text) => ({ svg: `<svg id="${id}" data-source="${escape(withoutFrontmatter(text))}"></svg>` }),
+  parse: async (text) => {
+    const type = withoutFrontmatter(text).split("\n")[0]?.trim() ?? "";
+    if (!KNOWN_TYPES.some((known) => type.startsWith(known))) {
+      throw new Error(`Parse error: no diagram type detected for: ${type}`);
+    }
+    return {};
+  },
+  render: async (id, text) => {
+    await fakeMermaid.parse(text);
+    return { svg: `<svg id="${id}" data-source="${escape(withoutFrontmatter(text))}"></svg>` };
+  },
 };
 
 function withoutFrontmatter(text: string): string {

@@ -26,8 +26,10 @@ export function createMermaidDiagramRenderer(load: () => Promise<{ default: Merm
   return {
     draw: async (source) => {
       library ??= initialized(load);
+      const mermaid = await library;
+      await mermaid.parse(source);
       drawn += 1;
-      const { svg } = await (await library).render(`diagram-${drawn}`, source);
+      const { svg } = await mermaid.render(`diagram-${drawn}`, source);
       return svg;
     },
   };
