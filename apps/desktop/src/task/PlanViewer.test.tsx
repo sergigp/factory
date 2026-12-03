@@ -196,6 +196,13 @@ it("should not follow a link inside a diagram", async () => {
   expect({ inBlock, inDialog }).toEqual({ inBlock: false, inDialog: false });
 });
 
+it("should not load the diagram library for a plan without diagrams", async () => {
+  await renderMarkdown("```rust\npub fn apply() {}\n```\n", createMermaidDiagramRenderer(() => import("mermaid")));
+
+  await waitFor(() => expect(screen.getByRole("tabpanel").querySelector("pre code")).toBeInTheDocument());
+  expect(fakeMermaid.initializations).toBe(0);
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
