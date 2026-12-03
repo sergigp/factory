@@ -102,6 +102,12 @@ it("should draw a mermaid block as a figure labelled by its title", async () => 
   expect(screen.queryByText(/flowchart LR/)).not.toBeInTheDocument();
 });
 
+it("should label a diagram without a title as Diagram", async () => {
+  await renderMarkdown("```mermaid\nflowchart LR\n  a --> b\n```\n");
+
+  expect(await screen.findByRole("figure", { name: "Diagram" })).toContainElement(document.querySelector("svg"));
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);

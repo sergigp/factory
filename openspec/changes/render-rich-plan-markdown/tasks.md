@@ -9,7 +9,7 @@
 - [x] 2.1 `it("should render a table in a plan file")`: `remark-gfm` in `PlanMarkdown`; CSS for tables (borders, horizontal scroll when wide).
 - [x] 2.2 `it("should render task list items with checkboxes that cannot be changed")`.
 - [x] 2.3 `it("should draw a mermaid block as a figure labelled by its title")`: `pre` override routes `language-mermaid` to `DiagramBlock`; the renderer parses and renders through the library; `diagramTitle` reads the frontmatter.
-- [ ] 2.4 `it("should label a diagram without a title as Diagram")`.
+- [x] 2.4 `it("should label a diagram without a title as Diagram")`.
 - [ ] 2.5 `it("should keep a code block in another language as code")`.
 - [ ] 2.6 `it("should show a diagram's source while it is drawn")`.
 - [ ] 2.7 `it("should show the source and the reason when a diagram cannot be drawn")`: "This diagram could not be drawn: <reason>".
