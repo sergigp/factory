@@ -8,7 +8,8 @@
 - Theme `base` with `themeVariables` read from the app's CSS variables, not mermaid's `default` theme; light only.
 - Full size is a dialog the block opens itself, not a `DialogRequest`: the SVG is the block's state, not something App can rebuild. Zoom sets the SVG's width (scrolls), not a CSS `transform` (would not scroll).
 - Tests: `vi.mock("mermaid")` in `test-setup.ts` with a fake library; real mermaid runs only in the e2e spec (jsdom cannot lay out SVG).
-- New: `PlanMarkdown`, `DiagramBlock`, `DiagramDialog`, `diagramTitle`, port `DiagramRenderer` + `createMermaidDiagramRenderer`, `mermaidConfig`. Changed: `PlanViewer`.
+- New: `PlanMarkdown`, `DiagramBlock`, `DiagramDialog`, `diagramTitle`, port `DiagramRenderer` + `createMermaidDiagramRenderer` + `DiagramRendererContext`, `MermaidLibrary`, `mermaidConfig`. Changed: `PlanViewer`.
+- Renderer reached through a React context defaulting to the page's singleton, not a prop: tests 14-15 give a fresh one to count loads.
 - API, CLI, stored files: none. Dependencies: `mermaid`, `remark-gfm`.
 - Out of scope: dark mode, diagrams outside the plan viewer, links in plans (unchanged).
 - Assumptions: zoom 25–400% in 25% steps starting at 100%; the source is shown while a diagram loads; a diagram's label is its frontmatter `title`, else "Diagram"; bundle measured once (`vite build` before/after) and reported in the PR, not gated in CI.
@@ -99,7 +100,7 @@ export function PlanMarkdown({ markdown }: { markdown: string }): JSX.Element;
 ```tsx
 // apps/desktop/src/task/DiagramBlock.tsx
 /** A mermaid block: source while drawing, the figure once drawn, the source and reason if it failed. */
-export function DiagramBlock({ source, renderer = diagramRenderer }: { source: string; renderer?: DiagramRenderer }): JSX.Element;
+export function DiagramBlock({ source }: { source: string }): JSX.Element; // renderer from DiagramRendererContext
 ```
 
 ```ts
@@ -120,17 +121,25 @@ export interface DiagramRenderer {
   /** The diagram as SVG markup; rejects with the library's message when it cannot be drawn. */
   draw(source: string): Promise<string>;
 }
+/** What the renderer uses of `mermaid`. */
+export interface MermaidLibrary {
+  initialize(config: MermaidConfig): void;
+  parse(text: string): Promise<unknown>;
+  render(id: string, text: string): Promise<{ svg: string }>;
+}
 export function mermaidConfig(style: CSSStyleDeclaration): MermaidConfig;
-export function createMermaidDiagramRenderer(load: () => Promise<{ default: Mermaid }>): DiagramRenderer;
+export function createMermaidDiagramRenderer(load: () => Promise<{ default: MermaidLibrary }>): DiagramRenderer;
 /** The renderer of the page: loads `mermaid` on its first diagram. */
 export const diagramRenderer: DiagramRenderer;
+/** The renderer diagram blocks draw with; tests give a fresh one to count loads. */
+export const DiagramRendererContext: React.Context<DiagramRenderer>; // default: diagramRenderer
 ```
 
 ```ts
 // apps/desktop/src/test-support/fake-mermaid.ts  (vi.mock("mermaid") in test-setup.ts)
 /** A stand-in library: draws `<svg><text>source</text></svg>`, throws "Parse error: ..." on a source
  * whose diagram type it does not know, records the config it was initialized with. */
-export const fakeMermaid: Mermaid & { config: MermaidConfig | undefined; initializations: number };
+export const fakeMermaid: MermaidLibrary & { config: MermaidConfig | undefined; initializations: number };
 ```
 
 ## Call Stack

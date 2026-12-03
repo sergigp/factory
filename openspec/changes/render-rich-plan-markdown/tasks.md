@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Add `mermaid` and `remark-gfm` to `apps/desktop` (`npm install`, lockfile committed). Create every type and signature in design.md's ## Types & Signatures, in the files it names, with trivial bodies: `PlanMarkdown` (renders `<Markdown>` as today), `DiagramBlock` (shows the source in a `pre`), `DiagramDialog` (uses `Dialog`, shows nothing but its title), `diagramTitle` (returns `undefined`), `DiagramRenderer` / `mermaidConfig` / `createMermaidDiagramRenderer` / `diagramRenderer` (`draw` resolves `""`), and `test-support/fake-mermaid.ts` wired with `vi.mock("mermaid")` in `test-setup.ts`. `PlanViewer` renders `PlanMarkdown`. Done when `scripts/run-tests.sh --lint --web` passes with no new tests.
+- [x] 1.1 Add `mermaid` and `remark-gfm` to `apps/desktop` (`npm install`, lockfile committed). Create every type and signature in design.md's ## Types & Signatures, in the files it names, with trivial bodies: `PlanMarkdown` (renders `<Markdown>` as today), `DiagramBlock` (shows the source in a `pre`), `DiagramDialog` (uses `Dialog`, shows nothing but its title), `diagramTitle` (returns `undefined`), `DiagramRenderer` / `mermaidConfig` / `createMermaidDiagramRenderer` / `diagramRenderer` (`draw` resolves `""`), and `test-support/fake-mermaid.ts` wired with `vi.mock("mermaid")` in `test-setup.ts`. `PlanViewer` renders `PlanMarkdown`. Done when `scripts/run-tests.sh --lint --web` passes with no new tests.
 
 ## 2. Behaviour (TDD)
 

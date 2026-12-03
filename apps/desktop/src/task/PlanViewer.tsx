@@ -1,9 +1,9 @@
 import { useState } from "react";
-import Markdown from "react-markdown";
 import type { PlanFile, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openInEditor, planFilePath } from "../app/open-outside";
 import { messageOf } from "../app/useBoard";
+import { PlanMarkdown } from "./PlanMarkdown";
 
 /** The plan as its markdown files, one at a time. */
 export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
@@ -42,7 +42,7 @@ export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
       </div>
       <p className="path mono">{file.path}</p>
       <article className="markdown" role="tabpanel">
-        <Markdown>{file.markdown}</Markdown>
+        <PlanMarkdown markdown={file.markdown} />
       </article>
     </div>
   );
