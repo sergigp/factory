@@ -1,6 +1,20 @@
 import { createContext } from "react";
 import type { MermaidConfig } from "mermaid";
 
+/** Mermaid's theme variables, from the app's CSS custom properties. */
+const THEME_VARIABLES: Record<string, string> = {
+  background: "--surface",
+  primaryColor: "--ground",
+  primaryBorderColor: "--border-strong",
+  primaryTextColor: "--text",
+  secondaryColor: "--agent-soft",
+  tertiaryColor: "--sunken",
+  clusterBkg: "--sunken",
+  clusterBorder: "--border",
+  lineColor: "--muted",
+  textColor: "--text",
+};
+
 /** What the renderer uses of the `mermaid` library. */
 export interface MermaidLibrary {
   initialize(config: MermaidConfig): void;
@@ -14,9 +28,21 @@ export interface DiagramRenderer {
   draw(source: string): Promise<string>;
 }
 
-/** How the app asks `mermaid` to draw: inert diagrams, in the app's colours. */
+/** How the app asks `mermaid` to draw: inert diagrams, in the app's colours. `strict` escapes the
+ * markup in labels and turns click directives off: a diagram's text is an agent's. */
 export function mermaidConfig(style: CSSStyleDeclaration): MermaidConfig {
-  return { fontFamily: style.fontFamily };
+  const themeVariables = Object.fromEntries(
+    Object.entries(THEME_VARIABLES)
+      .map(([variable, property]) => [variable, style.getPropertyValue(property).trim()])
+      .filter(([, value]) => value !== ""),
+  );
+  return {
+    startOnLoad: false,
+    securityLevel: "strict",
+    theme: "base",
+    ...(style.fontFamily ? { fontFamily: style.fontFamily } : {}),
+    themeVariables: { fontSize: "13px", ...themeVariables },
+  };
 }
 
 /** A renderer over `mermaid`, loaded by `load` on its first diagram. */

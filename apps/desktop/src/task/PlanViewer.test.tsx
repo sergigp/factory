@@ -2,7 +2,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { saveSettings } from "../api/settings";
+import { createMermaidDiagramRenderer, DiagramRendererContext, type DiagramRenderer } from "../app/mermaid-diagram-renderer";
 import { boardTask, theFake } from "../test-support/fake-board";
+import { fakeMermaid } from "../test-support/fake-mermaid";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { PlanViewer } from "./PlanViewer";
@@ -166,12 +168,28 @@ it("should open a diagram at full size", async () => {
   expect(within(dialog).getByText("100%")).toBeInTheDocument();
 });
 
+it("should draw diagrams with the strict security level", async () => {
+  document.documentElement.style.setProperty("--text", "#111111");
+  document.documentElement.style.setProperty("--border-strong", "#222222");
+  await renderMarkdown(MODULES_TOUCHED, createMermaidDiagramRenderer(() => import("mermaid")));
+
+  await screen.findByRole("figure", { name: "Modules touched" });
+  expect(fakeMermaid.config).toMatchObject({
+    startOnLoad: false,
+    securityLevel: "strict",
+    theme: "base",
+    themeVariables: { primaryTextColor: "#111111", primaryBorderColor: "#222222" },
+  });
+  document.documentElement.removeAttribute("style");
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
 }
 
-async function renderMarkdown(markdown: string) {
+async function renderMarkdown(markdown: string, renderer?: DiagramRenderer) {
   const detail = await theFake().task("todo-cli", "add-due-dates");
-  return renderInApp(<PlanViewer task={detail.task} files={[{ path: "openspec/changes/add-due-dates/design.md", markdown }]} />);
+  const viewer = <PlanViewer task={detail.task} files={[{ path: "openspec/changes/add-due-dates/design.md", markdown }]} />;
+  return renderInApp(renderer ? <DiagramRendererContext value={renderer}>{viewer}</DiagramRendererContext> : viewer);
 }

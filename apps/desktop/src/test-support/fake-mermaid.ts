@@ -53,3 +53,9 @@ function withoutFrontmatter(text: string): string {
 function escape(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/\n/g, "&#10;");
 }
+
+/** Forgets what the library was initialized with. */
+export function resetFakeMermaid() {
+  fakeMermaid.config = undefined;
+  fakeMermaid.initializations = 0;
+}
