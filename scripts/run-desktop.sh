@@ -49,9 +49,12 @@ if [[ ${#missing[@]} -gt 0 ]]; then
 fi
 
 if [[ ! -f "${desktop}/node_modules/.package-lock.json" ||
+  ! -x "${desktop}/node_modules/.bin/tauri" ||
   "${desktop}/package-lock.json" -nt "${desktop}/node_modules/.package-lock.json" ]]; then
   printf '==> installing apps/desktop dependencies\n'
-  npm --prefix "${desktop}" ci --no-audit --no-fund
+  # --include=dev: the Tauri CLI is a devDependency, and npm leaves those out
+  # when NODE_ENV=production is set in the shell.
+  npm --prefix "${desktop}" ci --include=dev --no-audit --no-fund
 fi
 
 printf '==> running the desktop app (%s)\n' "$(git -C "${repo}" rev-parse --short HEAD)"
