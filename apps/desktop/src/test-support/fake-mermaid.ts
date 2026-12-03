@@ -9,8 +9,9 @@ export interface FakeMermaid extends MermaidLibrary {
   initializations: number;
 }
 
-/** A stand-in library: draws `<svg><text>source</text></svg>`, throws "Parse error: ..." on a source
- * whose diagram type it does not know, records the config it was initialized with. */
+/** A stand-in library: draws `<svg data-source="<the diagram without its frontmatter>">`, throws
+ * "Parse error: ..." on a source whose diagram type it does not know, records the config it was
+ * initialized with. */
 export const fakeMermaid: FakeMermaid = {
   config: undefined,
   initializations: 0,
@@ -19,5 +20,13 @@ export const fakeMermaid: FakeMermaid = {
     fakeMermaid.initializations += 1;
   },
   parse: async () => ({}),
-  render: async (id) => ({ svg: `<svg id="${id}"></svg>` }),
+  render: async (id, text) => ({ svg: `<svg id="${id}" data-source="${escape(withoutFrontmatter(text))}"></svg>` }),
 };
+
+function withoutFrontmatter(text: string): string {
+  return text.replace(/^---\n[\s\S]*?\n---\n/, "").trimEnd();
+}
+
+function escape(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/\n/g, "&#10;");
+}

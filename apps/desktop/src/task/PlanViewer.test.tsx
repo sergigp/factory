@@ -7,6 +7,8 @@ import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { PlanViewer } from "./PlanViewer";
 
+const MODULES_TOUCHED = "```mermaid\n---\ntitle: Modules touched\n---\nflowchart LR\n  domain --> server\n```\n";
+
 it("should show the plan's first file, with a tab for each", async () => {
   await renderPlan();
 
@@ -90,6 +92,14 @@ it("should render task list items with checkboxes that cannot be changed", async
     [true, true],
     [false, true],
   ]);
+});
+
+it("should draw a mermaid block as a figure labelled by its title", async () => {
+  await renderMarkdown(MODULES_TOUCHED);
+
+  const figure = await screen.findByRole("figure", { name: "Modules touched" });
+  expect(figure.querySelector("svg")).toHaveAttribute("data-source", "flowchart LR\n  domain --> server");
+  expect(screen.queryByText(/flowchart LR/)).not.toBeInTheDocument();
 });
 
 async function renderPlan() {

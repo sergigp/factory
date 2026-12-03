@@ -21,8 +21,16 @@ export function mermaidConfig(style: CSSStyleDeclaration): MermaidConfig {
 
 /** A renderer over `mermaid`, loaded by `load` on its first diagram. */
 export function createMermaidDiagramRenderer(load: () => Promise<{ default: MermaidLibrary }>): DiagramRenderer {
-  void load;
-  return { draw: async () => "" };
+  let library: Promise<MermaidLibrary> | undefined;
+  let drawn = 0;
+  return {
+    draw: async (source) => {
+      library ??= initialized(load);
+      drawn += 1;
+      const { svg } = await (await library).render(`diagram-${drawn}`, source);
+      return svg;
+    },
+  };
 }
 
 /** The renderer of the page: loads `mermaid` on its first diagram. */
@@ -30,3 +38,9 @@ export const diagramRenderer: DiagramRenderer = createMermaidDiagramRenderer(() 
 
 /** The renderer the diagrams of a plan are drawn with. */
 export const DiagramRendererContext = createContext<DiagramRenderer>(diagramRenderer);
+
+async function initialized(load: () => Promise<{ default: MermaidLibrary }>): Promise<MermaidLibrary> {
+  const { default: mermaid } = await load();
+  mermaid.initialize(mermaidConfig(getComputedStyle(document.documentElement)));
+  return mermaid;
+}
