@@ -203,6 +203,14 @@ it("should not load the diagram library for a plan without diagrams", async () =
   expect(fakeMermaid.initializations).toBe(0);
 });
 
+it("should load the diagram library once for several diagrams", async () => {
+  await renderMarkdown(MODULES_TOUCHED + "\n```mermaid\nsequenceDiagram\n  app ->> server: GET\n```\n", createMermaidDiagramRenderer(() => import("mermaid")));
+
+  expect(await screen.findByRole("figure", { name: "Modules touched" })).toBeInTheDocument();
+  expect(await screen.findByRole("figure", { name: "Diagram" })).toBeInTheDocument();
+  expect(fakeMermaid.initializations).toBe(1);
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
