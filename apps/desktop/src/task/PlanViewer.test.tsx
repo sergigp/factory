@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { saveSettings } from "../api/settings";
@@ -75,7 +75,20 @@ it("should say a task has no plan files yet", async () => {
   expect(screen.getByText("This task has no plan files yet.")).toBeInTheDocument();
 });
 
+it("should render a table in a plan file", async () => {
+  await renderMarkdown("| Module | Change |\n| --- | --- |\n| domain | new |\n| server | changed |\n");
+
+  const table = screen.getByRole("table");
+  expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual(["ModuleChange", "domainnew", "serverchanged"]);
+  expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Module", "Change"]);
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
+}
+
+async function renderMarkdown(markdown: string) {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  return renderInApp(<PlanViewer task={detail.task} files={[{ path: "openspec/changes/add-due-dates/design.md", markdown }]} />);
 }

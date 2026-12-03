@@ -882,6 +882,28 @@ textarea.input {
   border-radius: 8px;
 }
 
+.markdown .table-scroll {
+  overflow-x: auto;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  border: 1px solid var(--border);
+}
+
+.markdown th {
+  font-weight: 600;
+  background: var(--sunken);
+}
+
 /* Dialogs */
 
 .dialog {
