@@ -116,6 +116,13 @@ it("should keep a code block in another language as code", async () => {
   expect(screen.getAllByRole("figure")).toHaveLength(1);
 });
 
+it("should show a diagram's source while it is drawn", async () => {
+  await renderMarkdown(MODULES_TOUCHED);
+
+  expect(screen.getByRole("tabpanel").querySelector("pre code.language-mermaid")).toHaveTextContent("flowchart LR domain --> server");
+  expect(await screen.findByRole("figure", { name: "Modules touched" })).toBeInTheDocument();
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
