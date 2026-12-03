@@ -83,6 +83,15 @@ it("should render a table in a plan file", async () => {
   expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Module", "Change"]);
 });
 
+it("should render task list items with checkboxes that cannot be changed", async () => {
+  await renderMarkdown("- [x] done\n- [ ] to do\n");
+
+  expect(screen.getAllByRole("checkbox").map((box) => [(box as HTMLInputElement).checked, (box as HTMLInputElement).disabled])).toEqual([
+    [true, true],
+    [false, true],
+  ]);
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);

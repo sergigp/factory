@@ -882,6 +882,11 @@ textarea.input {
   border-radius: 8px;
 }
 
+.markdown .contains-task-list {
+  padding-left: 4px;
+  list-style: none;
+}
+
 .markdown .table-scroll {
   overflow-x: auto;
 }
