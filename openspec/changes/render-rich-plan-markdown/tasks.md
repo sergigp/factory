@@ -29,7 +29,7 @@ Real `mermaid` in Chromium. The fake agent (`e2e-tests/fakes/agent.mjs`) gets a 
 
 - [x] 3.1 `test("a plan's table and diagrams are drawn, and a broken diagram shows its source")`.
 - [ ] 3.2 `test("a diagram cannot run a script or navigate")`.
-- [ ] 3.3 `test("the board does not load the diagram library")`.
+- [x] 3.3 `test("the board does not load the diagram library")`.
 
 ## 4. Verification
 
