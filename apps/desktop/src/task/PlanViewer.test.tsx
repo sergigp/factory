@@ -154,6 +154,18 @@ it("should show a diagram's source and the diagram again", async () => {
   expect(figure.querySelector("svg")).not.toBeNull();
 });
 
+it("should open a diagram at full size", async () => {
+  const user = userEvent.setup();
+  await renderMarkdown(MODULES_TOUCHED);
+  const figure = await screen.findByRole("figure", { name: "Modules touched" });
+
+  await user.click(within(figure).getByRole("button", { name: "Full size" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Modules touched" });
+  expect(dialog.querySelector("svg")).toHaveAttribute("data-source", "flowchart LR\n  domain --> server");
+  expect(within(dialog).getByText("100%")).toBeInTheDocument();
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);

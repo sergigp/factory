@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { DiagramRendererContext } from "../app/mermaid-diagram-renderer";
+import { DiagramDialog } from "../dialogs/DiagramDialog";
 import { diagramTitle } from "./diagram-title";
 
 type Drawing = { state: "drawing" } | { state: "drawn"; svg: string } | { state: "failed"; reason: string };
@@ -37,14 +38,19 @@ export function DiagramBlock({ source }: { source: string }) {
 
 function DrawnDiagram({ label, source, svg }: { label: string; source: string; svg: string }) {
   const [showSource, setShowSource] = useState(false);
+  const [fullSize, setFullSize] = useState(false);
   return (
     <figure className="diagram" aria-label={label}>
       <div className="diagram-tools">
         <button type="button" className="button compact" onClick={() => setShowSource(!showSource)}>
           {showSource ? "Show diagram" : "Show source"}
         </button>
+        <button type="button" className="button compact" onClick={() => setFullSize(true)}>
+          Full size
+        </button>
       </div>
       {showSource ? <Source source={source} /> : <div className="diagram-drawing" dangerouslySetInnerHTML={{ __html: svg }} />}
+      {fullSize && <DiagramDialog title={label} svg={svg} onClose={() => setFullSize(false)} />}
     </figure>
   );
 }

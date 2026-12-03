@@ -958,6 +958,18 @@ textarea.input {
   border: 0;
 }
 
+.dialog.wide {
+  width: calc(100vw - 40px);
+}
+
+.dialog.wide .dialog-body {
+  max-height: calc(100vh - 180px);
+}
+
+.diagram-full {
+  overflow: auto;
+}
+
 .dialog::backdrop {
   background: rgba(29, 29, 31, 0.45);
 }

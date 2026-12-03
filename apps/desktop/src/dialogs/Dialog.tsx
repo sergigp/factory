@@ -7,10 +7,12 @@ interface Props {
   onClose(): void;
   children: ReactNode;
   footer?: ReactNode;
+  /** As wide as the window allows, for what does not fit the usual width. */
+  wide?: boolean;
 }
 
 /** A modal over the app. Escape and a click outside close it. */
-export function Dialog({ title, subtitle, onClose, children, footer }: Props) {
+export function Dialog({ title, subtitle, onClose, children, footer, wide = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export function Dialog({ title, subtitle, onClose, children, footer }: Props) {
   return (
     <dialog
       ref={dialog}
-      className="dialog"
+      className={wide ? "dialog wide" : "dialog"}
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();
