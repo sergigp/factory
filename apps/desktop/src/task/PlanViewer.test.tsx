@@ -132,6 +132,14 @@ it("should show the source and the reason when a diagram cannot be drawn", async
   expect(screen.queryByRole("figure")).not.toBeInTheDocument();
 });
 
+it("should draw the other diagrams of a file when one cannot be drawn", async () => {
+  await renderMarkdown(BROKEN + "\n" + MODULES_TOUCHED + "\n```mermaid\nsequenceDiagram\n  app ->> server: GET\n```\n");
+
+  expect(await screen.findByText(/^This diagram could not be drawn:/)).toBeInTheDocument();
+  expect(await screen.findByRole("figure", { name: "Modules touched" })).toBeInTheDocument();
+  expect(await screen.findByRole("figure", { name: "Diagram" })).toBeInTheDocument();
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);

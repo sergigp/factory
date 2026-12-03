@@ -3,6 +3,9 @@ import type { MermaidLibrary } from "../app/mermaid-diagram-renderer";
 
 const KNOWN_TYPES = ["flowchart", "graph", "sequenceDiagram", "classDiagram", "stateDiagram-v2"];
 
+/** `mermaid.render` is not re-entrant: the fake refuses a render while another is in progress. */
+let rendering = false;
+
 /** A stand-in for `mermaid`, which cannot lay out a diagram in jsdom. */
 export interface FakeMermaid extends MermaidLibrary {
   /** The config it was last initialized with. */
@@ -12,8 +15,8 @@ export interface FakeMermaid extends MermaidLibrary {
 }
 
 /** A stand-in library: draws `<svg data-source="<the diagram without its frontmatter>">`, throws
- * "Parse error: ..." on a source whose diagram type it does not know, records the config it was
- * initialized with. */
+ * "Parse error: ..." on a source whose diagram type it does not know and on a render while another
+ * is in progress, records the config it was initialized with. */
 export const fakeMermaid: FakeMermaid = {
   config: undefined,
   initializations: 0,
@@ -29,7 +32,16 @@ export const fakeMermaid: FakeMermaid = {
     return {};
   },
   render: async (id, text) => {
-    await fakeMermaid.parse(text);
+    if (rendering) {
+      throw new Error("render called while another render is in progress");
+    }
+    rendering = true;
+    try {
+      await fakeMermaid.parse(text);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      rendering = false;
+    }
     return { svg: `<svg id="${id}" data-source="${escape(withoutFrontmatter(text))}"></svg>` };
   },
 };

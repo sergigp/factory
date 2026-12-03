@@ -22,15 +22,21 @@ export function mermaidConfig(style: CSSStyleDeclaration): MermaidConfig {
 /** A renderer over `mermaid`, loaded by `load` on its first diagram. */
 export function createMermaidDiagramRenderer(load: () => Promise<{ default: MermaidLibrary }>): DiagramRenderer {
   let library: Promise<MermaidLibrary> | undefined;
+  let queue: Promise<unknown> = Promise.resolve();
   let drawn = 0;
   return {
-    draw: async (source) => {
-      library ??= initialized(load);
-      const mermaid = await library;
-      await mermaid.parse(source);
-      drawn += 1;
-      const { svg } = await mermaid.render(`diagram-${drawn}`, source);
-      return svg;
+    draw: (source) => {
+      const loaded = (library ??= initialized(load));
+      const drawing = queue.then(async () => {
+        const mermaid = await loaded;
+        await mermaid.parse(source);
+        drawn += 1;
+        const { svg } = await mermaid.render(`diagram-${drawn}`, source);
+        return svg;
+      });
+      // One at a time: `mermaid.render` is not re-entrant.
+      queue = drawing.catch(() => undefined);
+      return drawing;
     },
   };
 }
