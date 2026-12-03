@@ -21,7 +21,7 @@
 - [x] 2.13 `it("should not follow a link inside a diagram")`.
 - [x] 2.14 `it("should not load the diagram library for a plan without diagrams")`.
 - [x] 2.15 `it("should load the diagram library once for several diagrams")`.
-- [ ] 2.16 Add a mermaid block (after the `rust` block, so existing `pre code` queries still find it first) and a table to the fake's sample plan (`fake-seed.ts` `dueDatesPlan` design.md); verify `npm run dev:fake` shows them and `npm --prefix apps/desktop test` passes.
+- [x] 2.16 Add a mermaid block (after the `rust` block, so existing `pre code` queries still find it first) and a table to the fake's sample plan (`fake-seed.ts` `dueDatesPlan` design.md); verify `npm run dev:fake` shows them and `npm --prefix apps/desktop test` passes.
 
 ## 3. Infrastructure adapters (TDD)
 
