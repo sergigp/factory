@@ -22,7 +22,7 @@ export function DiagramBlock({ source }: { source: string }) {
   }, [renderer, source]);
 
   if (drawing.state === "drawn") {
-    return <figure className="diagram" aria-label={label} dangerouslySetInnerHTML={{ __html: drawing.svg }} />;
+    return <DrawnDiagram label={label} source={source} svg={drawing.svg} />;
   }
   if (drawing.state === "failed") {
     return (
@@ -33,6 +33,20 @@ export function DiagramBlock({ source }: { source: string }) {
     );
   }
   return <Source source={source} />;
+}
+
+function DrawnDiagram({ label, source, svg }: { label: string; source: string; svg: string }) {
+  const [showSource, setShowSource] = useState(false);
+  return (
+    <figure className="diagram" aria-label={label}>
+      <div className="diagram-tools">
+        <button type="button" className="button compact" onClick={() => setShowSource(!showSource)}>
+          {showSource ? "Show diagram" : "Show source"}
+        </button>
+      </div>
+      {showSource ? <Source source={source} /> : <div className="diagram-drawing" dangerouslySetInnerHTML={{ __html: svg }} />}
+    </figure>
+  );
 }
 
 function Source({ source }: { source: string }) {

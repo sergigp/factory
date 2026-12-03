@@ -140,6 +140,20 @@ it("should draw the other diagrams of a file when one cannot be drawn", async ()
   expect(await screen.findByRole("figure", { name: "Diagram" })).toBeInTheDocument();
 });
 
+it("should show a diagram's source and the diagram again", async () => {
+  const user = userEvent.setup();
+  await renderMarkdown(MODULES_TOUCHED);
+  const figure = await screen.findByRole("figure", { name: "Modules touched" });
+
+  await user.click(within(figure).getByRole("button", { name: "Show source" }));
+
+  expect(figure.querySelector("svg")).toBeNull();
+  expect(figure.querySelector("pre code")).toHaveTextContent("title: Modules touched --- flowchart LR domain --> server");
+  await user.click(within(figure).getByRole("button", { name: "Show diagram" }));
+  expect(figure.querySelector("pre")).toBeNull();
+  expect(figure.querySelector("svg")).not.toBeNull();
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);

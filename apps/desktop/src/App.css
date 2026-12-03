@@ -909,6 +909,33 @@ textarea.input {
   background: var(--sunken);
 }
 
+.markdown .diagram {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.markdown .diagram-tools {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.markdown .diagram-drawing {
+  display: flex;
+  justify-content: center;
+}
+
+.markdown .diagram-drawing svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .markdown .diagram-failed {
   display: flex;
   flex-direction: column;
