@@ -27,7 +27,7 @@
 
 Real `mermaid` in Chromium. The fake agent (`e2e-tests/fakes/agent.mjs`) gets a planning action `rich-plan`: the `plan` action's proposal plus a GFM table, a titled flowchart, a broken diagram, a node labelled `<img src=x onerror=...>` and a `click … href` node. New spec `e2e-tests/tests/plan-viewer.spec.js`, with a row in `docs/testing.md`'s spec table.
 
-- [ ] 3.1 `test("a plan's table and diagrams are drawn, and a broken diagram shows its source")`.
+- [x] 3.1 `test("a plan's table and diagrams are drawn, and a broken diagram shows its source")`.
 - [ ] 3.2 `test("a diagram cannot run a script or navigate")`.
 - [ ] 3.3 `test("the board does not load the diagram library")`.
 

@@ -44,7 +44,7 @@ The suites by hand:
 - a temp directory with `FACTORY_HOME`, a `todo-cli` repository with one commit on `main`, and a playbook for every phase;
 - `factory serve --listen 127.0.0.1:0`, started from `FACTORY_BIN` and stopped (SIGTERM, with its agents) when the test ends; the page's `baseURL` is that server, which serves the board at `/`;
 - the project set up through `factory init`, then its config edited as a user would: the agent's `command`, the phases' playbooks, a planning check (`plan written`) and a `test` command, so every gate can pass or fail;
-- `fakes/agent.mjs` as the agent: it acts through the command line against the server that started it (`question add`, `finding add`, `finding fixed`, `report`), commits in the worktree, and opens the pull request with `gh pr create`. What it does in each session is scripted per phase by the test (`factory.scriptAgent({ planning: ['ask', 'plan'] })`; `hold` waits for `factory.release(phase)`); with nothing scripted it does the phase's work and reports done;
+- `fakes/agent.mjs` as the agent: it acts through the command line against the server that started it (`question add`, `finding add`, `finding fixed`, `report`), commits in the worktree, and opens the pull request with `gh pr create`. What it does in each session is scripted per phase by the test (`factory.scriptAgent({ planning: ['ask', 'plan'] })`; `hold` waits for `factory.release(phase)`); with nothing scripted it does the phase's work and reports done (`rich-plan` writes a plan with a table and diagrams);
 - `fakes/bin/gh` first on the server's `PATH`: logged in, with the pull requests kept in the state directory, where `factory.merge(slug)` merges one.
 
 Setup goes through the server's API and the command line, never through the task files. A test that fails keeps its trace, screenshot, and the server's and the agent's logs under `e2e-tests/test-results/`.
@@ -55,6 +55,7 @@ Setup goes through the server's API and the command line, never through the task
 | `refusals.spec.js` | A gate that keeps failing (the checks and their output on the board, then a comment that gets planning going); the factory's refusal to start an agent it cannot find, in its own words; a cancel that would lose uncommitted work; a short name that is taken. |
 | `live-updates.spec.js` | The board and a task's page following the agent and another client through the event stream, without a reload. |
 | `findings.spec.js` | A finding decided on the board: fixed, then published; or sent back to planning as a gap in the plan. |
+| `plan-viewer.spec.js` | A plan as the board shows it, drawn by the real diagram library: a GFM table, a diagram with its source and full size, a diagram that cannot be drawn shown as its source with the reason, a diagram that cannot run a script or navigate, and the library loaded only once a plan has a diagram. |
 
 ```bash
 cargo build -p factory-cli --features web-ui

@@ -25,6 +25,44 @@ const slug = git('rev-parse', '--abbrev-ref', 'HEAD')
 const task = JSON.parse(factory('status', slug, '--json'))
 const phase = task.phase
 
+// What \`rich-plan\` adds to the plan.
+const RICH_PLAN = `
+## Where it changes
+
+| Module | Change |
+| --- | --- |
+| domain | new |
+| server | changed |
+
+## Diagrams
+
+\`\`\`mermaid
+---
+title: Modules touched
+---
+flowchart LR
+  classDef new fill:#d4f5d4,stroke:#2e7d32
+  subgraph core[packages/domain]
+    theme[settings/theme.ts]:::new
+  end
+  theme --> router[http/settings.ts]
+\`\`\`
+
+\`\`\`mermaid
+flowchat LR
+  a --> b
+\`\`\`
+
+\`\`\`mermaid
+---
+title: Untrusted labels
+---
+flowchart LR
+  bad["<img src=x onerror=window.__pwned=1>"] --> linked[elsewhere]
+  click linked "https://example.com/elsewhere"
+\`\`\`
+`
+
 const behaviours = {
   planning: {
     // One question with two options, then the task waits on a human.
@@ -41,20 +79,12 @@ const behaviours = {
     },
     // The plan, with the answers it was given, committed.
     plan() {
-      const answers = JSON.parse(factory('question', 'list', slug, '--json'))
-      const lines = (Array.isArray(answers) ? answers : answers.questions ?? [])
-        .filter((question) => question.status === 'answered')
-        .map((question) => `- ${question.question} ${answerText(question)}`)
-      const dir = join('plan', slug)
-      mkdirSync(dir, { recursive: true })
-      writeFileSync(
-        join(dir, 'proposal.md'),
-        `# Plan for ${slug}\n\n${task.description}\n\n## Decisions\n\n${lines.join('\n') || '- none asked'}\n` +
-          (task.note ? `\n## Why it is planned again\n\n${task.note}\n` : '') +
-          (task.comment ? `\n## What you said\n\n${task.comment}\n` : ''),
-      )
-      commit(`plan ${slug}`)
-      factory('report', slug, 'done')
+      writePlan('')
+    },
+    // The plan with what the board draws: a table, diagrams, one of them broken,
+    // one with markup in a label and one with a link.
+    'rich-plan'() {
+      writePlan(RICH_PLAN)
     },
     // Says it is done without writing the plan: the gate must catch it.
     'skip-plan'() {
@@ -132,6 +162,26 @@ if (behaviour !== 'nothing') {
 log(`ended ${phase} ${slug}`)
 
 /** The first behaviour scripted for the phase, taken off its list. */
+
+// Writes the plan, with the answers it was given and \`extra\` after them, commits it and reports done.
+function writePlan(extra) {
+  const answers = JSON.parse(factory('question', 'list', slug, '--json'))
+  const lines = (Array.isArray(answers) ? answers : answers.questions ?? [])
+    .filter((question) => question.status === 'answered')
+    .map((question) => `- ${question.question} ${answerText(question)}`)
+  const dir = join('plan', slug)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'proposal.md'),
+    `# Plan for ${slug}\n\n${task.description}\n\n## Decisions\n\n${lines.join('\n') || '- none asked'}\n` +
+      (task.note ? `\n## Why it is planned again\n\n${task.note}\n` : '') +
+      (task.comment ? `\n## What you said\n\n${task.comment}\n` : '') +
+      extra,
+  )
+  commit(`plan ${slug}`)
+  factory('report', slug, 'done')
+}
+
 function next(phase) {
   const file = join(STATE, 'agent', phase)
   const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : []
