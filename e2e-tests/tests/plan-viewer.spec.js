@@ -43,6 +43,7 @@ test('a diagram cannot run a script or navigate', async ({ page, factory }) => {
   await untrusted.getByText('elsewhere').click()
 
   await expect(untrusted.locator('img')).toHaveCount(0)
+  await expect(untrusted.locator('svg')).toContainText('<img src="x">')
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined()
   expect(page.url()).toBe(url)
   await expect(untrusted).toBeVisible()
