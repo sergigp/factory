@@ -16,7 +16,7 @@
 - [x] 2.8 `it("should draw the other diagrams of a file when one cannot be drawn")`: draws queued one at a time.
 - [x] 2.9 `it("should show a diagram's source and the diagram again")`: "Show source" / "Show diagram".
 - [x] 2.10 `it("should open a diagram at full size")`: "Full size" opens `DiagramDialog` at 100%.
-- [ ] 2.11 `it("should zoom a full-size diagram between 25% and 400%")`: zoom sets the SVG's width, the dialog body scrolls.
+- [x] 2.11 `it("should zoom a full-size diagram between 25% and 400%")`: zoom sets the SVG's width, the dialog body scrolls.
 - [ ] 2.12 `it("should draw diagrams with the strict security level")`: `mermaidConfig` with `securityLevel: "strict"`, `startOnLoad: false`, theme `base` from the CSS variables.
 - [ ] 2.13 `it("should not follow a link inside a diagram")`.
 - [ ] 2.14 `it("should not load the diagram library for a plan without diagrams")`.
