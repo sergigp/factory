@@ -4,6 +4,7 @@
 
 - Drawn in the browser with `mermaid` loaded by `import("mermaid")` on first use, not on the server: the server stays a Rust binary with no Node/Chrome, and the fake and `dev:fake` get diagrams too.
 - `securityLevel: "strict"`, not `sandbox` (an iframe fights the CSP and sizing) nor `loose`; the block also cancels clicks on links inside a diagram, since a link would navigate the Tauri window.
+- Labels drawn as SVG text (`htmlLabels: false`), not HTML: under `strict`, mermaid 12 still lets a sanitised `<img>` from a label into the page; as SVG text the markup shows as (sanitised) text. Side effect: long labels wrap at a fixed width, sometimes mid-word.
 - `mermaid.parse` before `mermaid.render`, renders queued one at a time: a failed render leaves stray nodes in `<body>` and `render` is not re-entrant.
 - Theme `base` with `themeVariables` read from the app's CSS variables, not mermaid's `default` theme; light only.
 - Full size is a dialog the block opens itself, not a `DialogRequest`: the SVG is the block's state, not something App can rebuild. Zoom sets the SVG's width (scrolls), not a CSS `transform` (would not scroll).
@@ -153,7 +154,7 @@ Render a plan file:
 Renderer (`createMermaidDiagramRenderer`):
 - first `draw` → `load()` → `mermaid.initialize(mermaidConfig(getComputedStyle(document.documentElement)))`, memoised promise.
 - each `draw` chained on the previous one → `await mermaid.parse(source)` → `mermaid.render("diagram-" + ++n, source)` → `svg`.
-- `mermaidConfig` → `{ startOnLoad: false, securityLevel: "strict", theme: "base", fontFamily, themeVariables: { primaryColor: --surface, primaryBorderColor: --border-strong, primaryTextColor: --text, lineColor: --muted, ... } }`.
+- `mermaidConfig` → `{ startOnLoad: false, securityLevel: "strict", htmlLabels: false, theme: "base", fontFamily, themeVariables: { primaryColor: --surface, primaryBorderColor: --border-strong, primaryTextColor: --text, lineColor: --muted, ... } }`.
 
 ## Test Plan
 
@@ -178,5 +179,5 @@ Behaviour tests (`PlanViewer.test.tsx` and `DiagramDialog.test.tsx`, React compo
 Infrastructure tests (real `mermaid` in Chromium, `e2e-tests/tests/plan-viewer.spec.js` against `factory serve --features web-ui`):
 
 16. `test("a plan's table and diagrams are drawn, and a broken diagram shows its source")`: the fake agent's plan → a `table`, a figure with an `svg` holding the node labels, full size opens, the broken block shows the reason and its source.
-17. `test("a diagram cannot run a script or navigate")`: a label `<img src=x onerror=...>` → no dialog/console script effect, no `img` inside the figure; clicking a `click … href` node keeps the page's URL.
+17. `test("a diagram cannot run a script or navigate")`: a label `<img src=x onerror=...>` → no script runs, no `img` inside the figure, the label reads `<img src="x">`; clicking a `click … href` node keeps the page's URL.
 18. `test("the board does not load the diagram library")`: opening the board requests no `mermaid` chunk; opening the plan does.

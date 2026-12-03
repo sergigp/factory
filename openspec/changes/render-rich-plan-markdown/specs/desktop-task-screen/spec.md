@@ -59,11 +59,11 @@ Each drawn diagram SHALL offer "Full size", which opens a dialog titled by the d
 - **THEN** the zoom reads 125% and the diagram is drawn larger
 
 ### Requirement: Diagrams are untrusted
-A diagram SHALL be drawn as inert content: no script, event handler or markup from its text SHALL run or reach the page, and its click directives (`click`, `call`, `href`) SHALL do nothing. Labels SHALL show their text as written.
+A diagram SHALL be drawn as inert content: no script, event handler or markup from its text SHALL run or reach the page as an element, and its click directives (`click`, `call`, `href`) SHALL do nothing. Markup in a label SHALL be shown as text, with what makes it unsafe (such as event handler attributes) removed.
 
 #### Scenario: Script in a label
 - **WHEN** a diagram's node label is `<img src=x onerror=alert(1)>`
-- **THEN** the diagram is drawn, no script runs and the page gains no `img` element from it
+- **THEN** the diagram is drawn, no script runs, the page gains no `img` element from it and the label reads `<img src="x">`
 
 #### Scenario: Click directive
 - **WHEN** a flowchart has `click A "https://example.com"` and the user clicks node A
