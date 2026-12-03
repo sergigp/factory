@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { DiagramRendererContext } from "../app/mermaid-diagram-renderer";
 import { DiagramDialog } from "../dialogs/DiagramDialog";
 import { diagramTitle } from "./diagram-title";
+import { cancelLinkClicks } from "./inert-links";
 
 type Drawing = { state: "drawing" } | { state: "drawn"; svg: string } | { state: "failed"; reason: string };
 
@@ -49,7 +50,7 @@ function DrawnDiagram({ label, source, svg }: { label: string; source: string; s
           Full size
         </button>
       </div>
-      {showSource ? <Source source={source} /> : <div className="diagram-drawing" dangerouslySetInnerHTML={{ __html: svg }} />}
+      {showSource ? <Source source={source} /> : <div className="diagram-drawing" onClick={cancelLinkClicks} dangerouslySetInnerHTML={{ __html: svg }} />}
       {fullSize && <DiagramDialog title={label} svg={svg} onClose={() => setFullSize(false)} />}
     </figure>
   );

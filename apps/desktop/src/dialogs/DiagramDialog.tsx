@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { cancelLinkClicks } from "../task/inert-links";
 import { Dialog } from "./Dialog";
 
 const MIN_ZOOM = 25;
@@ -44,7 +45,7 @@ export function DiagramDialog({ title, svg, onClose }: Props) {
         </>
       }
     >
-      <div ref={drawing} className="diagram-full" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div ref={drawing} className="diagram-full" onClick={cancelLinkClicks} dangerouslySetInnerHTML={{ __html: svg }} />
     </Dialog>
   );
 }

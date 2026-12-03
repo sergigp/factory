@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { saveSettings } from "../api/settings";
@@ -181,6 +181,19 @@ it("should draw diagrams with the strict security level", async () => {
     themeVariables: { primaryTextColor: "#111111", primaryBorderColor: "#222222" },
   });
   document.documentElement.removeAttribute("style");
+});
+
+it("should not follow a link inside a diagram", async () => {
+  const user = userEvent.setup();
+  const linked: DiagramRenderer = { draw: async () => '<svg><a href="https://example.com"><text>domain</text></a></svg>' };
+  await renderMarkdown(MODULES_TOUCHED, linked);
+  const figure = await screen.findByRole("figure", { name: "Modules touched" });
+
+  const inBlock = fireEvent.click(within(figure).getByText("domain"));
+  await user.click(within(figure).getByRole("button", { name: "Full size" }));
+  const inDialog = fireEvent.click(within(screen.getByRole("dialog", { name: "Modules touched" })).getByText("domain"));
+
+  expect({ inBlock, inDialog }).toEqual({ inBlock: false, inDialog: false });
 });
 
 async function renderPlan() {
