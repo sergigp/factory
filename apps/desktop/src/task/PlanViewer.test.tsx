@@ -108,6 +108,14 @@ it("should label a diagram without a title as Diagram", async () => {
   expect(await screen.findByRole("figure", { name: "Diagram" })).toContainElement(document.querySelector("svg"));
 });
 
+it("should keep a code block in another language as code", async () => {
+  await renderMarkdown("```rust\npub fn apply() {}\n```\n\n" + MODULES_TOUCHED);
+
+  await screen.findByRole("figure", { name: "Modules touched" });
+  expect(screen.getByRole("tabpanel").querySelector("pre code.language-rust")).toHaveTextContent("pub fn apply() {}");
+  expect(screen.getAllByRole("figure")).toHaveLength(1);
+});
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
