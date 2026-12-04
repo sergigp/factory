@@ -236,6 +236,22 @@ it("should notify a session that reported nothing", async () => {
   ]);
 });
 
+it("should notify a session that ended with nothing more to say", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "building", waits_on: "agent" })])],
+    timeline: async () => [session({ outcome: "done" })],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown.map((shown) => shown.body)).toEqual(["Building agent finished after 1m 15s."]);
+});
+
 it("should not notify an ended phase that waits on the human", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();

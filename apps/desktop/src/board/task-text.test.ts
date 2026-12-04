@@ -89,6 +89,22 @@ it("should say a paused task waits for the scheduler", () => {
   expect([need, statusOf(waiting, READY, NOW, queued).text, needWaitsOnYou(need)]).toEqual(["paused", "Waiting: the scheduler is paused", false]);
 });
 
+it("should leave a queued task with a problem idle and waiting on you", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [{ project: "todo-cli", task: "export-json", paused: false, problem: "task 'export-json' has no worktree to work in" }],
+  };
+  const queued = queueEntry(status, "todo-cli", "export-json");
+  const stuck = task({ slug: "export-json", phase: "building", problem: "task 'export-json' has no worktree to work in" });
+  const need = needOf(stuck, READY, queued);
+
+  expect([need, needWaitsOnYou(need), statusOf(stuck, READY, NOW, queued).text]).toEqual([
+    "agent-idle",
+    true,
+    "Waiting on you: task 'export-json' has no worktree to work in",
+  ]);
+});
+
 it("should not count a queued or paused task as waiting on you, unless the scheduler is not known", () => {
   const status: SchedulerStatus = {
     running: [],
