@@ -6,7 +6,7 @@
 
 ## Behaviour
 
-- [ ] `it("should count the tasks in progress by phase and the cancelled ones")` in `Board.test.tsx` (replacing "should count the tasks in progress and the cancelled ones"): the top bar shows "5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)" and "2 cancelled".
+- [x] `it("should count the tasks in progress by phase and the cancelled ones")` in `Board.test.tsx` (replacing "should count the tasks in progress and the cancelled ones"): the top bar shows "5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)" and "2 cancelled".
 - [ ] `it("should say how many tasks are in progress in each phase")` in `task-text.test.ts`: the breakdown in phase order, phases with none left out, "verifying" for verification, backlog/published/closed/cancelled not counted.
 - [ ] `it("should say no task is in progress without a breakdown")` in `task-text.test.ts`: "0 tasks in progress".
 - [ ] `it("should say a single task in progress in the singular")` in `task-text.test.ts`: "1 task in progress (1 building)".

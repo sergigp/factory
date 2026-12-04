@@ -25,11 +25,11 @@ it("should show a column per phase with its tasks, the latest first", async () =
   expect(screen.getByRole("region", { name: "Publishing, no tasks" })).toBeInTheDocument();
 });
 
-it("should count the tasks in progress and the cancelled ones", async () => {
+it("should count the tasks in progress by phase and the cancelled ones", async () => {
   const projects = await allProjects();
   renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
 
-  expect(screen.getByText("5 tasks in progress")).toBeInTheDocument();
+  expect(screen.getByText("5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "2 cancelled" })).toBeInTheDocument();
 });
 
