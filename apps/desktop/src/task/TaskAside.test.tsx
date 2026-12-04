@@ -169,7 +169,7 @@ it("should send the plan back with feedback", async () => {
 
   expect(await screen.findByText("Feedback sent. The task is back in Planning.")).toHaveRole("status");
   const detail = await theFake().task("todo-cli", "add-due-dates");
-  expect([detail.task.phase, detail.history[detail.history.length - 1]?.note]).toEqual(["planning", "Accept words like tomorrow"]);
+  expect([detail.task.phase, [...detail.history].reverse().find((entry) => entry.event === "feedback")?.note]).toEqual(["planning", "Accept words like tomorrow"]);
 });
 
 it("should send feedback with the images picked", async () => {
@@ -261,7 +261,7 @@ it("should answer a blocked task with a comment and resume its phase", async () 
 
   expect(await screen.findByText("Answer sent. An agent resumed building.")).toHaveRole("status");
   const detail = await theFake().task("todo-cli", "shell-completions");
-  expect([detail.task.blocked, detail.task.failed_gates, detail.task.agent_running, detail.history[detail.history.length - 1]?.note]).toEqual([
+  expect([detail.task.blocked, detail.task.failed_gates, detail.task.agent_running, [...detail.history].reverse().find((entry) => entry.event === "answered")?.note]).toEqual([
     null,
     0,
     true,
@@ -328,17 +328,35 @@ it("should cut a long note in the history behind more", async () => {
   await theFake().feedback("todo-cli", "add-due-dates", feedback);
   const user = await renderApp();
   await openTask(user, DUE_DATES);
-  const seen = [historyLines()[0]];
+  const feedbackLine = () => historyLines().find((line) => line.startsWith("You sent the plan back"));
+  const seen = [feedbackLine()];
 
-  await clickInLatestEntry(user, "more");
-  seen.push(historyLines()[0]);
-  await clickInLatestEntry(user, "less");
-  seen.push(historyLines()[0]);
+  await clickInEntry(user, "You sent the plan back", "more");
+  seen.push(feedbackLine());
+  await clickInEntry(user, "You sent the plan back", "less");
+  seen.push(feedbackLine());
 
   expect(seen).toEqual([
     `You sent the plan back: ${feedback.slice(0, 140)}…. more`,
     `You sent the plan back: ${feedback}. less`,
     `You sent the plan back: ${feedback.slice(0, 140)}…. more`,
+  ]);
+});
+
+it("should open the log of the session an agent started from the history", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+  await openTask(user, "Retry a failed download three times before giving up.");
+  await user.click(within(aside()).getByRole("button", { name: "Start agent" }));
+  await screen.findByRole("heading", { level: 1, name: "Agent is planning" });
+
+  await clickInEntry(user, "An agent started planning.", "Open log");
+
+  const [session] = (await theFake().task("yarrtube", "retry-failed-downloads")).sessions;
+  const dialog = screen.queryByRole("dialog", { name: "Agent session" });
+  expect([historyLines()[0], dialog !== null && within(dialog).queryByText(session?.log ?? "") !== null]).toEqual([
+    "An agent started planning. Open log",
+    true,
   ]);
 });
 
@@ -746,10 +764,12 @@ function historyLines(): string[] {
     .map((entry) => entry.lastElementChild?.textContent ?? "");
 }
 
-/** Clicks the button named `name` in the latest history entry, if it has one. */
-async function clickInLatestEntry(user: UserEvent, name: string) {
-  const [latest] = within(history()).getAllByRole("listitem");
-  const button = latest && within(latest).queryByRole("button", { name });
+/** Clicks the button named `name` in the latest history entry whose sentence starts with `sentence`, if it has one. */
+async function clickInEntry(user: UserEvent, sentence: string, name: string) {
+  const entry = within(history())
+    .getAllByRole("listitem")
+    .find((item) => item.lastElementChild?.textContent?.startsWith(sentence));
+  const button = entry && within(entry).queryByRole("button", { name });
   if (button) {
     await user.click(button);
   }

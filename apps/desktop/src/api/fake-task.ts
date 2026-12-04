@@ -241,7 +241,10 @@ export function startAgent(fake: FakeTask, now: Date): FakeTask {
   if (fake.task.agent_running) {
     throw new Refusal(`an agent is already running task '${fake.task.slug}'`);
   }
-  return settle({ ...fake, task: { ...fake.task, agent_running: true, updated_at: now.toISOString() } });
+  const phase = fake.task.phase;
+  const open: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ended: null, seconds: null, outcome: null };
+  const started = record({ ...fake, sessions: [...fake.sessions, open] }, "agent started", phase, null, now);
+  return settle({ ...started, task: { ...started.task, agent_running: true } });
 }
 
 /** What the fake agent of the task's phase leaves behind when it ends. */
@@ -355,9 +358,14 @@ function session(fake: FakeTask, phase: Phase, outcome: Outcome, now: Date): Fak
   if (open && open.ended === null && open.phase === phase) {
     return { ...fake, sessions: [...fake.sessions.slice(0, -1), { ...open, ...ending }] };
   }
-  const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
-  const entry: AgentSession = { at: now.toISOString(), phase, log: `logs/${stamp}-${phase}.jsonl`, ...ending };
+  const entry: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ...ending };
   return { ...fake, sessions: [...fake.sessions, entry] };
+}
+
+/** The name of the log of a session started at `now`, as the factory names it. */
+function logName(now: Date, phase: Phase): string {
+  const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
+  return `logs/${stamp}-${phase}.jsonl`;
 }
 
 /** What the agent of the phase does with a finding decided as "change the

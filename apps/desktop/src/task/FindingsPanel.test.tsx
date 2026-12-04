@@ -47,7 +47,7 @@ it("should send the decisions and resume verification", async () => {
   expect(await screen.findByText("Decisions sent. An agent resumed verification.")).toHaveRole("status");
   const detail = await theFake().task("todo-cli", "priority-levels");
   expect(detail.findings.map((each) => `${each.id}=${each.status}`)).toEqual(["F1=fixed", "F2=to-fix", "F3=fixed", "F4=left", "F5=left"]);
-  expect([detail.task.phase, detail.task.agent_running, detail.history[detail.history.length - 1]?.note]).toEqual([
+  expect([detail.task.phase, detail.task.agent_running, [...detail.history].reverse().find((entry) => entry.event === "answered")?.note]).toEqual([
     "verification",
     true,
     "F2=fix, F4=leave; Sort by id second",
