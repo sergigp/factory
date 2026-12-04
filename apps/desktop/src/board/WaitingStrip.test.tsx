@@ -103,6 +103,16 @@ it("should show no strip if nothing waits anywhere", async () => {
   expect(screen.queryByRole("region", { name: "Waiting on you" })).not.toBeInTheDocument();
 });
 
+it("should show only the other projects if nothing waits here", async () => {
+  const elsewhere = [await boardProject("yarrtube")];
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[await boardTask("export-list-as-json")]} elsewhere={elsewhere} onProject={() => undefined} />);
+
+  const strip = screen.getByRole("region", { name: "Waiting on you" });
+  expect(within(strip).getAllByRole("button").map((button) => button.textContent)).toEqual(["1 waiting in yarrtube"]);
+  expect(screen.queryByRole("heading", { name: "Waiting on you · 0" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Nothing here needs you.")).not.toBeInTheDocument();
+});
+
 it("should point to the other projects where something waits", async () => {
   const chosen: string[] = [];
   const elsewhere = [await boardProject("todo-cli"), await boardProject("yarrtube")];
