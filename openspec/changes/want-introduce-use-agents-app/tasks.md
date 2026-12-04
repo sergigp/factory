@@ -27,7 +27,7 @@
 
 ## Adapters
 
-- [ ] `FileTaskRepository`: `it_should_read_a_task_record_without_a_title`: a record without `title` reads as untitled, and an untitled task is saved without a `title` key.
+- [x] `FileTaskRepository`: `it_should_read_a_task_record_without_a_title`: a record without `title` reads as untitled, and an untitled task is saved without a `title` key.
 - [ ] `ClaudeAppAgent`: `it_should_ask_the_agent_with_no_tools_and_return_what_it_prints`: it runs `<command> --print <prompt> --output-format text --model sonnet --permission-mode dontAsk` in the temp dir and returns stdout.
 - [ ] `ClaudeAppAgent`: `it_should_fail_if_the_agent_exits_with_an_error`: the error carries what it printed on stderr.
 - [ ] `ClaudeAppAgent`: `it_should_fail_if_the_agent_runs_past_its_timeout`: killed after `with_timeout`, with an error saying so.
