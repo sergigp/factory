@@ -14,6 +14,6 @@
 
 ## Verification
 
-- [ ] Run `scripts/run-tests.sh --lint`, `cargo build` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
-- [ ] Manual (agent), top bar: build the web board, start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory and a project in a temporary git repository; seed tasks in backlog, planning and building ×2 (with `factory add`/`factory plan`, or by writing their task files under the temporary `FACTORY_HOME` in the server's format). With the Playwright MCP browser at 1100×720, assert the top bar's text has no "Factory", starts with "3 tasks in progress (1 planning, 2 building)", and ends with the project menu, "Settings", "New task"; take a screenshot.
+- [x] Run `scripts/run-tests.sh --lint`, `cargo build` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
+- [x] Manual (agent), top bar: build the web board, start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory and a project in a temporary git repository; seed tasks in backlog, planning and building ×2 (with `factory add`/`factory plan`, or by writing their task files under the temporary `FACTORY_HOME` in the server's format). With the Playwright MCP browser at 1100×720, assert the top bar's text has no "Factory", starts with "3 tasks in progress (1 planning, 2 building)", and ends with the project menu, "Settings", "New task"; take a screenshot.
 - [ ] Manual (agent), project menu: in the same session open the project menu at 1100×720 and at 390×844; assert the menu list's bounding box lies inside the viewport in both; take screenshots. Then stop the server and delete the temporary `FACTORY_HOME` and repository.
