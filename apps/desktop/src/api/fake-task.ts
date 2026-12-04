@@ -211,6 +211,28 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
 
 /** What happened to the task, oldest first, as the factory's timeline
  * says it. */
+/** The lines of a session's log, as an agent's stream-json would read. */
+export function logOf(fake: FakeTask, name: string): string[] {
+  const session = fake.sessions.find((candidate) => candidate.log === name);
+  if (!session) {
+    throw new Refusal(`log '${name}' not found for task '${fake.task.slug}'`);
+  }
+  const tasks = `openspec/changes/${fake.task.slug}/tasks.md`;
+  const lines: unknown[] = [
+    { type: "system", subtype: "init", session_id: "fake" },
+    assistantSays({ type: "text", text: `${capitalised(session.phase)}: reading the plan.` }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: tasks } }),
+    toolAnswers("t1", "## 1. Tasks"),
+    assistantSays({ type: "tool_use", id: "t2", name: "Bash", input: { command: "cargo test" } }),
+    toolAnswers("t2", "test result: ok. 12 passed"),
+    assistantSays({ type: "text", text: "The tests pass." }),
+  ];
+  const ending =
+    session.ended === null
+      ? []
+      : [{ type: "result", duration_ms: (session.seconds ?? 0) * 1000, num_turns: 3, total_cost_usd: 0.42, is_error: false }];
+  return [...lines, ...ending].map((line) => JSON.stringify(line));
+}
+
 export function timelineOf(fake: FakeTask): TimelineEntry[] {
   const failures: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
   const gates: TimelineEntry[] = fake.history.filter((entry) => entry.event === "gate failed").map(failedGate);
@@ -416,4 +438,16 @@ function samplePlan(description: string, folder: string): PlanFile[] {
       markdown: "## Tasks\n\n- [ ] Add the failing test for the happy path\n- [ ] Implement it\n- [ ] Cover the empty input\n- [ ] Update the help text\n",
     },
   ];
+}
+
+function assistantSays(...content: unknown[]) {
+  return { type: "assistant", message: { role: "assistant", content } };
+}
+
+function toolAnswers(id: string, text: string) {
+  return { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: text }] } };
+}
+
+function capitalised(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }

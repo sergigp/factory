@@ -6,7 +6,7 @@ import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { LogDialog } from "./LogDialog";
 
-it("should show what an agent session wrote", async () => {
+it("should show the transcript of a session log", async () => {
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");
 
@@ -15,9 +15,14 @@ it("should show what an agent session wrote", async () => {
 
   expect(dialog).toHaveTextContent("logs/20261201T115800-building.jsonl");
   expect(within(dialog).getByText("Loading…")).toBeInTheDocument();
-  expect((await within(dialog).findByLabelText("Log logs/20261201T115800-building.jsonl")).textContent).toEqual(
-    '{"type":"system","subtype":"init","phase":"building"}\n{"type":"result","result":"done"}\n',
-  );
+  expect(await within(dialog).findByText("1m 15s · 3 turns · $0.42")).toBeInTheDocument();
+  expect(entriesOf(dialog)).toEqual([
+    "Building: reading the plan.",
+    "Read openspec/changes/shell-completions/tasks.md",
+    "Bash cargo test",
+    "The tests pass.",
+  ]);
+  expect(within(dialog).queryByText("Loading…")).not.toBeInTheDocument();
 });
 
 it("should close", async () => {
@@ -37,8 +42,14 @@ it("should fail to show a log the factory does not have", async () => {
 });
 
 it("should fail to show a log if the factory refuses", async () => {
-  theFake().refuse("log", new Refusal("the log is too large to send"));
+  theFake().refuse("followLog", new Refusal("the log is too large to send"));
   renderInApp(<LogDialog slug="shell-completions" log="logs/20261201T115800-building.jsonl" onClose={() => undefined} />);
 
   expect(await screen.findByText("the log is too large to send")).toBeInTheDocument();
 });
+
+function entriesOf(dialog: HTMLElement): (string | null)[] {
+  return within(within(dialog).getByRole("list", { name: "Transcript" }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
+}

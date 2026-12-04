@@ -189,9 +189,24 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         }
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
       }),
-    followLog: (_project, _slug, _name, listener) => {
-      listener.end();
-      return () => {};
+    followLog: (project, slug, name, listener) => {
+      const started = generation;
+      const timer = setTimeout(() => {
+        if (started !== generation) {
+          return;
+        }
+        try {
+          const refusal = refusals.get("followLog");
+          if (refusal) {
+            throw refusal;
+          }
+          fakeTask.logOf(find(project, slug), name).forEach((line) => listener.line(line));
+          listener.end();
+        } catch (error) {
+          listener.fail(error instanceof Error ? error.message : String(error));
+        }
+      }, ANSWER_MS);
+      return () => clearTimeout(timer);
     },
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
     scheduler: () =>

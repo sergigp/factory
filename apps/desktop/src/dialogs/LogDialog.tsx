@@ -1,26 +1,33 @@
 import { useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
 import { useApp } from "../app/app-context";
-import { messageOf, type Loaded } from "../app/useBoard";
 import { readTranscript } from "../task/agent-transcript";
 import { TranscriptView } from "../task/TranscriptView";
 import { Dialog } from "./Dialog";
 
-/** What one agent session wrote, as it is. */
+/** Where following the log stands: nothing read yet, reading, read to its
+ * end, or failed. */
+type Following = { status: "loading" } | { status: "reading" } | { status: "ended" } | { status: "failed"; message: string };
+
+/** What one agent session wrote, as a transcript, followed as it is
+ * written. */
 export function LogDialog({ slug, log, onClose }: { slug: string; log: string; onClose(): void }) {
   const app = useApp();
-  const [content, setContent] = useState<Loaded<string>>({ status: "loading" });
+  const [lines, setLines] = useState<string[]>([]);
+  const [following, setFollowing] = useState<Following>({ status: "loading" });
 
-  useEffect(() => {
-    let current = true;
-    factory
-      .log(app.project, slug, log)
-      .then((value) => current && setContent({ status: "loaded", value }))
-      .catch((error) => current && setContent({ status: "failed", message: messageOf(error) }));
-    return () => {
-      current = false;
-    };
-  }, [app.project, slug, log]);
+  useEffect(
+    () =>
+      factory.followLog(app.project, slug, log, {
+        line: (text) => {
+          setLines((read) => [...read, text]);
+          setFollowing((current) => (current.status === "loading" ? { status: "reading" } : current));
+        },
+        end: () => setFollowing({ status: "ended" }),
+        fail: (message) => setFollowing({ status: "failed", message }),
+      }),
+    [app.project, slug, log],
+  );
 
   return (
     <Dialog
@@ -36,13 +43,11 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
         </>
       }
     >
-      {content.status === "loading" && <p className="muted">Loading…</p>}
-      {content.status === "failed" && <p className="notice danger">{content.message}</p>}
-      {content.status === "loaded" && <TranscriptView transcript={readTranscript(content.value.split("\n"))} live={false} />}
-      {content.status === "loaded" && (
-        <pre className="output log" aria-label={`Log ${log}`}>
-          {content.value === "" ? "The session wrote nothing." : content.value}
-        </pre>
+      {following.status === "loading" && <p className="muted">Loading…</p>}
+      {following.status === "failed" && <p className="notice danger">{following.message}</p>}
+      {following.status === "ended" && lines.length === 0 && <p className="muted">The session wrote nothing.</p>}
+      {(following.status === "reading" || following.status === "ended") && lines.length > 0 && (
+        <TranscriptView transcript={readTranscript(lines)} live={false} />
       )}
     </Dialog>
   );
