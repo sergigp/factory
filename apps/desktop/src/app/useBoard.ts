@@ -17,10 +17,12 @@ export function useBoard(): Loaded<ProjectBoard[]> {
   return useFactory(readBoard, anyAgentBuilding);
 }
 
-/** One task with its questions, findings, plan and history, kept up to date. */
+/** One task with its questions, findings, plan and history, kept up to date,
+ * and read again every `WATCH_EVERY_MS` while its agent runs, so its plan
+ * shows what the agent writes. */
 export function useTaskDetail(project: string, slug: string): Loaded<TaskDetail> {
   const read = useCallback(() => factory.task(project, slug), [project, slug]);
-  return useFactory(read);
+  return useFactory(read, agentRuns);
 }
 
 /** What happened to a task and what the factory did with it, oldest
@@ -46,6 +48,10 @@ function readBoard(): Promise<ProjectBoard[]> {
 
 function readScheduler(): Promise<SchedulerStatus> {
   return factory.scheduler();
+}
+
+function agentRuns(detail: TaskDetail): boolean {
+  return detail.task.agent_running;
 }
 
 /** What `read` answers, read again whenever the factory changes, and every

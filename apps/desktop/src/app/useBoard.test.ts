@@ -88,6 +88,17 @@ it("should stop reading the board on a timer once no agent builds", async () => 
   expect(reads).not.toHaveBeenCalled();
 });
 
+it("should read a task again every 5 seconds while its agent runs", async () => {
+  onFakeTime();
+  const reads = spied("task");
+  renderHook(() => useTaskDetail("todo-cli", "export-list-as-json"));
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+
+  await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(3);
+});
+
 it("should say an error by its message, and anything else as it is", () => {
   expect([messageOf(new Refusal("refused")), messageOf("text"), messageOf(42)]).toEqual(["refused", "text", "42"]);
 });
