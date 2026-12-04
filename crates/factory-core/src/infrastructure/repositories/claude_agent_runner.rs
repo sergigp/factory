@@ -68,12 +68,15 @@ impl AgentRunner for ClaudeAgentRunner {
     }
 
     /// Fails, with nothing said about how the session ended, if the host
-    /// is stopping, also when the agent ended by itself meanwhile: what it
-    /// left is for the next session, and nothing is counted against the
-    /// task.
+    /// is stopping or stops the session for its task's cancel, also when
+    /// the agent ended by itself meanwhile: what it left is for the next
+    /// session, if any, and nothing is counted against the task.
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
         if self.host.is_stopping() {
             bail!("the agent was not started: the factory is stopping");
+        }
+        if self.host.stops_session(&session.log) {
+            bail!(NOT_STARTED_FOR_CANCEL);
         }
         let child = self.spawn(session)?;
         let exit = wait(child, session, &self.host)?;
@@ -215,6 +218,10 @@ fn wait(mut child: Child, session: &AgentSession, host: &AgentHost) -> anyhow::R
         if host.is_stopping() {
             stop(&mut child, host.stop_grace())?;
             bail!("the agent was stopped: the factory is stopping");
+        }
+        if host.stops_session(&session.log) {
+            stop(&mut child, host.stop_grace())?;
+            bail!(STOPPED_FOR_CANCEL);
         }
         if let Some(status) = ended {
             return Ok(if status.success() {
@@ -644,6 +651,98 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "the agent was not started: the factory is stopping"
+        );
+        assert!(!session.log.exists());
+    }
+
+    #[test]
+    fn it_should_stop_the_agent_and_what_it_started_if_its_task_is_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(
+            dir.path(),
+            "(trap '' TERM; sleep 30) &\necho $!\necho started\nwait",
+        );
+        let session = session(dir.path(), Duration::from_secs(60));
+        let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let log = session.log.clone();
+
+        let cancelling = thread::spawn(move || {
+            let waited = Instant::now();
+            while !fs::read_to_string(&log)
+                .unwrap_or_default()
+                .ends_with("started\n")
+            {
+                assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
+                thread::yield_now();
+            }
+            host.stop_session(&log);
+        });
+        let ended = runner.run(&session).map_err(|error| error.to_string());
+        cancelling.join().unwrap();
+        let deaf = fs::read_to_string(&session.log).unwrap();
+        let deaf: libc::pid_t = deaf.lines().next().unwrap().parse().unwrap();
+
+        assert_eq!(
+            ended,
+            Err("the agent was stopped: its task was cancelled".to_string())
+        );
+        let waited = Instant::now();
+        while is_alive(deaf) {
+            assert!(
+                waited.elapsed() < Duration::from_secs(10),
+                "what the agent started outlived it"
+            );
+            thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn it_should_leave_an_agent_alone_if_another_task_is_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let go = dir.path().join("go");
+        let agent = script(
+            dir.path(),
+            &format!(
+                "echo started\nwhile [ ! -f {} ]; do sleep 0.01; done",
+                go.display()
+            ),
+        );
+        let session = session(dir.path(), Duration::from_secs(60));
+        let host = AgentHost::default();
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let (log, other) = (session.log.clone(), dir.path().join("other.jsonl"));
+
+        let cancelling = thread::spawn(move || {
+            let waited = Instant::now();
+            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+                assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
+                thread::yield_now();
+            }
+            host.stop_session(&other);
+            thread::sleep(POLL * 2);
+            fs::write(go, "").unwrap();
+        });
+        let exit = runner.run(&session);
+        cancelling.join().unwrap();
+
+        assert_eq!(exit.unwrap(), AgentExit::Completed);
+    }
+
+    #[test]
+    fn it_should_start_no_agent_whose_task_was_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo started");
+        let session = session(dir.path(), Duration::from_secs(10));
+        let host = AgentHost::default();
+        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        host.stop_session(&session.log);
+
+        let ended = runner.run(&session).map_err(|error| error.to_string());
+
+        assert_eq!(
+            ended,
+            Err("the agent was not started: its task was cancelled".to_string())
         );
         assert!(!session.log.exists());
     }

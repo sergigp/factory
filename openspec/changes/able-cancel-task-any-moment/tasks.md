@@ -24,9 +24,9 @@
 
 ## Adapters
 
-- [ ] `ClaudeAgentRunner` — `it_should_stop_the_agent_and_what_it_started_if_its_task_is_cancelled`: `AgentHost::stop_session` records the log and `wait` stops that session's group (SIGTERM, grace, SIGKILL), failing with "the agent was stopped: its task was cancelled".
-- [ ] `ClaudeAgentRunner` — `it_should_leave_an_agent_alone_if_another_task_is_cancelled`: a stop for another log does not touch this session, which ends `Completed`.
-- [ ] `ClaudeAgentRunner` — `it_should_start_no_agent_whose_task_was_cancelled`: `run` checks `stops_session` before spawning and fails with "the agent was not started: its task was cancelled", creating no log.
+- [x] `ClaudeAgentRunner` — `it_should_stop_the_agent_and_what_it_started_if_its_task_is_cancelled`: `AgentHost::stop_session` records the log and `wait` stops that session's group (SIGTERM, grace, SIGKILL), failing with "the agent was stopped: its task was cancelled".
+- [x] `ClaudeAgentRunner` — `it_should_leave_an_agent_alone_if_another_task_is_cancelled`: a stop for another log does not touch this session, which ends `Completed`.
+- [x] `ClaudeAgentRunner` — `it_should_start_no_agent_whose_task_was_cancelled`: `run` checks `stops_session` before spawning and fails with "the agent was not started: its task was cancelled", creating no log.
 
 ## End to end
 
