@@ -19,7 +19,7 @@ it("should show the plan's first file, with a tab for each", async () => {
   expect(screen.getAllByRole("tab").map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
     ["proposal.md", "true"],
     ["design.md", "false"],
-    ["tasks.md", "false"],
+    ["tasks.md · 0/7", "false"],
     ["specs/todo-add/spec.md", "false"],
   ]);
   expect(screen.getByText("openspec/changes/add-due-dates/proposal.md")).toBeInTheDocument();
@@ -47,6 +47,16 @@ it("should start on the task list if the plan has no proposal", async () => {
   ]);
 });
 
+it("should show the task list's progress in its tab", async () => {
+  const boxes = ["x", "x", "x", " ", " ", " ", " ", " "].map((mark, place) => `- [${mark}] task ${place + 1}`).join("\n");
+  await renderFiles([file("proposal.md", "# Why\n"), file("tasks.md", `## Tasks\n\n${boxes}\n`)]);
+
+  expect(tabs()).toEqual([
+    ["proposal.md", "true"],
+    ["tasks.md · 3/8", "false"],
+  ]);
+});
+
 it("should show the file of the tab chosen, as markdown", async () => {
   const user = userEvent.setup();
   await renderPlan();
@@ -63,7 +73,7 @@ it("should open the file shown in VS Code", async () => {
   const user = userEvent.setup();
   await renderPlan();
 
-  await user.click(screen.getByRole("tab", { name: "tasks.md" }));
+  await user.click(screen.getByRole("tab", { name: "tasks.md · 0/7" }));
   await user.click(screen.getByRole("button", { name: "Open in VS Code" }));
 
   await waitFor(() =>

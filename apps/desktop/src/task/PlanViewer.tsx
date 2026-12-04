@@ -4,7 +4,7 @@ import { useApp } from "../app/app-context";
 import { openInEditor, planFilePath } from "../app/open-outside";
 import { messageOf } from "../app/useBoard";
 import { PlanMarkdown } from "./PlanMarkdown";
-import { planFileName, planFilesInOrder } from "./plan-files";
+import { planFileLabel, planFilesInOrder } from "./plan-files";
 
 /** The plan as its files, listed beside the one shown. */
 export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
@@ -30,7 +30,7 @@ export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
             title={candidate.path}
             onClick={() => setSelected(candidate.path)}
           >
-            {planFileName(candidate.path, task.plan)}
+            {planFileLabel(candidate, task.plan)}
           </button>
         ))}
       </div>
