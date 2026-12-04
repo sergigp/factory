@@ -130,12 +130,20 @@ fn it_should_title_an_added_task_soon_after() {
         heard(&mut events, 2),
         vec![event(EventKind::Changed), event(EventKind::Changed)]
     );
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates for todos").unwrap()),
+        ..some_task()
+    };
+    assert_eq!(tasks.list().unwrap(), vec![titled.clone()]);
     assert_eq!(
-        tasks.list().unwrap(),
-        vec![Task {
-            title: Some(TaskTitle::new("Due dates for todos").unwrap()),
-            ..some_task()
-        }]
+        get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir)),
+        (
+            200,
+            TaskView {
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                ..TaskView::from(titled)
+            }
+        )
     );
 }
 
@@ -206,7 +214,14 @@ fn it_should_title_the_open_untitled_tasks_when_it_starts() {
     ));
     stored(tasks.as_ref(), &expected);
 
-    assert_eq!(agent.prompts().len(), 1);
+    assert_eq!(
+        agent
+            .prompts()
+            .iter()
+            .map(|prompt| prompt.contains(&some_task().description.to_string()))
+            .collect::<Vec<bool>>(),
+        vec![true]
+    );
     assert_eq!(tasks.list().unwrap(), expected);
 }
 

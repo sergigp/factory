@@ -3,6 +3,8 @@ import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from ".
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import { historySentence, isWaitingOnYou, needOf, needWaitsOnYou, phaseEnteredAt, queueEntry, schedulerLine, sessionSentence, statusOf, taskHeading } from "./task-text";
 
+const NOW = new Date("2026-12-04T12:00:00Z");
+
 it("should head a task with its title", () => {
   expect(taskHeading(task({ title: "Archive done todos", description: "Move finished todos out of the main list." }))).toEqual("Archive done todos");
 });
@@ -10,8 +12,6 @@ it("should head a task with its title", () => {
 it("should head a task with its description if it has no title", () => {
   expect(taskHeading(task({ title: null, description: "Move finished todos out of the main list." }))).toEqual("Move finished todos out of the main list.");
 });
-
-const NOW = new Date("2026-12-04T12:00:00Z");
 
 it("should ask for answers if a blocked task has open questions", () => {
   const blocked = task({ phase: "planning", blocked: "the planner has questions", open_questions: 3 });
