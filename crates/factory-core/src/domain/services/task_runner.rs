@@ -702,6 +702,46 @@ mod tests {
     }
 
     #[test]
+    fn it_should_end_the_run_if_the_agent_hit_the_usage_limit_after_reporting() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let reports_then_hits_the_limit: AgentScript = {
+            let tasks = tasks.clone();
+            Box::new(move |session| {
+                OutcomeReporter::new(tasks.clone(), clock())
+                    .report(&session.slug, Outcome::Done, None)
+                    .unwrap();
+                AgentExit::UsageLimited(None)
+            })
+        };
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports_then_hits_the_limit]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let built = passed(
+            in_worktree(Phase::Building),
+            Phase::Building,
+            Phase::Verification,
+        );
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![phase_run(
+                    &dir,
+                    Phase::Building,
+                    AgentExit::UsageLimited(None),
+                    &built
+                )],
+                task: built.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![built]);
+        assert_eq!(started(&agents), vec![session(&dir, Phase::Building)]);
+    }
+
+    #[test]
     fn it_should_drop_the_comment_of_an_earlier_resume_if_the_agent_stalls_past_the_cap() {
         let dir = TestFactoryDir::new();
         let stalled_once = Task {
