@@ -78,7 +78,10 @@ export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | n
   if (!readiness.ready) {
     return "not-ready";
   }
-  return queued && queued.problem === null ? "queued" : "agent-idle";
+  if (!queued || queued.problem !== null) {
+    return "agent-idle";
+  }
+  return queued.paused ? "paused" : "queued";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only

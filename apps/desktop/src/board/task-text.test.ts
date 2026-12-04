@@ -80,6 +80,15 @@ it("should say a queued task's place in the queue", () => {
   ]);
 });
 
+it("should say a paused task waits for the scheduler", () => {
+  const status: SchedulerStatus = { running: [], queue: [{ project: "todo-cli", task: "export-json", paused: true, problem: null }] };
+  const queued = queueEntry(status, "todo-cli", "export-json");
+  const waiting = task({ slug: "export-json", phase: "building" });
+  const need = needOf(waiting, READY, queued);
+
+  expect([need, statusOf(waiting, READY, NOW, queued).text, needWaitsOnYou(need)]).toEqual(["paused", "Waiting: the scheduler is paused", false]);
+});
+
 it("should need the project to be ready when an agent's move has no agent", () => {
   const parked = task({ phase: "planning" });
 
