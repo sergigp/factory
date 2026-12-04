@@ -1048,6 +1048,32 @@ fn it_should_keep_the_phase_clock_running_while_the_gate_fails_under_the_cap() {
 }
 
 #[test]
+fn it_should_stop_the_phase_clock_when_the_round_cap_is_passed() {
+    let dir = TestFactoryDir::new();
+    let capped = Task {
+        failed_gates: 3,
+        blocked: Some("round cap reached in building; gate failed: test".to_string()),
+        history: building_with(
+            [60, 120, 180]
+                .map(|at| happened_at(at, "gate failed", Phase::Building, Phase::Building))
+                .to_vec(),
+        ),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&capped));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(180, None)),
+            ..TaskView::from(capped)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(

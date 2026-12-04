@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
 use super::phase::Phase;
-use super::task::ANSWERED;
+use super::task::{AGENT_STALLED, ANSWERED, GATE_FAILED};
 
 /// A clock that has not run.
 const STOPPED: PhaseClock = PhaseClock {
@@ -36,7 +36,12 @@ impl PhaseClock {
             .next()
             .map(|entry| Self::started_at(0, entry.at))
             .unwrap_or(STOPPED);
-        entries.fold(clock, |clock, entry| clock.after(entry))
+        let cap = phase.round_cap();
+        entries
+            .fold((clock, 0), |(clock, rounds), entry| {
+                clock.after(entry, rounds, cap)
+            })
+            .0
     }
 
     fn started_at(seconds: u64, at: DateTime<Utc>) -> Self {
@@ -46,12 +51,23 @@ impl PhaseClock {
         }
     }
 
-    /// The clock once `entry` happened.
-    fn after(self, entry: &HistoryEntry) -> Self {
+    /// The clock once `entry` happened, with the rounds failed since the
+    /// phase entry or the last answer.
+    fn after(self, entry: &HistoryEntry, rounds: u32, cap: Option<u32>) -> (Self, u32) {
         match entry.event.as_str() {
-            event if event == Outcome::NeedsHuman.as_str() => self.stopped_at(entry.at),
-            ANSWERED => self.started_again_at(entry.at),
-            _ => self,
+            GATE_FAILED | AGENT_STALLED => {
+                let rounds = rounds + 1;
+                let passed = cap.is_some_and(|cap| rounds > cap);
+                let clock = if passed {
+                    self.stopped_at(entry.at)
+                } else {
+                    self
+                };
+                (clock, rounds)
+            }
+            ANSWERED => (self.started_again_at(entry.at), 0),
+            event if event == Outcome::NeedsHuman.as_str() => (self.stopped_at(entry.at), rounds),
+            _ => (self, rounds),
         }
     }
 
