@@ -10,6 +10,7 @@ use chrono::Duration as Ago;
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
+use factory_core::api::reply::Reply;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
 use factory_core::domain::pull_request::pull_request::PullRequest;
@@ -37,7 +38,9 @@ use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
     SLUG, clock, initialise_project, now, slug, task_in, with_playbooks, without_playbooks,
 };
+use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
+use factory_core::views::task_view::TaskView;
 use factory_core::wiring::{Ports, TestWiring};
 use tokio::sync::broadcast;
 
@@ -257,6 +260,37 @@ fn it_should_show_why_a_task_of_a_project_that_is_not_ready_waits() {
             ..idle(3)
         })
     );
+}
+
+#[test]
+fn it_should_give_a_task_of_a_project_not_ready_its_problem() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[waiting("json-output", 0)]);
+    let scheduler = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        3,
+    );
+    let view = TaskView::from(waiting("json-output", 0));
+
+    scheduler.schedule();
+    let task = scheduler.with_problems(NOT_READY, Reply::Task(view.clone()));
+    let board = scheduler.with_problems(
+        NOT_READY,
+        Reply::Board(board_of_not_ready(vec![view.clone()])),
+    );
+
+    let not_ready = TaskView {
+        problem: Some(format!(
+            "project 'yarrtube' is not ready: {}",
+            without_playbooks().missing.join("; ")
+        )),
+        ..view
+    };
+    assert_eq!(task, Reply::Task(not_ready.clone()));
+    assert_eq!(board, Reply::Board(board_of_not_ready(vec![not_ready])));
 }
 
 #[test]
@@ -1091,6 +1125,20 @@ fn not_ready_project(dir: &TestFactoryDir, tasks: &[Task]) -> FileTaskRepository
     ));
     tasks.iter().for_each(|task| repository.save(task).unwrap());
     repository
+}
+
+/// Every project's board, with only `yarrtube`'s, which has these tasks.
+fn board_of_not_ready(tasks: Vec<TaskView>) -> ProjectBoardListView {
+    ProjectBoardListView {
+        projects: vec![ProjectBoardView {
+            name: NOT_READY.to_string(),
+            repository: "/code/yarrtube".to_string(),
+            readiness: without_playbooks(),
+            tasks,
+            error: None,
+        }],
+        waiting_only: false,
+    }
 }
 
 /// Declares a playbook for every phase in the config of `project`, whose
