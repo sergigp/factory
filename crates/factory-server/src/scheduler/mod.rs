@@ -396,8 +396,8 @@ impl Scheduler {
     }
 
     /// The task with the problem of its last run, if it is still as that
-    /// run left it, or else, for a task that waits on an agent, why its
-    /// project is not ready, as the last pass found it.
+    /// run left it, or else, for a task that waits on an agent none runs,
+    /// why its project is not ready, as the last pass found it.
     fn with_problem(&self, project: &str, task: TaskView) -> TaskView {
         let mut state = self.state();
         let recorded = (state.problems.get_mut(&key(project, &task.slug))).and_then(|problem| {
@@ -407,7 +407,7 @@ impl Scheduler {
         });
         let problem = recorded.or_else(|| {
             (state.readiness.get(project))
-                .filter(|_| task.waits_on == AGENT)
+                .filter(|_| task.waits_on == AGENT && !task.agent_running)
                 .and_then(|readiness| not_ready_message(project, readiness))
         });
         drop(state);

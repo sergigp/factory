@@ -331,6 +331,35 @@ fn it_should_prefer_the_recorded_problem_over_not_ready() {
 }
 
 #[test]
+fn it_should_give_no_not_ready_problem_to_a_running_or_human_task() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[]);
+    let scheduler = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        3,
+    );
+    let running = TaskView {
+        agent_running: true,
+        ..TaskView::from(waiting("json-output", 0))
+    };
+    let human = TaskView::from(in_worktree("undo", Phase::ReadyToBuild, 0));
+
+    scheduler.schedule();
+    let board = scheduler.with_problems(
+        NOT_READY,
+        Reply::Board(board_of_not_ready(vec![running.clone(), human.clone()])),
+    );
+
+    assert_eq!(
+        board,
+        Reply::Board(board_of_not_ready(vec![running, human]))
+    );
+}
+
+#[test]
 fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
