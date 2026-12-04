@@ -64,7 +64,12 @@ export function timeInPhase(iso: string, now: Date): string {
 
 /** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */
 export function elapsed(iso: string, now: Date): string {
-  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  return lasted((now.getTime() - new Date(iso).getTime()) / 1000);
+}
+
+/** A duration in seconds: "<1 min", "23 min", "1 h 05 min". */
+export function lasted(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
   if (minutes < 1) {
     return "<1 min";
   }

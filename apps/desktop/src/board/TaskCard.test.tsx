@@ -65,16 +65,25 @@ it("should offer nothing but the task while an agent works on it", async () => {
   expect(screen.getByText("Agent is building")).toBeInTheDocument();
 });
 
-it("should show for how long the agent has worked on a card", async () => {
+it("should show for how long the task has been in its phase on a card", async () => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  const started = new Date(NOW.getTime() - 65 * 60_000).toISOString();
-  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} readiness={READY} />);
+  const since = new Date(NOW.getTime() - 55 * 60_000).toISOString();
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), phase_clock: { seconds: 600, since } }} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["A --json flag on the list command, for scripts."]);
   expect(screen.getByText("Agent is building · 1 h 05 min")).toBeInTheDocument();
+});
+
+it("should show a running agent without a time if the factory does not send its phase time", async () => {
+  const fromAnOldServer = { ...(await boardTask("export-list-as-json")) };
+  delete fromAnOldServer.phase_clock;
+  delete fromAnOldServer.agent_started_at;
+  renderInApp(<TaskCard task={fromAnOldServer} readiness={READY} />);
+
+  expect([screen.getByText("Agent is building").textContent, screen.queryByText(/NaN/)]).toEqual(["Agent is building", null]);
 });
 
 it("should say what a blocked task waits on you for", async () => {
@@ -82,6 +91,12 @@ it("should say what a blocked task waits on you for", async () => {
 
   expect(buttonNames()).toEqual(["Give each todo a priority and sort by it."]);
   expect(screen.getByText("Waiting on you: 2 findings to decide")).toBeInTheDocument();
+});
+
+it("should show the stopped phase time of a task that waits on you", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("priority-levels")), phase_clock: { seconds: 2400, since: null } }} readiness={READY} />);
+
+  expect(screen.getByText("Waiting on you: 2 findings to decide · 40 min")).toBeInTheDocument();
 });
 
 it("should offer the pull request and closing a published task", async () => {

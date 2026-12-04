@@ -21,6 +21,8 @@ test('the board follows an agent and another client without a reload', async ({ 
   // The scheduler's agent works on it, and the card says so.
   const planning = page.getByRole('region', { name: 'Planning' })
   await expect(planning.getByText('Agent is planning')).toBeVisible()
+  // With the time the task has spent in its phase, from the server's clock.
+  await expect(planning.getByText('Agent is planning · <1 min', { exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Backlog, no tasks' })).toBeVisible()
 
   // Its page waits for the agent too.

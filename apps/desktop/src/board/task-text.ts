@@ -1,4 +1,4 @@
-import { elapsed } from "../app/time";
+import { elapsed, lasted } from "../app/time";
 import type { AgentSession, HistoryEntry, Outcome, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
@@ -106,37 +106,10 @@ export function needWaitsOnYou(need: Need): boolean {
   return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(need);
 }
 
-/** Where the task stands, in one sentence. */
+/** Where the task stands, in one sentence, ending with the task's phase time when it is known. */
 export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: QueueEntry | null): { text: string; tone: Tone } {
-  switch (needOf(task, readiness, queued)) {
-    case "questions":
-      return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
-    case "findings":
-      return { text: `Waiting on you: ${count(task.findings_awaiting_decision, "finding")} to decide`, tone: "human" };
-    case "blocked":
-      return { text: `Waiting on you: ${task.blocked}`, tone: "human" };
-    case "plan":
-      return { text: "Waiting on you: approve the plan", tone: "human" };
-    case "agent":
-      return {
-        text: `Agent is ${AGENT_WORK[task.phase]}${task.agent_started_at === null ? "" : ` · ${elapsed(task.agent_started_at, now)}`}`,
-        tone: "agent",
-      };
-    case "not-ready":
-      return { text: "Waiting on you: the project is not ready", tone: "human" };
-    case "agent-idle":
-      return { text: `Waiting on you: ${task.problem ?? "no agent is running"}`, tone: "human" };
-    case "merge":
-      return { text: "Pull request is open. Review and merge it on GitHub.", tone: "neutral" };
-    case "queued":
-      return { text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`, tone: "agent" };
-    case "paused":
-      return { text: "Waiting: the scheduler is paused", tone: "neutral" };
-    case "start":
-      return { text: "Not started", tone: "neutral" };
-    case "nothing":
-      return { text: phaseLabel(task.phase), tone: "neutral" };
-  }
+  const status = needStatus(task, readiness, queued);
+  return { ...status, text: withTime(status.text, phaseTime(task, now)) };
 }
 
 /** Why the task waits on the human, as a full sentence for the strip. */
@@ -237,7 +210,8 @@ export function outcomeWords(outcome: Outcome | null): string {
 export function schedulerLine(status: SchedulerStatus, project: string, slug: string, task: Task, now: Date): { text: string; danger: boolean } | null {
   const isTask = (entry: { project: string; task: string }) => entry.project === project && entry.task === slug;
   if (status.running.some(isTask)) {
-    const text = task.agent_started_at === null ? "An agent is at work." : `An agent has been at work for ${elapsed(task.agent_started_at, now)}.`;
+    const time = agentElapsed(task, now);
+    const text = time === null ? "An agent is at work." : `An agent has been at work for ${time}.`;
     return { text, danger: false };
   }
   const place = status.queue.findIndex(isTask);
@@ -257,4 +231,64 @@ export function schedulerLine(status: SchedulerStatus, project: string, slug: st
 /** "1m 15s", or null when not known. */
 export function duration(seconds: number | null): string | null {
   return seconds === null ? null : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+/** Where the task stands according to its need, without its phase time. */
+function needStatus(task: Task, readiness: Readiness, queued?: QueueEntry | null): { text: string; tone: Tone } {
+  switch (needOf(task, readiness, queued)) {
+    case "questions":
+      return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
+    case "findings":
+      return { text: `Waiting on you: ${count(task.findings_awaiting_decision, "finding")} to decide`, tone: "human" };
+    case "blocked":
+      return { text: `Waiting on you: ${task.blocked}`, tone: "human" };
+    case "plan":
+      return { text: "Waiting on you: approve the plan", tone: "human" };
+    case "agent":
+      return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
+    case "not-ready":
+      return { text: "Waiting on you: the project is not ready", tone: "human" };
+    case "agent-idle":
+      return { text: `Waiting on you: ${task.problem ?? "no agent is running"}`, tone: "human" };
+    case "merge":
+      return { text: "Pull request is open. Review and merge it on GitHub.", tone: "neutral" };
+    case "queued":
+      return { text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`, tone: "agent" };
+    case "paused":
+      return { text: "Waiting: the scheduler is paused", tone: "neutral" };
+    case "start":
+      return { text: "Not started", tone: "neutral" };
+    case "nothing":
+      return { text: phaseLabel(task.phase), tone: "neutral" };
+  }
+}
+
+/** The task's phase time, or null when not known: phase_clock null or absent, or since not a valid time. */
+function phaseTime(task: Task, now: Date): string | null {
+  const clock = task.phase_clock;
+  if (clock === null || clock === undefined) {
+    return null;
+  }
+  if (clock.since === null) {
+    return lasted(clock.seconds);
+  }
+  const since = instant(clock.since);
+  return since === null ? null : lasted(clock.seconds + (now.getTime() - since) / 1000);
+}
+
+/** For how long the agent at work has run, or null when its start is null, absent or not a valid time. */
+function agentElapsed(task: Task, now: Date): string | null {
+  const started = task.agent_started_at;
+  return started === null || started === undefined || instant(started) === null ? null : elapsed(started, now);
+}
+
+/** The time `iso` says, in milliseconds, or null when it is not a valid time. */
+function instant(iso: string): number | null {
+  const time = new Date(iso).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/** `text`, followed by " · <time>" when the time is known. */
+function withTime(text: string, time: string | null): string {
+  return time === null ? text : `${text} · ${time}`;
 }

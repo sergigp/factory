@@ -527,6 +527,7 @@ function task(changes: Partial<Task>): Task {
     waits_on: "human",
     agent_running: false,
     agent_started_at: null,
+    phase_clock: null,
     round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,

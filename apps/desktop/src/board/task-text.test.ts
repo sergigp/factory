@@ -53,11 +53,21 @@ it("should tell a running agent from one that was never started", () => {
   ]);
 });
 
-it("should add the elapsed time to an agent's status line", () => {
-  const started = task({ phase: "building", agent_running: true, agent_started_at: "2026-12-04T11:37:00Z" });
+it("should add the phase time to an agent's status line", () => {
+  const started = task({ phase: "building", agent_running: true, phase_clock: { seconds: 0, since: "2026-12-04T11:37:00Z" } });
   const unknown = task({ phase: "building", agent_running: true });
 
   expect([statusOf(started, READY, NOW).text, statusOf(unknown, READY, NOW).text]).toEqual(["Agent is building · 23 min", "Agent is building"]);
+});
+
+it("should leave the times out if they are not valid times", () => {
+  const status: SchedulerStatus = { running: [{ project: "todo-cli", task: "a-task" }], queue: [] };
+  const garbled = task({ phase: "building", agent_running: true, phase_clock: { seconds: 0, since: "not a time" }, agent_started_at: "not a time" });
+
+  expect([statusOf(garbled, READY, NOW).text, schedulerLine(status, "todo-cli", "a-task", garbled, NOW)]).toEqual([
+    "Agent is building",
+    { text: "An agent is at work.", danger: false },
+  ]);
 });
 
 it("should say a queued task's place in the queue", () => {
@@ -292,6 +302,7 @@ function task(overrides: Partial<Task>): Task {
     waits_on: "human",
     agent_running: false,
     agent_started_at: null,
+    phase_clock: null,
     round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,

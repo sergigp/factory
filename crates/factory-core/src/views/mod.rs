@@ -6,6 +6,7 @@ pub mod history_view;
 pub mod init_view;
 pub mod instructions_view;
 pub mod log_view;
+pub mod phase_clock_view;
 pub mod plan_view;
 pub mod project_board_view;
 pub mod project_view;

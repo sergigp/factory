@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
+use crate::views::phase_clock_view::PhaseClockView;
 
 /// The narrowest the slug column of a task list gets.
 const SLUG_COLUMN: usize = 32;
@@ -43,6 +44,9 @@ pub struct TaskView {
     /// When the agent at work started its session, RFC 3339; only while an
     /// agent runs.
     pub agent_started_at: Option<String>,
+    /// The time in the phase while not blocked; null where no agent works.
+    #[serde(default)]
+    pub phase_clock: Option<PhaseClockView>,
     /// How many questions wait for a human. Only `factory list` and
     /// `factory status` fill it in.
     pub open_questions: usize,
@@ -87,6 +91,7 @@ impl From<Task> for TaskView {
             waits_on: task.waits_on().to_string(),
             agent_running: false,
             agent_started_at: None,
+            phase_clock: task.phase_clock().map(PhaseClockView::from),
             open_questions: 0,
             findings_awaiting_decision: 0,
             slug: task.slug.to_string(),

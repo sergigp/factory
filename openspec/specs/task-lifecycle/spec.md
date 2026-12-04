@@ -342,7 +342,7 @@ As text, `factory list` SHALL print one line per task: its slug in a column at l
 - **THEN** the command fails with code `invalid-input`
 
 ### Requirement: Task view shape
-Every reply that shows a task SHALL be a JSON object with `slug`, `description`, `phase`, `blocked`, `failed_gates`, `round_cap`, `reported`, `pull_request_url`, `worktree`, `branch`, `waits_on`, `agent_running`, `agent_started_at`, `open_questions`, `findings_awaiting_decision`, `note`, `comment`, `failed_checks`, `problem`, `next_steps` and `updated_at`; `task_dir`, `playbook`, `playbook_problem` and `plan` SHALL appear only when set. `agent_started_at` SHALL be, while `agent_running` is true, the RFC 3339 time of the task's latest `agent-started` history entry, and null otherwise. `problem` SHALL be the problem the scheduler recorded for the task (see `scheduler`, "Tasks that cannot start"), or else, for a task whose next move is an agent's while no agent runs it and its project is not ready, the `project-not-ready` message; otherwise null. A command's reply SHALL reflect the task as stored after it.
+Every reply that shows a task SHALL be a JSON object with `slug`, `description`, `phase`, `blocked`, `failed_gates`, `round_cap`, `reported`, `pull_request_url`, `worktree`, `branch`, `waits_on`, `agent_running`, `agent_started_at`, `phase_clock`, `open_questions`, `findings_awaiting_decision`, `note`, `comment`, `failed_checks`, `problem`, `next_steps` and `updated_at`; `task_dir`, `playbook`, `playbook_problem` and `plan` SHALL appear only when set. `agent_started_at` SHALL be, while `agent_running` is true, the RFC 3339 time of the task's latest `agent-started` history entry, and null otherwise. `phase_clock` SHALL be null unless the task is in planning, building, verification or publishing; there it SHALL be `{ "seconds": <n>, "since": <RFC 3339 time or null> }`, the time the task has spent in its current phase while not blocked: `seconds` is the whole seconds counted before `since`, and `since` is when the clock last started, null while the task is blocked. The clock SHALL start when the task enters the phase (stopped when it enters blocked, as after a plan gap), stop when the task gets blocked (an agent reports needs-human, the round cap is passed by failed gates or stalled agents, the worktree is missing) and start again when a human answers. It SHALL be derived from the task's history, so a task stored before the field has it. `problem` SHALL be the problem the scheduler recorded for the task (see `scheduler`, "Tasks that cannot start"), or else, for a task whose next move is an agent's while no agent runs it and its project is not ready, the `project-not-ready` message; otherwise null. A command's reply SHALL reflect the task as stored after it.
 
 #### Scenario: View after a command
 - **WHEN** `factory build` succeeds
@@ -367,6 +367,22 @@ Every reply that shows a task SHALL be a JSON object with `slug`, `description`,
 #### Scenario: No agent at work
 - **WHEN** no agent runs a task that had sessions before
 - **THEN** its `agent_started_at` is null
+
+#### Scenario: Phase clock running
+- **WHEN** a task entered planning at 2026-01-01T00:01:00Z and has not been blocked since
+- **THEN** its `phase_clock` is `{ "seconds": 0, "since": "2026-01-01T00:01:00+00:00" }`
+
+#### Scenario: Phase clock stopped for a human
+- **WHEN** a task entered planning at 2026-01-01T00:00:00Z and its agent reported needs-human at 00:10:00
+- **THEN** its `phase_clock` is `{ "seconds": 600, "since": null }`, however long it waits
+
+#### Scenario: Phase clock after an answer
+- **WHEN** that task is answered at 01:00:00
+- **THEN** its `phase_clock` is `{ "seconds": 600, "since": "2026-01-01T01:00:00+00:00" }`
+
+#### Scenario: No phase clock where no agent works
+- **WHEN** a task is in ready-to-build
+- **THEN** its `phase_clock` is null
 
 ### Requirement: Lifecycle error codes
 The lifecycle verbs SHALL fail without changing the task, with `{ "error": <message>, "code": <code> }` and one of: `invalid-input`, `not-found`, `already-exists`, `illegal-move`, `blocked`, `work-would-be-lost`, `pull-request-not-merged`, `not-initialised`, `project-not-ready`, or `internal` for a storage, git or GitHub failure, whose message carries its causes.

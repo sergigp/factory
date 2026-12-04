@@ -17,6 +17,14 @@ export type Phase = (typeof PHASES)[number] | "cancelled";
 /** Who makes a task's next move. Decided by the factory. */
 export type WaitsOn = "human" | "agent" | "nobody";
 
+/** The time a task has spent in its phase while not blocked. */
+export interface PhaseClock {
+  /** Whole seconds counted before `since`. */
+  seconds: number;
+  /** When the clock last started; null while the task is blocked. */
+  since: string | null;
+}
+
 /** A task as `factory list` shows it. */
 export interface Task {
   slug: string;
@@ -32,8 +40,12 @@ export interface Task {
   plan: string | null;
   waits_on: WaitsOn;
   agent_running: boolean;
-  /** When the agent at work started its session; null while none runs. */
-  agent_started_at: string | null;
+  /** When the agent at work started its session; null while none runs.
+   * Absent from a factory server older than the field. */
+  agent_started_at?: string | null;
+  /** The time in the phase while not blocked. Null where no agent works;
+   * absent from a server older than the field. */
+  phase_clock?: PhaseClock | null;
   /** How many gate rounds the phase allows, if it caps them. */
   round_cap: number | null;
   open_questions: number;

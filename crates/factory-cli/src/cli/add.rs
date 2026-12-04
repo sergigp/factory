@@ -51,6 +51,7 @@ mod tests {
                 waits_on: "human".to_string(),
                 agent_running: false,
                 agent_started_at: None,
+                phase_clock: None,
                 open_questions: 0,
                 findings_awaiting_decision: 0,
                 note: None,

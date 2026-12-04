@@ -23,6 +23,7 @@ mod tests {
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::infrastructure::shared::task_lock::TaskLocks;
+    use factory_core::views::phase_clock_view::PhaseClockView;
 
     #[test]
     fn it_should_show_a_task_with_its_next_steps() {
@@ -59,6 +60,10 @@ mod tests {
                 waits_on: "agent".to_string(),
                 agent_running: false,
                 agent_started_at: None,
+                phase_clock: Some(PhaseClockView {
+                    seconds: 0,
+                    since: Some("2026-01-01T00:00:00+00:00".to_string()),
+                }),
                 open_questions: 0,
                 findings_awaiting_decision: 0,
                 note: None,

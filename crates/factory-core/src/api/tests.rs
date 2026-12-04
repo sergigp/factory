@@ -61,6 +61,7 @@ use crate::views::history_view::HistoryView;
 use crate::views::init_view::InitView;
 use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogSummaryView, LogView};
+use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_view::{PlanFileView, PlanView};
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
@@ -902,6 +903,295 @@ fn it_should_give_no_start_when_no_agent_runs() {
     assert_eq!(
         response,
         Ok(Reply::Tasks(TaskListView::all(vec![idle(worked_on)])))
+    );
+}
+
+#[test]
+fn it_should_give_the_time_in_the_phase_of_a_task_at_work() {
+    let dir = TestFactoryDir::new();
+    let working = Task {
+        history: [
+            some_task().history,
+            vec![
+                happened_at(60, "started", Phase::Backlog, Phase::Planning),
+                happened_at(120, "agent started", Phase::Planning, Phase::Planning),
+            ],
+        ]
+        .concat(),
+        ..task_in(Phase::Planning)
+    };
+    task_repository(&dir, std::slice::from_ref(&working));
+    let _running = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap();
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView {
+            tasks: vec![TaskView {
+                phase_clock: Some(PhaseClockView {
+                    seconds: 0,
+                    since: Some("2026-01-01T00:01:00+00:00".to_string()),
+                }),
+                ..TaskView::from(TaskSummary {
+                    agent_running: true,
+                    agent_started_at: Some(now() + chrono::Duration::seconds(120)),
+                    ..idle(working)
+                })
+            }],
+            waiting_only: false,
+        }))
+    );
+}
+
+#[test]
+fn it_should_count_only_the_current_phase() {
+    let dir = TestFactoryDir::new();
+    let approved = Task {
+        history: [
+            some_task().history,
+            vec![
+                happened_at(0, "started", Phase::Backlog, Phase::Planning),
+                happened_at(3600, "done", Phase::Planning, Phase::ReadyToBuild),
+                happened_at(7200, "approved", Phase::ReadyToBuild, Phase::Building),
+            ],
+        ]
+        .concat(),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&approved));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(0, Some("2026-01-01T02:00:00+00:00"))),
+            ..TaskView::from(approved)
+        })
+    );
+}
+
+#[test]
+fn it_should_stop_the_phase_clock_while_the_task_waits_on_a_human() {
+    let dir = TestFactoryDir::new();
+    let waiting = waiting_on_a_human();
+    task_repository(&dir, std::slice::from_ref(&waiting));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(600, None)),
+            ..TaskView::from(waiting)
+        })
+    );
+}
+
+#[test]
+fn it_should_start_the_phase_clock_again_once_a_human_answers() {
+    let dir = TestFactoryDir::new();
+    let answered = Task {
+        blocked: None,
+        history: [
+            waiting_on_a_human().history,
+            vec![happened_at(
+                3600,
+                "answered",
+                Phase::Planning,
+                Phase::Planning,
+            )],
+        ]
+        .concat(),
+        ..waiting_on_a_human()
+    };
+    task_repository(&dir, std::slice::from_ref(&answered));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(600, Some("2026-01-01T01:00:00+00:00"))),
+            ..TaskView::from(answered)
+        })
+    );
+}
+
+#[test]
+fn it_should_keep_the_phase_clock_running_while_the_gate_fails_under_the_cap() {
+    let dir = TestFactoryDir::new();
+    let failing = Task {
+        failed_gates: 1,
+        history: building_with(vec![happened_at(
+            60,
+            "gate failed",
+            Phase::Building,
+            Phase::Building,
+        )]),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&failing));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(0, Some("2026-01-01T00:00:00+00:00"))),
+            ..TaskView::from(failing)
+        })
+    );
+}
+
+#[test]
+fn it_should_stop_the_phase_clock_when_the_round_cap_is_passed() {
+    let dir = TestFactoryDir::new();
+    let capped = Task {
+        failed_gates: 3,
+        blocked: Some("round cap reached in building; gate failed: test".to_string()),
+        history: building_with(
+            [60, 120, 180]
+                .map(|at| happened_at(at, "gate failed", Phase::Building, Phase::Building))
+                .to_vec(),
+        ),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&capped));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(180, None)),
+            ..TaskView::from(capped)
+        })
+    );
+}
+
+#[test]
+fn it_should_stop_the_phase_clock_when_the_worktree_is_lost() {
+    let dir = TestFactoryDir::new();
+    let lost = Task {
+        blocked: Some("the task's worktree is missing".to_string()),
+        history: building_with(vec![happened_at(
+            300,
+            "worktree missing",
+            Phase::Building,
+            Phase::Building,
+        )]),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&lost));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(300, None)),
+            ..TaskView::from(lost)
+        })
+    );
+}
+
+#[test]
+fn it_should_stop_the_phase_clock_when_stalled_agents_pass_the_round_cap() {
+    let dir = TestFactoryDir::new();
+    let capped = Task {
+        failed_gates: 3,
+        blocked: Some("round cap reached in building; the agent left no report".to_string()),
+        history: building_with(
+            [60, 120, 180]
+                .map(|at| happened_at(at, "agent stalled", Phase::Building, Phase::Building))
+                .to_vec(),
+        ),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&capped));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(180, None)),
+            ..TaskView::from(capped)
+        })
+    );
+}
+
+#[test]
+fn it_should_count_the_rounds_again_once_a_human_answers() {
+    let dir = TestFactoryDir::new();
+    let resumed = Task {
+        failed_gates: 1,
+        history: building_with(
+            [60, 120, 180]
+                .map(|at| happened_at(at, "gate failed", Phase::Building, Phase::Building))
+                .into_iter()
+                .chain([
+                    happened_at(600, "answered", Phase::Building, Phase::Building),
+                    happened_at(660, "gate failed", Phase::Building, Phase::Building),
+                ])
+                .collect(),
+        ),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&resumed));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(180, Some("2026-01-01T00:10:00+00:00"))),
+            ..TaskView::from(resumed)
+        })
+    );
+}
+
+#[test]
+fn it_should_start_the_phase_clock_stopped_after_a_plan_gap() {
+    let dir = TestFactoryDir::new();
+    let replanning = Task {
+        history: building_with(vec![
+            happened_at(60, "plan-gap", Phase::Building, Phase::Planning),
+            happened_at(120, "answered", Phase::Planning, Phase::Planning),
+        ]),
+        ..task_in(Phase::Planning)
+    };
+    task_repository(&dir, std::slice::from_ref(&replanning));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(0, Some("2026-01-01T00:02:00+00:00"))),
+            ..TaskView::from(replanning)
+        })
+    );
+}
+
+#[test]
+fn it_should_give_no_phase_clock_outside_the_phases_an_agent_works_in() {
+    let dir = TestFactoryDir::new();
+    let planned = task_in(Phase::ReadyToBuild);
+    task_repository(&dir, std::slice::from_ref(&planned));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: None,
+            ..TaskView::from(planned)
+        })
     );
 }
 
@@ -2032,6 +2322,66 @@ fn agent_started_at(seconds: i64) -> HistoryEntry {
         event: "agent started".to_string(),
         from: Phase::Building,
         to: Phase::Building,
+        note: None,
+    }
+}
+
+/// A planning task, entered as the tasks were made, whose agent stopped
+/// for a human 10 minutes later.
+fn waiting_on_a_human() -> Task {
+    Task {
+        blocked: Some("which format?".to_string()),
+        history: [
+            some_task().history,
+            vec![
+                happened_at(0, "started", Phase::Backlog, Phase::Planning),
+                happened_at(600, "needs-human", Phase::Planning, Phase::Planning),
+            ],
+        ]
+        .concat(),
+        ..task_in(Phase::Planning)
+    }
+}
+
+/// The history of a task approved into building as the tasks were made,
+/// followed by `entries`.
+fn building_with(entries: Vec<HistoryEntry>) -> Vec<HistoryEntry> {
+    [
+        some_task().history,
+        vec![happened_at(
+            0,
+            "approved",
+            Phase::ReadyToBuild,
+            Phase::Building,
+        )],
+        entries,
+    ]
+    .concat()
+}
+
+/// The reply of a list of one idle task, shown as `view`.
+fn listed(view: TaskView) -> Result<Reply, ApiError> {
+    Ok(Reply::Tasks(TaskListView {
+        tasks: vec![view],
+        waiting_only: false,
+    }))
+}
+
+fn phase_clock(seconds: u64, since: Option<&str>) -> PhaseClockView {
+    PhaseClockView {
+        seconds,
+        since: since.map(String::from),
+    }
+}
+
+/// A history entry, `seconds` after the tasks were made, recording `event`
+/// moving the task from `from` to `to`.
+fn happened_at(seconds: i64, event: &str, from: Phase, to: Phase) -> HistoryEntry {
+    HistoryEntry {
+        at: now() + chrono::Duration::seconds(seconds),
+        event: event.to_string(),
+        from,
+        to,
         note: None,
     }
 }
