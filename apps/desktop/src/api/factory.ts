@@ -31,6 +31,12 @@ export interface PlanProgress {
   total: number;
 }
 
+/** Where a plan gap sent a task back from, and the agent's reason. */
+export interface PlanGap {
+  from: Phase;
+  reason: string | null;
+}
+
 /** A task as `factory list` shows it. */
 export interface Task {
   slug: string;
@@ -54,6 +60,8 @@ export interface Task {
   /** The time in the phase while not blocked. Null where no agent works;
    * absent from a server older than the field. */
   phase_clock?: PhaseClock | null;
+  /** The plan gap blocking the task; null otherwise, absent from a server older than the field. */
+  plan_gap?: PlanGap | null;
   /** How many gate rounds the phase allows, if it caps them. */
   round_cap: number | null;
   open_questions: number;

@@ -16,6 +16,7 @@ export type Need =
   | "start"
   | "questions"
   | "findings"
+  | "plan-gap"
   | "blocked"
   | "plan"
   | "agent"
@@ -202,6 +203,7 @@ const MOVE_TONES: Record<Need, Tone> = {
   start: "human",
   questions: "human",
   findings: "human",
+  "plan-gap": "human",
   blocked: "human",
   plan: "human",
   agent: "agent",
@@ -496,6 +498,7 @@ function needStatus(
         text: `Waiting on you: ${count(task.findings_awaiting_decision, "finding")} to decide`,
         tone: "human",
       };
+    case "plan-gap":
     case "blocked":
       return { text: `Waiting on you: ${task.blocked}`, tone: "human" };
     case "plan":
