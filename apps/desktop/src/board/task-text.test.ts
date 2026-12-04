@@ -126,6 +126,7 @@ it("should leave the times out if they are not valid times", () => {
   const status: SchedulerStatus = {
     running: [{ project: "todo-cli", task: "a-task" }],
     queue: [],
+    usage_limit_resets_at: null,
   };
   const garbled = task({
     phase: "building",
@@ -161,6 +162,7 @@ it("should say a queued task's place in the queue", () => {
       },
       { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
     ],
+    usage_limit_resets_at: null,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
   const waiting = task({ slug: "export-json", phase: "building" });
@@ -179,6 +181,7 @@ it("should say a paused task waits for the scheduler", () => {
     queue: [
       { project: "todo-cli", task: "export-json", paused: true, problem: null },
     ],
+    usage_limit_resets_at: null,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
   const waiting = task({ slug: "export-json", phase: "building" });
@@ -202,6 +205,7 @@ it("should leave a queued task with a problem idle and waiting on you", () => {
         problem: "task 'export-json' has no worktree to work in",
       },
     ],
+    usage_limit_resets_at: null,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
   const stuck = task({
@@ -239,6 +243,7 @@ it("should not count a queued or paused task as waiting on you, unless the sched
         problem: null,
       },
     ],
+    usage_limit_resets_at: null,
   };
   const queued = task({ slug: "export-json", phase: "building" });
   const paused = task({ slug: "shell-completions", phase: "building" });
@@ -416,6 +421,7 @@ it("should say why no agent started from the scheduler", () => {
         problem: null,
       },
     ],
+    usage_limit_resets_at: null,
   };
 
   const lines = [

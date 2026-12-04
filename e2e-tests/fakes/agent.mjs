@@ -153,6 +153,10 @@ const behaviours = {
     },
   },
 }
+// Any phase: Claude's usage limit is reached at once.
+for (const phaseBehaviours of Object.values(behaviours)) {
+  phaseBehaviours['usage-limit'] = usageLimit
+}
 const DEFAULTS = { planning: 'plan', building: 'build', verification: 'verify', publishing: 'publish' }
 
 log(`started ${phase} ${slug}`)
@@ -174,6 +178,41 @@ if (behaviour !== 'nothing') {
 log(`ended ${phase} ${slug}`)
 
 /** The first behaviour scripted for the phase, taken off its list. */
+
+// Prints what Claude Code 2.1.336 prints when the usage limit is reached, with
+// a reset an hour ahead, and exits 1 as it does.
+function usageLimit() {
+  const resetsAt = Math.floor(Date.now() / 1000) + 3600
+  const limit = { status: 'rejected', resetsAt, rateLimitType: 'five_hour', overageStatus: 'rejected', isUsingOverage: false }
+  const line = "You've hit your 5-hour limit"
+  const lines = [
+    { type: 'rate_limit_event', rate_limit_info: limit, session_id: 'e2e' },
+    {
+      type: 'assistant',
+      message: { model: '<synthetic>', role: 'assistant', type: 'message', content: [{ type: 'text', text: line }] },
+      session_id: 'e2e',
+      error: 'rate_limit',
+      is_api_error_message: true,
+      api_error_status: 429,
+      api_error: 'usage_limit_reached',
+      api_error_params: { rate_limit_info: limit, plan_limit_line: line },
+    },
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: true,
+      terminal_reason: 'api_error',
+      api_error_status: 429,
+      api_error_type: 'rate_limit_error',
+      api_error: 'usage_limit_reached',
+      result: line,
+      session_id: 'e2e',
+    },
+  ]
+  process.stdout.write(lines.map((entry) => `${JSON.stringify(entry)}\n`).join(''))
+  log(`ended ${phase} ${slug}: usage limit`)
+  process.exit(1)
+}
 
 // Writes the plan, with the answers it was given and \`extra\` after them, commits it and reports done.
 function writePlan(extra) {

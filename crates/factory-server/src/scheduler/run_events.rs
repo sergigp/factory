@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::mpsc::Sender;
 
 use factory_core::api::error::ApiError;
+use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::phase_run::PhaseRun;
 use factory_core::domain::agent::run_observer::RunObserver;
 use factory_core::domain::task::phase::Phase;
@@ -95,8 +96,12 @@ impl RunObserver for RunEvents<'_> {
     }
 
     /// The task may be a human's now by the agent's own word, which the
-    /// command it sent already said: the wait is said once.
+    /// command it sent already said: the wait is said once. Also starts the
+    /// usage limit wait when the phase's session hit the limit.
     fn phase_ended(&self, run: &PhaseRun) {
+        if let Some(AgentExit::UsageLimited(resets_at)) = run.exit {
+            self.scheduler.wait_for_usage_limit(resets_at);
+        }
         if self.scheduler.session_ended(self.key) {
             self.publish(EventKind::AgentFinished);
         }

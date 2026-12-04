@@ -228,6 +228,7 @@ mod tests {
             max_agents: 0,
             paused: false,
             paused_projects: vec![],
+            usage_limit_resets_at: None,
             running: vec![],
             queue: vec![],
         }

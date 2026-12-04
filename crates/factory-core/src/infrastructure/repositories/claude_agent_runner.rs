@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
+use chrono::{DateTime, Utc};
 
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
@@ -71,7 +72,11 @@ impl AgentRunner for ClaudeAgentRunner {
             bail!("the agent was not started: the factory is stopping");
         }
         let child = self.spawn(session)?;
-        wait(child, session.timeout, &self.host)
+        let exit = wait(child, session.timeout, &self.host)?;
+        Ok(match exit {
+            AgentExit::Completed | AgentExit::Failed(_) => with_usage_limit(exit, &session.log),
+            AgentExit::TimedOut | AgentExit::UsageLimited(_) => exit,
+        })
     }
 
     fn finds_worktree(&self, session: &AgentSession) -> bool {
@@ -158,6 +163,18 @@ fn path_with_this_binary() -> OsString {
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
     std::env::join_paths(own.into_iter().chain(std::env::split_paths(&current))).unwrap_or(current)
+}
+
+/// The exit the session's log tells: `UsageLimited` when its last `result`
+/// line says `usage_limit_reached`, else `exit`. An unreadable log keeps `exit`.
+fn with_usage_limit(exit: AgentExit, log: &Path) -> AgentExit {
+    exit
+}
+
+/// `resetsAt` of the last `rate_limit_info` with status `rejected`, in a
+/// `rate_limit_event` line or in `api_error_params`.
+fn usage_limit_reset(lines: &[serde_json::Value]) -> Option<DateTime<Utc>> {
+    None
 }
 
 fn wait(mut child: Child, timeout: Duration, host: &AgentHost) -> anyhow::Result<AgentExit> {

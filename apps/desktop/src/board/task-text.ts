@@ -1,4 +1,4 @@
-import { elapsed, lasted } from "../app/time";
+import { clock, elapsed, lasted } from "../app/time";
 import type {
   AgentSession,
   HistoryEntry,
@@ -22,15 +22,17 @@ export type Need =
   | "merge"
   | "queued"
   | "paused"
+  | "limited"
   | "nothing";
 
 export type Tone = "human" | "agent" | "neutral";
 
 /** A task's place in the scheduler's queue: its entry, the place it holds
- * (from 1) and how many wait. */
+ * (from 1), how many wait, and until when the usage limit holds them. */
 export type QueueEntry = SchedulerStatus["queue"][number] & {
   place: number;
   of: number;
+  usage_limit_resets_at: string | null;
 };
 
 const PHASE_LABELS: Record<Phase, string> = {
@@ -91,7 +93,12 @@ export function queueEntry(
     ) ?? -1;
   return status === null || place < 0
     ? null
-    : { ...status.queue[place], place: place + 1, of: status.queue.length };
+    : {
+        ...status.queue[place],
+        place: place + 1,
+        of: status.queue.length,
+        usage_limit_resets_at: status.usage_limit_resets_at,
+      };
 }
 
 export function needOf(
@@ -164,7 +171,7 @@ export function statusOf(
   now: Date,
   queued?: QueueEntry | null,
 ): { text: string; tone: Tone } {
-  const status = needStatus(task, readiness, queued);
+  const status = needStatus(task, readiness, now, queued);
   return { ...status, text: withTime(status.text, phaseTime(task, now)) };
 }
 
@@ -338,6 +345,7 @@ export function duration(seconds: number | null): string | null {
 function needStatus(
   task: Task,
   readiness: Readiness,
+  now: Date,
   queued?: QueueEntry | null,
 ): { text: string; tone: Tone } {
   switch (needOf(task, readiness, queued)) {
@@ -379,6 +387,8 @@ function needStatus(
       };
     case "paused":
       return { text: "Waiting: the scheduler is paused", tone: "neutral" };
+    case "limited":
+      return { text: `Waiting: the Claude usage limit resets at ${clock(queued?.usage_limit_resets_at ?? "", now)}`, tone: "neutral" };
     case "start":
       return { text: "Not started", tone: "neutral" };
     case "nothing":

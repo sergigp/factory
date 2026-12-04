@@ -1,5 +1,7 @@
 use std::fmt;
 
+use chrono::{DateTime, SecondsFormat, Utc};
+
 /// How an agent's session ended. It says nothing about the work: what the
 /// agent reported to the factory is the only record of that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,6 +10,8 @@ pub enum AgentExit {
     /// The process ended with this status, or was killed by a signal.
     Failed(Option<i32>),
     TimedOut,
+    /// Claude's usage limit was reached: when it resets, if the log says.
+    UsageLimited(Option<DateTime<Utc>>),
 }
 
 impl fmt::Display for AgentExit {
@@ -17,6 +21,12 @@ impl fmt::Display for AgentExit {
             AgentExit::Failed(Some(status)) => write!(f, "the agent exited with status {status}"),
             AgentExit::Failed(None) => f.write_str("the agent was killed"),
             AgentExit::TimedOut => f.write_str("the agent ran out of time and was stopped"),
+            AgentExit::UsageLimited(Some(resets_at)) => write!(
+                f,
+                "the agent hit the Claude usage limit, which resets at {}",
+                resets_at.to_rfc3339_opts(SecondsFormat::Secs, true)
+            ),
+            AgentExit::UsageLimited(None) => f.write_str("the agent hit the Claude usage limit"),
         }
     }
 }

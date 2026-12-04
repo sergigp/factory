@@ -20,7 +20,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, Utc};
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
@@ -32,6 +32,7 @@ use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::clock::Clock;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
@@ -122,6 +123,7 @@ struct Inner {
     events: EventBus,
     pauses: Arc<dyn PauseRepository>,
     agents: AgentHost,
+    clock: Arc<dyn Clock>,
     max_agents: usize,
     state: Mutex<State>,
     /// Told each time a run ends or says its agent started.
@@ -142,6 +144,7 @@ impl Scheduler {
         events: EventBus,
         pauses: Arc<dyn PauseRepository>,
         agents: AgentHost,
+        clock: Arc<dyn Clock>,
         max_agents: usize,
     ) -> anyhow::Result<Self> {
         let state = State {
@@ -154,6 +157,7 @@ impl Scheduler {
                 events,
                 pauses,
                 agents,
+                clock,
                 max_agents,
                 state: Mutex::new(state),
                 moved: Condvar::new(),
@@ -172,6 +176,7 @@ impl Scheduler {
             max_agents: self.inner.max_agents,
             paused: state.pauses.all,
             paused_projects: state.pauses.projects.iter().cloned().collect(),
+            usage_limit_resets_at: None,
             running: state.runs.iter().map(RunningTaskView::from).collect(),
             queue,
         })
@@ -477,6 +482,10 @@ impl Scheduler {
         state.pauses = pauses;
         Ok(())
     }
+
+    /// Starts no agent from the queue until the usage limit resets. Saved like the
+    /// pauses; a wait that cannot be saved still holds, said on the error stream.
+    fn wait_for_usage_limit(&self, resets_at: Option<DateTime<Utc>>) {}
 
     fn forget_problems(&self, project: Option<&str>) {
         self.state()

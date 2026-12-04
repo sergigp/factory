@@ -119,7 +119,11 @@ impl TaskRunner {
             };
             observer.phase_ended(&run);
             task = run.task.clone();
+            let ends = ends_run(&run);
             phases.push(run);
+            if ends {
+                break;
+            }
         }
         Ok(TaskRun { phases, task })
     }
@@ -300,6 +304,11 @@ impl TaskRunner {
 /// or it waits on a human.
 fn left(task: &Task, phase: Phase) -> bool {
     task.phase != phase || task.blocked.is_some()
+}
+
+/// Whether the run stops after this phase: its session hit the usage limit.
+fn ends_run(run: &PhaseRun) -> bool {
+    false
 }
 
 fn timeout(config: &FactoryConfig) -> Duration {

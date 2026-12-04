@@ -166,7 +166,7 @@ it("should start the agent of a task no agent runs", async () => {
 it("should say beside a queued or paused task what it waits for, with no Start agent", async () => {
   const detail = await theFake().task("todo-cli", "export-list-as-json");
   const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
-  const entry = { project: "todo-cli", task: "export-list-as-json", problem: null };
+  const entry = { project: "todo-cli", task: "export-list-as-json", problem: null, usage_limit_resets_at: null };
   const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: false, place: 2, of: 3 }} onDone={() => {}} />);
   const queued = moveLines();
   first.unmount();

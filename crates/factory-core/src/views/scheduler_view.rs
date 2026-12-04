@@ -38,6 +38,10 @@ pub struct SchedulerView {
     pub paused: bool,
     /// The projects it is paused for, by name.
     pub paused_projects: Vec<String>,
+    /// Until when no agent starts from the queue, as RFC 3339 UTC with `Z`:
+    /// Claude's usage limit was reached. None when it was not, or it reset.
+    #[serde(default)]
+    pub usage_limit_resets_at: Option<String>,
     pub running: Vec<RunningTaskView>,
     pub queue: Vec<QueuedTaskView>,
 }
@@ -83,6 +87,7 @@ mod tests {
             max_agents: 3,
             paused: false,
             paused_projects: vec!["api".to_string()],
+            usage_limit_resets_at: None,
             running: vec![RunningTaskView {
                 project: "todo-cli".to_string(),
                 task: "add-due-dates".to_string(),
@@ -112,6 +117,7 @@ mod tests {
             max_agents: 3,
             paused: true,
             paused_projects: vec![],
+            usage_limit_resets_at: None,
             running: vec![],
             queue: vec![],
         };
@@ -128,6 +134,7 @@ mod tests {
             max_agents: 3,
             paused: false,
             paused_projects: vec![],
+            usage_limit_resets_at: None,
             running: vec![],
             queue: vec![],
         };

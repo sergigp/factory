@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::Duration as Ago;
+use chrono::{DateTime, Duration as Ago, Utc};
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
@@ -33,6 +33,7 @@ use factory_core::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::clock::FixedClock;
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
@@ -1203,9 +1204,21 @@ fn scheduler_over(
         events,
         Arc::new(FilePauseRepository::new(dir.home())),
         AgentHost::default(),
+        Arc::new(FixedClock::new(scheduler_now())),
         max_agents,
     )
     .unwrap()
+}
+
+/// The scheduler's time: an hour before the usage limit of the tests resets.
+fn scheduler_now() -> DateTime<Utc> {
+    at("2026-12-04T18:30:00Z")
+}
+
+fn at(time: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(time)
+        .unwrap()
+        .with_timezone(&Utc)
 }
 
 fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
@@ -1322,6 +1335,7 @@ fn idle(max_agents: usize) -> SchedulerView {
         max_agents,
         paused: false,
         paused_projects: vec![],
+        usage_limit_resets_at: None,
         running: vec![],
         queue: vec![],
     }
