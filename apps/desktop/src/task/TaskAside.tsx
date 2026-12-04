@@ -191,6 +191,9 @@ function Description({ task }: { task: Task }) {
         <button type="button" className="button primary" disabled={nothingToSave} onClick={() => save(text)}>
           Save description
         </button>
+        <button type="button" className="button" onClick={() => setText(null)}>
+          Discard changes
+        </button>
       </div>
     </div>
   );

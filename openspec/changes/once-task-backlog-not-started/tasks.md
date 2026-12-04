@@ -16,7 +16,7 @@
 - [x] `it("should edit the description of a backlog task")` (`apps/desktop/src/task/TaskAside.test.tsx`): "Edit description", "Save description" edits the task, says "Description saved." and shows the new description.
 - [x] `it("should say the description was edited")` (`apps/desktop/src/board/task-text.test.ts`): `historySentence` of `edited` is "You edited the description."
 - [x] `it("should not save a blank or unchanged description")` (`TaskAside.test.tsx`): "Save description" disabled when blank or unchanged.
-- [ ] `it("should discard the changes")` (`TaskAside.test.tsx`): "Discard changes" restores the description and sends nothing.
+- [x] `it("should discard the changes")` (`TaskAside.test.tsx`): "Discard changes" restores the description and sends nothing.
 - [ ] `it("should fail to edit if the factory refuses, and keep what was typed")` (`TaskAside.test.tsx`): the refusal in the banner, the typed text kept.
 - [ ] `it("should not offer to edit a task past the backlog")` (`TaskAside.test.tsx`): no "Edit description" outside the backlog.
 - [ ] `it("should edit a task")` (`apps/desktop/src/api/http-factory.test.ts`): `edit` posts `{description}` to `…/tasks/<slug>/edit`.

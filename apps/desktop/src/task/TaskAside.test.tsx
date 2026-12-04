@@ -166,6 +166,19 @@ it("should not save a blank or unchanged description", async () => {
   expect([untouched, within(aside()).getByRole("button", { name: "Save description" }).hasAttribute("disabled")]).toEqual([true, true]);
 });
 
+it("should discard the changes", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  await user.type(within(aside()).getByLabelText("Description"), " And zip it.");
+  await user.click(within(aside()).getByRole("button", { name: "Discard changes" }));
+
+  expect(taskLines()[0]).toEqual(ARCHIVE);
+  expect(within(aside()).getByRole("button", { name: "Edit description" })).toBeInTheDocument();
+  expect((await boardTask("archive-done-todos")).description).toEqual(ARCHIVE);
+});
+
 it("should disable Start planning and list the missing items while the project is not ready", async () => {
   theFake().setReadiness("todo-cli", WITHOUT_PLAYBOOKS);
   const user = await renderApp();
