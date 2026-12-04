@@ -37,14 +37,14 @@
 - [x] `it_should_fail_if_image_is_over_10_mib` (`image_bytes.rs`): "an image must be at most 10 MiB, not <n> bytes".
 - [x] `it_should_attach_an_image_through_a_server` (`cli/http_transport.rs`): `Attach` reaches the upload route as raw bytes and answers the view; `Attach` joins `commands_on` for the unusual-names test.
 - [ ] `it("should add a task with the images picked")` (`apps/desktop/src/dialogs/NewTaskDialog.test.tsx`): picked images show as thumbnails and are attached in order after the add.
-- [ ] `it("should accept PNG, JPEG, GIF and WebP images up to 10 MiB")` (`app/images.test.ts`): `imageProblem` is undefined for them.
+- [x] `it("should accept PNG, JPEG, GIF and WebP images up to 10 MiB")` (`app/images.test.ts`): `imageProblem` is undefined for them.
 - [ ] `it("should take an image pasted into the description")` (`NewTaskDialog.test.tsx`): a pasted image file becomes a thumbnail; the text is unchanged.
-- [ ] `it("should take only the files of a paste or a drop")` (`app/images.test.ts`): `filesOf` keeps the file items only.
+- [x] `it("should take only the files of a paste or a drop")` (`app/images.test.ts`): `filesOf` keeps the file items only.
 - [ ] `it("should take an image dropped on the description")` (`NewTaskDialog.test.tsx`)
 - [ ] `it("should drop an image removed before adding")` (`NewTaskDialog.test.tsx`): "Remove <name>" keeps it from being attached.
 - [ ] `it("should say why a file is not taken")` (`NewTaskDialog.test.tsx`): a PDF is refused with its message and not attached.
-- [ ] `it("should refuse a file that is not one of those images")` (`app/images.test.ts`)
-- [ ] `it("should refuse an image over 10 MiB")` (`app/images.test.ts`)
+- [x] `it("should refuse a file that is not one of those images")` (`app/images.test.ts`)
+- [x] `it("should refuse an image over 10 MiB")` (`app/images.test.ts`)
 - [ ] `it("should keep the task added and not plan it if an image is refused")` (`NewTaskDialog.test.tsx`): the added state says "Not every image was attached." and planning is not started.
 - [ ] `it("should send feedback with the images picked")` (`apps/desktop/src/task/TaskAside.test.tsx`): images attached first, then the feedback.
 - [ ] `it("should answer a blocked task with the images picked")` (`TaskAside.test.tsx`)
