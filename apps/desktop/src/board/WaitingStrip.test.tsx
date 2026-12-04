@@ -20,6 +20,13 @@ it("should list what waits on you, each with its next move", async () => {
   ]);
 });
 
+it("should show the title of a waiting task", async () => {
+  const waiting = { ...(await boardTask("add-due-dates")), title: "Due dates and overdue filter" };
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[waiting]} elsewhere={[]} onProject={() => undefined} />);
+
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Due dates and overdue filter", "Review plan"]);
+});
+
 it("should open the task of a card's next move", async () => {
   const todo = await boardProject("todo-cli");
   const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);

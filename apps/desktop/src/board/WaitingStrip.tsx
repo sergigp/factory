@@ -3,7 +3,7 @@ import { useApp } from "../app/app-context";
 import { factory } from "../api/current-factory";
 import { openInEditor } from "../app/open-outside";
 import { messageOf } from "../app/useBoard";
-import { count, isWaitingOnYou, needOf, waitingSentence } from "./task-text";
+import { count, isWaitingOnYou, needOf, taskHeading, waitingSentence } from "./task-text";
 
 interface Props {
   tasks: Task[];
@@ -58,7 +58,7 @@ function WaitingCard({ task, readiness }: { task: Task; readiness: Readiness }) 
   return (
     <article className="strip-card">
       <button type="button" className="card-title" onClick={open}>
-        {task.description}
+        {taskHeading(task)}
       </button>
       <p>{waitingSentence(task, readiness)}</p>
       {need === "blocked" && task.failed_checks && <p className="muted">Failed check: {task.failed_checks}.</p>}
