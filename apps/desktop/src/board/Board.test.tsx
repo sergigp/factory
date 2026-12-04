@@ -1,8 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { ProjectBoard } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardProject } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { Board } from "./Board";
 
@@ -97,6 +97,26 @@ it("should not show the notice for a ready project", async () => {
   renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
 
   expect(screen.queryByText("This project is not ready: nothing can start in it until it is.")).not.toBeInTheDocument();
+});
+
+it("should show a queued card's place from the scheduler", async () => {
+  const todo = await boardProject("todo-cli");
+  const project: ProjectBoard = {
+    ...todo,
+    tasks: todo.tasks.map((task) => (task.slug === "export-list-as-json" ? { ...task, agent_running: false, waits_on: "agent" } : task)),
+  };
+  const scheduler = vi.spyOn(theFake(), "scheduler").mockResolvedValue({
+    running: [],
+    queue: [
+      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
+      { project: "todo-cli", task: "export-list-as-json", paused: false, problem: null },
+    ],
+  });
+  onTestFinished(() => scheduler.mockRestore());
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  const card = (await screen.findByText("Waiting for an agent: 2 of 2 in the queue")).closest("article");
+  expect(card?.classList.contains("card-human")).toEqual(false);
 });
 
 async function allProjects(): Promise<ProjectBoard[]> {

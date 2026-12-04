@@ -25,7 +25,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.14 [board] `it("should say a queued task's place in the queue")`: need queued, "Waiting for an agent: 2 of 3 in the queue", not waiting on you.
 - [x] 2.15 [board] `it("should say a paused task waits for the scheduler")`: need paused, "Waiting: the scheduler is paused".
 - [x] 2.16 [board] `it("should show for how long the agent has worked on a card")` (TaskCard): "Agent is building · 1 h 05 min".
-- [ ] 2.17 [board] `it("should show a queued card's place from the scheduler")` (Board).
+- [x] 2.17 [board] `it("should show a queued card's place from the scheduler")` (Board).
 - [ ] 2.18 [board] `it("should say for how long an agent has been at work in the Logs tab")`: "An agent has been at work for 23 min.".
 - [ ] 2.19 [board] `it("should say a running session is running for its elapsed time")`: "Building agent: running for 5 min".
 - [ ] 2.20 [board] `it("should show yesterday's entries with their date and time")` (LogsTab, with the full time as title).
