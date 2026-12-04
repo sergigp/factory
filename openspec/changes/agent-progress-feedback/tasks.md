@@ -8,14 +8,14 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 
 ## 2. Behaviour (TDD)
 
-- [ ] 2.1 [server] `it_should_give_the_start_of_the_session_at_work`: `agent_started_at` is the latest `agent started` history entry while a run lock is held.
-- [ ] 2.2 [server] `it_should_give_no_start_when_no_agent_runs`: null without a run lock, also with past sessions.
-- [ ] 2.3 [server] `it_should_show_running_since_in_the_status_text`: `agent:        running since <rfc3339>`.
-- [ ] 2.4 [server] `it_should_give_a_task_of_a_project_not_ready_its_problem`: task and board views carry the `project-not-ready` message.
-- [ ] 2.5 [server] `it_should_prefer_the_recorded_problem_over_not_ready`.
-- [ ] 2.6 [server] `it_should_give_no_not_ready_problem_to_a_running_or_human_task`.
-- [ ] 2.7 [server] `it_should_publish_run_failed_after_changed_when_a_run_fails`: events `changed`, `run-failed`.
-- [ ] 2.8 [server] `it_should_not_publish_run_failed_when_the_project_is_not_ready`.
+- [x] 2.1 [server] `it_should_give_the_start_of_the_session_at_work`: `agent_started_at` is the latest `agent started` history entry while a run lock is held.
+- [x] 2.2 [server] `it_should_give_no_start_when_no_agent_runs`: null without a run lock, also with past sessions.
+- [x] 2.3 [server] `it_should_show_running_since_in_the_status_text`: `agent:        running since <rfc3339>`.
+- [x] 2.4 [server] `it_should_give_a_task_of_a_project_not_ready_its_problem`: task and board views carry the `project-not-ready` message.
+- [x] 2.5 [server] `it_should_prefer_the_recorded_problem_over_not_ready`.
+- [x] 2.6 [server] `it_should_give_no_not_ready_problem_to_a_running_or_human_task`.
+- [x] 2.7 [server] `it_should_publish_run_failed_after_changed_when_a_run_fails`: events `changed`, `run-failed`.
+- [x] 2.8 [server] `it_should_not_publish_run_failed_when_the_project_is_not_ready`.
 
 - [ ] 2.9 [board] `it("should say a time of today as hours and minutes")`: "11:42".
 - [ ] 2.10 [board] `it("should say a time of an earlier day with its date and time")`: "3 Dec 18:02".
@@ -57,7 +57,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 ## 3. Infrastructure adapters (TDD)
 
 Server events:
-- [ ] 3.1 [server] `it_should_stream_run_failed_as_its_kind`: the SSE data has `"kind": "run-failed"`.
+- [x] 3.1 [server] `it_should_stream_run_failed_as_its_kind`: the SSE data has `"kind": "run-failed"`.
 
 HttpFactory:
 - [ ] 3.2 [log] `it("should follow a log by name and pass each line, then end")`: `…/logs?follow=true&name=<log>`, `end` closes the stream.
@@ -68,7 +68,7 @@ Fake factory:
 
 ## 4. Verification
 
-- [ ] 4.1 [server] Update `docs/server.md` and `docs/how-it-works.md` (`run-failed`, `agent_started_at`, not-ready `problem`). Verify by reading the changed sections against the specs.
+- [x] 4.1 [server] Update `docs/server.md` and `docs/how-it-works.md` (`run-failed`, `agent_started_at`, not-ready `problem`). Verify by reading the changed sections against the specs.
 - [ ] 4.2 [board] Update `docs/desktop-app.md` (notifications table, timers, scheduler on cards; drop the "scheduler on screen" gap). Verify by reading against the specs.
 - [ ] 4.3 Run `scripts/run-tests.sh --lint --rust --web --web-ui` on the merged branch; all pass.
 - [ ] 4.4 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temp dir; with a scratch project that is not ready, plan a task and check `factory status <task>` shows `problem: project '…' is not ready: …`; with the Playwright MCP browser on the served board assert the card's status line, the Logs tab times ("<day> <Mon> HH:MM" for an entry dated yesterday by editing the temp task.json), and the log dialog showing a transcript for a seeded stream-json log with "Raw" toggling (screenshot). Stop the server and delete the temp `FACTORY_HOME`.

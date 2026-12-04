@@ -645,6 +645,9 @@ mod tests {
             "repository",
             &dir.paths().root().display().to_string(),
         );
+        // A project that is not ready gives the views of the server a
+        // problem the API does not know of.
+        ready_for_agents(&dir);
         let logs = dir.paths().agent_logs_dir(&slug_of("d-verifying"));
         std::fs::create_dir_all(&logs).unwrap();
         std::fs::write(logs.join("20260101T000000Z-verification.jsonl"), "{}\n").unwrap();

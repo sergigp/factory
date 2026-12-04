@@ -182,8 +182,10 @@ impl fmt::Display for TaskView {
             writeln!(f, "  playbook:     none, the phase cannot run: {problem}")?;
         }
         writeln!(f, "  waits on:     {}", self.waits_on)?;
-        if self.agent_running {
-            writeln!(f, "  agent:        running")?;
+        match (self.agent_running, &self.agent_started_at) {
+            (true, Some(at)) => writeln!(f, "  agent:        running since {at}")?,
+            (true, None) => writeln!(f, "  agent:        running")?,
+            (false, _) => {}
         }
         if let Some(problem) = &self.problem {
             writeln!(f, "  problem:      {problem}")?;
@@ -273,6 +275,26 @@ mod tests {
              \x20 problem:      task 'add-due-dates' has no worktree to work in\n"
         );
         assert_eq!(unset.get("problem"), Some(&serde_json::Value::Null));
+    }
+
+    #[test]
+    fn it_should_show_running_since_in_the_status_text() {
+        let view = TaskView {
+            branch: None,
+            round_cap: None,
+            next_steps: vec![],
+            agent_running: true,
+            agent_started_at: Some("2026-12-03T18:02:00+00:00".to_string()),
+            ..task()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building]\n\
+             \x20 description:  Add due dates\n\
+             \x20 waits on:     agent\n\
+             \x20 agent:        running since 2026-12-03T18:02:00+00:00\n"
+        );
     }
 
     #[test]

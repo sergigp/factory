@@ -396,13 +396,19 @@ impl Scheduler {
     }
 
     /// The task with the problem of its last run, if it is still as that
-    /// run left it.
+    /// run left it, or else, for a task that waits on an agent none runs,
+    /// why its project is not ready, as the last pass found it.
     fn with_problem(&self, project: &str, task: TaskView) -> TaskView {
         let mut state = self.state();
-        let problem = (state.problems.get_mut(&key(project, &task.slug))).and_then(|problem| {
+        let recorded = (state.problems.get_mut(&key(project, &task.slug))).and_then(|problem| {
             problem
                 .holds(&task.updated_at)
                 .then(|| problem.message.clone())
+        });
+        let problem = recorded.or_else(|| {
+            (state.readiness.get(project))
+                .filter(|_| task.waits_on == AGENT && !task.agent_running)
+                .and_then(|readiness| not_ready_message(project, readiness))
         });
         drop(state);
         TaskView { problem, ..task }
@@ -584,8 +590,8 @@ impl Scheduler {
             };
             let ended = self.run_task(&starting, &slug, &events);
             if let Err(error) = &ended {
-                self.remember_problem(&starting, error);
-                events.run_failed();
+                let recorded = self.remember_problem(&starting, error);
+                events.run_failed(recorded);
             }
             ended
         };
@@ -616,12 +622,12 @@ impl Scheduler {
     /// agent was stopped with the server, nor one of a project that is not
     /// ready: its readiness says when it is started again. The task is read before the
     /// problem is recorded, so a reading of the tasks made after it finds
-    /// the task as the run left it.
-    fn remember_problem(&self, starting: &Starting, error: &ApiError) {
+    /// the task as the run left it. Says whether a problem was recorded.
+    fn remember_problem(&self, starting: &Starting, error: &ApiError) -> bool {
         if [ALREADY_RUNNING, PROJECT_NOT_READY].contains(&error.code.as_ref())
             || self.state().stopping
         {
-            return;
+            return false;
         }
         let status = Query::Status {
             task: starting.key.task.clone(),
@@ -638,6 +644,7 @@ impl Scheduler {
             message: error.message.clone(),
         };
         state.problems.insert(starting.key.clone(), problem);
+        true
     }
 
     fn forget_problem(&self, key: &TaskKey) {
