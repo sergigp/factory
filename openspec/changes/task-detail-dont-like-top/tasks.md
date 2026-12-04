@@ -20,7 +20,7 @@
 
 ## End to end
 
-- [ ] In `e2e-tests/tests/happy-path.spec.js`, on the published task's page, assert the "Phase" region shows "Published" and a line matching `In this phase: (just now|\d+m)`.
+- [x] In `e2e-tests/tests/happy-path.spec.js`, on the published task's page, assert the "Phase" region shows "Published" and a line matching `In this phase: (just now|\d+m)`.
 
 ## Verification
 
