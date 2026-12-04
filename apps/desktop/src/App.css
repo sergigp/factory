@@ -719,8 +719,9 @@ textarea.input {
   list-style: none;
 }
 
-.phase-path li + li::before {
-  content: "→ ";
+.phase-path li + li {
+  padding-left: 4px;
+  border-left: 1px solid var(--border-strong);
 }
 
 .phase-path li[aria-current="step"] {
