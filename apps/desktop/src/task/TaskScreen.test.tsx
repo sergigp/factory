@@ -7,13 +7,14 @@ import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
 
-it("should show the task, where it stands and its phases", async () => {
+it("should show the task and where it stands", async () => {
   const user = await renderApp();
 
   await openTask(user, "Set a due date on a todo and see what is overdue.");
 
   expect(screen.getByTitle("Set a due date on a todo and see what is overdue.")).toBeInTheDocument();
   expect(screen.getByText("Waiting on you", { selector: ".topbar span" })).toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
 });
 
 it("should walk through what waits on you", async () => {

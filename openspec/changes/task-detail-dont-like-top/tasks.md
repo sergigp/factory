@@ -6,7 +6,7 @@
 
 ## Behaviour
 
-- [ ] `it("should show the task and where it stands")` in `TaskScreen.test.tsx`, replacing "…and its phases": no "Phases" list on the task screen.
+- [x] `it("should show the task and where it stands")` in `TaskScreen.test.tsx`, replacing "…and its phases": no "Phases" list on the task screen.
 - [ ] `it("should show the task's phase and how long it has been in it")` in `TaskAside.test.tsx`: "Ready to build" and "In this phase: 25m" for add-due-dates.
 - [ ] `it("should find when the task entered its phase")` in `task-text.test.ts`: latest entry into the phase from another phase, same-phase entries ignored.
 - [ ] `it("should say the time in a phase in days, hours and minutes, leaving out zero parts")` in `time.test.ts`.
