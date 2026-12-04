@@ -28,6 +28,7 @@ use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
+use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
@@ -529,6 +530,44 @@ fn it_should_remove_a_task_and_forget_its_lock() {
     );
     assert_eq!(tasks.list().unwrap(), vec![]);
     assert_eq!(files_in(&dir.paths().tasks_dir()), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_edit_a_backlog_task() {
+    let dir = TestFactoryDir::new();
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates").unwrap()),
+        ..some_task()
+    };
+    let tasks = task_repository(&dir, &[titled]);
+    let api = api_over(&dir, Ports::fake(an_hour_later(), dir.playbooks_dir()));
+    let command = Command::Edit {
+        task: task(),
+        description: "  Add due dates and an overdue filter ".to_string(),
+    };
+    let later = now() + chrono::Duration::hours(1);
+    let expected = Task {
+        description: TaskDescription::new("Add due dates and an overdue filter").unwrap(),
+        title: None,
+        history: [
+            some_task().history,
+            vec![HistoryEntry {
+                at: later,
+                event: "edited".to_string(),
+                from: Phase::Backlog,
+                to: Phase::Backlog,
+                note: None,
+            }],
+        ]
+        .concat(),
+        updated_at: later,
+        ..some_task()
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
 }
 
 #[test]

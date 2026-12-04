@@ -93,7 +93,11 @@ impl Task {
     /// clears the title and records `edited`; the same one changes nothing.
     /// Fails with `IllegalMove { action: "edit", .. }` outside the backlog.
     pub fn edit(self, description: TaskDescription, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        Ok(self)
+        Ok(Self {
+            description,
+            title: None,
+            ..self.recorded(EDITED, None, now)
+        })
     }
 
     /// A human approves the plan, which starts the build.
