@@ -8,7 +8,7 @@
 - Phase-end and readiness notifications are worked out by the app from `agent-finished` and `changed` (no task), not new server events: the task, its timeline and the board already say all of it.
 - The log dialog always follows (`?follow=true&name=`), not fetch-then-follow: a finished log streams whole, then `end`, which is the same as a fetch.
 - The transcript is parsed in the app, not the server: the server keeps logs opaque, and the raw view stays one toggle away.
-- New: TS `readTranscript`, `Transcript`, `TranscriptEntry`, `TranscriptView`, `LogListener`, `Factory.followLog`, `elapsed`, `fullTime`, `phaseEndedNotification`, `readinessNotification`, `NotificationTarget`; Rust `EventKind::RunFailed`, `Task::agent_started_at`, `TaskSummary.agent_started_at`, `TaskView.agent_started_at`. Changed: `clock`, `needOf`/`statusOf`/`schedulerLine`/`sessionSentence`, `Need` (+`queued`, `paused`), `Task` (TS, + `agent_started_at`, `round_cap`), `WaitingNotifier`.
+- New: TS `readTranscript`, `readMore`, `Transcript`, `TranscriptEntry`, `TranscriptView`, `LogListener`, `Factory.followLog`, `elapsed`, `fullTime`, `phaseEndedNotification`, `readinessNotification`, `NotificationTarget`; Rust `EventKind::RunFailed`, `Task::agent_started_at`, `TaskSummary.agent_started_at`, `TaskView.agent_started_at`. Changed: `clock`, `needOf`/`statusOf`/`schedulerLine`/`sessionSentence`, `Need` (+`queued`, `paused`), `Task` (TS, + `agent_started_at`, `round_cap`), `WaitingNotifier`.
 - API: `agent_started_at` on every task view; event kind `run-failed`. CLI: `agent: running since <time>` in `factory status`. Stored files: none.
 - Out of scope: the agent's current tool on the board, server-side log tailing, phone notifications, elapsed time in `factory list`.
 - Risks: the not-ready `problem` lags readiness by up to one pass; a phase-end notification reads the timeline after `agent-finished`, and if the next session already started it describes the right session anyway (newest session with an end).
@@ -136,6 +136,7 @@ export type TranscriptEntry = { kind: "text"; text: string } | ToolCall | { kind
 export interface SessionSummary { seconds: number | null; turns: number | null; cost: number | null; error: boolean }
 export interface Transcript { summary: SessionSummary | null; entries: TranscriptEntry[] }
 export function readTranscript(lines: string[]): Transcript;
+export function readMore(transcript: Transcript, lines: string[]): Transcript; // adds new lines without re-reading the log
 export function summaryLine(summary: SessionSummary): string;
 
 // apps/desktop/src/task/TranscriptView.tsx
@@ -154,7 +155,7 @@ export function readinessNotification(before: Readiness, after: Readiness): stri
 - CLI: `TaskView` `Display` → `agent:        running since <agent_started_at>` | `running`.
 - Board: `Board` → `useScheduler()` → `TaskCard({task, readiness, queued: queueEntry(status, project, slug)})` → `statusOf(task, readiness, now, queued)` → agent: `"Agent is <work>" + (agent_started_at ? " · " + elapsed(...) : "")`.
 - Logs tab: `schedulerLine(status, project, slug, task, now)`; rows `clock(at, now)` with `title={fullTime(at)}`; session `sessionSentence(entry, running, now)` → `"running for " + elapsed(entry.at, now)`.
-- Log dialog: `LogDialog` → `factory.followLog(project, slug, log, {line, end, fail})` → `HttpFactory`: `EventSource(…/logs?follow=true&name=<log>)`, message → `line`, `end` event → `end` and close, error → `fail` and close → state `lines[]`, `live` → `readTranscript(lines)` → `TranscriptView` | raw `<pre>`; unmount → stop.
+- Log dialog: `LogDialog` → `factory.followLog(project, slug, log, {line, end, fail})` → `HttpFactory`: `EventSource(…/logs?follow=true&name=<log>)`, message → `line`, `end` event → `end` and close, error → `fail` and close → state `lines[]`, `transcript = readMore(transcript, [line])`, `live` → `TranscriptView` | raw `<pre>`; unmount → stop.
 - Notifier: `createWaitingNotifier(events, factory: Pick<Factory, "board" | "timeline">, notifications)` → `start(open)` → reads board once to seed readiness → per event as in the diagram; `App` `open(target)` → `target.task ? task screen : board of target.project`.
 
 ## Test Plan
