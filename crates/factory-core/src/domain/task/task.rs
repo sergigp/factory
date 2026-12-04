@@ -248,7 +248,11 @@ impl Task {
 
     /// The time of the latest `agent started` history entry.
     pub fn agent_started_at(&self) -> Option<DateTime<Utc>> {
-        None
+        self.history
+            .iter()
+            .rev()
+            .find(|entry| entry.is_agent_start())
+            .map(|entry| entry.at)
     }
 
     /// Fails if the next move is not an agent's, saying why there is
