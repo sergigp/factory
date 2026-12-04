@@ -1,4 +1,4 @@
-import { type Factory, type GateCheck, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
+import { type Factory, type GateCheck, type LogListener, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -29,6 +29,8 @@ export interface FakeFactory extends Factory {
   /** The task carries `problem`, as when the scheduler could not start its
    * agent. */
   setProblem(project: string, slug: string, problem: string): void;
+  /** The agent of a session at work writes `line` to its log. */
+  writeLog(project: string, slug: string, name: string, line: string): void;
   /** Back to the sample board, with nothing refused. Agents started before
    * do nothing any more. */
   reset(): void;
@@ -46,6 +48,10 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
   const refusals = new Map<Verb, Error>();
   const readiness = new Map<string, Readiness>();
   const listeners = new Set<() => void>();
+  /** What agents at work wrote to their logs since the board was seeded,
+   * and who follows each log, by `logKey`. */
+  const written = new Map<string, string[]>();
+  const followers = new Map<string, Set<LogListener>>();
 
   const changed = () => listeners.forEach((listener) => listener());
 
@@ -121,6 +127,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
 
   const seed = () => {
     generation += 1;
+    written.clear();
+    followers.clear();
     refusals.clear();
     readiness.clear();
     projects = seedProjects(now());
@@ -191,6 +199,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       }),
     followLog: (project, slug, name, listener) => {
       const started = generation;
+      const key = logKey(project, slug, name);
       const timer = setTimeout(() => {
         if (started !== generation) {
           return;
@@ -200,13 +209,21 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           if (refusal) {
             throw refusal;
           }
-          fakeTask.logOf(find(project, slug), name).forEach((line) => listener.line(line));
-          listener.end();
+          const task = find(project, slug);
+          [...fakeTask.logOf(task, name), ...(written.get(key) ?? [])].forEach((line) => listener.line(line));
+          if (fakeTask.atWork(task, name)) {
+            followers.set(key, new Set([...(followers.get(key) ?? []), listener]));
+          } else {
+            listener.end();
+          }
         } catch (error) {
           listener.fail(error instanceof Error ? error.message : String(error));
         }
       }, ANSWER_MS);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        followers.get(key)?.delete(listener);
+      };
     },
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
     scheduler: () =>
@@ -236,9 +253,18 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       readiness.set(project, set);
       changed();
     },
+    writeLog: (project, slug, name, line) => {
+      const key = logKey(project, slug, name);
+      written.set(key, [...(written.get(key) ?? []), line]);
+      followers.get(key)?.forEach((listener) => listener.line(line));
+    },
     reset: () => {
       seed();
       changed();
     },
   };
+}
+
+function logKey(project: string, slug: string, name: string): string {
+  return JSON.stringify([project, slug, name]);
 }

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
@@ -24,6 +24,7 @@ it("should show the transcript of a session log", async () => {
     "The tests pass.",
   ]);
   expect(within(dialog).queryByText("Loading…")).not.toBeInTheDocument();
+  expect(within(dialog).queryByText("Live")).not.toBeInTheDocument();
 });
 
 it("should open a tool call to its input and result", async () => {
@@ -62,6 +63,20 @@ it("should show the raw log when Raw is on", async () => {
 
   expect(screen.getByRole("list", { name: "Transcript" })).toBeInTheDocument();
   expect(screen.queryByLabelText(`Log ${log}`)).not.toBeInTheDocument();
+});
+
+it("should add lines of a session at work as they come and say Live", async () => {
+  const log = "logs/20261201T114600-building.jsonl";
+  renderInApp(<LogDialog slug="export-list-as-json" log={log} onClose={() => undefined} />);
+  await screen.findByRole("list", { name: "Transcript" });
+
+  act(() =>
+    theFake().writeLog("todo-cli", "export-list-as-json", log, JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t9", name: "Bash", input: { command: "cargo build" } }] } })),
+  );
+
+  const call = await screen.findByRole("button", { name: "Bash cargo build" });
+  expect(within(call.closest(".transcript-tool") as HTMLElement).getByText("at work")).toBeInTheDocument();
+  expect(screen.getByText("Live")).toBeInTheDocument();
 });
 
 it("should close", async () => {

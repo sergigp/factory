@@ -233,6 +233,12 @@ export function logOf(fake: FakeTask, name: string): string[] {
   return [...lines, ...ending].map((line) => JSON.stringify(line));
 }
 
+/** Whether `name` is the log of the session at work on the task. */
+export function atWork(fake: FakeTask, name: string): boolean {
+  const newest = fake.sessions[fake.sessions.length - 1];
+  return fake.task.agent_running && newest?.log === name && newest.ended === null;
+}
+
 export function timelineOf(fake: FakeTask): TimelineEntry[] {
   const failures: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
   const gates: TimelineEntry[] = fake.history.filter((entry) => entry.event === "gate failed").map(failedGate);
