@@ -48,3 +48,21 @@ impl fmt::Display for TaskTitle {
         f.write_str(&self.0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_keep_the_first_non_empty_line_trimmed() {
+        let titles: Vec<Result<String, ValidationError>> = [
+            "Due dates for todos",
+            "\n  \n  Due dates for todos  \nMore text\n",
+        ]
+        .into_iter()
+        .map(|answer| TaskTitle::new(answer).map(|title| title.to_string()))
+        .collect();
+
+        assert_eq!(titles, vec![Ok("Due dates for todos".to_string()); 2]);
+    }
+}
