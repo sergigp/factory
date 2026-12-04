@@ -258,7 +258,11 @@ The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`
 
 #### Scenario: Optional lines in order
 - **WHEN** a task has values for them
-- **THEN** after `description:` come `note:`, `comment:`, `blocked:`, `reported:`, `failed gates: <n> (a human is needed at <cap+1>)`, `failed on:`, `pull request:`, `worktree:`, `branch:`, `task files:`, `plan:`, `playbook:` (or `playbook:     none, the phase cannot run: <problem>`), `waits on:`, `agent:        running`, `problem:`, then the `next:` lines
+- **THEN** `title:` comes before `description:`, and after `description:` come `note:`, `comment:`, `blocked:`, `reported:`, `failed gates: <n> (a human is needed at <cap+1>)`, `failed on:`, `pull request:`, `worktree:`, `branch:`, `task files:`, `plan:`, `playbook:` (or `playbook:     none, the phase cannot run: <problem>`), `waits on:`, `agent:        running`, `problem:`, then the `next:` lines
+
+#### Scenario: Titled task
+- **WHEN** the user runs `factory status add-due-dates-todos` on a task titled "Due dates for todos"
+- **THEN** the line after `add-due-dates-todos  [backlog]` is `  title:        Due dates for todos`, followed by `  description:  Add due dates to todos`
 
 ### Requirement: List text
 `list` SHALL print one line per task: the slug padded to the longest slug and at least 32 characters, a space, the phase padded to 22, a space, then `agent running` and/or `blocked: <reason>` joined by `, `. `list --all` SHALL print a `<name>  (<repository>)` heading per project, blank-line separated, above its task lines.

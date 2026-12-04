@@ -99,7 +99,7 @@ The app SHALL say where a task stands in one line according to its need. When th
 - **THEN** its status reads "Waiting on you: 2 findings to decide · 40 min", whatever the time
 
 ### Requirement: Task cards
-Each card SHALL show the task's description as a button that opens the task screen. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line and the time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
+Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line and the time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
 
 #### Scenario: Agent at work
 - **WHEN** an agent has been building a task for 1 hour and 5 minutes
@@ -113,6 +113,14 @@ Each card SHALL show the task's description as a button that opens the task scre
 #### Scenario: Start planning in a project that is not ready
 - **WHEN** the project on screen is not ready
 - **THEN** every backlog card's "Start planning" button is disabled, its title reads "The project is not ready", and clicking it sends nothing
+
+#### Scenario: Titled task
+- **WHEN** a task described in ten lines has the title "Due dates and overdue filter for todos"
+- **THEN** its card's button reads "Due dates and overdue filter for todos"
+
+#### Scenario: Title arrives
+- **WHEN** a task was just added and has no title yet
+- **THEN** its card's button reads its description, and reads its title once the factory gave it one and the board updates
 
 ### Requirement: Relative times
 The app SHALL say a past time as "just now" under a minute, "<n> min ago" under an hour, "<n> h ago" under a day, and otherwise "<day> <short month>" (en-GB), refreshing every 30 seconds.
@@ -141,7 +149,7 @@ The app SHALL say a past time as "just now" under a minute, "<n> min ago" under 
 - **THEN** the refusal banner shows it
 
 ### Requirement: Waiting on you strip
-Above the columns the board SHALL show a "Waiting on you · <n>" strip with a card per waiting task of the project, in the order the factory lists them, each with its description (opening the task), a sentence saying why and its next move. For each other project with waiting tasks it SHALL show a pill "<n> waiting in <project>" that switches to that project. When no task of the project waits, the strip SHALL show only those pills, with no heading; when no project has a waiting task, the board SHALL show no strip at all.
+Above the columns the board SHALL show a "Waiting on you · <n>" strip with a card per waiting task of the project, in the order the factory lists them, each with its title, or its description while it has none (opening the task), a sentence saying why and its next move. For each other project with waiting tasks it SHALL show a pill "<n> waiting in <project>" that switches to that project. When no task of the project waits, the strip SHALL show only those pills, with no heading; when no project has a waiting task, the board SHALL show no strip at all.
 
 #### Scenario: Other projects waiting
 - **WHEN** `yarrtube` has 1 waiting task and the user is on `todo-cli`
@@ -154,6 +162,10 @@ Above the columns the board SHALL show a "Waiting on you · <n>" strip with a ca
 #### Scenario: Nothing waiting
 - **WHEN** no task of any project waits on the human
 - **THEN** the board shows no "Waiting on you" strip above the columns
+
+#### Scenario: Titled waiting task
+- **WHEN** a waiting task has a title
+- **THEN** its strip card's button reads the title
 
 ### Requirement: Waiting card sentences and moves
 Each waiting card SHALL say why it waits and offer the move for its need. "Start agent" SHALL ask the factory to run the task's agent now, a refusal going to the banner; "Open worktree" SHALL open the worktree in VS Code (see `desktop-shell`), a failure shown as a passing notice; every other move SHALL open the task screen.
@@ -244,7 +256,7 @@ The "New task" dialog SHALL ask "What do you want?" and an optional "Short name"
 - **THEN** "Start planning" is disabled until the factory answers, so a double click asks once
 
 ### Requirement: Cancelled tasks dialog
-The "Cancelled tasks" dialog (subtitle "In <project>") SHALL list the project's cancelled tasks with description and "<slug> · cancelled <date>", a "History" button that closes the dialog and opens the task screen, and a "Remove record" button that removes the task without further confirmation; its footer SHALL say "Removing a record deletes the task's history. The branch is not touched.". With none it SHALL say "No cancelled tasks.".
+The "Cancelled tasks" dialog (subtitle "In <project>") SHALL list the project's cancelled tasks with their title, or their description when they have none, and "<slug> · cancelled <date>", a "History" button that closes the dialog and opens the task screen, and a "Remove record" button that removes the task without further confirmation; its footer SHALL say "Removing a record deletes the task's history. The branch is not touched.". With none it SHALL say "No cancelled tasks.".
 
 #### Scenario: Remove a record
 - **WHEN** the user clicks "Remove record"
@@ -253,6 +265,10 @@ The "Cancelled tasks" dialog (subtitle "In <project>") SHALL list the project's 
 #### Scenario: Remove refused
 - **WHEN** the factory refuses the removal
 - **THEN** the refusal is shown inside the dialog
+
+#### Scenario: Titled cancelled task
+- **WHEN** a cancelled task has a title
+- **THEN** the dialog lists it by its title
 
 ### Requirement: Project not ready notice
 When the project on screen is not ready (see `project-readiness`), the board SHALL show, above the strip and the columns or above the empty project, a warning "This project is not ready: nothing can start in it until it is." followed by one item per entry of its `missing`, in order. A ready project SHALL show no such notice. The notice SHALL follow the board as it is read again.
