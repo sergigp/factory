@@ -17,7 +17,7 @@
 - [x] `api/tests.rs`: `it_should_give_no_phase_clock_outside_the_phases_an_agent_works_in`: a ready-to-build task has `phase_clock: None`.
 - [x] `TaskCard.test.tsx`: `it("should show for how long the task has been in its phase on a card")`, replacing "should show for how long the agent has worked on a card": `{ seconds: 600, since: NOW - 55 min }` reads "Agent is building · 1 h 05 min".
 - [x] `TaskCard.test.tsx`: `it("should show the stopped phase time of a task that waits on you")`: `priority-levels` with `{ seconds: 2400, since: null }` reads "Waiting on you: 2 findings to decide · 40 min".
-- [ ] `TaskCard.test.tsx`: `it("should show a running agent without a time if the factory does not send its phase time")`: no `phase_clock` and no `agent_started_at` key → "Agent is building", no "NaN" on the card.
+- [x] `TaskCard.test.tsx`: `it("should show a running agent without a time if the factory does not send its phase time")`: no `phase_clock` and no `agent_started_at` key → "Agent is building", no "NaN" on the card.
 - [ ] `LogsTab.test.tsx`: `it("should say an agent is at work if the factory does not send when it started")`: the Logs tab of a running task with no `agent_started_at` key starts with "An agent is at work.".
 - [ ] `task-text.test.ts`: `it("should leave the times out if they are not valid times")`: `phase_clock.since` and `agent_started_at` "not a time" → status "Agent is building", scheduler line "An agent is at work.".
 

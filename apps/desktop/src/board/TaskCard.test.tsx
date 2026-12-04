@@ -77,6 +77,15 @@ it("should show for how long the task has been in its phase on a card", async ()
   expect(screen.getByText("Agent is building · 1 h 05 min")).toBeInTheDocument();
 });
 
+it("should show a running agent without a time if the factory does not send its phase time", async () => {
+  const fromAnOldServer = { ...(await boardTask("export-list-as-json")) };
+  delete fromAnOldServer.phase_clock;
+  delete fromAnOldServer.agent_started_at;
+  renderInApp(<TaskCard task={fromAnOldServer} readiness={READY} />);
+
+  expect([screen.getByText("Agent is building").textContent, screen.queryByText(/NaN/)]).toEqual(["Agent is building", null]);
+});
+
 it("should say what a blocked task waits on you for", async () => {
   renderInApp(<TaskCard task={await boardTask("priority-levels")} readiness={READY} />);
 
