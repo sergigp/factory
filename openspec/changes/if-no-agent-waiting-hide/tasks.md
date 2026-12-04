@@ -2,7 +2,7 @@
 
 ## Behaviour
 
-- [ ] `it("should show no strip if nothing waits anywhere")` in `apps/desktop/src/board/WaitingStrip.test.tsx`, replacing `it("should say nothing needs you if nothing waits")`: `WaitingStrip` renders nothing when no task of the project and no other project waits.
+- [x] `it("should show no strip if nothing waits anywhere")` in `apps/desktop/src/board/WaitingStrip.test.tsx`, replacing `it("should say nothing needs you if nothing waits")`: `WaitingStrip` renders nothing when no task of the project and no other project waits.
 - [ ] `it("should show only the other projects if nothing waits here")` in `apps/desktop/src/board/WaitingStrip.test.tsx`: with nothing waiting here and `yarrtube` waiting, the strip shows the "1 waiting in yarrtube" pill without the "Waiting on you · 0" heading or "Nothing here needs you.".
 
 ## End to end

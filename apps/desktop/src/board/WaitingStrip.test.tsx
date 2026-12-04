@@ -97,11 +97,10 @@ it("should fail to start the agent if the factory refuses", async () => {
   await waitFor(() => expect(asked.refusals).toEqual([{ title: "The factory refused", detail: "project 'yarrtube' is paused" }]));
 });
 
-it("should say nothing needs you if nothing waits", async () => {
+it("should show no strip if nothing waits anywhere", async () => {
   renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[await boardTask("export-list-as-json")]} elsewhere={[]} onProject={() => undefined} />);
 
-  expect(screen.getByRole("heading", { name: "Waiting on you · 0" })).toBeInTheDocument();
-  expect(screen.getByText("Nothing here needs you.")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Waiting on you" })).not.toBeInTheDocument();
 });
 
 it("should point to the other projects where something waits", async () => {

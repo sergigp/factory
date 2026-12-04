@@ -25,6 +25,8 @@ export function WaitingStrip({ tasks, project, readiness, scheduler, elsewhere, 
     .map((other) => ({ name: other.name, waiting: other.tasks.filter((task) => isWaitingOnYou(task, scheduler, other.name)).length }))
     .filter((project) => project.waiting > 0);
 
+  if (waiting.length === 0 && others.length === 0) return null;
+
   return (
     <section className={`strip${waiting.length === 0 ? " strip-empty" : ""}`} aria-label="Waiting on you">
       <div className="strip-head">
