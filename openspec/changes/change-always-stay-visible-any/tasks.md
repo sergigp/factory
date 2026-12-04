@@ -6,7 +6,7 @@
 
 - [x] `it_should_show_the_build_progress_of_a_building_task`: `TaskLister` reads the building task's `tasks.md` through `FilePlanRepository` and `PlanProgress::of`, and `factory list` shows it.
 - [x] `it_should_count_ticked_and_open_checkboxes`: `PlanProgress::of` counts `- [ ]` and `- [x]` lines.
-- [ ] `it_should_count_nested_and_starred_checkboxes`: indentation, `*` bullets and `[X]` count; a box with no bullet does not.
+- [x] `it_should_count_nested_and_starred_checkboxes`: indentation, `*` bullets and `[X]` count; a box with no bullet does not.
 - [ ] `it_should_have_no_progress_without_checkboxes`: `None` when the list has no checkbox line.
 - [ ] `it_should_show_the_build_progress_on_the_board`: the board's lister (`wiring::task_lister`) gives the same progress.
 - [ ] `it_should_show_no_build_progress_if_the_task_is_not_building`: only tasks in building read their plan.
