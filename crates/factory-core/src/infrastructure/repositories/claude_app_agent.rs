@@ -1,10 +1,14 @@
 use std::env;
 use std::time::Duration;
 
+use anyhow::bail;
+
 use crate::infrastructure::shared::process;
 
 const MODEL: &str = "sonnet";
 const TIMEOUT: Duration = Duration::from_secs(120);
+/// How much of what a failed agent printed its error carries.
+const LAST_LINES: usize = 5;
 
 /// An agent the factory asks for itself: a prompt in, text out, no tools.
 pub trait AppAgent: Send + Sync {
@@ -47,7 +51,13 @@ impl AppAgent for ClaudeAppAgent {
         ];
         let output =
             process::run_within(&self.command, &arguments, &env::temp_dir(), self.timeout)?;
-        Ok(output.map(|output| output.stdout).unwrap_or_default())
+        match output {
+            Some(output) if !output.success => {
+                bail!("the title agent failed: {}", output.tail(LAST_LINES))
+            }
+            Some(output) => Ok(output.stdout),
+            None => Ok(String::new()),
+        }
     }
 }
 
@@ -113,6 +123,19 @@ mod tests {
             answer.unwrap(),
             "--print\nname this task\n--output-format\ntext\n--model\nsonnet\n\
              --permission-mode\ndontAsk\n"
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_the_agent_exits_with_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo broken >&2; exit 3");
+
+        let answer = ClaudeAppAgent::new(agent).ask("name this task");
+
+        assert_eq!(
+            answer.map_err(|error| error.to_string()),
+            Err("the title agent failed: broken".to_string())
         );
     }
 
