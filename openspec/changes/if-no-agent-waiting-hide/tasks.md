@@ -7,7 +7,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/happy-path.spec.js`, `a task goes from the board to a published pull request and is closed`: replace the assertion on "Nothing here needs you." with one that the "Waiting on you" region is hidden once the task is published; run `scripts/run-tests.sh --e2e` and see it pass.
+- [x] `e2e-tests/tests/happy-path.spec.js`, `a task goes from the board to a published pull request and is closed`: replace the assertion on "Nothing here needs you." with one that the "Waiting on you" region is hidden once the task is published; run `scripts/run-tests.sh --e2e` and see it pass.
 
 ## Verification
 

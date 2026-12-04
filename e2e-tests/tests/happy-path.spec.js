@@ -42,7 +42,7 @@ test('a task goes from the board to a published pull request and is closed', asy
   // Building, verification and publishing run by themselves.
   const published = page.getByRole('region', { name: 'Published' })
   await expect(published.getByText('Pull request is open. Review and merge it on GitHub.')).toBeVisible()
-  await expect(waiting.getByText('Nothing here needs you.')).toBeVisible()
+  await expect(waiting).toBeHidden()
   const pull = factory.pullRequest('add-due-dates')
   expect(pull).toMatchObject({ state: 'OPEN', title: 'Add due dates to tasks' })
 
