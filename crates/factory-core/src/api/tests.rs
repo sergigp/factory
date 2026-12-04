@@ -1810,6 +1810,40 @@ fn it_should_show_no_build_progress_if_the_task_is_not_building() {
 }
 
 #[test]
+fn it_should_show_no_build_progress_if_the_plan_has_no_task_list() {
+    let dir = TestFactoryDir::new();
+    let worktree = dir.paths().root().join("worktree");
+    let plan = worktree.join("openspec/changes/add-due-dates");
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::write(plan.join("proposal.md"), "- [x] not a task list\n").unwrap();
+    config_repository(&dir, &with_plan_folder());
+    let building = in_its_worktree(&worktree, Phase::Building);
+    task_repository(&dir, std::slice::from_ref(&building));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(response, listed(TaskView::from(idle(building))));
+}
+
+#[cfg(unix)]
+#[test]
+fn it_should_show_no_build_progress_if_the_task_list_leaves_the_worktree() {
+    let dir = TestFactoryDir::new();
+    let outside = tempfile::tempdir().unwrap();
+    let worktree = dir.paths().root().join("worktree");
+    std::fs::create_dir_all(&worktree).unwrap();
+    write_task_list(outside.path(), TASK_LIST_2_OF_5);
+    std::os::unix::fs::symlink(outside.path().join("openspec"), worktree.join("openspec")).unwrap();
+    config_repository(&dir, &with_plan_folder());
+    let building = in_its_worktree(&worktree, Phase::Building);
+    task_repository(&dir, std::slice::from_ref(&building));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(response, listed(TaskView::from(idle(building))));
+}
+
+#[test]
 fn it_should_list_the_logs_of_a_task() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
