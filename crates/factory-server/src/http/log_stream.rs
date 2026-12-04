@@ -23,7 +23,8 @@ const END: &str = "end";
 const BACKLOG: usize = 256;
 
 /// A log as Server-Sent Events: one per line, whose data is the line, and
-/// a last one named `end` when the session that wrote it is over.
+/// a last one named `end`, whose data is `end` (a browser dispatches no
+/// event with empty data), when the session that wrote it is over.
 pub type LogLines = Sse<KeepAliveStream<ReceiverStream<Result<SseEvent, Infallible>>>>;
 
 /// Where the lines of a log come from.
@@ -49,7 +50,7 @@ pub fn lines(scheduler: Scheduler, source: LogSource) -> LogLines {
             }
         }
         let _ = lines
-            .send(Ok(SseEvent::default().event(END).data("")))
+            .send(Ok(SseEvent::default().event(END).data(END)))
             .await;
     });
     Sse::new(ReceiverStream::new(listener)).keep_alive(KeepAlive::default())

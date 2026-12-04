@@ -1573,6 +1573,34 @@ fn it_should_follow_a_log_whose_session_is_over_to_its_end() {
     );
 }
 
+/// A browser dispatches no event whose data is empty: the end of a log
+/// must carry some.
+#[test]
+fn it_should_end_a_followed_log_with_an_end_event_a_browser_dispatches() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260102T000000Z-building.jsonl", "one\n");
+    let server = serve(api(&dir));
+
+    let mut log = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[here(&dir), vec![("follow", "true".to_string())]].concat(),
+    );
+    let wire: Vec<String> = log
+        .by_ref()
+        .lines()
+        .map(Result::unwrap)
+        .skip_while(|line| line != "event: end")
+        .take(2)
+        .collect();
+
+    assert_eq!(
+        wire,
+        vec!["event: end".to_string(), "data: end".to_string()]
+    );
+}
+
 #[test]
 fn it_should_fail_to_follow_the_log_of_a_task_that_has_none() {
     let dir = TestFactoryDir::new();

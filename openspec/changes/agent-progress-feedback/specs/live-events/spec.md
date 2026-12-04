@@ -27,6 +27,13 @@ A scheduler run SHALL publish for its task `changed` then `agent-started` when i
 - **WHEN** a task that waits for an answer is run by name and refused
 - **THEN** the caller gets the error and no event is published for it
 
+### Requirement: Log stream format
+`GET /api/v1/projects/{p}/tasks/{t}/logs?follow=true` SHALL stream a session log of the task as Server-Sent Events from its first line: one unnamed message per line whose `data` is the line with carriage returns removed, then a last message named `end` whose data is `end`.
+
+#### Scenario: Session over
+- **WHEN** a task's newest log is `20260102T000000Z-building.jsonl` containing `one\ntwo\n` and no session is at work
+- **THEN** following sends `data: one`, `data: two`, then `event: end` with `data: end`
+
 ## ADDED Requirements
 
 ### Requirement: Event kinds
