@@ -12,13 +12,6 @@ The task screen SHALL show a "Board" button back to the board, the project name,
 - **WHEN** the task screen opens on a task the factory does not have
 - **THEN** a danger notice with the factory's message is shown
 
-### Requirement: Phase bar
-The screen SHALL show the phases Backlog to Closed in order, marking the earlier ones as past and the task's phase as current. A cancelled task SHALL show "Cancelled" instead of the phase bar.
-
-#### Scenario: Cancelled task
-- **WHEN** a cancelled task is opened
-- **THEN** "Cancelled" is shown and no phase bar
-
 ### Requirement: Walking through what waits
 The screen SHALL show "<i> of <n> waiting on you" when the task waits on the human, counting the project's waiting tasks in board order. A "Next" button SHALL open the next waiting task after this one, wrapping to the first; from a task that does not wait it SHALL open the first waiting task. "Next" SHALL be hidden when no other task waits.
 
@@ -346,3 +339,33 @@ The code that draws diagrams SHALL be loaded only when a shown plan file has a m
 #### Scenario: Board without diagrams
 - **WHEN** the board and a plan file without mermaid blocks are opened
 - **THEN** the page does not download the diagram library
+
+### Requirement: Phase beside the task
+The side of the task screen SHALL start, above the human's move, with a "Phase" section showing the task's phase as a label ("Backlog", "Planning", "Ready to build", …, "Closed", "Cancelled"), coloured by the tone of where the task stands (waiting on the human, an agent at work, or neither; see `desktop-board`).
+
+#### Scenario: Plan waiting for approval
+- **WHEN** a task in ready-to-build is opened
+- **THEN** the side's "Phase" section reads "Ready to build" in the tone of a task waiting on the human
+
+#### Scenario: Cancelled task
+- **WHEN** a cancelled task is opened
+- **THEN** the side's "Phase" section reads "Cancelled"
+
+### Requirement: Time in the phase
+The "Phase" section SHALL show "In this phase: <time>", the time since the task entered its current phase: the latest history entry that moved it into that phase, or the entry that created it for a task in the backlog. The time SHALL read "just now" under a minute, then whole days, hours and minutes as "<d>d <h>h <m>m" with the zero parts left out ("1m", "1h", "1h 5m", "2d 3h"). It SHALL stay current while the screen is open. With no such history entry, only the label SHALL be shown.
+
+#### Scenario: Entered a while ago
+- **WHEN** a task that moved to ready-to-build 25 minutes ago is opened
+- **THEN** the "Phase" section reads "In this phase: 25m"
+
+#### Scenario: Just entered
+- **WHEN** a task that moved to planning 30 seconds ago is opened
+- **THEN** the "Phase" section reads "In this phase: just now"
+
+#### Scenario: Back in a phase
+- **WHEN** a task went planning → ready-to-build 50 minutes ago and was sent back to planning 10 minutes ago
+- **THEN** the "Phase" section reads "In this phase: 10m"
+
+#### Scenario: Phase entry unknown
+- **WHEN** a task in publishing has no history entry that moved it into publishing
+- **THEN** the "Phase" section shows "Publishing" and no "In this phase" line

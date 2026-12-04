@@ -7,23 +7,14 @@ import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
 
-it("should show the task, where it stands and its phases", async () => {
+it("should show the task and where it stands", async () => {
   const user = await renderApp();
 
   await openTask(user, "Set a due date on a todo and see what is overdue.");
 
   expect(screen.getByTitle("Set a due date on a todo and see what is overdue.")).toBeInTheDocument();
   expect(screen.getByText("Waiting on you", { selector: ".topbar span" })).toBeInTheDocument();
-  expect(phases()).toEqual([
-    ["Backlog", "past"],
-    ["Planning", "past"],
-    ["Ready to build", "current"],
-    ["Building", ""],
-    ["Verification", ""],
-    ["Publishing", ""],
-    ["Published", ""],
-    ["Closed", ""],
-  ]);
+  expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
 });
 
 it("should walk through what waits on you", async () => {
@@ -86,16 +77,6 @@ it("should show the findings of a task verified", async () => {
   ]);
 });
 
-it("should show a cancelled task off the phases", async () => {
-  const user = await renderApp();
-  await user.click(screen.getByRole("button", { name: "2 cancelled" }));
-
-  await user.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "History" })[0]!);
-
-  expect(await screen.findByText("Cancelled", { selector: ".phasebar-note" })).toBeInTheDocument();
-  expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
-});
-
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");
@@ -148,12 +129,6 @@ async function clickTab(user: UserEvent, name: string) {
   if (tab) {
     await user.click(tab);
   }
-}
-
-function phases(): [string, string][] {
-  return within(screen.getByRole("list", { name: "Phases" }))
-    .getAllByRole("listitem")
-    .map((phase) => [phase.textContent ?? "", phase.className.split(" ")[0] ?? ""]);
 }
 
 function emptyProject(): ProjectBoard {

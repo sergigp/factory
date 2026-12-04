@@ -31,6 +31,41 @@ it("should show the task's details and its history, the latest first", async () 
   ]);
 });
 
+it("should show the task's phase and how long it has been in it", async () => {
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  expect(phaseLines()).toEqual(["Ready to build", "In this phase: 25m"]);
+});
+
+it("should count the time in the phase from when the task went back to it", async () => {
+  await theFake().feedback("todo-cli", "add-due-dates", "Accept words like tomorrow");
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  expect(phaseLines()).toEqual(["Planning", "In this phase: just now"]);
+});
+
+it("should show the phase of a cancelled task", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "2 cancelled" }));
+
+  await user.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "History" })[0]!);
+
+  expect(await screen.findByRole("region", { name: "Phase" })).toBeInTheDocument();
+  expect([phaseLines(), screen.queryByRole("list", { name: "Phases" })]).toEqual([["Cancelled", "In this phase: 4d"], null]);
+});
+
+it("should show the phase without the time if the history does not say when it entered it", async () => {
+  const detail = await theFake().task("yarrtube", "subtitle-language-picker");
+
+  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+
+  expect(phaseLines()).toEqual(["Publishing"]);
+});
+
 it("should approve the plan and go back to the board", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
@@ -261,6 +296,11 @@ it("should offer only to remove the record of a closed task", async () => {
 function moveLines(): string[] {
   const move = document.querySelector(".split-aside .move");
   return Array.from(move?.children ?? []).map((line) => line.textContent ?? "");
+}
+
+/** What the side's "Phase" section says, line by line. */
+function phaseLines(): string[] {
+  return Array.from(screen.getByRole("region", { name: "Phase" }).children).map((line) => line.textContent ?? "");
 }
 
 function aside(): HTMLElement {
