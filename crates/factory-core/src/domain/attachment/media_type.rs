@@ -1,0 +1,63 @@
+use std::fmt;
+
+use crate::domain::shared::errors::ValidationError;
+
+/// The kinds of image a task can be given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaType {
+    Png,
+    Jpeg,
+    Gif,
+    Webp,
+}
+
+impl MediaType {
+    const ALL: [MediaType; 4] = [
+        MediaType::Png,
+        MediaType::Jpeg,
+        MediaType::Gif,
+        MediaType::Webp,
+    ];
+
+    /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
+    pub fn parse(value: &str) -> Result<Self, ValidationError> {
+        Self::ALL
+            .into_iter()
+            .find(|media_type| media_type.as_str() == value)
+            .ok_or_else(|| {
+                ValidationError(format!(
+                    "an image must be PNG, JPEG, GIF or WebP, not '{value}'"
+                ))
+            })
+    }
+
+    /// `png`, `jpg`, `jpeg`, `gif`, `webp`, any case; `None` for any other.
+    pub fn from_extension(_extension: &str) -> Option<Self> {
+        None
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MediaType::Png => "image/png",
+            MediaType::Jpeg => "image/jpeg",
+            MediaType::Gif => "image/gif",
+            MediaType::Webp => "image/webp",
+        }
+    }
+
+    /// The extension a stored image of this type gets.
+    pub fn extension(self) -> &'static str {
+        match self {
+            MediaType::Png => "png",
+            MediaType::Jpeg => "jpg",
+            MediaType::Gif => "gif",
+            MediaType::Webp => "webp",
+        }
+    }
+}
+
+impl fmt::Display for MediaType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}

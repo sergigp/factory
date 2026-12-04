@@ -1,5 +1,8 @@
+use std::path::PathBuf;
+
 use super::client::Client;
 use super::error::CliError;
+use super::image_file::ImageFile;
 use factory_core::api::command::{Command, FindingDecision, QuestionAnswer};
 use factory_core::domain::finding::finding_id::FindingId;
 use factory_core::domain::question::question_id::QuestionId;
@@ -14,8 +17,16 @@ enum Said {
 
 /// What a human typed after the task: answers to questions by id (`Q1=a`,
 /// `Q2=only on weekdays`), decisions on findings by id (`F2=fix`,
-/// `F3=leave`, `F4=plan`) and, in any other argument, a comment.
-pub fn run(client: &Client, task: String, said: Vec<String>) -> Result<TaskView, CliError> {
+/// `F3=leave`, `F4=plan`) and, in any other argument, a comment. The
+/// images are attached before the answer.
+pub fn run(
+    client: &Client,
+    task: String,
+    said: Vec<String>,
+    images: Vec<PathBuf>,
+) -> Result<TaskView, CliError> {
+    let images = ImageFile::read_all(&images)?;
+    ImageFile::attach_all(client, &task, images)?;
     let said: Vec<Said> = said.iter().map(|text| parse(text)).collect();
     let comment = said
         .iter()
@@ -117,6 +128,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["the fixture was stale, try again".to_string()],
+            vec![],
         );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
@@ -156,6 +168,7 @@ mod tests {
                 "Q3= warn = fine, but exit 0 ".to_string(),
                 "it small".to_string(),
             ],
+            vec![],
         );
 
         assert_eq!(response, Ok(TaskView::from(resumed.clone())));
@@ -195,7 +208,12 @@ mod tests {
             Some("Q1=b"),
         );
 
-        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=b".to_string()]);
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=b".to_string()],
+            vec![],
+        );
 
         assert_eq!(
             response,
@@ -252,10 +270,16 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["Q1=b".to_string(), "keep it small".to_string()],
+            vec![],
         )
         .unwrap();
 
-        let response = run(&client(&dir), SLUG.to_string(), vec!["Q2=a".to_string()]);
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q2=a".to_string()],
+            vec![],
+        );
 
         assert_eq!(response, Ok(TaskView::from(resumed.clone())));
         assert_eq!(tasks.list().unwrap(), vec![resumed]);
@@ -275,6 +299,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["write the plan now".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -300,6 +325,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["carry on".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -317,7 +343,12 @@ mod tests {
         let asked = vec![question("Q1", QuestionStatus::Defaulted)];
         let questions = question_repository(&dir, &asked);
 
-        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=a".to_string()]);
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=a".to_string()],
+            vec![],
+        );
 
         assert_eq!(
             response,
@@ -348,6 +379,7 @@ mod tests {
                 &client(&dir),
                 SLUG.to_string(),
                 answers.into_iter().map(String::from).collect(),
+                vec![],
             )
         });
 
@@ -379,7 +411,12 @@ mod tests {
         let asked = vec![question("Q1", QuestionStatus::Open)];
         let questions = question_repository(&dir, &asked);
 
-        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=a".to_string()]);
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=a".to_string()],
+            vec![],
+        );
 
         assert_eq!(
             response,
@@ -401,6 +438,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["F1=fix".to_string(), "Q2=b".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -426,6 +464,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["Q1=a".to_string(), "Q1=b".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -446,6 +485,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["F1=fix".to_string(), "F1=plan".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -469,7 +509,12 @@ mod tests {
         }];
         let questions = question_repository(&dir, &asked);
 
-        let response = run(&client(&dir), SLUG.to_string(), vec!["Q1=b".to_string()]);
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=b".to_string()],
+            vec![],
+        );
 
         assert_eq!(
             response,
@@ -496,6 +541,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["fix both".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -520,6 +566,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["just a comment".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -558,6 +605,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["close the gap".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -603,6 +651,7 @@ mod tests {
                 "F3=leave".to_string(),
                 "small".to_string(),
             ],
+            vec![],
         );
 
         assert_eq!(response, Ok(TaskView::from(resumed.clone())));
@@ -634,6 +683,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["F1=leave".to_string()],
+            vec![],
         );
 
         assert_eq!(response, Ok(TaskView::from(resumed.clone())));
@@ -667,6 +717,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["F1=leave".to_string()],
+            vec![],
         );
 
         assert_eq!(
@@ -702,6 +753,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["F1=fix".to_string(), "F2=plan".to_string()],
+            vec![],
         )
         .unwrap();
 
@@ -748,6 +800,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             vec!["F1=fix".to_string(), "and add a test".to_string()],
+            vec![],
         )
         .unwrap();
 
@@ -776,6 +829,7 @@ mod tests {
                 &client(&dir),
                 SLUG.to_string(),
                 said.into_iter().map(String::from).collect(),
+                vec![],
             )
         });
 
@@ -808,7 +862,12 @@ mod tests {
         finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
 
         assert_eq!(
-            run(&client(&dir), SLUG.to_string(), vec!["F1=fix".to_string()]),
+            run(
+                &client(&dir),
+                SLUG.to_string(),
+                vec!["F1=fix".to_string()],
+                vec![]
+            ),
             Err(CliError::new(
                 "not-in-verification",
                 "findings belong to verification; the task is in publishing"

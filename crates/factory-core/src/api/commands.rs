@@ -4,6 +4,8 @@
 use super::command::{Command, FindingDecision, FindingInput, QuestionAnswer, QuestionInput};
 use super::error::ApiError;
 use super::reply::Reply;
+use crate::domain::attachment::image_bytes::ImageBytes;
+use crate::domain::attachment::media_type::MediaType;
 use crate::domain::finding::category::Category;
 use crate::domain::finding::decision::Decision;
 use crate::domain::finding::finding_draft::FindingDraft;
@@ -21,6 +23,7 @@ use crate::domain::services::question_recorder::QuestionRecorderApi;
 use crate::domain::services::readiness_checker::ReadinessCheckerApi;
 use crate::domain::services::task_advancer::TaskAdvancerApi;
 use crate::domain::services::task_answerer::TaskAnswererApi;
+use crate::domain::services::task_attacher::TaskAttacherApi;
 use crate::domain::services::task_canceller::TaskCancellerApi;
 use crate::domain::services::task_closer::TaskCloserApi;
 use crate::domain::services::task_creator::TaskCreatorApi;
@@ -36,6 +39,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::views::advance_view::AdvanceView;
+use crate::views::attachment_view::AttachmentView;
 use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::init_view::InitView;
 use crate::views::question_view::QuestionView;
@@ -99,6 +103,14 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
         Command::Edit { task, description } => {
             on_task(services, task, |slug| edit(services, slug, description))
         }
+        Command::Attach {
+            task,
+            name,
+            media_type,
+            content,
+        } => on_task(services, task, |slug| {
+            attach(services, slug, name, media_type, content)
+        }),
     }
 }
 
@@ -239,6 +251,23 @@ fn title(services: &Services, task: String) -> Result<Reply, ApiError> {
         None => services.finder.find(&slug)?,
     };
     Ok(shown(services, task)?.into())
+}
+
+/// The image is checked as typed, then stored next to the task's record.
+fn attach(
+    services: &Services,
+    slug: &TaskSlug,
+    name: String,
+    media_type: String,
+    content: Vec<u8>,
+) -> Result<AttachmentView, ApiError> {
+    let media_type = MediaType::parse(&media_type)?;
+    let content = ImageBytes::new(content)?;
+    let attachment = services.attacher.attach(slug, &name, media_type, content)?;
+    Ok(AttachmentView::new(
+        attachment,
+        &services.paths.attachments_dir(slug),
+    ))
 }
 
 /// Changes a task while holding its lock.

@@ -11,8 +11,8 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
   const [description, setDescription] = useState("");
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
-  /** The task added whose planning was refused; null until then. */
-  const [added, setAdded] = useState<Task | null>(null);
+  /** The task added whose images or planning were refused; null until then. */
+  const [added, setAdded] = useState<{ task: Task; missed: "planning" | "images" } | null>(null);
   const empty = description.trim() === "";
   const locked = added !== null;
 
@@ -22,7 +22,7 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
       const task = await addTask(app.project, description, slug.trim() || null);
       if (start) {
         await startPlanning(app.project, task.slug).catch((error: unknown) => {
-          setAdded(task);
+          setAdded({ task, missed: "planning" });
           throw error;
         });
       }
@@ -75,10 +75,10 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          void (added ? plan(added) : add(true));
+          void (added ? plan(added.task) : add(true));
         }}
       >
-        {added && <p className="strong">Added to the backlog as {added.slug}. Planning did not start.</p>}
+        {added && <p className="strong">Added to the backlog as {added.task.slug}. Planning did not start.</p>}
         <div className="field">
           <label htmlFor="new-description" className="strong">
             What do you want?

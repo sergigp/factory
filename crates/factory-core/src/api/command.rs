@@ -56,6 +56,14 @@ pub enum Command {
     Title { task: String },
     /// Rewrite the description of a backlog task. Its title is made again.
     Edit { task: String, description: String },
+    /// Attach an image to a task: the name it was given, its media type
+    /// as typed, its bytes.
+    Attach {
+        task: String,
+        name: String,
+        media_type: String,
+        content: Vec<u8>,
+    },
 }
 
 impl Command {
@@ -77,7 +85,8 @@ impl Command {
             | Self::FindingAdd { task, .. }
             | Self::FindingFixed { task, .. }
             | Self::Title { task }
-            | Self::Edit { task, .. } => Some(task),
+            | Self::Edit { task, .. }
+            | Self::Attach { task, .. } => Some(task),
         }
     }
 }

@@ -86,6 +86,7 @@ export function createHttpFactory(
         history,
         plan_files: plan.files.map((file) => ({ path: file.path, markdown: file.content })),
         sessions: timeline.entries.flatMap(sessionOf),
+        attachments: [],
       };
     },
     add: (project, description, slug) => ask<Task>("POST", ofProject(project, "/tasks"), { description, slug }),
@@ -99,6 +100,8 @@ export function createHttpFactory(
     remove: async (project, slug) => {
       await ask("DELETE", ofTask(project, slug));
     },
+    attach: async () => {},
+    attachment: async () => new Blob(),
     run: (project, slug) => act(project, slug, "run"),
     gate: async (project, slug) => (await get<{ checks: GateCheck[] }>(ofTask(project, slug, "/gate"))).checks,
     log: readLog,

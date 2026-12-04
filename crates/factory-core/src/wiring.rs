@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domain::project::project::Project;
+use crate::domain::services::attachment_finder::AttachmentFinder;
 use crate::domain::services::config_finder::ConfigFinder;
 use crate::domain::services::factory_initialiser::FactoryInitialiser;
 use crate::domain::services::finding_finder::FindingFinder;
@@ -21,6 +22,7 @@ use crate::domain::services::question_recorder::QuestionRecorder;
 use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_answerer::TaskAnswerer;
+use crate::domain::services::task_attacher::TaskAttacher;
 use crate::domain::services::task_canceller::TaskCanceller;
 use crate::domain::services::task_closer::TaskCloser;
 use crate::domain::services::task_creator::TaskCreator;
@@ -35,6 +37,9 @@ use crate::domain::services::timeline_finder::TimelineFinder;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentRunner, ClaudeAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::{AppAgent, ClaudeAppAgent};
+use crate::infrastructure::repositories::file_attachment_repository::{
+    AttachmentRepository, FileAttachmentRepository,
+};
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
@@ -96,6 +101,8 @@ pub struct Services {
     pub timeline: TimelineFinder,
     pub titler: TaskTitler,
     pub editor: TaskEditor,
+    pub attacher: TaskAttacher,
+    pub attachment_finder: AttachmentFinder,
     locks: TaskLocks,
 }
 
@@ -154,6 +161,8 @@ impl Services {
             Arc::new(FileQuestionRepository::new(paths.clone()));
         let task_log: Arc<dyn TaskLogRepository> =
             Arc::new(FileTaskLogRepository::new(paths.clone()));
+        let attachments: Arc<dyn AttachmentRepository> =
+            Arc::new(FileAttachmentRepository::new(paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
@@ -244,6 +253,8 @@ impl Services {
             canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
             timeline: TimelineFinder::new(TaskFinder::new(tasks.clone()), task_log, paths.clone()),
             titler: TaskTitler::new(tasks.clone(), app_agent),
+            attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),
+            attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),
             remover: TaskRemover::new(tasks),
             locks,
             paths,

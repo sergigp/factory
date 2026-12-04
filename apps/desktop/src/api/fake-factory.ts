@@ -202,6 +202,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         fakeTask.ensureRemovable(find(project, slug));
         replaceTasks(project, (tasks) => tasks.filter((task) => task.task.slug !== slug));
       }),
+    attach: (project, slug, image) => answerLater("attach", () => change(project, slug, (task) => fakeTask.attach(task, image))),
+    attachment: () => answerLater("attachment", () => new Blob()),
     run: (project, slug) =>
       answerLater("run", () => {
         if (find(project, slug).task.waits_on !== "agent") {

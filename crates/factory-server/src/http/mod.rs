@@ -22,11 +22,12 @@ mod web_ui;
 use std::path::PathBuf;
 
 use axum::Router;
-use axum::extract::{FromRef, OriginalUri};
+use axum::extract::{DefaultBodyLimit, FromRef, OriginalUri};
 use axum::http::Method;
 use axum::middleware;
 use axum::routing::{get, post};
 use factory_core::api::project_selector::ProjectSelector;
+use factory_core::domain::attachment::image_bytes::MAX_IMAGE_BYTES;
 
 use crate::events::EventBus;
 use crate::factory::Factory;
@@ -117,6 +118,14 @@ pub fn router(
         .route(&format!("{task}/events"), get(events::stream_of_task))
         .route(&format!("{task}/run"), post(tasks::run))
         .route(&format!("{task}/cancel"), post(tasks::cancel))
+        .route(
+            &format!("{task}/attachments"),
+            post(tasks::attach).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+        )
+        .route(
+            &format!("{task}/attachments/{{name}}"),
+            get(tasks::attachment),
+        )
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)
         .with_state(ApiServices {

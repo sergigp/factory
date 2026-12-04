@@ -1,14 +1,23 @@
+use std::path::PathBuf;
+
 use super::client::Client;
 use super::error::CliError;
+use super::image_file::ImageFile;
 use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
+/// Adds the task, then attaches its images in order. Every image is read
+/// and checked first, so a bad one adds nothing.
 pub fn run(
     client: &Client,
     description: String,
     slug: Option<String>,
+    images: Vec<PathBuf>,
 ) -> Result<TaskView, CliError> {
-    client.execute(Command::Add { description, slug })
+    let images = ImageFile::read_all(&images)?;
+    let view: TaskView = client.execute(Command::Add { description, slug })?;
+    ImageFile::attach_all(client, &view.slug, images)?;
+    Ok(view)
 }
 
 #[cfg(test)]
@@ -29,7 +38,7 @@ mod tests {
         let tasks = task_repository(&dir, &[]);
         config_repository(&dir, &some_config());
 
-        let response = run(&client(&dir), "Add due dates".to_string(), None);
+        let response = run(&client(&dir), "Add due dates".to_string(), None, vec![]);
 
         assert_eq!(
             response,
@@ -46,6 +55,7 @@ mod tests {
                 worktree: None,
                 branch: None,
                 task_dir: None,
+                attachments: None,
                 playbook: None,
                 playbook_problem: None,
                 plan: None,
@@ -81,6 +91,7 @@ mod tests {
             &client(&dir),
             "Add due dates".to_string(),
             Some("due-dates".to_string()),
+            vec![],
         );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
@@ -97,6 +108,7 @@ mod tests {
             &client(&dir),
             "Add due dates again".to_string(),
             Some(slug().to_string()),
+            vec![],
         );
 
         assert_eq!(
@@ -121,7 +133,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
 
-        let response = run(&client(&dir), "Add due dates".to_string(), None);
+        let response = run(&client(&dir), "Add due dates".to_string(), None, vec![]);
 
         assert_eq!(
             response,
@@ -138,7 +150,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         config_repository(&dir, &some_config());
 
-        let response = run(&client(&dir), "  ".to_string(), None);
+        let response = run(&client(&dir), "  ".to_string(), None, vec![]);
 
         assert_eq!(
             response,
@@ -158,6 +170,7 @@ mod tests {
             &client(&dir),
             "Add due dates".to_string(),
             Some("Due Dates".to_string()),
+            vec![],
         );
 
         assert_eq!(

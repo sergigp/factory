@@ -20,6 +20,7 @@ pub mod finding_list;
 pub mod gate;
 pub mod history;
 pub mod http_transport;
+pub mod image_file;
 #[cfg(test)]
 pub mod in_process_transport;
 pub mod init;
@@ -85,6 +86,9 @@ pub enum Commands {
         /// from the description when omitted.
         #[arg(long)]
         slug: Option<String>,
+        /// An image for the agents (PNG, JPEG, GIF, WebP). Repeat it.
+        #[arg(long = "image", value_name = "PATH")]
+        images: Vec<PathBuf>,
     },
     /// Rewrite the description of a task in the backlog. Its title is made again.
     Edit { task: String, description: String },
@@ -114,7 +118,14 @@ pub enum Commands {
     /// building.
     Build { task: String },
     /// Send the plan of a task back to planning with feedback.
-    Feedback { task: String, text: String },
+    Feedback {
+        task: String,
+        text: String,
+        /// An image for the agent that plans again (PNG, JPEG, GIF, WebP).
+        /// Repeat it.
+        #[arg(long = "image", value_name = "PATH")]
+        images: Vec<PathBuf>,
+    },
     /// Say how the task's current phase ended. It is the last thing a
     /// phase's agent does: the factory checks the gate and moves the task
     /// afterwards.
@@ -163,6 +174,10 @@ pub enum Commands {
         /// when the code is right and the plan must change), and anything
         /// else as a comment for the agent that resumes.
         answers: Vec<String>,
+        /// An image for the agent that resumes (PNG, JPEG, GIF, WebP).
+        /// Repeat it.
+        #[arg(long = "image", value_name = "PATH")]
+        images: Vec<PathBuf>,
     },
     /// Ask a human something, and see what a task asked.
     Question {

@@ -63,6 +63,18 @@ export interface Task {
   /** Why the task's last run from the queue did not start or failed. */
   problem: string | null;
   updated_at: string;
+  /** The images a human attached, in the order attached. Only the task's
+   * status carries them. */
+  attachments?: Attachment[];
+}
+
+/** An image a human attached to a task. */
+export interface Attachment {
+  name: string;
+  media_type: string;
+  bytes: number;
+  /** Where it is, on the factory's machine. */
+  path: string;
 }
 
 /** Whether a project can run tasks, and what it misses, each item a
@@ -183,6 +195,8 @@ export interface TaskDetail {
   history: HistoryEntry[];
   plan_files: PlanFile[];
   sessions: AgentSession[];
+  /** The images a human attached, in the order attached. */
+  attachments: Attachment[];
 }
 
 /** What a human sends to a blocked task. A question left out goes with the
@@ -231,6 +245,10 @@ export interface Factory {
   close(project: string, slug: string): Promise<void>;
   cancel(project: string, slug: string, discardWork: boolean): Promise<void>;
   remove(project: string, slug: string): Promise<void>;
+  /** Attaches an image to a task that waits on a human. */
+  attach(project: string, slug: string, image: File): Promise<void>;
+  /** The bytes of one of the task's images. */
+  attachment(project: string, slug: string, name: string): Promise<Blob>;
   /** Starts the agent of a task now, as `factory run <task>` does, without
    * waiting for the factory to start it by itself. Returns at once: the
    * board changes as the agents work. */

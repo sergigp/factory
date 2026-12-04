@@ -21,6 +21,12 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.removeAttribute("open");
 };
 
+/** jsdom cannot make a URL for a blob: an image's thumbnail gets one that
+ * names it, and giving it back does nothing. */
+let blobUrls = 0;
+URL.createObjectURL = () => `blob:test/${(blobUrls += 1)}`;
+URL.revokeObjectURL = () => {};
+
 /** Each test starts on the fake's sample board, with nothing refused,
  * outside the desktop app's window and with no settings saved. */
 beforeEach(() => {

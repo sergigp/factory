@@ -1,9 +1,20 @@
+use std::path::PathBuf;
+
 use super::client::Client;
 use super::error::CliError;
+use super::image_file::ImageFile;
 use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
-pub fn run(client: &Client, task: String, text: String) -> Result<TaskView, CliError> {
+/// Attaches the images, then sends the plan back with the feedback.
+pub fn run(
+    client: &Client,
+    task: String,
+    text: String,
+    images: Vec<PathBuf>,
+) -> Result<TaskView, CliError> {
+    let images = ImageFile::read_all(&images)?;
+    ImageFile::attach_all(client, &task, images)?;
     client.execute(Command::Feedback { task, text })
 }
 
@@ -35,6 +46,7 @@ mod tests {
             &client(&dir),
             SLUG.to_string(),
             " split the migration out ".to_string(),
+            vec![],
         );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
@@ -46,7 +58,12 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
 
-        let response = run(&client(&dir), SLUG.to_string(), "too late".to_string());
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            "too late".to_string(),
+            vec![],
+        );
 
         assert_eq!(
             response,
@@ -63,7 +80,7 @@ mod tests {
         let dir = TestFactoryDir::new();
 
         assert_eq!(
-            run(&client(&dir), SLUG.to_string(), "  ".to_string()),
+            run(&client(&dir), SLUG.to_string(), "  ".to_string(), vec![]),
             Err(CliError::new("invalid-input", "feedback must not be empty"))
         );
     }

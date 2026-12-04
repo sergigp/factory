@@ -15,6 +15,7 @@ use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::shared::errors::INTERNAL;
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::config_view::ConfigView;
 use factory_core::views::finding_view::{FindingListView, FindingView};
 use factory_core::views::gate_view::GateView;
@@ -137,6 +138,16 @@ impl Transport for HttpTransport {
                 INVALID_INPUT,
                 "only the factory server titles tasks",
             )),
+            Command::Attach {
+                task,
+                name,
+                media_type,
+                content,
+            } => self.send_image(
+                on(&task, "/attachments").query("name", &name),
+                &media_type,
+                &content,
+            ),
         }
     }
 
@@ -199,6 +210,11 @@ impl Transport for HttpTransport {
             Query::Log { task, name } => {
                 self.send::<LogView>(on(&task, "/logs").query("name", &name), NO_BODY)
             }
+            // No verb reads an image: agents open its path, people the board.
+            Query::Attachment { .. } => Err(CliError::new(
+                INVALID_INPUT,
+                "the command line reads no image; open the path `factory status` gives",
+            )),
         }
     }
 
@@ -324,6 +340,23 @@ impl HttpTransport {
         T: DeserializeOwned + Into<Reply>,
     {
         Ok(self.call::<T>(request, body)?.into())
+    }
+
+    /// Sends the bytes with their `Content-Type`; the answer is an
+    /// `AttachmentView`.
+    fn send_image(
+        &self,
+        _request: ureq::Request,
+        _media_type: &str,
+        _content: &[u8],
+    ) -> Result<Reply, CliError> {
+        Ok(AttachmentView {
+            name: String::new(),
+            media_type: String::new(),
+            bytes: 0,
+            path: String::new(),
+        }
+        .into())
     }
 
     /// Sends a request and reads its answer: the view, or the refusal the

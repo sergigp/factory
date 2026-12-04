@@ -31,6 +31,8 @@ export interface FakeTask extends TaskDetail {
   audited: boolean;
   /** The runs the factory could not make, oldest first. */
   run_failures: RunFailure[];
+  /** The bytes of the task's images, by attachment name. */
+  images: Record<string, Blob>;
 }
 
 /** What a failed check prints, in the fake. */
@@ -92,6 +94,8 @@ export function createTask(description: string, slug: string | null, taken: stri
     history: [],
     plan_files: [],
     sessions: [],
+    attachments: [],
+    images: {},
     run_failures: [],
     uncommitted_files: 0,
     pull_request_merged: false,
@@ -190,6 +194,11 @@ export function cancel(fake: FakeTask, discardWork: boolean, now: Date): FakeTas
  * the factory only finds out when asked to close it. */
 export function mergePullRequest(fake: FakeTask): FakeTask {
   return { ...fake, pull_request_merged: true };
+}
+
+/** Refused unless the task waits on a human; numbered as the factory does. */
+export function attach(fake: FakeTask, _image: File): FakeTask {
+  return fake;
 }
 
 export function ensureRemovable(fake: FakeTask): void {

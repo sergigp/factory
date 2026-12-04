@@ -37,4 +37,6 @@ pub enum Query {
     Logs { task: String },
     /// What one agent session of a task printed, by the log's name.
     Log { task: String, name: String },
+    /// One image of a task, by its attachment name.
+    Attachment { task: String, name: String },
 }

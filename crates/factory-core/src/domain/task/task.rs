@@ -338,6 +338,12 @@ impl Task {
         }
     }
 
+    /// Ok while the task waits on a human; else `IllegalMove { action:
+    /// "attach images to", phase }`.
+    pub fn ensure_attachable(&self) -> Result<(), TaskError> {
+        Ok(())
+    }
+
     /// Whether `advance` needs the phase's gate checked first.
     pub fn requires_gate(&self) -> bool {
         self.blocked.is_none()

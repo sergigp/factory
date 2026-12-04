@@ -1,11 +1,14 @@
 use axum::Json;
 use axum::extract::State;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, HeaderName};
 use axum::response::{IntoResponse, Response};
 use factory_core::api::command::{Command, FindingInput, QuestionInput};
 use factory_core::api::error::{ApiError, LOG_NOT_FOUND};
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
+use factory_core::views::attachment_view::AttachmentContentView;
 use factory_core::views::log_view::{LogListView, LogView};
 use factory_core::views::task_view::TaskView;
 
@@ -20,6 +23,9 @@ use super::log_stream::{self, LogLines, LogSource};
 use super::{selector, task_named};
 use crate::factory::Factory;
 use crate::scheduler::{Scheduler, TaskKey};
+
+/// The name of an image sent without one.
+const UNNAMED_IMAGE: &str = "image";
 
 type Answer = Result<Json<Reply>, HttpError>;
 type OnTask = Segments<(String, String)>;
@@ -318,6 +324,48 @@ pub async fn act(
     let task = task_named(task, &query);
     let command = command(&verb, task, &body)?;
     change(factory, project, command).await
+}
+
+/// `POST …/attachments?name=`: the body is the image, `Content-Type` its
+/// media type; no name is `image`.
+pub async fn attach(
+    State(factory): State<Factory>,
+    Segments((project, task)): OnTask,
+    Params(query): Params<RequestQuery>,
+    headers: HeaderMap,
+    RawBody(body): RawBody,
+) -> Answer {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    let media_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let command = Command::Attach {
+        task,
+        name: query.name.unwrap_or_else(|| UNNAMED_IMAGE.to_string()),
+        media_type,
+        content: body.to_vec(),
+    };
+    change(factory, project, command).await
+}
+
+/// `GET …/attachments/{name}`: the image's bytes, with its media type.
+pub async fn attachment(
+    State(factory): State<Factory>,
+    Segments((project, task, name)): Segments<(String, String, String)>,
+    Params(query): Params<RequestQuery>,
+) -> Result<([(HeaderName, String); 1], Vec<u8>), HttpError> {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    let image: AttachmentContentView = run_blocking(move || {
+        factory
+            .query(&project, Query::Attachment { task, name })?
+            .try_into()
+    })
+    .await?;
+    Ok(([(CONTENT_TYPE, image.media_type)], image.content))
 }
 
 /// Which log to follow, and whether a session is still writing it. Only a

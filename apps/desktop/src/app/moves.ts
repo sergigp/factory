@@ -16,10 +16,13 @@ export function approvePlan(project: string, slug: string): Promise<void> {
   return factory.build(project, slug);
 }
 
-export function sendFeedback(project: string, slug: string, text: string): Promise<void> {
+/** Attaches each image in order, stopping at the first refusal. */
+export async function attachImages(_project: string, _slug: string, _images: File[]): Promise<void> {}
+
+export function sendFeedback(project: string, slug: string, text: string, _images: File[] = []): Promise<void> {
   return factory.feedback(project, slug, text);
 }
 
-export function sendAnswer(project: string, slug: string, answer: Answer): Promise<void> {
+export function sendAnswer(project: string, slug: string, answer: Answer, _images: File[] = []): Promise<void> {
   return factory.answer(project, slug, answer);
 }

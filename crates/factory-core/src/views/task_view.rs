@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
+use crate::views::attachment_view::AttachmentView;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_progress_view::PlanProgressView;
 
@@ -28,6 +29,10 @@ pub struct TaskView {
     /// Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task_dir: Option<String>,
+    /// The task's images, in the order attached. Only `factory status`
+    /// fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<AttachmentView>>,
     /// The file with the instructions the phase's agent follows. Only
     /// `factory status` fills it in, for a phase where an agent works.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,6 +96,7 @@ impl From<Task> for TaskView {
             problem: None,
             branch: task.branch(),
             task_dir: None,
+            attachments: None,
             playbook: None,
             playbook_problem: None,
             plan: None,

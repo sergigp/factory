@@ -106,7 +106,8 @@ pub struct RequestQuery {
     /// `GET …/questions`: only the questions that wait for a human.
     #[serde(default)]
     pub open: bool,
-    /// `GET …/logs`: that log's content instead of the list.
+    /// `GET …/logs`: that log's content instead of the list. `POST
+    /// …/attachments`: the name the image was given.
     #[serde(default)]
     pub name: Option<String>,
     /// `GET …/logs`: the log as a stream of its lines, which goes on for

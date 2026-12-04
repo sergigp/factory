@@ -49,6 +49,7 @@ it("should show a task with its questions, findings, history, plan and sessions"
     history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }],
     plan_files: [{ path: "proposal.md", markdown: "## Why\n" }],
     sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null, usage: null }],
+    attachments: [],
   });
   expect(server.requests.map((request) => request.url)).toEqual([
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags",
