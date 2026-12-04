@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
 use super::phase::Phase;
-use super::task::{AGENT_STALLED, ANSWERED, GATE_FAILED};
+use super::task::{AGENT_STALLED, ANSWERED, GATE_FAILED, WORKTREE_MISSING};
 
 /// A clock that has not run.
 const STOPPED: PhaseClock = PhaseClock {
@@ -66,6 +66,7 @@ impl PhaseClock {
                 (clock, rounds)
             }
             ANSWERED => (self.started_again_at(entry.at), 0),
+            WORKTREE_MISSING => (self.stopped_at(entry.at), rounds),
             event if event == Outcome::NeedsHuman.as_str() => (self.stopped_at(entry.at), rounds),
             _ => (self, rounds),
         }

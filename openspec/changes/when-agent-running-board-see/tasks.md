@@ -12,7 +12,7 @@
 - [x] `api/tests.rs`: `it_should_start_the_phase_clock_again_once_a_human_answers`: answered at +3600 s → `{ seconds: 600, since: +3600 s }`.
 - [x] `api/tests.rs`: `it_should_keep_the_phase_clock_running_while_the_gate_fails_under_the_cap`: one gate failed in building → the clock still runs from the phase entry.
 - [x] `api/tests.rs`: `it_should_stop_the_phase_clock_when_the_round_cap_is_passed`: three gates failed at +60, +120, +180 s in building → `{ seconds: 180, since: None }`.
-- [ ] `api/tests.rs`: `it_should_stop_the_phase_clock_when_the_worktree_is_lost`: worktree missing at +300 s → `{ seconds: 300, since: None }`.
+- [x] `api/tests.rs`: `it_should_stop_the_phase_clock_when_the_worktree_is_lost`: worktree missing at +300 s → `{ seconds: 300, since: None }`.
 - [ ] `api/tests.rs`: `it_should_start_the_phase_clock_stopped_after_a_plan_gap`: plan-gap move into planning at +60 s, answered at +120 s → `{ seconds: 0, since: +120 s }`.
 - [ ] `api/tests.rs`: `it_should_give_no_phase_clock_outside_the_phases_an_agent_works_in`: a ready-to-build task has `phase_clock: None`.
 - [ ] `TaskCard.test.tsx`: `it("should show for how long the task has been in its phase on a card")`, replacing "should show for how long the agent has worked on a card": `{ seconds: 600, since: NOW - 55 min }` reads "Agent is building · 1 h 05 min".

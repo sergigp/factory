@@ -1074,6 +1074,32 @@ fn it_should_stop_the_phase_clock_when_the_round_cap_is_passed() {
 }
 
 #[test]
+fn it_should_stop_the_phase_clock_when_the_worktree_is_lost() {
+    let dir = TestFactoryDir::new();
+    let lost = Task {
+        blocked: Some("the task's worktree is missing".to_string()),
+        history: building_with(vec![happened_at(
+            300,
+            "worktree missing",
+            Phase::Building,
+            Phase::Building,
+        )]),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&lost));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(300, None)),
+            ..TaskView::from(lost)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(
