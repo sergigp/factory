@@ -25,7 +25,13 @@ export function phaseUsage(sessions: AgentSession[]): PhaseUsage[] {
 
 /** A token count: "512", "60.3k", "1.3M". */
 export function tokenCount(count: number): string {
-  return String(count);
+  if (count < 1_000) {
+    return String(count);
+  }
+  if (count < 1_000_000) {
+    return `${(count / 1_000).toFixed(1)}k`;
+  }
+  return `${(count / 1_000_000).toFixed(1)}M`;
 }
 
 /** A cost in dollars: "$4.23". */
@@ -36,10 +42,14 @@ export function dollars(usd: number): string {
 function summed(phase: Phase | "total", sessions: AgentSession[]): PhaseUsage {
   return {
     phase,
-    seconds: sessions.reduce((sum, session) => sum + (session.seconds ?? 0), 0),
-    costUsd: sessions.reduce((sum, session) => sum + (session.usage?.cost_usd ?? 0), 0),
-    outputTokens: 0,
-    cacheWriteTokens: 0,
+    seconds: total(sessions, (session) => session.seconds ?? 0),
+    costUsd: total(sessions, (session) => session.usage?.cost_usd ?? 0),
+    outputTokens: total(sessions, (session) => session.usage?.output_tokens ?? 0),
+    cacheWriteTokens: total(sessions, (session) => session.usage?.cache_write_tokens ?? 0),
     withoutCost: 0,
   };
+}
+
+function total(sessions: AgentSession[], amount: (session: AgentSession) => number): number {
+  return sessions.reduce((sum, session) => sum + amount(session), 0);
 }

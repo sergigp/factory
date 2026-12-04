@@ -304,6 +304,19 @@ it("should show the usage of each phase above the history, with a total", async 
   ]);
 });
 
+it("should say the tokens of a phase in thousands and millions", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const sessions = [
+    session("planning", 300, 1.5, { output_tokens: 512, cache_write_tokens: 1_250_000 }),
+    session("building", 600, 2, { output_tokens: 60_000, cache_write_tokens: 224_000 }),
+    session("building", 60, 0.5, { output_tokens: 323, cache_write_tokens: 848 }),
+  ];
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageTokens()).toEqual(["512 output · 1.3M cache write", "60.3k output · 224.8k cache write", "60.8k output · 1.5M cache write"]);
+});
+
 /** A session of `phase` that ran `seconds` and cost `costUsd`. */
 function session(phase: Phase, seconds: number | null, costUsd: number, tokens: Partial<SessionUsage> = {}): AgentSession {
   return {
@@ -320,6 +333,11 @@ function session(phase: Phase, seconds: number | null, costUsd: number, tokens: 
 /** The first line of each row of the side's "Usage" section. */
 function usageRows(): string[] {
   return Array.from(document.querySelectorAll(".usage .usage-head")).map((row) => row.textContent ?? "");
+}
+
+/** The tokens line of each row of the side's "Usage" section. */
+function usageTokens(): string[] {
+  return Array.from(document.querySelectorAll(".usage .usage-tokens")).map((row) => row.textContent ?? "");
 }
 
 /** The side's section headings, in order. */

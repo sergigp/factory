@@ -1,7 +1,7 @@
 import type { AgentSession } from "../api/factory";
 import { lasted } from "../app/time";
 import { phaseLabel } from "../board/task-text";
-import { dollars, phaseUsage } from "./usage";
+import { dollars, phaseUsage, tokenCount } from "./usage";
 
 /** What the task's agents used, per phase and in total; nothing without sessions. */
 export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
@@ -18,6 +18,9 @@ export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
             <span className="usage-head">
               <span className="strong">{row.phase === "total" ? "Total" : phaseLabel(row.phase)}</span>
               {` · ${lasted(row.seconds)} · ${dollars(row.costUsd)}`}
+            </span>
+            <span className="usage-tokens small muted">
+              {`${tokenCount(row.outputTokens)} output · ${tokenCount(row.cacheWriteTokens)} cache write`}
             </span>
           </li>
         ))}
