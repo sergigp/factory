@@ -30,8 +30,8 @@ export function planFileLabel(file: PlanFile, folder: string | null): string {
 /** Same rule as the server's PlanProgress. */
 export function taskListProgress(markdown: string): PlanProgress | undefined {
   const boxes = markdown.split("\n").flatMap((line) => {
-    const mark = /^- \[([ x])\]/.exec(line)?.[1];
-    return mark === undefined ? [] : [mark === "x"];
+    const mark = /^\s*[-*] \[([ xX])\]/.exec(line)?.[1];
+    return mark === undefined ? [] : [mark !== " "];
   });
   return boxes.length === 0 ? undefined : { done: boxes.filter((done) => done).length, total: boxes.length };
 }

@@ -19,7 +19,7 @@
 - [x] `it("should order files whose paths carry the plan folder")` (plan-files): same order with the folder prefix.
 - [x] `it("should start on the task list if the plan has no proposal")` (PlanViewer): the first in order is selected.
 - [x] `it("should show the task list's progress in its tab")` (PlanViewer): "tasks.md · 3/8".
-- [ ] `it("should count ticked and open checkboxes")` (plan-files): `taskListProgress` follows the server's rule.
+- [x] `it("should count ticked and open checkboxes")` (plan-files): `taskListProgress` follows the server's rule.
 - [ ] `it("should have no progress without checkboxes")` (plan-files): `undefined` without checkbox lines.
 - [ ] `it("should keep the file chosen when the plan is read again")` (PlanViewer): selection survives new contents.
 - [ ] `it("should show the change below the questions")` (TaskScreen): region "Change" under the questions panel.
