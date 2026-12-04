@@ -21,7 +21,7 @@
 - [x] `it("should show the task list's progress in its tab")` (PlanViewer): "tasks.md · 3/8".
 - [x] `it("should count ticked and open checkboxes")` (plan-files): `taskListProgress` follows the server's rule.
 - [x] `it("should have no progress without checkboxes")` (plan-files): `undefined` without checkbox lines.
-- [ ] `it("should keep the file chosen when the plan is read again")` (PlanViewer): selection survives new contents.
+- [x] `it("should keep the file chosen when the plan is read again")` (PlanViewer): selection survives new contents.
 - [ ] `it("should show the change below the questions")` (TaskScreen): region "Change" under the questions panel.
 - [ ] `it("should show the change below the findings")` (TaskScreen).
 - [ ] `it("should show the change below the checks")` (TaskScreen).

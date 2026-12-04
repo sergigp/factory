@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { expect, it } from "vitest";
 import type { PlanFile } from "../api/factory";
 import { saveSettings } from "../api/settings";
@@ -54,6 +55,31 @@ it("should show the task list's progress in its tab", async () => {
   expect(tabs()).toEqual([
     ["proposal.md", "true"],
     ["tasks.md · 3/8", "false"],
+  ]);
+});
+
+it("should keep the file chosen when the plan is read again", async () => {
+  const user = userEvent.setup();
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const before = [file("proposal.md", "# Why\n"), file("tasks.md", "- [ ] write it\n")];
+  const after = [file("proposal.md", "# Why\n"), file("tasks.md", "- [x] write it\n- [ ] test it\n")];
+  let readAgain = () => {};
+  function ReadAgain() {
+    const [files, setFiles] = useState(before);
+    readAgain = () => setFiles(after);
+    return <PlanViewer task={detail.task} files={files} />;
+  }
+  renderInApp(<ReadAgain />);
+
+  await user.click(screen.getByRole("tab", { name: "tasks.md · 0/1" }));
+  act(() => readAgain());
+
+  expect([tabs(), screen.getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked)]).toEqual([
+    [
+      ["proposal.md", "false"],
+      ["tasks.md · 1/2", "true"],
+    ],
+    [true, false],
   ]);
 });
 
