@@ -93,6 +93,9 @@ impl Task {
     /// clears the title and records `edited`; the same one changes nothing.
     /// Fails with `IllegalMove { action: "edit", .. }` outside the backlog.
     pub fn edit(self, description: TaskDescription, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        if description == self.description {
+            return Ok(self);
+        }
         Ok(Self {
             description,
             title: None,

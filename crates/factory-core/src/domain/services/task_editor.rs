@@ -32,11 +32,11 @@ pub trait TaskEditorApi: Send + Sync {
 
 impl TaskEditorApi for TaskEditor {
     fn edit(&self, slug: &TaskSlug, description: TaskDescription) -> Result<Task, TaskError> {
-        let edited = self
-            .finder
-            .find(slug)?
-            .edit(description, self.clock.now())?;
-        self.tasks.save(&edited)?;
+        let task = self.finder.find(slug)?;
+        let edited = task.clone().edit(description, self.clock.now())?;
+        if edited != task {
+            self.tasks.save(&edited)?;
+        }
         Ok(edited)
     }
 }

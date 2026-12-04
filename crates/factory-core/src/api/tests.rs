@@ -571,6 +571,26 @@ fn it_should_edit_a_backlog_task() {
 }
 
 #[test]
+fn it_should_leave_the_task_as_it_was_if_the_description_is_the_same() {
+    let dir = TestFactoryDir::new();
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates").unwrap()),
+        ..some_task()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&titled));
+    let api = api_over(&dir, Ports::fake(an_hour_later(), dir.playbooks_dir()));
+    let command = Command::Edit {
+        task: task(),
+        description: "  Add due dates \n".to_string(),
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(titled.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![titled]);
+}
+
+#[test]
 fn it_should_title_a_task() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[some_task()]);
