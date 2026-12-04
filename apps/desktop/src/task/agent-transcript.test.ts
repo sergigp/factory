@@ -39,6 +39,17 @@ it("should mark a failed tool result", () => {
   expect(transcript.entries.map((entry) => (entry.kind === "tool" ? entry.result : null))).toEqual([{ text: "exit code 101", error: true }]);
 });
 
+it("should leave out system messages and unknown blocks", () => {
+  const transcript = readTranscript([
+    JSON.stringify({ type: "system", subtype: "init", session_id: "s1" }),
+    assistant({ type: "thinking", thinking: "Hmm." }, { type: "text", text: "Done." }),
+    user({ type: "text", text: "a reminder" }),
+    JSON.stringify({ type: "rate_limit_event" }),
+  ]);
+
+  expect(transcript).toEqual({ summary: null, entries: [{ kind: "text", text: "Done." }] });
+});
+
 function assistant(...content: unknown[]): string {
   return JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
 }
