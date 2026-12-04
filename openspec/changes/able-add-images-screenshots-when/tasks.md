@@ -6,7 +6,7 @@
 
 - [x] `it_should_attach_an_image_to_a_task_in_the_backlog` (`crates/factory-core/src/api/tests.rs`): `Attach` stores the image as `attachments/01-screenshot.png`, answers its view with the absolute path, and leaves the task record unchanged.
 - [x] `it_should_parse_the_image_media_types` (`domain/attachment/media_type.rs`): the four `image/*` types parse to their variants and back with `as_str`.
-- [ ] `it_should_accept_an_image_up_to_10_mib` (`domain/attachment/image_bytes.rs`): 1 byte and exactly 10 MiB are accepted.
+- [x] `it_should_accept_an_image_up_to_10_mib` (`domain/attachment/image_bytes.rs`): 1 byte and exactly 10 MiB are accepted.
 - [ ] `it_should_number_the_name_given` (`domain/attachment/attachment_name.rs`): the number is written with at least two digits, the extension comes from the media type.
 - [ ] `it_should_number_attachments_in_the_order_attached` (`api/tests.rs`): the next attachment takes the highest number plus one.
 - [ ] `it_should_keep_only_safe_characters_of_the_name_given` (`attachment_name.rs`): folders and extension dropped, lowercased, runs of other characters as one `-`, trimmed, cut to 40.

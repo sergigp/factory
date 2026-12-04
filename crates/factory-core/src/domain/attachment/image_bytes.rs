@@ -29,3 +29,18 @@ impl ImageBytes {
         self.0.len() as u64
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_accept_an_image_up_to_10_mib() {
+        let sizes: Vec<Result<u64, ValidationError>> = [1, MAX_IMAGE_BYTES]
+            .into_iter()
+            .map(|size| ImageBytes::new(vec![7; size]).map(|image| image.size()))
+            .collect();
+
+        assert_eq!(sizes, vec![Ok(1), Ok(10_485_760)]);
+    }
+}
