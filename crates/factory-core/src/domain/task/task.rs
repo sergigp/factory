@@ -231,7 +231,10 @@ impl Task {
 
     /// Names the task. Not a move: neither `updated_at` nor the history change.
     pub fn with_title(self, title: TaskTitle) -> Self {
-        self
+        Self {
+            title: Some(title),
+            ..self
+        }
     }
 
     /// Whether the next move is a human's: a decision, or an answer.

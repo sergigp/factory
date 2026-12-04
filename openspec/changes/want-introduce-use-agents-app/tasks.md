@@ -4,7 +4,7 @@
 
 ## Behaviour
 
-- [ ] `it_should_title_a_task` (`crates/factory-core/src/api/tests.rs`): `Title` asks the app agent with the title prompt and stores the title, leaving `updated_at` and history as they were.
+- [x] `it_should_title_a_task` (`crates/factory-core/src/api/tests.rs`): `Title` asks the app agent with the title prompt and stores the title, leaving `updated_at` and history as they were.
 - [ ] `it_should_keep_the_first_non_empty_line_trimmed` (`domain/task/task_title.rs`): `TaskTitle::new` keeps the first non-empty line, trimmed.
 - [ ] `it_should_strip_quotes_and_markdown_marks_from_the_ends` (`domain/task/task_title.rs`): quotes, backticks, `*` and `#` are stripped from the ends.
 - [ ] `it_should_cut_the_title_to_ten_words` (`domain/task/task_title.rs`): only the first 10 words are kept.

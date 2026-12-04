@@ -28,6 +28,7 @@ use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::TaskListerApi;
 use crate::domain::services::task_planner::TaskPlannerApi;
 use crate::domain::services::task_remover::TaskRemoverApi;
+use crate::domain::services::task_titler::TaskTitlerApi;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::task::Task;
@@ -221,7 +222,14 @@ fn mark_fixed(
 /// Asks for the title with no lock held, then stores it under the task's lock.
 fn title(services: &Services, task: String) -> Result<Reply, ApiError> {
     let slug = TaskSlug::new(task)?;
-    Ok(shown(services, services.finder.find(&slug)?)?.into())
+    let task = match services.titler.make(&slug)? {
+        Some(title) => {
+            let _lock = services.lock(&slug)?;
+            services.titler.give(&slug, title)?
+        }
+        None => services.finder.find(&slug)?,
+    };
+    Ok(shown(services, task)?.into())
 }
 
 /// Changes a task while holding its lock.

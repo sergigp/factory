@@ -37,15 +37,25 @@ pub trait TaskTitlerApi: Send + Sync {
 
 impl TaskTitlerApi for TaskTitler {
     fn make(&self, slug: &TaskSlug) -> Result<Option<TaskTitle>, TaskError> {
-        Ok(None)
+        let task = self.find(slug)?;
+        let answer = self.agent.ask(&Self::prompt(&task.description))?;
+        Ok(TaskTitle::new(answer).ok())
     }
 
     fn give(&self, slug: &TaskSlug, title: TaskTitle) -> Result<Task, TaskError> {
-        Err(TaskError::NotFound(slug.clone()))
+        let task = self.find(slug)?.with_title(title);
+        self.tasks.save(&task)?;
+        Ok(task)
     }
 }
 
 impl TaskTitler {
+    fn find(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+        self.tasks
+            .find(slug)?
+            .ok_or_else(|| TaskError::NotFound(slug.clone()))
+    }
+
     fn prompt(description: &TaskDescription) -> String {
         format!("{TITLE_PROMPT}{description}")
     }
