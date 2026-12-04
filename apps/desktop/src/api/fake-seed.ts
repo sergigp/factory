@@ -228,7 +228,7 @@ const dueDatesPlan: PlanFile[] = [
   {
     path: "openspec/changes/add-due-dates/design.md",
     markdown:
-      "## Approach\n\nThe due date is an optional value object on the todo. Parsing happens once, in the command.\n\n## Types & Signatures\n\n```rust\npub struct DueDate(NaiveDate);\n\nimpl Todo {\n    pub fn with_due(self, due: DueDate) -> Self;\n    pub fn is_overdue(&self, today: NaiveDate) -> bool;\n}\n```\n\n## Test plan\n\n- A todo with a due date in the past is overdue.\n- A todo without one never is.\n- A storage file without the field still loads.\n",
+      "## Approach\n\nThe due date is an optional value object on the todo. Parsing happens once, in the command.\n\n## Types & Signatures\n\n```rust\npub struct DueDate(NaiveDate);\n\nimpl Todo {\n    pub fn with_due(self, due: DueDate) -> Self;\n    pub fn is_overdue(&self, today: NaiveDate) -> bool;\n}\n```\n\n## Diagrams\n\n```mermaid\n---\ntitle: Modules the due dates touch\n---\nflowchart LR\n  classDef new fill:#d4f5d4,stroke:#2e7d32\n  classDef changed fill:#fff1c2,stroke:#b58900\n  subgraph domain[domain]\n    due[DueDate]:::new\n    todo[Todo]:::changed\n  end\n  subgraph cli[commands]\n    add[todo add]:::changed\n    list[todo list]:::changed\n  end\n  repo[JSON repository]:::changed\n  add --> todo --> due\n  list --> todo\n  todo --> repo\n```\n\n## Where it changes\n\n| Module | Change |\n| --- | --- |\n| `DueDate` | new |\n| `Todo` | `with_due`, `is_overdue` |\n| JSON repository | optional `due` field |\n\n## Test plan\n\n- A todo with a due date in the past is overdue.\n- A todo without one never is.\n- A storage file without the field still loads.\n",
   },
   {
     path: "openspec/changes/add-due-dates/tasks.md",
