@@ -2318,6 +2318,29 @@ fn it_should_give_a_session_no_usage_when_its_result_lacks_a_field() {
     assert_eq!(sessions(response), vec![building_session(None)]);
 }
 
+#[test]
+fn it_should_read_the_usage_of_the_last_result_line() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let earlier = r#"{"type":"result","total_cost_usd":0.5,"usage":{"output_tokens":10,"cache_creation_input_tokens":20}}"#;
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{earlier}\n{ASSISTANT_LINE}\n{RESULT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![building_session(Some(SessionUsageView {
+            cost_usd: 1_040_000,
+            output_tokens: 9982,
+            cache_write_tokens: 59690,
+        }))]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
