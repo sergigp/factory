@@ -157,6 +157,19 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_fail_if_the_agent_cannot_be_started() {
+        let answer = ClaudeAppAgent::new("no-such-agent-program").ask("name this task");
+
+        assert_eq!(
+            answer.map_err(|error| error.to_string()),
+            Err(format!(
+                "could not run `no-such-agent-program` in {}",
+                env::temp_dir().display()
+            ))
+        );
+    }
+
     /// A program standing in for the agent's command, ready to run.
     fn script(dir: &Path, body: &str) -> String {
         let path: PathBuf = dir.join("agent.sh");
