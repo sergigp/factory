@@ -29,9 +29,11 @@ use crate::domain::services::task_lister::TaskLister;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::services::task_runner::TaskRunner;
+use crate::domain::services::task_titler::TaskTitler;
 use crate::domain::services::timeline_finder::TimelineFinder;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentRunner, ClaudeAgentRunner};
+use crate::infrastructure::repositories::claude_app_agent::{AppAgent, ClaudeAppAgent};
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
@@ -90,6 +92,7 @@ pub struct Services {
     pub finding_finder: FindingFinder,
     pub finding_fixer: FindingFixer,
     pub timeline: TimelineFinder,
+    pub titler: TaskTitler,
     locks: TaskLocks,
 }
 
@@ -138,6 +141,7 @@ impl Services {
             agents,
             playbooks,
             programs,
+            app_agent,
         } = ports;
         let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
@@ -234,6 +238,7 @@ impl Services {
             ),
             canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
             timeline: TimelineFinder::new(TaskFinder::new(tasks.clone()), task_log, paths.clone()),
+            titler: TaskTitler::new(tasks.clone(), app_agent),
             remover: TaskRemover::new(tasks),
             locks,
             paths,
@@ -253,6 +258,8 @@ pub struct Ports {
     /// The folder of the playbooks every project shares.
     pub playbooks: PathBuf,
     pub programs: Arc<dyn ProgramFinder>,
+    /// The agent the factory asks for itself, such as for a task's title.
+    pub app_agent: Arc<dyn AppAgent>,
 }
 
 /// What the services are built on: where the factory keeps its files, how a
@@ -308,6 +315,7 @@ impl Wiring for MachineWiring {
                     .with_login_cache(self.gh_login.clone()),
             ),
             checks: Arc::new(ShellCheckRunner::new(paths.clone())),
+            app_agent: Arc::new(ClaudeAppAgent::new(agent.command.clone())),
             agents: Arc::new(
                 ClaudeAgentRunner::new(agent.command, agent.model).hosted_by(self.agents.clone()),
             ),
@@ -362,6 +370,7 @@ impl Ports {
     /// request, no agent, every check passes and every program is found.
     pub fn fake(clock: Arc<dyn Clock>, playbooks: impl Into<PathBuf>) -> Self {
         use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
+        use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
         use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
         use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
         use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
@@ -375,6 +384,7 @@ impl Ports {
             agents: Arc::new(InMemoryAgentRunner::with(vec![])),
             playbooks: playbooks.into(),
             programs: Arc::new(FakeProgramFinder::all()),
+            app_agent: Arc::new(InMemoryAppAgent::failing("no title agent")),
         }
     }
 }

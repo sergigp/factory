@@ -64,6 +64,7 @@ export function createTask(description: string, slug: string | null, taken: stri
   }
   const task: Task = {
     slug: name,
+    title: null,
     description: text,
     phase: "backlog",
     blocked: null,

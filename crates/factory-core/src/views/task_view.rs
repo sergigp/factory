@@ -12,6 +12,8 @@ const SLUG_COLUMN: usize = 32;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskView {
     pub slug: String,
+    /// A short name made by the title agent; none until it is made.
+    pub title: Option<String>,
     pub description: String,
     pub phase: String,
     pub blocked: Option<String>,
@@ -95,6 +97,7 @@ impl From<Task> for TaskView {
             open_questions: 0,
             findings_awaiting_decision: 0,
             slug: task.slug.to_string(),
+            title: task.title.map(|title| title.to_string()),
             description: task.description.to_string(),
             phase: task.phase.to_string(),
             blocked: task.blocked,

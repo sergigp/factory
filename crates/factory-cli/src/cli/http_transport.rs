@@ -129,6 +129,11 @@ impl Transport for HttpTransport {
             }
             Command::FindingFixed { task, ids } => self
                 .send::<FindingListView>(on(&task, "/findings/fixed"), Some(&FixedRequest { ids })),
+            // The server titles its tasks by itself: no route asks it to.
+            Command::Title { .. } => Err(CliError::new(
+                INVALID_INPUT,
+                "only the factory server titles tasks",
+            )),
         }
     }
 

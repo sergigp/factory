@@ -44,6 +44,7 @@ mod tests {
             response,
             Ok(TaskView {
                 slug: "add-due-dates".to_string(),
+                title: None,
                 description: "Add due dates".to_string(),
                 phase: "building".to_string(),
                 blocked: None,

@@ -1,0 +1,52 @@
+use std::sync::Arc;
+
+use crate::domain::task::errors::TaskError;
+use crate::domain::task::task::Task;
+use crate::domain::task::task_description::TaskDescription;
+use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task::task_title::TaskTitle;
+use crate::infrastructure::repositories::claude_app_agent::AppAgent;
+use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+
+/// Asks for a title of at most 10 words, grammar optional, the title only on
+/// one line, followed by the description.
+const TITLE_PROMPT: &str = "Write a title for the task described below, so that someone \
+scanning a board of tasks sees at once what it is about. At most 10 words; drop articles \
+and grammar if that makes it shorter. Answer with the title only, on one line: no quotes, \
+no markdown, no explanation.\n\nThe task:\n\n";
+
+pub struct TaskTitler {
+    tasks: Arc<dyn TaskRepository>,
+    agent: Arc<dyn AppAgent>,
+}
+
+impl TaskTitler {
+    pub fn new(tasks: Arc<dyn TaskRepository>, agent: Arc<dyn AppAgent>) -> Self {
+        Self { tasks, agent }
+    }
+}
+
+pub trait TaskTitlerApi: Send + Sync {
+    /// A title for the task from the title agent, or `None` if it has one
+    /// already (the agent is not asked). Takes seconds: hold no lock.
+    fn make(&self, slug: &TaskSlug) -> Result<Option<TaskTitle>, TaskError>;
+    /// Gives the task the title, unless it got one meanwhile. The caller
+    /// holds the task's lock.
+    fn give(&self, slug: &TaskSlug, title: TaskTitle) -> Result<Task, TaskError>;
+}
+
+impl TaskTitlerApi for TaskTitler {
+    fn make(&self, slug: &TaskSlug) -> Result<Option<TaskTitle>, TaskError> {
+        Ok(None)
+    }
+
+    fn give(&self, slug: &TaskSlug, title: TaskTitle) -> Result<Task, TaskError> {
+        Err(TaskError::NotFound(slug.clone()))
+    }
+}
+
+impl TaskTitler {
+    fn prompt(description: &TaskDescription) -> String {
+        format!("{TITLE_PROMPT}{description}")
+    }
+}

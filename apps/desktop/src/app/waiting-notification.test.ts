@@ -67,6 +67,7 @@ it("should only say the task waits if the task could not be read", () => {
 function waiting(changes: Partial<Task>): Task {
   return {
     slug: "add-tags",
+    title: null,
     description: "Add tags",
     phase: "planning",
     blocked: null,

@@ -289,6 +289,7 @@ it("should show as it is a history event it does not know", () => {
 function task(overrides: Partial<Task>): Task {
   return {
     slug: "a-task",
+    title: null,
     description: "A task.",
     phase: "backlog",
     blocked: null,

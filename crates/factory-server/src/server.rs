@@ -164,8 +164,14 @@ fn launch(
         agents,
         config.max_agents,
     )?;
+    let factory = Factory::new(api, events.clone());
+    let titling = factory.clone();
+    std::thread::Builder::new()
+        .name("titles".to_string())
+        .spawn(move || titling.title_untitled())
+        .context("could not start the thread that titles tasks")?;
     let router = http::router(
-        Factory::new(api, events.clone()),
+        factory,
         scheduler.clone(),
         AllowedOrigins::new(&config.allowed_origins),
         AllowedHosts::new(&config.allowed_hosts),

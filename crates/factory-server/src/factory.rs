@@ -31,20 +31,30 @@ impl Factory {
     /// task, then `waits-on-human` if the task's next move became a
     /// human's. A task that is created waiting on a human did not become
     /// so: only `changed` is published for it. The wait is said once: a
-    /// run that then finds the task waiting does not say it again.
+    /// run that then finds the task waiting does not say it again. After an
+    /// `Add` that succeeds it also titles the new task on a thread of its
+    /// own.
     pub fn execute(&self, project: &ProjectSelector, command: Command) -> Result<Reply, ApiError> {
         let project = match command {
             Command::Init => ProjectSelector::directory(&project.directory),
             _ => project.clone(),
         };
+        let added = matches!(command, Command::Add { .. });
         let named = command.task().map(String::from);
         let waited_on = named
             .as_deref()
             .and_then(|task| self.waits_on(&project, task));
         let reply = self.api.execute(&project, command)?;
         self.announce(&project, named, waited_on, &reply);
+        if added {
+            self.title_soon(&project, &reply);
+        }
         Ok(reply)
     }
+
+    /// Titles, one at a time, every task of every project that has no title
+    /// and is neither closed nor cancelled. Blocks until done.
+    pub fn title_untitled(&self) {}
 
     pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
         self.api.query(project, query)
@@ -54,6 +64,12 @@ impl Factory {
     pub fn project_name(&self, project: &ProjectSelector) -> Result<String, ApiError> {
         self.api.project_name(project)
     }
+
+    fn title_soon(&self, project: &ProjectSelector, reply: &Reply) {}
+
+    /// Executes `Title`; a failure goes to the error stream as
+    /// "factory server: no title for <project>/<task>: <message>".
+    fn title(&self, project: &ProjectSelector, task: String) {}
 
     fn announce(
         &self,

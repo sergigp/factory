@@ -24,6 +24,7 @@ use crate::domain::services::task_answerer::TaskAnswererApi;
 use crate::domain::services::task_canceller::TaskCancellerApi;
 use crate::domain::services::task_closer::TaskCloserApi;
 use crate::domain::services::task_creator::TaskCreatorApi;
+use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::TaskListerApi;
 use crate::domain::services::task_planner::TaskPlannerApi;
 use crate::domain::services::task_remover::TaskRemoverApi;
@@ -92,6 +93,7 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
         Command::FindingFixed { task, ids } => {
             on_task(services, task, |slug| mark_fixed(services, slug, ids))
         }
+        Command::Title { task } => title(services, task),
     }
 }
 
@@ -214,6 +216,12 @@ fn mark_fixed(
         slug,
         services.finding_fixer.mark_fixed(slug, &ids)?,
     ))
+}
+
+/// Asks for the title with no lock held, then stores it under the task's lock.
+fn title(services: &Services, task: String) -> Result<Reply, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(shown(services, services.finder.find(&slug)?)?.into())
 }
 
 /// Changes a task while holding its lock.

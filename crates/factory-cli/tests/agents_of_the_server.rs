@@ -80,7 +80,7 @@ impl Factory {
         script(
             &factory.bin().join("agent"),
             &format!(
-                "sleep 60 &\necho \"$$ $! $FACTORY_SERVER\" > {started}.part\nmv {started}.part {started}\nwait",
+                "[ \"$3\" = \"--output-format\" ] && [ \"$4\" = \"text\" ] && exit 1\nsleep 60 &\necho \"$$ $! $FACTORY_SERVER\" > {started}.part\nmv {started}.part {started}\nwait",
                 started = factory.started().display()
             ),
         );

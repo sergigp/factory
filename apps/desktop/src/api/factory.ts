@@ -28,6 +28,8 @@ export interface PhaseClock {
 /** A task as `factory list` shows it. */
 export interface Task {
   slug: string;
+  /** A short name made by the factory's title agent; null until made. */
+  title: string | null;
   description: string;
   phase: Phase;
   blocked: string | null;

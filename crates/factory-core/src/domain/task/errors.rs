@@ -42,6 +42,9 @@ pub enum TaskError {
     AlreadyRunning(TaskSlug),
     #[error("the factory is not initialised in this repository; run `factory init`")]
     NotInitialised,
+    /// code `title-failed`
+    #[error("no title could be made: {0}")]
+    Untitled(anyhow::Error),
     #[error(transparent)]
     Infrastructure(#[from] anyhow::Error),
 }
@@ -89,6 +92,7 @@ impl ErrorCode for TaskError {
             Self::ProjectNotReady { .. } => "project-not-ready",
             Self::AlreadyRunning(_) => "already-running",
             Self::NotInitialised => "not-initialised",
+            Self::Untitled(_) => "title-failed",
             Self::Infrastructure(_) => INTERNAL,
         }
     }
@@ -144,6 +148,7 @@ mod tests {
             },
             TaskError::AlreadyRunning(slug()),
             TaskError::NotInitialised,
+            TaskError::Untitled(anyhow::anyhow!("not logged in")),
             TaskError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
@@ -167,6 +172,7 @@ mod tests {
                 "project-not-ready",
                 "already-running",
                 "not-initialised",
+                "title-failed",
                 "internal",
             ]
         );
