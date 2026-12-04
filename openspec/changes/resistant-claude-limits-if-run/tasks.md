@@ -27,10 +27,10 @@
 ## Adapters
 
 ClaudeAgentRunner:
-- [ ] `it_should_say_the_agent_hit_the_usage_limit_with_its_reset_time`: real-log fixture lines → `UsageLimited(Some(2026-12-04T19:30:00Z))`.
-- [ ] `it_should_say_the_agent_hit_the_usage_limit_without_a_reset_time`: only the `result` line and a non-JSON line → `UsageLimited(None)`.
-- [ ] `it_should_say_the_agent_failed_if_its_error_is_not_the_usage_limit`: `overloaded_error` → `Failed(Some(1))`.
-- [ ] `it_should_say_the_agent_ended_if_its_rate_limit_was_allowed`: allowed event and successful result → `Completed`.
+- [x] `it_should_say_the_agent_hit_the_usage_limit_with_its_reset_time`: real-log fixture lines → `UsageLimited(Some(2026-12-04T19:30:00Z))`.
+- [x] `it_should_say_the_agent_hit_the_usage_limit_without_a_reset_time`: only the `result` line and a non-JSON line → `UsageLimited(None)`.
+- [x] `it_should_say_the_agent_failed_if_its_error_is_not_the_usage_limit`: `overloaded_error` → `Failed(Some(1))`.
+- [x] `it_should_say_the_agent_ended_if_its_rate_limit_was_allowed`: allowed event and successful result → `Completed`.
 
 FilePauseRepository:
 - [ ] `it_should_find_the_usage_limit_wait_that_was_saved`: round trip and exact pretty-printed file text with `usage_limit_resets_at`.
