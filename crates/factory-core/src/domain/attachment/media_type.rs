@@ -106,6 +106,31 @@ mod tests {
     }
 
     #[test]
+    fn it_should_know_the_media_type_of_a_file_extension() {
+        let media_types: Vec<Option<MediaType>> = [
+            "PNG", "jpg", "jpeg", "JPEG", "gif", "webp", "txt", "bmp", "",
+        ]
+        .into_iter()
+        .map(MediaType::from_extension)
+        .collect();
+
+        assert_eq!(
+            media_types,
+            vec![
+                Some(MediaType::Png),
+                Some(MediaType::Jpeg),
+                Some(MediaType::Jpeg),
+                Some(MediaType::Jpeg),
+                Some(MediaType::Gif),
+                Some(MediaType::Webp),
+                None,
+                None,
+                None,
+            ]
+        );
+    }
+
+    #[test]
     fn it_should_fail_to_parse_another_media_type() {
         let refusals: Vec<Result<MediaType, ValidationError>> =
             ["application/pdf", "image/bmp", "IMAGE/PNG", ""]

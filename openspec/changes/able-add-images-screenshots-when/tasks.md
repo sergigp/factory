@@ -27,9 +27,9 @@
 - [x] `it_should_fail_to_attach_a_body_without_a_media_type` (`http/tests.rs`): no `Content-Type` is refused with the media type message.
 - [x] `it_should_serve_an_attachment_with_its_media_type` (`http/tests.rs`): the GET route answers the bytes with their `Content-Type`, and 404 `attachment-not-found` for an unknown name.
 - [x] `it_should_add_a_task_with_its_images` (`crates/factory-cli/src/cli/add.rs`): `--image` files are attached in order after the add, and the add's view is printed.
-- [ ] `it_should_know_the_media_type_of_a_file_extension` (`media_type.rs`): known extensions in any case map to their type, others to `None`.
-- [ ] `it_should_fail_to_add_if_an_image_is_not_png_jpeg_gif_or_webp` (`cli/add.rs`): an unknown extension is refused before the task is added.
-- [ ] `it_should_fail_to_add_if_an_image_cannot_be_read` (`cli/add.rs`): an unreadable file is refused before the task is added.
+- [x] `it_should_know_the_media_type_of_a_file_extension` (`media_type.rs`): known extensions in any case map to their type, others to `None`.
+- [x] `it_should_fail_to_add_if_an_image_is_not_png_jpeg_gif_or_webp` (`cli/add.rs`): an unknown extension is refused before the task is added.
+- [x] `it_should_fail_to_add_if_an_image_cannot_be_read` (`cli/add.rs`): an unreadable file is refused before the task is added.
 - [ ] `it_should_answer_with_images` (`cli/answer.rs`): images are attached, then the task is answered.
 - [ ] `it_should_send_feedback_with_images` (`cli/feedback.rs`): images are attached, then the plan is sent back.
 - [ ] `it_should_fail_to_send_feedback_if_an_image_is_over_10_mib` (`cli/feedback.rs`): the size is refused before anything is sent and the task stays in ready-to-build.

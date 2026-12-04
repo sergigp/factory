@@ -107,6 +107,61 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_add_if_an_image_is_not_png_jpeg_gif_or_webp() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        config_repository(&dir, &some_config());
+        let notes = image_file(&dir, "notes.txt", b"not an image");
+
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            vec![notes.clone()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "invalid-input",
+                format!(
+                    "'{}' is not a PNG, JPEG, GIF or WebP image",
+                    notes.display()
+                )
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![]);
+    }
+
+    #[test]
+    fn it_should_fail_to_add_if_an_image_cannot_be_read() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        config_repository(&dir, &some_config());
+        let missing = dir.home().join("missing.png");
+
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            vec![missing.clone()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "invalid-input",
+                format!(
+                    "could not read the image '{}': {}",
+                    missing.display(),
+                    std::fs::read(&missing).unwrap_err()
+                )
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![]);
+    }
+
+    #[test]
     fn it_should_add_a_task_with_the_given_slug() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
