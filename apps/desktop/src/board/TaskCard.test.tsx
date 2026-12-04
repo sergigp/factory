@@ -62,6 +62,14 @@ it("should offer nothing but the task while an agent works on it", async () => {
   expect(screen.getByText("Agent is building")).toBeInTheDocument();
 });
 
+it("should show for how long the agent has worked on a card", async () => {
+  const started = new Date(Date.now() - 65 * 60_000).toISOString();
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} readiness={READY} />);
+
+  expect(buttonNames()).toEqual(["A --json flag on the list command, for scripts."]);
+  expect(screen.getByText("Agent is building · 1 h 05 min")).toBeInTheDocument();
+});
+
 it("should say what a blocked task waits on you for", async () => {
   renderInApp(<TaskCard task={await boardTask("priority-levels")} readiness={READY} />);
 
