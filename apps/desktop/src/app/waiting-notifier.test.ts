@@ -200,6 +200,24 @@ it("should notify a phase that passed with the new phase", async () => {
   ]);
 });
 
+it("should notify a failed gate round with its round", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])],
+    timeline: async () => [session({ outcome: "done" }), gate(false, ["lint"])],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown.map((shown) => shown.body)).toEqual([
+    "Building agent finished after 1m 15s: checks failed (lint), round 1 of 2. An agent tries again.",
+  ]);
+});
+
 /** A building session that ended, as the timeline says it. */
 function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>): TimelineEntry {
   return {
