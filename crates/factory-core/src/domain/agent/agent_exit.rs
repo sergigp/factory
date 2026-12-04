@@ -56,4 +56,26 @@ mod tests {
             .map(String::from)
         );
     }
+
+    #[test]
+    fn it_should_say_the_agent_hit_the_usage_limit() {
+        let resets_at = DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        let said = [
+            AgentExit::UsageLimited(Some(resets_at)),
+            AgentExit::UsageLimited(None),
+        ]
+        .map(|exit| exit.to_string());
+
+        assert_eq!(
+            said,
+            [
+                "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z",
+                "the agent hit the Claude usage limit",
+            ]
+            .map(String::from)
+        );
+    }
 }
