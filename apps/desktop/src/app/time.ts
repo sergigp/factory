@@ -29,12 +29,11 @@ export function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
-/** "11:42" for today, "28 Nov" for earlier. */
+/** "11:42" for today, "3 Dec 11:42" for earlier. */
 export function clock(iso: string, now: Date): string {
   const at = new Date(iso);
-  return at.toDateString() === now.toDateString()
-    ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
-    : shortDate(iso);
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return at.toDateString() === now.toDateString() ? time : `${shortDate(iso)} ${time}`;
 }
 
 /** The full date and time to the second, for a title. */

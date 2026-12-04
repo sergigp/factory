@@ -18,7 +18,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [ ] 2.8 [server] `it_should_not_publish_run_failed_when_the_project_is_not_ready`.
 
 - [x] 2.9 [board] `it("should say a time of today as hours and minutes")`: "11:42".
-- [ ] 2.10 [board] `it("should say a time of an earlier day with its date and time")`: "3 Dec 18:02".
+- [x] 2.10 [board] `it("should say a time of an earlier day with its date and time")`: "3 Dec 18:02".
 - [ ] 2.11 [board] `it("should say a time of an earlier year with its year")`: "28 Nov 2025 09:15".
 - [ ] 2.12 [board] `it("should say elapsed times under a minute, in minutes and in hours")`: "<1 min", "23 min", "1 h 05 min".
 - [ ] 2.13 [board] `it("should add the elapsed time to an agent's status line")`: "Agent is building · 23 min"; without `agent_started_at` "Agent is building".
