@@ -200,5 +200,5 @@ function sessionOf(entry: TimelineEntry): AgentSession[] {
     return [];
   }
   const { at, phase, log, ended, seconds, outcome, usage } = entry;
-  return [{ at, phase, log, ended, seconds, outcome, usage }];
+  return [{ at, phase, log, ended, seconds, outcome, usage: usage ?? null }];
 }
