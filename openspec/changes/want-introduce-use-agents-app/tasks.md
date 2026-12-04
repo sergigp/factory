@@ -23,7 +23,7 @@
 - [x] `it("should show the title of a waiting task")` (`board/WaitingStrip.test.tsx`): the strip card's button reads the title.
 - [x] `it("should head the task with its title and keep the description as tooltip")` (`task/TaskScreen.test.tsx`): header shows the title, tooltip and side the full description.
 - [x] `it("should name the task by its title in the subtitle")` (`dialogs/CancelDialog.test.tsx`): subtitle "<title> · in <Phase>".
-- [ ] `it("should list a cancelled task by its title")` (`dialogs/CancelledDialog.test.tsx`): the list names the task by its title.
+- [x] `it("should list a cancelled task by its title")` (`dialogs/CancelledDialog.test.tsx`): the list names the task by its title.
 
 ## Adapters
 

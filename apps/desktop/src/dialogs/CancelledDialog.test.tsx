@@ -19,6 +19,19 @@ it("should list the cancelled tasks of the project", async () => {
   ]);
 });
 
+it("should list a cancelled task by its title", async () => {
+  theFake().setTitle("todo-cli", "remote-sync", "Remote sync");
+  const user = await renderApp();
+
+  await user.click(screen.getByRole("button", { name: "2 cancelled" }));
+  const dialog = screen.getByRole("dialog", { name: "Cancelled tasks" });
+
+  expect(within(dialog).getAllByRole("listitem").map((row) => row.querySelector(".strong")?.textContent)).toEqual([
+    "Remote sync",
+    "An interactive mode with arrow keys.",
+  ]);
+});
+
 it("should open the history of a cancelled task", async () => {
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "2 cancelled" }));

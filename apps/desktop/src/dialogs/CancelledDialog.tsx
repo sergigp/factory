@@ -2,6 +2,7 @@ import { factory } from "../api/current-factory";
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { shortDate } from "../app/time";
+import { taskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
 
 /** The cancelled tasks, which are kept off the board. */
@@ -16,7 +17,7 @@ export function CancelledDialog({ tasks, onClose }: { tasks: Task[]; onClose(): 
           {tasks.map((task) => (
             <li key={task.slug}>
               <span className="grow">
-                <span className="strong">{task.description}</span>
+                <span className="strong">{taskHeading(task)}</span>
                 <br />
                 <span className="mono small muted">
                   {task.slug} · cancelled {shortDate(task.updated_at)}
