@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
+use crate::domain::task::phase::Phase;
 use crate::domain::task::plan_progress::PlanProgress;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -116,7 +117,11 @@ impl TaskLister {
             .count())
     }
 
+    /// Only a task in building has its task list read.
     fn plan_progress(&self, task: &Task) -> Result<Option<PlanProgress>, TaskError> {
+        if task.phase != Phase::Building {
+            return Ok(None);
+        }
         Ok(self
             .plans
             .find(task, TASK_LIST)?

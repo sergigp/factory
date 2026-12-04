@@ -9,7 +9,7 @@
 - [x] `it_should_count_nested_and_starred_checkboxes`: indentation, `*` bullets and `[X]` count; a box with no bullet does not.
 - [x] `it_should_have_no_progress_without_checkboxes`: `None` when the list has no checkbox line.
 - [x] `it_should_show_the_build_progress_on_the_board`: the board's lister (`wiring::task_lister`) gives the same progress.
-- [ ] `it_should_show_no_build_progress_if_the_task_is_not_building`: only tasks in building read their plan.
+- [x] `it_should_show_no_build_progress_if_the_task_is_not_building`: only tasks in building read their plan.
 - [ ] `it_should_show_no_build_progress_if_the_plan_has_no_task_list`: a missing `tasks.md` is `None`.
 - [ ] `it_should_show_no_build_progress_if_the_task_list_leaves_the_worktree`: a plan folder that links outside the worktree gives `None`.
 - [ ] `it("should show the build progress of a building task")` (TaskCard): "2 of 5 tasks done" and the "Build progress" bar.

@@ -1796,6 +1796,20 @@ fn it_should_show_the_build_progress_on_the_board() {
 }
 
 #[test]
+fn it_should_show_no_build_progress_if_the_task_is_not_building() {
+    let dir = TestFactoryDir::new();
+    let worktree = dir.paths().root().join("worktree");
+    write_task_list(&worktree, TASK_LIST_2_OF_5);
+    config_repository(&dir, &with_plan_folder());
+    let approved = in_its_worktree(&worktree, Phase::ReadyToBuild);
+    task_repository(&dir, std::slice::from_ref(&approved));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(response, listed(TaskView::from(idle(approved))));
+}
+
+#[test]
 fn it_should_list_the_logs_of_a_task() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
