@@ -53,6 +53,13 @@ it("should tell a running agent from one that was never started", () => {
   ]);
 });
 
+it("should add the elapsed time to an agent's status line", () => {
+  const started = task({ phase: "building", agent_running: true, agent_started_at: "2026-12-04T11:37:00Z" });
+  const unknown = task({ phase: "building", agent_running: true });
+
+  expect([statusOf(started, READY, NOW).text, statusOf(unknown, READY, NOW).text]).toEqual(["Agent is building · 23 min", "Agent is building"]);
+});
+
 it("should need the project to be ready when an agent's move has no agent", () => {
   const parked = task({ phase: "planning" });
 

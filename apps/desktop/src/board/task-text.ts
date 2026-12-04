@@ -1,3 +1,4 @@
+import { elapsed } from "../app/time";
 import type { AgentSession, HistoryEntry, Outcome, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
@@ -89,7 +90,6 @@ export function isWaitingOnYou(task: Task): boolean {
 
 /** Where the task stands, in one sentence. */
 export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: QueueEntry | null): { text: string; tone: Tone } {
-  void now;
   switch (needOf(task, readiness, queued)) {
     case "questions":
       return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
@@ -100,7 +100,10 @@ export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: Q
     case "plan":
       return { text: "Waiting on you: approve the plan", tone: "human" };
     case "agent":
-      return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
+      return {
+        text: `Agent is ${AGENT_WORK[task.phase]}${task.agent_started_at === null ? "" : ` · ${elapsed(task.agent_started_at, now)}`}`,
+        tone: "agent",
+      };
     case "not-ready":
       return { text: "Waiting on you: the project is not ready", tone: "human" };
     case "agent-idle":

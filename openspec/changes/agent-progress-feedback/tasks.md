@@ -21,7 +21,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.10 [board] `it("should say a time of an earlier day with its date and time")`: "3 Dec 18:02".
 - [x] 2.11 [board] `it("should say a time of an earlier year with its year")`: "28 Nov 2025 09:15".
 - [x] 2.12 [board] `it("should say elapsed times under a minute, in minutes and in hours")`: "<1 min", "23 min", "1 h 05 min".
-- [ ] 2.13 [board] `it("should add the elapsed time to an agent's status line")`: "Agent is building · 23 min"; without `agent_started_at` "Agent is building".
+- [x] 2.13 [board] `it("should add the elapsed time to an agent's status line")`: "Agent is building · 23 min"; without `agent_started_at` "Agent is building".
 - [ ] 2.14 [board] `it("should say a queued task's place in the queue")`: need queued, "Waiting for an agent: 2 of 3 in the queue", not waiting on you.
 - [ ] 2.15 [board] `it("should say a paused task waits for the scheduler")`: need paused, "Waiting: the scheduler is paused".
 - [ ] 2.16 [board] `it("should show for how long the agent has worked on a card")` (TaskCard): "Agent is building · 1 h 05 min".
