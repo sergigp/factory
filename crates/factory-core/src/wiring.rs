@@ -24,6 +24,7 @@ use crate::domain::services::task_answerer::TaskAnswerer;
 use crate::domain::services::task_canceller::TaskCanceller;
 use crate::domain::services::task_closer::TaskCloser;
 use crate::domain::services::task_creator::TaskCreator;
+use crate::domain::services::task_editor::TaskEditor;
 use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_lister::TaskLister;
 use crate::domain::services::task_planner::TaskPlanner;
@@ -93,6 +94,7 @@ pub struct Services {
     pub finding_fixer: FindingFixer,
     pub timeline: TimelineFinder,
     pub titler: TaskTitler,
+    pub editor: TaskEditor,
     locks: TaskLocks,
 }
 
@@ -188,6 +190,7 @@ impl Services {
             playbook_finder: playbook_finder.clone(),
             readiness: readiness.clone(),
             creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
+            editor: TaskEditor::new(tasks.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
             lister: TaskLister::new(
                 tasks.clone(),

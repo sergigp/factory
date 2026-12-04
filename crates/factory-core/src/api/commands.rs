@@ -24,6 +24,7 @@ use crate::domain::services::task_answerer::TaskAnswererApi;
 use crate::domain::services::task_canceller::TaskCancellerApi;
 use crate::domain::services::task_closer::TaskCloserApi;
 use crate::domain::services::task_creator::TaskCreatorApi;
+use crate::domain::services::task_editor::TaskEditorApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::TaskListerApi;
 use crate::domain::services::task_planner::TaskPlannerApi;
@@ -95,6 +96,9 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
             on_task(services, task, |slug| mark_fixed(services, slug, ids))
         }
         Command::Title { task } => title(services, task),
+        Command::Edit { task, description } => {
+            on_task(services, task, |slug| edit(services, slug, description))
+        }
     }
 }
 
@@ -115,6 +119,11 @@ fn add(services: &Services, description: String, slug: Option<String>) -> Result
     };
     let task = services.creator.create(slug, description)?;
     Ok(shown(services, task)?.into())
+}
+
+fn edit(services: &Services, slug: &TaskSlug, description: String) -> Result<TaskView, ApiError> {
+    let description = TaskDescription::new(description)?;
+    shown(services, services.editor.edit(slug, description)?)
 }
 
 fn feedback(services: &Services, slug: &TaskSlug, text: String) -> Result<TaskView, ApiError> {
@@ -223,9 +232,9 @@ fn mark_fixed(
 fn title(services: &Services, task: String) -> Result<Reply, ApiError> {
     let slug = TaskSlug::new(task)?;
     let task = match services.titler.make(&slug)? {
-        Some(title) => {
+        Some(made) => {
             let _lock = services.lock(&slug)?;
-            services.titler.give(&slug, title)?
+            services.titler.give(&slug, made)?
         }
         None => services.finder.find(&slug)?,
     };

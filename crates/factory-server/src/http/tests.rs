@@ -18,6 +18,7 @@ use factory_core::domain::config::phase_config::PhaseConfig;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
+use factory_core::domain::task::task_description::TaskDescription;
 use factory_core::domain::task::task_title::TaskTitle;
 use factory_core::domain::worktree::worktree::Worktree;
 use factory_core::infrastructure::repositories::claude_agent_runner::{
@@ -144,6 +145,60 @@ fn it_should_title_an_added_task_soon_after() {
                 ..TaskView::from(titled)
             }
         )
+    );
+}
+
+#[test]
+fn it_should_title_an_edited_task_again() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[Task {
+            title: Some(TaskTitle::new("Due dates").unwrap()),
+            ..some_task()
+        }],
+    );
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates and overdue filter"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let mut events = listen(&server);
+    let edited = Task {
+        description: TaskDescription::new("Add due dates and an overdue filter").unwrap(),
+        ..after(some_task(), "edited", Phase::Backlog, Phase::Backlog, None)
+    };
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/edit",
+        &here(&dir),
+        json!({ "description": "Add due dates and an overdue filter" }),
+    );
+
+    assert_eq!(response, (200, TaskView::from(edited.clone())));
+    assert_eq!(
+        heard(&mut events, 2),
+        vec![event(EventKind::Changed), event(EventKind::Changed)]
+    );
+    assert_eq!(
+        tasks.list().unwrap(),
+        vec![Task {
+            title: Some(TaskTitle::new("Due dates and overdue filter").unwrap()),
+            ..edited
+        }]
+    );
+    assert_eq!(
+        agent
+            .prompts()
+            .iter()
+            .map(|prompt| prompt.contains("Add due dates and an overdue filter"))
+            .collect::<Vec<bool>>(),
+        vec![true]
     );
 }
 

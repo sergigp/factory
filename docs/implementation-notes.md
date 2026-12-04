@@ -22,6 +22,7 @@ The verbs as they are today. [openspec/specs/cli](../openspec/specs/cli/spec.md)
 | `factory projects` | Lists the projects the factory knows. |
 | `factory config` | Shows the configuration in effect, so an agent never needs to know where it is stored. |
 | `factory add "<description>"` | Creates a task record in Backlog. The slug is derived from the description, or given with `--slug`. |
+| `factory edit <task> "<description>"` | Rewrites the description of a task in Backlog, and only there. A new description clears the title, which the title agent makes again; the same one changes nothing. |
 | `factory list [--waiting]` | Lists tasks with their phase and, if blocked, why. The first "board". `--waiting` keeps only the tasks whose next move is a human's. |
 | `factory status <task>` | Shows a task's phase, why it is blocked if it is, failed gates, worktree, branch, the folder with its files, the note it entered its phase with, who makes the next move, and the next legal commands, written out in full. |
 | `factory history <task>` | Shows everything that happened to a task, oldest first. |

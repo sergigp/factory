@@ -123,7 +123,7 @@ Where tasks wait before any work starts.
 | Deliverable | A task record. |
 | Gate | None. |
 | Outcomes | `factory plan` → Planning. |
-| Human points | Decision: a human starts the task. |
+| Human points | Decision: a human starts the task. Until then, `factory edit` rewrites its description, which clears its title so that the title agent makes it again. |
 | Limits | None. |
 
 ## 2. Planning
