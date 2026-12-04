@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentSession, HistoryEntry, Phase } from "../api/factory";
-import { historyLines } from "./history-lines";
+import { type HistoryLine, historyLines } from "./history-lines";
 
 it("should drop the note of a move that repeats the report before it", () => {
   const history = [
@@ -83,6 +83,6 @@ function entry(time: string, event: string, from: Phase, to: Phase, note: string
   return { at: `2026-12-04T${time}Z`, event, from, to, note };
 }
 
-function line(time: string, sentence: string, extra: { full?: string | null; log?: string | null } = {}) {
+function line(time: string, sentence: string, extra: { full?: string | null; log?: string | null } = {}): HistoryLine {
   return { at: `2026-12-04T${time}Z`, sentence, full: null, log: null, ...extra };
 }
