@@ -47,7 +47,7 @@ const READY: Readiness = { ready: true, missing: [] };
 
 /** What a task is called on screen: its title, or its description while it has none. */
 export function taskHeading(task: Task): string {
-  return task.description;
+  return task.title ?? task.description;
 }
 
 export function phaseLabel(phase: Phase): string {

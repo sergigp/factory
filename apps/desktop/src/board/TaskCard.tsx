@@ -6,7 +6,7 @@ import { startPlanning } from "../app/moves";
 import { openOutside } from "../app/open-outside";
 import { ago, shortDate, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
-import { needOf, needWaitsOnYou, statusOf, type QueueEntry } from "./task-text";
+import { needOf, needWaitsOnYou, statusOf, taskHeading, type QueueEntry } from "./task-text";
 
 /** A task on the board: what it is and where it stands. A task that waits
  * on the human has its move in the strip above, not here. `queued` is its
@@ -22,7 +22,7 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
   return (
     <article className={`card${waiting ? " card-human" : ""}${closed ? " card-quiet" : ""}`}>
       <button type="button" className="card-title" onClick={() => app.go({ name: "task", slug: task.slug })}>
-        {task.description}
+        {taskHeading(task)}
       </button>
       {closed ? (
         <p className="small muted">Closed {shortDate(task.updated_at)}</p>

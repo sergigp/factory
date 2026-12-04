@@ -18,6 +18,12 @@ it("should open the task when its title is clicked", async () => {
   expect(asked.routes).toEqual([{ name: "task", slug: "export-list-as-json" }]);
 });
 
+it("should show the task's title in place of its description", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("archive-done-todos")), title: "Archive done todos" }} readiness={READY} />);
+
+  expect(buttonNames()).toEqual(["Archive done todos", "Start planning"]);
+});
+
 it("should offer to start planning a backlog task", async () => {
   renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={READY} />);
 
