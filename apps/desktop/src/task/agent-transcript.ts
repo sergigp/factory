@@ -32,17 +32,19 @@ export interface Transcript {
 
 /** The transcript of a session's log, line by line. */
 export function readTranscript(lines: string[]): Transcript {
-  const entries = lines
-    .filter((line) => line.trim() !== "")
-    .map(parse)
-    .reduce(read, [] as TranscriptEntry[]);
-  return { summary: null, entries };
+  const parsed = lines.filter((line) => line.trim() !== "").map(parse);
+  return { summary: summaryOf(parsed), entries: parsed.reduce(readLine, [] as TranscriptEntry[]) };
 }
 
 /** "1m 15s · 52 turns · $1.84". */
 export function summaryLine(summary: SessionSummary): string {
-  void summary;
-  return "";
+  const parts = [
+    summary.seconds === null ? null : `${Math.floor(summary.seconds / 60)}m ${summary.seconds % 60}s`,
+    summary.turns === null ? null : `${summary.turns} turns`,
+    summary.cost === null ? null : `$${summary.cost.toFixed(2)}`,
+    summary.error ? "ended in an error" : null,
+  ];
+  return parts.filter((part) => part !== null).join(" · ");
 }
 
 /** The longest a tool call's line gets. */
@@ -65,6 +67,10 @@ const SUMMARY_FIELDS: Record<string, string> = {
 /** The part of a stream-json message the transcript reads. */
 interface Message {
   type?: unknown;
+  duration_ms?: unknown;
+  num_turns?: unknown;
+  total_cost_usd?: unknown;
+  is_error?: unknown;
   message?: { content?: unknown };
 }
 
@@ -92,8 +98,26 @@ function parse(line: string): Line {
   }
 }
 
+/** How the session ended, from its last `result` message. */
+function summaryOf(lines: Line[]): SessionSummary | null {
+  const result = lines.flatMap((line) => ("message" in line && line.message.type === "result" ? [line.message] : [])).pop();
+  if (result === undefined) {
+    return null;
+  }
+  return {
+    seconds: typeof result.duration_ms === "number" ? Math.round(result.duration_ms / 1000) : null,
+    turns: numberOr(result.num_turns),
+    cost: numberOr(result.total_cost_usd),
+    error: result.is_error === true,
+  };
+}
+
+function numberOr(value: unknown): number | null {
+  return typeof value === "number" ? value : null;
+}
+
 /** The entries so far, with what one more line adds to them. */
-function read(entries: TranscriptEntry[], line: Line): TranscriptEntry[] {
+function readLine(entries: TranscriptEntry[], line: Line): TranscriptEntry[] {
   if ("raw" in line) {
     return [...entries, { kind: "raw", text: line.raw }];
   }

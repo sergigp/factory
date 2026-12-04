@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readTranscript } from "./agent-transcript";
+import { readTranscript, summaryLine } from "./agent-transcript";
 
 it("should read assistant text and tool calls in order", () => {
   const transcript = readTranscript([
@@ -83,6 +83,18 @@ it("should summarise a tool call by what it works on", () => {
     '{"a":1}',
     `${"x".repeat(119)}…`,
   ]);
+});
+
+it("should read the session summary from the result", () => {
+  const transcript = readTranscript([
+    assistant({ type: "text", text: "Done." }),
+    JSON.stringify({ type: "result", subtype: "success", duration_ms: 75000, num_turns: 52, total_cost_usd: 1.8437, is_error: false }),
+  ]);
+  const failed = readTranscript([JSON.stringify({ type: "result", is_error: true })]);
+
+  expect(transcript).toEqual({ summary: { seconds: 75, turns: 52, cost: 1.8437, error: false }, entries: [{ kind: "text", text: "Done." }] });
+  expect(summaryLine(transcript.summary!)).toEqual("1m 15s · 52 turns · $1.84");
+  expect(summaryLine(failed.summary!)).toEqual("ended in an error");
 });
 
 function call(name: string, input: unknown) {
