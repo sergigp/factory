@@ -6,7 +6,7 @@ import { startPlanning } from "../app/moves";
 import { openOutside } from "../app/open-outside";
 import { ago, shortDate, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
-import { isWaitingOnYou, needOf, statusOf, type QueueEntry } from "./task-text";
+import { needOf, needWaitsOnYou, statusOf, type QueueEntry } from "./task-text";
 
 /** A task on the board: what it is and where it stands. A task that waits
  * on the human has its move in the strip above, not here. `queued` is its
@@ -16,7 +16,7 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
   const now = useNow();
   const need = needOf(task, readiness, queued);
   const status = statusOf(task, readiness, now, queued);
-  const waiting = isWaitingOnYou(task);
+  const waiting = needWaitsOnYou(need);
   const closed = task.phase === "closed";
 
   return (

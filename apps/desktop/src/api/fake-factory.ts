@@ -29,6 +29,9 @@ export interface FakeFactory extends Factory {
   /** The task carries `problem`, as when the scheduler could not start its
    * agent. */
   setProblem(project: string, slug: string, problem: string): void;
+  /** The scheduler says `status` from now on, whatever the tasks are, as
+   * when it queues or pauses tasks the fake would have started. */
+  setScheduler(status: SchedulerStatus): void;
   /** Back to the sample board, with nothing refused. Agents started before
    * do nothing any more. */
   reset(): void;
@@ -45,6 +48,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
   let generation = 0;
   const refusals = new Map<Verb, Error>();
   const readiness = new Map<string, Readiness>();
+  /** What the scheduler says when a test set it; else it is worked out from the tasks. */
+  let scheduled: SchedulerStatus | null = null;
   const listeners = new Set<() => void>();
 
   const changed = () => listeners.forEach((listener) => listener());
@@ -121,6 +126,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
 
   const seed = () => {
     generation += 1;
+    scheduled = null;
     refusals.clear();
     readiness.clear();
     projects = seedProjects(now());
@@ -196,6 +202,9 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
     scheduler: () =>
       answerLater("scheduler", (): SchedulerStatus => {
+        if (scheduled) {
+          return scheduled;
+        }
         const tasks = projects.flatMap((project) => project.tasks.map((fake) => ({ project: project.name, fake })));
         return {
           running: tasks.filter(({ fake }) => fake.task.agent_running).map(({ project, fake }) => ({ project, task: fake.task.slug })),
@@ -216,6 +225,10 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     },
     setProblem: (project, slug, problem) => {
       change(project, slug, (task) => ({ ...task, task: { ...task.task, problem } }));
+    },
+    setScheduler: (status) => {
+      scheduled = status;
+      changed();
     },
     setReadiness: (project, set) => {
       readiness.set(project, set);

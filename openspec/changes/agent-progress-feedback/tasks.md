@@ -17,28 +17,28 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.7 [server] `it_should_publish_run_failed_after_changed_when_a_run_fails`: events `changed`, `run-failed`.
 - [x] 2.8 [server] `it_should_not_publish_run_failed_when_the_project_is_not_ready`.
 
-- [ ] 2.9 [board] `it("should say a time of today as hours and minutes")`: "11:42".
-- [ ] 2.10 [board] `it("should say a time of an earlier day with its date and time")`: "3 Dec 18:02".
-- [ ] 2.11 [board] `it("should say a time of an earlier year with its year")`: "28 Nov 2025 09:15".
-- [ ] 2.12 [board] `it("should say elapsed times under a minute, in minutes and in hours")`: "<1 min", "23 min", "1 h 05 min".
-- [ ] 2.13 [board] `it("should add the elapsed time to an agent's status line")`: "Agent is building · 23 min"; without `agent_started_at` "Agent is building".
-- [ ] 2.14 [board] `it("should say a queued task's place in the queue")`: need queued, "Waiting for an agent: 2 of 3 in the queue", not waiting on you.
-- [ ] 2.15 [board] `it("should say a paused task waits for the scheduler")`: need paused, "Waiting: the scheduler is paused".
-- [ ] 2.16 [board] `it("should show for how long the agent has worked on a card")` (TaskCard): "Agent is building · 1 h 05 min".
-- [ ] 2.17 [board] `it("should show a queued card's place from the scheduler")` (Board).
-- [ ] 2.18 [board] `it("should say for how long an agent has been at work in the Logs tab")`: "An agent has been at work for 23 min.".
-- [ ] 2.19 [board] `it("should say a running session is running for its elapsed time")`: "Building agent: running for 5 min".
-- [ ] 2.20 [board] `it("should show yesterday's entries with their date and time")` (LogsTab, with the full time as title).
-- [ ] 2.21 [board] `it("should notify a phase that passed with the new phase")`.
-- [ ] 2.22 [board] `it("should notify a failed gate round with its round")`.
-- [ ] 2.23 [board] `it("should notify a session that reported nothing")`.
-- [ ] 2.24 [board] `it("should not notify an ended phase that waits on the human")`.
-- [ ] 2.25 [board] `it("should not notify an ended phase whose run failed")`.
-- [ ] 2.26 [board] `it("should notify a failed run with the task's problem")`.
-- [ ] 2.27 [board] `it("should notify a project that stopped being ready")`.
-- [ ] 2.28 [board] `it("should notify a project that became ready again")`.
-- [ ] 2.29 [board] `it("should not notify a project's readiness on the first read")`.
-- [ ] 2.30 [board] `it("should open a project's board from a readiness notification")` (App).
+- [x] 2.9 [board] `it("should say a time of today as hours and minutes")`: "11:42".
+- [x] 2.10 [board] `it("should say a time of an earlier day with its date and time")`: "3 Dec 18:02".
+- [x] 2.11 [board] `it("should say a time of an earlier year with its year")`: "28 Nov 2025 09:15".
+- [x] 2.12 [board] `it("should say elapsed times under a minute, in minutes and in hours")`: "<1 min", "23 min", "1 h 05 min".
+- [x] 2.13 [board] `it("should add the elapsed time to an agent's status line")`: "Agent is building · 23 min"; without `agent_started_at` "Agent is building".
+- [x] 2.14 [board] `it("should say a queued task's place in the queue")`: need queued, "Waiting for an agent: 2 of 3 in the queue", not waiting on you.
+- [x] 2.15 [board] `it("should say a paused task waits for the scheduler")`: need paused, "Waiting: the scheduler is paused".
+- [x] 2.16 [board] `it("should show for how long the agent has worked on a card")` (TaskCard): "Agent is building · 1 h 05 min".
+- [x] 2.17 [board] `it("should show a queued card's place from the scheduler")` (Board).
+- [x] 2.18 [board] `it("should say for how long an agent has been at work in the Logs tab")`: "An agent has been at work for 23 min.".
+- [x] 2.19 [board] `it("should say a running session is running for its elapsed time")`: "Building agent: running for 5 min".
+- [x] 2.20 [board] `it("should show yesterday's entries with their date and time")` (LogsTab, with the full time as title).
+- [x] 2.21 [board] `it("should notify a phase that passed with the new phase")`.
+- [x] 2.22 [board] `it("should notify a failed gate round with its round")`.
+- [x] 2.23 [board] `it("should notify a session that reported nothing")`.
+- [x] 2.24 [board] `it("should not notify an ended phase that waits on the human")`.
+- [x] 2.25 [board] `it("should not notify an ended phase whose run failed")`.
+- [x] 2.26 [board] `it("should notify a failed run with the task's problem")`.
+- [x] 2.27 [board] `it("should notify a project that stopped being ready")`.
+- [x] 2.28 [board] `it("should notify a project that became ready again")`.
+- [x] 2.29 [board] `it("should not notify a project's readiness on the first read")`.
+- [x] 2.30 [board] `it("should open a project's board from a readiness notification")` (App).
 
 - [ ] 2.31 [log] `it("should read assistant text and tool calls in order")`.
 - [ ] 2.32 [log] `it("should attach a tool result to its call")`.
@@ -69,7 +69,7 @@ Fake factory:
 ## 4. Verification
 
 - [x] 4.1 [server] Update `docs/server.md` and `docs/how-it-works.md` (`run-failed`, `agent_started_at`, not-ready `problem`). Verify by reading the changed sections against the specs.
-- [ ] 4.2 [board] Update `docs/desktop-app.md` (notifications table, timers, scheduler on cards; drop the "scheduler on screen" gap). Verify by reading against the specs.
+- [x] 4.2 [board] Update `docs/desktop-app.md` (notifications table, timers, scheduler on cards; drop the "scheduler on screen" gap). Verify by reading against the specs.
 - [ ] 4.3 Run `scripts/run-tests.sh --lint --rust --web --web-ui` on the merged branch; all pass.
 - [ ] 4.4 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temp dir; with a scratch project that is not ready, plan a task and check `factory status <task>` shows `problem: project '…' is not ready: …`; with the Playwright MCP browser on the served board assert the card's status line, the Logs tab times ("<day> <Mon> HH:MM" for an entry dated yesterday by editing the temp task.json), and the log dialog showing a transcript for a seeded stream-json log with "Raw" toggling (screenshot). Stop the server and delete the temp `FACTORY_HOME`.
 - [ ] 4.5 Manual (human): in the desktop window with a real agent run on the lab: the card's timer ticks, the live log dialog follows the session, and notifications appear for an ended phase, a failed run and a project that stops being ready; clicking the readiness one opens that project's board.

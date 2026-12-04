@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ago, clock, shortDate, useNow } from "./time";
+import { ago, clock, elapsed, shortDate, useNow } from "./time";
 
 const NOW = new Date(2026, 11, 2, 12, 0);
 
@@ -32,8 +32,22 @@ it("should say the time of day for a moment of today", () => {
   expect(clock(new Date(2026, 11, 2, 9, 5).toISOString(), NOW)).toEqual("09:05");
 });
 
-it("should say the date for a moment before today", () => {
-  expect(clock(new Date(2026, 11, 1, 23, 59).toISOString(), NOW)).toEqual("1 Dec");
+const TODAY = new Date(2026, 11, 4, 12, 0);
+
+it("should say a time of today as hours and minutes", () => {
+  expect(clock(new Date(2026, 11, 4, 11, 42).toISOString(), TODAY)).toEqual("11:42");
+});
+
+it("should say a time of an earlier day with its date and time", () => {
+  expect(clock(new Date(2026, 11, 3, 18, 2).toISOString(), TODAY)).toEqual("3 Dec 18:02");
+});
+
+it("should say a time of an earlier year with its year", () => {
+  expect(clock(new Date(2025, 10, 28, 9, 15).toISOString(), TODAY)).toEqual("28 Nov 2025 09:15");
+});
+
+it("should say elapsed times under a minute, in minutes and in hours", () => {
+  expect([0.5, 23, 65].map((minutes) => elapsed(minutesBefore(NOW, minutes), NOW))).toEqual(["<1 min", "23 min", "1 h 05 min"]);
 });
 
 it("should refresh the current time every half minute", () => {

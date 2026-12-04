@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ProjectBoard, Task, TimelineEntry } from "../api/factory";
+import type { Phase, ProjectBoard, Readiness, Task, TimelineEntry } from "../api/factory";
 import { createServerEvents, type EventStream } from "../api/server-events";
 import type { SystemNotification, SystemNotifications, NotificationTarget } from "../api/system-notifications";
 import { READY } from "../test-support/fake-board";
@@ -177,21 +177,277 @@ it("should stop notifying and opening once stopped", async () => {
   expect(stream.closed).toEqual(1);
 });
 
+it("should notify a phase that passed with the new phase", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "verification", waits_on: "agent", agent_running: true })])],
+    timeline: async () => [
+      session({ seconds: 39 * 60, outcome: "done" }),
+      gate(true),
+      history("done", "building", "verification"),
+      session({ phase: "verification", at: "2026-12-04T11:40:00+00:00", ended: null }),
+    ],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "todo-cli: add-tags", body: "Building agent finished after 39m 0s: checks passed, now in Verification.", target: TARGET },
+  ]);
+});
+
+it("should notify a failed gate round with its round", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])],
+    timeline: async () => [session({ outcome: "done" }), gate(false, ["lint"])],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown.map((shown) => shown.body)).toEqual([
+    "Building agent finished after 1m 15s: checks failed (lint), round 1 of 2. An agent tries again.",
+  ]);
+});
+
+it("should notify a session that reported nothing", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])],
+    timeline: async () => [session({ outcome: null }), history("agent stalled", "building", "building")],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown.map((shown) => shown.body)).toEqual([
+    "Building agent finished after 1m 15s: it reported nothing, round 1 of 2. An agent tries again.",
+  ]);
+});
+
+it("should notify a session that ended with nothing more to say", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "building", waits_on: "agent" })])],
+    timeline: async () => [session({ outcome: "done" })],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown.map((shown) => shown.body)).toEqual(["Building agent finished after 1m 15s."]);
+});
+
+it("should not notify an ended phase that waits on the human", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "planning", waits_on: "human", blocked: "the planner has questions", open_questions: 2 })])],
+    timeline: async () => [session({ phase: "planning", outcome: "needs-human" }), history("needs-human", "planning", "planning")],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "waits-on-human" });
+  await settled();
+
+  expect(notifications.shown.map((shown) => shown.body)).toEqual(["2 questions for you in Planning."]);
+});
+
+it("should not notify an ended phase whose run failed", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "verification", waits_on: "agent", problem: "task 'add-tags' has no worktree to work in" })])],
+    timeline: async (): Promise<TimelineEntry[]> => [
+      session({ outcome: "done" }),
+      gate(true),
+      history("done", "building", "verification"),
+      { kind: "run-failed", at: "2026-12-04T11:40:00+00:00", phase: "verification", message: "task 'add-tags' has no worktree to work in" },
+    ],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown).toEqual([]);
+});
+
+it("should notify a failed run with the task's problem", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const nowhere = task({ slug: "a-nowhere", phase: "building", waits_on: "agent", problem: "task 'a-nowhere' has no worktree to work in" });
+  const factory = { board: async () => [board([nowhere, task({ slug: "no-problem", waits_on: "agent" })])], timeline: noTimeline };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "a-nowhere", kind: "run-failed" });
+  stream.say({ project: "todo-cli", task: "no-problem", kind: "run-failed" });
+  stream.say({ project: "todo-cli", task: "gone", kind: "run-failed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    {
+      title: "todo-cli: a-nowhere",
+      body: "No agent started: task 'a-nowhere' has no worktree to work in",
+      target: { project: "todo-cli", task: "a-nowhere" },
+    },
+    { title: "todo-cli: no-problem", body: "No agent started.", target: { project: "todo-cli", task: "no-problem" } },
+  ]);
+});
+
+it("should notify a project that stopped being ready", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const readiness = readinessOf(READY);
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), readiness.factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+  ]);
+});
+
+it("should notify a project that became ready again", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const readiness = readinessOf({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), readiness.factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  readiness.set(READY);
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "yarrtube", body: "Ready again: agents can start.", target: { project: "yarrtube", task: null } },
+  ]);
+});
+
+it("should read again how ready each project is when the stream connects", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const readiness = readinessOf(READY);
+  let reads = 0;
+  const factory = {
+    ...readiness.factory,
+    board: () => (++reads === 1 ? Promise.reject<ProjectBoard[]>(new Error("the server is away")) : readiness.factory.board()),
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  stream.connect();
+  await settled();
+  readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+  ]);
+});
+
+it("should not notify a project's readiness on the first read", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const notReady = { ...board([]), name: "yarrtube", readiness: { ready: false, missing: [NO_PLANNING_PLAYBOOK] } };
+  const boards = [[notReady], [notReady], [notReady, { ...notReady, name: "api" }]];
+  const factory = { board: async () => boards.shift() ?? [], timeline: noTimeline };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+  stream.say({ project: "api", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([]);
+});
+
+const NO_PLANNING_PLAYBOOK = "no playbook declared for planning; set `playbook` under [planning] in the config";
+
+/** A factory whose only project, yarrtube, is as ready as the test sets it. */
+function readinessOf(initial: Readiness) {
+  let readiness = initial;
+  return {
+    factory: { board: async () => [{ ...board([]), name: "yarrtube", readiness }], timeline: noTimeline },
+    set: (changed: Readiness) => {
+      readiness = changed;
+    },
+  };
+}
+
+/** A building session that ended, as the timeline says it. */
+function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>): TimelineEntry {
+  return {
+    kind: "session",
+    at: "2026-12-04T11:00:00+00:00",
+    phase: "building",
+    log: "20261204T110000Z-building.jsonl",
+    ended: "the agent ended",
+    seconds: 75,
+    outcome: null,
+    ...changes,
+  };
+}
+
+/** A gate round after a building session, failed on `failed`. */
+function gate(passed: boolean, failed: string[] = []): TimelineEntry {
+  return {
+    kind: "gate",
+    at: "2026-12-04T11:39:00+00:00",
+    phase: "building",
+    passed,
+    checks: ["build", "test", "lint"].map((name) => ({ name, passed: !failed.includes(name), detail: "" })),
+  };
+}
+
+function history(event: string, from: Phase, to: Phase): TimelineEntry {
+  return { kind: "history", at: "2026-12-04T11:39:30+00:00", phase: to, event, from, to, note: null };
+}
+
 /** A timeline with nothing in it. */
 async function noTimeline(): Promise<TimelineEntry[]> {
   return [];
 }
 
 /** A factory whose board is read when the test answers: the reads are
- * answered in the order they were asked. */
+ * answered in the order they were asked. The read the notifier makes when
+ * it starts, to know how ready each project is, is answered at once, with
+ * no projects, and not counted. */
 function heldReads() {
   const waiting: ((boards: ProjectBoard[]) => void)[] = [];
-  let asked = 0;
+  let asked = -1;
   return {
     factory: {
       board: () => {
         asked += 1;
-        return new Promise<ProjectBoard[]>((resolve) => waiting.push(resolve));
+        return asked === 0 ? Promise.resolve([]) : new Promise<ProjectBoard[]>((resolve) => waiting.push(resolve));
       },
       timeline: noTimeline,
     },

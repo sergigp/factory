@@ -40,6 +40,8 @@ One developer, running the factory on several repositories on an always-on machi
 | S8 | Update by itself when a task changes, whoever changed it: the command line, an agent or the app. |
 | S9 | Say above a project's board when the project is not ready, with everything it misses, and say it again beside a task that waits on it: "Waiting on you: the project is not ready", no "Start agent", and "Start planning" disabled. The notice goes away by itself once the project is ready (the server sends `changed` for the project). |
 | S10 | Say why the scheduler last failed to start a task (its `problem`) on its card and beside it. |
+| S11 | Say on a card where a task that waits on an agent stands with the scheduler: for how long its agent has been at work ("Agent is building · 23 min", from `agent_started_at`), its place in the queue ("Waiting for an agent: 2 of 3 in the queue"), "Waiting: the scheduler is paused", or its problem. A queued or paused task does not wait on the human. |
+| S12 | Say times with the hour in a task's Logs tab and its agent sessions: "11:42" today, "3 Dec 11:42" earlier this year, "28 Nov 2025 09:15" before, with the full date and time to the second as the title. Say how long something has lasted as "<1 min", "23 min" or "1 h 05 min": the Logs tab's line ("An agent has been at work for 23 min.") and the session at work ("Building agent: running for 5 min"). Elapsed times are refreshed every 30 seconds. |
 
 ### Act
 
@@ -58,6 +60,7 @@ One developer, running the factory on several repositories on an always-on machi
 | # | Requirement |
 |---|---|
 | T1 | Notify the human when a task starts waiting on them: a plan to judge, a question, a round cap reached, a gap in the plan. |
+| T1b | Notify the human when a phase ends and the task stays with agents, when no agent could start (`run-failed`), and when a project stops being ready or becomes ready again. |
 | T2 | Open the right thing from a task: its pull request, its worktree in an editor or terminal (over SSH when the server is on another machine). |
 
 ## What it must not do
@@ -89,14 +92,13 @@ The toolkit is Tauri 2: a small Rust shell over the system WebView. The front en
 
 ## What depends on work not done yet
 
-- **The scheduler on screen.** Only a task's Logs tab reads the server's scheduler (`GET /scheduler`): the board does not show its queue or its pauses, so there a task that waits for a free agent, or whose project is paused, reads as "no agent is running".
 - **The plan (S6):** the factory knows only where a task's plan is (`plan` in the planning config), not its format. The app shows the files under that path as they are.
 
 Questions and findings are structured records with ids, so the app can show their options and take an answer per question (S7, A4).
 
 ## Notifications
 
-The desktop app shows a system notification each time a task starts waiting on the human (T1): one for each `waits-on-human` event of the server, and for nothing else. Opening the app, reading the board and connecting again to the server notify nothing, so what happened while the app was closed is on the board only. The same front end in a browser asks for nothing and shows nothing.
+The desktop app shows a system notification each time a task starts waiting on the human (T1): one for each `waits-on-human` event of the server. It also tells of ended phases, failed runs and readiness changes (T1b, below), and of nothing else. Opening the app, reading the board and connecting again to the server notify nothing, so what happened while the app was closed is on the board only. The same front end in a browser asks for nothing and shows nothing.
 
 The title is `<project>: <task>`. The body says why, from the task as it is right after the event:
 
@@ -113,8 +115,18 @@ The title is `<project>: <task>`. The body says why, from the task as it is righ
 
 A task that no longer waits on the human when the app reads it (it was answered in between), or that is gone from the board by then, is not notified.
 
+The other notifications:
+
+| On | When | Title | Body |
+|---|---|---|---|
+| `agent-finished` | the task still waits on an agent, and the newest timeline entry is not a run failure | `<project>: <task>` | `<Phase> agent finished after 39m 0s` followed by `: checks passed, now in Verification.` (it moved on), `: checks failed (lint), round 1 of 2. An agent tries again.` (a gate round failed), `: it reported nothing, round 1 of 2. An agent tries again.`, or `.` |
+| `run-failed` | the task is still on the board | `<project>: <task>` | `No agent started: <the task's problem>`, or `No agent started.` when the task has no problem or cannot be read |
+| `changed` about a project (no task) | its readiness flipped since the app last read it | `<project>` | `Not ready: <what it misses, joined by "; ">`, or `Ready again: agents can start.` |
+
+An ended phase that leaves the task waiting on the human is told by its `waits-on-human` notification only, and one whose run then failed by its `run-failed` one. The app reads the board when it starts and each time it connects to the server again, to know how ready each project is: a project it has not read before is not notified.
+
 - **Permission.** The app asks the system once, before its first notification. Refused, it shows nothing and says nothing. On the desktop the plugin (`tauri-plugin-notification`) answers "granted" without a prompt: macOS itself decides whether and how the app's notifications show (System Settings, Notifications).
-- **A click** on the notification brings the window forward and opens the task. The plugin reports the click (2.6 and later, which the shell requires, through `notify-rust`) with limits that are the platform's: on Windows only while the toast is on screen, not from the Action Center; on macOS for as long as the system still holds the notification, and under `tauri dev` the notification is sent in Terminal's name, so the click may bring Terminal forward and not the app. A click on a notification shown before the page was reloaded still opens its task: the page listens again once it is loaded. A click after the app was restarted opens nothing in it.
+- **A click** on the notification brings the window forward and opens the task, or, for a readiness notification, the project's board. The plugin reports the click (2.6 and later, which the shell requires, through `notify-rust`) with limits that are the platform's: on Windows only while the toast is on screen, not from the Action Center; on macOS for as long as the system still holds the notification, and under `tauri dev` the notification is sent in Terminal's name, so the click may bring Terminal forward and not the app. A click on a notification shown before the page was reloaded still opens its task: the page listens again once it is loaded. A click after the app was restarted opens nothing in it.
 
 ## Open decisions
 
@@ -135,7 +147,7 @@ A task that no longer waits on the human when the app reads it (it was answered 
 |---|---|
 | `src-tauri/` | The native shell: the window, the content security policy (`tauri.conf.json`) and what the window may ask the system (`capabilities/`): opening links and `vscode://` addresses, showing notifications and hearing the clicks on them. No code of the factory. |
 | `src/api/` | `Factory`, the interface the front end asks the factory through, and its types (the core's views as JSON); the server over HTTP (`http-factory.ts`) and its event stream (`server-events.ts`); the fake; the settings; the system's notifications (`system-notifications.ts`). `current-factory.ts` picks the server or the fake. The only place the front end reaches the back end. |
-| `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown, opening a worktree or a link outside the app, the notifications (`waiting-notifier.ts`, and their words in `waiting-notification.ts`). |
+| `src/app/` | What the screens share: the board's state, the moves a task allows, how refusals are shown, opening a worktree or a link outside the app, the notifications (`waiting-notifier.ts`, and their words in `waiting-notification.ts`, `phase-notification.ts` and `readiness-notification.ts`), the times (`time.ts`). |
 | `src/board/` | The board: a column per phase, the cards, the strip of tasks waiting on the human. |
 | `src/task/`, `src/dialogs/` | A task's detail (checks, questions, findings, plan, sessions, the side with its history), its Logs tab and the dialogs: new task, cancel, an agent session's log, the settings. |
 

@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
 import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
-import { historySentence, isWaitingOnYou, needOf, schedulerLine, sessionSentence, statusOf } from "./task-text";
+import { historySentence, isWaitingOnYou, needOf, needWaitsOnYou, queueEntry, schedulerLine, sessionSentence, statusOf } from "./task-text";
 
 const NOW = new Date("2026-12-04T12:00:00Z");
 
 it("should ask for answers if a blocked task has open questions", () => {
   const blocked = task({ phase: "planning", blocked: "the planner has questions", open_questions: 3 });
 
-  expect([needOf(blocked, READY), statusOf(blocked, READY, NOW), isWaitingOnYou(blocked)]).toEqual([
+  expect([needOf(blocked, READY), statusOf(blocked, READY, NOW), isWaitingOnYou(blocked, null, "todo-cli")]).toEqual([
     "questions",
     { text: "Waiting on you: 3 questions", tone: "human" },
     true,
@@ -34,18 +34,18 @@ it("should show the reason if a task is blocked on nothing it can list", () => {
 });
 
 it("should ask for a verdict if the plan is ready", () => {
-  expect([needOf(task({ phase: "ready-to-build" }), READY), isWaitingOnYou(task({ phase: "ready-to-build" }))]).toEqual(["plan", true]);
+  expect([needOf(task({ phase: "ready-to-build" }), READY), isWaitingOnYou(task({ phase: "ready-to-build" }), null, "todo-cli")]).toEqual(["plan", true]);
 });
 
 it("should keep the backlog out of what waits on the human", () => {
-  expect([needOf(task({ phase: "backlog" }), READY), isWaitingOnYou(task({ phase: "backlog" }))]).toEqual(["start", false]);
+  expect([needOf(task({ phase: "backlog" }), READY), isWaitingOnYou(task({ phase: "backlog" }), null, "todo-cli")]).toEqual(["start", false]);
 });
 
 it("should tell a running agent from one that was never started", () => {
   const running = task({ phase: "building", agent_running: true });
   const parked = task({ phase: "building" });
 
-  expect([statusOf(running, READY, NOW), isWaitingOnYou(running), needOf(parked, READY), isWaitingOnYou(parked)]).toEqual([
+  expect([statusOf(running, READY, NOW), isWaitingOnYou(running, null, "todo-cli"), needOf(parked, READY), isWaitingOnYou(parked, null, "todo-cli")]).toEqual([
     { text: "Agent is building", tone: "agent" },
     false,
     "agent-idle",
@@ -53,10 +53,81 @@ it("should tell a running agent from one that was never started", () => {
   ]);
 });
 
+it("should add the elapsed time to an agent's status line", () => {
+  const started = task({ phase: "building", agent_running: true, agent_started_at: "2026-12-04T11:37:00Z" });
+  const unknown = task({ phase: "building", agent_running: true });
+
+  expect([statusOf(started, READY, NOW).text, statusOf(unknown, READY, NOW).text]).toEqual(["Agent is building · 23 min", "Agent is building"]);
+});
+
+it("should say a queued task's place in the queue", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "add-due-dates", paused: false, problem: null },
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
+    ],
+  };
+  const queued = queueEntry(status, "todo-cli", "export-json");
+  const waiting = task({ slug: "export-json", phase: "building" });
+  const need = needOf(waiting, READY, queued);
+
+  expect([need, statusOf(waiting, READY, NOW, queued).text, needWaitsOnYou(need)]).toEqual([
+    "queued",
+    "Waiting for an agent: 2 of 3 in the queue",
+    false,
+  ]);
+});
+
+it("should say a paused task waits for the scheduler", () => {
+  const status: SchedulerStatus = { running: [], queue: [{ project: "todo-cli", task: "export-json", paused: true, problem: null }] };
+  const queued = queueEntry(status, "todo-cli", "export-json");
+  const waiting = task({ slug: "export-json", phase: "building" });
+  const need = needOf(waiting, READY, queued);
+
+  expect([need, statusOf(waiting, READY, NOW, queued).text, needWaitsOnYou(need)]).toEqual(["paused", "Waiting: the scheduler is paused", false]);
+});
+
+it("should leave a queued task with a problem idle and waiting on you", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [{ project: "todo-cli", task: "export-json", paused: false, problem: "task 'export-json' has no worktree to work in" }],
+  };
+  const queued = queueEntry(status, "todo-cli", "export-json");
+  const stuck = task({ slug: "export-json", phase: "building", problem: "task 'export-json' has no worktree to work in" });
+  const need = needOf(stuck, READY, queued);
+
+  expect([need, needWaitsOnYou(need), statusOf(stuck, READY, NOW, queued).text]).toEqual([
+    "agent-idle",
+    true,
+    "Waiting on you: task 'export-json' has no worktree to work in",
+  ]);
+});
+
+it("should not count a queued or paused task as waiting on you, unless the scheduler is not known", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+      { project: "todo-cli", task: "shell-completions", paused: true, problem: null },
+    ],
+  };
+  const queued = task({ slug: "export-json", phase: "building" });
+  const paused = task({ slug: "shell-completions", phase: "building" });
+
+  expect([
+    isWaitingOnYou(queued, status, "todo-cli"),
+    isWaitingOnYou(paused, status, "todo-cli"),
+    isWaitingOnYou(queued, status, "yarrtube"),
+    isWaitingOnYou(queued, null, "todo-cli"),
+  ]).toEqual([false, false, true, true]);
+});
+
 it("should need the project to be ready when an agent's move has no agent", () => {
   const parked = task({ phase: "planning" });
 
-  expect([needOf(parked, WITHOUT_PLAYBOOKS), isWaitingOnYou(parked), needOf(parked, READY)]).toEqual(["not-ready", true, "agent-idle"]);
+  expect([needOf(parked, WITHOUT_PLAYBOOKS), isWaitingOnYou(parked, null, "todo-cli"), needOf(parked, READY)]).toEqual(["not-ready", true, "agent-idle"]);
 });
 
 it("should say the project is not ready in the status line", () => {
@@ -132,9 +203,13 @@ it("should say how a session ended and what it reported", () => {
     "Planning agent: the agent ended, 10m 0s, reported done",
     "Building agent: the agent ended, 0m 59s, reported a gap in the plan",
     "Verification agent: the agent ended, 1m 1s, stopped for you",
-    "Building agent: running",
+    "Building agent: running for 48 h 10 min",
     "Building agent: no end recorded, reported nothing",
   ]);
+});
+
+it("should say a running session is running for its elapsed time", () => {
+  expect(sessionSentence(session({ at: "2026-12-04T11:55:00+00:00" }), true, NOW)).toEqual("Building agent: running for 5 min");
 });
 
 it("should say why no agent started from the scheduler", () => {

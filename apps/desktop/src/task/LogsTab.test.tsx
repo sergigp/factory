@@ -1,10 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { LogsTab } from "./LogsTab";
+
+/** A fixed moment, for what is said relative to now. */
+const NOW = new Date("2026-12-04T12:00:00Z");
 
 it("should list the timeline latest first", async () => {
   renderInApp(<LogsTab task={await boardTask("config-file-support")} />);
@@ -30,11 +33,22 @@ it("should say why no agent started", async () => {
   ]);
 });
 
+it("should say for how long an agent has been at work in the Logs tab", async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const started = new Date(NOW.getTime() - 23 * 60_000).toISOString();
+  renderInApp(<LogsTab task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} />);
+
+  expect((await screen.findByText(/^An agent /).catch(() => null))?.textContent).toEqual("An agent has been at work for 23 min.");
+});
+
 it("should read the newest session without an end as running", async () => {
   renderInApp(<LogsTab task={await boardTask("export-list-as-json")} />);
 
   expect(await rows()).toEqual([
-    "Building agent: running",
+    "Building agent: running for 14 min",
     "You approved the plan.",
     "Planning agent: no end recorded, reported nothing",
     "You started planning.",
@@ -66,6 +80,18 @@ it("should show the timeline still when the scheduler cannot be read", async () 
   expect([await rows(), screen.queryByText(/^No agent started: /)]).toEqual([
     [`Could not run: ${NOT_READY}`, "You started planning.", "Task added to the backlog."],
     null,
+  ]);
+});
+
+it("should show yesterday's entries with their date and time", async () => {
+  renderInApp(<LogsTab task={await boardTask("archive-done-todos")} />);
+  await rows();
+
+  const when = screen.getByRole("list", { name: "Timeline" }).querySelector("li .when");
+
+  expect([when?.textContent, when?.getAttribute("title")]).toEqual([
+    expect.stringMatching(/^\d{1,2} [A-Z][a-z]{2}( \d{4})? \d{2}:\d{2}$/),
+    expect.stringMatching(/^[A-Z][a-z]+, \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2}:\d{2}$/),
   ]);
 });
 

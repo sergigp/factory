@@ -2,7 +2,7 @@ import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { fakeNotifier } from "./test-support/fake-notifier";
-import { renderApp } from "./test-support/render-app";
+import { openTask, renderApp } from "./test-support/render-app";
 
 it("should open the task of a notification clicked, closing any dialog", async () => {
   const notifications = fakeNotifier();
@@ -25,5 +25,16 @@ it("should stay where it is if the notification's project is no longer on the bo
 
   expect(await screen.findByRole("status")).toHaveTextContent("gone is no longer on the board.");
   expect(screen.getByRole("dialog", { name: "New task" })).toHaveTextContent("In todo-cli");
+  expect(screen.queryByRole("heading", { name: "History" })).not.toBeInTheDocument();
+});
+
+it("should open a project's board from a readiness notification", async () => {
+  const notifications = fakeNotifier();
+  const user = await renderApp(userEvent.setup(), notifications.notifier);
+  await openTask(user, "Read defaults from a config file in the home directory.");
+
+  act(() => notifications.click({ project: "yarrtube", task: null }));
+
+  expect(await screen.findByRole("button", { name: "yarrtube" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "History" })).not.toBeInTheDocument();
 });

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import type { ProjectBoard } from "../api/factory";
+import type { ProjectBoard, SchedulerStatus } from "../api/factory";
 import { count, isWaitingOnYou } from "./task-text";
 
 interface Props {
   projects: ProjectBoard[];
   current: string;
+  /** What the scheduler does, or null when it is not known. */
+  scheduler: SchedulerStatus | null;
   onSelect(name: string): void;
 }
 
 /** Picks the project on screen. Each entry says how much waits there. */
-export function ProjectMenu({ projects, current, onSelect }: Props) {
+export function ProjectMenu({ projects, current, scheduler, onSelect }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -54,7 +56,7 @@ export function ProjectMenu({ projects, current, onSelect }: Props) {
               }}
             >
               <span className="strong grow">{project.name}</span>
-              <span className={summaryTone(project)}>{summary(project)}</span>
+              <span className={summaryTone(project, scheduler)}>{summary(project, scheduler)}</span>
             </button>
           ))}
         </div>
@@ -63,8 +65,8 @@ export function ProjectMenu({ projects, current, onSelect }: Props) {
   );
 }
 
-function summary(project: ProjectBoard): string {
-  const waiting = project.tasks.filter(isWaitingOnYou).length;
+function summary(project: ProjectBoard, scheduler: SchedulerStatus | null): string {
+  const waiting = project.tasks.filter((task) => isWaitingOnYou(task, scheduler, project.name)).length;
   if (waiting > 0) {
     return `${waiting} waiting on you`;
   }
@@ -72,6 +74,6 @@ function summary(project: ProjectBoard): string {
   return open > 0 ? count(open, "open task") : "No open tasks";
 }
 
-function summaryTone(project: ProjectBoard): string {
-  return project.tasks.some(isWaitingOnYou) ? "tone-human strong" : "muted";
+function summaryTone(project: ProjectBoard, scheduler: SchedulerStatus | null): string {
+  return project.tasks.some((task) => isWaitingOnYou(task, scheduler, project.name)) ? "tone-human strong" : "muted";
 }

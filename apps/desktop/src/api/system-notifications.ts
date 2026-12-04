@@ -20,7 +20,7 @@ export interface SystemNotifications {
    * or if the system cannot show it, it shows nothing and says nothing. */
   show(notification: SystemNotification): Promise<void>;
   /** Calls `listener` when the human clicks a notification, with the task
-   * it was about. Returns how to stop. */
+   * or project it was about. Returns how to stop. */
   onOpen(listener: (target: NotificationTarget) => void): () => void;
 }
 
@@ -64,8 +64,10 @@ async function askPermission(): Promise<boolean> {
   }
 }
 
+/** What a clicked notification was about: a task, or a project when its
+ * `task` is null. One that says neither is ignored. */
 function targetOf(extra: Record<string, unknown> | undefined): NotificationTarget | null {
-  return typeof extra?.project === "string" && typeof extra.task === "string"
+  return typeof extra?.project === "string" && (typeof extra.task === "string" || extra.task === null)
     ? { project: extra.project, task: extra.task }
     : null;
 }
