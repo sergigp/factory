@@ -1022,6 +1022,32 @@ fn it_should_start_the_phase_clock_again_once_a_human_answers() {
 }
 
 #[test]
+fn it_should_keep_the_phase_clock_running_while_the_gate_fails_under_the_cap() {
+    let dir = TestFactoryDir::new();
+    let failing = Task {
+        failed_gates: 1,
+        history: building_with(vec![happened_at(
+            60,
+            "gate failed",
+            Phase::Building,
+            Phase::Building,
+        )]),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&failing));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(0, Some("2026-01-01T00:00:00+00:00"))),
+            ..TaskView::from(failing)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(
@@ -2167,6 +2193,22 @@ fn waiting_on_a_human() -> Task {
         .concat(),
         ..task_in(Phase::Planning)
     }
+}
+
+/// The history of a task approved into building as the tasks were made,
+/// followed by `entries`.
+fn building_with(entries: Vec<HistoryEntry>) -> Vec<HistoryEntry> {
+    [
+        some_task().history,
+        vec![happened_at(
+            0,
+            "approved",
+            Phase::ReadyToBuild,
+            Phase::Building,
+        )],
+        entries,
+    ]
+    .concat()
 }
 
 /// The reply of a list of one idle task, shown as `view`.
