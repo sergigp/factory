@@ -77,16 +77,6 @@ it("should show the findings of a task verified", async () => {
   ]);
 });
 
-it("should show a cancelled task off the phases", async () => {
-  const user = await renderApp();
-  await user.click(screen.getByRole("button", { name: "2 cancelled" }));
-
-  await user.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "History" })[0]!);
-
-  expect(await screen.findByRole("heading", { name: "History" })).toBeInTheDocument();
-  expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
-});
-
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");

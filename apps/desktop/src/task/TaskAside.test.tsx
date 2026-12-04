@@ -48,6 +48,16 @@ it("should count the time in the phase from when the task went back to it", asyn
   expect(phaseLines()).toEqual(["Planning", "In this phase: just now"]);
 });
 
+it("should show the phase of a cancelled task", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "2 cancelled" }));
+
+  await user.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "History" })[0]!);
+
+  expect(await screen.findByRole("region", { name: "Phase" })).toBeInTheDocument();
+  expect([phaseLines(), screen.queryByRole("list", { name: "Phases" })]).toEqual([["Cancelled", "In this phase: 4d"], null]);
+});
+
 it("should approve the plan and go back to the board", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
