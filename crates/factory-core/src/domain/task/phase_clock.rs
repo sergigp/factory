@@ -1,7 +1,14 @@
 use chrono::{DateTime, Utc};
 
 use super::history_entry::HistoryEntry;
+use super::outcome::Outcome;
 use super::phase::Phase;
+
+/// A clock that has not run.
+const STOPPED: PhaseClock = PhaseClock {
+    seconds: 0,
+    since: None,
+};
 
 /// How long a task has spent in its current phase while not blocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,14 +26,42 @@ impl PhaseClock {
     /// agent stalled that passes `phase.round_cap()` (counted since the phase
     /// entry or the last answer); starts again on answered.
     pub fn replay(phase: Phase, history: &[HistoryEntry]) -> Self {
-        let entry = history
+        let entered = history
             .iter()
-            .rev()
-            .find(|entry| entry.to == phase && entry.from != entry.to)
-            .or(history.first());
+            .rposition(|entry| entry.to == phase && entry.from != entry.to)
+            .unwrap_or(0);
+        let mut entries = history.iter().skip(entered);
+        let clock = entries
+            .next()
+            .map(|entry| Self::started_at(0, entry.at))
+            .unwrap_or(STOPPED);
+        entries.fold(clock, |clock, entry| clock.after(entry))
+    }
+
+    fn started_at(seconds: u64, at: DateTime<Utc>) -> Self {
         Self {
-            seconds: 0,
-            since: entry.map(|entry| entry.at),
+            seconds,
+            since: Some(at),
+        }
+    }
+
+    /// The clock once `entry` happened.
+    fn after(self, entry: &HistoryEntry) -> Self {
+        match entry.event.as_str() {
+            event if event == Outcome::NeedsHuman.as_str() => self.stopped_at(entry.at),
+            _ => self,
+        }
+    }
+
+    /// Stops the clock at `at`, counting the time it ran; a stopped clock
+    /// stays as it is.
+    fn stopped_at(self, at: DateTime<Utc>) -> Self {
+        match self.since {
+            Some(since) => Self {
+                seconds: self.seconds + u64::try_from((at - since).num_seconds()).unwrap_or(0),
+                since: None,
+            },
+            None => self,
         }
     }
 }

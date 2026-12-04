@@ -975,6 +975,23 @@ fn it_should_count_only_the_current_phase() {
 }
 
 #[test]
+fn it_should_stop_the_phase_clock_while_the_task_waits_on_a_human() {
+    let dir = TestFactoryDir::new();
+    let waiting = waiting_on_a_human();
+    task_repository(&dir, std::slice::from_ref(&waiting));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(600, None)),
+            ..TaskView::from(waiting)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(
@@ -2102,6 +2119,23 @@ fn agent_started_at(seconds: i64) -> HistoryEntry {
         from: Phase::Building,
         to: Phase::Building,
         note: None,
+    }
+}
+
+/// A planning task, entered as the tasks were made, whose agent stopped
+/// for a human 10 minutes later.
+fn waiting_on_a_human() -> Task {
+    Task {
+        blocked: Some("which format?".to_string()),
+        history: [
+            some_task().history,
+            vec![
+                happened_at(0, "started", Phase::Backlog, Phase::Planning),
+                happened_at(600, "needs-human", Phase::Planning, Phase::Planning),
+            ],
+        ]
+        .concat(),
+        ..task_in(Phase::Planning)
     }
 }
 
