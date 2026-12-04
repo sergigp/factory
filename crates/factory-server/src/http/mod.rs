@@ -116,6 +116,7 @@ pub fn router(
         .route(&format!("{task}/findings/fixed"), post(tasks::fix_findings))
         .route(&format!("{task}/events"), get(events::stream_of_task))
         .route(&format!("{task}/run"), post(tasks::run))
+        .route(&format!("{task}/cancel"), post(tasks::cancel))
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)
         .with_state(ApiServices {

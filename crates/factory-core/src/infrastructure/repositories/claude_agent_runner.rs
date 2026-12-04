@@ -16,6 +16,8 @@ use crate::infrastructure::shared::agent_host::AgentHost;
 const POLL: Duration = Duration::from_millis(200);
 /// The `api_error` of a session's `result` line when Claude's usage limit was reached.
 const USAGE_LIMIT_REACHED: &str = "usage_limit_reached";
+const STOPPED_FOR_CANCEL: &str = "the agent was stopped: its task was cancelled";
+const NOT_STARTED_FOR_CANCEL: &str = "the agent was not started: its task was cancelled";
 
 pub trait AgentRunner: Send + Sync {
     /// Fails if no agent can be started on this machine, saying why.
@@ -74,7 +76,7 @@ impl AgentRunner for ClaudeAgentRunner {
             bail!("the agent was not started: the factory is stopping");
         }
         let child = self.spawn(session)?;
-        let exit = wait(child, session.timeout, &self.host)?;
+        let exit = wait(child, session, &self.host)?;
         Ok(match exit {
             AgentExit::Completed | AgentExit::Failed(_) => with_usage_limit(exit, &session.log),
             AgentExit::TimedOut | AgentExit::UsageLimited(_) => exit,
@@ -205,7 +207,8 @@ fn usage_limit_reset(lines: &[serde_json::Value]) -> Option<DateTime<Utc>> {
         .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
 }
 
-fn wait(mut child: Child, timeout: Duration, host: &AgentHost) -> anyhow::Result<AgentExit> {
+fn wait(mut child: Child, session: &AgentSession, host: &AgentHost) -> anyhow::Result<AgentExit> {
+    let timeout = session.timeout;
     let started = Instant::now();
     loop {
         let ended = child.try_wait().context("could not wait for the agent")?;

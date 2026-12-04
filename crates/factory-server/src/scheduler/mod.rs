@@ -8,12 +8,13 @@
 //! no agent starts that was not already said to have started.
 
 pub mod file_pause_repository;
+mod halt;
 pub mod pauses;
 mod run_events;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -41,6 +42,7 @@ use tokio::sync::Notify;
 
 use crate::events::{Event, EventBus, EventKind};
 use file_pause_repository::PauseRepository;
+pub use halt::Halt;
 use pauses::Pauses;
 use run_events::RunEvents;
 
@@ -54,6 +56,9 @@ const STOPPING: &str = "the factory server is stopping: it starts no agent";
 /// with its task in hand and only has the start to write down, so the wait
 /// is over at once unless the disk is.
 const STARTING_GRACE: Duration = Duration::from_secs(5);
+
+/// How long a cancel waits, at most, for the session it stopped to end.
+const HALT_GRACE: Duration = Duration::from_secs(10);
 
 /// A task of a project, by their names.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -72,6 +77,9 @@ struct Run {
     starting: bool,
     /// The log of the agent's session at work, while there is one.
     log: Option<PathBuf>,
+    /// Its task is being cancelled: it starts no further agent and its
+    /// failure is no problem.
+    halted: bool,
 }
 
 /// Why a task's last run did not start, or ended in an error.
@@ -116,6 +124,8 @@ struct State {
     unreadable: Option<String>,
     /// Each project's readiness as the last pass found it.
     readiness: HashMap<String, ReadinessView>,
+    /// The tasks being cancelled: no run starts for them.
+    halted: HashSet<TaskKey>,
 }
 
 struct Inner {
@@ -294,6 +304,14 @@ impl Scheduler {
             .iter()
             .find(|run| run.key == *key)
             .and_then(|run| run.log.clone())
+    }
+
+    /// Readies a task for its cancel: no run starts for it until the
+    /// `Halt` is dropped, its run starts no further agent, and the session
+    /// at work on it is stopped. Returns once that session ended, or after
+    /// `HALT_GRACE`.
+    pub fn halt(&self, key: &TaskKey) -> Halt {
+        Halt::new(self.clone(), key.clone(), false)
     }
 
     /// Stops every agent at work and starts no other, for good. Returns
@@ -655,10 +673,17 @@ impl Scheduler {
         {
             return false;
         }
+        self.record_problem(&starting.project, &starting.key, error.message.clone());
+        true
+    }
+
+    /// Records `message` as the task's problem, with the task's
+    /// `updated_at` as read now.
+    fn record_problem(&self, project: &ProjectSelector, key: &TaskKey, message: String) {
         let status = Query::Status {
-            task: starting.key.task.clone(),
+            task: key.task.clone(),
         };
-        let updated_at = match self.inner.api.query(&starting.project, status) {
+        let updated_at = match self.inner.api.query(project, status) {
             Ok(reply) => TaskView::try_from(reply).ok().map(|task| task.updated_at),
             Err(_) => None,
         };
@@ -667,10 +692,9 @@ impl Scheduler {
         let problem = Problem {
             recorded: state.recorded,
             updated_at,
-            message: error.message.clone(),
+            message,
         };
-        state.problems.insert(starting.key.clone(), problem);
-        true
+        state.problems.insert(key.clone(), problem);
     }
 
     fn forget_problem(&self, key: &TaskKey) {
@@ -744,6 +768,7 @@ impl Run {
             requested,
             starting: false,
             log: None,
+            halted: false,
         }
     }
 }

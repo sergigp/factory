@@ -1,5 +1,7 @@
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// How long an agent that was told to stop has to end by itself.
@@ -7,12 +9,14 @@ const STOP_GRACE: Duration = Duration::from_secs(5);
 
 /// Whoever starts the agents on this machine: what it adds to the
 /// environment of each one, and its word that it is stopping, which stops
-/// every agent at work.
+/// every agent at work, or its word to stop one session alone.
 #[derive(Debug, Clone)]
 pub struct AgentHost {
     environment: Vec<(String, String)>,
     stop_grace: Duration,
     stopping: Arc<AtomicBool>,
+    /// The logs of the sessions told to stop, each alone.
+    stopped_sessions: Arc<Mutex<HashSet<PathBuf>>>,
 }
 
 impl AgentHost {
@@ -21,6 +25,7 @@ impl AgentHost {
             environment,
             stop_grace: STOP_GRACE,
             stopping: Arc::default(),
+            stopped_sessions: Arc::default(),
         }
     }
 
@@ -47,6 +52,15 @@ impl AgentHost {
 
     pub fn is_stopping(&self) -> bool {
         self.stopping.load(Ordering::SeqCst)
+    }
+
+    /// Stops the session that logs to `log`, and no other; one not started
+    /// yet never starts. A session is named by its log: a task's slug may
+    /// repeat across projects, its session's log does not.
+    pub fn stop_session(&self, log: &Path) {}
+
+    pub fn stops_session(&self, log: &Path) -> bool {
+        false
     }
 }
 

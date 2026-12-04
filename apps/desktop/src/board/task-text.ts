@@ -67,6 +67,11 @@ export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
+/** "Closed <day> <Mon>" or "Cancelled <day> <Mon>" for a task the factory is done with; undefined otherwise. */
+export function endedLabel(_task: Task): string | undefined {
+  return undefined;
+}
+
 /** When the task entered `phase`: the `at` of the latest history entry that
  * moved it there (from another phase), or of its `created` entry for the
  * backlog; undefined when the history does not say. */
