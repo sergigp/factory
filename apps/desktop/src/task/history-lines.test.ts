@@ -18,6 +18,20 @@ it("should drop the note of a move that repeats the report before it", () => {
   ]);
 });
 
+it("should keep the note of a move that says something else", () => {
+  const history = [
+    entry("10:00:00", "reported done", "planning", "planning", "plan written"),
+    entry("10:00:01", "done", "planning", "ready-to-build", "checks passed"),
+    entry("10:10:00", "feedback", "ready-to-build", "planning", "checks passed"),
+  ];
+
+  expect(historyLines(history, [])).toEqual([
+    line("10:00:00", "The agent said it is done: plan written."),
+    line("10:00:01", "Moved to Ready to build: checks passed."),
+    line("10:10:00", "You sent the plan back: checks passed."),
+  ]);
+});
+
 function entry(time: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
   return { at: `2026-12-04T${time}Z`, event, from, to, note };
 }
