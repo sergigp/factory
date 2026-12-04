@@ -231,6 +231,8 @@ export function historySentence(entry: HistoryEntry): string {
   switch (entry.event) {
     case "created":
       return "Task added to the backlog.";
+    case "edited":
+      return "You edited the description.";
     case "started":
       return "You started planning.";
     case "approved":

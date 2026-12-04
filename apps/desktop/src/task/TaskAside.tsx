@@ -156,7 +156,43 @@ function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readi
 
 /** The description of the task; in the backlog, with "Edit description". */
 function Description({ task }: { task: Task }) {
-  return <p>{task.description}</p>;
+  const app = useApp();
+  const [text, setText] = useState<string | null>(null);
+
+  const save = async (description: string) => {
+    if (await app.act(() => factory.edit(app.project, task.slug, description))) {
+      setText(null);
+      app.notify("Description saved.");
+    }
+  };
+
+  if (text === null) {
+    return (
+      <>
+        <p>{task.description}</p>
+        {task.phase === "backlog" && (
+          <div className="actions">
+            <button type="button" className="button tiny" onClick={() => setText(task.description)}>
+              Edit description
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="form">
+      <label htmlFor="task-description" className="strong">
+        Description
+      </label>
+      <textarea id="task-description" className="input" rows={4} value={text} onChange={(event) => setText(event.target.value)} />
+      <div className="actions">
+        <button type="button" className="button primary" onClick={() => save(text)}>
+          Save description
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
