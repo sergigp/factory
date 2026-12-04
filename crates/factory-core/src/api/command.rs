@@ -52,6 +52,8 @@ pub enum Command {
     FindingAdd { task: String, finding: FindingInput },
     /// Mark findings a human decided to fix, or plan gaps the plan now covers, as fixed.
     FindingFixed { task: String, ids: Vec<String> },
+    /// Give a task a short title made by the title agent, unless it has one.
+    Title { task: String },
 }
 
 impl Command {
@@ -71,7 +73,8 @@ impl Command {
             | Self::Advance { task }
             | Self::QuestionAdd { task, .. }
             | Self::FindingAdd { task, .. }
-            | Self::FindingFixed { task, .. } => Some(task),
+            | Self::FindingFixed { task, .. }
+            | Self::Title { task } => Some(task),
         }
     }
 }

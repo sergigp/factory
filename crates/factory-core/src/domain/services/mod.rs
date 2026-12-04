@@ -22,4 +22,5 @@ pub mod task_lister;
 pub mod task_planner;
 pub mod task_remover;
 pub mod task_runner;
+pub mod task_titler;
 pub mod timeline_finder;

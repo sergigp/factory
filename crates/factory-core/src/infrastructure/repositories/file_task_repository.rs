@@ -202,6 +202,29 @@ mod tests {
     }
 
     #[test]
+    fn it_should_read_a_task_record_without_a_title() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let untitled = task("add-due-dates", now());
+        repository.save(&untitled).unwrap();
+        let record: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(dir.paths().task_file(&untitled.slug)).unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            (record.get("title"), repository.list().unwrap()),
+            (
+                None,
+                vec![Task {
+                    title: None,
+                    ..untitled
+                }]
+            )
+        );
+    }
+
+    #[test]
     fn it_should_delete_a_task() {
         let dir = TestFactoryDir::new();
         let repository = FileTaskRepository::new(dir.paths());

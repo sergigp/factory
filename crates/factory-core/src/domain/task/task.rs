@@ -11,6 +11,7 @@ use super::phase_clock::PhaseClock;
 use super::report::Report;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
+use super::task_title::TaskTitle;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
@@ -27,6 +28,9 @@ const PLAN_REVISED: &str = "plan revised after: ";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
     pub slug: TaskSlug,
+    /// A short name, made by the title agent. Absent until it is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<TaskTitle>,
     pub description: TaskDescription,
     pub phase: Phase,
     /// Why the task waits for a human. While set, the task is paused in its
@@ -57,6 +61,7 @@ impl Task {
     pub fn create(slug: TaskSlug, description: TaskDescription, now: DateTime<Utc>) -> Self {
         Self {
             slug,
+            title: None,
             description,
             phase: Phase::Backlog,
             blocked: None,
@@ -220,6 +225,14 @@ impl Task {
     pub fn with_worktree_path(self, path: Option<String>) -> Self {
         Self {
             worktree_path: path,
+            ..self
+        }
+    }
+
+    /// Names the task. Not a move: neither `updated_at` nor the history change.
+    pub fn with_title(self, title: TaskTitle) -> Self {
+        Self {
+            title: Some(title),
             ..self
         }
     }

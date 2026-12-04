@@ -160,6 +160,11 @@ class Factory {
     }
   }
 
+  /** What the title agent answers from now on. */
+  scriptTitle(title) {
+    writeFileSync(join(this.paths.state, 'title'), `${title}\n`)
+  }
+
   /** Lets an agent that holds (`hold`) in that phase go on. */
   release(phase) {
     writeFileSync(join(this.paths.state, `release-${phase}`), '')

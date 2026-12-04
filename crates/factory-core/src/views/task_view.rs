@@ -12,6 +12,8 @@ const SLUG_COLUMN: usize = 32;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskView {
     pub slug: String,
+    /// A short name made by the title agent; none until it is made.
+    pub title: Option<String>,
     pub description: String,
     pub phase: String,
     pub blocked: Option<String>,
@@ -95,6 +97,7 @@ impl From<Task> for TaskView {
             open_questions: 0,
             findings_awaiting_decision: 0,
             slug: task.slug.to_string(),
+            title: task.title.map(|title| title.to_string()),
             description: task.description.to_string(),
             phase: task.phase.to_string(),
             blocked: task.blocked,
@@ -141,6 +144,9 @@ impl TaskListView {
 impl fmt::Display for TaskView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "{}  [{}]", self.slug, self.phase)?;
+        if let Some(title) = &self.title {
+            writeln!(f, "  title:        {title}")?;
+        }
         writeln!(f, "  description:  {}", self.description)?;
         if let Some(note) = &self.note {
             writeln!(f, "  note:         {note}")?;
@@ -254,6 +260,34 @@ mod tests {
             "add-due-dates  [building]\n\
              \x20 description:  Add due dates\n\
              \x20 waits on:     agent\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_title_before_the_description() {
+        let views = [Some("Due dates for todos".to_string()), None].map(|title| {
+            TaskView {
+                title,
+                branch: None,
+                round_cap: None,
+                next_steps: vec![],
+                ..task()
+            }
+            .to_string()
+        });
+
+        assert_eq!(
+            views,
+            [
+                "add-due-dates  [building]\n\
+                 \x20 title:        Due dates for todos\n\
+                 \x20 description:  Add due dates\n\
+                 \x20 waits on:     agent\n",
+                "add-due-dates  [building]\n\
+                 \x20 description:  Add due dates\n\
+                 \x20 waits on:     agent\n",
+            ]
+            .map(String::from)
         );
     }
 

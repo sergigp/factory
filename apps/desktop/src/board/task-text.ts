@@ -45,6 +45,11 @@ const AGENT_WORK: Partial<Record<Phase, string>> = {
  * with no agent waits on them either way (not-ready or agent-idle). */
 const READY: Readiness = { ready: true, missing: [] };
 
+/** What a task is called on screen: its title, or its description while it has none. */
+export function taskHeading(task: Task): string {
+  return task.title ?? task.description;
+}
+
 export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }

@@ -294,7 +294,7 @@ After each of them except the last, the server starts the agents again by itself
       <slug>.lock, <slug>.run.lock     the two locks
       _creation.lock                   held by add, while the task does not exist yet
       <slug>/
-        task.json                      phase, blocked, rounds, history
+        task.json                      phase, blocked, rounds, history; title, once the server's title agent made one (optional: a record without it is untitled)
         questions.json                 what the task asked, and your answers
         findings.json                  what verification found
         exploration.md                 planning's notes

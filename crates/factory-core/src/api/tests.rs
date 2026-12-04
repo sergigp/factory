@@ -29,9 +29,11 @@ use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
+use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
+use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
@@ -527,6 +529,130 @@ fn it_should_remove_a_task_and_forget_its_lock() {
     );
     assert_eq!(tasks.list().unwrap(), vec![]);
     assert_eq!(files_in(&dir.paths().tasks_dir()), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_title_a_task() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[some_task()]);
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+    let expected = Task {
+        title: Some(TaskTitle::new("Due dates for todos").unwrap()),
+        ..some_task()
+    };
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+    assert_eq!(
+        agent
+            .prompts()
+            .iter()
+            .map(|prompt| prompt.contains("Add due dates"))
+            .collect::<Vec<bool>>(),
+        vec![true]
+    );
+}
+
+#[test]
+fn it_should_skip_titling_if_the_task_has_a_title() {
+    let dir = TestFactoryDir::new();
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates").unwrap()),
+        ..some_task()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&titled));
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(titled.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![titled]);
+    assert_eq!(agent.prompts(), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_fail_to_title_if_the_agent_fails() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[some_task()]);
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: Arc::new(InMemoryAppAgent::failing("not logged in")),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "title-failed",
+            "no title could be made: not logged in"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_fail_to_title_if_the_agent_answers_nothing() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[some_task()]);
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: Arc::new(InMemoryAppAgent::answering("\n  \n")),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "title-failed",
+            "no title could be made: task title must not be empty"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_fail_to_title_if_the_task_is_missing() {
+    let dir = TestFactoryDir::new();
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+    );
+    assert_eq!(agent.prompts(), Vec::<String>::new());
 }
 
 #[test]

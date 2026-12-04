@@ -6,11 +6,16 @@ The task screen of the factory's front end (desktop window and web board alike):
 ## Requirements
 
 ### Requirement: Task screen frame
-The task screen SHALL show a "Board" button back to the board, the project name, the task's description (full text as its tooltip) followed by "Waiting on you" when the task waits on the human or the agent status (e.g. "Agent is building") while an agent works. While loading it SHALL show "Loading…"; if the task cannot be read it SHALL show the factory's message as a danger notice. The screen SHALL be read again whenever the factory changes (see `desktop-shell`).
+The task screen SHALL show a "Board" button back to the board, the project name, the task's title, or its description while it has none (the full description as its tooltip either way), followed by "Waiting on you" when the task waits on the human or the agent status (e.g. "Agent is building") while an agent works. While loading it SHALL show "Loading…"; if the task cannot be read it SHALL show the factory's message as a danger notice. The screen SHALL be read again whenever the factory changes (see `desktop-shell`).
 
 #### Scenario: Task cannot be read
 - **WHEN** the task screen opens on a task the factory does not have
 - **THEN** a danger notice with the factory's message is shown
+
+#### Scenario: Titled task
+- **WHEN** the task screen opens on a task titled "Due dates for todos" and described "Add due dates to todos and a filter for overdue ones"
+- **THEN** the header reads "Due dates for todos" with "Add due dates to todos and a filter for overdue ones" as its tooltip
+- **AND** the side still reads the full description
 
 ### Requirement: Walking through what waits
 The screen SHALL show "<i> of <n> waiting on you" when the task waits on the human, counting the project's waiting tasks in board order. A "Next" button SHALL open the next waiting task after this one, wrapping to the first; from a task that does not wait it SHALL open the first waiting task. "Next" SHALL be hidden when no other task waits.
@@ -184,7 +189,7 @@ The side SHALL offer "Cancel task" for any task not closed or cancelled, and "Re
 - **THEN** only "Remove record" is offered
 
 ### Requirement: Cancel dialog
-"Cancel task" SHALL open a confirmation dialog "Cancel this task?" (subtitle "<description> · in <Phase>") saying what happens to the worktree, branch and pull request, offering "Open worktree" when there is one, "Keep the task" and "Cancel task". On success it SHALL close, go to the board and say "Cancelled. The branch <branch> is kept." when the task had a branch, or just "Cancelled." when it had none. A refusal other than `work-would-be-lost` SHALL close the dialog and show in the banner over the task screen.
+"Cancel task" SHALL open a confirmation dialog "Cancel this task?" (subtitle "<title, or description while it has none> · in <Phase>") saying what happens to the worktree, branch and pull request, offering "Open worktree" when there is one, "Keep the task" and "Cancel task". On success it SHALL close, go to the board and say "Cancelled. The branch <branch> is kept." when the task had a branch, or just "Cancelled." when it had none. A refusal other than `work-would-be-lost` SHALL close the dialog and show in the banner over the task screen.
 
 #### Scenario: What it says
 - **WHEN** the task has a worktree, branch `b` and no pull request
@@ -201,6 +206,10 @@ The side SHALL offer "Cancel task" for any task not closed or cancelled, and "Re
 #### Scenario: Other refusal
 - **WHEN** cancelling is refused for another reason
 - **THEN** the dialog closes and the refusal banner shows it over the task screen
+
+#### Scenario: Titled task
+- **WHEN** the task titled "Due dates for todos" is in Building
+- **THEN** the dialog's subtitle reads "Due dates for todos · in Building"
 
 ### Requirement: Discarding uncommitted work
 When cancelling is refused with `work-would-be-lost`, the cancel dialog SHALL stay open saying "The worktree has uncommitted work. Cancelling deletes it." with a "Discard the uncommitted work" checkbox, and "Cancel task" SHALL stay disabled until it is ticked, then cancel with force.

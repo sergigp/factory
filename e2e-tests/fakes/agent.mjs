@@ -21,6 +21,18 @@ if (!STATE) {
 }
 const HOLD_MS = 60_000
 
+// The title agent: started as `--print <prompt> --output-format text`, in no
+// worktree. It answers what `$E2E_STATE/title` holds (see `scriptTitle` in
+// helpers/factory.js), and fails when nothing is scripted.
+if (process.argv[4] === '--output-format' && process.argv[5] === 'text') {
+  const title = join(STATE, 'title')
+  if (!existsSync(title)) {
+    process.exit(1)
+  }
+  process.stdout.write(readFileSync(title, 'utf8'))
+  process.exit(0)
+}
+
 const slug = git('rev-parse', '--abbrev-ref', 'HEAD')
 const task = JSON.parse(factory('status', slug, '--json'))
 const phase = task.phase

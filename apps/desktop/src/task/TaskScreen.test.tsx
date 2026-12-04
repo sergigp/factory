@@ -17,6 +17,18 @@ it("should show the task and where it stands", async () => {
   expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
 });
 
+it("should head the task with its title and keep the description as tooltip", async () => {
+  theFake().setTitle("todo-cli", "add-due-dates", "Due dates and overdue filter");
+  const user = await renderApp();
+
+  await openTask(user, "Due dates and overdue filter");
+
+  expect([
+    screen.getByTitle("Set a due date on a todo and see what is overdue.").textContent,
+    screen.getByText("Set a due date on a todo and see what is overdue.", { selector: "p" }),
+  ]).toEqual(["Due dates and overdue filter", expect.anything()]);
+});
+
 it("should walk through what waits on you", async () => {
   const user = await renderApp();
   await openTask(user, "Read defaults from a config file in the home directory.");

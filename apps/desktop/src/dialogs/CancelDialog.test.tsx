@@ -19,6 +19,15 @@ it("should say what cancelling a started task does", async () => {
   ]);
 });
 
+it("should name the task by its title in the subtitle", async () => {
+  theFake().setTitle("todo-cli", "archive-done-todos", "Archive done todos");
+  const user = await renderApp();
+
+  const dialog = await askToCancel(user, "Archive done todos");
+
+  expect(dialog).toHaveTextContent("Archive done todos · in Backlog");
+});
+
 it("should say what cancelling a task with a pull request does", async () => {
   const user = await renderApp();
 

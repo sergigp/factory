@@ -18,10 +18,12 @@ use factory_core::domain::config::phase_config::PhaseConfig;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
+use factory_core::domain::task::task_title::TaskTitle;
 use factory_core::domain::worktree::worktree::Worktree;
 use factory_core::infrastructure::repositories::claude_agent_runner::{
     AgentScript, InMemoryAgentRunner,
 };
+use factory_core::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
 use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
@@ -99,6 +101,128 @@ fn it_should_add_a_task() {
 
     assert_eq!(response, (200, TaskView::from(some_task())));
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_title_an_added_task_soon_after() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let mut events = listen(&server);
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        heard(&mut events, 2),
+        vec![event(EventKind::Changed), event(EventKind::Changed)]
+    );
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates for todos").unwrap()),
+        ..some_task()
+    };
+    assert_eq!(tasks.list().unwrap(), vec![titled.clone()]);
+    assert_eq!(
+        get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir)),
+        (
+            200,
+            TaskView {
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                ..TaskView::from(titled)
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::failing("not logged in"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+    asked(&agent, 1);
+
+    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_title_the_open_untitled_tasks_when_it_starts() {
+    let dir = TestFactoryDir::new();
+    let repository = dir.paths().root().display().to_string();
+    initialise_project(&dir.home(), "repository", &repository);
+    let titled = Task {
+        title: Some(TaskTitle::new("JSON output").unwrap()),
+        ..named("json-output", task_in(Phase::Planning))
+    };
+    let closed = task_in(Phase::Closed);
+    let cancelled = named("archive", task_in(Phase::Cancelled));
+    let open = named("undo", some_task());
+    let tasks = task_repository(
+        &dir,
+        &[
+            closed.clone(),
+            cancelled.clone(),
+            titled.clone(),
+            open.clone(),
+        ],
+    );
+    let agent = Arc::new(InMemoryAppAgent::answering("Undo the last change"));
+    let expected = vec![
+        closed,
+        cancelled,
+        titled,
+        Task {
+            title: Some(TaskTitle::new("Undo the last change").unwrap()),
+            ..open
+        },
+    ];
+
+    let _server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    stored(tasks.as_ref(), &expected);
+
+    assert_eq!(
+        agent
+            .prompts()
+            .iter()
+            .map(|prompt| prompt.contains(&some_task().description.to_string()))
+            .collect::<Vec<bool>>(),
+        vec![true]
+    );
+    assert_eq!(tasks.list().unwrap(), expected);
 }
 
 #[test]
@@ -2156,6 +2280,47 @@ fn next(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Ve
         .into_iter()
         .map(|data| serde_json::from_value(data).unwrap())
         .collect()
+}
+
+/// The next `count` events of the stream, or the ones sent before it stops
+/// answering, for an event that may never come.
+fn heard(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Vec<Event> {
+    events
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|line| line.strip_prefix("data: ").map(String::from))
+        .take(count)
+        .map(|data| serde_json::from_str(&data).unwrap())
+        .collect()
+}
+
+/// Waits until the title agent was asked `count` prompts.
+fn asked(agent: &InMemoryAppAgent, count: usize) {
+    let waited = std::time::Instant::now();
+    while agent.prompts().len() < count {
+        assert!(
+            waited.elapsed() < Duration::from_secs(10),
+            "the title agent was not asked"
+        );
+        std::thread::yield_now();
+    }
+}
+
+/// Waits until the repository holds the tasks given, or gives up and lets
+/// the test's assertion say what it holds.
+fn stored(tasks: &dyn TaskRepository, expected: &[Task]) {
+    let waited = std::time::Instant::now();
+    while tasks.list().unwrap() != expected && waited.elapsed() < Duration::from_secs(10) {
+        std::thread::yield_now();
+    }
+}
+
+/// The task, under another slug.
+fn named(slug: &str, task: Task) -> Task {
+    Task {
+        slug: factory_core::domain::task::task_slug::TaskSlug::new(slug).unwrap(),
+        ..task
+    }
 }
 
 /// The data of the next `count` events of the stream, as sent.
