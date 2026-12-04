@@ -23,7 +23,7 @@
 - [x] `it("should have no progress without checkboxes")` (plan-files): `undefined` without checkbox lines.
 - [x] `it("should keep the file chosen when the plan is read again")` (PlanViewer): selection survives new contents.
 - [x] `it("should show the change below the questions")` (TaskScreen): region "Change" under the questions panel.
-- [ ] `it("should show the change below the findings")` (TaskScreen).
+- [x] `it("should show the change below the findings")` (TaskScreen).
 - [ ] `it("should show the change below the checks")` (TaskScreen).
 - [ ] `it("should say a backlog task has no plan files yet")` (TaskScreen): the Change section's empty message; the overview no longer renders its own plan viewer.
 - [ ] `it("should keep the file chosen when the task's need changes")` (TaskScreen): the Change section lives outside the keyed panel.

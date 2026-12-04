@@ -97,6 +97,14 @@ it("should show the change below the questions", async () => {
   expect(changeBelow("The agent has 3 questions")).toEqual(["proposal.md", "design.md", "tasks.md · 0/2", "specs/config-file-support/spec.md"]);
 });
 
+it("should show the change below the findings", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Give each todo a priority and sort by it.");
+
+  expect(changeBelow("2 findings need your decision")).toEqual(["proposal.md", "design.md", "tasks.md · 3/4", "specs/priority-levels/spec.md"]);
+});
+
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");
