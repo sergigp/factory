@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
@@ -320,6 +320,25 @@ it("should show the reason of a plan gap once in the history", async () => {
   expect(historyLines().slice(0, 2)).toEqual([
     "Back to Planning for a gap in the plan.",
     "The agent found a gap in the plan: the plan must answer: The flag is --priority, the plan says --prio.",
+  ]);
+});
+
+it("should cut a long note in the history behind more", async () => {
+  const feedback = "Accept relative dates. ".repeat(14).slice(0, 300);
+  await theFake().feedback("todo-cli", "add-due-dates", feedback);
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+  const seen = [historyLines()[0]];
+
+  await clickInLatestEntry(user, "more");
+  seen.push(historyLines()[0]);
+  await clickInLatestEntry(user, "less");
+  seen.push(historyLines()[0]);
+
+  expect(seen).toEqual([
+    `You sent the plan back: ${feedback.slice(0, 140)}…. more`,
+    `You sent the plan back: ${feedback}. less`,
+    `You sent the plan back: ${feedback.slice(0, 140)}…. more`,
   ]);
 });
 
@@ -725,6 +744,15 @@ function historyLines(): string[] {
   return within(history())
     .getAllByRole("listitem")
     .map((entry) => entry.lastElementChild?.textContent ?? "");
+}
+
+/** Clicks the button named `name` in the latest history entry, if it has one. */
+async function clickInLatestEntry(user: UserEvent, name: string) {
+  const [latest] = within(history()).getAllByRole("listitem");
+  const button = latest && within(latest).queryByRole("button", { name });
+  if (button) {
+    await user.click(button);
+  }
 }
 
 function history(): HTMLElement {

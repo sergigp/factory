@@ -21,7 +21,13 @@ export interface HistoryLine {
 export function historyLines(history: readonly HistoryEntry[], sessions: readonly AgentSession[]): HistoryLine[] {
   return history.map((entry, index) => {
     const said = repeatsReport(entry, history.slice(0, index)) ? { ...entry, note: null } : entry;
-    return { at: entry.at, sentence: historySentence(said), full: null, log: sessions.length < 0 ? "" : null };
+    const cut = said.note !== null && said.note.length > NOTE_LIMIT;
+    return {
+      at: entry.at,
+      sentence: historySentence(cut ? { ...said, note: `${said.note?.slice(0, NOTE_LIMIT)}…` } : said),
+      full: cut ? historySentence(said) : null,
+      log: sessions.length < 0 ? "" : null,
+    };
   });
 }
 
