@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IMAGE_TYPES } from "./images";
+import { filesOf, IMAGE_TYPES } from "./images";
 import { useObjectUrl } from "./useObjectUrl";
 
 /** Wraps a text box: takes pasted and dropped images, and "Add images";
@@ -20,7 +20,17 @@ export function ImageDrop({
   };
 
   return (
-    <div className="image-drop">
+    <div
+      className="image-drop"
+      onPaste={(event) => {
+        const files = filesOf(event.clipboardData);
+        if (disabled || files.length === 0) {
+          return;
+        }
+        event.preventDefault();
+        take(files);
+      }}
+    >
       {children}
       {images.length > 0 && (
         <ul className="thumbnails" aria-label="Images">

@@ -38,7 +38,7 @@
 - [x] `it_should_attach_an_image_through_a_server` (`cli/http_transport.rs`): `Attach` reaches the upload route as raw bytes and answers the view; `Attach` joins `commands_on` for the unusual-names test.
 - [x] `it("should add a task with the images picked")` (`apps/desktop/src/dialogs/NewTaskDialog.test.tsx`): picked images show as thumbnails and are attached in order after the add.
 - [x] `it("should accept PNG, JPEG, GIF and WebP images up to 10 MiB")` (`app/images.test.ts`): `imageProblem` is undefined for them.
-- [ ] `it("should take an image pasted into the description")` (`NewTaskDialog.test.tsx`): a pasted image file becomes a thumbnail; the text is unchanged.
+- [x] `it("should take an image pasted into the description")` (`NewTaskDialog.test.tsx`): a pasted image file becomes a thumbnail; the text is unchanged.
 - [x] `it("should take only the files of a paste or a drop")` (`app/images.test.ts`): `filesOf` keeps the file items only.
 - [ ] `it("should take an image dropped on the description")` (`NewTaskDialog.test.tsx`)
 - [ ] `it("should drop an image removed before adding")` (`NewTaskDialog.test.tsx`): "Remove <name>" keeps it from being attached.

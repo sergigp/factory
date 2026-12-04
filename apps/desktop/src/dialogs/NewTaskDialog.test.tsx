@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
@@ -156,6 +156,15 @@ it("should add a task with the images picked", async () => {
   ]);
 });
 
+it("should take an image pasted into the description", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows", "");
+
+  fireEvent.paste(screen.getByLabelText("What do you want?"), { clipboardData: carrying(image("screenshot.png", "image/png")) });
+
+  expect([thumbnailNames(), screen.getByLabelText("What do you want?")]).toEqual([["screenshot.png"], expect.objectContaining({ value: "The list overflows" })]);
+});
+
 it("should close without adding anything", async () => {
   const user = await renderApp();
 
@@ -210,6 +219,11 @@ function image(name: string, type: string): File {
 /** The names of the images the dialog shows, in order. */
 function thumbnailNames(): string[] {
   return within(screen.getByRole("dialog")).queryAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt") ?? "");
+}
+
+/** What a paste or a drop of these files carries, as a browser gives it. */
+function carrying(...files: File[]): { items: { kind: string; type: string; getAsFile(): File }[]; files: File[]; types: string[] } {
+  return { items: files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })), files, types: ["Files"] };
 }
 
 async function attachedNames(slug: string): Promise<string[]> {
