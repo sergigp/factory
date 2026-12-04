@@ -331,6 +331,24 @@ it("should notify a project that became ready again", async () => {
   ]);
 });
 
+it("should not notify a project's readiness on the first read", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const notReady = { ...board([]), name: "yarrtube", readiness: { ready: false, missing: [NO_PLANNING_PLAYBOOK] } };
+  const boards = [[notReady], [notReady], [notReady, { ...notReady, name: "api" }]];
+  const factory = { board: async () => boards.shift() ?? [], timeline: noTimeline };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+  stream.say({ project: "api", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([]);
+});
+
 const NO_PLANNING_PLAYBOOK = "no playbook declared for planning; set `playbook` under [planning] in the config";
 
 /** A factory whose only project, yarrtube, is as ready as the test sets it. */

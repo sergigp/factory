@@ -37,7 +37,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.26 [board] `it("should notify a failed run with the task's problem")`.
 - [x] 2.27 [board] `it("should notify a project that stopped being ready")`.
 - [x] 2.28 [board] `it("should notify a project that became ready again")`.
-- [ ] 2.29 [board] `it("should not notify a project's readiness on the first read")`.
+- [x] 2.29 [board] `it("should not notify a project's readiness on the first read")`.
 - [ ] 2.30 [board] `it("should open a project's board from a readiness notification")` (App).
 
 - [ ] 2.31 [log] `it("should read assistant text and tool calls in order")`.
