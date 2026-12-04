@@ -7,7 +7,7 @@
 ## Behaviour
 
 - [x] `it_should_leave_the_task_as_it_was_if_the_agent_hit_the_usage_limit` (`task_runner.rs`): a limited session that left nothing is not a stall, counts no round, and the run ends after it.
-- [ ] `it_should_log_that_the_agent_hit_the_usage_limit` (`task_runner.rs`): `session-ended` says "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z".
+- [x] `it_should_log_that_the_agent_hit_the_usage_limit` (`task_runner.rs`): `session-ended` says "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z".
 - [ ] `it_should_say_the_agent_hit_the_usage_limit` (`agent_exit.rs`): both `UsageLimited` texts.
 - [ ] `it_should_end_the_run_if_the_agent_hit_the_usage_limit_after_reporting` (`task_runner.rs`): a reported `done` is acted on, then no next-phase agent starts.
 - [ ] `it_should_start_no_agent_until_the_usage_limit_resets` (`scheduler/tests.rs`): the limit starts the wait; queued tasks are not started; status shows `usage_limit_resets_at`.

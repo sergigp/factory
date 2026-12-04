@@ -674,6 +674,34 @@ mod tests {
     }
 
     #[test]
+    fn it_should_log_that_the_agent_hit_the_usage_limit() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(
+            AgentExit::UsageLimited(Some(resets_at())),
+        )]));
+        let runner = task_runner(&dir, tasks, advancer, agents, &declared());
+
+        run(&runner).unwrap();
+
+        assert_eq!(
+            task_log_repository(&dir).list(&slug()).unwrap(),
+            vec![TaskLogEntry {
+                at: crate::test_support::now(),
+                phase: Phase::Planning,
+                event: TaskLogEvent::SessionEnded {
+                    log: "20260101T000000Z-planning.jsonl".to_string(),
+                    ended: "the agent hit the Claude usage limit, which resets at \
+                            2026-12-04T19:30:00Z"
+                        .to_string(),
+                    seconds: 0,
+                },
+            }]
+        );
+    }
+
+    #[test]
     fn it_should_drop_the_comment_of_an_earlier_resume_if_the_agent_stalls_past_the_cap() {
         let dir = TestFactoryDir::new();
         let stalled_once = Task {
