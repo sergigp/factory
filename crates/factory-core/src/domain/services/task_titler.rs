@@ -38,14 +38,21 @@ pub trait TaskTitlerApi: Send + Sync {
 impl TaskTitlerApi for TaskTitler {
     fn make(&self, slug: &TaskSlug) -> Result<Option<TaskTitle>, TaskError> {
         let task = self.find(slug)?;
+        if task.title.is_some() {
+            return Ok(None);
+        }
         let answer = self.agent.ask(&Self::prompt(&task.description))?;
         Ok(TaskTitle::new(answer).ok())
     }
 
     fn give(&self, slug: &TaskSlug, title: TaskTitle) -> Result<Task, TaskError> {
-        let task = self.find(slug)?.with_title(title);
-        self.tasks.save(&task)?;
-        Ok(task)
+        let task = self.find(slug)?;
+        if task.title.is_some() {
+            return Ok(task);
+        }
+        let titled = task.with_title(title);
+        self.tasks.save(&titled)?;
+        Ok(titled)
     }
 }
 

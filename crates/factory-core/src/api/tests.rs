@@ -563,6 +563,30 @@ fn it_should_title_a_task() {
 }
 
 #[test]
+fn it_should_skip_titling_if_the_task_has_a_title() {
+    let dir = TestFactoryDir::new();
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates").unwrap()),
+        ..some_task()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&titled));
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(titled.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![titled]);
+    assert_eq!(agent.prompts(), Vec::<String>::new());
+}
+
+#[test]
 fn it_should_record_the_outcome_of_a_phase() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
