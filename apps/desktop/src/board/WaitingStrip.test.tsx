@@ -61,7 +61,7 @@ it("should say if the system fails to open the worktree", async () => {
 
 it("should start the agent of a task no agent runs", async () => {
   const yarrtube = await boardProject("yarrtube");
-  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
 
@@ -70,7 +70,7 @@ it("should start the agent of a task no agent runs", async () => {
 
 it("should offer no Start agent on a waiting card when the project is not ready", async () => {
   const yarrtube = await boardProject("yarrtube");
-  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={WITHOUT_PLAYBOOKS} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={WITHOUT_PLAYBOOKS} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   expect(cards()).toEqual([
     "Retry a failed download three times before giving up. | It is ready for planning, and no agent starts until the project is ready.",
@@ -80,7 +80,7 @@ it("should offer no Start agent on a waiting card when the project is not ready"
 it("should say the last run's problem on an idle waiting card", async () => {
   const yarrtube = await boardProject("yarrtube");
   const tasks = yarrtube.tasks.map((task) => ({ ...task, problem: "task 'retry-failed-downloads' has no worktree to work in" }));
-  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={READY} tasks={tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   expect(cards()).toEqual([
     "Retry a failed download three times before giving up. | It is ready for planning, and its last run did not go through: task 'retry-failed-downloads' has no worktree to work in. | Start agent",
@@ -90,7 +90,7 @@ it("should say the last run's problem on an idle waiting card", async () => {
 it("should fail to start the agent if the factory refuses", async () => {
   theFake().refuse("run", new Refusal("project 'yarrtube' is paused"));
   const yarrtube = await boardProject("yarrtube");
-  const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  const { asked } = renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
 

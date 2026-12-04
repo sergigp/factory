@@ -1,10 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { LogsTab } from "./LogsTab";
+
+/** A fixed moment, for what is said relative to now. */
+const NOW = new Date("2026-12-04T12:00:00Z");
 
 it("should list the timeline latest first", async () => {
   renderInApp(<LogsTab task={await boardTask("config-file-support")} />);
@@ -31,7 +34,11 @@ it("should say why no agent started", async () => {
 });
 
 it("should say for how long an agent has been at work in the Logs tab", async () => {
-  const started = new Date(Date.now() - 23 * 60_000).toISOString();
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const started = new Date(NOW.getTime() - 23 * 60_000).toISOString();
   renderInApp(<LogsTab task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} />);
 
   expect((await screen.findByText(/^An agent /).catch(() => null))?.textContent).toEqual("An agent has been at work for 23 min.");

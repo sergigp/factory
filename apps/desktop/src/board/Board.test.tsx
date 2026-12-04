@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import type { ProjectBoard } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS, boardProject, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
@@ -105,14 +105,13 @@ it("should show a queued card's place from the scheduler", async () => {
     ...todo,
     tasks: todo.tasks.map((task) => (task.slug === "export-list-as-json" ? { ...task, agent_running: false, waits_on: "agent" } : task)),
   };
-  const scheduler = vi.spyOn(theFake(), "scheduler").mockResolvedValue({
+  theFake().setScheduler({
     running: [],
     queue: [
       { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
       { project: "todo-cli", task: "export-list-as-json", paused: false, problem: null },
     ],
   });
-  onTestFinished(() => scheduler.mockRestore());
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const card = (await screen.findByText("Waiting for an agent: 2 of 2 in the queue")).closest("article");

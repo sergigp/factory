@@ -1,11 +1,14 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskCard } from "./TaskCard";
+
+/** A fixed moment, for what is said relative to now. */
+const NOW = new Date("2026-12-04T12:00:00Z");
 
 it("should open the task when its title is clicked", async () => {
   const { asked } = renderInApp(<TaskCard task={await boardTask("export-list-as-json")} readiness={READY} />);
@@ -63,7 +66,11 @@ it("should offer nothing but the task while an agent works on it", async () => {
 });
 
 it("should show for how long the agent has worked on a card", async () => {
-  const started = new Date(Date.now() - 65 * 60_000).toISOString();
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const started = new Date(NOW.getTime() - 65 * 60_000).toISOString();
   renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["A --json flag on the list command, for scripts."]);
