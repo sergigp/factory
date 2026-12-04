@@ -29,7 +29,7 @@ export function Board({ projects, project, onProject }: Props) {
     <div className="screen">
       <header className="topbar">
         <span className="brand">Factory</span>
-        <ProjectMenu projects={projects} current={project.name} onSelect={onProject} />
+        <ProjectMenu projects={projects} current={project.name} scheduler={status} onSelect={onProject} />
         {tasks.length > 0 && <span className="muted">{count(inProgress, "task")} in progress</span>}
         {cancelled > 0 && (
           <button type="button" className="link muted" onClick={() => app.show({ name: "cancelled" })}>
@@ -55,7 +55,9 @@ export function Board({ projects, project, onProject }: Props) {
         <>
           <WaitingStrip
             tasks={tasks}
+            project={project.name}
             readiness={project.readiness}
+            scheduler={status}
             elsewhere={projects.filter((other) => other.name !== project.name)}
             onProject={onProject}
           />

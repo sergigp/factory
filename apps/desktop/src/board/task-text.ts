@@ -86,9 +86,11 @@ export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | n
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
  * a human gets it going again. That includes a task that is an agent's to
- * move while no agent runs. The backlog is not there: nothing is stopped. */
-export function isWaitingOnYou(task: Task): boolean {
-  return needWaitsOnYou(needOf(task, READY));
+ * move while no agent runs, unless it waits in the scheduler's queue
+ * (queued or paused): with no `scheduler` known, it counts. The backlog is
+ * not there: nothing is stopped. */
+export function isWaitingOnYou(task: Task, scheduler: SchedulerStatus | null, project: string): boolean {
+  return needWaitsOnYou(needOf(task, READY, queueEntry(scheduler, project, task.slug)));
 }
 
 /** Whether a task with this need waits on the human. */

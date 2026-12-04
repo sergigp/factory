@@ -8,7 +8,7 @@ const NOW = new Date("2026-12-04T12:00:00Z");
 it("should ask for answers if a blocked task has open questions", () => {
   const blocked = task({ phase: "planning", blocked: "the planner has questions", open_questions: 3 });
 
-  expect([needOf(blocked, READY), statusOf(blocked, READY, NOW), isWaitingOnYou(blocked)]).toEqual([
+  expect([needOf(blocked, READY), statusOf(blocked, READY, NOW), isWaitingOnYou(blocked, null, "todo-cli")]).toEqual([
     "questions",
     { text: "Waiting on you: 3 questions", tone: "human" },
     true,
@@ -34,18 +34,18 @@ it("should show the reason if a task is blocked on nothing it can list", () => {
 });
 
 it("should ask for a verdict if the plan is ready", () => {
-  expect([needOf(task({ phase: "ready-to-build" }), READY), isWaitingOnYou(task({ phase: "ready-to-build" }))]).toEqual(["plan", true]);
+  expect([needOf(task({ phase: "ready-to-build" }), READY), isWaitingOnYou(task({ phase: "ready-to-build" }), null, "todo-cli")]).toEqual(["plan", true]);
 });
 
 it("should keep the backlog out of what waits on the human", () => {
-  expect([needOf(task({ phase: "backlog" }), READY), isWaitingOnYou(task({ phase: "backlog" }))]).toEqual(["start", false]);
+  expect([needOf(task({ phase: "backlog" }), READY), isWaitingOnYou(task({ phase: "backlog" }), null, "todo-cli")]).toEqual(["start", false]);
 });
 
 it("should tell a running agent from one that was never started", () => {
   const running = task({ phase: "building", agent_running: true });
   const parked = task({ phase: "building" });
 
-  expect([statusOf(running, READY, NOW), isWaitingOnYou(running), needOf(parked, READY), isWaitingOnYou(parked)]).toEqual([
+  expect([statusOf(running, READY, NOW), isWaitingOnYou(running, null, "todo-cli"), needOf(parked, READY), isWaitingOnYou(parked, null, "todo-cli")]).toEqual([
     { text: "Agent is building", tone: "agent" },
     false,
     "agent-idle",
@@ -89,10 +89,29 @@ it("should say a paused task waits for the scheduler", () => {
   expect([need, statusOf(waiting, READY, NOW, queued).text, needWaitsOnYou(need)]).toEqual(["paused", "Waiting: the scheduler is paused", false]);
 });
 
+it("should not count a queued or paused task as waiting on you, unless the scheduler is not known", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+      { project: "todo-cli", task: "shell-completions", paused: true, problem: null },
+    ],
+  };
+  const queued = task({ slug: "export-json", phase: "building" });
+  const paused = task({ slug: "shell-completions", phase: "building" });
+
+  expect([
+    isWaitingOnYou(queued, status, "todo-cli"),
+    isWaitingOnYou(paused, status, "todo-cli"),
+    isWaitingOnYou(queued, status, "yarrtube"),
+    isWaitingOnYou(queued, null, "todo-cli"),
+  ]).toEqual([false, false, true, true]);
+});
+
 it("should need the project to be ready when an agent's move has no agent", () => {
   const parked = task({ phase: "planning" });
 
-  expect([needOf(parked, WITHOUT_PLAYBOOKS), isWaitingOnYou(parked), needOf(parked, READY)]).toEqual(["not-ready", true, "agent-idle"]);
+  expect([needOf(parked, WITHOUT_PLAYBOOKS), isWaitingOnYou(parked, null, "todo-cli"), needOf(parked, READY)]).toEqual(["not-ready", true, "agent-idle"]);
 });
 
 it("should say the project is not ready in the status line", () => {

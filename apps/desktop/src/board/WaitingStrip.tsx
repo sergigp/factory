@@ -1,4 +1,4 @@
-import type { ProjectBoard, Readiness, Task } from "../api/factory";
+import type { ProjectBoard, Readiness, SchedulerStatus, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { factory } from "../api/current-factory";
 import { openInEditor } from "../app/open-outside";
@@ -7,18 +7,22 @@ import { count, isWaitingOnYou, needOf, waitingSentence } from "./task-text";
 
 interface Props {
   tasks: Task[];
+  /** The project the tasks are in. */
+  project: string;
   /** The readiness of the project the tasks are in. */
   readiness: Readiness;
+  /** What the scheduler does, or null when it is not known. */
+  scheduler: SchedulerStatus | null;
   /** Other projects with something waiting, so nothing is missed from here. */
   elsewhere: ProjectBoard[];
   onProject(name: string): void;
 }
 
 /** What stopped for the human in this project, each with its next move. */
-export function WaitingStrip({ tasks, readiness, elsewhere, onProject }: Props) {
-  const waiting = tasks.filter(isWaitingOnYou);
+export function WaitingStrip({ tasks, project, readiness, scheduler, elsewhere, onProject }: Props) {
+  const waiting = tasks.filter((task) => isWaitingOnYou(task, scheduler, project));
   const others = elsewhere
-    .map((project) => ({ name: project.name, waiting: project.tasks.filter(isWaitingOnYou).length }))
+    .map((other) => ({ name: other.name, waiting: other.tasks.filter((task) => isWaitingOnYou(task, scheduler, other.name)).length }))
     .filter((project) => project.waiting > 0);
 
   return (
