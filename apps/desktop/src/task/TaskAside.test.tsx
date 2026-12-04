@@ -179,6 +179,28 @@ it("should discard the changes", async () => {
   expect((await boardTask("archive-done-todos")).description).toEqual(ARCHIVE);
 });
 
+it("should fail to edit if the factory refuses, and keep what was typed", async () => {
+  theFake().refuse("edit", new Refusal("cannot edit a task in planning"));
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  await user.clear(within(aside()).getByLabelText("Description"));
+  await user.type(within(aside()).getByLabelText("Description"), EDITED_ARCHIVE);
+  await user.click(within(aside()).getByRole("button", { name: "Save description" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("cannot edit a task in planning");
+  expect(within(aside()).getByLabelText("Description")).toHaveValue(EDITED_ARCHIVE);
+});
+
+it("should not offer to edit a task past the backlog", async () => {
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  expect(within(aside()).queryByRole("button", { name: "Edit description" })).not.toBeInTheDocument();
+});
+
 it("should disable Start planning and list the missing items while the project is not ready", async () => {
   theFake().setReadiness("todo-cli", WITHOUT_PLAYBOOKS);
   const user = await renderApp();
