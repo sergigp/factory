@@ -76,6 +76,18 @@ it("should show the timeline still when the scheduler cannot be read", async () 
   ]);
 });
 
+it("should show yesterday's entries with their date and time", async () => {
+  renderInApp(<LogsTab task={await boardTask("archive-done-todos")} />);
+  await rows();
+
+  const when = screen.getByRole("list", { name: "Timeline" }).querySelector("li .when");
+
+  expect([when?.textContent, when?.getAttribute("title")]).toEqual([
+    expect.stringMatching(/^\d{1,2} [A-Z][a-z]{2}( \d{4})? \d{2}:\d{2}$/),
+    expect.stringMatching(/^[A-Z][a-z]+, \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2}:\d{2}$/),
+  ]);
+});
+
 it("should show a danger notice when the timeline cannot be read", async () => {
   theFake().refuse("timeline", new Refusal("task 'add-due-dates' not found"));
   renderInApp(<LogsTab task={await boardTask("add-due-dates")} />);

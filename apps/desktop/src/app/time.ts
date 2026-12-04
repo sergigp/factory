@@ -42,8 +42,7 @@ export function clock(iso: string, now: Date): string {
 
 /** The full date and time to the second, for a title. */
 export function fullTime(iso: string): string {
-  void iso;
-  return "";
+  return new Date(iso).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "medium" });
 }
 
 /** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */

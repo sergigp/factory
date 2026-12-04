@@ -2,9 +2,10 @@ import { useState } from "react";
 import { factory } from "../api/current-factory";
 import type { AgentSession, GateCheck, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { clock, useNow } from "../app/time";
+import { useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { outcomeWords, phaseLabel } from "../board/task-text";
+import { When } from "./When";
 
 type Checks =
   | { status: "not-run" }
@@ -96,7 +97,7 @@ export function Sessions({ slug, sessions, running }: { slug: string; sessions: 
       <ul className="rows">
         {[...sessions].reverse().map((session) => (
           <li key={session.log}>
-            <span className="when muted">{clock(session.at, now)}</span>
+            <When at={session.at} now={now} />
             <span className="grow">
               {phaseLabel(session.phase)} · {running && session === newest && session.ended === null ? "running" : outcomeWords(session.outcome)}
             </span>

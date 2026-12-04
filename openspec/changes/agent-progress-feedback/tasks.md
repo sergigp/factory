@@ -28,7 +28,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.17 [board] `it("should show a queued card's place from the scheduler")` (Board).
 - [x] 2.18 [board] `it("should say for how long an agent has been at work in the Logs tab")`: "An agent has been at work for 23 min.".
 - [x] 2.19 [board] `it("should say a running session is running for its elapsed time")`: "Building agent: running for 5 min".
-- [ ] 2.20 [board] `it("should show yesterday's entries with their date and time")` (LogsTab, with the full time as title).
+- [x] 2.20 [board] `it("should show yesterday's entries with their date and time")` (LogsTab, with the full time as title).
 - [ ] 2.21 [board] `it("should notify a phase that passed with the new phase")`.
 - [ ] 2.22 [board] `it("should notify a failed gate round with its round")`.
 - [ ] 2.23 [board] `it("should notify a session that reported nothing")`.
