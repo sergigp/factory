@@ -68,7 +68,7 @@
 
 ## Documentation
 
-- [ ] Document images: the README's CLI table (`--image` on `add`, `answer`, `feedback`), `docs/server.md` (the two routes, the 10 MiB body limit on the upload), `docs/how-it-works.md` (`attachments/` in the task folder, when images can be attached, `attachments` in `factory status`), and in `skills/factory-plan`, `factory-build`, `factory-verify` and `factory-publish` `SKILL.md` a line next to `comment` in the input they read: "`attachments`, if any: images the human attached; open each `path` and look at it with the description".
+- [x] Document images: the README's CLI table (`--image` on `add`, `answer`, `feedback`), `docs/server.md` (the two routes, the 10 MiB body limit on the upload), `docs/how-it-works.md` (`attachments/` in the task folder, when images can be attached, `attachments` in `factory status`), and in `skills/factory-plan`, `factory-build`, `factory-verify` and `factory-publish` `SKILL.md` a line next to `comment` in the input they read: "`attachments`, if any: images the human attached; open each `path` and look at it with the description".
 
 ## Verification
 

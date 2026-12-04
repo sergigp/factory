@@ -83,7 +83,8 @@ as in step 6. Otherwise `factory gate <task>` until it passes, then
 The playbook is the file at `playbook` in the status. Read it whole and follow it;
 it says how this project does the work of this phase. You give it: the task slug, the
 `worktree`, the `task_dir`, the base branch (`factory config --json`), the `note`,
-the `comment`, and `failed_checks`.
+the `comment`, and `failed_checks`. Read with them `attachments`, if any: images
+the human attached; open each `path` and look at it with the description.
 
 These rules hold whatever the playbook says. Where it disagrees, the rules win:
 

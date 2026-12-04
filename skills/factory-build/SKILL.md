@@ -28,6 +28,8 @@ here.
    - `failed_checks`, if present: the checks that failed the last time the gate was
      tried in this phase.
    - `comment`, if present: what the human wrote when they last resumed the task.
+   - `attachments`, if any: images the human attached; open each `path` and look at
+     it with the description.
    - `factory question list <task> --json`: what was asked in this phase and the
      answers. `answered` is a decision; `defaulted` means the human left it to you,
      so go with your recommendation.

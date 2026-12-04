@@ -152,7 +152,7 @@ Every command acts on the repository you are in, which the server finds from you
 | `init [--repository <path>]` | Set the factory up for the current repository (keeps an existing config), or for the one at `--repository`, an absolute path on the server's machine: that is how a project is set up from another machine. Nothing is written inside the repository. |
 | `config` | Show the configuration in effect. |
 | `projects` | List every project the factory is set up for, from any directory. |
-| `add <description> [--slug <slug>]` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). |
+| `add <description> [--slug <slug>] [--image <path>]…` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). `--image`, repeated, attaches images for the agents (PNG, JPEG, GIF or WebP, at most 10 MiB each, the type from the extension): every one is read and checked before the task is added, then attached in order. |
 | `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. `--all` lists the tasks of every project, from any directory. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
@@ -164,11 +164,11 @@ Every command acts on the repository you are in, which the server finds from you
 | `instructions <task>` | Print what the agent of the task's current phase is told. |
 | `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
 | `build <task>` | Ready-to-build → building: you approve the plan. |
-| `feedback <task> <text>` | Ready-to-build → planning, with feedback on the plan. |
+| `feedback <task> <text> [--image <path>]…` | Ready-to-build → planning, with feedback on the plan. `--image` attaches images first, as with `add`. |
 | `report <task> <outcome> [--reason <text>]` | An agent says how the current phase ended: `done`, `plan-gap` or `needs-human`. The last thing it does. |
 | `gate <task>` | Check the current phase's gate without moving the task. |
 | `advance <task>` | Act on the reported outcome: check the gate and move the task. The server does this itself after each agent; the command is for driving a task by hand. |
-| `answer <task> [Q1=<answer>…] [F2=fix\|leave\|plan…] [comment]` | Answer a blocked task so it resumes in its phase. Questions by id, with an option's letter or your own words; the task stays blocked while a question is still open, and a comment alone is refused with `questions-pending` until every question has an answer. Findings of verification by id: `fix`, `leave`, or `plan` when the code is right and the plan must change; the task stays blocked while one still waits for a decision. |
+| `answer <task> [Q1=<answer>…] [F2=fix\|leave\|plan…] [comment] [--image <path>]…` | Answer a blocked task so it resumes in its phase. `--image` attaches images first, as with `add`. Questions by id, with an option's letter or your own words; the task stays blocked while a question is still open, and a comment alone is refused with `questions-pending` until every question has an answer. Findings of verification by id: `fix`, `leave`, or `plan` when the code is right and the plan must change; the task stays blocked while one still waits for a decision. |
 | `question add <task> --question … [--context …] [--option …]… --recommendation …` | Ask a human something. |
 | `question list <task> [--open]` | List what a task asked, with the answers. |
 | `finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]` | Record something verification found. |
@@ -203,6 +203,7 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `questions-pending` | `answer` with only a comment while questions still wait for an answer. |
 | `not-askable` | A question asked in a phase no agent works in. |
 | `question-not-found` | The question does not exist. |
+| `attachment-not-found` | The task has no image by that name. |
 | `question-not-open` | The question is not open: already answered, or left to the recommendation by an earlier version of the factory (`defaulted`). |
 | `single-option` | A question with exactly one option. |
 | `too-many-options` | A question with more than 26 options. |
