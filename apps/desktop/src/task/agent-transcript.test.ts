@@ -17,6 +17,23 @@ it("should read assistant text and tool calls in order", () => {
   });
 });
 
+it("should attach a tool result to its call", () => {
+  const transcript = readTranscript([
+    assistant({ type: "tool_use", id: "t1", name: "Read", input: { file_path: "tasks.md" } }, { type: "tool_use", id: "t2", name: "Read", input: { file_path: "design.md" } }),
+    user({ type: "tool_result", tool_use_id: "t2", content: [{ type: "text", text: "# Design" }] }),
+    user({ type: "tool_result", tool_use_id: "t1", content: "# Tasks" }),
+  ]);
+
+  expect(transcript.entries).toEqual([
+    { kind: "tool", id: "t1", name: "Read", summary: "tasks.md", input: { file_path: "tasks.md" }, result: { text: "# Tasks", error: false } },
+    { kind: "tool", id: "t2", name: "Read", summary: "design.md", input: { file_path: "design.md" }, result: { text: "# Design", error: false } },
+  ]);
+});
+
 function assistant(...content: unknown[]): string {
   return JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
+}
+
+function user(...content: unknown[]): string {
+  return JSON.stringify({ type: "user", message: { role: "user", content } });
 }

@@ -32,7 +32,11 @@ export interface Transcript {
 
 /** The transcript of a session's log, line by line. */
 export function readTranscript(lines: string[]): Transcript {
-  return { summary: null, entries: lines.filter((line) => line.trim() !== "").flatMap((line) => entriesOf(JSON.parse(line) as Message)) };
+  const entries = lines
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as Message)
+    .reduce(read, [] as TranscriptEntry[]);
+  return { summary: null, entries };
 }
 
 /** "1m 15s · 52 turns · $1.84". */
@@ -53,13 +57,38 @@ interface Block {
   id?: unknown;
   name?: unknown;
   input?: unknown;
+  tool_use_id?: unknown;
+  content?: unknown;
 }
 
-function entriesOf(message: Message): TranscriptEntry[] {
-  if (message.type !== "assistant") {
-    return [];
+/** The entries so far, with what one more message adds to them. */
+function read(entries: TranscriptEntry[], message: Message): TranscriptEntry[] {
+  if (message.type === "assistant") {
+    return [...entries, ...blocksOf(message).flatMap(assistantEntry)];
   }
-  return blocksOf(message).flatMap(assistantEntry);
+  if (message.type === "user") {
+    return blocksOf(message).reduce(withResult, entries);
+  }
+  return entries;
+}
+
+/** The entries with a `tool_result` block given to the call it answers. */
+function withResult(entries: TranscriptEntry[], block: Block): TranscriptEntry[] {
+  if (block.type !== "tool_result") {
+    return entries;
+  }
+  const result = { text: resultText(block.content), error: false };
+  return entries.map((entry) => (entry.kind === "tool" && entry.id === block.tool_use_id ? { ...entry, result } : entry));
+}
+
+/** A result's content: a string, or text blocks. */
+function resultText(content: unknown): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  return Array.isArray(content)
+    ? (content as Block[]).flatMap((part) => (typeof part.text === "string" ? [part.text] : [])).join("\n")
+    : "";
 }
 
 function blocksOf(message: Message): Block[] {

@@ -41,7 +41,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [ ] 2.30 [board] `it("should open a project's board from a readiness notification")` (App).
 
 - [x] 2.31 [log] `it("should read assistant text and tool calls in order")`.
-- [ ] 2.32 [log] `it("should attach a tool result to its call")`.
+- [x] 2.32 [log] `it("should attach a tool result to its call")`.
 - [ ] 2.33 [log] `it("should mark a failed tool result")`.
 - [ ] 2.34 [log] `it("should leave out system messages and unknown blocks")`.
 - [ ] 2.35 [log] `it("should keep a line that is not JSON as raw")`.
