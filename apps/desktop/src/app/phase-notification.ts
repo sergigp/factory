@@ -16,11 +16,18 @@ export function phaseEndedNotification(task: Task, timeline: TimelineEntry[]): s
   const gate = timeline.slice(at + 1).find((entry): entry is Gate => entry.kind === "gate");
   const took = duration(session.seconds);
   const finished = `${phaseLabel(session.phase)} agent finished${took === null ? "" : ` after ${took}`}`;
+  const round = `round ${task.failed_gates} of ${task.round_cap}. An agent tries again.`;
+  if (task.phase !== session.phase) {
+    return `${finished}: checks passed, now in ${phaseLabel(task.phase)}.`;
+  }
   if (gate && !gate.passed) {
     const failed = gate.checks.filter((check) => !check.passed).map((check) => check.name);
-    return `${finished}: checks failed (${failed.join(", ")}), round ${task.failed_gates} of ${task.round_cap}. An agent tries again.`;
+    return `${finished}: checks failed (${failed.join(", ")}), ${round}`;
   }
-  return `${finished}: checks passed, now in ${phaseLabel(task.phase)}.`;
+  if (session.outcome === null) {
+    return `${finished}: it reported nothing, ${round}`;
+  }
+  return `${finished}.`;
 }
 
 /** Where the newest session with an end is, or -1. */

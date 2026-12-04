@@ -31,7 +31,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.20 [board] `it("should show yesterday's entries with their date and time")` (LogsTab, with the full time as title).
 - [x] 2.21 [board] `it("should notify a phase that passed with the new phase")`.
 - [x] 2.22 [board] `it("should notify a failed gate round with its round")`.
-- [ ] 2.23 [board] `it("should notify a session that reported nothing")`.
+- [x] 2.23 [board] `it("should notify a session that reported nothing")`.
 - [ ] 2.24 [board] `it("should not notify an ended phase that waits on the human")`.
 - [ ] 2.25 [board] `it("should not notify an ended phase whose run failed")`.
 - [ ] 2.26 [board] `it("should notify a failed run with the task's problem")`.
