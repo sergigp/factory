@@ -90,8 +90,8 @@ fn parse(text: &str) -> Said {
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, client, finding, finding_repository, idle, question, question_repository,
-        slug, task_in, task_repository,
+        SLUG, after, attachments_of, client, finding, finding_repository, idle, image_file,
+        question, question_repository, slug, task_in, task_repository,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
@@ -187,6 +187,35 @@ mod tests {
             ]
         );
         assert_eq!(tasks.list().unwrap(), vec![resumed]);
+    }
+
+    #[test]
+    fn it_should_answer_with_images() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+        let bug = image_file(&dir, "bug.png", &[1, 2, 3]);
+        let resumed = after(
+            task_in(Phase::Planning),
+            "answered",
+            Phase::Planning,
+            Phase::Planning,
+            Some("Q1=b"),
+        );
+
+        let response = run(
+            &client(&dir),
+            SLUG.to_string(),
+            vec!["Q1=b".to_string()],
+            vec![bug],
+        );
+
+        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![resumed]);
+        assert_eq!(
+            attachments_of(&dir),
+            vec![("01-bug.png".to_string(), vec![1, 2, 3])]
+        );
     }
 
     #[test]
