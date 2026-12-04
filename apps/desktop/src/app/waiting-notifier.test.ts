@@ -274,6 +274,29 @@ it("should not notify an ended phase whose run failed", async () => {
   expect(notifications.shown).toEqual([]);
 });
 
+it("should notify a failed run with the task's problem", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const nowhere = task({ slug: "a-nowhere", phase: "building", waits_on: "agent", problem: "task 'a-nowhere' has no worktree to work in" });
+  const factory = { board: async () => [board([nowhere, task({ slug: "no-problem", waits_on: "agent" })])], timeline: noTimeline };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "a-nowhere", kind: "run-failed" });
+  stream.say({ project: "todo-cli", task: "no-problem", kind: "run-failed" });
+  stream.say({ project: "todo-cli", task: "gone", kind: "run-failed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    {
+      title: "todo-cli: a-nowhere",
+      body: "No agent started: task 'a-nowhere' has no worktree to work in",
+      target: { project: "todo-cli", task: "a-nowhere" },
+    },
+    { title: "todo-cli: no-problem", body: "No agent started.", target: { project: "todo-cli", task: "no-problem" } },
+  ]);
+});
+
 /** A building session that ended, as the timeline says it. */
 function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>): TimelineEntry {
   return {

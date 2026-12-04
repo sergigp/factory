@@ -5,14 +5,16 @@ import { phaseEndedNotification } from "./phase-notification";
 import { waitingNotification } from "./waiting-notification";
 
 /** Tells the human, with a system notification, when a task starts
- * waiting on them. */
+ * waiting on them, a phase ends or a run fails. */
 export interface WaitingNotifier {
   /** Notifies from now on: once for each `waits-on-human` event of the
-   * server, and for nothing else (connecting again to the server, or
-   * reading the board, notifies nothing). A task that no longer waits on a
-   * human when the app reads it, or that is gone by then, is not notified;
-   * one the app cannot read is, without the reason. `open` is called with
-   * the task of a notification the human clicks. Returns how to stop. */
+   * server, for each `agent-finished` one whose task stays with agents, for
+   * each `run-failed` one, and for nothing else (connecting again to the
+   * server, or reading the board, notifies nothing). A task that no longer
+   * waits on a human when the app reads it, or that is gone by then, is not
+   * notified as waiting; one the app cannot read is, without the reason.
+   * `open` is called with the target of a notification the human clicks.
+   * Returns how to stop. */
   start(open: (target: NotificationTarget) => void): () => void;
 }
 
@@ -40,18 +42,33 @@ export function createWaitingNotifier(
     }
   };
 
+  const notifyFailed = async (target: TaskTarget) => {
+    const read = await readTask(factory, target);
+    if (read.status === "gone") {
+      return;
+    }
+    const problem = read.status === "read" ? read.task.problem : null;
+    const body = problem === null ? "No agent started." : `No agent started: ${problem}`;
+    await notifications.show({ title: `${target.project}: ${target.task}`, body, target });
+  };
+
+  /** What each event about a task tells the human; other events tell nothing. */
+  const byKind: Partial<Record<ServerEvent["kind"], (target: TaskTarget) => Promise<void>>> = {
+    "waits-on-human": notify,
+    "agent-finished": notifyEnded,
+    "run-failed": notifyFailed,
+  };
+
   return {
     start: (open) => {
       const stopOpening = notifications.onOpen(open);
       const stopNotifying = events.subscribe({
         onEvent: (event) => {
-          const target = waitingTask(event);
-          if (target) {
-            void notify(target).catch(() => undefined);
+          if (event.task === null) {
+            return;
           }
-          if (event.kind === "agent-finished" && event.task !== null) {
-            void notifyEnded({ project: event.project, task: event.task }).catch(() => undefined);
-          }
+          const target = { project: event.project, task: event.task };
+          void byKind[event.kind]?.(target).catch(() => undefined);
         },
       });
       return () => {
@@ -62,17 +79,13 @@ export function createWaitingNotifier(
   };
 }
 
-/** A task as the app found it after an event: read, gone from the board
- * (removed, or its project is), or not readable (the server did not
- * answer, or could not read the project's tasks). */
 /** The task a notification is about. */
 type TaskTarget = NotificationTarget & { task: string };
 
+/** A task as the app found it after an event: read, gone from the board
+ * (removed, or its project is), or not readable (the server did not
+ * answer, or could not read the project's tasks). */
 type TaskRead = { status: "read"; task: Task } | { status: "gone" } | { status: "unreadable" };
-
-function waitingTask(event: ServerEvent): TaskTarget | null {
-  return event.kind === "waits-on-human" && event.task !== null ? { project: event.project, task: event.task } : null;
-}
 
 async function readTask(factory: Pick<Factory, "board" | "timeline">, target: TaskTarget): Promise<TaskRead> {
   try {

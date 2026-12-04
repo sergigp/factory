@@ -34,7 +34,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.23 [board] `it("should notify a session that reported nothing")`.
 - [x] 2.24 [board] `it("should not notify an ended phase that waits on the human")`.
 - [x] 2.25 [board] `it("should not notify an ended phase whose run failed")`.
-- [ ] 2.26 [board] `it("should notify a failed run with the task's problem")`.
+- [x] 2.26 [board] `it("should notify a failed run with the task's problem")`.
 - [ ] 2.27 [board] `it("should notify a project that stopped being ready")`.
 - [ ] 2.28 [board] `it("should notify a project that became ready again")`.
 - [ ] 2.29 [board] `it("should not notify a project's readiness on the first read")`.
