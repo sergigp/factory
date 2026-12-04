@@ -23,7 +23,7 @@
 
 ## 3. Infrastructure adapters (TDD)
 
-- [ ] 3.1 `text_files`: `it_should_read_a_short_file_whole_as_its_tail`.
+- [x] 3.1 `text_files`: `it_should_read_a_short_file_whole_as_its_tail`.
 - [ ] 3.2 `text_files`: `it_should_read_only_the_last_bytes_of_a_long_file`: a 300 KiB file with a marker in its first line → the tail of 256 KiB has no marker and ends with the file's last line.
 - [ ] 3.3 `text_files`: `it_should_fail_to_read_the_tail_of_a_missing_file`.
 

@@ -227,6 +227,16 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_read_a_short_file_whole_as_its_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("session.jsonl"), "one\ntwo\n").unwrap();
+
+        let text = tail(&dir.path().join("session.jsonl"), 1024).unwrap();
+
+        assert_eq!(text, "one\ntwo\n");
+    }
+
     fn file(path: &str, content: &str) -> TextFile {
         TextFile {
             path: path.to_string(),
