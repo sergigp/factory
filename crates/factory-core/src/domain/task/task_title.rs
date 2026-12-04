@@ -65,4 +65,31 @@ mod tests {
 
         assert_eq!(titles, vec![Ok("Due dates for todos".to_string()); 2]);
     }
+
+    #[test]
+    fn it_should_strip_quotes_and_markdown_marks_from_the_ends() {
+        let titles: Vec<Result<String, ValidationError>> = [
+            "\"Due dates for todos\"",
+            "'Due dates for todos'",
+            "`Due dates for todos`",
+            "**Due dates for todos**",
+            "# Due dates for todos",
+            "## \"Due dates for todo's\" ",
+        ]
+        .into_iter()
+        .map(|answer| TaskTitle::new(answer).map(|title| title.to_string()))
+        .collect();
+
+        assert_eq!(
+            titles,
+            vec![
+                Ok("Due dates for todos".to_string()),
+                Ok("Due dates for todos".to_string()),
+                Ok("Due dates for todos".to_string()),
+                Ok("Due dates for todos".to_string()),
+                Ok("Due dates for todos".to_string()),
+                Ok("Due dates for todo's".to_string()),
+            ]
+        );
+    }
 }
