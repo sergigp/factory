@@ -24,5 +24,5 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
-- [ ] Start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory, `factory init` a scratch git repository, `factory add "Try the phase label"`; open the task's page in the Playwright MCP browser and assert: no "Phases" list, the "Phase" region first in the side reading "Backlog" and "In this phase: just now", its label with the neutral tone class; then `factory cancel` it and assert the region reads "Cancelled". Take a screenshot of each. Stop the server and delete the temporary `FACTORY_HOME`.
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
+- [x] Start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temporary directory, `factory init` a scratch git repository, `factory add "Try the phase label"`; open the task's page in the Playwright MCP browser and assert: no "Phases" list, the "Phase" region first in the side reading "Backlog" and "In this phase: just now", its label with the neutral tone class; then `factory cancel` it and assert the region reads "Cancelled". Take a screenshot of each. Stop the server and delete the temporary `FACTORY_HOME`.
