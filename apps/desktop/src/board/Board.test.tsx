@@ -2,16 +2,30 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { ProjectBoard } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardProject, theFake } from "../test-support/fake-board";
+import {
+  READY,
+  WITHOUT_PLAYBOOKS,
+  boardProject,
+  theFake,
+} from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { Board } from "./Board";
 
 it("should show a column per phase with its tasks, the latest first", async () => {
   const projects = await allProjects();
-  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+  renderInApp(
+    <Board
+      projects={projects}
+      project={projects[0]}
+      onProject={() => undefined}
+    />,
+  );
 
   expect(
-    screen.getAllByRole("region").filter((region) => region.classList.contains("column")).map(columnSummary),
+    screen
+      .getAllByRole("region")
+      .filter((region) => region.classList.contains("column"))
+      .map(columnSummary),
   ).toEqual([
     "Backlog · 2: Move finished todos out of the main list into an archive file. / Colour output by priority: high in red, low in grey, when the terminal supports it.",
     "Planning · 1: Read defaults from a config file in the home directory.",
@@ -22,104 +36,245 @@ it("should show a column per phase with its tasks, the latest first", async () =
     "Published · 1: A --sort created option on the list command.",
     "Closed · 3: Add a done command. / Show a count of open todos for the shell prompt. / Fix a typo in the help text.",
   ]);
-  expect(screen.getByRole("region", { name: "Publishing, no tasks" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("region", { name: "Publishing, no tasks" }),
+  ).toBeInTheDocument();
 });
 
-it("should count the tasks in progress and the cancelled ones", async () => {
+it("should count the tasks in progress by phase and the cancelled ones", async () => {
   const projects = await allProjects();
-  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+  renderInApp(
+    <Board
+      projects={projects}
+      project={projects[0]}
+      onProject={() => undefined}
+    />,
+  );
 
-  expect(screen.getByText("5 tasks in progress")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "2 cancelled" })).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)",
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "2 cancelled" }),
+  ).toBeInTheDocument();
+});
+
+it("should show the status first and the project menu with the actions last", async () => {
+  const projects = await allProjects();
+  renderInApp(
+    <Board
+      projects={projects}
+      project={projects[0]}
+      onProject={() => undefined}
+    />,
+  );
+
+  const topbar = screen.getByRole("banner");
+  const inOrder = [
+    within(topbar).getByText(/tasks in progress/),
+    within(topbar).getByRole("button", { name: "todo-cli" }),
+    within(topbar).getByRole("button", { name: "Settings" }),
+    within(topbar).getByRole("button", { name: "New task" }),
+  ];
+  expect(within(topbar).queryByText("Factory")).not.toBeInTheDocument();
+  expect(
+    inOrder.every(
+      (element, i) =>
+        i === 0 ||
+        inOrder[i - 1].compareDocumentPosition(element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+    ),
+  ).toBe(true);
 });
 
 it("should open the cancelled tasks, the settings and a new task", async () => {
   const projects = await allProjects();
-  const { asked } = renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+  const { asked } = renderInApp(
+    <Board
+      projects={projects}
+      project={projects[0]}
+      onProject={() => undefined}
+    />,
+  );
 
   await userEvent.click(screen.getByRole("button", { name: "2 cancelled" }));
   await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   await userEvent.click(screen.getByRole("button", { name: "New task" }));
 
-  expect(asked.dialogs).toEqual([{ name: "cancelled" }, { name: "settings" }, { name: "new-task" }]);
+  expect(asked.dialogs).toEqual([
+    { name: "cancelled" },
+    { name: "settings" },
+    { name: "new-task" },
+  ]);
 });
 
 it("should show what waits on you above the columns", async () => {
   const projects = await allProjects();
-  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+  renderInApp(
+    <Board
+      projects={projects}
+      project={projects[0]}
+      onProject={() => undefined}
+    />,
+  );
 
   const strip = screen.getByRole("region", { name: "Waiting on you" });
-  expect(within(strip).getByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
-  expect(within(strip).getByRole("button", { name: "1 waiting in yarrtube" })).toBeInTheDocument();
+  expect(
+    within(strip).getByRole("heading", { name: "Waiting on you · 4" }),
+  ).toBeInTheDocument();
+  expect(
+    within(strip).getByRole("button", { name: "1 waiting in yarrtube" }),
+  ).toBeInTheDocument();
 });
 
 it("should switch to another project from the menu", async () => {
   const chosen: string[] = [];
   const projects = await allProjects();
-  renderInApp(<Board projects={projects} project={projects[0]} onProject={(name) => chosen.push(name)} />);
+  renderInApp(
+    <Board
+      projects={projects}
+      project={projects[0]}
+      onProject={(name) => chosen.push(name)}
+    />,
+  );
 
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
-  await userEvent.click(screen.getByRole("menuitemradio", { name: /dotfiles/ }));
+  await userEvent.click(
+    screen.getByRole("menuitemradio", { name: /dotfiles/ }),
+  );
 
   expect(chosen).toEqual(["dotfiles"]);
 });
 
 it("should show how to start in a project with no tasks", async () => {
   const projects = await allProjects();
-  renderInApp(<Board projects={projects} project={projects[2]} onProject={() => undefined} />, "dotfiles");
+  renderInApp(
+    <Board
+      projects={projects}
+      project={projects[2]}
+      onProject={() => undefined}
+    />,
+    "dotfiles",
+  );
 
-  expect(screen.getByRole("heading", { name: "No tasks in dotfiles yet" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { name: "No tasks in dotfiles yet" }),
+  ).toBeInTheDocument();
   expect(screen.queryByText(/in progress/)).not.toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Waiting on you" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "Waiting on you" }),
+  ).not.toBeInTheDocument();
 });
 
 it("should say a project could not be read", async () => {
-  const broken: ProjectBoard = { name: "broken", repository: "~/broken", tasks: [], error: "config.toml: missing field `repository`", readiness: READY };
-  renderInApp(<Board projects={[broken]} project={broken} onProject={() => undefined} />, "broken");
+  const broken: ProjectBoard = {
+    name: "broken",
+    repository: "~/broken",
+    tasks: [],
+    error: "config.toml: missing field `repository`",
+    readiness: READY,
+  };
+  renderInApp(
+    <Board projects={[broken]} project={broken} onProject={() => undefined} />,
+    "broken",
+  );
 
-  expect(screen.getByText("Could not read this project: config.toml: missing field `repository`")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Could not read this project: config.toml: missing field `repository`",
+    ),
+  ).toBeInTheDocument();
 });
 
 it("should show what is missing above the board of a project that is not ready", async () => {
-  const fresh: ProjectBoard = { ...(await boardProject("dotfiles")), readiness: WITHOUT_PLAYBOOKS };
-  renderInApp(<Board projects={[fresh]} project={fresh} onProject={() => undefined} />, "dotfiles");
+  const fresh: ProjectBoard = {
+    ...(await boardProject("dotfiles")),
+    readiness: WITHOUT_PLAYBOOKS,
+  };
+  renderInApp(
+    <Board projects={[fresh]} project={fresh} onProject={() => undefined} />,
+    "dotfiles",
+  );
 
   const notice = screen.getByRole("alert");
   expect([
-    within(notice).getByText("This project is not ready: nothing can start in it until it is.").tagName,
-    within(notice).getAllByRole("listitem").map((item) => item.textContent),
-    notice.compareDocumentPosition(screen.getByRole("heading", { name: "No tasks in dotfiles yet" })) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ]).toEqual(["P", WITHOUT_PLAYBOOKS.missing, Node.DOCUMENT_POSITION_FOLLOWING]);
+    within(notice).getByText(
+      "This project is not ready: nothing can start in it until it is.",
+    ).tagName,
+    within(notice)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+    notice.compareDocumentPosition(
+      screen.getByRole("heading", { name: "No tasks in dotfiles yet" }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ]).toEqual([
+    "P",
+    WITHOUT_PLAYBOOKS.missing,
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  ]);
 });
 
 it("should not show the notice for a ready project", async () => {
   const projects = await allProjects();
-  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+  renderInApp(
+    <Board
+      projects={projects}
+      project={projects[0]}
+      onProject={() => undefined}
+    />,
+  );
 
-  expect(screen.queryByText("This project is not ready: nothing can start in it until it is.")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(
+      "This project is not ready: nothing can start in it until it is.",
+    ),
+  ).not.toBeInTheDocument();
 });
 
 it("should show a queued card's place from the scheduler", async () => {
   const todo = await boardProject("todo-cli");
   const project: ProjectBoard = {
     ...todo,
-    tasks: todo.tasks.map((task) => (task.slug === "export-list-as-json" ? { ...task, agent_running: false, waits_on: "agent" } : task)),
+    tasks: todo.tasks.map((task) =>
+      task.slug === "export-list-as-json"
+        ? { ...task, agent_running: false, waits_on: "agent" }
+        : task,
+    ),
   };
   theFake().setScheduler({
     running: [],
     queue: [
       { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
-      { project: "todo-cli", task: "export-list-as-json", paused: false, problem: null },
+      {
+        project: "todo-cli",
+        task: "export-list-as-json",
+        paused: false,
+        problem: null,
+      },
     ],
   });
-  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+  renderInApp(
+    <Board
+      projects={[project]}
+      project={project}
+      onProject={() => undefined}
+    />,
+  );
 
-  const card = (await screen.findByText("Waiting for an agent: 2 of 2 in the queue")).closest("article");
+  const card = (
+    await screen.findByText("Waiting for an agent: 2 of 2 in the queue")
+  ).closest("article");
   expect(card?.classList.contains("card-human")).toEqual(false);
 });
 
 async function allProjects(): Promise<ProjectBoard[]> {
-  return [await boardProject("todo-cli"), await boardProject("yarrtube"), await boardProject("dotfiles")];
+  return [
+    await boardProject("todo-cli"),
+    await boardProject("yarrtube"),
+    await boardProject("dotfiles"),
+  ];
 }
 
 function columnSummary(column: HTMLElement): string {

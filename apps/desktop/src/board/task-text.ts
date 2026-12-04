@@ -1,5 +1,13 @@
 import { elapsed, lasted } from "../app/time";
-import type { AgentSession, HistoryEntry, Outcome, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
+import type {
+  AgentSession,
+  HistoryEntry,
+  Outcome,
+  Phase,
+  Readiness,
+  SchedulerStatus,
+  Task,
+} from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
 export type Need =
@@ -20,7 +28,10 @@ export type Tone = "human" | "agent" | "neutral";
 
 /** A task's place in the scheduler's queue: its entry, the place it holds
  * (from 1) and how many wait. */
-export type QueueEntry = SchedulerStatus["queue"][number] & { place: number; of: number };
+export type QueueEntry = SchedulerStatus["queue"][number] & {
+  place: number;
+  of: number;
+};
 
 const PHASE_LABELS: Record<Phase, string> = {
   backlog: "Backlog",
@@ -57,24 +68,46 @@ export function phaseLabel(phase: Phase): string {
 /** When the task entered `phase`: the `at` of the latest history entry that
  * moved it there (from another phase), or of its `created` entry for the
  * backlog; undefined when the history does not say. */
-export function phaseEnteredAt(history: readonly HistoryEntry[], phase: Phase): string | undefined {
-  const entered = (entry: HistoryEntry) => entry.to === phase && (entry.from !== entry.to || entry.event === "created");
+export function phaseEnteredAt(
+  history: readonly HistoryEntry[],
+  phase: Phase,
+): string | undefined {
+  const entered = (entry: HistoryEntry) =>
+    entry.to === phase &&
+    (entry.from !== entry.to || entry.event === "created");
   return [...history].reverse().find(entered)?.at;
 }
 
 /** The task's entry in the scheduler's queue, or null when it waits in
  * none or the scheduler is not known. */
-export function queueEntry(status: SchedulerStatus | null, project: string, slug: string): QueueEntry | null {
-  const place = status?.queue.findIndex((entry) => entry.project === project && entry.task === slug) ?? -1;
-  return status === null || place < 0 ? null : { ...status.queue[place], place: place + 1, of: status.queue.length };
+export function queueEntry(
+  status: SchedulerStatus | null,
+  project: string,
+  slug: string,
+): QueueEntry | null {
+  const place =
+    status?.queue.findIndex(
+      (entry) => entry.project === project && entry.task === slug,
+    ) ?? -1;
+  return status === null || place < 0
+    ? null
+    : { ...status.queue[place], place: place + 1, of: status.queue.length };
 }
 
-export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | null): Need {
+export function needOf(
+  task: Task,
+  readiness: Readiness,
+  queued?: QueueEntry | null,
+): Need {
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
   if (task.blocked !== null) {
-    return task.open_questions > 0 ? "questions" : task.findings_awaiting_decision > 0 ? "findings" : "blocked";
+    return task.open_questions > 0
+      ? "questions"
+      : task.findings_awaiting_decision > 0
+        ? "findings"
+        : "blocked";
   }
   if (task.phase === "backlog") {
     return "start";
@@ -102,17 +135,35 @@ export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | n
  * move while no agent runs, unless it waits in the scheduler's queue
  * (queued or paused): with no `scheduler` known, it counts. The backlog is
  * not there: nothing is stopped. */
-export function isWaitingOnYou(task: Task, scheduler: SchedulerStatus | null, project: string): boolean {
-  return needWaitsOnYou(needOf(task, READY, queueEntry(scheduler, project, task.slug)));
+export function isWaitingOnYou(
+  task: Task,
+  scheduler: SchedulerStatus | null,
+  project: string,
+): boolean {
+  return needWaitsOnYou(
+    needOf(task, READY, queueEntry(scheduler, project, task.slug)),
+  );
 }
 
 /** Whether a task with this need waits on the human. */
 export function needWaitsOnYou(need: Need): boolean {
-  return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(need);
+  return [
+    "questions",
+    "findings",
+    "blocked",
+    "plan",
+    "not-ready",
+    "agent-idle",
+  ].includes(need);
 }
 
 /** Where the task stands, in one sentence, ending with the task's phase time when it is known. */
-export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: QueueEntry | null): { text: string; tone: Tone } {
+export function statusOf(
+  task: Task,
+  readiness: Readiness,
+  now: Date,
+  queued?: QueueEntry | null,
+): { text: string; tone: Tone } {
   const status = needStatus(task, readiness, queued);
   return { ...status, text: withTime(status.text, phaseTime(task, now)) };
 }
@@ -135,6 +186,28 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
     default:
       return `Stopped in ${phaseLabel(task.phase)}: ${task.blocked}.`;
   }
+}
+
+/** The phases a task is in progress in, in phase order, as the board's status says them. */
+const IN_PROGRESS: ReadonlyArray<[Phase, string]> = [
+  ["planning", "planning"],
+  ["ready-to-build", "ready to build"],
+  ["building", "building"],
+  ["verification", "verifying"],
+  ["publishing", "publishing"],
+];
+
+/** "<n> task(s) in progress", plus "(<n> <phase>, …)" in phase order when any is. */
+export function inProgressSummary(tasks: readonly Task[]): string {
+  const breakdown = IN_PROGRESS.map(([phase, words]) => ({
+    words,
+    amount: tasks.filter((task) => task.phase === phase).length,
+  })).filter(({ amount }) => amount > 0);
+  const inProgress = breakdown.reduce((sum, { amount }) => sum + amount, 0);
+  const summary = `${count(inProgress, "task")} in progress`;
+  return breakdown.length === 0
+    ? summary
+    : `${summary} (${breakdown.map(({ words, amount }) => `${amount} ${words}`).join(", ")})`;
 }
 
 export function count(amount: number, noun: string): string {
@@ -186,12 +259,20 @@ export function historySentence(entry: HistoryEntry): string {
 /** A session as "<Phase> agent: <how it ended>, <duration>, <reported
  * outcome>". One with no end recorded is at work when `running`, and
  * otherwise was cut short, as by a server that stopped. */
-export function sessionSentence(session: AgentSession, running: boolean, now: Date): string {
+export function sessionSentence(
+  session: AgentSession,
+  running: boolean,
+  now: Date,
+): string {
   const agent = `${phaseLabel(session.phase)} agent`;
   if (session.ended === null && running) {
     return `${agent}: running for ${elapsed(session.at, now)}`;
   }
-  const parts = [session.ended ?? "no end recorded", duration(session.seconds), outcomeWords(session.outcome)];
+  const parts = [
+    session.ended ?? "no end recorded",
+    duration(session.seconds),
+    outcomeWords(session.outcome),
+  ];
   return `${agent}: ${parts.filter((part) => part !== null).join(", ")}`;
 }
 
@@ -212,11 +293,21 @@ export function outcomeWords(outcome: Outcome | null): string {
 /** Where the task stands with the scheduler, or null when it is nowhere
  * in it. A problem is said in danger tone: no agent will start until the
  * task changes or someone asks again. */
-export function schedulerLine(status: SchedulerStatus, project: string, slug: string, task: Task, now: Date): { text: string; danger: boolean } | null {
-  const isTask = (entry: { project: string; task: string }) => entry.project === project && entry.task === slug;
+export function schedulerLine(
+  status: SchedulerStatus,
+  project: string,
+  slug: string,
+  task: Task,
+  now: Date,
+): { text: string; danger: boolean } | null {
+  const isTask = (entry: { project: string; task: string }) =>
+    entry.project === project && entry.task === slug;
   if (status.running.some(isTask)) {
     const time = agentElapsed(task, now);
-    const text = time === null ? "An agent is at work." : `An agent has been at work for ${time}.`;
+    const text =
+      time === null
+        ? "An agent is at work."
+        : `An agent has been at work for ${time}.`;
     return { text, danger: false };
   }
   const place = status.queue.findIndex(isTask);
@@ -230,21 +321,36 @@ export function schedulerLine(status: SchedulerStatus, project: string, slug: st
   if (queued.paused) {
     return { text: "Waiting: the scheduler is paused.", danger: false };
   }
-  return { text: `Waiting for an agent: ${place + 1} of ${status.queue.length} in the queue.`, danger: false };
+  return {
+    text: `Waiting for an agent: ${place + 1} of ${status.queue.length} in the queue.`,
+    danger: false,
+  };
 }
 
 /** "1m 15s", or null when not known. */
 export function duration(seconds: number | null): string | null {
-  return seconds === null ? null : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  return seconds === null
+    ? null
+    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 /** Where the task stands according to its need, without its phase time. */
-function needStatus(task: Task, readiness: Readiness, queued?: QueueEntry | null): { text: string; tone: Tone } {
+function needStatus(
+  task: Task,
+  readiness: Readiness,
+  queued?: QueueEntry | null,
+): { text: string; tone: Tone } {
   switch (needOf(task, readiness, queued)) {
     case "questions":
-      return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
+      return {
+        text: `Waiting on you: ${count(task.open_questions, "question")}`,
+        tone: "human",
+      };
     case "findings":
-      return { text: `Waiting on you: ${count(task.findings_awaiting_decision, "finding")} to decide`, tone: "human" };
+      return {
+        text: `Waiting on you: ${count(task.findings_awaiting_decision, "finding")} to decide`,
+        tone: "human",
+      };
     case "blocked":
       return { text: `Waiting on you: ${task.blocked}`, tone: "human" };
     case "plan":
@@ -252,13 +358,25 @@ function needStatus(task: Task, readiness: Readiness, queued?: QueueEntry | null
     case "agent":
       return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
     case "not-ready":
-      return { text: "Waiting on you: the project is not ready", tone: "human" };
+      return {
+        text: "Waiting on you: the project is not ready",
+        tone: "human",
+      };
     case "agent-idle":
-      return { text: `Waiting on you: ${task.problem ?? "no agent is running"}`, tone: "human" };
+      return {
+        text: `Waiting on you: ${task.problem ?? "no agent is running"}`,
+        tone: "human",
+      };
     case "merge":
-      return { text: "Pull request is open. Review and merge it on GitHub.", tone: "neutral" };
+      return {
+        text: "Pull request is open. Review and merge it on GitHub.",
+        tone: "neutral",
+      };
     case "queued":
-      return { text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`, tone: "agent" };
+      return {
+        text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`,
+        tone: "agent",
+      };
     case "paused":
       return { text: "Waiting: the scheduler is paused", tone: "neutral" };
     case "start":
@@ -278,13 +396,17 @@ function phaseTime(task: Task, now: Date): string | null {
     return lasted(clock.seconds);
   }
   const since = instant(clock.since);
-  return since === null ? null : lasted(clock.seconds + (now.getTime() - since) / 1000);
+  return since === null
+    ? null
+    : lasted(clock.seconds + (now.getTime() - since) / 1000);
 }
 
 /** For how long the agent at work has run, or null when its start is null, absent or not a valid time. */
 function agentElapsed(task: Task, now: Date): string | null {
   const started = task.agent_started_at;
-  return started === null || started === undefined || instant(started) === null ? null : elapsed(started, now);
+  return started === null || started === undefined || instant(started) === null
+    ? null
+    : elapsed(started, now);
 }
 
 /** The time `iso` says, in milliseconds, or null when it is not a valid time. */
