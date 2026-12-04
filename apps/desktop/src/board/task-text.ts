@@ -229,7 +229,7 @@ export function inProgressSummary(tasks: readonly Task[]): string {
 
 /** "<done> of <total> tasks done". */
 export function buildProgressText(progress: PlanProgress): string {
-  return "";
+  return `${progress.done} of ${progress.total} tasks done`;
 }
 
 /** Whether any task of the board is in building with an agent running. */

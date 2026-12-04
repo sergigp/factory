@@ -29,6 +29,7 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
       ) : (
         <>
           {need !== "start" && <p className={`small strong tone-${status.tone}`}>{status.text}</p>}
+          {task.phase === "building" && task.plan_progress && <BuildProgress progress={task.plan_progress} />}
           <p className="small muted">{need === "start" ? `Added ${ago(task.updated_at, now)}` : ago(task.updated_at, now)}</p>
         </>
       )}

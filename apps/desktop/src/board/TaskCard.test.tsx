@@ -92,6 +92,13 @@ it("should show a running agent without a time if the factory does not send its 
   expect([screen.getByText("Agent is building").textContent, screen.queryByText(/NaN/)]).toEqual(["Agent is building", null]);
 });
 
+it("should show the build progress of a building task", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), plan_progress: { done: 2, total: 5 } }} readiness={READY} />);
+
+  const bar = screen.queryByRole("progressbar", { name: "Build progress" });
+  expect([screen.queryByText("2 of 5 tasks done") !== null, bar?.getAttribute("value"), bar?.getAttribute("max")]).toEqual([true, "2", "5"]);
+});
+
 it("should say what a blocked task waits on you for", async () => {
   renderInApp(<TaskCard task={await boardTask("priority-levels")} readiness={READY} />);
 
