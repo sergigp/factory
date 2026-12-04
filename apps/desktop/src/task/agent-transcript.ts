@@ -34,7 +34,7 @@ export interface Transcript {
 export function readTranscript(lines: string[]): Transcript {
   const entries = lines
     .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line) as Message)
+    .map(parse)
     .reduce(read, [] as TranscriptEntry[]);
   return { summary: null, entries };
 }
@@ -62,8 +62,25 @@ interface Block {
   content?: unknown;
 }
 
-/** The entries so far, with what one more message adds to them. */
-function read(entries: TranscriptEntry[], message: Message): TranscriptEntry[] {
+/** A line of the log: a stream-json message, or the line as it is when it
+ * is not a JSON object. */
+type Line = { message: Message } | { raw: string };
+
+function parse(line: string): Line {
+  try {
+    const value: unknown = JSON.parse(line);
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? { message: value as Message } : { raw: line };
+  } catch {
+    return { raw: line };
+  }
+}
+
+/** The entries so far, with what one more line adds to them. */
+function read(entries: TranscriptEntry[], line: Line): TranscriptEntry[] {
+  if ("raw" in line) {
+    return [...entries, { kind: "raw", text: line.raw }];
+  }
+  const { message } = line;
   if (message.type === "assistant") {
     return [...entries, ...blocksOf(message).flatMap(assistantEntry)];
   }

@@ -50,6 +50,16 @@ it("should leave out system messages and unknown blocks", () => {
   expect(transcript).toEqual({ summary: null, entries: [{ kind: "text", text: "Done." }] });
 });
 
+it("should keep a line that is not JSON as raw", () => {
+  const transcript = readTranscript([assistant({ type: "text", text: "Starting." }), "claude: command not found", "42", ""]);
+
+  expect(transcript.entries).toEqual([
+    { kind: "text", text: "Starting." },
+    { kind: "raw", text: "claude: command not found" },
+    { kind: "raw", text: "42" },
+  ]);
+});
+
 function assistant(...content: unknown[]): string {
   return JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
 }
