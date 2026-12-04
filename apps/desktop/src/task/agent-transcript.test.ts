@@ -30,6 +30,15 @@ it("should attach a tool result to its call", () => {
   ]);
 });
 
+it("should mark a failed tool result", () => {
+  const transcript = readTranscript([
+    assistant({ type: "tool_use", id: "t1", name: "Bash", input: { command: "cargo test" } }),
+    user({ type: "tool_result", tool_use_id: "t1", content: "exit code 101", is_error: true }),
+  ]);
+
+  expect(transcript.entries.map((entry) => (entry.kind === "tool" ? entry.result : null))).toEqual([{ text: "exit code 101", error: true }]);
+});
+
 function assistant(...content: unknown[]): string {
   return JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
 }

@@ -42,7 +42,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 
 - [x] 2.31 [log] `it("should read assistant text and tool calls in order")`.
 - [x] 2.32 [log] `it("should attach a tool result to its call")`.
-- [ ] 2.33 [log] `it("should mark a failed tool result")`.
+- [x] 2.33 [log] `it("should mark a failed tool result")`.
 - [ ] 2.34 [log] `it("should leave out system messages and unknown blocks")`.
 - [ ] 2.35 [log] `it("should keep a line that is not JSON as raw")`.
 - [ ] 2.36 [log] `it("should summarise a tool call by what it works on")`: Bash, Read, Grep, WebFetch, Task, unknown, cut at 120 with "…".

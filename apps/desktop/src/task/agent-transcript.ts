@@ -58,6 +58,7 @@ interface Block {
   name?: unknown;
   input?: unknown;
   tool_use_id?: unknown;
+  is_error?: unknown;
   content?: unknown;
 }
 
@@ -77,7 +78,7 @@ function withResult(entries: TranscriptEntry[], block: Block): TranscriptEntry[]
   if (block.type !== "tool_result") {
     return entries;
   }
-  const result = { text: resultText(block.content), error: false };
+  const result = { text: resultText(block.content), error: block.is_error === true };
   return entries.map((entry) => (entry.kind === "tool" && entry.id === block.tool_use_id ? { ...entry, result } : entry));
 }
 
