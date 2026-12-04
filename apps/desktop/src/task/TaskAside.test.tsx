@@ -343,6 +343,15 @@ it("should count an agent at work as a run without a cost yet", async () => {
   ]);
 });
 
+it("should leave a session without a duration out of the run time", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const sessions = [session("planning", 300, 1.5), session("planning", null, 0.5)];
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageRows()).toEqual(["Planning · 5 min · $2.00", "Total · 5 min · $2.00"]);
+});
+
 /** A session of `phase` that ran `seconds` and cost `costUsd`. */
 function session(phase: Phase, seconds: number | null, costUsd: number, tokens: Partial<SessionUsage> = {}): AgentSession {
   return {
