@@ -1100,6 +1100,29 @@ fn it_should_stop_the_phase_clock_when_the_worktree_is_lost() {
 }
 
 #[test]
+fn it_should_start_the_phase_clock_stopped_after_a_plan_gap() {
+    let dir = TestFactoryDir::new();
+    let replanning = Task {
+        history: building_with(vec![
+            happened_at(60, "plan-gap", Phase::Building, Phase::Planning),
+            happened_at(120, "answered", Phase::Planning, Phase::Planning),
+        ]),
+        ..task_in(Phase::Planning)
+    };
+    task_repository(&dir, std::slice::from_ref(&replanning));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(0, Some("2026-01-01T00:02:00+00:00"))),
+            ..TaskView::from(replanning)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(

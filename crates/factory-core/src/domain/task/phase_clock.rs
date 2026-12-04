@@ -34,6 +34,7 @@ impl PhaseClock {
         let mut entries = history.iter().skip(entered);
         let clock = entries
             .next()
+            .filter(|entry| entry.event != Outcome::PlanGap.as_str())
             .map(|entry| Self::started_at(0, entry.at))
             .unwrap_or(STOPPED);
         let cap = phase.round_cap();
