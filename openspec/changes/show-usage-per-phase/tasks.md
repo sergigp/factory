@@ -8,7 +8,7 @@
 
 - [x] 2.1 `api/tests.rs`: `it_should_give_a_session_the_usage_its_log_ends_with`: a log ending in `{"type":"result","total_cost_usd":1.04,"usage":{"output_tokens":9982,"cache_creation_input_tokens":59690}}` → `usage` `{ cost_usd: 1_040_000 micros, output_tokens: 9982, cache_write_tokens: 59690 }`.
 - [x] 2.2 `api/tests.rs`: `it_should_give_a_session_no_usage_while_its_log_has_no_result`: a log of `assistant` lines only → `usage` None.
-- [ ] 2.3 `api/tests.rs`: `it_should_give_a_session_no_usage_when_its_result_line_is_cut_short`: a log ending in `{"type":"result","total_cost_usd":1.` → None.
+- [x] 2.3 `api/tests.rs`: `it_should_give_a_session_no_usage_when_its_result_line_is_cut_short`: a log ending in `{"type":"result","total_cost_usd":1.` → None.
 - [ ] 2.4 `api/tests.rs`: `it_should_give_a_session_no_usage_when_its_result_lacks_a_field`: a `result` line without `usage.cache_creation_input_tokens` → None.
 - [ ] 2.5 `api/tests.rs`: `it_should_read_the_usage_of_the_last_result_line`: two `result` lines → the second one's usage.
 - [ ] 2.6 `api/tests.rs`: `it_should_print_a_session_line_the_same_with_usage`: the text form of a session with usage equals the one without.

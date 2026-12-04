@@ -2288,6 +2288,21 @@ fn it_should_give_a_session_no_usage_while_its_log_has_no_result() {
     assert_eq!(sessions(response), vec![building_session(None)]);
 }
 
+#[test]
+fn it_should_give_a_session_no_usage_when_its_result_line_is_cut_short() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{ASSISTANT_LINE}\n{{\"type\":\"result\",\"total_cost_usd\":1."),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(sessions(response), vec![building_session(None)]);
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
