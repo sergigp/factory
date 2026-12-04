@@ -174,11 +174,16 @@ When no slug is given, the system SHALL transliterate the description to ASCII, 
 - **THEN** the command fails with code `illegal-move` and message `cannot close a task in building`
 
 ### Requirement: Cancel a task
-`factory cancel <task> [--force]` SHALL move any non-terminal task, blocked or not, to `cancelled` with history event `cancelled`. For a task with a worktree it SHALL first refuse if uncommitted files would be lost unless `--force` and look up the task's pull request, changing nothing if either fails; then remove the worktree with whatever it holds, keeping the branch; then close the open pull request; then record the task. A `backlog` task SHALL be cancelled without touching git or GitHub.
+`factory cancel <task> [--force]` SHALL move any non-terminal task, blocked or not, to `cancelled` with history event `cancelled`. When an agent of the server is at work on the task, the cancel SHALL first stop it (see `agent-runs`, "Stopping one task's agent", and `scheduler`, "Cancelling a task the scheduler drives"). For a task with a worktree it SHALL then refuse if uncommitted files would be lost unless `--force` and look up the task's pull request, changing nothing in the task if either fails; then remove the worktree with whatever it holds, keeping the branch; then close the open pull request; then record the task. A `backlog` task SHALL be cancelled without touching git or GitHub.
 
 #### Scenario: Cancel keeps the branch
 - **WHEN** a human cancels a blocked task in `building` whose worktree is clean
 - **THEN** the task is `cancelled`, not blocked, its worktree is removed and its branch is kept
+
+#### Scenario: Cancel while an agent is at work
+- **WHEN** a human cancels a task in `planning` whose agent is at work and whose worktree is clean
+- **THEN** the agent and every process of its group are stopped before the worktree is removed
+- **AND** the task is `cancelled` with no `agent stalled` entry in its history, and its `agent_running` is false once the run has ended
 
 #### Scenario: Uncommitted work
 - **WHEN** the worktree has 3 uncommitted files and `--force` is not given
