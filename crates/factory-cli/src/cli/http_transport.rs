@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(over_http, in_process);
         assert_eq!(
             refusals(&over_http),
-            vec![(11, "pull-request-not-merged".to_string())]
+            vec![(12, "pull-request-not-merged".to_string())]
         );
     }
 
@@ -810,6 +810,10 @@ mod tests {
     fn commands_on(task: &str) -> Vec<Command> {
         let task = || task.to_string();
         vec![
+            Command::Edit {
+                task: task(),
+                description: "Add due dates and an overdue filter".to_string(),
+            },
             Command::Plan { task: task() },
             Command::Build { task: task() },
             Command::Feedback {
@@ -933,6 +937,10 @@ mod tests {
             Command::Add {
                 description: "Add due dates".to_string(),
                 slug: None,
+            },
+            Command::Edit {
+                task: task("a-backlog"),
+                description: "Add due dates and an overdue filter".to_string(),
             },
             Command::Plan {
                 task: task("a-backlog"),
