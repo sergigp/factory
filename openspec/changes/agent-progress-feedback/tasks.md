@@ -57,7 +57,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 ## 3. Infrastructure adapters (TDD)
 
 Server events:
-- [ ] 3.1 [server] `it_should_stream_run_failed_as_its_kind`: the SSE data has `"kind": "run-failed"`.
+- [x] 3.1 [server] `it_should_stream_run_failed_as_its_kind`: the SSE data has `"kind": "run-failed"`.
 
 HttpFactory:
 - [ ] 3.2 [log] `it("should follow a log by name and pass each line, then end")`: `…/logs?follow=true&name=<log>`, `end` closes the stream.
