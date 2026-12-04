@@ -259,7 +259,9 @@ impl Task {
     /// The phase clock, in a phase an agent works in (`has_playbook`); None
     /// otherwise. Stopped whenever `blocked` is set.
     pub fn phase_clock(&self) -> Option<PhaseClock> {
-        None
+        self.phase
+            .has_playbook()
+            .then(|| PhaseClock::replay(self.phase, &self.history))
     }
 
     /// Fails if the next move is not an agent's, saying why there is

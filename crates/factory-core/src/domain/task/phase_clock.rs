@@ -19,9 +19,14 @@ impl PhaseClock {
     /// agent stalled that passes `phase.round_cap()` (counted since the phase
     /// entry or the last answer); starts again on answered.
     pub fn replay(phase: Phase, history: &[HistoryEntry]) -> Self {
+        let entry = history
+            .iter()
+            .rev()
+            .find(|entry| entry.to == phase && entry.from != entry.to)
+            .or(history.first());
         Self {
             seconds: 0,
-            since: None,
+            since: entry.map(|entry| entry.at),
         }
     }
 }

@@ -61,6 +61,7 @@ use crate::views::history_view::HistoryView;
 use crate::views::init_view::InitView;
 use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogSummaryView, LogView};
+use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_view::{PlanFileView, PlanView};
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
@@ -902,6 +903,46 @@ fn it_should_give_no_start_when_no_agent_runs() {
     assert_eq!(
         response,
         Ok(Reply::Tasks(TaskListView::all(vec![idle(worked_on)])))
+    );
+}
+
+#[test]
+fn it_should_give_the_time_in_the_phase_of_a_task_at_work() {
+    let dir = TestFactoryDir::new();
+    let working = Task {
+        history: [
+            some_task().history,
+            vec![
+                happened_at(60, "started", Phase::Backlog, Phase::Planning),
+                happened_at(120, "agent started", Phase::Planning, Phase::Planning),
+            ],
+        ]
+        .concat(),
+        ..task_in(Phase::Planning)
+    };
+    task_repository(&dir, std::slice::from_ref(&working));
+    let _running = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap();
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView {
+            tasks: vec![TaskView {
+                phase_clock: Some(PhaseClockView {
+                    seconds: 0,
+                    since: Some("2026-01-01T00:01:00+00:00".to_string()),
+                }),
+                ..TaskView::from(TaskSummary {
+                    agent_running: true,
+                    agent_started_at: Some(now() + chrono::Duration::seconds(120)),
+                    ..idle(working)
+                })
+            }],
+            waiting_only: false,
+        }))
     );
 }
 
@@ -2032,6 +2073,18 @@ fn agent_started_at(seconds: i64) -> HistoryEntry {
         event: "agent started".to_string(),
         from: Phase::Building,
         to: Phase::Building,
+        note: None,
+    }
+}
+
+/// A history entry, `seconds` after the tasks were made, recording `event`
+/// moving the task from `from` to `to`.
+fn happened_at(seconds: i64, event: &str, from: Phase, to: Phase) -> HistoryEntry {
+    HistoryEntry {
+        at: now() + chrono::Duration::seconds(seconds),
+        event: event.to_string(),
+        from,
+        to,
         note: None,
     }
 }
