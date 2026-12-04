@@ -8,6 +8,7 @@ import type {
 } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
+  endedLabel,
   historySentence,
   inProgressSummary,
   isWaitingOnYou,
@@ -31,6 +32,16 @@ it("should head a task with its title", () => {
 
 it("should head a task with its description if it has no title", () => {
   expect(taskHeading(task({ title: null, description: "Move finished todos out of the main list." }))).toEqual("Move finished todos out of the main list.");
+});
+
+it("should say when a task the factory is done with ended", () => {
+  const at = "2026-11-28T12:00:00Z";
+
+  expect([
+    endedLabel(task({ phase: "closed", updated_at: at })),
+    endedLabel(task({ phase: "cancelled", updated_at: at })),
+    endedLabel(task({ phase: "published", updated_at: at })),
+  ]).toEqual(["Closed 28 Nov", "Cancelled 28 Nov", undefined]);
 });
 
 it("should ask for answers if a blocked task has open questions", () => {

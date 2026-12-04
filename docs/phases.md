@@ -218,7 +218,7 @@ Terminal phase. The worktree and the branch are removed on entry.
 
 ## Cancelled
 
-Not a phase in the sequence. A human can cancel a task from any phase that is not terminal. Its worktree is removed and its open pull request is closed. Its branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`.
+Not a phase in the sequence. A human can cancel a task from any phase that is not terminal, at any moment: an agent the server has at work on it is stopped first (with whatever it started), with no stall counted. Its worktree is removed and its open pull request is closed. Its branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`.
 
 ## Loops inside a phase
 

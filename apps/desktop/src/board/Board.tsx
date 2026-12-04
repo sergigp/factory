@@ -1,4 +1,4 @@
-import { PHASES, type ProjectBoard, type Readiness, type SchedulerStatus, type Task } from "../api/factory";
+import { PHASES, type Phase, type ProjectBoard, type Readiness, type SchedulerStatus, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useScheduler } from "../app/useBoard";
 import { EmptyProject } from "./EmptyProject";
@@ -19,18 +19,12 @@ export function Board({ projects, project, onProject }: Props) {
   const app = useApp();
   const scheduler = useScheduler();
   const status = scheduler.status === "loaded" ? scheduler.value : null;
-  const tasks = project.tasks.filter((task) => task.phase !== "cancelled");
-  const cancelled = project.tasks.length - tasks.length;
+  const { tasks } = project;
 
   return (
     <div className="screen">
       <header className="topbar">
         {tasks.length > 0 && <span className="muted">{inProgressSummary(tasks)}</span>}
-        {cancelled > 0 && (
-          <button type="button" className="link muted" onClick={() => app.show({ name: "cancelled" })}>
-            {cancelled} cancelled
-          </button>
-        )}
         <span className="grow" />
         <ProjectMenu projects={projects} current={project.name} scheduler={status} onSelect={onProject} />
         <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>
@@ -62,7 +56,7 @@ export function Board({ projects, project, onProject }: Props) {
               <PhaseColumn
                 key={phase}
                 label={phaseLabel(phase)}
-                tasks={tasks.filter((task) => task.phase === phase)}
+                tasks={tasks.filter((task) => inColumn(task, phase))}
                 readiness={project.readiness}
                 project={project.name}
                 scheduler={status}
@@ -73,6 +67,12 @@ export function Board({ projects, project, onProject }: Props) {
       )}
     </div>
   );
+}
+
+/** Whether the task's card goes in the column of `phase`: a cancelled task
+ * is with the closed ones, the factory being done with both. */
+function inColumn(task: Task, phase: Phase): boolean {
+  return task.phase === phase || (phase === "closed" && task.phase === "cancelled");
 }
 
 /** A phase with tasks is a column; an empty one folds into a rail, so the

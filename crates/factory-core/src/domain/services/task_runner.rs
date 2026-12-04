@@ -159,7 +159,7 @@ impl TaskRunner {
         }
         let session = self.session_for(task)?;
         if !self.agents.finds_worktree(&session) {
-            return self.block_without_worktree(slug).map(Some);
+            return self.block_without_worktree(slug);
         }
         let Some(started) = self.record_start(slug, observer)? else {
             return Ok(None);
@@ -190,19 +190,23 @@ impl TaskRunner {
     }
 
     /// No agent can work without the task's worktree: a human must see to
-    /// it.
-    fn block_without_worktree(&self, slug: &TaskSlug) -> Result<PhaseRun, TaskError> {
+    /// it. Nothing, if the task no longer waits on an agent, as when it was
+    /// cancelled since the run last read it: its worktree went with it.
+    fn block_without_worktree(&self, slug: &TaskSlug) -> Result<Option<PhaseRun>, TaskError> {
         let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
+        if !task.waits_on_agent() {
+            return Ok(None);
+        }
         let phase = task.phase;
         let blocked = task.lose_worktree(self.clock.now());
         self.tasks.save(&blocked)?;
-        Ok(PhaseRun {
+        Ok(Some(PhaseRun {
             phase,
             exit: None,
             log: None,
             task: blocked,
-        })
+        }))
     }
 
     fn session_for(&self, task: &Task) -> Result<AgentSession, TaskError> {
@@ -474,6 +478,49 @@ mod tests {
         );
         assert_eq!(tasks.list().unwrap(), vec![blocked]);
         assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_not_block_a_task_cancelled_between_two_phases_whose_worktree_went_with_it() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(CancelledOnceASessionRan {
+            agents: InMemoryAgentRunner::with(vec![reports(tasks.clone(), Outcome::Done, None)]),
+            tasks: tasks.clone(),
+        });
+        let runner = TaskRunner {
+            agents,
+            ..task_runner(
+                &dir,
+                tasks.clone(),
+                advancer,
+                Arc::new(InMemoryAgentRunner::with(vec![])),
+                &declared(),
+            )
+        };
+        let built = passed(
+            in_worktree(Phase::Building),
+            Phase::Building,
+            Phase::Verification,
+        );
+        let cancelled = built.clone().cancel(clock().now()).unwrap();
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![phase_run(
+                    &dir,
+                    Phase::Building,
+                    AgentExit::Completed,
+                    &built
+                )],
+                task: built.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![cancelled]);
     }
 
     #[test]
@@ -1108,6 +1155,33 @@ mod tests {
         fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, _log: &Path) {}
         fn phase_ended(&self, _run: &PhaseRun) {}
         fn goes_on(&self, _task: &Task) -> bool {
+            false
+        }
+    }
+
+    /// A machine where, once a session ran, the task is cancelled just as
+    /// the run looks for its worktree for the next one, which the cancel
+    /// detached.
+    struct CancelledOnceASessionRan {
+        agents: InMemoryAgentRunner,
+        tasks: Arc<FileTaskRepository>,
+    }
+
+    impl AgentRunner for CancelledOnceASessionRan {
+        fn check(&self) -> anyhow::Result<()> {
+            self.agents.check()
+        }
+        fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+            self.agents.run(session)
+        }
+        fn finds_worktree(&self, session: &AgentSession) -> bool {
+            if self.agents.sessions().is_empty() {
+                return true;
+            }
+            let task = self.tasks.find(&session.slug).unwrap().unwrap();
+            self.tasks
+                .save(&task.cancel(clock().now()).unwrap())
+                .unwrap();
             false
         }
     }

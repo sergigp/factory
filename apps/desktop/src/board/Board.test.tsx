@@ -6,6 +6,7 @@ import {
   READY,
   WITHOUT_PLAYBOOKS,
   boardProject,
+  boardTask,
   theFake,
 } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
@@ -34,14 +35,14 @@ it("should show a column per phase with its tasks, the latest first", async () =
     "Verification · 1: Give each todo a priority and sort by it.",
     "Publishing · 0: ",
     "Published · 1: A --sort created option on the list command.",
-    "Closed · 3: Add a done command. / Show a count of open todos for the shell prompt. / Fix a typo in the help text.",
+    "Closed · 5: Add a done command. / Sync todos with a remote server. / Show a count of open todos for the shell prompt. / Fix a typo in the help text. / An interactive mode with arrow keys.",
   ]);
   expect(
     screen.getByRole("region", { name: "Publishing, no tasks" }),
   ).toBeInTheDocument();
 });
 
-it("should count the tasks in progress by phase and the cancelled ones", async () => {
+it("should count the tasks in progress by phase and no cancelled tasks", async () => {
   const projects = await allProjects();
   renderInApp(
     <Board
@@ -57,8 +58,8 @@ it("should count the tasks in progress by phase and the cancelled ones", async (
     ),
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "2 cancelled" }),
-  ).toBeInTheDocument();
+    screen.queryByRole("button", { name: "2 cancelled" }),
+  ).not.toBeInTheDocument();
 });
 
 it("should show the status first and the project menu with the actions last", async () => {
@@ -89,7 +90,7 @@ it("should show the status first and the project menu with the actions last", as
   ).toBe(true);
 });
 
-it("should open the cancelled tasks, the settings and a new task", async () => {
+it("should open the settings and a new task", async () => {
   const projects = await allProjects();
   const { asked } = renderInApp(
     <Board
@@ -99,15 +100,10 @@ it("should open the cancelled tasks, the settings and a new task", async () => {
     />,
   );
 
-  await userEvent.click(screen.getByRole("button", { name: "2 cancelled" }));
   await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   await userEvent.click(screen.getByRole("button", { name: "New task" }));
 
-  expect(asked.dialogs).toEqual([
-    { name: "cancelled" },
-    { name: "settings" },
-    { name: "new-task" },
-  ]);
+  expect(asked.dialogs).toEqual([{ name: "settings" }, { name: "new-task" }]);
 });
 
 it("should show what waits on you above the columns", async () => {
@@ -166,6 +162,14 @@ it("should show how to start in a project with no tasks", async () => {
   expect(
     screen.queryByRole("region", { name: "Waiting on you" }),
   ).not.toBeInTheDocument();
+});
+
+it("should show the columns of a project whose only tasks are cancelled", async () => {
+  const dotfiles: ProjectBoard = { ...(await boardProject("dotfiles")), tasks: [await boardTask("remote-sync")] };
+  renderInApp(<Board projects={[dotfiles]} project={dotfiles} onProject={() => undefined} />, "dotfiles");
+
+  expect(screen.queryByRole("heading", { name: "No tasks in dotfiles yet" })).not.toBeInTheDocument();
+  expect(columnSummary(screen.getByRole("region", { name: "Closed" }))).toEqual("Closed · 1: Sync todos with a remote server.");
 });
 
 it("should say a project could not be read", async () => {

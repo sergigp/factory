@@ -4,7 +4,7 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::Duration as Ago;
 use factory_core::domain::agent::agent_exit::AgentExit;
@@ -18,6 +18,7 @@ use factory_core::infrastructure::repositories::claude_agent_runner::{
     AgentRunner, AgentScript, InMemoryAgentRunner,
 };
 use factory_core::infrastructure::repositories::file_task_repository::FileTaskRepository;
+use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 use factory_core::test_support::{clock, now, ready_for_agents, task_in, task_repository};
 
@@ -156,6 +157,48 @@ impl AgentRunner for SlowToCheck {
     fn finds_worktree(&self, session: &AgentSession) -> bool {
         self.agents.finds_worktree(session)
     }
+}
+
+/// Agents that work until the host stops their session, then fail as the
+/// real runner does: a session stopped before it started never starts.
+pub struct StoppableAgents {
+    pub agents: Arc<InMemoryAgentRunner>,
+    pub host: AgentHost,
+}
+
+impl AgentRunner for StoppableAgents {
+    fn check(&self) -> anyhow::Result<()> {
+        self.agents.check()
+    }
+
+    fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+        if self.host.stops_session(&session.log) {
+            anyhow::bail!("the agent was not started: its task was cancelled");
+        }
+        let exit = self.agents.run(session)?;
+        if self.host.stops_session(&session.log) {
+            anyhow::bail!("the agent was stopped: its task was cancelled");
+        }
+        Ok(exit)
+    }
+
+    fn finds_worktree(&self, session: &AgentSession) -> bool {
+        self.agents.finds_worktree(session)
+    }
+}
+
+/// An agent that says it started and works until its session is stopped,
+/// at most `LONG`.
+pub fn works_until_stopped(host: &AgentHost, started: Sender<()>) -> AgentScript {
+    let host = host.clone();
+    Box::new(move |session| {
+        let _ = started.send(());
+        let waited = Instant::now();
+        while !host.stops_session(&session.log) && waited.elapsed() < LONG {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        AgentExit::Completed
+    })
 }
 
 /// Whether this is the thread of a run the scheduler started.

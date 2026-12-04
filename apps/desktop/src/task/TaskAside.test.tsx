@@ -51,9 +51,8 @@ it("should count the time in the phase from when the task went back to it", asyn
 
 it("should show the phase of a cancelled task", async () => {
   const user = await renderApp();
-  await user.click(screen.getByRole("button", { name: "2 cancelled" }));
 
-  await user.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "History" })[0]!);
+  await openTask(user, "Sync todos with a remote server.");
 
   expect(await screen.findByRole("region", { name: "Phase" })).toBeInTheDocument();
   expect([phaseLines(), screen.queryByRole("list", { name: "Phases" })]).toEqual([["Cancelled", "In this phase: 4d"], null]);

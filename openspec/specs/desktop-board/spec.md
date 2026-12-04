@@ -24,7 +24,7 @@ In place of the board the app SHALL show "Loading…" while loading, "Could not 
 - **THEN** the app tells the user to run `factory init` in a repository, with a Settings button
 
 ### Requirement: Top bar
-The board's top bar SHALL show, from left to right: the project's status "<n> task(s) in progress" counting tasks in planning, ready-to-build, building, verification or publishing (shown only when the project has non-cancelled tasks), a "<n> cancelled" link when the project has cancelled tasks, then, on the right, the project menu, a "Settings" link and a "New task" button. It SHALL NOT show the brand "Factory". When any task is in progress the status SHALL add, in parentheses, how many are in each of those phases, in phase order, leaving out phases with none, the phases said as "planning", "ready to build", "building", "verifying" and "publishing". The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
+The board's top bar SHALL show, from left to right: the project's status "<n> task(s) in progress" counting tasks in planning, ready-to-build, building, verification or publishing (shown only when the project has tasks), then, on the right, the project menu, a "Settings" link and a "New task" button. It SHALL NOT show the brand "Factory", nor a count or a link for cancelled tasks. When any task is in progress the status SHALL add, in parentheses, how many are in each of those phases, in phase order, leaving out phases with none, the phases said as "planning", "ready to build", "building", "verifying" and "publishing". The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
 
 #### Scenario: Project menu on a narrow screen
 - **WHEN** the user opens the project menu on a screen 600px wide or narrower
@@ -32,7 +32,7 @@ The board's top bar SHALL show, from left to right: the project's status "<n> ta
 
 #### Scenario: Counts
 - **WHEN** a project has 1 task in planning, 1 ready to build, 2 building, 1 in verification and 1 cancelled task
-- **THEN** the top bar shows "5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)" and "1 cancelled"
+- **THEN** the top bar shows "5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)" and no "1 cancelled"
 
 #### Scenario: Nothing in progress
 - **WHEN** a project has tasks but none between planning and publishing
@@ -43,8 +43,8 @@ The board's top bar SHALL show, from left to right: the project's status "<n> ta
 - **THEN** the top bar has no "Factory" brand, starts with the status, and ends with the project menu, "Settings" and "New task", in that order
 
 #### Scenario: Top bar actions
-- **WHEN** the user clicks "1 cancelled", "Settings" or "New task"
-- **THEN** the cancelled tasks dialog, the settings dialog or the new task dialog opens
+- **WHEN** the user clicks "Settings" or "New task"
+- **THEN** the settings dialog or the new task dialog opens
 
 ### Requirement: Project could not be read
 When the factory reports an error for the project on screen, the board SHALL show "Could not read this project: <error>" above its content.
@@ -54,7 +54,7 @@ When the factory reports an error for the project on screen, the board SHALL sho
 - **THEN** a danger notice "Could not read this project: <error>" is shown
 
 ### Requirement: Phase columns
-The board SHALL show one column per phase in the order Backlog, Planning, Ready to build, Building, Verification, Publishing, Published, Closed, each headed "<Phase> · <count>". Cancelled tasks SHALL NOT appear in any column. Within a column, cards SHALL be ordered by last update, latest first. A column with no tasks SHALL be folded into a narrow rail labelled "<Phase>, no tasks".
+The board SHALL show one column per phase in the order Backlog, Planning, Ready to build, Building, Verification, Publishing, Published, Closed, each headed "<Phase> · <count>". Cancelled tasks SHALL appear in the Closed column, together with the closed ones, and count in its heading. Within a column, cards SHALL be ordered by last update, latest first. A column with no tasks SHALL be folded into a narrow rail labelled "<Phase>, no tasks".
 
 #### Scenario: Ordering
 - **WHEN** two tasks are in Building
@@ -63,6 +63,10 @@ The board SHALL show one column per phase in the order Backlog, Planning, Ready 
 #### Scenario: Empty column folds
 - **WHEN** no task is in Publishing
 - **THEN** the Publishing column is shown folded, headed "Publishing · 0"
+
+#### Scenario: Cancelled tasks in Closed
+- **WHEN** a project has 3 closed tasks and 2 cancelled tasks
+- **THEN** the Closed column is headed "Closed · 5" and holds the five cards, latest update first
 
 ### Requirement: What a task waits for
 The app SHALL derive each task's need, first match wins: closed or cancelled → nothing; blocked with open questions → questions; blocked with findings awaiting decision → findings; other blocked → blocked; backlog → start; ready-to-build → plan; published → merge; else agent if an agent is running, not-ready if its project is not ready, and otherwise from the scheduler's queue entry for the task (see `scheduler`): agent-idle if it has a problem, paused if it is paused, limited if the scheduler's `usage_limit_resets_at` is set, queued if it is there, agent-idle if it is not there or the scheduler's status cannot be read. A task SHALL count as waiting on the human when its need is questions, findings, blocked, plan, not-ready or agent-idle.
@@ -119,11 +123,15 @@ The app SHALL say where a task stands in one line according to its need. When th
 - **THEN** its status reads "Waiting on you: 2 findings to decide · 40 min", whatever the time
 
 ### Requirement: Task cards
-Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line and the time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
+Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen. A closed card SHALL be shown quietly with "Closed <day> <Mon>", and a cancelled card quietly with "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line and the time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
 
 #### Scenario: Agent at work
 - **WHEN** an agent has been building a task for 1 hour and 5 minutes
 - **THEN** its card shows "Agent is building · 1 h 05 min" and offers no button
+
+#### Scenario: Cancelled card
+- **WHEN** a task was cancelled on 28 November
+- **THEN** its card in Closed is quiet, reads "Cancelled 28 Nov" and offers no button
 
 #### Scenario: Start planning from the board
 - **WHEN** the user clicks "Start planning" on a backlog card
@@ -230,7 +238,7 @@ The project menu SHALL show the current project's name and, when opened, list ev
 - **THEN** the other project's board is shown
 
 ### Requirement: Empty project
-A project with no non-cancelled task SHALL show "No tasks in <project> yet", a short explanation, an "Add the first task" button opening the new task dialog, and who moves a task in each phase, instead of the strip and columns.
+A project with no task at all SHALL show "No tasks in <project> yet", a short explanation, an "Add the first task" button opening the new task dialog, and who moves a task in each phase, instead of the strip and columns. A project whose only tasks are cancelled SHALL show its columns.
 
 #### Scenario: Who moves
 - **WHEN** an empty project is shown
@@ -239,6 +247,10 @@ A project with no non-cancelled task SHALL show "No tasks in <project> yet", a s
 #### Scenario: First task
 - **WHEN** the user clicks "Add the first task"
 - **THEN** the new task dialog opens
+
+#### Scenario: Only cancelled tasks
+- **WHEN** a project's only task is cancelled
+- **THEN** the board shows the columns with that task in Closed, not "No tasks in <project> yet"
 
 ### Requirement: New task dialog
 The "New task" dialog SHALL ask "What do you want?" and an optional "Short name" (blank is sent as none, so the factory derives it). "Add to backlog" and "Add and start planning" SHALL be disabled while the description is blank or while adding; the latter SHALL add, then plan the task. On success the dialog SHALL close; a refusal SHALL be shown in the dialog, which stays open. When the add succeeds but planning is refused, the dialog SHALL switch to an added state: it says "Added to the backlog as <slug>. Planning did not start.", its fields can no longer be edited, it offers "Close" and "Start planning" in place of "Cancel" and the add buttons, and "Start planning" (also what Enter does in the dialog) SHALL only ask the factory to plan that task, being disabled while it asks, closing the dialog when it goes through and showing a refusal in the dialog otherwise.
@@ -274,21 +286,6 @@ The "New task" dialog SHALL ask "What do you want?" and an optional "Short name"
 #### Scenario: Start planning is busy
 - **WHEN** the user clicks "Start planning" in the added state
 - **THEN** "Start planning" is disabled until the factory answers, so a double click asks once
-
-### Requirement: Cancelled tasks dialog
-The "Cancelled tasks" dialog (subtitle "In <project>") SHALL list the project's cancelled tasks with their title, or their description when they have none, and "<slug> · cancelled <date>", a "History" button that closes the dialog and opens the task screen, and a "Remove record" button that removes the task without further confirmation; its footer SHALL say "Removing a record deletes the task's history. The branch is not touched.". With none it SHALL say "No cancelled tasks.".
-
-#### Scenario: Remove a record
-- **WHEN** the user clicks "Remove record"
-- **THEN** the task is removed and disappears from the list when the board updates
-
-#### Scenario: Remove refused
-- **WHEN** the factory refuses the removal
-- **THEN** the refusal is shown inside the dialog
-
-#### Scenario: Titled cancelled task
-- **WHEN** a cancelled task has a title
-- **THEN** the dialog lists it by its title
 
 ### Requirement: Project not ready notice
 When the project on screen is not ready (see `project-readiness`), the board SHALL show, above the strip and the columns or above the empty project, a warning "This project is not ready: nothing can start in it until it is." followed by one item per entry of its `missing`, in order. A ready project SHALL show no such notice. The notice SHALL follow the board as it is read again.

@@ -5,6 +5,8 @@ import { Refusal } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
+import { renderInApp } from "../test-support/render-in-app";
+import { CancelDialog } from "./CancelDialog";
 
 it("should say what cancelling a started task does", async () => {
   const user = await renderApp();
@@ -16,6 +18,26 @@ it("should say what cancelling a started task does", async () => {
     "Its worktree is removed.",
     "Its branch shell-completions is kept, so committed work can be recovered.",
     "It has no pull request to close.",
+  ]);
+});
+
+it("should say the agent at work is stopped", async () => {
+  const running = await boardTask("export-list-as-json");
+  const items = () => within(screen.getByRole("dialog", { name: "Cancel this task?" })).getAllByRole("listitem").map((item) => item.textContent);
+
+  const { unmount } = renderInApp(<CancelDialog task={running} onClose={() => undefined} />);
+  const atWork = items();
+  unmount();
+  renderInApp(<CancelDialog task={{ ...running, agent_running: false }} onClose={() => undefined} />);
+
+  expect([atWork, items()]).toEqual([
+    [
+      "The agent at work on it is stopped.",
+      "Its worktree is removed.",
+      "Its branch export-list-as-json is kept, so committed work can be recovered.",
+      "It has no pull request to close.",
+    ],
+    ["Its worktree is removed.", "Its branch export-list-as-json is kept, so committed work can be recovered.", "It has no pull request to close."],
   ]);
 });
 
@@ -52,7 +74,9 @@ it("should cancel a backlog task naming no branch", async () => {
 
   expect(await screen.findByRole("status")).toHaveTextContent(/^Cancelled\.$/);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(await screen.findByRole("button", { name: "3 cancelled" })).toBeInTheDocument();
+  expect(
+    await within(screen.getByRole("region", { name: "Closed" })).findByRole("button", { name: "Move finished todos out of the main list into an archive file." }),
+  ).toBeInTheDocument();
   expect((await boardTask("archive-done-todos")).phase).toEqual("cancelled");
 });
 

@@ -5,7 +5,6 @@ export type Route = { name: "board" } | { name: "task"; slug: string };
 export type DialogRequest =
   | { name: "new-task" }
   | { name: "cancel"; slug: string }
-  | { name: "cancelled" }
   | { name: "settings" }
   | { name: "log"; slug: string; log: string };
 

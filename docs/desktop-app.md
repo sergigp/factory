@@ -30,7 +30,7 @@ One developer, running the factory on several repositories on an always-on machi
 | # | Requirement |
 |---|---|
 | S1 | Show every project: each repository the factory is set up for. |
-| S2 | Show a project's tasks as a board with one column per phase, in the order of [phases.md](phases.md). Cancelled tasks are kept apart. |
+| S2 | Show a project's tasks as a board with one column per phase, in the order of [phases.md](phases.md). Cancelled tasks are shown in the Closed column, quietly, as "Cancelled <day> <Mon>". |
 | S3 | Mark on each card whose move it is (human, agent, nobody) and, if the task is blocked, the reason. |
 | S4 | Show one list, across projects, of the tasks waiting on the human. This is the app's main screen. |
 | S5 | Show a task in detail: description, phase, note, failed gates and cap, branch, worktree, pull request link, and its history. |

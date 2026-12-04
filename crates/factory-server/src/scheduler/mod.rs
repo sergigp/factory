@@ -8,12 +8,13 @@
 //! no agent starts that was not already said to have started.
 
 pub mod file_pause_repository;
+mod halt;
 pub mod pauses;
 mod run_events;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -41,6 +42,7 @@ use tokio::sync::Notify;
 
 use crate::events::{Event, EventBus, EventKind};
 use file_pause_repository::PauseRepository;
+pub use halt::Halt;
 use pauses::Pauses;
 use run_events::RunEvents;
 
@@ -54,6 +56,9 @@ const STOPPING: &str = "the factory server is stopping: it starts no agent";
 /// with its task in hand and only has the start to write down, so the wait
 /// is over at once unless the disk is.
 const STARTING_GRACE: Duration = Duration::from_secs(5);
+
+/// How long a cancel waits, at most, for the session it stopped to end.
+const HALT_GRACE: Duration = Duration::from_secs(10);
 
 /// A task of a project, by their names.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -72,6 +77,9 @@ struct Run {
     starting: bool,
     /// The log of the agent's session at work, while there is one.
     log: Option<PathBuf>,
+    /// Its task is being cancelled: it starts no further agent and its
+    /// failure is no problem.
+    halted: bool,
 }
 
 /// Why a task's last run did not start, or ended in an error.
@@ -116,6 +124,8 @@ struct State {
     unreadable: Option<String>,
     /// Each project's readiness as the last pass found it.
     readiness: HashMap<String, ReadinessView>,
+    /// The tasks being cancelled: no run starts for them.
+    halted: HashSet<TaskKey>,
 }
 
 struct Inner {
@@ -294,6 +304,19 @@ impl Scheduler {
             .iter()
             .find(|run| run.key == *key)
             .and_then(|run| run.log.clone())
+    }
+
+    /// Readies a task for its cancel: no run starts for it until the
+    /// `Halt` is dropped, its run starts no further agent, and the session
+    /// at work on it is stopped. Returns once that session ended, or after
+    /// `HALT_GRACE`.
+    pub fn halt(&self, key: &TaskKey) -> Halt {
+        self.mark_halted(key);
+        let stopped = self.stop_session_of(key);
+        if stopped {
+            self.wait_for_session_end(key);
+        }
+        Halt::new(self.clone(), key.clone(), stopped)
     }
 
     /// Stops every agent at work and starts no other, for good. Returns
@@ -515,6 +538,44 @@ impl Scheduler {
             .wait_timeout_while(self.state(), STARTING_GRACE, starting);
     }
 
+    fn mark_halted(&self, key: &TaskKey) {
+        let mut state = self.state();
+        state.halted.insert(key.clone());
+        if let Some(run) = state.run_mut(key) {
+            run.halted = true;
+        }
+    }
+
+    /// The task's cancel answered: runs may start for it again.
+    fn let_go(&self, key: &TaskKey) {
+        self.state().halted.remove(key);
+        self.wake();
+    }
+
+    /// Stops the session at work on the task, once a run that was allowed
+    /// to start one said it did. Says whether there was one to stop.
+    fn stop_session_of(&self, key: &TaskKey) -> bool {
+        let starting = |state: &mut State| state.run(key).is_some_and(|run| run.starting);
+        let (state, _) = self
+            .inner
+            .moved
+            .wait_timeout_while(self.state(), STARTING_GRACE, starting)
+            .unwrap_or_else(|held| held.into_inner());
+        let log = state.run(key).and_then(|run| run.log.clone());
+        drop(state);
+        log.inspect(|log| self.inner.agents.stop_session(log))
+            .is_some()
+    }
+
+    /// Waits until no session is at work on the task, at most `HALT_GRACE`.
+    fn wait_for_session_end(&self, key: &TaskKey) {
+        let at_work = |state: &mut State| state.run(key).is_some_and(|run| run.log.is_some());
+        let _ = self
+            .inner
+            .moved
+            .wait_timeout_while(self.state(), HALT_GRACE, at_work);
+    }
+
     /// Takes a place among the runs for a task of the queue, if the
     /// scheduler may start it now.
     fn admit(&self, key: &TaskKey) -> Admission {
@@ -524,7 +585,10 @@ impl Scheduler {
             || state.pauses.waits_for_usage_limit(self.now())
         {
             Admission::Full
-        } else if state.pauses.covers(&key.project) || state.has_run(key) {
+        } else if state.pauses.covers(&key.project)
+            || state.has_run(key)
+            || state.halted.contains(key)
+        {
             Admission::Passed
         } else {
             state.runs.push(Run::new(key, false));
@@ -539,7 +603,7 @@ impl Scheduler {
         if state.stopping {
             return Err(ApiError::new(SERVER_STOPPING, STOPPING));
         }
-        if state.has_run(key) {
+        if state.has_run(key) || state.halted.contains(key) {
             return Err(TaskError::AlreadyRunning(slug.clone()).into());
         }
         state.runs.push(Run::new(key, true));
@@ -547,11 +611,11 @@ impl Scheduler {
     }
 
     /// Whether a run may go on with its task's phase: not once the
-    /// server is stopping, and not for a paused project or while the usage
-    /// limit holds unless the task was asked for by name. A run told yes
-    /// that starts an agent (`starts_agent`: the phase is not one whose
-    /// report waits to be acted on) says so at once, and `pause` and `stop`
-    /// wait for that.
+    /// server is stopping, not while its task is cancelled, and not for a
+    /// paused project or while the usage limit holds unless the task was
+    /// asked for by name. A run told yes that starts an agent
+    /// (`starts_agent`: the phase is not one whose report waits to be acted
+    /// on) says so at once, and `pause`, `stop` and `halt` wait for that.
     fn may_go_on(&self, key: &TaskKey, starts_agent: bool) -> bool {
         let now = self.now();
         let mut state = self.state();
@@ -560,7 +624,7 @@ impl Scheduler {
         let Some(run) = state.runs.iter_mut().find(|run| run.key == *key) else {
             return false;
         };
-        let allowed = !stopping && (run.requested || !paused);
+        let allowed = !stopping && !run.halted && (run.requested || !paused);
         run.starting = allowed && starts_agent;
         allowed
     }
@@ -645,20 +709,30 @@ impl Scheduler {
     }
 
     /// A task another run holds has no problem, and neither has one whose
-    /// agent was stopped with the server, nor one of a project that is not
-    /// ready: its readiness says when it is started again. The task is read before the
-    /// problem is recorded, so a reading of the tasks made after it finds
-    /// the task as the run left it. Says whether a problem was recorded.
+    /// agent was stopped with the server or for its cancel, nor one of a
+    /// project that is not ready: its readiness says when it is started
+    /// again. The task is read before the problem is recorded, so a reading
+    /// of the tasks made after it finds the task as the run left it. Says
+    /// whether a problem was recorded.
     fn remember_problem(&self, starting: &Starting, error: &ApiError) -> bool {
-        if [ALREADY_RUNNING, PROJECT_NOT_READY].contains(&error.code.as_ref())
-            || self.state().stopping
-        {
+        let stopped = {
+            let state = self.state();
+            state.stopping || state.run(&starting.key).is_some_and(|run| run.halted)
+        };
+        if [ALREADY_RUNNING, PROJECT_NOT_READY].contains(&error.code.as_ref()) || stopped {
             return false;
         }
+        self.record_problem(&starting.project, &starting.key, error.message.clone());
+        true
+    }
+
+    /// Records `message` as the task's problem, with the task's
+    /// `updated_at` as read now.
+    fn record_problem(&self, project: &ProjectSelector, key: &TaskKey, message: String) {
         let status = Query::Status {
-            task: starting.key.task.clone(),
+            task: key.task.clone(),
         };
-        let updated_at = match self.inner.api.query(&starting.project, status) {
+        let updated_at = match self.inner.api.query(project, status) {
             Ok(reply) => TaskView::try_from(reply).ok().map(|task| task.updated_at),
             Err(_) => None,
         };
@@ -667,10 +741,9 @@ impl Scheduler {
         let problem = Problem {
             recorded: state.recorded,
             updated_at,
-            message: error.message.clone(),
+            message,
         };
-        state.problems.insert(starting.key.clone(), problem);
-        true
+        state.problems.insert(key.clone(), problem);
     }
 
     fn forget_problem(&self, key: &TaskKey) {
@@ -733,7 +806,15 @@ impl Drop for Place<'_> {
 
 impl State {
     fn has_run(&self, key: &TaskKey) -> bool {
-        self.runs.iter().any(|run| run.key == *key)
+        self.run(key).is_some()
+    }
+
+    fn run(&self, key: &TaskKey) -> Option<&Run> {
+        self.runs.iter().find(|run| run.key == *key)
+    }
+
+    fn run_mut(&mut self, key: &TaskKey) -> Option<&mut Run> {
+        self.runs.iter_mut().find(|run| run.key == *key)
     }
 }
 
@@ -744,6 +825,7 @@ impl Run {
             requested,
             starting: false,
             log: None,
+            halted: false,
         }
     }
 }

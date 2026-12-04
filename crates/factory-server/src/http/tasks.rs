@@ -203,6 +203,38 @@ pub async fn run(
         .map(Json)
 }
 
+/// `POST …/cancel`: stops the agent at work on the task, if the scheduler
+/// runs one, then cancels it. No run starts for the task until the cancel
+/// answers; a refused cancel that stopped an agent leaves the task a
+/// problem, so it is not started again at once.
+pub async fn cancel(
+    State(factory): State<Factory>,
+    State(scheduler): State<Scheduler>,
+    Segments((project, task)): OnTask,
+    Params(query): Params<RequestQuery>,
+    RawBody(body): RawBody,
+) -> Answer {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    let request: CancelRequest = parse(&body)?;
+    run_blocking(move || {
+        let key = TaskKey {
+            project: factory.project_name(&project)?,
+            task: task.clone(),
+        };
+        let halt = scheduler.halt(&key);
+        let command = Command::Cancel {
+            task,
+            force: request.force,
+        };
+        factory
+            .execute(&project, command)
+            .inspect_err(|error| halt.refused(error))
+    })
+    .await
+    .map(Json)
+}
+
 /// `GET …/questions`.
 pub async fn questions(
     State(factory): State<Factory>,
@@ -273,8 +305,8 @@ pub async fn fix_findings(
     change(factory, project, command).await
 }
 
-/// `POST …/{verb}`: build, feedback, answer, edit, close, cancel, report or
-/// advance (`run` has a route of its own). An `advance` that leaves the task where it was is still an
+/// `POST …/{verb}`: build, feedback, answer, edit, close, report or advance
+/// (`run` and `cancel` have routes of their own). An `advance` that leaves the task where it was is still an
 /// answer: its view says so.
 pub async fn act(
     State(factory): State<Factory>,
@@ -349,13 +381,6 @@ fn command(verb: &str, task: String, body: &[u8]) -> Result<Command, HttpError> 
                 answers: request.answers,
                 decisions: request.decisions,
                 comment: request.comment,
-            }
-        }
-        "cancel" => {
-            let request: CancelRequest = parse(body)?;
-            Command::Cancel {
-                task,
-                force: request.force,
             }
         }
         "edit" => {
