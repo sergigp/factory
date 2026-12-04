@@ -1,3 +1,5 @@
+use std::thread;
+
 use factory_core::api::Api;
 use factory_core::api::command::Command;
 use factory_core::api::error::ApiError;
@@ -65,11 +67,29 @@ impl Factory {
         self.api.project_name(project)
     }
 
-    fn title_soon(&self, project: &ProjectSelector, reply: &Reply) {}
+    fn title_soon(&self, project: &ProjectSelector, reply: &Reply) {
+        let Reply::Task(view) = reply else {
+            return;
+        };
+        let (factory, project, task) = (self.clone(), project.clone(), view.slug.clone());
+        thread::spawn(move || factory.title(&project, task));
+    }
 
     /// Executes `Title`; a failure goes to the error stream as
     /// "factory server: no title for <project>/<task>: <message>".
-    fn title(&self, project: &ProjectSelector, task: String) {}
+    fn title(&self, project: &ProjectSelector, task: String) {
+        let command = Command::Title { task: task.clone() };
+        if let Err(error) = self.execute(project, command) {
+            let name = self
+                .api
+                .project_name(project)
+                .unwrap_or_else(|_| project.directory.display().to_string());
+            eprintln!(
+                "factory server: no title for {name}/{task}: {}",
+                error.message
+            );
+        }
+    }
 
     fn announce(
         &self,

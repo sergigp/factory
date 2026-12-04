@@ -18,10 +18,12 @@ use factory_core::domain::config::phase_config::PhaseConfig;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
+use factory_core::domain::task::task_title::TaskTitle;
 use factory_core::domain::worktree::worktree::Worktree;
 use factory_core::infrastructure::repositories::claude_agent_runner::{
     AgentScript, InMemoryAgentRunner,
 };
+use factory_core::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
 use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
@@ -99,6 +101,42 @@ fn it_should_add_a_task() {
 
     assert_eq!(response, (200, TaskView::from(some_task())));
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_title_an_added_task_soon_after() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let mut events = listen(&server);
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        heard(&mut events, 2),
+        vec![event(EventKind::Changed), event(EventKind::Changed)]
+    );
+    assert_eq!(
+        tasks.list().unwrap(),
+        vec![Task {
+            title: Some(TaskTitle::new("Due dates for todos").unwrap()),
+            ..some_task()
+        }]
+    );
 }
 
 #[test]
@@ -2155,6 +2193,18 @@ fn next(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Ve
     next_data(events, count)
         .into_iter()
         .map(|data| serde_json::from_value(data).unwrap())
+        .collect()
+}
+
+/// The next `count` events of the stream, or the ones sent before it stops
+/// answering, for an event that may never come.
+fn heard(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Vec<Event> {
+    events
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|line| line.strip_prefix("data: ").map(String::from))
+        .take(count)
+        .map(|data| serde_json::from_str(&data).unwrap())
         .collect()
 }
 
