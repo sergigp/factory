@@ -3,6 +3,8 @@ pub mod history_entry;
 pub mod outcome;
 pub mod phase;
 pub mod phase_clock;
+pub mod plan_file;
+pub mod plan_progress;
 pub mod report;
 #[allow(clippy::module_inception)]
 pub mod task;

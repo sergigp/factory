@@ -38,6 +38,7 @@ use crate::infrastructure::repositories::claude_app_agent::{AppAgent, ClaudeAppA
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
+use crate::infrastructure::repositories::file_plan_repository::FilePlanRepository;
 use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use crate::infrastructure::repositories::file_project_repository::FileProjectRepository;
 use crate::infrastructure::repositories::file_question_repository::{
@@ -196,6 +197,7 @@ impl Services {
                 tasks.clone(),
                 questions.clone(),
                 findings.clone(),
+                Arc::new(FilePlanRepository::new(configs.clone())),
                 locks.clone(),
             ),
             instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone())),
@@ -425,6 +427,9 @@ pub fn task_lister(paths: FactoryPaths) -> TaskLister {
         Arc::new(FileTaskRepository::new(paths.clone())),
         Arc::new(FileQuestionRepository::new(paths.clone())),
         Arc::new(FileFindingRepository::new(paths.clone())),
+        Arc::new(FilePlanRepository::new(Arc::new(
+            TomlConfigRepository::new(paths.clone()),
+        ))),
         TaskLocks::new(paths),
     )
 }

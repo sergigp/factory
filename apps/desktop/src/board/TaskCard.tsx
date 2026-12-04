@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { factory } from "../api/current-factory";
-import { Refusal, type Readiness, type Task } from "../api/factory";
+import { Refusal, type PlanProgress, type Readiness, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { startPlanning } from "../app/moves";
 import { openOutside } from "../app/open-outside";
 import { ago, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
-import { endedLabel, needOf, needWaitsOnYou, statusOf, taskHeading, type QueueEntry } from "./task-text";
+import { buildProgressText, endedLabel, needOf, needWaitsOnYou, statusOf, taskHeading, type QueueEntry } from "./task-text";
 
 /** A task on the board: what it is and where it stands. A task that waits
  * on the human has its move in the strip above, not here. `queued` is its
@@ -45,6 +45,16 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
       )}
       {need === "merge" && <PublishedActions task={task} />}
     </article>
+  );
+}
+
+/** "<done> of <total> tasks done" and a <progress> named "Build progress". */
+function BuildProgress({ progress }: { progress: PlanProgress }) {
+  return (
+    <>
+      <p className="small muted">{buildProgressText(progress)}</p>
+      <progress aria-label="Build progress" value={progress.done} max={progress.total} />
+    </>
   );
 }
 

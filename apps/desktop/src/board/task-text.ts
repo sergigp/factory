@@ -4,6 +4,8 @@ import type {
   HistoryEntry,
   Outcome,
   Phase,
+  PlanProgress,
+  ProjectBoard,
   Readiness,
   SchedulerStatus,
   Task,
@@ -223,6 +225,16 @@ export function inProgressSummary(tasks: readonly Task[]): string {
   return breakdown.length === 0
     ? summary
     : `${summary} (${breakdown.map(({ words, amount }) => `${amount} ${words}`).join(", ")})`;
+}
+
+/** "<done> of <total> tasks done". */
+export function buildProgressText(progress: PlanProgress): string {
+  return "";
+}
+
+/** Whether any task of the board is in building with an agent running. */
+export function anyAgentBuilding(projects: ProjectBoard[]): boolean {
+  return false;
 }
 
 export function count(amount: number, noun: string): string {

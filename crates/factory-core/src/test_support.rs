@@ -39,6 +39,7 @@ use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
+use crate::infrastructure::repositories::file_plan_repository::FilePlanRepository;
 use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use crate::infrastructure::repositories::file_question_repository::{
     FileQuestionRepository, QuestionRepository,
@@ -306,6 +307,9 @@ pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
         task_repository(dir, tasks),
         Arc::new(FileQuestionRepository::new(dir.paths())),
         Arc::new(FileFindingRepository::new(dir.paths())),
+        Arc::new(FilePlanRepository::new(Arc::new(
+            TomlConfigRepository::new(dir.paths()),
+        ))),
         TaskLocks::new(dir.paths()),
     )
 }
@@ -328,6 +332,7 @@ pub fn idle(task: Task) -> TaskSummary {
         agent_started_at: None,
         open_questions: 0,
         findings_awaiting_decision: 0,
+        plan_progress: None,
     }
 }
 

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::views::phase_clock_view::PhaseClockView;
+use crate::views::plan_progress_view::PlanProgressView;
 
 /// The narrowest the slug column of a task list gets.
 const SLUG_COLUMN: usize = 32;
@@ -55,6 +56,9 @@ pub struct TaskView {
     /// How many findings wait for a human's decision. Only `factory list`
     /// and `factory status` fill it in.
     pub findings_awaiting_decision: usize,
+    /// Checklist tasks done in the plan's `tasks.md`; null unless building.
+    #[serde(default)]
+    pub plan_progress: Option<PlanProgressView>,
     pub note: Option<String>,
     /// What a human wrote, beyond their answers, when they last resumed the
     /// task in this phase.
@@ -96,6 +100,7 @@ impl From<Task> for TaskView {
             phase_clock: task.phase_clock().map(PhaseClockView::from),
             open_questions: 0,
             findings_awaiting_decision: 0,
+            plan_progress: None,
             slug: task.slug.to_string(),
             title: task.title.map(|title| title.to_string()),
             description: task.description.to_string(),
@@ -120,6 +125,7 @@ impl From<TaskSummary> for TaskView {
             agent_started_at: summary.agent_started_at.map(|at| at.to_rfc3339()),
             open_questions: summary.open_questions,
             findings_awaiting_decision: summary.findings_awaiting_decision,
+            plan_progress: summary.plan_progress.map(PlanProgressView::from),
             ..summary.task.into()
         }
     }

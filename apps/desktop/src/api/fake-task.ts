@@ -82,6 +82,7 @@ export function createTask(description: string, slug: string | null, taken: stri
     round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
+    plan_progress: null,
     updated_at: now.toISOString(),
   };
   const fresh: FakeTask = {

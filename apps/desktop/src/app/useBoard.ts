@@ -7,6 +7,9 @@ export type Loaded<T> = { status: "loading" } | { status: "failed"; message: str
 
 const LOADING = { status: "loading" } as const;
 
+/** How often a watched read is repeated. */
+export const WATCH_EVERY_MS = 5_000;
+
 /** Every project with its tasks, kept up to date as they change. */
 export function useBoard(): Loaded<ProjectBoard[]> {
   return useFactory(readBoard);
@@ -43,9 +46,10 @@ function readScheduler(): Promise<SchedulerStatus> {
   return factory.scheduler();
 }
 
-/** What `read` answers, read again whenever the factory changes. What an
+/** What `read` answers, read again whenever the factory changes, and every
+ * `WATCH_EVERY_MS` while `watchWhile` holds for the last answer. What an
  * earlier `read` answered is not shown once `read` asks something else. */
-function useFactory<T>(read: () => Promise<T>): Loaded<T> {
+function useFactory<T>(read: () => Promise<T>, watchWhile?: (value: T) => boolean): Loaded<T> {
   const [state, setState] = useState<{ read: () => Promise<T>; loaded: Loaded<T> }>({ read, loaded: LOADING });
 
   useEffect(() => {

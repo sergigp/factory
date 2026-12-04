@@ -2,22 +2,29 @@ use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
+use crate::domain::task::plan_progress::PlanProgress;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
+use crate::infrastructure::repositories::file_plan_repository::PlanRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::task_lock::TaskLocks;
 
+/// The plan file whose checklist is a build's progress.
+const TASK_LIST: &str = "tasks.md";
+
 /// Reads tasks with what a board shows next to each: whether an agent runs
-/// it and what waits for a human. Only task files and locks are read, so it
-/// stays fast however many tasks there are.
+/// it, what waits for a human and how far a build has got. Only task files,
+/// locks and a building task's task list are read, so it stays fast however
+/// many tasks there are.
 #[derive(Clone)]
 pub struct TaskLister {
     finder: TaskFinder,
     questions: Arc<dyn QuestionRepository>,
     findings: Arc<dyn FindingRepository>,
+    plans: Arc<dyn PlanRepository>,
     locks: TaskLocks,
 }
 
@@ -26,12 +33,14 @@ impl TaskLister {
         tasks: Arc<dyn TaskRepository>,
         questions: Arc<dyn QuestionRepository>,
         findings: Arc<dyn FindingRepository>,
+        plans: Arc<dyn PlanRepository>,
         locks: TaskLocks,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks),
             questions,
             findings,
+            plans,
             locks,
         }
     }
@@ -78,6 +87,7 @@ impl TaskListerApi for TaskLister {
             agent_started_at: agent_running.then(|| task.agent_started_at()).flatten(),
             open_questions: self.count_open_questions(&task.slug)?,
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
+            plan_progress: None,
             task,
         })
     }
@@ -104,6 +114,10 @@ impl TaskLister {
             .iter()
             .filter(|finding| finding.awaits_decision())
             .count())
+    }
+
+    fn plan_progress(&self, task: &Task) -> Result<Option<PlanProgress>, TaskError> {
+        Ok(None)
     }
 }
 

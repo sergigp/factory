@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 
+use super::plan_progress::PlanProgress;
 use super::task::Task;
 
 /// A task with what a board shows next to it, read from the task's files
@@ -16,4 +17,6 @@ pub struct TaskSummary {
     pub open_questions: usize,
     /// How many findings wait for a human's decision.
     pub findings_awaiting_decision: usize,
+    /// The checklist of the plan's `tasks.md`; only for a task in building.
+    pub plan_progress: Option<PlanProgress>,
 }

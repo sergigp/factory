@@ -136,6 +136,17 @@ function TaskMain({ detail, readiness, queued, onDone }: { detail: TaskDetail; r
   }
 }
 
+/** "Change" section under every panel but the plan viewer. Rendered outside
+ * TaskMain's keyed subtree so the chosen file survives a change of need. */
+function Change({ detail }: { detail: TaskDetail }) {
+  return (
+    <section className="change" aria-label="Change">
+      <h2>Change</h2>
+      <PlanViewer task={detail.task} files={detail.plan_files} />
+    </section>
+  );
+}
+
 /** A task that needs nothing right now: where it stands and what it has. */
 function Overview({ detail, readiness, queued }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null }) {
   const { task } = detail;
