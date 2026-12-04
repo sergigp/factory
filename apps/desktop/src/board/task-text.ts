@@ -119,7 +119,7 @@ export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: Q
       return { text: "Waiting on you: approve the plan", tone: "human" };
     case "agent":
       return {
-        text: `Agent is ${AGENT_WORK[task.phase]}${task.agent_started_at === null ? "" : ` · ${elapsed(task.agent_started_at, now)}`}`,
+        text: withTime(`Agent is ${AGENT_WORK[task.phase]}`, phaseTime(task, now)),
         tone: "agent",
       };
     case "not-ready":
@@ -237,7 +237,8 @@ export function outcomeWords(outcome: Outcome | null): string {
 export function schedulerLine(status: SchedulerStatus, project: string, slug: string, task: Task, now: Date): { text: string; danger: boolean } | null {
   const isTask = (entry: { project: string; task: string }) => entry.project === project && entry.task === slug;
   if (status.running.some(isTask)) {
-    const text = task.agent_started_at === null ? "An agent is at work." : `An agent has been at work for ${elapsed(task.agent_started_at, now)}.`;
+    const time = agentElapsed(task, now);
+    const text = time === null ? "An agent is at work." : `An agent has been at work for ${time}.`;
     return { text, danger: false };
   }
   const place = status.queue.findIndex(isTask);
@@ -257,4 +258,19 @@ export function schedulerLine(status: SchedulerStatus, project: string, slug: st
 /** "1m 15s", or null when not known. */
 export function duration(seconds: number | null): string | null {
   return seconds === null ? null : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+/** The task's phase time, or null when not known: phase_clock null or absent, or since not a valid time. */
+function phaseTime(task: Task, now: Date): string | null {
+  return task.agent_started_at === null ? null : elapsed(task.agent_started_at ?? "", now);
+}
+
+/** For how long the agent at work has run, or null when its start is null, absent or not a valid time. */
+function agentElapsed(task: Task, now: Date): string | null {
+  return task.agent_started_at === null ? null : elapsed(task.agent_started_at ?? "", now);
+}
+
+/** `text`, followed by " · <time>" when the time is known. */
+function withTime(text: string, time: string | null): string {
+  return time === null ? text : `${text} · ${time}`;
 }

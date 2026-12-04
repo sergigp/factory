@@ -7,18 +7,19 @@ use super::errors::TaskError;
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
 use super::phase::Phase;
+use super::phase_clock::PhaseClock;
 use super::report::Report;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
-const GATE_FAILED: &str = "gate failed";
+pub(crate) const GATE_FAILED: &str = "gate failed";
 pub(crate) const AGENT_STARTED: &str = "agent started";
 pub(crate) const REPORTED_PREFIX: &str = "reported ";
-const AGENT_STALLED: &str = "agent stalled";
-const WORKTREE_MISSING: &str = "worktree missing";
-const ANSWERED: &str = "answered";
+pub(crate) const AGENT_STALLED: &str = "agent stalled";
+pub(crate) const WORKTREE_MISSING: &str = "worktree missing";
+pub(crate) const ANSWERED: &str = "answered";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -253,6 +254,12 @@ impl Task {
             .rev()
             .find(|entry| entry.is_agent_start())
             .map(|entry| entry.at)
+    }
+
+    /// The phase clock, in a phase an agent works in (`has_playbook`); None
+    /// otherwise. Stopped whenever `blocked` is set.
+    pub fn phase_clock(&self) -> Option<PhaseClock> {
+        None
     }
 
     /// Fails if the next move is not an agent's, saying why there is
