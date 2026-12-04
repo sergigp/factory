@@ -180,6 +180,7 @@ function Description({ task }: { task: Task }) {
       </>
     );
   }
+  const nothingToSave = text.trim() === "" || text.trim() === task.description;
   return (
     <div className="form">
       <label htmlFor="task-description" className="strong">
@@ -187,7 +188,7 @@ function Description({ task }: { task: Task }) {
       </label>
       <textarea id="task-description" className="input" rows={4} value={text} onChange={(event) => setText(event.target.value)} />
       <div className="actions">
-        <button type="button" className="button primary" onClick={() => save(text)}>
+        <button type="button" className="button primary" disabled={nothingToSave} onClick={() => save(text)}>
           Save description
         </button>
       </div>

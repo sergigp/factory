@@ -155,6 +155,17 @@ it("should edit the description of a backlog task", async () => {
   expect((await boardTask("archive-done-todos")).description).toEqual(EDITED_ARCHIVE);
 });
 
+it("should not save a blank or unchanged description", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  const untouched = within(aside()).getByRole("button", { name: "Save description" }).hasAttribute("disabled");
+  await user.clear(within(aside()).getByLabelText("Description"));
+
+  expect([untouched, within(aside()).getByRole("button", { name: "Save description" }).hasAttribute("disabled")]).toEqual([true, true]);
+});
+
 it("should disable Start planning and list the missing items while the project is not ready", async () => {
   theFake().setReadiness("todo-cli", WITHOUT_PLAYBOOKS);
   const user = await renderApp();

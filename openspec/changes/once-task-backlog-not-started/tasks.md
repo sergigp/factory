@@ -15,7 +15,7 @@
 - [x] `it_should_skip_giving_a_title_made_from_an_older_description` (`crates/factory-core/src/domain/services/task_titler.rs`): `give` drops a title whose `from` is no longer the task's description.
 - [x] `it("should edit the description of a backlog task")` (`apps/desktop/src/task/TaskAside.test.tsx`): "Edit description", "Save description" edits the task, says "Description saved." and shows the new description.
 - [x] `it("should say the description was edited")` (`apps/desktop/src/board/task-text.test.ts`): `historySentence` of `edited` is "You edited the description."
-- [ ] `it("should not save a blank or unchanged description")` (`TaskAside.test.tsx`): "Save description" disabled when blank or unchanged.
+- [x] `it("should not save a blank or unchanged description")` (`TaskAside.test.tsx`): "Save description" disabled when blank or unchanged.
 - [ ] `it("should discard the changes")` (`TaskAside.test.tsx`): "Discard changes" restores the description and sends nothing.
 - [ ] `it("should fail to edit if the factory refuses, and keep what was typed")` (`TaskAside.test.tsx`): the refusal in the banner, the typed text kept.
 - [ ] `it("should not offer to edit a task past the backlog")` (`TaskAside.test.tsx`): no "Edit description" outside the backlog.
