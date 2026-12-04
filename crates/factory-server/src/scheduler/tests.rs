@@ -3,7 +3,7 @@
 //! itself, so nothing here depends on when the server would make one.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use chrono::{DateTime, Duration as Ago, Utc};
@@ -49,7 +49,8 @@ use super::file_pause_repository::FilePauseRepository;
 use super::{Problem, Scheduler, key};
 use crate::events::{Event, EventBus, EventKind};
 use crate::test_support::{
-    Hold, LONG, SlowToCheck, asks_a_human, in_worktree, project, report, started, waiting,
+    Hold, LONG, SlowToCheck, StoppableAgents, asks_a_human, in_worktree, project, report, started,
+    waiting, works_until_stopped,
 };
 
 const PROJECT: &str = "repository";
@@ -1195,6 +1196,170 @@ fn it_should_start_no_agent_until_the_usage_limit_resets() {
 }
 
 #[test]
+fn it_should_stop_the_session_of_a_task_it_halts() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let host = AgentHost::default();
+    let (starts, started_agent) = mpsc::channel();
+    let (agents, stoppable) = stoppable(&host, vec![works_until_stopped(&host, starts)]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler_hosted(&dir, events, stoppable, host.clone(), 3);
+    scheduler.schedule();
+    started_agent.recv_timeout(LONG).unwrap();
+
+    let halt = scheduler.halt(&key(PROJECT, SLUG));
+    let at_work = scheduler.session_log(&key(PROJECT, SLUG));
+    let idle_again = scheduler.wait_idle(LONG);
+    let status = scheduler.status();
+    drop(halt);
+
+    assert_eq!(at_work, None);
+    assert!(idle_again);
+    assert!(host.stops_session(&agents.sessions()[0].log));
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            queue: vec![queued(SLUG, 0)],
+            ..idle(3)
+        })
+    );
+    assert_eq!(
+        all(&mut heard),
+        vec![
+            event(SLUG, EventKind::Changed),
+            event(SLUG, EventKind::AgentStarted),
+            event(SLUG, EventKind::AgentFinished),
+            event(SLUG, EventKind::Changed),
+        ]
+    );
+}
+
+#[test]
+fn it_should_leave_the_other_runs_alone_when_it_halts_one() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 2), waiting("b-second", 1)]);
+    let host = AgentHost::default();
+    let (starts, started_agent) = mpsc::channel();
+    let hold = Hold::new();
+    let scripts = by_task(vec![
+        ("a-first", works_until_stopped(&host, starts)),
+        ("b-second", hold.then(asks_a_human(&tasks))),
+    ]);
+    let (agents, stoppable) = stoppable(&host, scripts);
+    let scheduler = scheduler_hosted(&dir, EventBus::new(), stoppable, host.clone(), 3);
+    scheduler.schedule();
+    started_agent.recv_timeout(LONG).unwrap();
+    hold.wait_for(1);
+
+    let halt = scheduler.halt(&key(PROJECT, "a-first"));
+    let other = scheduler.session_log(&key(PROJECT, "b-second"));
+    hold.release(1);
+    let idle_again = scheduler.wait_idle(LONG);
+    drop(halt);
+
+    assert!(other.is_some_and(|log| !host.stops_session(&log)));
+    assert!(idle_again);
+    let mut tried = started(&agents);
+    tried.sort();
+    assert_eq!(tried, vec!["a-first", "b-second"]);
+    assert_eq!(
+        blocked(&tasks),
+        vec![
+            ("a-first".to_string(), None),
+            ("b-second".to_string(), Some("a question".to_string()))
+        ]
+    );
+}
+
+#[test]
+fn it_should_start_no_further_agent_for_a_task_halted_while_getting_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let preflight = Hold::new();
+    let slow = Arc::new(SlowToCheck {
+        agents: agents.clone(),
+        checking: preflight.pause(),
+    });
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler_over(&dir, events, slow, 3);
+    scheduler.schedule();
+    preflight.wait_for(1);
+
+    let halt = scheduler.halt(&key(PROJECT, SLUG));
+    preflight.release(1);
+    let idle_again = scheduler.wait_idle(LONG);
+    drop(halt);
+
+    assert!(idle_again);
+    assert_eq!(started(&agents), Vec::<String>::new());
+    assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
+    assert_eq!(all(&mut heard), vec![]);
+}
+
+#[test]
+fn it_should_start_no_run_for_a_halted_task() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 3);
+
+    let halt = scheduler.halt(&key(PROJECT, SLUG));
+    scheduler.schedule();
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+    let halted = scheduler.wait_idle(LONG).then(|| started(&agents));
+    drop(halt);
+    scheduler.schedule();
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "already-running",
+            "an agent is already running task 'add-due-dates'"
+        ))
+    );
+    assert_eq!(halted, Some(vec![]));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_not_start_again_a_task_whose_cancel_was_refused() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let host = AgentHost::default();
+    let (starts, started_agent) = mpsc::channel();
+    let (agents, stoppable) = stoppable(&host, vec![works_until_stopped(&host, starts)]);
+    let scheduler = scheduler_hosted(&dir, EventBus::new(), stoppable, host.clone(), 3);
+    scheduler.schedule();
+    started_agent.recv_timeout(LONG).unwrap();
+
+    scheduler
+        .halt(&key(PROJECT, SLUG))
+        .refused(&work_would_be_lost());
+    assert!(scheduler.wait_idle(LONG));
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![QueuedTaskView {
+                problem: Some(format!(
+                    "the agent was stopped for a cancel that was refused: {}",
+                    work_would_be_lost().message
+                )),
+                ..queued(SLUG, 0)
+            }],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
 fn it_should_wait_fifteen_minutes_if_the_usage_limit_gives_no_reset_time() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);
@@ -1416,6 +1581,26 @@ fn it_should_not_start_the_next_phase_while_waiting_for_the_usage_limit() {
     );
 }
 
+#[test]
+fn it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 0);
+
+    scheduler
+        .halt(&key(PROJECT, SLUG))
+        .refused(&work_would_be_lost());
+
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![queued(SLUG, 0)],
+            ..idle(0)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
@@ -1450,11 +1635,22 @@ fn scheduler_over(
     agents: Arc<dyn AgentRunner>,
     max_agents: usize,
 ) -> Scheduler {
+    scheduler_hosted(dir, events, agents, AgentHost::default(), max_agents)
+}
+
+/// The scheduler of the factory in `dir`, whose agents `host` starts.
+fn scheduler_hosted(
+    dir: &TestFactoryDir,
+    events: EventBus,
+    agents: Arc<dyn AgentRunner>,
+    host: AgentHost,
+    max_agents: usize,
+) -> Scheduler {
     Scheduler::new(
         api(dir, agents),
         events,
         Arc::new(FilePauseRepository::new(dir.home())),
-        AgentHost::default(),
+        host,
         Arc::new(FixedClock::new(scheduler_now())),
         max_agents,
     )
@@ -1504,6 +1700,54 @@ fn at(time: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(time)
         .unwrap()
         .with_timezone(&Utc)
+}
+
+/// Agents that run `scripts` and fail as the real runner does once `host`
+/// stops their session.
+fn stoppable(
+    host: &AgentHost,
+    scripts: Vec<AgentScript>,
+) -> (Arc<InMemoryAgentRunner>, Arc<StoppableAgents>) {
+    let agents = Arc::new(InMemoryAgentRunner::with(scripts));
+    let stoppable = Arc::new(StoppableAgents {
+        agents: agents.clone(),
+        host: host.clone(),
+    });
+    (agents, stoppable)
+}
+
+/// The script of the task each session is for: every session takes its
+/// task's.
+fn by_task(scripts: Vec<(&str, AgentScript)>) -> Vec<AgentScript> {
+    let count = scripts.len();
+    let scripts: Arc<Mutex<Vec<(String, AgentScript)>>> = Arc::new(Mutex::new(
+        (scripts.into_iter())
+            .map(|(task, script)| (task.to_string(), script))
+            .collect(),
+    ));
+    (0..count)
+        .map(|_| {
+            let scripts = scripts.clone();
+            let script: AgentScript = Box::new(move |session| {
+                let mine = {
+                    let mut scripts = scripts.lock().unwrap();
+                    let at = (scripts.iter())
+                        .position(|(task, _)| *task == session.slug.to_string())
+                        .unwrap();
+                    scripts.remove(at).1
+                };
+                mine(session)
+            });
+            script
+        })
+        .collect()
+}
+
+fn work_would_be_lost() -> ApiError {
+    ApiError::new(
+        "work-would-be-lost",
+        "the task's worktree has 3 uncommitted file(s) that would be lost; commit them or pass --force",
+    )
 }
 
 fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {

@@ -8,12 +8,12 @@
 
 - [x] `it_should_stop_the_agent_at_work_on_a_task_it_cancels` (`crates/factory-server/src/http/tests.rs`): `POST …/cancel` halts the task in the scheduler, which stops its session through `AgentHost::stop_session`, before cancelling; the stopped run records no stall, no problem, no `run-failed`.
 - [x] `it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused` (`http/tests.rs`): a refused cancel that stopped an agent records "the agent was stopped for a cancel that was refused: <message>" through `Halt::refused`, and no pass restarts the task.
-- [ ] `it_should_stop_the_session_of_a_task_it_halts` (`crates/factory-server/src/scheduler/tests.rs`): `halt` waits for the session to end (up to `HALT_GRACE`); status lists nothing running; no problem, no `RunFailed`.
-- [ ] `it_should_leave_the_other_runs_alone_when_it_halts_one` (`scheduler/tests.rs`): halting one task leaves the other task's session at work until it ends as scripted.
-- [ ] `it_should_start_no_further_agent_for_a_task_halted_while_getting_ready` (`scheduler/tests.rs`): `may_go_on` says no for a halted run; a run held in its preflight starts no agent once released.
-- [ ] `it_should_start_no_run_for_a_halted_task` (`scheduler/tests.rs`): `admit` passes over and `reserve` refuses (`already-running`) a key in `State.halted`; dropping the `Halt` lets a pass start it.
-- [ ] `it_should_not_start_again_a_task_whose_cancel_was_refused` (`scheduler/tests.rs`): `Halt::refused` after a stop records the problem; the queue shows it and `schedule` starts nothing.
-- [ ] `it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused` (`scheduler/tests.rs`): `refused` of a `Halt` that stopped nothing records nothing.
+- [x] `it_should_stop_the_session_of_a_task_it_halts` (`crates/factory-server/src/scheduler/tests.rs`): `halt` waits for the session to end (up to `HALT_GRACE`); status lists nothing running; no problem, no `RunFailed`.
+- [x] `it_should_leave_the_other_runs_alone_when_it_halts_one` (`scheduler/tests.rs`): halting one task leaves the other task's session at work until it ends as scripted.
+- [x] `it_should_start_no_further_agent_for_a_task_halted_while_getting_ready` (`scheduler/tests.rs`): `may_go_on` says no for a halted run; a run held in its preflight starts no agent once released.
+- [x] `it_should_start_no_run_for_a_halted_task` (`scheduler/tests.rs`): `admit` passes over and `reserve` refuses (`already-running`) a key in `State.halted`; dropping the `Halt` lets a pass start it.
+- [x] `it_should_not_start_again_a_task_whose_cancel_was_refused` (`scheduler/tests.rs`): `Halt::refused` after a stop records the problem; the queue shows it and `schedule` starts nothing.
+- [x] `it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused` (`scheduler/tests.rs`): `refused` of a `Halt` that stopped nothing records nothing.
 - [ ] `it("should show a column per phase with its tasks, the latest first")` (changed, `apps/desktop/src/board/Board.test.tsx`): `Board` keeps cancelled tasks and puts them in the Closed column ("Closed · 5").
 - [ ] `it("should count the tasks in progress and no cancelled tasks")` (`Board.test.tsx`): the "<n> cancelled" link is removed from the top bar.
 - [ ] `it("should open the settings and a new task")` (`Board.test.tsx`): replaces the test that opened the cancelled dialog; delete `CancelledDialog.tsx`, `CancelledDialog.test.tsx`, its use in `App.tsx` and `{ name: "cancelled" }` in `app-context.ts`.
