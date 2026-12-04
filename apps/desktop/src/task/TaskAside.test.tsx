@@ -58,6 +58,14 @@ it("should show the phase of a cancelled task", async () => {
   expect([phaseLines(), screen.queryByRole("list", { name: "Phases" })]).toEqual([["Cancelled", "In this phase: 4d"], null]);
 });
 
+it("should show the phase without the time if the history does not say when it entered it", async () => {
+  const detail = await theFake().task("yarrtube", "subtitle-language-picker");
+
+  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+
+  expect(phaseLines()).toEqual(["Publishing"]);
+});
+
 it("should approve the plan and go back to the board", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
