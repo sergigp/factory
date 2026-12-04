@@ -635,6 +635,27 @@ fn it_should_fail_to_title_if_the_agent_answers_nothing() {
 }
 
 #[test]
+fn it_should_fail_to_title_if_the_task_is_missing() {
+    let dir = TestFactoryDir::new();
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+    );
+    assert_eq!(agent.prompts(), Vec::<String>::new());
+}
+
+#[test]
 fn it_should_record_the_outcome_of_a_phase() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[task_in(Phase::Building)]);

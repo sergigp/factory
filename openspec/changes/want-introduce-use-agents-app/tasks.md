@@ -12,7 +12,7 @@
 - [x] `it_should_skip_titling_if_the_task_has_a_title` (`api/tests.rs`): a titled task is answered as it is without asking the agent.
 - [x] `it_should_fail_to_title_if_the_agent_fails` (`api/tests.rs`): an agent error is `title-failed` and the task is unchanged.
 - [x] `it_should_fail_to_title_if_the_agent_answers_nothing` (`api/tests.rs`): a blank answer is `title-failed` and the task is unchanged.
-- [ ] `it_should_fail_to_title_if_the_task_is_missing` (`api/tests.rs`): `not-found`, the agent not asked.
+- [x] `it_should_fail_to_title_if_the_task_is_missing` (`api/tests.rs`): `not-found`, the agent not asked.
 - [ ] `it_should_show_the_title_before_the_description` (`views/task_view.rs`): the task text has a `title:` line before `description:` only when titled.
 - [ ] `it_should_title_an_added_task_soon_after` (`crates/factory-server/src/http/tests.rs`): after a `POST …/tasks` answered with no title, the server titles the task in the background and publishes `changed`.
 - [ ] `it_should_keep_an_added_task_untitled_if_the_agent_fails` (`http/tests.rs`): a failing title agent leaves the add and the task as before, and says the failure on the error stream.
