@@ -7,7 +7,7 @@
 ## Behaviour
 
 - [x] `api/tests.rs`: `it_should_give_the_time_in_the_phase_of_a_task_at_work`: a planning task entered at +60 s with an agent running has `phase_clock` `{ seconds: 0, since: +60 s }`.
-- [ ] `api/tests.rs`: `it_should_count_only_the_current_phase`: a task approved into building at +7200 s has `{ seconds: 0, since: +7200 s }`.
+- [x] `api/tests.rs`: `it_should_count_only_the_current_phase`: a task approved into building at +7200 s has `{ seconds: 0, since: +7200 s }`.
 - [ ] `api/tests.rs`: `it_should_stop_the_phase_clock_while_the_task_waits_on_a_human`: needs-human at +600 s, blocked → `{ seconds: 600, since: None }`.
 - [ ] `api/tests.rs`: `it_should_start_the_phase_clock_again_once_a_human_answers`: answered at +3600 s → `{ seconds: 600, since: +3600 s }`.
 - [ ] `api/tests.rs`: `it_should_keep_the_phase_clock_running_while_the_gate_fails_under_the_cap`: one gate failed in building → the clock still runs from the phase entry.

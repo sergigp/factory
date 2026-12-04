@@ -947,6 +947,34 @@ fn it_should_give_the_time_in_the_phase_of_a_task_at_work() {
 }
 
 #[test]
+fn it_should_count_only_the_current_phase() {
+    let dir = TestFactoryDir::new();
+    let approved = Task {
+        history: [
+            some_task().history,
+            vec![
+                happened_at(0, "started", Phase::Backlog, Phase::Planning),
+                happened_at(3600, "done", Phase::Planning, Phase::ReadyToBuild),
+                happened_at(7200, "approved", Phase::ReadyToBuild, Phase::Building),
+            ],
+        ]
+        .concat(),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&approved));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(0, Some("2026-01-01T02:00:00+00:00"))),
+            ..TaskView::from(approved)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(
@@ -2074,6 +2102,21 @@ fn agent_started_at(seconds: i64) -> HistoryEntry {
         from: Phase::Building,
         to: Phase::Building,
         note: None,
+    }
+}
+
+/// The reply of a list of one idle task, shown as `view`.
+fn listed(view: TaskView) -> Result<Reply, ApiError> {
+    Ok(Reply::Tasks(TaskListView {
+        tasks: vec![view],
+        waiting_only: false,
+    }))
+}
+
+fn phase_clock(seconds: u64, since: Option<&str>) -> PhaseClockView {
+    PhaseClockView {
+        seconds,
+        since: since.map(String::from),
     }
 }
 
