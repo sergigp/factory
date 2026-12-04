@@ -19,7 +19,7 @@
 - [x] `it("should discard the changes")` (`TaskAside.test.tsx`): "Discard changes" restores the description and sends nothing.
 - [x] `it("should fail to edit if the factory refuses, and keep what was typed")` (`TaskAside.test.tsx`): the refusal in the banner, the typed text kept.
 - [x] `it("should not offer to edit a task past the backlog")` (`TaskAside.test.tsx`): no "Edit description" outside the backlog.
-- [ ] `it("should edit a task")` (`apps/desktop/src/api/http-factory.test.ts`): `edit` posts `{description}` to `…/tasks/<slug>/edit`.
+- [x] `it("should edit a task")` (`apps/desktop/src/api/http-factory.test.ts`): `edit` posts `{description}` to `…/tasks/<slug>/edit`.
 
 ## End to end
 
