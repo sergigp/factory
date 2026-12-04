@@ -33,8 +33,8 @@ ClaudeAgentRunner:
 - [x] `it_should_say_the_agent_ended_if_its_rate_limit_was_allowed`: allowed event and successful result → `Completed`.
 
 FilePauseRepository:
-- [ ] `it_should_find_the_usage_limit_wait_that_was_saved`: round trip and exact pretty-printed file text with `usage_limit_resets_at`.
-- [ ] `it_should_find_no_usage_limit_wait_in_a_file_of_an_earlier_version`: a file without the field reads as no wait.
+- [x] `it_should_find_the_usage_limit_wait_that_was_saved`: round trip and exact pretty-printed file text with `usage_limit_resets_at`.
+- [x] `it_should_find_no_usage_limit_wait_in_a_file_of_an_earlier_version`: a file without the field reads as no wait.
 
 ## End to end
 
