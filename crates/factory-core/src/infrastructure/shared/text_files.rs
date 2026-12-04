@@ -265,6 +265,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_fail_to_read_the_tail_of_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let text = tail(&dir.path().join("missing.jsonl"), 1024);
+
+        assert_eq!(
+            text.map_err(|error| error.to_string()),
+            Err(format!(
+                "could not read {}",
+                dir.path().join("missing.jsonl").display()
+            ))
+        );
+    }
+
     fn file(path: &str, content: &str) -> TextFile {
         TextFile {
             path: path.to_string(),
