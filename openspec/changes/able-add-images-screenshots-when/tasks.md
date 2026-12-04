@@ -9,7 +9,7 @@
 - [x] `it_should_accept_an_image_up_to_10_mib` (`domain/attachment/image_bytes.rs`): 1 byte and exactly 10 MiB are accepted.
 - [x] `it_should_number_the_name_given` (`domain/attachment/attachment_name.rs`): the number is written with at least two digits, the extension comes from the media type.
 - [x] `it_should_number_attachments_in_the_order_attached` (`api/tests.rs`): the next attachment takes the highest number plus one.
-- [ ] `it_should_keep_only_safe_characters_of_the_name_given` (`attachment_name.rs`): folders and extension dropped, lowercased, runs of other characters as one `-`, trimmed, cut to 40.
+- [x] `it_should_keep_only_safe_characters_of_the_name_given` (`attachment_name.rs`): folders and extension dropped, lowercased, runs of other characters as one `-`, trimmed, cut to 40.
 - [ ] `it_should_name_an_image_without_a_usable_name_image` (`attachment_name.rs`): an empty stem becomes `image`.
 - [ ] `it_should_read_a_stored_name` (`attachment_name.rs`): stored names parse with their number and media type; other file names are `None`.
 - [ ] `it_should_attach_to_a_blocked_task_and_to_a_plan_waiting_for_review` (`api/tests.rs`): a blocked task and a task in ready-to-build accept images.

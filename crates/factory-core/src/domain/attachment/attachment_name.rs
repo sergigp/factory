@@ -65,11 +65,13 @@ fn stem(given: &str) -> String {
         .and_then(|stem| stem.to_str())
         .unwrap_or(FALLBACK_STEM)
         .to_lowercase();
-    file_stem
+    let safe = file_stem
         .split(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit())
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
-        .join("-")
+        .join("-");
+    let cut: String = safe.chars().take(MAX_STEM_CHARS).collect();
+    cut.trim_end_matches('-').to_string()
 }
 
 /// The media type a stored name's extension stands for.
@@ -115,6 +117,27 @@ mod tests {
                 (3, "03-photo.jpg".to_string()),
                 (4, "04-anim.gif".to_string()),
                 (5, "05-shot.webp".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_keep_only_safe_characters_of_the_name_given() {
+        let names: Vec<String> = [
+            "/tmp/My Mockup (v2).JPEG".to_string(),
+            "C:__Shots__--Ünder  the hood--.png".to_string(),
+            format!("{}.png", "a".repeat(60)),
+        ]
+        .iter()
+        .map(|given| AttachmentName::numbered(2, given, MediaType::Jpeg).to_string())
+        .collect();
+
+        assert_eq!(
+            names,
+            vec![
+                "02-my-mockup-v2.jpg".to_string(),
+                "02-c-shots-nder-the-hood.jpg".to_string(),
+                format!("02-{}.jpg", "a".repeat(40)),
             ]
         );
     }
