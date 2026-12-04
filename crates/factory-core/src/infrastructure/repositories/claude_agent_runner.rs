@@ -437,6 +437,24 @@ mod tests {
     }
 
     #[test]
+    fn it_should_say_the_agent_hit_the_usage_limit_with_the_reset_time_of_its_rate_limit_event() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = prints(dir.path(), &[RATE_LIMIT_REJECTED, RESULT_LIMITED], 1);
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+
+        assert_eq!(
+            exit,
+            AgentExit::UsageLimited(Some(
+                DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc)
+            ))
+        );
+    }
+
+    #[test]
     fn it_should_say_the_agent_hit_the_usage_limit_without_a_reset_time() {
         let dir = tempfile::tempdir().unwrap();
         let agent = prints(dir.path(), &["not json", RESULT_LIMITED], 1);

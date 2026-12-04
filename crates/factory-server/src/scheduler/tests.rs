@@ -1213,6 +1213,26 @@ fn it_should_wait_fifteen_minutes_if_the_usage_limit_gives_no_reset_time() {
 }
 
 #[test]
+fn it_should_wait_fifteen_minutes_if_the_usage_limit_resets_now() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![hits_the_usage_limit(Some(
+        scheduler_now(),
+    ))]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler
+            .status()
+            .map(|status| status.usage_limit_resets_at),
+        Ok(Some("2026-12-04T18:45:00Z".to_string()))
+    );
+}
+
+#[test]
 fn it_should_keep_waiting_for_the_usage_limit_after_a_restart() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
@@ -1243,6 +1263,24 @@ fn it_should_start_agents_again_once_the_usage_limit_resets() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
     save_usage_limit_wait(&dir, "2026-12-04T18:00:00Z");
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    let reset = scheduler
+        .status()
+        .map(|status| status.usage_limit_resets_at);
+    scheduler.schedule();
+
+    assert_eq!(reset, Ok(None));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_start_agents_again_at_the_moment_the_usage_limit_resets() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    save_usage_limit_wait(&dir, "2026-12-04T18:30:00Z");
     let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
     let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
 
