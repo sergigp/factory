@@ -158,6 +158,17 @@ it("should show a closed task quietly, with when it closed", async () => {
   expect(screen.getByText(/^Closed \d+ \w+$/)).toBeInTheDocument();
 });
 
+it("should show a cancelled card quietly with the day it was cancelled", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("remote-sync")), updated_at: "2026-11-28T12:00:00Z" }} readiness={READY} />);
+
+  const card = screen.getByRole("article");
+  expect([card.classList.contains("card-quiet"), buttonNames(), Array.from(card.querySelectorAll("p")).map((line) => line.textContent)]).toEqual([
+    true,
+    ["Sync todos with a remote server."],
+    ["Cancelled 28 Nov"],
+  ]);
+});
+
 function buttonNames(): string[] {
   return screen.getAllByRole("button").map((button) => button.textContent ?? "");
 }

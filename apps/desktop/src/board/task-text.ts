@@ -1,4 +1,4 @@
-import { clock, elapsed, lasted } from "../app/time";
+import { clock, elapsed, lasted, shortDate } from "../app/time";
 import type {
   AgentSession,
   HistoryEntry,
@@ -68,8 +68,8 @@ export function phaseLabel(phase: Phase): string {
 }
 
 /** "Closed <day> <Mon>" or "Cancelled <day> <Mon>" for a task the factory is done with; undefined otherwise. */
-export function endedLabel(_task: Task): string | undefined {
-  return undefined;
+export function endedLabel(task: Task): string | undefined {
+  return task.phase === "closed" || task.phase === "cancelled" ? `${phaseLabel(task.phase)} ${shortDate(task.updated_at)}` : undefined;
 }
 
 /** When the task entered `phase`: the `at` of the latest history entry that

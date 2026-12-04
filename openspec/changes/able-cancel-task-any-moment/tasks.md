@@ -18,7 +18,7 @@
 - [x] `it("should count the tasks in progress and no cancelled tasks")` (`Board.test.tsx`): the "<n> cancelled" link is removed from the top bar.
 - [x] `it("should open the settings and a new task")` (`Board.test.tsx`): replaces the test that opened the cancelled dialog; delete `CancelledDialog.tsx`, `CancelledDialog.test.tsx`, its use in `App.tsx` and `{ name: "cancelled" }` in `app-context.ts`.
 - [x] `it("should show the columns of a project whose only tasks are cancelled")` (`Board.test.tsx`): the empty state shows only for a project with no task at all.
-- [ ] `it("should show a cancelled card quietly with the day it was cancelled")` (`apps/desktop/src/board/TaskCard.test.tsx`): a cancelled card is quiet and shows `endedLabel(task)`, no status line, no button.
+- [x] `it("should show a cancelled card quietly with the day it was cancelled")` (`apps/desktop/src/board/TaskCard.test.tsx`): a cancelled card is quiet and shows `endedLabel(task)`, no status line, no button.
 - [ ] `it("should say when a task the factory is done with ended")` (`apps/desktop/src/board/task-text.test.ts`): `endedLabel` gives "Closed <day> <Mon>", "Cancelled <day> <Mon>", or undefined.
 - [ ] `it("should say the agent at work is stopped")` (`apps/desktop/src/dialogs/CancelDialog.test.tsx`): the cancel dialog lists "The agent at work on it is stopped." first while `agent_running`.
 
