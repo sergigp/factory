@@ -4,7 +4,7 @@ import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openInEditor } from "../app/open-outside";
 import { messageOf } from "../app/useBoard";
-import { phaseLabel } from "../board/task-text";
+import { phaseLabel, taskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
 
 /** Cancels a task. If the factory refuses to protect uncommitted work, it
@@ -37,7 +37,7 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
   return (
     <Dialog
       title="Cancel this task?"
-      subtitle={`${task.description} · in ${phaseLabel(task.phase)}`}
+      subtitle={`${taskHeading(task)} · in ${phaseLabel(task.phase)}`}
       onClose={onClose}
       footer={
         <>
