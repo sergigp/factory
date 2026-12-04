@@ -1100,6 +1100,62 @@ fn it_should_stop_the_phase_clock_when_the_worktree_is_lost() {
 }
 
 #[test]
+fn it_should_stop_the_phase_clock_when_stalled_agents_pass_the_round_cap() {
+    let dir = TestFactoryDir::new();
+    let capped = Task {
+        failed_gates: 3,
+        blocked: Some("round cap reached in building; the agent left no report".to_string()),
+        history: building_with(
+            [60, 120, 180]
+                .map(|at| happened_at(at, "agent stalled", Phase::Building, Phase::Building))
+                .to_vec(),
+        ),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&capped));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(180, None)),
+            ..TaskView::from(capped)
+        })
+    );
+}
+
+#[test]
+fn it_should_count_the_rounds_again_once_a_human_answers() {
+    let dir = TestFactoryDir::new();
+    let resumed = Task {
+        failed_gates: 1,
+        history: building_with(
+            [60, 120, 180]
+                .map(|at| happened_at(at, "gate failed", Phase::Building, Phase::Building))
+                .into_iter()
+                .chain([
+                    happened_at(600, "answered", Phase::Building, Phase::Building),
+                    happened_at(660, "gate failed", Phase::Building, Phase::Building),
+                ])
+                .collect(),
+        ),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&resumed));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(180, Some("2026-01-01T00:10:00+00:00"))),
+            ..TaskView::from(resumed)
+        })
+    );
+}
+
+#[test]
 fn it_should_start_the_phase_clock_stopped_after_a_plan_gap() {
     let dir = TestFactoryDir::new();
     let replanning = Task {
