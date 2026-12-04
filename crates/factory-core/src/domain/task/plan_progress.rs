@@ -23,3 +23,22 @@ impl PlanProgress {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_count_ticked_and_open_checkboxes() {
+        let progress = PlanProgress::of(
+            "## Tasks\n\n\
+             - [x] one\n\
+             - [ ] two\n\
+             - [x] three\n\
+             - [ ] four\n\
+             - [ ] five\n",
+        );
+
+        assert_eq!(progress, Some(PlanProgress { done: 2, total: 5 }));
+    }
+}
