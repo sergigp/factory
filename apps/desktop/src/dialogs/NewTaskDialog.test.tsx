@@ -165,6 +165,57 @@ it("should take an image pasted into the description", async () => {
   expect([thumbnailNames(), screen.getByLabelText("What do you want?")]).toEqual([["screenshot.png"], expect.objectContaining({ value: "The list overflows" })]);
 });
 
+it("should take an image dropped on the description", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows", "overflow");
+
+  fireEvent.drop(screen.getByLabelText("What do you want?"), { dataTransfer: carrying(image("screenshot.png", "image/png")) });
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await attachedNames("overflow")).toEqual(["01-screenshot.png"]);
+});
+
+it("should drop an image removed before adding", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows", "overflow");
+
+  await user.upload(screen.getByLabelText("Add images"), [image("bug.png", "image/png"), image("mockup.jpg", "image/jpeg")]);
+  await user.click(screen.getByRole("button", { name: "Remove bug.png" }));
+  const thumbnails = thumbnailNames();
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect([thumbnails, await attachedNames("overflow")]).toEqual([["mockup.jpg"], ["01-mockup.jpg"]]);
+});
+
+it("should say why a file is not taken", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows", "overflow");
+
+  fireEvent.drop(screen.getByLabelText("What do you want?"), { dataTransfer: carrying(image("notes.pdf", "application/pdf")) });
+  const shown = [within(screen.getByRole("dialog")).queryByText("notes.pdf is not a PNG, JPEG, GIF or WebP image"), thumbnailNames()];
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect([shown, await attachedNames("overflow")]).toEqual([[expect.any(HTMLElement), []], []]);
+});
+
+it("should keep the task added and not plan it if an image is refused", async () => {
+  theFake().refuse("attach", new Refusal("cannot attach images to a task in planning"));
+  const user = await renderApp();
+  await describeTask(user, "Archive todos older than a year", "archive-old");
+
+  await user.upload(screen.getByLabelText("Add images"), image("bug.png", "image/png"));
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+
+  const dialog = screen.getByRole("dialog", { name: "New task" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("cannot attach images to a task in planning");
+  expect(dialog).toHaveTextContent("Added to the backlog as archive-old. Not every image was attached.");
+  expect(within(dialog).getAllByRole("button").map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
+  expect((await boardTask("archive-old")).phase).toEqual("backlog");
+});
+
 it("should close without adding anything", async () => {
   const user = await renderApp();
 

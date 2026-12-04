@@ -22,7 +22,10 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
     setBusy(true);
     const done = await app.act(async () => {
       const task = await addTask(app.project, description, slug.trim() || null);
-      await attachImages(app.project, task.slug, images);
+      await attachImages(app.project, task.slug, images).catch((error: unknown) => {
+        setAdded({ task, missed: "images" });
+        throw error;
+      });
       if (start) {
         await startPlanning(app.project, task.slug).catch((error: unknown) => {
           setAdded({ task, missed: "planning" });
@@ -81,7 +84,11 @@ export function NewTaskDialog({ onClose }: { onClose(): void }) {
           void (added ? plan(added.task) : add(true));
         }}
       >
-        {added && <p className="strong">Added to the backlog as {added.task.slug}. Planning did not start.</p>}
+        {added && (
+          <p className="strong">
+            Added to the backlog as {added.task.slug}. {added.missed === "images" ? "Not every image was attached." : "Planning did not start."}
+          </p>
+        )}
         <div className="field">
           <label htmlFor="new-description" className="strong">
             What do you want?
