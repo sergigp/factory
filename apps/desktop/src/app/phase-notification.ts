@@ -5,11 +5,12 @@ type Session = Extract<TimelineEntry, { kind: "session" }>;
 type Gate = Extract<TimelineEntry, { kind: "gate" }>;
 
 /** What the system notification says when an agent's session ends: how
- * its phase went, or null when there is nothing to tell. The session is
- * the newest one with an end: another may have started since. */
+ * its phase went, or null when there is nothing to tell, as when its run
+ * failed since (that has its own notification). The session is the newest
+ * one with an end: another may have started since. */
 export function phaseEndedNotification(task: Task, timeline: TimelineEntry[]): string | null {
   const at = newestEnded(timeline);
-  if (at < 0) {
+  if (at < 0 || timeline[timeline.length - 1].kind === "run-failed") {
     return null;
   }
   const session = timeline[at] as Session;

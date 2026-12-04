@@ -253,6 +253,27 @@ it("should not notify an ended phase that waits on the human", async () => {
   expect(notifications.shown.map((shown) => shown.body)).toEqual(["2 questions for you in Planning."]);
 });
 
+it("should not notify an ended phase whose run failed", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "verification", waits_on: "agent", problem: "task 'add-tags' has no worktree to work in" })])],
+    timeline: async (): Promise<TimelineEntry[]> => [
+      session({ outcome: "done" }),
+      gate(true),
+      history("done", "building", "verification"),
+      { kind: "run-failed", at: "2026-12-04T11:40:00+00:00", phase: "verification", message: "task 'add-tags' has no worktree to work in" },
+    ],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown).toEqual([]);
+});
+
 /** A building session that ended, as the timeline says it. */
 function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>): TimelineEntry {
   return {
