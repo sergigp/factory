@@ -87,7 +87,7 @@ impl TaskListerApi for TaskLister {
             agent_started_at: agent_running.then(|| task.agent_started_at()).flatten(),
             open_questions: self.count_open_questions(&task.slug)?,
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
-            plan_progress: None,
+            plan_progress: self.plan_progress(&task)?,
             task,
         })
     }
@@ -117,7 +117,10 @@ impl TaskLister {
     }
 
     fn plan_progress(&self, task: &Task) -> Result<Option<PlanProgress>, TaskError> {
-        Ok(None)
+        Ok(self
+            .plans
+            .find(task, TASK_LIST)?
+            .and_then(|file| PlanProgress::of(&file.content)))
     }
 }
 
