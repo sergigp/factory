@@ -4,11 +4,11 @@ import type { Readiness, TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
 import { openInEditor } from "../app/open-outside";
-import { clock, useNow } from "../app/time";
+import { clock, timeInPhase, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
-import { historySentence, needOf, phaseLabel, type QueueEntry } from "../board/task-text";
+import { historySentence, needOf, phaseEnteredAt, phaseLabel, statusOf, type QueueEntry } from "../board/task-text";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
@@ -32,6 +32,7 @@ export function TaskAside({
 
   return (
     <aside className="split-aside">
+      <PhaseSection detail={detail} readiness={readiness} queued={queued} />
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
       {need === "blocked" && <Comment slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />}
       {need === "start" && (
@@ -136,6 +137,20 @@ export function TaskAside({
         )}
       </div>
     </aside>
+  );
+}
+
+/** The task's phase as a label, and how long it has been in it. */
+function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null }) {
+  const now = useNow();
+  const { task } = detail;
+  const tone = statusOf(task, readiness, now, queued).tone;
+  const enteredAt = phaseEnteredAt(detail.history, task.phase);
+  return (
+    <section className="field" aria-label="Phase">
+      <span className={`pill phase-label tone-${tone}`}>{phaseLabel(task.phase)}</span>
+      {enteredAt !== undefined && <span className="small muted">In this phase: {timeInPhase(enteredAt, now)}</span>}
+    </section>
   );
 }
 

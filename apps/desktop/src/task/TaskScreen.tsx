@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { PHASES, type ProjectBoard, type Readiness, type SchedulerStatus, type Task, type TaskDetail } from "../api/factory";
+import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useScheduler, useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, needWaitsOnYou, phaseLabel, queueEntry, statusOf, type QueueEntry } from "../board/task-text";
+import { isWaitingOnYou, needOf, needWaitsOnYou, queueEntry, statusOf, type QueueEntry } from "../board/task-text";
 import { ChecksPanel, Sessions } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
@@ -72,7 +72,6 @@ export function TaskScreen({ slug, project }: Props) {
       )}
       {detail.status === "loaded" && (
         <>
-          <PhaseBar task={detail.value.task} readiness={readiness} queued={queued} />
           <div className="split">
             <main className="split-main">
               <div className="tabs" role="tablist" aria-label="Views">
@@ -118,27 +117,6 @@ function TaskTitle({ task, readiness, queued }: { task: Task; readiness: Readine
         status.tone === "agent" && <span className="strong tone-agent">{status.text}</span>
       )}
     </>
-  );
-}
-
-function PhaseBar({ task, readiness, queued }: { task: Task; readiness: Readiness; queued: QueueEntry | null }) {
-  const now = useNow();
-  if (task.phase === "cancelled") {
-    return <p className="phasebar-note">Cancelled</p>;
-  }
-  const current = PHASES.indexOf(task.phase);
-  return (
-    <ol className="phasebar" aria-label="Phases">
-      {PHASES.map((phase, index) => (
-        <li
-          key={phase}
-          className={index < current ? "past" : index === current ? `current tone-${statusOf(task, readiness, now, queued).tone}` : ""}
-          aria-current={index === current ? "step" : undefined}
-        >
-          {phaseLabel(phase)}
-        </li>
-      ))}
-    </ol>
   );
 }
 

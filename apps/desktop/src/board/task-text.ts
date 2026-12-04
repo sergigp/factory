@@ -49,6 +49,13 @@ export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
+/** When the task entered `phase`: the `at` of the latest history entry that
+ * moved it there (from another phase), or of its `created` entry for the
+ * backlog; undefined when the history does not say. */
+export function phaseEnteredAt(history: readonly HistoryEntry[], phase: Phase): string | undefined {
+  return undefined;
+}
+
 /** The task's entry in the scheduler's queue, or null when it waits in
  * none or the scheduler is not known. */
 export function queueEntry(status: SchedulerStatus | null, project: string, slug: string): QueueEntry | null {

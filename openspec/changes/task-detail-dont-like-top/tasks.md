@@ -2,7 +2,7 @@
 
 ## Walking skeleton
 
-- [ ] Add `phaseEnteredAt` to `apps/desktop/src/board/task-text.ts` (returns `undefined`) and `timeInPhase` to `apps/desktop/src/app/time.ts` (returns `"just now"`); add `PhaseSection` to `apps/desktop/src/task/TaskAside.tsx`, rendered first in the side as `<section aria-label="Phase">` with the phase label only; remove `PhaseBar` and its use from `TaskScreen.tsx` and its `.phasebar*` styles from `App.css`, adding `.phase-label`. Update the two TaskScreen tests that read the phase bar ("…where it stands and its phases", "…cancelled task off the phases") only enough to compile and pass, without new assertions. Done when `scripts/run-tests.sh --web` and `cargo build` pass.
+- [x] Add `phaseEnteredAt` to `apps/desktop/src/board/task-text.ts` (returns `undefined`) and `timeInPhase` to `apps/desktop/src/app/time.ts` (returns `"just now"`); add `PhaseSection` to `apps/desktop/src/task/TaskAside.tsx`, rendered first in the side as `<section aria-label="Phase">` with the phase label only; remove `PhaseBar` and its use from `TaskScreen.tsx` and its `.phasebar*` styles from `App.css`, adding `.phase-label`. Update the two TaskScreen tests that read the phase bar ("…where it stands and its phases", "…cancelled task off the phases") only enough to compile and pass, without new assertions. Done when `scripts/run-tests.sh --web` and `cargo build` pass.
 
 ## Behaviour
 

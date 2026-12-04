@@ -45,6 +45,11 @@ export function fullTime(iso: string): string {
   return new Date(iso).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "medium" });
 }
 
+/** How long since `iso`, to the minute: "just now", "1m", "1h 5m", "2d 3h". */
+export function timeInPhase(iso: string, now: Date): string {
+  return "just now";
+}
+
 /** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */
 export function elapsed(iso: string, now: Date): string {
   const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
