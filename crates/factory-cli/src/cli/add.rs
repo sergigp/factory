@@ -24,7 +24,8 @@ pub fn run(
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        client, config_repository, slug, some_config, some_task, task_repository,
+        attachments_of, client, config_repository, image_file, slug, some_config, some_task,
+        task_repository,
     };
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
@@ -75,6 +76,34 @@ mod tests {
             })
         );
         assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    }
+
+    #[test]
+    fn it_should_add_a_task_with_its_images() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        config_repository(&dir, &some_config());
+        let images = [
+            image_file(&dir, "bug.png", &[1, 2, 3]),
+            image_file(&dir, "mockup.JPG", &[4, 5]),
+        ];
+
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            images.to_vec(),
+        );
+
+        assert_eq!(response, Ok(TaskView::from(some_task())));
+        assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+        assert_eq!(
+            attachments_of(&dir),
+            vec![
+                ("01-bug.png".to_string(), vec![1, 2, 3]),
+                ("02-mockup.jpg".to_string(), vec![4, 5]),
+            ]
+        );
     }
 
     #[test]

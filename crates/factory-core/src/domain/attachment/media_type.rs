@@ -32,8 +32,14 @@ impl MediaType {
     }
 
     /// `png`, `jpg`, `jpeg`, `gif`, `webp`, any case; `None` for any other.
-    pub fn from_extension(_extension: &str) -> Option<Self> {
-        None
+    pub fn from_extension(extension: &str) -> Option<Self> {
+        match extension.to_ascii_lowercase().as_str() {
+            "png" => Some(MediaType::Png),
+            "jpg" | "jpeg" => Some(MediaType::Jpeg),
+            "gif" => Some(MediaType::Gif),
+            "webp" => Some(MediaType::Webp),
+            _ => None,
+        }
     }
 
     pub fn as_str(self) -> &'static str {
