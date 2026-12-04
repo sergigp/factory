@@ -13,6 +13,7 @@ const DUE_DATES = "Set a due date on a todo and see what is overdue.";
 const COMPLETIONS = "Generate shell completions for bash, zsh and fish.";
 const ARCHIVE = "Move finished todos out of the main list into an archive file.";
 const EDITED_ARCHIVE = "Move finished todos into an archive file, one per month.";
+const PRIORITY = "Give each todo a priority and sort by it.";
 
 it("should show the task's details and its history, the latest first", async () => {
   const user = await renderApp();
@@ -256,6 +257,20 @@ it("should fail to answer a blocked task if the factory refuses", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("task is not blocked");
   expect(screen.getByRole("button", { name: "Answer and resume building" })).toBeEnabled();
+});
+
+it("should send the decision on a plan gap to the planner", async () => {
+  await sendBackForAPlanGap();
+  const user = await renderApp();
+  await openTask(user, PRIORITY);
+
+  await user.type(screen.getByLabelText("Your decision for the planner"), "Keep --priority, the name the repo uses");
+  await user.click(screen.getByRole("button", { name: "Send decision, plan again" }));
+
+  expect(await screen.findByText("Decision sent. An agent resumed planning.")).toHaveRole("status");
+  const detail = await theFake().task("todo-cli", "priority-levels");
+  const answered = [...detail.history].reverse().find((entry) => entry.event === "answered");
+  expect([detail.task.phase, detail.task.blocked, answered?.note]).toEqual(["planning", null, "Keep --priority, the name the repo uses"]);
 });
 
 it("should start planning a backlog task", async () => {
@@ -624,6 +639,12 @@ function headings(): string[] {
 
 function image(name: string): File {
   return new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+}
+
+/** Decides `priority-levels`' findings so that the plan must change: its
+ * verification agent sends it back to planning for a plan gap. */
+async function sendBackForAPlanGap(): Promise<void> {
+  await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" });
 }
 
 /** What the move section of the side says, line by line. */
