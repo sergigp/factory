@@ -61,6 +61,16 @@ it("should open the task of a card's next move", async () => {
   );
 });
 
+it("should say where a plan gap sent the task back from and offer to decide", async () => {
+  await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" });
+  const sentBack = await boardTask("priority-levels");
+  const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[sentBack]} elsewhere={[]} onProject={() => undefined} />);
+
+  expect(cards()).toEqual(["Give each todo a priority and sort by it. | Sent back from Verification: the plan must change. | Decide"]);
+  await userEvent.click(screen.getByRole("button", { name: "Decide" }));
+  expect(asked.routes).toEqual([{ name: "task", slug: "priority-levels" }]);
+});
+
 it("should open the worktree of a blocked task in VS Code", async () => {
   const window = fakeDesktopWindow();
   const todo = await boardProject("todo-cli");
@@ -148,7 +158,7 @@ it("should point to the other projects where something waits", async () => {
 });
 
 function cards(): string[] {
-  return screen.getAllByRole("article").map((card) =>
+  return screen.queryAllByRole("article").map((card) =>
     [
       within(card).getAllByRole("button")[0]?.textContent,
       ...Array.from(card.querySelectorAll("p")).map((paragraph) => paragraph.textContent),

@@ -87,7 +87,7 @@ it("should send a task back to planning if a finding says the plan must change",
 
   await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" }));
 
-  expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("planning agent");
+  expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("planning blocked");
 });
 
 it("should fail to add if the name is taken", async () => {

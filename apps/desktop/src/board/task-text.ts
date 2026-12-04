@@ -134,7 +134,9 @@ export function needOf(
       ? "questions"
       : task.findings_awaiting_decision > 0
         ? "findings"
-        : "blocked";
+        : task.plan_gap
+          ? "plan-gap"
+          : "blocked";
   }
   if (task.phase === "backlog") {
     return "start";
@@ -180,6 +182,7 @@ export function needWaitsOnYou(need: Need): boolean {
   return [
     "questions",
     "findings",
+    "plan-gap",
     "blocked",
     "plan",
     "not-ready",
@@ -303,6 +306,8 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
       return `The planner has ${count(task.open_questions, "question")} for you.`;
     case "findings":
       return `Verification found ${count(task.findings_awaiting_decision, "thing")} that ${task.findings_awaiting_decision === 1 ? "needs" : "need"} your decision.`;
+    case "plan-gap":
+      return `Sent back from ${phaseLabel(task.plan_gap?.from ?? task.phase)}: the plan must change.`;
     case "plan":
       return "The plan is written and needs your approval before anything is built.";
     case "not-ready":
