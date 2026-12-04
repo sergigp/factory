@@ -18,7 +18,7 @@
 - [x] `it_should_keep_an_added_task_untitled_if_the_agent_fails` (`http/tests.rs`): a failing title agent leaves the add and the task as before, and says the failure on the error stream.
 - [x] `it_should_title_the_open_untitled_tasks_when_it_starts` (`http/tests.rs`): on start the server titles only the untitled tasks that are neither closed nor cancelled, one at a time.
 - [x] `it("should show the task's title in place of its description")` (`apps/desktop/src/board/TaskCard.test.tsx`): the card's button reads the title.
-- [ ] `it("should head a task with its title")` (`board/task-text.test.ts`): `taskHeading` returns the title.
+- [x] `it("should head a task with its title")` (`board/task-text.test.ts`): `taskHeading` returns the title.
 - [ ] `it("should head a task with its description if it has no title")` (`board/task-text.test.ts`): `taskHeading` falls back to the description.
 - [ ] `it("should show the title of a waiting task")` (`board/WaitingStrip.test.tsx`): the strip card's button reads the title.
 - [ ] `it("should head the task with its title and keep the description as tooltip")` (`task/TaskScreen.test.tsx`): header shows the title, tooltip and side the full description.

@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
-import { historySentence, isWaitingOnYou, needOf, needWaitsOnYou, phaseEnteredAt, queueEntry, schedulerLine, sessionSentence, statusOf } from "./task-text";
+import { historySentence, isWaitingOnYou, needOf, needWaitsOnYou, phaseEnteredAt, queueEntry, schedulerLine, sessionSentence, statusOf, taskHeading } from "./task-text";
+
+it("should head a task with its title", () => {
+  expect(taskHeading(task({ title: "Archive done todos", description: "Move finished todos out of the main list." }))).toEqual("Archive done todos");
+});
 
 const NOW = new Date("2026-12-04T12:00:00Z");
 
