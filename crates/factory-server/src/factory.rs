@@ -45,14 +45,14 @@ impl Factory {
             Command::Init => ProjectSelector::directory(&project.directory),
             _ => project.clone(),
         };
-        let added = matches!(command, Command::Add { .. });
+        let titled_again = matches!(command, Command::Add { .. } | Command::Edit { .. });
         let named = command.task().map(String::from);
         let waited_on = named
             .as_deref()
             .and_then(|task| self.waits_on(&project, task));
         let reply = self.api.execute(&project, command)?;
         self.announce(&project, named, waited_on, &reply);
-        if added {
+        if titled_again {
             self.title_soon(&project, &reply);
         }
         Ok(reply)
