@@ -15,6 +15,9 @@ use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
 use crate::domain::agent::run_observer::SilentObserver;
 use crate::domain::agent::task_run::TaskRun;
+use crate::domain::attachment::attachment::Attachment;
+use crate::domain::attachment::attachment_name::AttachmentName;
+use crate::domain::attachment::media_type::MediaType;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::finding::finding_status::FindingStatus;
@@ -35,6 +38,7 @@ use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
+use crate::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
@@ -51,12 +55,13 @@ use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
-    SLUG, after, clock, config_repository, finding, finding_repository, idle, initialise_project,
-    now, playbook, playbook_repository, question, question_repository, ready_for_agents,
-    reported_in, slug, some_config, some_task, task_in, task_log_repository, task_repository,
-    without_playbooks,
+    SLUG, after, attachment_repository, clock, config_repository, finding, finding_repository,
+    idle, initialise_project, now, playbook, playbook_repository, question, question_repository,
+    ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_log_repository,
+    task_repository, without_playbooks,
 };
 use crate::views::advance_view::AdvanceView;
+use crate::views::attachment_view::AttachmentView;
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::gate_view::{GateCheckView, GateView};
@@ -2605,10 +2610,74 @@ const TASK_LIST_2_OF_5: &str = "## Walking skeleton\n\n\
                                 - [ ] Sort by due date\n\
                                 - [ ] Fail on a bad date\n";
 
+#[test]
+fn it_should_attach_an_image_to_a_task_in_the_backlog() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let attachments = attachment_repository(&dir);
+
+    let response = api(&dir).execute(&here(&dir), attach("screenshot.png", "image/png"));
+
+    assert_eq!(
+        response,
+        Ok(Reply::Attachment(AttachmentView {
+            name: "01-screenshot.png".to_string(),
+            media_type: "image/png".to_string(),
+            bytes: 4,
+            path: attached_at(&dir, "01-screenshot.png"),
+        }))
+    );
+    assert_eq!(
+        attachments.list(&slug()).unwrap(),
+        vec![attachment(1, "screenshot.png", MediaType::Png)]
+    );
+    assert_eq!(
+        attachments
+            .content(
+                &slug(),
+                &attachment(1, "screenshot.png", MediaType::Png).name
+            )
+            .unwrap(),
+        image()
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
     api_over(dir, ports(dir))
+}
+
+fn attach(name: &str, media_type: &str) -> Command {
+    Command::Attach {
+        task: task(),
+        name: name.to_string(),
+        media_type: media_type.to_string(),
+        content: image(),
+    }
+}
+
+/// A PNG's signature: an image, as far as the factory looks.
+fn image() -> Vec<u8> {
+    vec![0x89, b'P', b'N', b'G']
+}
+
+fn attachment(number: u32, given: &str, media_type: MediaType) -> Attachment {
+    Attachment {
+        name: AttachmentName::numbered(number, given, media_type),
+        bytes: 4,
+    }
+}
+
+/// Where the task's attachment `name` is stored, as views show it.
+fn attached_at(dir: &TestFactoryDir, name: &str) -> String {
+    dir.paths()
+        .attachments_dir(&slug())
+        .join(name)
+        .display()
+        .to_string()
 }
 
 fn api_over(dir: &TestFactoryDir, ports: Ports) -> Api {

@@ -40,10 +40,15 @@ impl TaskAttacherApi for TaskAttacher {
         media_type: MediaType,
         content: ImageBytes,
     ) -> Result<Attachment, TaskError> {
-        Ok(Attachment {
+        self.tasks
+            .find(slug)?
+            .ok_or_else(|| TaskError::NotFound(slug.clone()))?;
+        let attachment = Attachment {
             name: self.next_name(slug, given_name, media_type)?,
             bytes: content.size(),
-        })
+        };
+        self.attachments.insert(slug, &attachment, &content)?;
+        Ok(attachment)
     }
 }
 

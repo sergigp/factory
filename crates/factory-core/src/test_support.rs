@@ -36,6 +36,7 @@ use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::file_attachment_repository::FileAttachmentRepository;
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
@@ -220,6 +221,10 @@ pub fn task_repository(dir: &TestFactoryDir, tasks: &[Task]) -> Arc<FileTaskRepo
     let repository = Arc::new(FileTaskRepository::new(dir.paths()));
     tasks.iter().for_each(|task| repository.save(task).unwrap());
     repository
+}
+
+pub fn attachment_repository(dir: &TestFactoryDir) -> Arc<FileAttachmentRepository> {
+    Arc::new(FileAttachmentRepository::new(dir.paths()))
 }
 
 pub fn task_log_repository(dir: &TestFactoryDir) -> Arc<FileTaskLogRepository> {
