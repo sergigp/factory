@@ -68,7 +68,7 @@ Fake factory:
 
 ## 4. Verification
 
-- [ ] 4.1 [server] Update `docs/server.md` and `docs/how-it-works.md` (`run-failed`, `agent_started_at`, not-ready `problem`). Verify by reading the changed sections against the specs.
+- [x] 4.1 [server] Update `docs/server.md` and `docs/how-it-works.md` (`run-failed`, `agent_started_at`, not-ready `problem`). Verify by reading the changed sections against the specs.
 - [ ] 4.2 [board] Update `docs/desktop-app.md` (notifications table, timers, scheduler on cards; drop the "scheduler on screen" gap). Verify by reading against the specs.
 - [ ] 4.3 Run `scripts/run-tests.sh --lint --rust --web --web-ui` on the merged branch; all pass.
 - [ ] 4.4 Manual (agent): start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temp dir; with a scratch project that is not ready, plan a task and check `factory status <task>` shows `problem: project '…' is not ready: …`; with the Playwright MCP browser on the served board assert the card's status line, the Logs tab times ("<day> <Mon> HH:MM" for an entry dated yesterday by editing the temp task.json), and the log dialog showing a transcript for a seeded stream-json log with "Raw" toggling (screenshot). Stop the server and delete the temp `FACTORY_HOME`.
