@@ -98,6 +98,50 @@ mod tests {
     }
 
     #[test]
+    fn it_should_find_the_usage_limit_wait_that_was_saved() {
+        let home = tempfile::tempdir().unwrap();
+        let resets_at = chrono::DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let pauses = Pauses {
+            usage_limit_resets_at: Some(resets_at),
+            ..Pauses::default()
+        };
+
+        FilePauseRepository::new(home.path()).save(&pauses).unwrap();
+
+        assert_eq!(
+            FilePauseRepository::new(home.path()).find().unwrap(),
+            pauses
+        );
+        assert_eq!(
+            fs::read_to_string(home.path().join("scheduler.json")).unwrap(),
+            "{\n  \"paused\": false,\n  \"paused_projects\": [],\n  \
+             \"usage_limit_resets_at\": \"2026-12-04T19:30:00Z\"\n}\n"
+        );
+    }
+
+    #[test]
+    fn it_should_find_no_usage_limit_wait_in_a_file_of_an_earlier_version() {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(
+            home.path().join("scheduler.json"),
+            "{\"paused\": true, \"paused_projects\": [\"api\"]}\n",
+        )
+        .unwrap();
+
+        let found = FilePauseRepository::new(home.path()).find().unwrap();
+
+        assert_eq!(
+            found,
+            Pauses::default()
+                .paused(Some("api".to_string()))
+                .paused(None)
+        );
+        assert_eq!(found.usage_limit_resets_at, None);
+    }
+
+    #[test]
     fn it_should_fail_if_the_file_cannot_be_read() {
         let home = tempfile::tempdir().unwrap();
         fs::write(home.path().join("scheduler.json"), "paused").unwrap();

@@ -291,7 +291,7 @@ The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`
 - **THEN** a line `  now:          in building, the next move is the agent's that works this phase` is printed (or `a human's`, `a reviewer's`, `the factory's`, `nobody's`)
 
 ### Requirement: Scheduler, history and project text
-`scheduler` verbs SHALL print `scheduler:  paused|running|running, paused for <names>`, `agents:     <n> at work, <max> at once`, then `  running:  <project>/<task>` per agent and `  waiting:  <project>/<task>` per queued task, suffixed `  not started: <problem>` or `  paused`. `history` SHALL print one line per entry, oldest first. `projects` SHALL print `<name>  <repository>` per project, names padded to the longest.
+`scheduler` verbs SHALL print `scheduler:  paused|running|running, paused for <names>`, then, while the scheduler waits for the usage limit, `limit:      the Claude usage limit was reached; agents start again at <usage_limit_resets_at>`, then `agents:     <n> at work, <max> at once`, then `  running:  <project>/<task>` per agent and `  waiting:  <project>/<task>` per queued task, suffixed `  not started: <problem>` or `  paused`. `history` SHALL print one line per entry, oldest first. `projects` SHALL print `<name>  <repository>` per project, names padded to the longest.
 
 #### Scenario: History line
 - **WHEN** the user runs `factory history t` on a task just added
@@ -300,6 +300,10 @@ The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`
 #### Scenario: Scheduler paused
 - **WHEN** the scheduler is paused and nothing runs, with 3 agents allowed
 - **THEN** stdout is `scheduler:  paused` and `agents:     0 at work, 3 at once`
+
+#### Scenario: Scheduler waiting for the usage limit
+- **WHEN** the scheduler runs, waits for the usage limit until 2026-12-04T19:30:00Z and nothing runs, with 3 agents allowed
+- **THEN** stdout is `scheduler:  running`, `limit:      the Claude usage limit was reached; agents start again at 2026-12-04T19:30:00Z` and `agents:     0 at work, 3 at once`
 
 ### Requirement: Question and finding text
 `question list` SHALL print `<slug>  <count>`, each question, then `  answer:  factory answer <slug> Q<n>=<answer>...` for the open ones. `finding list` SHALL print `<slug>  <count>`, each finding, then `  decide:  factory answer <slug> F<n>=<fix|leave|plan>...` for those awaiting a decision; with `--markdown` the verification report (see `findings`). `finding add` SHALL print `recorded <id> (<status>): <summary>`.

@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::Context;
 use factory_core::api::Api;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::clock::SystemClock;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
@@ -162,6 +163,7 @@ fn launch(
         events.clone(),
         Arc::new(FilePauseRepository::new(api.home())),
         agents,
+        Arc::new(SystemClock),
         config.max_agents,
     )?;
     let factory = Factory::new(api, events.clone());

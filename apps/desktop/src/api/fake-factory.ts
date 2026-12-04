@@ -272,6 +272,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           queue: tasks
             .filter(({ fake }) => fake.task.waits_on === "agent" && !fake.task.agent_running)
             .map(({ project, fake }) => ({ project, task: fake.task.slug, paused: false, problem: fakeTask.problemOf(fake) })),
+          usage_limit_resets_at: null,
         };
       }),
     onChange: (onChange) => {

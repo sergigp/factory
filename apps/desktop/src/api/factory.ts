@@ -148,6 +148,8 @@ export type TimelineEntry =
 export interface SchedulerStatus {
   running: { project: string; task: string }[];
   queue: { project: string; task: string; paused: boolean; problem: string | null }[];
+  /** Until when no agent starts: Claude's usage limit was reached. Null when it was not. */
+  usage_limit_resets_at: string | null;
 }
 
 export interface GateCheck {

@@ -1,6 +1,10 @@
 use std::collections::BTreeSet;
 
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
+
+/// How long the scheduler waits when the limit gives no reset time, or a past one.
+pub const USAGE_LIMIT_RETRY_MINUTES: i64 = 15;
 
 /// What the scheduler is paused for: every project, or the ones named.
 /// A paused project's agents at work finish; no other is started for it.
@@ -12,9 +16,39 @@ pub struct Pauses {
     /// The projects paused by name, whatever `all` says.
     #[serde(rename = "paused_projects", default)]
     pub projects: BTreeSet<String>,
+    /// Until when no agent starts from the queue. Absent in files of earlier versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_limit_resets_at: Option<DateTime<Utc>>,
 }
 
 impl Pauses {
+    /// Waits until `resets_at`, or `USAGE_LIMIT_RETRY_MINUTES` from `now` when it is
+    /// unknown or not after `now`; keeps a wait that ends later.
+    pub fn waiting_for_usage_limit(
+        self,
+        resets_at: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let wait = resets_at
+            .filter(|resets_at| *resets_at > now)
+            .unwrap_or(now + Duration::minutes(USAGE_LIMIT_RETRY_MINUTES));
+        Self {
+            usage_limit_resets_at: Some(wait).max(self.usage_limit_resets_at),
+            ..self
+        }
+    }
+
+    /// Whether the usage limit wait still holds at `now`.
+    pub fn waits_for_usage_limit(&self, now: DateTime<Utc>) -> bool {
+        self.usage_limit_wait(now).is_some()
+    }
+
+    /// The end of the wait, while it holds at `now`.
+    pub fn usage_limit_wait(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        self.usage_limit_resets_at
+            .filter(|resets_at| *resets_at > now)
+    }
+
     /// Pauses one project, or every project when none is named.
     pub fn paused(self, project: Option<String>) -> Self {
         match project {
@@ -96,5 +130,31 @@ mod tests {
             (pauses.covers("api"), pauses.covers("todo-cli")),
             (false, true)
         );
+    }
+
+    #[test]
+    fn it_should_keep_the_later_usage_limit_wait() {
+        let now = at("2026-12-04T17:00:00Z");
+        let until_half_past =
+            Pauses::default().waiting_for_usage_limit(Some(at("2026-12-04T19:30:00Z")), now);
+
+        let shorter = until_half_past
+            .clone()
+            .waiting_for_usage_limit(Some(at("2026-12-04T18:00:00Z")), now);
+        let longer = until_half_past.waiting_for_usage_limit(Some(at("2026-12-04T20:00:00Z")), now);
+
+        assert_eq!(
+            (shorter.usage_limit_wait(now), longer.usage_limit_wait(now)),
+            (
+                Some(at("2026-12-04T19:30:00Z")),
+                Some(at("2026-12-04T20:00:00Z"))
+            )
+        );
+    }
+
+    fn at(time: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(time)
+            .unwrap()
+            .with_timezone(&Utc)
     }
 }

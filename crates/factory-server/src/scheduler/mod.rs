@@ -20,7 +20,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
@@ -32,6 +32,7 @@ use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::clock::Clock;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
@@ -122,6 +123,7 @@ struct Inner {
     events: EventBus,
     pauses: Arc<dyn PauseRepository>,
     agents: AgentHost,
+    clock: Arc<dyn Clock>,
     max_agents: usize,
     state: Mutex<State>,
     /// Told each time a run ends or says its agent started.
@@ -142,6 +144,7 @@ impl Scheduler {
         events: EventBus,
         pauses: Arc<dyn PauseRepository>,
         agents: AgentHost,
+        clock: Arc<dyn Clock>,
         max_agents: usize,
     ) -> anyhow::Result<Self> {
         let state = State {
@@ -154,6 +157,7 @@ impl Scheduler {
                 events,
                 pauses,
                 agents,
+                clock,
                 max_agents,
                 state: Mutex::new(state),
                 moved: Condvar::new(),
@@ -172,6 +176,8 @@ impl Scheduler {
             max_agents: self.inner.max_agents,
             paused: state.pauses.all,
             paused_projects: state.pauses.projects.iter().cloned().collect(),
+            usage_limit_resets_at: (state.pauses.usage_limit_wait(self.now()))
+                .map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, true)),
             running: state.runs.iter().map(RunningTaskView::from).collect(),
             queue,
         })
@@ -478,6 +484,21 @@ impl Scheduler {
         Ok(())
     }
 
+    /// Starts no agent from the queue until the usage limit resets. Saved like the
+    /// pauses; a wait that cannot be saved still holds, said on the error stream.
+    fn wait_for_usage_limit(&self, resets_at: Option<DateTime<Utc>>) {
+        let mut state = self.state();
+        let pauses = (state.pauses.clone()).waiting_for_usage_limit(resets_at, self.now());
+        if let Err(error) = self.inner.pauses.save(&pauses) {
+            eprintln!("factory server: could not save the usage limit wait: {error:#}");
+        }
+        state.pauses = pauses;
+    }
+
+    fn now(&self) -> DateTime<Utc> {
+        self.inner.clock.now()
+    }
+
     fn forget_problems(&self, project: Option<&str>) {
         self.state()
             .problems
@@ -498,7 +519,10 @@ impl Scheduler {
     /// scheduler may start it now.
     fn admit(&self, key: &TaskKey) -> Admission {
         let mut state = self.state();
-        if state.stopping || state.runs.len() >= self.inner.max_agents {
+        if state.stopping
+            || state.runs.len() >= self.inner.max_agents
+            || state.pauses.waits_for_usage_limit(self.now())
+        {
             Admission::Full
         } else if state.pauses.covers(&key.project) || state.has_run(key) {
             Admission::Passed
@@ -523,13 +547,15 @@ impl Scheduler {
     }
 
     /// Whether a run may go on with its task's phase: not once the
-    /// server is stopping, and not for a paused project unless the task
-    /// was asked for by name. A run told yes that starts an agent
-    /// (`starts_agent`: the phase is not one whose report waits to be
-    /// acted on) says so at once, and `pause` and `stop` wait for that.
+    /// server is stopping, and not for a paused project or while the usage
+    /// limit holds unless the task was asked for by name. A run told yes
+    /// that starts an agent (`starts_agent`: the phase is not one whose
+    /// report waits to be acted on) says so at once, and `pause` and `stop`
+    /// wait for that.
     fn may_go_on(&self, key: &TaskKey, starts_agent: bool) -> bool {
+        let now = self.now();
         let mut state = self.state();
-        let paused = state.pauses.covers(&key.project);
+        let paused = state.pauses.covers(&key.project) || state.pauses.waits_for_usage_limit(now);
         let stopping = state.stopping;
         let Some(run) = state.runs.iter_mut().find(|run| run.key == *key) else {
             return false;

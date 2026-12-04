@@ -1477,6 +1477,7 @@ fn it_should_pause_and_resume_the_scheduler() {
         max_agents: 0,
         paused: false,
         paused_projects: vec![],
+        usage_limit_resets_at: None,
         running: vec![],
         queue: vec![],
     };

@@ -254,6 +254,7 @@ it("should show a queued card's place from the scheduler", async () => {
         problem: null,
       },
     ],
+    usage_limit_resets_at: null,
   });
   renderInApp(
     <Board

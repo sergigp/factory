@@ -7,12 +7,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
+use chrono::{DateTime, Utc};
 
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
 use crate::infrastructure::shared::agent_host::AgentHost;
 
 const POLL: Duration = Duration::from_millis(200);
+/// The `api_error` of a session's `result` line when Claude's usage limit was reached.
+const USAGE_LIMIT_REACHED: &str = "usage_limit_reached";
 
 pub trait AgentRunner: Send + Sync {
     /// Fails if no agent can be started on this machine, saying why.
@@ -71,7 +74,11 @@ impl AgentRunner for ClaudeAgentRunner {
             bail!("the agent was not started: the factory is stopping");
         }
         let child = self.spawn(session)?;
-        wait(child, session.timeout, &self.host)
+        let exit = wait(child, session.timeout, &self.host)?;
+        Ok(match exit {
+            AgentExit::Completed | AgentExit::Failed(_) => with_usage_limit(exit, &session.log),
+            AgentExit::TimedOut | AgentExit::UsageLimited(_) => exit,
+        })
     }
 
     fn finds_worktree(&self, session: &AgentSession) -> bool {
@@ -158,6 +165,44 @@ fn path_with_this_binary() -> OsString {
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
     std::env::join_paths(own.into_iter().chain(std::env::split_paths(&current))).unwrap_or(current)
+}
+
+/// The exit the session's log tells: `UsageLimited` when its last `result`
+/// line says `usage_limit_reached`, else `exit`. An unreadable log keeps `exit`.
+fn with_usage_limit(exit: AgentExit, log: &Path) -> AgentExit {
+    let Ok(text) = fs::read_to_string(log) else {
+        return exit;
+    };
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let limited = lines
+        .iter()
+        .rev()
+        .find(|line| line["type"] == "result")
+        .is_some_and(|result| result["api_error"] == USAGE_LIMIT_REACHED);
+    if limited {
+        AgentExit::UsageLimited(usage_limit_reset(&lines))
+    } else {
+        exit
+    }
+}
+
+/// `resetsAt` of the last `rate_limit_info` with status `rejected`, in a
+/// `rate_limit_event` line or in `api_error_params`.
+fn usage_limit_reset(lines: &[serde_json::Value]) -> Option<DateTime<Utc>> {
+    lines
+        .iter()
+        .flat_map(|line| {
+            let event = (line["type"] == "rate_limit_event").then(|| &line["rate_limit_info"]);
+            [event, Some(&line["api_error_params"]["rate_limit_info"])]
+        })
+        .flatten()
+        .filter(|info| info["status"] == "rejected")
+        .filter_map(|info| info["resetsAt"].as_i64())
+        .next_back()
+        .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
 }
 
 fn wait(mut child: Child, timeout: Duration, host: &AgentHost) -> anyhow::Result<AgentExit> {
@@ -370,6 +415,83 @@ mod tests {
     }
 
     #[test]
+    fn it_should_say_the_agent_hit_the_usage_limit_with_its_reset_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = prints(
+            dir.path(),
+            &[RATE_LIMIT_REJECTED, ASSISTANT_LIMITED, RESULT_LIMITED],
+            1,
+        );
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+
+        assert_eq!(
+            exit,
+            AgentExit::UsageLimited(Some(
+                DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc)
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_say_the_agent_hit_the_usage_limit_with_the_reset_time_of_its_rate_limit_event() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = prints(dir.path(), &[RATE_LIMIT_REJECTED, RESULT_LIMITED], 1);
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+
+        assert_eq!(
+            exit,
+            AgentExit::UsageLimited(Some(
+                DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc)
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_say_the_agent_hit_the_usage_limit_without_a_reset_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = prints(dir.path(), &["not json", RESULT_LIMITED], 1);
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+
+        assert_eq!(exit, AgentExit::UsageLimited(None));
+    }
+
+    #[test]
+    fn it_should_say_the_agent_failed_if_its_error_is_not_the_usage_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let overloaded = RESULT_LIMITED.replace(
+            "\"api_error\":\"usage_limit_reached\"",
+            "\"api_error\":\"overloaded_error\"",
+        );
+        let agent = prints(dir.path(), &[&overloaded], 1);
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+
+        assert_eq!(exit, AgentExit::Failed(Some(1)));
+    }
+
+    #[test]
+    fn it_should_say_the_agent_ended_if_its_rate_limit_was_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = prints(dir.path(), &[RATE_LIMIT_ALLOWED, RESULT_SUCCESS], 0);
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+
+        assert_eq!(exit, AgentExit::Completed);
+    }
+
+    #[test]
     fn it_should_stop_an_agent_that_runs_past_its_timeout() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "sleep 30");
@@ -570,6 +692,30 @@ mod tests {
             log: dir.join("task").join("logs").join("building.jsonl"),
         }
     }
+
+    /// An agent that prints these lines, as its stream-json log, and exits
+    /// with `status`.
+    fn prints(dir: &Path, lines: &[&str], status: i32) -> String {
+        let output = dir.join("output.jsonl");
+        fs::write(
+            &output,
+            lines
+                .iter()
+                .map(|line| format!("{line}\n"))
+                .collect::<String>(),
+        )
+        .unwrap();
+        script(dir, &format!("cat '{}'\nexit {status}", output.display()))
+    }
+
+    /// Lines of a real log of Claude Code 2.1.336 whose session hit the
+    /// usage limit, which reset at 2026-12-04T19:30:00Z.
+    const RATE_LIMIT_REJECTED: &str = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1796412600,"rateLimitType":"five_hour","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":1,"resetsAt":1796412600,"status":"rejected","surpassedThreshold":1},"seven_day":{"utilization":0.06,"resetsAt":1796850000,"status":"allowed"}}},"uuid":"3b5eeedc-f697-44bc-baa2-b214c269b587","session_id":"182320db-faa5-49b2-ae47-22c221c964e6","written_at":"2026-12-04T15:31:15.485Z"}"#;
+    const ASSISTANT_LIMITED: &str = r#"{"type":"assistant","message":{"id":"b6905f53-9ba1-47cb-a093-605d2acd6099","model":"<synthetic>","role":"assistant","stop_reason":"stop_sequence","stop_sequence":"","type":"message","content":[{"type":"text","text":"You've hit your 5-hour limit · resets 8:30pm (Europe/Madrid)"}]},"parent_tool_use_id":null,"session_id":"182320db-faa5-49b2-ae47-22c221c964e6","uuid":"3e8837d6-a375-4992-b07f-224e4678560a","timestamp":"2026-12-04T15:31:15.485Z","error":"rate_limit","is_api_error_message":true,"api_error_status":429,"api_error":"usage_limit_reached","api_error_params":{"rate_limit_info":{"status":"rejected","resetsAt":1796412600,"rateLimitType":"five_hour","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false},"plan_limit_line":"You've hit your 5-hour limit · resets 8:30pm (Europe/Madrid)"},"api_error_type":"rate_limit_error","api_error_origin":"first_party"}"#;
+    const RESULT_LIMITED: &str = r#"{"duration_api_ms":0,"stop_reason":"stop_sequence","session_id":"182320db-faa5-49b2-ae47-22c221c964e6","total_cost_usd":0,"permission_denials":[],"terminal_reason":"api_error","is_error":true,"num_turns":1,"subtype":"success","api_error_status":429,"api_error_type":"rate_limit_error","api_error_origin":"first_party","api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets 8:30pm (Europe/Madrid)","type":"result","duration_ms":449,"uuid":"7b0340e8-7ccd-4f14-960f-e13073e53c42","written_at":"2026-12-04T15:31:15.495Z"}"#;
+    /// A session whose rate limit allowed it, and that ended well.
+    const RATE_LIMIT_ALLOWED: &str = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796412600,"rateLimitType":"five_hour","isUsingOverage":false},"session_id":"182320db-faa5-49b2-ae47-22c221c964e6"}"#;
+    const RESULT_SUCCESS: &str = r#"{"type":"result","subtype":"success","is_error":false,"num_turns":3,"result":"Done.","session_id":"182320db-faa5-49b2-ae47-22c221c964e6"}"#;
 
     /// Whether the process still runs. One that ended and waits to be
     /// collected by whoever adopted it still counts, for a moment.

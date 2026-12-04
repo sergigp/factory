@@ -1,4 +1,4 @@
-import { elapsed, lasted } from "../app/time";
+import { clock, elapsed, lasted } from "../app/time";
 import type {
   AgentSession,
   HistoryEntry,
@@ -22,15 +22,17 @@ export type Need =
   | "merge"
   | "queued"
   | "paused"
+  | "limited"
   | "nothing";
 
 export type Tone = "human" | "agent" | "neutral";
 
 /** A task's place in the scheduler's queue: its entry, the place it holds
- * (from 1) and how many wait. */
+ * (from 1), how many wait, and until when the usage limit holds them. */
 export type QueueEntry = SchedulerStatus["queue"][number] & {
   place: number;
   of: number;
+  usage_limit_resets_at: string | null;
 };
 
 const PHASE_LABELS: Record<Phase, string> = {
@@ -91,7 +93,12 @@ export function queueEntry(
     ) ?? -1;
   return status === null || place < 0
     ? null
-    : { ...status.queue[place], place: place + 1, of: status.queue.length };
+    : {
+        ...status.queue[place],
+        place: place + 1,
+        of: status.queue.length,
+        usage_limit_resets_at: status.usage_limit_resets_at,
+      };
 }
 
 export function needOf(
@@ -127,7 +134,10 @@ export function needOf(
   if (!queued || queued.problem !== null) {
     return "agent-idle";
   }
-  return queued.paused ? "paused" : "queued";
+  if (queued.paused) {
+    return "paused";
+  }
+  return queued.usage_limit_resets_at !== null ? "limited" : "queued";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
@@ -164,7 +174,7 @@ export function statusOf(
   now: Date,
   queued?: QueueEntry | null,
 ): { text: string; tone: Tone } {
-  const status = needStatus(task, readiness, queued);
+  const status = needStatus(task, readiness, now, queued);
   return { ...status, text: withTime(status.text, phaseTime(task, now)) };
 }
 
@@ -321,6 +331,12 @@ export function schedulerLine(
   if (queued.paused) {
     return { text: "Waiting: the scheduler is paused.", danger: false };
   }
+  if (status.usage_limit_resets_at !== null) {
+    return {
+      text: `${usageLimitWait(status.usage_limit_resets_at, now)}.`,
+      danger: false,
+    };
+  }
   return {
     text: `Waiting for an agent: ${place + 1} of ${status.queue.length} in the queue.`,
     danger: false,
@@ -338,6 +354,7 @@ export function duration(seconds: number | null): string | null {
 function needStatus(
   task: Task,
   readiness: Readiness,
+  now: Date,
   queued?: QueueEntry | null,
 ): { text: string; tone: Tone } {
   switch (needOf(task, readiness, queued)) {
@@ -379,11 +396,18 @@ function needStatus(
       };
     case "paused":
       return { text: "Waiting: the scheduler is paused", tone: "neutral" };
+    case "limited":
+      return { text: usageLimitWait(queued?.usage_limit_resets_at ?? "", now), tone: "neutral" };
     case "start":
       return { text: "Not started", tone: "neutral" };
     case "nothing":
       return { text: phaseLabel(task.phase), tone: "neutral" };
   }
+}
+
+/** "Waiting: the Claude usage limit resets at <time>", the time as the app's clock times say it. */
+function usageLimitWait(resetsAt: string, now: Date): string {
+  return `Waiting: the Claude usage limit resets at ${clock(resetsAt, now)}`;
 }
 
 /** The task's phase time, or null when not known: phase_clock null or absent, or since not a valid time. */

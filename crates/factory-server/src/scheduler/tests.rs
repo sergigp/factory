@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::Duration as Ago;
+use chrono::{DateTime, Duration as Ago, Utc};
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
@@ -33,6 +33,7 @@ use factory_core::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::clock::FixedClock;
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
@@ -54,6 +55,8 @@ use crate::test_support::{
 const PROJECT: &str = "repository";
 const NOT_READY: &str = "yarrtube";
 const PLANNING_LOG: &str = "20260101T000000Z-planning.jsonl";
+/// When the usage limit of the tests resets: an hour after the scheduler's time.
+const RESETS_AT: &str = "2026-12-04T19:30:00Z";
 
 #[test]
 fn it_should_start_an_agent_for_a_task_that_waits_on_one() {
@@ -1164,6 +1167,255 @@ fn it_should_start_nothing_once_it_is_stopped() {
     assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
 }
 
+#[test]
+fn it_should_start_no_agent_until_the_usage_limit_resets() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hits_the_usage_limit(Some(at(RESETS_AT))),
+        asks_a_human(&tasks),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    let emptied = [(); 2].map(|()| {
+        scheduler.schedule();
+        scheduler.wait_idle(LONG)
+    });
+
+    assert_eq!(emptied, [true, true]);
+    assert_eq!(started(&agents), vec!["a-first"]);
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            usage_limit_resets_at: Some(RESETS_AT.to_string()),
+            queue: vec![queued("b-second", 2), queued("a-first", 0)],
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_wait_fifteen_minutes_if_the_usage_limit_gives_no_reset_time() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![hits_the_usage_limit(None)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler
+            .status()
+            .map(|status| status.usage_limit_resets_at),
+        Ok(Some("2026-12-04T18:45:00Z".to_string()))
+    );
+}
+
+#[test]
+fn it_should_wait_fifteen_minutes_if_the_usage_limit_resets_now() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![hits_the_usage_limit(Some(
+        scheduler_now(),
+    ))]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler
+            .status()
+            .map(|status| status.usage_limit_resets_at),
+        Ok(Some("2026-12-04T18:45:00Z".to_string()))
+    );
+}
+
+#[test]
+fn it_should_keep_waiting_for_the_usage_limit_after_a_restart() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hits_the_usage_limit(Some(at(RESETS_AT))),
+        asks_a_human(&tasks),
+    ]));
+    let before = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+    before.schedule();
+    assert!(before.wait_idle(LONG));
+    drop(before);
+
+    let restarted = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+    restarted.schedule();
+
+    assert!(restarted.wait_idle(LONG));
+    assert_eq!(
+        restarted
+            .status()
+            .map(|status| status.usage_limit_resets_at),
+        Ok(Some(RESETS_AT.to_string()))
+    );
+    assert_eq!(started(&agents), vec!["a-first"]);
+}
+
+#[test]
+fn it_should_start_agents_again_once_the_usage_limit_resets() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    save_usage_limit_wait(&dir, "2026-12-04T18:00:00Z");
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    let reset = scheduler
+        .status()
+        .map(|status| status.usage_limit_resets_at);
+    scheduler.schedule();
+
+    assert_eq!(reset, Ok(None));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_start_agents_again_at_the_moment_the_usage_limit_resets() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    save_usage_limit_wait(&dir, "2026-12-04T18:30:00Z");
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    let reset = scheduler
+        .status()
+        .map(|status| status.usage_limit_resets_at);
+    scheduler.schedule();
+
+    assert_eq!(reset, Ok(None));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_keep_waiting_if_the_usage_limit_wait_cannot_be_saved() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hits_the_usage_limit(Some(at(RESETS_AT))),
+        asks_a_human(&tasks),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+    std::fs::create_dir_all(dir.home().join("scheduler.json")).unwrap();
+
+    let emptied = [(); 2].map(|()| {
+        scheduler.schedule();
+        scheduler.wait_idle(LONG)
+    });
+
+    assert_eq!(emptied, [true, true]);
+    assert_eq!(
+        scheduler
+            .status()
+            .map(|status| status.usage_limit_resets_at),
+        Ok(Some(RESETS_AT.to_string()))
+    );
+    assert_eq!(started(&agents), vec!["a-first"]);
+}
+
+#[test]
+fn it_should_run_a_task_by_name_while_waiting_for_the_usage_limit() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    save_usage_limit_wait(&dir, RESETS_AT);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+    hold.wait_for(1);
+    hold.release(1);
+
+    assert_eq!(
+        response.map(|task| (task.slug, task.agent_running)),
+        Ok((SLUG.to_string(), true))
+    );
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_stop_waiting_for_the_usage_limit_on_resume() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    save_usage_limit_wait(&dir, RESETS_AT);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    let resumed = scheduler
+        .resume(None)
+        .map(|status| status.usage_limit_resets_at);
+
+    assert_eq!(resumed, Ok(None));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec![SLUG]);
+    assert_eq!(
+        std::fs::read_to_string(dir.home().join("scheduler.json")).unwrap(),
+        "{\n  \"paused\": false,\n  \"paused_projects\": []\n}\n"
+    );
+}
+
+#[test]
+fn it_should_not_start_the_next_phase_while_waiting_for_the_usage_limit() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(
+        &dir,
+        &[
+            in_worktree(SLUG, Phase::Building, 3),
+            waiting("b-planning", 2),
+        ],
+    );
+    let limited = Hold::new();
+    let pause = Arc::new(limited.pause());
+    let both_started = Arc::new(std::sync::Barrier::new(2));
+    // Whichever session gets which script, both start, then `b-planning`'s
+    // hits the limit while the building task's waits for the test, then
+    // reports done; its gate passes.
+    let by_task = || -> AgentScript {
+        let (tasks, pause, both_started) = (tasks.clone(), pause.clone(), both_started.clone());
+        Box::new(move |session| {
+            both_started.wait();
+            if session.slug.to_string() != SLUG {
+                return AgentExit::UsageLimited(Some(at(RESETS_AT)));
+            }
+            pause();
+            report(&tasks, &session.slug, Outcome::Done, None);
+            AgentExit::Completed
+        })
+    };
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![by_task(), by_task()]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 2);
+
+    scheduler.schedule();
+    limited.wait_for(1);
+    let b_limited = waits_for_the_usage_limit(&scheduler);
+    limited.release(1);
+
+    assert!(b_limited);
+    assert!(scheduler.wait_idle(LONG));
+    let mut tried = started(&agents);
+    tried.sort();
+    assert_eq!(tried, vec![SLUG, "b-planning"]);
+    assert_eq!(phases(&tasks), vec![Phase::Verification, Phase::Planning]);
+    assert_eq!(
+        scheduler.status().map(|status| status
+            .queue
+            .into_iter()
+            .map(|queued| queued.task)
+            .collect()),
+        Ok(vec![SLUG.to_string(), "b-planning".to_string()])
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
@@ -1203,9 +1455,55 @@ fn scheduler_over(
         events,
         Arc::new(FilePauseRepository::new(dir.home())),
         AgentHost::default(),
+        Arc::new(FixedClock::new(scheduler_now())),
         max_agents,
     )
     .unwrap()
+}
+
+/// The scheduler's time: an hour before the usage limit of the tests resets.
+fn scheduler_now() -> DateTime<Utc> {
+    at("2026-12-04T18:30:00Z")
+}
+
+/// A `scheduler.json` that says nothing is paused and the usage limit holds
+/// until `resets_at`, as a server that stopped meanwhile left it.
+fn save_usage_limit_wait(dir: &TestFactoryDir, resets_at: &str) {
+    std::fs::create_dir_all(dir.home()).unwrap();
+    std::fs::write(
+        dir.home().join("scheduler.json"),
+        format!(
+            "{{\"paused\": false, \"paused_projects\": [], \"usage_limit_resets_at\": \"{resets_at}\"}}\n"
+        ),
+    )
+    .unwrap();
+}
+
+/// Waits until the scheduler waits for the usage limit; `false` if it does
+/// not within `LONG`.
+fn waits_for_the_usage_limit(scheduler: &Scheduler) -> bool {
+    let asked = std::time::Instant::now();
+    while asked.elapsed() < LONG {
+        if scheduler
+            .status()
+            .is_ok_and(|status| status.usage_limit_resets_at.is_some())
+        {
+            return true;
+        }
+        std::thread::yield_now();
+    }
+    false
+}
+
+/// An agent whose session hits Claude's usage limit, which resets then.
+fn hits_the_usage_limit(resets_at: Option<DateTime<Utc>>) -> AgentScript {
+    Box::new(move |_| AgentExit::UsageLimited(resets_at))
+}
+
+fn at(time: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(time)
+        .unwrap()
+        .with_timezone(&Utc)
 }
 
 fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
@@ -1322,6 +1620,7 @@ fn idle(max_agents: usize) -> SchedulerView {
         max_agents,
         paused: false,
         paused_projects: vec![],
+        usage_limit_resets_at: None,
         running: vec![],
         queue: vec![],
     }
