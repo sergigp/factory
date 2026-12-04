@@ -80,6 +80,14 @@ it("should say a task has no plan files yet", async () => {
   expect(screen.getByText("This task has no plan files yet.")).toBeInTheDocument();
 });
 
+it("should show a file that is not markdown as it is", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const yaml = "schema: spec-driven\ncreated: 2026-12-04\n";
+  renderInApp(<PlanViewer task={detail.task} files={[{ path: "openspec/changes/add-due-dates/.openspec.yaml", markdown: yaml }]} />);
+
+  expect(screen.getByRole("tabpanel").querySelector("pre code")?.textContent).toBe(yaml);
+});
+
 it("should render a table in a plan file", async () => {
   await renderMarkdown("| Module | Change |\n| --- | --- |\n| domain | new |\n| server | changed |\n");
 
