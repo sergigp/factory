@@ -41,7 +41,7 @@ it("should show a column per phase with its tasks, the latest first", async () =
   ).toBeInTheDocument();
 });
 
-it("should count the tasks in progress by phase and the cancelled ones", async () => {
+it("should count the tasks in progress by phase and no cancelled tasks", async () => {
   const projects = await allProjects();
   renderInApp(
     <Board
@@ -57,8 +57,8 @@ it("should count the tasks in progress by phase and the cancelled ones", async (
     ),
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "2 cancelled" }),
-  ).toBeInTheDocument();
+    screen.queryByRole("button", { name: "2 cancelled" }),
+  ).not.toBeInTheDocument();
 });
 
 it("should show the status first and the project menu with the actions last", async () => {
@@ -89,7 +89,7 @@ it("should show the status first and the project menu with the actions last", as
   ).toBe(true);
 });
 
-it("should open the cancelled tasks, the settings and a new task", async () => {
+it("should open the settings and a new task", async () => {
   const projects = await allProjects();
   const { asked } = renderInApp(
     <Board
@@ -99,15 +99,10 @@ it("should open the cancelled tasks, the settings and a new task", async () => {
     />,
   );
 
-  await userEvent.click(screen.getByRole("button", { name: "2 cancelled" }));
   await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   await userEvent.click(screen.getByRole("button", { name: "New task" }));
 
-  expect(asked.dialogs).toEqual([
-    { name: "cancelled" },
-    { name: "settings" },
-    { name: "new-task" },
-  ]);
+  expect(asked.dialogs).toEqual([{ name: "settings" }, { name: "new-task" }]);
 });
 
 it("should show what waits on you above the columns", async () => {

@@ -8,7 +8,6 @@ import type { ProjectBoard } from "./api/factory";
 import { useBoard, type Loaded } from "./app/useBoard";
 import { Board } from "./board/Board";
 import { CancelDialog } from "./dialogs/CancelDialog";
-import { CancelledDialog } from "./dialogs/CancelledDialog";
 import { LogDialog } from "./dialogs/LogDialog";
 import { NewTaskDialog } from "./dialogs/NewTaskDialog";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
@@ -113,9 +112,6 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
           )}
           {dialog?.name === "new-task" && <NewTaskDialog onClose={closeDialog} />}
           {dialog?.name === "cancel" && dialogTask && <CancelDialog task={dialogTask} onClose={closeDialog} />}
-          {dialog?.name === "cancelled" && (
-            <CancelledDialog tasks={project.tasks.filter((task) => task.phase === "cancelled")} onClose={closeDialog} />
-          )}
           {dialog?.name === "log" && <LogDialog slug={dialog.slug} log={dialog.log} onClose={closeDialog} />}
         </>
       ) : (

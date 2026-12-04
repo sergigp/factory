@@ -20,17 +20,11 @@ export function Board({ projects, project, onProject }: Props) {
   const scheduler = useScheduler();
   const status = scheduler.status === "loaded" ? scheduler.value : null;
   const tasks = project.tasks.filter((task) => task.phase !== "cancelled");
-  const cancelled = project.tasks.length - tasks.length;
 
   return (
     <div className="screen">
       <header className="topbar">
         {tasks.length > 0 && <span className="muted">{inProgressSummary(tasks)}</span>}
-        {cancelled > 0 && (
-          <button type="button" className="link muted" onClick={() => app.show({ name: "cancelled" })}>
-            {cancelled} cancelled
-          </button>
-        )}
         <span className="grow" />
         <ProjectMenu projects={projects} current={project.name} scheduler={status} onSelect={onProject} />
         <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>

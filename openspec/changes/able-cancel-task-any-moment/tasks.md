@@ -15,8 +15,8 @@
 - [x] `it_should_not_start_again_a_task_whose_cancel_was_refused` (`scheduler/tests.rs`): `Halt::refused` after a stop records the problem; the queue shows it and `schedule` starts nothing.
 - [x] `it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused` (`scheduler/tests.rs`): `refused` of a `Halt` that stopped nothing records nothing.
 - [x] `it("should show a column per phase with its tasks, the latest first")` (changed, `apps/desktop/src/board/Board.test.tsx`): `Board` keeps cancelled tasks and puts them in the Closed column ("Closed · 5").
-- [ ] `it("should count the tasks in progress and no cancelled tasks")` (`Board.test.tsx`): the "<n> cancelled" link is removed from the top bar.
-- [ ] `it("should open the settings and a new task")` (`Board.test.tsx`): replaces the test that opened the cancelled dialog; delete `CancelledDialog.tsx`, `CancelledDialog.test.tsx`, its use in `App.tsx` and `{ name: "cancelled" }` in `app-context.ts`.
+- [x] `it("should count the tasks in progress and no cancelled tasks")` (`Board.test.tsx`): the "<n> cancelled" link is removed from the top bar.
+- [x] `it("should open the settings and a new task")` (`Board.test.tsx`): replaces the test that opened the cancelled dialog; delete `CancelledDialog.tsx`, `CancelledDialog.test.tsx`, its use in `App.tsx` and `{ name: "cancelled" }` in `app-context.ts`.
 - [ ] `it("should show the columns of a project whose only tasks are cancelled")` (`Board.test.tsx`): the empty state shows only for a project with no task at all.
 - [ ] `it("should show a cancelled card quietly with the day it was cancelled")` (`apps/desktop/src/board/TaskCard.test.tsx`): a cancelled card is quiet and shows `endedLabel(task)`, no status line, no button.
 - [ ] `it("should say when a task the factory is done with ended")` (`apps/desktop/src/board/task-text.test.ts`): `endedLabel` gives "Closed <day> <Mon>", "Cancelled <day> <Mon>", or undefined.
