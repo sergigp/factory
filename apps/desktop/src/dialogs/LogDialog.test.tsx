@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
@@ -23,6 +24,26 @@ it("should show the transcript of a session log", async () => {
     "The tests pass.",
   ]);
   expect(within(dialog).queryByText("Loading…")).not.toBeInTheDocument();
+});
+
+it("should open a tool call to its input and result", async () => {
+  const user = userEvent.setup();
+  renderInApp(<LogDialog slug="shell-completions" log="logs/20261201T115800-building.jsonl" onClose={() => undefined} />);
+  const call = await screen.findByRole("button", { name: "Bash cargo test" });
+
+  expect(call).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByLabelText("Input")).not.toBeInTheDocument();
+
+  await user.click(call);
+
+  expect(call).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByLabelText("Input").textContent).toEqual('{\n  "command": "cargo test"\n}');
+  expect(screen.getByLabelText("Result").textContent).toEqual("exit code 101");
+  expect(call.closest(".transcript-tool")).toHaveClass("danger");
+
+  await user.click(call);
+
+  expect(screen.queryByLabelText("Input")).not.toBeInTheDocument();
 });
 
 it("should close", async () => {

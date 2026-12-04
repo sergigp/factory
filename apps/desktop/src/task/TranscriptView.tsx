@@ -1,4 +1,5 @@
-import { summaryLine, type Transcript, type TranscriptEntry } from "./agent-transcript";
+import { useState } from "react";
+import { summaryLine, type ToolCall, type Transcript, type TranscriptEntry } from "./agent-transcript";
 
 /** A session's transcript: the agent's text and its tool calls, each one
  * opened to its input and result. `live` says the session is at work. */
@@ -23,12 +24,32 @@ function Entry({ entry }: { entry: TranscriptEntry }) {
     case "text":
       return <p className="transcript-text">{entry.text}</p>;
     case "tool":
-      return (
-        <p className="transcript-tool">
-          <span className="tool-name">{entry.name}</span> <span className="tool-summary">{entry.summary}</span>
-        </p>
-      );
+      return <ToolCallEntry call={entry} />;
     case "raw":
       return <pre className="transcript-raw">{entry.text}</pre>;
   }
+}
+
+/** A tool call on one line, opened to its whole input and result. */
+function ToolCallEntry({ call }: { call: ToolCall }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={call.result?.error ? "transcript-tool danger" : "transcript-tool"}>
+      <button type="button" className="tool-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="tool-name">{call.name}</span> <span className="tool-summary">{call.summary}</span>
+      </button>
+      {open && (
+        <div className="tool-detail">
+          <pre className="output" aria-label="Input">
+            {JSON.stringify(call.input, null, 2)}
+          </pre>
+          {call.result && (
+            <pre className="output" aria-label="Result">
+              {call.result.text}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

@@ -223,7 +223,7 @@ export function logOf(fake: FakeTask, name: string): string[] {
     assistantSays({ type: "text", text: `${capitalised(session.phase)}: reading the plan.` }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: tasks } }),
     toolAnswers("t1", "## 1. Tasks"),
     assistantSays({ type: "tool_use", id: "t2", name: "Bash", input: { command: "cargo test" } }),
-    toolAnswers("t2", "test result: ok. 12 passed"),
+    session.ended === null || session.outcome !== null ? toolAnswers("t2", "test result: ok. 12 passed") : toolAnswers("t2", "exit code 101", true),
     assistantSays({ type: "text", text: "The tests pass." }),
   ];
   const ending =
@@ -444,8 +444,8 @@ function assistantSays(...content: unknown[]) {
   return { type: "assistant", message: { role: "assistant", content } };
 }
 
-function toolAnswers(id: string, text: string) {
-  return { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: text }] } };
+function toolAnswers(id: string, text: string, failed = false) {
+  return { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: text, is_error: failed }] } };
 }
 
 function capitalised(word: string): string {

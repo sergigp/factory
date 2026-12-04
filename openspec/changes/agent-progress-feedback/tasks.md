@@ -48,7 +48,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.36 [log] `it("should summarise a tool call by what it works on")`: Bash, Read, Grep, WebFetch, Task, unknown, cut at 120 with "…".
 - [x] 2.37 [log] `it("should read the session summary from the result")`: `summaryLine` "1m 15s · 52 turns · $1.84".
 - [x] 2.38 [log] `it("should show the transcript of a session log")` (LogDialog, fake factory).
-- [ ] 2.39 [log] `it("should open a tool call to its input and result")`.
+- [x] 2.39 [log] `it("should open a tool call to its input and result")`.
 - [ ] 2.40 [log] `it("should show the raw log when Raw is on")`.
 - [ ] 2.41 [log] `it("should add lines of a session at work as they come and say Live")`.
 - [ ] 2.42 [log] `it("should stop following when closed")`.
