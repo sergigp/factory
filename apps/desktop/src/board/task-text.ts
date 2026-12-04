@@ -1,4 +1,4 @@
-import { elapsed } from "../app/time";
+import { elapsed, lasted } from "../app/time";
 import type { AgentSession, HistoryEntry, Outcome, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
@@ -262,7 +262,12 @@ export function duration(seconds: number | null): string | null {
 
 /** The task's phase time, or null when not known: phase_clock null or absent, or since not a valid time. */
 function phaseTime(task: Task, now: Date): string | null {
-  return task.agent_started_at === null ? null : elapsed(task.agent_started_at ?? "", now);
+  const clock = task.phase_clock;
+  if (clock === null || clock === undefined) {
+    return null;
+  }
+  const running = clock.since === null ? 0 : (now.getTime() - new Date(clock.since).getTime()) / 1000;
+  return lasted(clock.seconds + running);
 }
 
 /** For how long the agent at work has run, or null when its start is null, absent or not a valid time. */

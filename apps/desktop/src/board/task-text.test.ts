@@ -53,8 +53,8 @@ it("should tell a running agent from one that was never started", () => {
   ]);
 });
 
-it("should add the elapsed time to an agent's status line", () => {
-  const started = task({ phase: "building", agent_running: true, agent_started_at: "2026-12-04T11:37:00Z" });
+it("should add the phase time to an agent's status line", () => {
+  const started = task({ phase: "building", agent_running: true, phase_clock: { seconds: 0, since: "2026-12-04T11:37:00Z" } });
   const unknown = task({ phase: "building", agent_running: true });
 
   expect([statusOf(started, READY, NOW).text, statusOf(unknown, READY, NOW).text]).toEqual(["Agent is building · 23 min", "Agent is building"]);

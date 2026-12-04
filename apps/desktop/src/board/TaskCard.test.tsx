@@ -65,13 +65,13 @@ it("should offer nothing but the task while an agent works on it", async () => {
   expect(screen.getByText("Agent is building")).toBeInTheDocument();
 });
 
-it("should show for how long the agent has worked on a card", async () => {
+it("should show for how long the task has been in its phase on a card", async () => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  const started = new Date(NOW.getTime() - 65 * 60_000).toISOString();
-  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} readiness={READY} />);
+  const since = new Date(NOW.getTime() - 55 * 60_000).toISOString();
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), phase_clock: { seconds: 600, since } }} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["A --json flag on the list command, for scripts."]);
   expect(screen.getByText("Agent is building · 1 h 05 min")).toBeInTheDocument();
