@@ -1765,6 +1765,37 @@ fn it_should_show_the_build_progress_of_a_building_task() {
 }
 
 #[test]
+fn it_should_show_the_build_progress_on_the_board() {
+    let home = tempfile::tempdir().unwrap();
+    let worktree = home.path().join("worktree");
+    write_task_list(&worktree, TASK_LIST_2_OF_5);
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+    declare_plan_folder(&home.path().join("todo-cli"));
+    let building = in_its_worktree(&worktree, Phase::Building);
+    save(home.path(), "todo-cli", std::slice::from_ref(&building));
+
+    let response =
+        outside(home.path()).query(&nowhere(home.path()), Query::ListAll { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Board(ProjectBoardListView {
+            projects: vec![ProjectBoardView {
+                name: "todo-cli".to_string(),
+                repository: "/code/todo-cli".to_string(),
+                readiness: without_playbooks(),
+                tasks: vec![TaskView {
+                    plan_progress: Some(PlanProgressView { done: 2, total: 5 }),
+                    ..TaskView::from(idle(building))
+                }],
+                error: None,
+            }],
+            waiting_only: false,
+        }))
+    );
+}
+
+#[test]
 fn it_should_list_the_logs_of_a_task() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
@@ -2778,6 +2809,18 @@ fn with_plan_folder() -> FactoryConfig {
         },
         ..some_config()
     }
+}
+
+/// Adds to the config of the project whose home is `project_home` that its
+/// plans go in `openspec/changes/<task>`.
+fn declare_plan_folder(project_home: &Path) {
+    let config = project_home.join("config.toml");
+    let declared = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        config,
+        format!("{declared}[planning]\nplan = \"openspec/changes/{{task}}\"\n"),
+    )
+    .unwrap();
 }
 
 /// Writes `content` as the `tasks.md` of the task's plan in `worktree`.
