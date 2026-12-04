@@ -41,6 +41,6 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
-- [ ] Manual (agent), board: start `npm run dev:fake` in `apps/desktop`, open it with the Playwright MCP browser; assert the building card "A --json flag on the list command, for scripts." shows "<done> of <total> tasks done" and a progressbar named "Build progress"; take a screenshot.
-- [ ] Manual (agent), task screen: in the same page open a task waiting on findings; assert the region "Change" below the findings with tabs in order proposal.md, design.md, tasks.md, specs…; open tasks.md and assert with `browser_evaluate` that a ticked item's computed `text-decoration-line` is `line-through` and an open item's is `none`; take a screenshot. Stop the dev server.
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
+- [x] Manual (agent), board: start `npm run dev:fake` in `apps/desktop`, open it with the Playwright MCP browser; assert the building card "A --json flag on the list command, for scripts." shows "<done> of <total> tasks done" and a progressbar named "Build progress"; take a screenshot.
+- [x] Manual (agent), task screen: in the same page open a task waiting on findings; assert the region "Change" below the findings with tabs in order proposal.md, design.md, tasks.md, specs…; open tasks.md and assert with `browser_evaluate` that a ticked item's computed `text-decoration-line` is `line-through` and an open item's is `none`; take a screenshot. Stop the dev server.
