@@ -38,8 +38,8 @@ impl Factory {
     /// human's. A task that is created waiting on a human did not become
     /// so: only `changed` is published for it. The wait is said once: a
     /// run that then finds the task waiting does not say it again. After an
-    /// `Add` that succeeds it also titles the new task on a thread of its
-    /// own.
+    /// `Add` or an `Edit` that succeeds it also titles the task on a thread
+    /// of its own.
     pub fn execute(&self, project: &ProjectSelector, command: Command) -> Result<Reply, ApiError> {
         let project = match command {
             Command::Init => ProjectSelector::directory(&project.directory),

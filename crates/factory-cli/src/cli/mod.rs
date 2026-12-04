@@ -11,6 +11,7 @@ pub mod cancel;
 pub mod client;
 pub mod close;
 pub mod config;
+pub mod edit;
 pub mod error;
 pub mod feedback;
 pub mod finding_add;
@@ -85,6 +86,8 @@ pub enum Commands {
         #[arg(long)]
         slug: Option<String>,
     },
+    /// Rewrite the description of a task in the backlog. Its title is made again.
+    Edit { task: String, description: String },
     /// List every task with its phase.
     List {
         /// Only the tasks whose next move is yours: in the backlog, with a

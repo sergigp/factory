@@ -30,6 +30,12 @@ pub struct AddRequest {
     pub slug: Option<String>,
 }
 
+/// `POST …/edit`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditRequest {
+    pub description: String,
+}
+
 /// `POST …/feedback`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedbackRequest {

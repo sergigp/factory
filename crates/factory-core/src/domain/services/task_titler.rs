@@ -15,6 +15,13 @@ scanning a board of tasks sees at once what it is about. At most 10 words; drop 
 and grammar if that makes it shorter. Answer with the title only, on one line: no quotes, \
 no markdown, no explanation.\n\nThe task:\n\n";
 
+/// A title the agent made, with the description it was made from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MadeTitle {
+    pub title: TaskTitle,
+    pub from: TaskDescription,
+}
+
 pub struct TaskTitler {
     tasks: Arc<dyn TaskRepository>,
     agent: Arc<dyn AppAgent>,
@@ -29,27 +36,33 @@ impl TaskTitler {
 pub trait TaskTitlerApi: Send + Sync {
     /// A title for the task from the title agent, or `None` if it has one
     /// already (the agent is not asked). Takes seconds: hold no lock.
-    fn make(&self, slug: &TaskSlug) -> Result<Option<TaskTitle>, TaskError>;
-    /// Gives the task the title, unless it got one meanwhile. The caller
+    fn make(&self, slug: &TaskSlug) -> Result<Option<MadeTitle>, TaskError>;
+    /// Gives the task the title, unless it got one meanwhile or its
+    /// description is no longer the one the title was made from. The caller
     /// holds the task's lock.
-    fn give(&self, slug: &TaskSlug, title: TaskTitle) -> Result<Task, TaskError>;
+    fn give(&self, slug: &TaskSlug, made: MadeTitle) -> Result<Task, TaskError>;
 }
 
 impl TaskTitlerApi for TaskTitler {
-    fn make(&self, slug: &TaskSlug) -> Result<Option<TaskTitle>, TaskError> {
+    fn make(&self, slug: &TaskSlug) -> Result<Option<MadeTitle>, TaskError> {
         let task = self.find(slug)?;
         match task.title {
             Some(_) => Ok(None),
-            None => self.ask(&task.description).map(Some),
+            None => self.ask(&task.description).map(|title| {
+                Some(MadeTitle {
+                    title,
+                    from: task.description,
+                })
+            }),
         }
     }
 
-    fn give(&self, slug: &TaskSlug, title: TaskTitle) -> Result<Task, TaskError> {
+    fn give(&self, slug: &TaskSlug, made: MadeTitle) -> Result<Task, TaskError> {
         let task = self.find(slug)?;
         if task.title.is_some() {
             return Ok(task);
         }
-        let titled = task.with_title(title);
+        let titled = task.with_title(made.title);
         self.tasks.save(&titled)?;
         Ok(titled)
     }

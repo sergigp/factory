@@ -205,6 +205,8 @@ export interface Factory {
   board(): Promise<ProjectBoard[]>;
   task(project: string, slug: string): Promise<TaskDetail>;
   add(project: string, description: string, slug: string | null): Promise<Task>;
+  /** Rewrites the description of a backlog task; the factory makes its title again. */
+  edit(project: string, slug: string, description: string): Promise<void>;
   plan(project: string, slug: string): Promise<void>;
   build(project: string, slug: string): Promise<void>;
   feedback(project: string, slug: string, text: string): Promise<void>;

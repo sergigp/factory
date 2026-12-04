@@ -32,8 +32,8 @@ use factory_core::views::task_view::{TaskListView, TaskView};
 use factory_core::views::timeline_view::TimelineView;
 use factory_server::events::Event;
 use factory_server::http::dto::{
-    AddRequest, AnswerRequest, CancelRequest, FeedbackRequest, FixedRequest, InitRequest,
-    PauseRequest, ReportRequest, VersionView,
+    AddRequest, AnswerRequest, CancelRequest, EditRequest, FeedbackRequest, FixedRequest,
+    InitRequest, PauseRequest, ReportRequest, VersionView,
 };
 use factory_server::{API_ROOT, API_VERSION, ELSEWHERE};
 
@@ -129,6 +129,9 @@ impl Transport for HttpTransport {
             }
             Command::FindingFixed { task, ids } => self
                 .send::<FindingListView>(on(&task, "/findings/fixed"), Some(&FixedRequest { ids })),
+            Command::Edit { task, description } => {
+                self.send::<TaskView>(on(&task, "/edit"), Some(&EditRequest { description }))
+            }
             // The server titles its tasks by itself: no route asks it to.
             Command::Title { .. } => Err(CliError::new(
                 INVALID_INPUT,

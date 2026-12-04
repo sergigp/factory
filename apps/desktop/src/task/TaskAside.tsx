@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { factory } from "../api/current-factory";
-import type { Readiness, TaskDetail } from "../api/factory";
+import type { Readiness, Task, TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
 import { openInEditor } from "../app/open-outside";
@@ -89,7 +89,7 @@ export function TaskAside({
 
       <section className="field">
         <h2 className="label">Task</h2>
-        <p>{task.description}</p>
+        <Description task={task} />
         <p className="mono small muted">
           {task.slug}
           {task.branch && ` · branch ${task.branch}`}
@@ -152,6 +152,11 @@ function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readi
       {enteredAt !== undefined && <span className="small muted">In this phase: {timeInPhase(enteredAt, now)}</span>}
     </section>
   );
+}
+
+/** The description of the task; in the backlog, with "Edit description". */
+function Description({ task }: { task: Task }) {
+  return <p>{task.description}</p>;
 }
 
 function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {

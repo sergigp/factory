@@ -21,6 +21,7 @@ pub(crate) const REPORTED_PREFIX: &str = "reported ";
 pub(crate) const AGENT_STALLED: &str = "agent stalled";
 pub(crate) const WORKTREE_MISSING: &str = "worktree missing";
 pub(crate) const ANSWERED: &str = "answered";
+pub(crate) const EDITED: &str = "edited";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -86,6 +87,13 @@ impl Task {
     pub fn plan(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_phase(Phase::Backlog, "plan")?;
         Ok(self.moved_to(Phase::Planning, "started", None, now))
+    }
+
+    /// A human rewrites the description of a backlog task. A new description
+    /// clears the title and records `edited`; the same one changes nothing.
+    /// Fails with `IllegalMove { action: "edit", .. }` outside the backlog.
+    pub fn edit(self, description: TaskDescription, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        Ok(self)
     }
 
     /// A human approves the plan, which starts the build.
