@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { factory } from "../api/current-factory";
 import { useApp } from "../app/app-context";
-import { readTranscript } from "../task/agent-transcript";
+import { readMore, type Transcript } from "../task/agent-transcript";
 import { TranscriptView } from "../task/TranscriptView";
 import { Dialog } from "./Dialog";
 
@@ -18,6 +18,8 @@ const BOTTOM_SLACK_PX = 8;
 export function LogDialog({ slug, log, onClose }: { slug: string; log: string; onClose(): void }) {
   const app = useApp();
   const [lines, setLines] = useState<string[]>([]);
+  // Read as the lines come, so a long log is not read again for each line.
+  const [transcript, setTranscript] = useState<Transcript>({ summary: null, entries: [] });
   const [following, setFollowing] = useState<Following>({ status: "loading" });
   const [raw, setRaw] = useState(false);
   const view = useRef<HTMLDivElement>(null);
@@ -35,6 +37,7 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
       factory.followLog(app.project, slug, log, {
         line: (text) => {
           setLines((read) => [...read, text]);
+          setTranscript((read) => readMore(read, [text]));
           setFollowing((current) => (current.status === "loading" ? { status: "reading" } : current));
         },
         end: () => setFollowing({ status: "ended" }),
@@ -80,7 +83,7 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
               {lines.join("\n")}
             </pre>
           ) : (
-            <TranscriptView transcript={readTranscript(lines)} live={following.status === "reading"} />
+            <TranscriptView transcript={transcript} live={following.status === "reading"} />
           )}
         </div>
       )}

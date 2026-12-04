@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readTranscript, summaryLine } from "./agent-transcript";
+import { readMore, readTranscript, summaryLine } from "./agent-transcript";
 
 it("should read assistant text and tool calls in order", () => {
   const transcript = readTranscript([
@@ -95,6 +95,18 @@ it("should read the session summary from the result", () => {
   expect(transcript).toEqual({ summary: { seconds: 75, turns: 52, cost: 1.8437, error: false }, entries: [{ kind: "text", text: "Done." }] });
   expect(summaryLine(transcript.summary!)).toEqual("1m 15s · 52 turns · $1.84");
   expect(summaryLine(failed.summary!)).toEqual("ended in an error");
+});
+
+it("should read more lines into a transcript as if read at once", () => {
+  const first = [assistant({ type: "text", text: "Building." }, call("Bash", { command: "cargo test" }))];
+  const more = [
+    user({ type: "tool_result", tool_use_id: "Bash", content: "exit code 101", is_error: true }),
+    "",
+    "claude: lost the connection",
+    JSON.stringify({ type: "result", duration_ms: 75000, num_turns: 2, total_cost_usd: 0.5, is_error: true }),
+  ];
+
+  expect(readMore(readTranscript(first), more)).toEqual(readTranscript([...first, ...more]));
 });
 
 function call(name: string, input: unknown) {

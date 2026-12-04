@@ -74,8 +74,14 @@ export interface Transcript {
 
 /** The transcript of a session's log, line by line. */
 export function readTranscript(lines: string[]): Transcript {
+  return readMore({ summary: null, entries: [] }, lines);
+}
+
+/** `transcript` with `lines` that came after it read into it: only these
+ * lines are read. */
+export function readMore(transcript: Transcript, lines: string[]): Transcript {
   const parsed = lines.filter((line) => line.trim() !== "").map(parse);
-  return { summary: summaryOf(parsed), entries: parsed.reduce(readLine, [] as TranscriptEntry[]) };
+  return { summary: summaryOf(parsed) ?? transcript.summary, entries: parsed.reduce(readLine, transcript.entries) };
 }
 
 /** "1m 15s · 52 turns · $1.84". */

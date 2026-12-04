@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { summaryLine, type ToolCall, type Transcript, type TranscriptEntry } from "./agent-transcript";
 
 /** A session's transcript: the agent's text and its tool calls, each one
@@ -18,7 +18,8 @@ export function TranscriptView({ transcript, live }: { transcript: Transcript; l
   );
 }
 
-function Entry({ entry, live }: { entry: TranscriptEntry; live: boolean }) {
+/** One entry, rendered again only when it or `live` changed. */
+const Entry = memo(function Entry({ entry, live }: { entry: TranscriptEntry; live: boolean }) {
   switch (entry.kind) {
     case "text":
       return <p className="transcript-text">{entry.text}</p>;
@@ -27,7 +28,7 @@ function Entry({ entry, live }: { entry: TranscriptEntry; live: boolean }) {
     case "raw":
       return <pre className="transcript-raw">{entry.text}</pre>;
   }
-}
+});
 
 /** A tool call on one line, opened to its whole input and result. One
  * with no result yet in a session at work is at work. */
