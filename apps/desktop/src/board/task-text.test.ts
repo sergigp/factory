@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
-import { historySentence, isWaitingOnYou, needOf, needWaitsOnYou, queueEntry, schedulerLine, sessionSentence, statusOf } from "./task-text";
+import { historySentence, isWaitingOnYou, needOf, needWaitsOnYou, phaseEnteredAt, queueEntry, schedulerLine, sessionSentence, statusOf } from "./task-text";
 
 const NOW = new Date("2026-12-04T12:00:00Z");
 
@@ -235,6 +235,17 @@ it("should say why no agent started from the scheduler", () => {
   ]);
 });
 
+it("should find when the task entered its phase", () => {
+  const history = [
+    at("2026-12-01T09:00:00Z", entry("created", "backlog", "backlog")),
+    at("2026-12-01T10:00:00Z", entry("started", "backlog", "planning")),
+    at("2026-12-01T10:20:00Z", entry("needs-human", "planning", "planning", "the planner has questions")),
+    at("2026-12-01T10:30:00Z", entry("answered", "planning", "planning", "Q1")),
+  ];
+
+  expect(phaseEnteredAt(history, "planning")).toEqual("2026-12-01T10:00:00Z");
+});
+
 it("should show as it is a history event it does not know", () => {
   expect(historySentence(entry("reopened", "closed", "backlog", "by hand"))).toEqual("reopened: by hand.");
 });
@@ -265,6 +276,10 @@ function task(overrides: Partial<Task>): Task {
 
 function entry(event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
   return { at: "2026-12-01T10:00:00+00:00", event, from, to, note };
+}
+
+function at(when: string, history: HistoryEntry): HistoryEntry {
+  return { ...history, at: when };
 }
 
 function session(overrides: Partial<AgentSession>): AgentSession {
