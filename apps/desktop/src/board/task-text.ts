@@ -504,6 +504,7 @@ function needStatus(
         tone: "human",
       };
     case "plan-gap":
+      return { text: "Waiting on you: decide how the plan changes", tone: "human" };
     case "blocked":
       return { text: `Waiting on you: ${task.blocked}`, tone: "human" };
     case "plan":

@@ -119,6 +119,18 @@ it("should ask for decisions if a blocked task has findings to decide", () => {
   ]);
 });
 
+it("should ask for a decision if a plan gap blocks the task", () => {
+  const gap = task({ phase: "planning", blocked: "plan gap: the plan never says how dates are stored", plan_gap: { from: "building", reason: "the plan never says how dates are stored" } });
+  const older = task({ phase: "planning", blocked: "plan gap: the plan never says how dates are stored" });
+
+  expect([needOf(gap, READY), needWaitsOnYou(needOf(gap, READY)), statusOf(gap, READY, NOW), needOf(older, READY)]).toEqual([
+    "plan-gap",
+    true,
+    { text: "Waiting on you: decide how the plan changes", tone: "human" },
+    "blocked",
+  ]);
+});
+
 it("should show the reason if a task is blocked on nothing it can list", () => {
   const blocked = task({
     phase: "building",
