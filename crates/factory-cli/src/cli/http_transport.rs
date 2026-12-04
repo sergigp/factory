@@ -346,17 +346,16 @@ impl HttpTransport {
     /// `AttachmentView`.
     fn send_image(
         &self,
-        _request: ureq::Request,
-        _media_type: &str,
-        _content: &[u8],
+        request: ureq::Request,
+        media_type: &str,
+        content: &[u8],
     ) -> Result<Reply, CliError> {
-        Ok(AttachmentView {
-            name: String::new(),
-            media_type: String::new(),
-            bytes: 0,
-            path: String::new(),
-        }
-        .into())
+        let answer = request.set("Content-Type", media_type).send_bytes(content);
+        let view = self
+            .answered(answer)?
+            .into_json::<AttachmentView>()
+            .map_err(|error| self.unreadable(error))?;
+        Ok(view.into())
     }
 
     /// Sends a request and reads its answer: the view, or the refusal the
@@ -478,8 +477,8 @@ mod tests {
     use crate::cli::in_process_transport::InProcessTransport;
     use crate::cli::server_address::AddressSource;
     use crate::cli::test_support::{
-        clock, initialise_project, ports, ready_for_agents, reported_in, some_task, task_in,
-        task_repository, without_playbooks,
+        SLUG, clock, config_repository, initialise_project, ports, ready_for_agents, reported_in,
+        slug, some_config, some_task, task_in, task_repository, without_playbooks,
     };
     use factory_core::api::Api;
     use factory_core::api::command::{
@@ -648,6 +647,36 @@ mod tests {
             configs.find().unwrap(),
             Some(FactoryConfig::initial(dir.paths().root()))
         );
+    }
+
+    #[test]
+    fn it_should_attach_an_image_through_a_server() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        task_repository(&dir, &[some_task()]);
+        let server = serve(api(&dir));
+        let attached = dir.paths().attachments_dir(&slug()).join("01-bug.png");
+
+        let response = transport(&server).execute(
+            &here(&dir),
+            Command::Attach {
+                task: SLUG.to_string(),
+                name: "bug.png".to_string(),
+                media_type: "image/png".to_string(),
+                content: vec![1, 2, 3],
+            },
+        );
+
+        assert_eq!(
+            response,
+            Ok(Reply::Attachment(AttachmentView {
+                name: "01-bug.png".to_string(),
+                media_type: "image/png".to_string(),
+                bytes: 3,
+                path: attached.display().to_string(),
+            }))
+        );
+        assert_eq!(std::fs::read(attached).unwrap(), vec![1, 2, 3]);
     }
 
     /// The same commands on two factories that start alike, one through a
@@ -895,6 +924,12 @@ mod tests {
             Command::FindingFixed {
                 task: task(),
                 ids: vec!["F1".to_string()],
+            },
+            Command::Attach {
+                task: task(),
+                name: "bug.png".to_string(),
+                media_type: "image/png".to_string(),
+                content: vec![1, 2, 3],
             },
         ]
     }
