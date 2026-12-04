@@ -11,7 +11,7 @@
 - [x] `it("should say no task is in progress without a breakdown")` in `task-text.test.ts`: "0 tasks in progress".
 - [x] `it("should say a single task in progress in the singular")` in `task-text.test.ts`: "1 task in progress (1 building)".
 - [x] `it("should show the status first and the project menu with the actions last")` in `Board.test.tsx`: no "Factory" brand in the top bar; status, project menu, "Settings", "New task" in that order. Remove the brand span and `.brand` CSS, move `ProjectMenu` after the `grow` spacer, and anchor `.menu-list` with `right: 0` instead of `left: 0` in `App.css`.
-- [ ] Narrow-screen project menu (no unit test: layout jsdom cannot show; checked in Verification): in `App.css`'s existing `@media (max-width: 600px)` block add `.topbar { position: relative; }`, `.topbar .menu { position: static; }` and `.topbar .menu-list { right: 12px; max-width: calc(100vw - 24px); }`, so the list opens below the top bar aligned to its right edge. Desktop rules unchanged.
+- [x] Narrow-screen project menu (no unit test: layout jsdom cannot show; checked in Verification): in `App.css`'s existing `@media (max-width: 600px)` block add `.topbar { position: relative; }`, `.topbar .menu { position: static; }` and `.topbar .menu-list { right: 12px; max-width: calc(100vw - 24px); }`, so the list opens below the top bar aligned to its right edge. Desktop rules unchanged.
 
 ## Verification
 

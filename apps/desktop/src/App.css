@@ -1162,8 +1162,18 @@ textarea.input {
   }
 
   .topbar {
+    position: relative;
     gap: 8px 12px;
     padding: 10px 12px;
+  }
+
+  .topbar .menu {
+    position: static;
+  }
+
+  .topbar .menu-list {
+    right: 12px;
+    max-width: calc(100vw - 24px);
   }
 
   .strip,
