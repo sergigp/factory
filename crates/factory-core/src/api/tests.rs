@@ -1123,6 +1123,23 @@ fn it_should_start_the_phase_clock_stopped_after_a_plan_gap() {
 }
 
 #[test]
+fn it_should_give_no_phase_clock_outside_the_phases_an_agent_works_in() {
+    let dir = TestFactoryDir::new();
+    let planned = task_in(Phase::ReadyToBuild);
+    task_repository(&dir, std::slice::from_ref(&planned));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: None,
+            ..TaskView::from(planned)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(
