@@ -55,6 +55,8 @@ use crate::test_support::{
 const PROJECT: &str = "repository";
 const NOT_READY: &str = "yarrtube";
 const PLANNING_LOG: &str = "20260101T000000Z-planning.jsonl";
+/// When the usage limit of the tests resets: an hour after the scheduler's time.
+const RESETS_AT: &str = "2026-12-04T19:30:00Z";
 
 #[test]
 fn it_should_start_an_agent_for_a_task_that_waits_on_one() {
@@ -1165,6 +1167,33 @@ fn it_should_start_nothing_once_it_is_stopped() {
     assert_eq!(tasks.list().unwrap(), vec![waiting(SLUG, 0)]);
 }
 
+#[test]
+fn it_should_start_no_agent_until_the_usage_limit_resets() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hits_the_usage_limit(Some(at(RESETS_AT))),
+        asks_a_human(&tasks),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+
+    let emptied = [(); 2].map(|()| {
+        scheduler.schedule();
+        scheduler.wait_idle(LONG)
+    });
+
+    assert_eq!(emptied, [true, true]);
+    assert_eq!(started(&agents), vec!["a-first"]);
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            usage_limit_resets_at: Some(RESETS_AT.to_string()),
+            queue: vec![queued("b-second", 2), queued("a-first", 0)],
+            ..idle(1)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
@@ -1213,6 +1242,11 @@ fn scheduler_over(
 /// The scheduler's time: an hour before the usage limit of the tests resets.
 fn scheduler_now() -> DateTime<Utc> {
     at("2026-12-04T18:30:00Z")
+}
+
+/// An agent whose session hits Claude's usage limit, which resets then.
+fn hits_the_usage_limit(resets_at: Option<DateTime<Utc>>) -> AgentScript {
+    Box::new(move |_| AgentExit::UsageLimited(resets_at))
 }
 
 fn at(time: &str) -> DateTime<Utc> {

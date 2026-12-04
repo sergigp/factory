@@ -20,7 +20,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
@@ -176,7 +176,8 @@ impl Scheduler {
             max_agents: self.inner.max_agents,
             paused: state.pauses.all,
             paused_projects: state.pauses.projects.iter().cloned().collect(),
-            usage_limit_resets_at: None,
+            usage_limit_resets_at: (state.pauses.usage_limit_wait(self.now()))
+                .map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, true)),
             running: state.runs.iter().map(RunningTaskView::from).collect(),
             queue,
         })
@@ -485,7 +486,18 @@ impl Scheduler {
 
     /// Starts no agent from the queue until the usage limit resets. Saved like the
     /// pauses; a wait that cannot be saved still holds, said on the error stream.
-    fn wait_for_usage_limit(&self, resets_at: Option<DateTime<Utc>>) {}
+    fn wait_for_usage_limit(&self, resets_at: Option<DateTime<Utc>>) {
+        let mut state = self.state();
+        let pauses = (state.pauses.clone()).waiting_for_usage_limit(resets_at, self.now());
+        if let Err(error) = self.inner.pauses.save(&pauses) {
+            eprintln!("factory server: could not save the usage limit wait: {error:#}");
+        }
+        state.pauses = pauses;
+    }
+
+    fn now(&self) -> DateTime<Utc> {
+        self.inner.clock.now()
+    }
 
     fn forget_problems(&self, project: Option<&str>) {
         self.state()
@@ -507,7 +519,10 @@ impl Scheduler {
     /// scheduler may start it now.
     fn admit(&self, key: &TaskKey) -> Admission {
         let mut state = self.state();
-        if state.stopping || state.runs.len() >= self.inner.max_agents {
+        if state.stopping
+            || state.runs.len() >= self.inner.max_agents
+            || state.pauses.waits_for_usage_limit(self.now())
+        {
             Admission::Full
         } else if state.pauses.covers(&key.project) || state.has_run(key) {
             Admission::Passed

@@ -29,17 +29,21 @@ impl Pauses {
         resets_at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> Self {
-        self
+        Self {
+            usage_limit_resets_at: resets_at.or(Some(now)),
+            ..self
+        }
     }
 
     /// Whether the usage limit wait still holds at `now`.
     pub fn waits_for_usage_limit(&self, now: DateTime<Utc>) -> bool {
-        false
+        self.usage_limit_wait(now).is_some()
     }
 
     /// The end of the wait, while it holds at `now`.
     pub fn usage_limit_wait(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-        None
+        self.usage_limit_resets_at
+            .filter(|resets_at| *resets_at > now)
     }
 
     /// Pauses one project, or every project when none is named.
