@@ -331,6 +331,18 @@ it("should mark the cost of a phase with a run without a cost yet", async () => 
   ]);
 });
 
+it("should count an agent at work as a run without a cost yet", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const atWork: AgentSession = { ...session("verification", null, 0), ended: null, outcome: null, usage: null };
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions: [atWork] }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageCosts()).toEqual([
+    ["$0.00+", "1 run without a cost yet"],
+    ["$0.00+", "1 run without a cost yet"],
+  ]);
+});
+
 /** A session of `phase` that ran `seconds` and cost `costUsd`. */
 function session(phase: Phase, seconds: number | null, costUsd: number, tokens: Partial<SessionUsage> = {}): AgentSession {
   return {
