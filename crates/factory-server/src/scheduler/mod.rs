@@ -539,9 +539,17 @@ impl Scheduler {
     }
 
     fn mark_halted(&self, key: &TaskKey) {
-        if let Some(run) = self.state().run_mut(key) {
+        let mut state = self.state();
+        state.halted.insert(key.clone());
+        if let Some(run) = state.run_mut(key) {
             run.halted = true;
         }
+    }
+
+    /// The task's cancel answered: runs may start for it again.
+    fn let_go(&self, key: &TaskKey) {
+        self.state().halted.remove(key);
+        self.wake();
     }
 
     /// Stops the session at work on the task, once a run that was allowed
@@ -577,7 +585,10 @@ impl Scheduler {
             || state.pauses.waits_for_usage_limit(self.now())
         {
             Admission::Full
-        } else if state.pauses.covers(&key.project) || state.has_run(key) {
+        } else if state.pauses.covers(&key.project)
+            || state.has_run(key)
+            || state.halted.contains(key)
+        {
             Admission::Passed
         } else {
             state.runs.push(Run::new(key, false));
@@ -592,7 +603,7 @@ impl Scheduler {
         if state.stopping {
             return Err(ApiError::new(SERVER_STOPPING, STOPPING));
         }
-        if state.has_run(key) {
+        if state.has_run(key) || state.halted.contains(key) {
             return Err(TaskError::AlreadyRunning(slug.clone()).into());
         }
         state.runs.push(Run::new(key, true));

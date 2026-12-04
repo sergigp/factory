@@ -1240,7 +1240,7 @@ fn it_should_stop_the_agent_at_work_on_a_task_it_cancels() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
     let (starts, started_agent) = mpsc::channel();
-    let (server, agents, host) = serve_stoppable(&dir, ports(&dir), starts);
+    let (server, agents, host) = serve_stoppable(&dir, ports(&dir), 0, starts);
     let mut events = listen(&server);
     post::<TaskView>(
         &server,
@@ -1285,6 +1285,58 @@ fn it_should_stop_the_agent_at_work_on_a_task_it_cancels() {
             event(EventKind::Changed),
         ]
     );
+}
+
+#[test]
+fn it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let (starts, started_agent) = mpsc::channel();
+    let uncommitted = Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            3,
+            0,
+        )),
+        ..ports(&dir)
+    };
+    let (server, agents, host) = serve_stoppable(&dir, uncommitted, 1, starts);
+    started_agent.recv_timeout(LONG).unwrap();
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/cancel",
+        &here(&dir),
+        json!({}),
+    );
+
+    let refusal = "the task's worktree has 3 uncommitted file(s) that would be lost; commit \
+                   them or pass --force";
+    assert_eq!(
+        response,
+        (409, ApiError::new("work-would-be-lost", refusal))
+    );
+    assert!(host.stops_session(&agents.sessions()[0].log));
+    assert!(server.scheduler().wait_idle(LONG));
+    server.scheduler().schedule();
+    assert!(server.scheduler().wait_idle(LONG));
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    assert_eq!(
+        (
+            status.1.phase.as_str(),
+            status.1.agent_running,
+            status.1.problem
+        ),
+        (
+            "planning",
+            false,
+            Some(format!(
+                "the agent was stopped for a cancel that was refused: {refusal}"
+            ))
+        )
+    );
+    assert_eq!(started(&agents), vec![SLUG]);
+    assert_eq!(tasks.list().unwrap()[0].phase, Phase::Planning);
 }
 
 #[test]
@@ -2138,17 +2190,22 @@ fn serve_with(api: Api, config: &ServerConfig) -> RunningServer {
     server::start(&anywhere, config, |_| api).unwrap()
 }
 
-/// The server, starting no agent by itself, whose one agent works until
-/// the server's host stops its session, saying on `starts` that it started;
-/// with the agents' sessions and that host.
+/// The server, with a scheduler that starts `max_agents` agents at once,
+/// whose one agent works until the server's host stops its session, saying
+/// on `starts` that it started; with the agents' sessions and that host.
 fn serve_stoppable(
     dir: &TestFactoryDir,
     ports: Ports,
+    max_agents: usize,
     starts: mpsc::Sender<()>,
 ) -> (RunningServer, Arc<InMemoryAgentRunner>, AgentHost) {
     let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let config = ServerConfig {
+        max_agents,
+        ..ServerConfig::default()
+    };
     let mut hosted = None;
-    let server = server::start(&anywhere, &starting_no_agent(), |host| {
+    let server = server::start(&anywhere, &config, |host| {
         let agents = Arc::new(InMemoryAgentRunner::with(vec![works_until_stopped(
             host, starts,
         )]));

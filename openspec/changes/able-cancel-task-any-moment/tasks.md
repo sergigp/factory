@@ -7,7 +7,7 @@
 ## Behaviour
 
 - [x] `it_should_stop_the_agent_at_work_on_a_task_it_cancels` (`crates/factory-server/src/http/tests.rs`): `POST …/cancel` halts the task in the scheduler, which stops its session through `AgentHost::stop_session`, before cancelling; the stopped run records no stall, no problem, no `run-failed`.
-- [ ] `it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused` (`http/tests.rs`): a refused cancel that stopped an agent records "the agent was stopped for a cancel that was refused: <message>" through `Halt::refused`, and no pass restarts the task.
+- [x] `it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused` (`http/tests.rs`): a refused cancel that stopped an agent records "the agent was stopped for a cancel that was refused: <message>" through `Halt::refused`, and no pass restarts the task.
 - [ ] `it_should_stop_the_session_of_a_task_it_halts` (`crates/factory-server/src/scheduler/tests.rs`): `halt` waits for the session to end (up to `HALT_GRACE`); status lists nothing running; no problem, no `RunFailed`.
 - [ ] `it_should_leave_the_other_runs_alone_when_it_halts_one` (`scheduler/tests.rs`): halting one task leaves the other task's session at work until it ends as scripted.
 - [ ] `it_should_start_no_further_agent_for_a_task_halted_while_getting_ready` (`scheduler/tests.rs`): `may_go_on` says no for a halted run; a run held in its preflight starts no agent once released.
