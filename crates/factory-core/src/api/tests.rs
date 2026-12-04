@@ -587,6 +587,30 @@ fn it_should_skip_titling_if_the_task_has_a_title() {
 }
 
 #[test]
+fn it_should_fail_to_title_if_the_agent_fails() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[some_task()]);
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: Arc::new(InMemoryAppAgent::failing("not logged in")),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "title-failed",
+            "no title could be made: not logged in"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
 fn it_should_record_the_outcome_of_a_phase() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[task_in(Phase::Building)]);

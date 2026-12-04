@@ -41,7 +41,10 @@ impl TaskTitlerApi for TaskTitler {
         if task.title.is_some() {
             return Ok(None);
         }
-        let answer = self.agent.ask(&Self::prompt(&task.description))?;
+        let answer = self
+            .agent
+            .ask(&Self::prompt(&task.description))
+            .map_err(TaskError::Untitled)?;
         Ok(TaskTitle::new(answer).ok())
     }
 
