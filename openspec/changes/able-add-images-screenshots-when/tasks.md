@@ -64,7 +64,7 @@
 
 ## End to end
 
-- [ ] Make `e2e-tests/fakes/agent.mjs` add "## Images" with the name of each of `task.attachments` to the plan it writes, then add `e2e-tests/tests/attachments.spec.js` `images added with a task, an answer and feedback reach its agent and its page` as design.md's Test Plan group 4 says. Passes with `scripts/run-tests.sh --e2e`, as do the existing specs.
+- [x] Make `e2e-tests/fakes/agent.mjs` add "## Images" with the name of each of `task.attachments` to the plan it writes, then add `e2e-tests/tests/attachments.spec.js` `images added with a task, an answer and feedback reach its agent and its page` as design.md's Test Plan group 4 says. Passes with `scripts/run-tests.sh --e2e`, as do the existing specs.
 
 ## Documentation
 

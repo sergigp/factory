@@ -251,6 +251,7 @@ function writePlan(extra, files = {}) {
     `# Plan for ${slug}\n\n${task.description}\n\n## Decisions\n\n${lines.join('\n') || '- none asked'}\n` +
       (task.note ? `\n## Why it is planned again\n\n${task.note}\n` : '') +
       (task.comment ? `\n## What you said\n\n${task.comment}\n` : '') +
+      (task.attachments?.length ? `\n## Images\n\n${task.attachments.map((attachment) => `- ${attachment.name}`).join('\n')}\n` : '') +
       extra,
   )
   for (const [name, content] of Object.entries(files)) {
