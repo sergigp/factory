@@ -301,7 +301,10 @@ impl Task {
             .iter()
             .rev()
             .find(|entry| entry.from != entry.to)
-            .filter(|entry| entry.event == Outcome::PlanGap.as_str() && self.blocked.is_some())
+            .filter(|entry| {
+                entry.event == Outcome::PlanGap.as_str()
+                    && self.blocked == Some(plan_gap_reason(entry.note.clone()))
+            })
             .map(|entry| PlanGap {
                 from: entry.from,
                 reason: entry.note.clone(),

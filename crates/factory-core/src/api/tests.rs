@@ -36,7 +36,7 @@ use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
-use crate::domain::worktree::worktree::Worktree;
+use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
 use crate::infrastructure::repositories::file_attachment_repository::{
@@ -1491,6 +1491,58 @@ fn it_should_give_no_plan_gap_once_the_task_is_answered() {
         Ok(Reply::Task(TaskView {
             task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
             playbook_problem: Some(NO_PLANNING_PLAYBOOK.to_string()),
+            plan_gap: None,
+            ..TaskView::from(stored)
+        }))
+    );
+}
+
+#[test]
+fn it_should_give_no_plan_gap_if_the_task_is_blocked_for_another_reason() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(
+        &dir,
+        &[Task {
+            worktree_path: Some("/worktrees/add-due-dates".to_string()),
+            ..reported_in(Phase::Building, Outcome::PlanGap, Some(GAP))
+        }],
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![]).without_worktree()),
+            ..ports(&dir)
+        },
+    );
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    api.execute(
+        &here(&dir),
+        Command::Answer {
+            task: task(),
+            answers: vec![],
+            decisions: vec![],
+            comment: None,
+        },
+    )
+    .unwrap();
+    run(&api, &dir).unwrap();
+    let stored = tasks.list().unwrap().remove(0);
+
+    let response = api.query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            playbook: Some(
+                playbook(&dir, "openspec-plan", Phase::Planning)
+                    .path
+                    .display()
+                    .to_string()
+            ),
+            blocked: Some(MISSING_WORKTREE.to_string()),
             plan_gap: None,
             ..TaskView::from(stored)
         }))
