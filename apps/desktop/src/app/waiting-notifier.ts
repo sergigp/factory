@@ -1,6 +1,7 @@
 import type { Factory, Task } from "../api/factory";
 import type { ServerEvent, ServerEvents } from "../api/server-events";
 import type { NotificationTarget, SystemNotifications } from "../api/system-notifications";
+import { phaseEndedNotification } from "./phase-notification";
 import { waitingNotification } from "./waiting-notification";
 
 /** Tells the human, with a system notification, when a task starts
@@ -28,6 +29,17 @@ export function createWaitingNotifier(
     }
   };
 
+  const notifyEnded = async (target: TaskTarget) => {
+    const read = await readTask(factory, target);
+    if (read.status !== "read") {
+      return;
+    }
+    const body = phaseEndedNotification(read.task, await factory.timeline(target.project, target.task));
+    if (body !== null) {
+      await notifications.show({ title: `${target.project}: ${target.task}`, body, target });
+    }
+  };
+
   return {
     start: (open) => {
       const stopOpening = notifications.onOpen(open);
@@ -36,6 +48,9 @@ export function createWaitingNotifier(
           const target = waitingTask(event);
           if (target) {
             void notify(target).catch(() => undefined);
+          }
+          if (event.kind === "agent-finished" && event.task !== null) {
+            void notifyEnded({ project: event.project, task: event.task }).catch(() => undefined);
           }
         },
       });

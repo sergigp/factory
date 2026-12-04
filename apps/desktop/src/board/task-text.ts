@@ -245,6 +245,6 @@ export function schedulerLine(status: SchedulerStatus, project: string, slug: st
 }
 
 /** "1m 15s", or null when not known. */
-function duration(seconds: number | null): string | null {
+export function duration(seconds: number | null): string | null {
   return seconds === null ? null : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ProjectBoard, Task, TimelineEntry } from "../api/factory";
+import type { Phase, ProjectBoard, Task, TimelineEntry } from "../api/factory";
 import { createServerEvents, type EventStream } from "../api/server-events";
 import type { SystemNotification, SystemNotifications, NotificationTarget } from "../api/system-notifications";
 import { READY } from "../test-support/fake-board";
@@ -176,6 +176,58 @@ it("should stop notifying and opening once stopped", async () => {
   expect(opened).toEqual([]);
   expect(stream.closed).toEqual(1);
 });
+
+it("should notify a phase that passed with the new phase", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const factory = {
+    board: async () => [board([task({ phase: "verification", waits_on: "agent", agent_running: true })])],
+    timeline: async () => [
+      session({ seconds: 39 * 60, outcome: "done" }),
+      gate(true),
+      history("done", "building", "verification"),
+      session({ phase: "verification", at: "2026-12-04T11:40:00+00:00", ended: null }),
+    ],
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "todo-cli: add-tags", body: "Building agent finished after 39m 0s: checks passed, now in Verification.", target: TARGET },
+  ]);
+});
+
+/** A building session that ended, as the timeline says it. */
+function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>): TimelineEntry {
+  return {
+    kind: "session",
+    at: "2026-12-04T11:00:00+00:00",
+    phase: "building",
+    log: "20261204T110000Z-building.jsonl",
+    ended: "the agent ended",
+    seconds: 75,
+    outcome: null,
+    ...changes,
+  };
+}
+
+/** A gate round after a building session, failed on `failed`. */
+function gate(passed: boolean, failed: string[] = []): TimelineEntry {
+  return {
+    kind: "gate",
+    at: "2026-12-04T11:39:00+00:00",
+    phase: "building",
+    passed,
+    checks: ["build", "test", "lint"].map((name) => ({ name, passed: !failed.includes(name), detail: "" })),
+  };
+}
+
+function history(event: string, from: Phase, to: Phase): TimelineEntry {
+  return { kind: "history", at: "2026-12-04T11:39:30+00:00", phase: to, event, from, to, note: null };
+}
 
 /** A timeline with nothing in it. */
 async function noTimeline(): Promise<TimelineEntry[]> {
