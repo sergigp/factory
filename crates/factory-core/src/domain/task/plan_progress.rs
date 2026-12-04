@@ -54,4 +54,11 @@ mod tests {
 
         assert_eq!(progress, Some(PlanProgress { done: 2, total: 3 }));
     }
+
+    #[test]
+    fn it_should_have_no_progress_without_checkboxes() {
+        let progress = PlanProgress::of("## Tasks\n\n- write the code\n* test it\n");
+
+        assert_eq!(progress, None);
+    }
 }
