@@ -105,6 +105,19 @@ it("should show the change below the findings", async () => {
   expect(changeBelow("2 findings need your decision")).toEqual(["proposal.md", "design.md", "tasks.md · 3/4", "specs/priority-levels/spec.md"]);
 });
 
+it("should show the change below the checks", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Generate shell completions for bash, zsh and fish.");
+
+  expect(changeBelow("Building stopped: building failed its checks 3 times")).toEqual([
+    "proposal.md",
+    "design.md",
+    "tasks.md · 2/3",
+    "specs/shell-completions/spec.md",
+  ]);
+});
+
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");
