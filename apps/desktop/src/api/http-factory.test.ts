@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Refusal, type ProjectBoard, type Task } from "./factory";
-import { createHttpFactory } from "./http-factory";
+import { createHttpFactory, type LogStream } from "./http-factory";
 import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
 import { READY } from "../test-support/fake-board";
 
@@ -172,6 +172,21 @@ it("should send in the query a name a path cannot carry", async () => {
   ]);
 });
 
+it("should follow a log by name and pass each line, then end", () => {
+  const logs = fakeLogStream();
+  const factory = createHttpFactory(SERVER, stubServer([]).fetch, noEvents(), logs.open);
+  const heard: string[] = [];
+
+  factory.followLog("todo-cli", "add-tags", "20261201T101500Z-planning.jsonl", listenerOf(heard));
+  logs.say("one");
+  logs.say("two");
+  logs.end();
+
+  expect(heard).toEqual(["line one", "line two", "end"]);
+  expect(logs.opened).toEqual(["http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?follow=true&name=20261201T101500Z-planning.jsonl"]);
+  expect(logs.closed).toEqual(1);
+});
+
 it("should fail to close with the server's refusal and its code", async () => {
   const said = "the pull request of 'add-tags' is not merged; merge it first, or drop the task with `factory cancel add-tags`";
   const server = stubServer([answer(409, { error: said, code: "pull-request-not-merged" })]);
@@ -307,6 +322,40 @@ function fakeStream() {
     say: (event: unknown) => streams[streams.length - 1]?.onmessage?.({ data: JSON.stringify(event) }),
     connect: () => streams[streams.length - 1]?.onopen?.(),
   });
+}
+
+/** A log stream a test speaks through, in the place of `EventSource`. */
+function fakeLogStream() {
+  const streams: { stream: LogStream; ends: (() => void)[] }[] = [];
+  const state = { opened: [] as string[], closed: 0 };
+  const last = () => streams[streams.length - 1];
+  return Object.assign(state, {
+    open: (url: string): LogStream => {
+      state.opened.push(url);
+      const ends: (() => void)[] = [];
+      const stream: LogStream = {
+        onmessage: null,
+        onerror: null,
+        addEventListener: (_type, listener) => ends.push(listener),
+        close: () => {
+          state.closed += 1;
+        },
+      };
+      streams.push({ stream, ends });
+      return stream;
+    },
+    say: (data: string) => last()?.stream.onmessage?.({ data }),
+    end: () => last()?.ends.forEach((listener) => listener()),
+    fail: () => last()?.stream.onerror?.(),
+  });
+}
+
+function listenerOf(heard: string[]) {
+  return {
+    line: (text: string) => heard.push(`line ${text}`),
+    end: () => heard.push("end"),
+    fail: (message: string) => heard.push(`fail ${message}`),
+  };
 }
 
 async function failure(work: Promise<unknown>): Promise<unknown> {

@@ -60,7 +60,7 @@ Server events:
 - [ ] 3.1 [server] `it_should_stream_run_failed_as_its_kind`: the SSE data has `"kind": "run-failed"`.
 
 HttpFactory:
-- [ ] 3.2 [log] `it("should follow a log by name and pass each line, then end")`: `…/logs?follow=true&name=<log>`, `end` closes the stream.
+- [x] 3.2 [log] `it("should follow a log by name and pass each line, then end")`: `…/logs?follow=true&name=<log>`, `end` closes the stream.
 - [ ] 3.3 [log] `it("should fail and close when the log stream errors")`.
 
 Fake factory:
