@@ -273,6 +273,23 @@ it("should send the decision on a plan gap to the planner", async () => {
   expect([detail.task.phase, detail.task.blocked, answered?.note]).toEqual(["planning", null, "Keep --priority, the name the repo uses"]);
 });
 
+it("should fail to send a decision on a plan gap if none is written", async () => {
+  await sendBackForAPlanGap();
+  const user = await renderApp();
+  await openTask(user, PRIORITY);
+  const send = screen.getByRole("button", { name: "Send decision, plan again" });
+  const empty = send.hasAttribute("disabled");
+
+  await user.type(screen.getByLabelText("Your decision for the planner"), "   ");
+  await user.click(send);
+
+  expect([empty, send.hasAttribute("disabled"), (await boardTask("priority-levels")).blocked]).toEqual([
+    true,
+    true,
+    "plan gap: the plan must answer: The flag is --priority, the plan says --prio",
+  ]);
+});
+
 it("should start planning a backlog task", async () => {
   const user = await renderApp();
   await openTask(user, ARCHIVE);

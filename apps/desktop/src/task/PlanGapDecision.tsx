@@ -26,7 +26,7 @@ export function PlanGapDecision({ slug, onDone }: { slug: string; onDone(): void
         Your decision for the planner
       </label>
       <textarea id="plan-gap-decision" className="input" rows={4} value={decision} onChange={(event) => setDecision(event.target.value)} />
-      <button type="button" className="button primary" disabled={busy} onClick={send}>
+      <button type="button" className="button primary" disabled={busy || decision.trim() === ""} onClick={send}>
         {busy ? "Sending…" : "Send decision, plan again"}
       </button>
     </section>
