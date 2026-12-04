@@ -44,7 +44,7 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
+- [x] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
 - [ ] Manual (agent), CLI: with `FACTORY_HOME` in a temp dir, a temp git repository initialised for the factory whose `[agent] command` is a stand-in script that, when its 3rd and 4th arguments are `--output-format text`, prints "Due dates and overdue filter" (and appends its arguments to a file), start `factory serve --listen 127.0.0.1:<free port>`; run `factory add "<three-sentence description>"` and assert its output has no `title:` line; within a few seconds `factory status <slug>` shows `  title:        Due dates and overdue filter` before `description:`, and `factory status <slug> --json` has `"title"` and the `updated_at` the add showed; the arguments file shows `--model sonnet --permission-mode dontAsk` and no `--allowedTools`.
 - [ ] Manual (agent), server start: make the stand-in script `exit 1` in title mode, `factory add` a second task and assert it stays untitled and the server's stderr says "no title for <project>/<slug>"; restore the script, restart the server and assert the second task gets its title with no command sent.
 - [ ] Manual (agent), board: with the server of the CLI check, open its page in the Playwright browser, add a long task through the New task dialog and assert the Backlog card's button shows the title once it arrives (screenshot), that the task screen header shows the title with the description as its `title` attribute and the side shows the full description; then stop the server and delete the temp `FACTORY_HOME` and repository.
