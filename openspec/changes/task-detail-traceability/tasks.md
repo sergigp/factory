@@ -18,7 +18,7 @@
 - [x] `it("should show no phase path for a task in the backlog")` (task/TaskAside.test.tsx): `PhasePath` renders nothing for a single step.
 - [x] `it("should give only the backlog for a task that never left it")` (task/phase-path.test.ts).
 - [x] `it("should show the reason of a plan gap once in the history")` (task/TaskAside.test.tsx): `HistoryList` says the lines of `historyLines`, the repeated move note dropped.
-- [ ] `it("should drop the note of a move that repeats the report before it")` (task/history-lines.test.ts): `done` and `plan-gap` moves.
+- [x] `it("should drop the note of a move that repeats the report before it")` (task/history-lines.test.ts): `done` and `plan-gap` moves.
 - [ ] `it("should keep the note of a move that says something else")` (task/history-lines.test.ts).
 - [ ] `it("should cut a long note in the history behind more")` (task/TaskAside.test.tsx): "more" shows the full sentence and becomes "less".
 - [ ] `it("should cut a note longer than 140 characters")` (task/history-lines.test.ts): `sentence` cut with "…", `full` whole.
