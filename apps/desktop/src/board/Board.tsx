@@ -25,8 +25,6 @@ export function Board({ projects, project, onProject }: Props) {
   return (
     <div className="screen">
       <header className="topbar">
-        <span className="brand">Factory</span>
-        <ProjectMenu projects={projects} current={project.name} scheduler={status} onSelect={onProject} />
         {tasks.length > 0 && <span className="muted">{inProgressSummary(tasks)}</span>}
         {cancelled > 0 && (
           <button type="button" className="link muted" onClick={() => app.show({ name: "cancelled" })}>
@@ -34,6 +32,7 @@ export function Board({ projects, project, onProject }: Props) {
           </button>
         )}
         <span className="grow" />
+        <ProjectMenu projects={projects} current={project.name} scheduler={status} onSelect={onProject} />
         <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>
           Settings
         </button>
