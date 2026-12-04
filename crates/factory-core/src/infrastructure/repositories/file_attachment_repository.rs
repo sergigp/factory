@@ -75,3 +75,85 @@ impl AttachmentRepository for FileAttachmentRepository {
         fs::read(&path).with_context(|| format!("could not read {}", path.display()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::attachment::media_type::MediaType;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::slug;
+
+    #[test]
+    fn it_should_list_attachments_by_their_number() {
+        let dir = TestFactoryDir::new();
+        let repository = FileAttachmentRepository::new(dir.paths());
+        let inserted = [
+            (attachment(10, "c", MediaType::Png, 3), vec![1, 2, 3]),
+            (attachment(2, "b", MediaType::Gif, 1), vec![4]),
+            (attachment(1, "a", MediaType::Webp, 2), vec![5, 6]),
+        ];
+        inserted.iter().for_each(|(attachment, content)| {
+            repository
+                .insert(
+                    &slug(),
+                    attachment,
+                    &ImageBytes::new(content.clone()).unwrap(),
+                )
+                .unwrap()
+        });
+        let folder = dir.paths().attachments_dir(&slug());
+        fs::write(folder.join("notes.txt"), "not an image").unwrap();
+        fs::write(folder.join("x.png"), "no number").unwrap();
+
+        assert_eq!(
+            repository.list(&slug()).unwrap(),
+            vec![
+                attachment(1, "a", MediaType::Webp, 2),
+                attachment(2, "b", MediaType::Gif, 1),
+                attachment(10, "c", MediaType::Png, 3),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_list_no_attachments_without_a_folder() {
+        let dir = TestFactoryDir::new();
+        let repository = FileAttachmentRepository::new(dir.paths());
+
+        assert_eq!(repository.list(&slug()).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn it_should_read_back_what_it_inserted() {
+        let dir = TestFactoryDir::new();
+        let repository = FileAttachmentRepository::new(dir.paths());
+        let attachment = attachment(1, "bug", MediaType::Png, 4);
+
+        repository
+            .insert(
+                &slug(),
+                &attachment,
+                &ImageBytes::new(vec![0x89, b'P', b'N', b'G']).unwrap(),
+            )
+            .unwrap();
+
+        assert_eq!(
+            repository.content(&slug(), &attachment.name).unwrap(),
+            vec![0x89, b'P', b'N', b'G']
+        );
+        assert_eq!(
+            fs::read_dir(dir.paths().attachments_dir(&slug()))
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["01-bug.png".to_string()]
+        );
+    }
+
+    fn attachment(number: u32, given: &str, media_type: MediaType, bytes: u64) -> Attachment {
+        Attachment {
+            name: AttachmentName::numbered(number, given, media_type),
+            bytes,
+        }
+    }
+}

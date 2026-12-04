@@ -58,9 +58,9 @@
 
 ## Adapters
 
-- [ ] `FileAttachmentRepository`: `it_should_list_attachments_by_their_number`: listed by number with their sizes; files that are no attachment name are ignored.
-- [ ] `FileAttachmentRepository`: `it_should_list_no_attachments_without_a_folder`.
-- [ ] `FileAttachmentRepository`: `it_should_read_back_what_it_inserted`: content equals the bytes inserted and no temporary file is left.
+- [x] `FileAttachmentRepository`: `it_should_list_attachments_by_their_number`: listed by number with their sizes; files that are no attachment name are ignored.
+- [x] `FileAttachmentRepository`: `it_should_list_no_attachments_without_a_folder`.
+- [x] `FileAttachmentRepository`: `it_should_read_back_what_it_inserted`: content equals the bytes inserted and no temporary file is left.
 
 ## End to end
 
