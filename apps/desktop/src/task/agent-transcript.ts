@@ -45,6 +45,23 @@ export function summaryLine(summary: SessionSummary): string {
   return "";
 }
 
+/** The longest a tool call's line gets. */
+const SUMMARY_LENGTH = 120;
+
+/** The input field that says what each known tool works on. */
+const SUMMARY_FIELDS: Record<string, string> = {
+  Bash: "command",
+  Read: "file_path",
+  Write: "file_path",
+  Edit: "file_path",
+  MultiEdit: "file_path",
+  Grep: "pattern",
+  Glob: "pattern",
+  WebFetch: "url",
+  Task: "description",
+  Agent: "description",
+};
+
 /** The part of a stream-json message the transcript reads. */
 interface Message {
   type?: unknown;
@@ -127,7 +144,12 @@ function assistantEntry(block: Block): TranscriptEntry[] {
 
 /** What a tool call works on, in one line. */
 function toolSummary(name: string, input: unknown): string {
-  void name;
-  const fields = (input ?? {}) as Record<string, unknown>;
-  return String(fields.file_path);
+  const field = SUMMARY_FIELDS[name];
+  const value = field === undefined ? undefined : ((input ?? {}) as Record<string, unknown>)[field];
+  const text = typeof value === "string" ? value : (JSON.stringify(input) ?? "");
+  return cut(text.split("\n")[0] ?? "");
+}
+
+function cut(line: string): string {
+  return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 1)}…` : line;
 }

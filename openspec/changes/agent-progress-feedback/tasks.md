@@ -45,7 +45,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.33 [log] `it("should mark a failed tool result")`.
 - [x] 2.34 [log] `it("should leave out system messages and unknown blocks")`.
 - [x] 2.35 [log] `it("should keep a line that is not JSON as raw")`.
-- [ ] 2.36 [log] `it("should summarise a tool call by what it works on")`: Bash, Read, Grep, WebFetch, Task, unknown, cut at 120 with "…".
+- [x] 2.36 [log] `it("should summarise a tool call by what it works on")`: Bash, Read, Grep, WebFetch, Task, unknown, cut at 120 with "…".
 - [ ] 2.37 [log] `it("should read the session summary from the result")`: `summaryLine` "1m 15s · 52 turns · $1.84".
 - [ ] 2.38 [log] `it("should show the transcript of a session log")` (LogDialog, fake factory).
 - [ ] 2.39 [log] `it("should open a tool call to its input and result")`.

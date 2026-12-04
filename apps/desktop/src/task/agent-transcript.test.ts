@@ -60,6 +60,35 @@ it("should keep a line that is not JSON as raw", () => {
   ]);
 });
 
+it("should summarise a tool call by what it works on", () => {
+  const long = "x".repeat(130);
+  const transcript = readTranscript([
+    assistant(
+      call("Bash", { command: "cargo test -p factory-core\ncargo clippy", description: "Run the tests" }),
+      call("Read", { file_path: "/repo/tasks.md" }),
+      call("Grep", { pattern: "fn main", path: "src" }),
+      call("WebFetch", { url: "https://example.com", prompt: "Read it" }),
+      call("Task", { description: "Review the change", prompt: "…" }),
+      call("mcp__x__y", { a: 1 }),
+      call("Bash", { command: long }),
+    ),
+  ]);
+
+  expect(transcript.entries.map((entry) => (entry.kind === "tool" ? entry.summary : null))).toEqual([
+    "cargo test -p factory-core",
+    "/repo/tasks.md",
+    "fn main",
+    "https://example.com",
+    "Review the change",
+    '{"a":1}',
+    `${"x".repeat(119)}…`,
+  ]);
+});
+
+function call(name: string, input: unknown) {
+  return { type: "tool_use", id: name, name, input };
+}
+
 function assistant(...content: unknown[]): string {
   return JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
 }
