@@ -381,6 +381,26 @@ fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
 }
 
 #[test]
+fn it_should_not_publish_run_failed_when_the_project_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let gone = Arc::new(GoneAtCheck {
+        agents: agents.clone(),
+        checks: AtomicUsize::new(0),
+        gone_at: 2,
+    });
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler_over(&dir, events, gone, 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(all(&mut heard), vec![event(SLUG, EventKind::Changed)]);
+}
+
+#[test]
 fn it_should_announce_a_change_of_readiness() {
     let dir = TestFactoryDir::new();
     project(&dir, &[]);

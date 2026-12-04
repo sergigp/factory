@@ -15,7 +15,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.5 [server] `it_should_prefer_the_recorded_problem_over_not_ready`.
 - [x] 2.6 [server] `it_should_give_no_not_ready_problem_to_a_running_or_human_task`.
 - [x] 2.7 [server] `it_should_publish_run_failed_after_changed_when_a_run_fails`: events `changed`, `run-failed`.
-- [ ] 2.8 [server] `it_should_not_publish_run_failed_when_the_project_is_not_ready`.
+- [x] 2.8 [server] `it_should_not_publish_run_failed_when_the_project_is_not_ready`.
 
 - [ ] 2.9 [board] `it("should say a time of today as hours and minutes")`: "11:42".
 - [ ] 2.10 [board] `it("should say a time of an earlier day with its date and time")`: "3 Dec 18:02".
