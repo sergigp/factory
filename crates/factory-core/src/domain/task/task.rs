@@ -341,7 +341,14 @@ impl Task {
     /// Ok while the task waits on a human; else `IllegalMove { action:
     /// "attach images to", phase }`.
     pub fn ensure_attachable(&self) -> Result<(), TaskError> {
-        Ok(())
+        if self.waits_on() == "human" {
+            Ok(())
+        } else {
+            Err(TaskError::IllegalMove {
+                action: "attach images to",
+                phase: self.phase,
+            })
+        }
     }
 
     /// Whether `advance` needs the phase's gate checked first.

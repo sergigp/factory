@@ -2675,6 +2675,76 @@ fn it_should_number_attachments_in_the_order_attached() {
     );
 }
 
+#[test]
+fn it_should_attach_to_a_blocked_task_and_to_a_plan_waiting_for_review() {
+    let blocked = Task {
+        blocked: Some("which format?".to_string()),
+        ..task_in(Phase::Building)
+    };
+    let names: Vec<Result<Reply, ApiError>> = [blocked, task_in(Phase::ReadyToBuild)]
+        .into_iter()
+        .map(|task| {
+            let dir = TestFactoryDir::new();
+            config_repository(&dir, &some_config());
+            task_repository(&dir, &[task]);
+            api(&dir).execute(&here(&dir), attach("screenshot.png", "image/png"))
+        })
+        .map(|reply| {
+            reply.map(|reply| match reply {
+                Reply::Attachment(view) => Reply::Attachment(AttachmentView {
+                    path: String::new(),
+                    ..view
+                }),
+                other => other,
+            })
+        })
+        .collect();
+
+    let attached = Ok(Reply::Attachment(AttachmentView {
+        name: "01-screenshot.png".to_string(),
+        media_type: "image/png".to_string(),
+        bytes: 4,
+        path: String::new(),
+    }));
+    assert_eq!(names, vec![attached.clone(), attached]);
+}
+
+#[test]
+fn it_should_fail_to_attach_if_the_task_does_not_wait_on_a_human() {
+    let refusals: Vec<(Result<Reply, ApiError>, Vec<Attachment>)> =
+        [Phase::Planning, Phase::Closed]
+            .into_iter()
+            .map(|phase| {
+                let dir = TestFactoryDir::new();
+                config_repository(&dir, &some_config());
+                task_repository(&dir, &[task_in(phase)]);
+                let response =
+                    api(&dir).execute(&here(&dir), attach("screenshot.png", "image/png"));
+                (response, attachment_repository(&dir).list(&slug()).unwrap())
+            })
+            .collect();
+
+    assert_eq!(
+        refusals,
+        vec![
+            (
+                Err(ApiError::new(
+                    "illegal-move",
+                    "cannot attach images to a task in planning"
+                )),
+                vec![]
+            ),
+            (
+                Err(ApiError::new(
+                    "illegal-move",
+                    "cannot attach images to a task in closed"
+                )),
+                vec![]
+            ),
+        ]
+    );
+}
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {

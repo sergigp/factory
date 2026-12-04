@@ -42,7 +42,8 @@ impl TaskAttacherApi for TaskAttacher {
     ) -> Result<Attachment, TaskError> {
         self.tasks
             .find(slug)?
-            .ok_or_else(|| TaskError::NotFound(slug.clone()))?;
+            .ok_or_else(|| TaskError::NotFound(slug.clone()))?
+            .ensure_attachable()?;
         let attachment = Attachment {
             name: self.next_name(slug, given_name, media_type)?,
             bytes: content.size(),

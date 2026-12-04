@@ -12,8 +12,8 @@
 - [x] `it_should_keep_only_safe_characters_of_the_name_given` (`attachment_name.rs`): folders and extension dropped, lowercased, runs of other characters as one `-`, trimmed, cut to 40.
 - [x] `it_should_name_an_image_without_a_usable_name_image` (`attachment_name.rs`): an empty stem becomes `image`.
 - [x] `it_should_read_a_stored_name` (`attachment_name.rs`): stored names parse with their number and media type; other file names are `None`.
-- [ ] `it_should_attach_to_a_blocked_task_and_to_a_plan_waiting_for_review` (`api/tests.rs`): a blocked task and a task in ready-to-build accept images.
-- [ ] `it_should_fail_to_attach_if_the_task_does_not_wait_on_a_human` (`api/tests.rs`): planning and closed tasks refuse with `illegal-move` "cannot attach images to a task in <phase>" and nothing is stored.
+- [x] `it_should_attach_to_a_blocked_task_and_to_a_plan_waiting_for_review` (`api/tests.rs`): a blocked task and a task in ready-to-build accept images.
+- [x] `it_should_fail_to_attach_if_the_task_does_not_wait_on_a_human` (`api/tests.rs`): planning and closed tasks refuse with `illegal-move` "cannot attach images to a task in <phase>" and nothing is stored.
 - [ ] `it_should_fail_to_attach_if_the_task_is_missing` (`api/tests.rs`): `not-found`.
 - [ ] `it_should_fail_to_attach_if_it_is_not_an_image` (`api/tests.rs`): `application/pdf` is `invalid-input` and nothing is stored.
 - [ ] `it_should_fail_to_parse_another_media_type` (`media_type.rs`): other types and `""` fail with "an image must be PNG, JPEG, GIF or WebP, not '<value>'".
