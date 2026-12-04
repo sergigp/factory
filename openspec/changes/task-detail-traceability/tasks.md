@@ -4,7 +4,7 @@
 
 ## Behaviour
 
-- [ ] `it_should_say_where_a_plan_gap_sent_the_task_back_from` (api/tests.rs): `Task::plan_gap` derives the gap from the latest phase move and `blocked`.
+- [x] `it_should_say_where_a_plan_gap_sent_the_task_back_from` (api/tests.rs): `Task::plan_gap` derives the gap from the latest phase move and `blocked`.
 - [ ] `it_should_give_no_plan_gap_once_the_task_is_answered` (api/tests.rs): no gap once `blocked` is cleared.
 - [ ] `it_should_give_no_plan_gap_if_the_task_is_blocked_for_another_reason` (api/tests.rs): no gap when `blocked` is not the reason the plan-gap move set.
 - [ ] `it("should say where a plan gap sent the task back from and offer to decide")` (board/WaitingStrip.test.tsx): the fake's "plan" decision sends the task back to planning blocked by the gap with `plan_gap` (fake `answer` and `settle`), `needOf` gives "plan-gap", the waiting card says "Sent back from <Phase>: the plan must change." and offers "Decide" only.

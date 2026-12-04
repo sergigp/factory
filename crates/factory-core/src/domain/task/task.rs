@@ -297,7 +297,15 @@ impl Task {
     /// The plan gap blocking the task: its latest phase move is a
     /// `plan-gap` entry and `blocked` is still `plan_gap_reason(<its note>)`.
     pub fn plan_gap(&self) -> Option<PlanGap> {
-        None
+        self.history
+            .iter()
+            .rev()
+            .find(|entry| entry.from != entry.to)
+            .filter(|entry| entry.event == Outcome::PlanGap.as_str())
+            .map(|entry| PlanGap {
+                from: entry.from,
+                reason: entry.note.clone(),
+            })
     }
 
     /// Fails if the next move is not an agent's, saying why there is
