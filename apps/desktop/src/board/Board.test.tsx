@@ -34,7 +34,7 @@ it("should show a column per phase with its tasks, the latest first", async () =
     "Verification · 1: Give each todo a priority and sort by it.",
     "Publishing · 0: ",
     "Published · 1: A --sort created option on the list command.",
-    "Closed · 3: Add a done command. / Show a count of open todos for the shell prompt. / Fix a typo in the help text.",
+    "Closed · 5: Add a done command. / Sync todos with a remote server. / Show a count of open todos for the shell prompt. / Fix a typo in the help text. / An interactive mode with arrow keys.",
   ]);
   expect(
     screen.getByRole("region", { name: "Publishing, no tasks" }),
