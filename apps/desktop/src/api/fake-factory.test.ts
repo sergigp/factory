@@ -98,29 +98,6 @@ it("should fail to add if the name is taken", async () => {
   expect(refused).toEqual(new Refusal("task 'add-due-dates' already exists", "already-exists"));
 });
 
-async function settled<T>(work: Promise<T>): Promise<T> {
-  await vi.advanceTimersByTimeAsync(200);
-  return work;
-}
-
-async function failure(work: Promise<unknown>): Promise<Refusal> {
-  const caught = work.then(
-    () => new Refusal("it went through"),
-    (error: Refusal) => error,
-  );
-  await vi.advanceTimersByTimeAsync(200);
-  return caught;
-}
-
-async function find(factory: Factory, slug: string, project = "dotfiles"): Promise<Task> {
-  const board = await settled(factory.board());
-  const task = board.find((each) => each.name === project)?.tasks.find((each) => each.slug === slug);
-  if (!task) {
-    throw new Error(`no task ${slug}`);
-  }
-  return task;
-}
-
 it("should follow a fake log line by line, then end", async () => {
   const factory = createFakeFactory(() => NOW);
   const heard: string[] = [];
@@ -153,6 +130,29 @@ it("should end a followed log when its fake session finishes", async () => {
   expect(heard).toEqual(["line", "line", "line", "line", "line", "line", "end"]);
   expect(factory.following("todo-cli", "export-list-as-json", "logs/20261201T114600-building.jsonl")).toEqual(0);
 });
+
+async function settled<T>(work: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(200);
+  return work;
+}
+
+async function failure(work: Promise<unknown>): Promise<Refusal> {
+  const caught = work.then(
+    () => new Refusal("it went through"),
+    (error: Refusal) => error,
+  );
+  await vi.advanceTimersByTimeAsync(200);
+  return caught;
+}
+
+async function find(factory: Factory, slug: string, project = "dotfiles"): Promise<Task> {
+  const board = await settled(factory.board());
+  const task = board.find((each) => each.name === project)?.tasks.find((each) => each.slug === slug);
+  if (!task) {
+    throw new Error(`no task ${slug}`);
+  }
+  return task;
+}
 
 function summary(task: Task): string {
   return [

@@ -209,8 +209,6 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
   }
 }
 
-/** What happened to the task, oldest first, as the factory's timeline
- * says it. */
 /** The lines of a session's log, as an agent's stream-json would read. */
 export function logOf(fake: FakeTask, name: string): string[] {
   const session = fake.sessions.find((candidate) => candidate.log === name);
@@ -239,6 +237,8 @@ export function atWork(fake: FakeTask, name: string): boolean {
   return fake.task.agent_running && newest?.log === name && newest.ended === null;
 }
 
+/** What happened to the task, oldest first, as the factory's timeline
+ * says it. */
 export function timelineOf(fake: FakeTask): TimelineEntry[] {
   const failures: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
   const gates: TimelineEntry[] = fake.history.filter((entry) => entry.event === "gate failed").map(failedGate);

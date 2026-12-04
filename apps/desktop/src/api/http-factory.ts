@@ -21,6 +21,12 @@ const API_ROOT = "/api/v1";
 const ELSEWHERE = "-";
 
 type Fetch = typeof fetch;
+type Query = Record<string, string>;
+
+interface Route {
+  path: string;
+  query: Query;
+}
 
 /** The part of the browser's `EventSource` following a log uses. */
 export interface LogStream {
@@ -29,17 +35,13 @@ export interface LogStream {
   addEventListener(type: "end", listener: () => void): void;
   close(): void;
 }
-type Query = Record<string, string>;
-
-interface Route {
-  path: string;
-  query: Query;
-}
 
 /** The factory server at `address`, over its HTTP API. Each call is one
  * request, but `task`, which asks for each part of a task's detail. A
  * refusal is thrown as the server said it, with its code when the app
- * knows it. `onChange` listens to the server's events. */
+ * knows it. `onChange` listens to the server's events. `openLog` opens
+ * the stream of a followed log: an `EventSource`, unless a test speaks
+ * through its own. */
 export function createHttpFactory(
   address: string,
   send: Fetch,

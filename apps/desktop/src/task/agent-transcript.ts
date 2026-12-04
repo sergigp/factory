@@ -1,6 +1,48 @@
 /** An agent session's log read as a transcript: what the agent said, the
  * tools it called with what they answered, and how the session ended. */
 
+/** The longest a tool call's line gets. */
+const SUMMARY_LENGTH = 120;
+
+/** The input field that says what each known tool works on. */
+const SUMMARY_FIELDS: Record<string, string> = {
+  Bash: "command",
+  Read: "file_path",
+  Write: "file_path",
+  Edit: "file_path",
+  MultiEdit: "file_path",
+  Grep: "pattern",
+  Glob: "pattern",
+  WebFetch: "url",
+  Task: "description",
+  Agent: "description",
+};
+
+/** The part of a stream-json message the transcript reads. */
+interface Message {
+  type?: unknown;
+  duration_ms?: unknown;
+  num_turns?: unknown;
+  total_cost_usd?: unknown;
+  is_error?: unknown;
+  message?: { content?: unknown };
+}
+
+interface Block {
+  type?: unknown;
+  text?: unknown;
+  id?: unknown;
+  name?: unknown;
+  input?: unknown;
+  tool_use_id?: unknown;
+  is_error?: unknown;
+  content?: unknown;
+}
+
+/** A line of the log: a stream-json message, or the line as it is when it
+ * is not a JSON object. */
+type Line = { message: Message } | { raw: string };
+
 /** A tool the agent called, with what it answered once it did. */
 export interface ToolCall {
   kind: "tool";
@@ -46,48 +88,6 @@ export function summaryLine(summary: SessionSummary): string {
   ];
   return parts.filter((part) => part !== null).join(" · ");
 }
-
-/** The longest a tool call's line gets. */
-const SUMMARY_LENGTH = 120;
-
-/** The input field that says what each known tool works on. */
-const SUMMARY_FIELDS: Record<string, string> = {
-  Bash: "command",
-  Read: "file_path",
-  Write: "file_path",
-  Edit: "file_path",
-  MultiEdit: "file_path",
-  Grep: "pattern",
-  Glob: "pattern",
-  WebFetch: "url",
-  Task: "description",
-  Agent: "description",
-};
-
-/** The part of a stream-json message the transcript reads. */
-interface Message {
-  type?: unknown;
-  duration_ms?: unknown;
-  num_turns?: unknown;
-  total_cost_usd?: unknown;
-  is_error?: unknown;
-  message?: { content?: unknown };
-}
-
-interface Block {
-  type?: unknown;
-  text?: unknown;
-  id?: unknown;
-  name?: unknown;
-  input?: unknown;
-  tool_use_id?: unknown;
-  is_error?: unknown;
-  content?: unknown;
-}
-
-/** A line of the log: a stream-json message, or the line as it is when it
- * is not a JSON object. */
-type Line = { message: Message } | { raw: string };
 
 function parse(line: string): Line {
   try {
