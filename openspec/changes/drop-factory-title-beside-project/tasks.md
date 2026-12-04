@@ -7,9 +7,9 @@
 ## Behaviour
 
 - [x] `it("should count the tasks in progress by phase and the cancelled ones")` in `Board.test.tsx` (replacing "should count the tasks in progress and the cancelled ones"): the top bar shows "5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)" and "2 cancelled".
-- [ ] `it("should say how many tasks are in progress in each phase")` in `task-text.test.ts`: the breakdown in phase order, phases with none left out, "verifying" for verification, backlog/published/closed/cancelled not counted.
-- [ ] `it("should say no task is in progress without a breakdown")` in `task-text.test.ts`: "0 tasks in progress".
-- [ ] `it("should say a single task in progress in the singular")` in `task-text.test.ts`: "1 task in progress (1 building)".
+- [x] `it("should say how many tasks are in progress in each phase")` in `task-text.test.ts`: the breakdown in phase order, phases with none left out, "verifying" for verification, backlog/published/closed/cancelled not counted.
+- [x] `it("should say no task is in progress without a breakdown")` in `task-text.test.ts`: "0 tasks in progress".
+- [x] `it("should say a single task in progress in the singular")` in `task-text.test.ts`: "1 task in progress (1 building)".
 - [ ] `it("should show the status first and the project menu with the actions last")` in `Board.test.tsx`: no "Factory" brand in the top bar; status, project menu, "Settings", "New task" in that order. Remove the brand span and `.brand` CSS, move `ProjectMenu` after the `grow` spacer, and anchor `.menu-list` with `right: 0` instead of `left: 0` in `App.css`.
 
 ## Verification
