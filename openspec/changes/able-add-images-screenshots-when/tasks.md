@@ -20,7 +20,7 @@
 - [x] `it_should_list_the_attachments_in_the_task_status` (`api/tests.rs`): `Status` carries the attachments in order with absolute paths, `[]` without a folder; list views carry none.
 - [x] `it_should_read_an_attachment_by_its_name` (`api/tests.rs`): `Query::Attachment` answers the bytes and media type.
 - [x] `it_should_fail_to_read_an_attachment_the_task_does_not_list` (`api/tests.rs`): any other name, `../task.json` included, is `attachment-not-found`.
-- [ ] `it_should_show_an_attachment_line_per_image_after_the_task_files` (`views/task_view.rs`): one `  attachment:   <path>` line per image after `task files:`.
+- [x] `it_should_show_an_attachment_line_per_image_after_the_task_files` (`views/task_view.rs`): one `  attachment:   <path>` line per image after `task files:`.
 - [ ] `it_should_attach_an_image_sent_as_its_bytes` (`crates/factory-server/src/http/tests.rs`): the upload route attaches the raw body with its `Content-Type` and `name`, answers the view and publishes `changed`.
 - [ ] `it_should_attach_an_image_larger_than_a_json_body` (`http/tests.rs`): a 3 MiB image goes through.
 - [ ] `it_should_fail_to_attach_a_body_over_10_mib` (`http/tests.rs`): 10 MiB + 1 byte is refused as a body too large and nothing is stored.
