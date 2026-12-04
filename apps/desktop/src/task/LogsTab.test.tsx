@@ -44,6 +44,14 @@ it("should say for how long an agent has been at work in the Logs tab", async ()
   expect((await screen.findByText(/^An agent /).catch(() => null))?.textContent).toEqual("An agent has been at work for 23 min.");
 });
 
+it("should say an agent is at work if the factory does not send when it started", async () => {
+  const fromAnOldServer = { ...(await boardTask("export-list-as-json")) };
+  delete fromAnOldServer.agent_started_at;
+  renderInApp(<LogsTab task={fromAnOldServer} />);
+
+  expect((await screen.findByText(/^An agent /).catch(() => null))?.textContent).toEqual("An agent is at work.");
+});
+
 it("should read the newest session without an end as running", async () => {
   renderInApp(<LogsTab task={await boardTask("export-list-as-json")} />);
 

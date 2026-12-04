@@ -275,7 +275,8 @@ function phaseTime(task: Task, now: Date): string | null {
 
 /** For how long the agent at work has run, or null when its start is null, absent or not a valid time. */
 function agentElapsed(task: Task, now: Date): string | null {
-  return task.agent_started_at === null ? null : elapsed(task.agent_started_at ?? "", now);
+  const started = task.agent_started_at;
+  return started === null || started === undefined ? null : elapsed(started, now);
 }
 
 /** `text`, followed by " · <time>" when the time is known. */
