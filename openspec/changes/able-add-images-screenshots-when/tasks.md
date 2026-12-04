@@ -21,11 +21,11 @@
 - [x] `it_should_read_an_attachment_by_its_name` (`api/tests.rs`): `Query::Attachment` answers the bytes and media type.
 - [x] `it_should_fail_to_read_an_attachment_the_task_does_not_list` (`api/tests.rs`): any other name, `../task.json` included, is `attachment-not-found`.
 - [x] `it_should_show_an_attachment_line_per_image_after_the_task_files` (`views/task_view.rs`): one `  attachment:   <path>` line per image after `task files:`.
-- [ ] `it_should_attach_an_image_sent_as_its_bytes` (`crates/factory-server/src/http/tests.rs`): the upload route attaches the raw body with its `Content-Type` and `name`, answers the view and publishes `changed`.
-- [ ] `it_should_attach_an_image_larger_than_a_json_body` (`http/tests.rs`): a 3 MiB image goes through.
-- [ ] `it_should_fail_to_attach_a_body_over_10_mib` (`http/tests.rs`): 10 MiB + 1 byte is refused as a body too large and nothing is stored.
-- [ ] `it_should_fail_to_attach_a_body_without_a_media_type` (`http/tests.rs`): no `Content-Type` is refused with the media type message.
-- [ ] `it_should_serve_an_attachment_with_its_media_type` (`http/tests.rs`): the GET route answers the bytes with their `Content-Type`, and 404 `attachment-not-found` for an unknown name.
+- [x] `it_should_attach_an_image_sent_as_its_bytes` (`crates/factory-server/src/http/tests.rs`): the upload route attaches the raw body with its `Content-Type` and `name`, answers the view and publishes `changed`.
+- [x] `it_should_attach_an_image_larger_than_a_json_body` (`http/tests.rs`): a 3 MiB image goes through.
+- [x] `it_should_fail_to_attach_a_body_over_10_mib` (`http/tests.rs`): 10 MiB + 1 byte is refused as a body too large and nothing is stored.
+- [x] `it_should_fail_to_attach_a_body_without_a_media_type` (`http/tests.rs`): no `Content-Type` is refused with the media type message.
+- [x] `it_should_serve_an_attachment_with_its_media_type` (`http/tests.rs`): the GET route answers the bytes with their `Content-Type`, and 404 `attachment-not-found` for an unknown name.
 - [ ] `it_should_add_a_task_with_its_images` (`crates/factory-cli/src/cli/add.rs`): `--image` files are attached in order after the add, and the add's view is printed.
 - [ ] `it_should_know_the_media_type_of_a_file_extension` (`media_type.rs`): known extensions in any case map to their type, others to `None`.
 - [ ] `it_should_fail_to_add_if_an_image_is_not_png_jpeg_gif_or_webp` (`cli/add.rs`): an unknown extension is refused before the task is added.
