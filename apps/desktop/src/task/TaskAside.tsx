@@ -29,6 +29,7 @@ export function TaskAside({
   const need = needOf(task, readiness, queued);
   const removable = ["backlog", "closed", "cancelled"].includes(task.phase);
   const cancellable = task.phase !== "closed" && task.phase !== "cancelled";
+  const [draft, setDraft] = useState<string | null>(null);
 
   return (
     <aside className="split-aside">
@@ -41,7 +42,7 @@ export function TaskAside({
           <button
             type="button"
             className="button primary"
-            disabled={!readiness.ready}
+            disabled={!readiness.ready || draft !== null}
             onClick={() => app.act(() => startPlanning(app.project, task.slug))}
           >
             Start planning
@@ -89,7 +90,7 @@ export function TaskAside({
 
       <section className="field">
         <h2 className="label">Task</h2>
-        <Description task={task} />
+        <Description task={task} text={draft} setText={setDraft} />
         <p className="mono small muted">
           {task.slug}
           {task.branch && ` · branch ${task.branch}`}
@@ -154,10 +155,10 @@ function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readi
   );
 }
 
-/** The description of the task; in the backlog, with "Edit description". */
-function Description({ task }: { task: Task }) {
+/** The description of the task; in the backlog, with "Edit description".
+ * The draft being typed, if any, is the side's: Start planning waits for it. */
+function Description({ task, text, setText }: { task: Task; text: string | null; setText(text: string | null): void }) {
   const app = useApp();
-  const [text, setText] = useState<string | null>(null);
 
   const save = async (description: string) => {
     if (await app.act(() => factory.edit(app.project, task.slug, description))) {
@@ -166,7 +167,7 @@ function Description({ task }: { task: Task }) {
     }
   };
 
-  if (text === null) {
+  if (text === null || task.phase !== "backlog") {
     return (
       <>
         <p>{task.description}</p>

@@ -193,6 +193,27 @@ it("should fail to edit if the factory refuses, and keep what was typed", async 
   expect(within(aside()).getByLabelText("Description")).toHaveValue(EDITED_ARCHIVE);
 });
 
+it("should not start planning while the description is being edited", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+
+  expect(within(aside()).getByRole("button", { name: "Start planning" })).toBeDisabled();
+});
+
+it("should close the edit of the description if the task leaves the backlog", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  await user.type(within(aside()).getByLabelText("Description"), " And zip it.");
+
+  await theFake().plan("todo-cli", "archive-done-todos");
+
+  await waitFor(() => expect(within(aside()).queryByRole("button", { name: "Save description" })).not.toBeInTheDocument());
+  expect(taskLines()[0]).toEqual(ARCHIVE);
+});
+
 it("should not offer to edit a task past the backlog", async () => {
   const user = await renderApp();
 
