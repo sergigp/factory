@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 /// How long an agent that was told to stop has to end by itself.
@@ -57,10 +57,18 @@ impl AgentHost {
     /// Stops the session that logs to `log`, and no other; one not started
     /// yet never starts. A session is named by its log: a task's slug may
     /// repeat across projects, its session's log does not.
-    pub fn stop_session(&self, log: &Path) {}
+    pub fn stop_session(&self, log: &Path) {
+        self.sessions().insert(log.to_path_buf());
+    }
 
     pub fn stops_session(&self, log: &Path) -> bool {
-        false
+        self.sessions().contains(log)
+    }
+
+    fn sessions(&self) -> MutexGuard<'_, HashSet<PathBuf>> {
+        self.stopped_sessions
+            .lock()
+            .unwrap_or_else(|held| held.into_inner())
     }
 }
 
