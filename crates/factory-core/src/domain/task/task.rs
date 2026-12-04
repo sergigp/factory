@@ -246,6 +246,15 @@ impl Task {
         self.waits_on() == "agent"
     }
 
+    /// The time of the latest `agent started` history entry.
+    pub fn agent_started_at(&self) -> Option<DateTime<Utc>> {
+        self.history
+            .iter()
+            .rev()
+            .find(|entry| entry.is_agent_start())
+            .map(|entry| entry.at)
+    }
+
     /// Fails if the next move is not an agent's, saying why there is
     /// nothing to run: the task waits for an answer, or no agent works in
     /// its phase.

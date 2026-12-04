@@ -325,6 +325,7 @@ pub fn idle(task: Task) -> TaskSummary {
     TaskSummary {
         task,
         agent_running: false,
+        agent_started_at: None,
         open_questions: 0,
         findings_awaiting_decision: 0,
     }

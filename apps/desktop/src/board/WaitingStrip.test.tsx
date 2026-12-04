@@ -9,7 +9,7 @@ import { WaitingStrip } from "./WaitingStrip";
 
 it("should list what waits on you, each with its next move", async () => {
   const todo = await boardProject("todo-cli");
-  renderInApp(<WaitingStrip readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
   expect(screen.getByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
   expect(cards()).toEqual([
@@ -22,7 +22,7 @@ it("should list what waits on you, each with its next move", async () => {
 
 it("should open the task of a card's next move", async () => {
   const todo = await boardProject("todo-cli");
-  const { asked } = renderInApp(<WaitingStrip readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+  const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Answer 3 questions" }));
   await userEvent.click(screen.getByRole("button", { name: "Review plan" }));
@@ -41,7 +41,7 @@ it("should open the task of a card's next move", async () => {
 it("should open the worktree of a blocked task in VS Code", async () => {
   const window = fakeDesktopWindow();
   const todo = await boardProject("todo-cli");
-  const { asked } = renderInApp(<WaitingStrip readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+  const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Open worktree" }));
 
@@ -52,7 +52,7 @@ it("should open the worktree of a blocked task in VS Code", async () => {
 it("should say if the system fails to open the worktree", async () => {
   fakeDesktopWindow(new Error("no application handles vscode: links"));
   const todo = await boardProject("todo-cli");
-  const { asked } = renderInApp(<WaitingStrip readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+  const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Open worktree" }));
 
@@ -61,7 +61,7 @@ it("should say if the system fails to open the worktree", async () => {
 
 it("should start the agent of a task no agent runs", async () => {
   const yarrtube = await boardProject("yarrtube");
-  renderInApp(<WaitingStrip readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
 
@@ -70,7 +70,7 @@ it("should start the agent of a task no agent runs", async () => {
 
 it("should offer no Start agent on a waiting card when the project is not ready", async () => {
   const yarrtube = await boardProject("yarrtube");
-  renderInApp(<WaitingStrip readiness={WITHOUT_PLAYBOOKS} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={WITHOUT_PLAYBOOKS} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   expect(cards()).toEqual([
     "Retry a failed download three times before giving up. | It is ready for planning, and no agent starts until the project is ready.",
@@ -80,7 +80,7 @@ it("should offer no Start agent on a waiting card when the project is not ready"
 it("should say the last run's problem on an idle waiting card", async () => {
   const yarrtube = await boardProject("yarrtube");
   const tasks = yarrtube.tasks.map((task) => ({ ...task, problem: "task 'retry-failed-downloads' has no worktree to work in" }));
-  renderInApp(<WaitingStrip readiness={READY} tasks={tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={READY} tasks={tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   expect(cards()).toEqual([
     "Retry a failed download three times before giving up. | It is ready for planning, and its last run did not go through: task 'retry-failed-downloads' has no worktree to work in. | Start agent",
@@ -90,7 +90,7 @@ it("should say the last run's problem on an idle waiting card", async () => {
 it("should fail to start the agent if the factory refuses", async () => {
   theFake().refuse("run", new Refusal("project 'yarrtube' is paused"));
   const yarrtube = await boardProject("yarrtube");
-  const { asked } = renderInApp(<WaitingStrip readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
+  const { asked } = renderInApp(<WaitingStrip project="yarrtube" scheduler={null} readiness={READY} tasks={yarrtube.tasks} elsewhere={[]} onProject={() => undefined} />, "yarrtube");
 
   await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
 
@@ -98,7 +98,7 @@ it("should fail to start the agent if the factory refuses", async () => {
 });
 
 it("should say nothing needs you if nothing waits", async () => {
-  renderInApp(<WaitingStrip readiness={READY} tasks={[await boardTask("export-list-as-json")]} elsewhere={[]} onProject={() => undefined} />);
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[await boardTask("export-list-as-json")]} elsewhere={[]} onProject={() => undefined} />);
 
   expect(screen.getByRole("heading", { name: "Waiting on you · 0" })).toBeInTheDocument();
   expect(screen.getByText("Nothing here needs you.")).toBeInTheDocument();
@@ -107,7 +107,7 @@ it("should say nothing needs you if nothing waits", async () => {
 it("should point to the other projects where something waits", async () => {
   const chosen: string[] = [];
   const elsewhere = [await boardProject("todo-cli"), await boardProject("yarrtube")];
-  renderInApp(<WaitingStrip readiness={READY} tasks={[]} elsewhere={elsewhere} onProject={(name) => chosen.push(name)} />, "dotfiles");
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[]} elsewhere={elsewhere} onProject={(name) => chosen.push(name)} />, "dotfiles");
 
   await userEvent.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
 

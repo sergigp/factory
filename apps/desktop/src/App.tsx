@@ -41,8 +41,8 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
     return () => clearTimeout(timer);
   }, [notice]);
 
-  /** A click on a notification opens its task, whatever was on screen,
-   * unless the board no longer lists its project. */
+  /** A click on a notification opens its task, or its project's board,
+   * whatever was on screen, unless the board no longer lists its project. */
   useEffect(
     () =>
       notifier?.start(({ project, task }) => {
@@ -54,7 +54,7 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
         setProjectName(project);
         setRefusal(null);
         setDialog(null);
-        setRoute({ name: "task", slug: task });
+        setRoute(task === null ? { name: "board" } : { name: "task", slug: task });
       }),
     [notifier],
   );

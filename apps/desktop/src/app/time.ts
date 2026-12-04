@@ -29,10 +29,30 @@ export function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
-/** "11:42" for today, "28 Nov" for earlier. */
+/** "11:42" for today, "3 Dec 11:42" for earlier this year, "28 Nov 2025 09:15" before. */
 export function clock(iso: string, now: Date): string {
   const at = new Date(iso);
-  return at.toDateString() === now.toDateString()
-    ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
-    : shortDate(iso);
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (at.toDateString() === now.toDateString()) {
+    return time;
+  }
+  const year = at.getFullYear() === now.getFullYear() ? "" : ` ${at.getFullYear()}`;
+  return `${shortDate(iso)}${year} ${time}`;
+}
+
+/** The full date and time to the second, for a title. */
+export function fullTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "medium" });
+}
+
+/** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */
+export function elapsed(iso: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) {
+    return "<1 min";
+  }
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 }

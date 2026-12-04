@@ -75,6 +75,7 @@ impl TaskListerApi for TaskLister {
         };
         Ok(TaskSummary {
             agent_running,
+            agent_started_at: agent_running.then(|| task.agent_started_at()).flatten(),
             open_questions: self.count_open_questions(&task.slug)?,
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
             task,

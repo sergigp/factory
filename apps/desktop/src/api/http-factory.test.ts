@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { Refusal, type ProjectBoard, type Task } from "./factory";
-import { createHttpFactory } from "./http-factory";
+import { createHttpFactory, type LogStream } from "./http-factory";
 import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
 import { READY } from "../test-support/fake-board";
 
@@ -172,6 +172,52 @@ it("should send in the query a name a path cannot carry", async () => {
   ]);
 });
 
+it("should follow a log by name and pass each line, then end", () => {
+  const logs = fakeLogStream();
+  const factory = createHttpFactory(SERVER, stubServer([]).fetch, noEvents(), logs.open);
+  const heard: string[] = [];
+
+  factory.followLog("todo-cli", "add-tags", "20261201T101500Z-planning.jsonl", listenerOf(heard));
+  logs.say("one");
+  logs.say("two");
+  logs.end();
+
+  expect(heard).toEqual(["line one", "line two", "end"]);
+  expect(logs.opened).toEqual(["http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?follow=true&name=20261201T101500Z-planning.jsonl"]);
+  expect(logs.closed).toEqual(1);
+});
+
+it("should fail and close when the log stream errors", async () => {
+  const logs = fakeLogStream();
+  const server = stubServer([answer(404, { error: "log 'gone.jsonl' not found for task 'add-tags'", code: "log-not-found" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents(), logs.open);
+  const heard: string[] = [];
+
+  factory.followLog("todo-cli", "add-tags", "gone.jsonl", listenerOf(heard));
+  logs.fail();
+  await vi.waitFor(() => expect(heard).toEqual(["fail log 'gone.jsonl' not found for task 'add-tags'"]));
+
+  expect(logs.closed).toEqual(1);
+  expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?name=gone.jsonl", body: undefined }]);
+});
+
+it("should fail when the log stream breaks off a log the server still has", async () => {
+  const logs = fakeLogStream();
+  const server = stubServer([answer(200, { slug: "add-tags", name: "20261201T101500Z-planning.jsonl", content: "one\ntwo\n" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents(), logs.open);
+  const heard: string[] = [];
+
+  factory.followLog("todo-cli", "add-tags", "20261201T101500Z-planning.jsonl", listenerOf(heard));
+  logs.say("one");
+  logs.fail();
+  await vi.waitFor(() => expect(heard).toEqual(["line one", "fail the factory server at http://lab:7777 stopped sending the log"]));
+
+  expect(logs.closed).toEqual(1);
+  expect(server.requests).toEqual([
+    { method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?name=20261201T101500Z-planning.jsonl", body: undefined },
+  ]);
+});
+
 it("should fail to close with the server's refusal and its code", async () => {
   const said = "the pull request of 'add-tags' is not merged; merge it first, or drop the task with `factory cancel add-tags`";
   const server = stubServer([answer(409, { error: said, code: "pull-request-not-merged" })]);
@@ -309,6 +355,40 @@ function fakeStream() {
   });
 }
 
+/** A log stream a test speaks through, in the place of `EventSource`. */
+function fakeLogStream() {
+  const streams: { stream: LogStream; ends: (() => void)[] }[] = [];
+  const state = { opened: [] as string[], closed: 0 };
+  const last = () => streams[streams.length - 1];
+  return Object.assign(state, {
+    open: (url: string): LogStream => {
+      state.opened.push(url);
+      const ends: (() => void)[] = [];
+      const stream: LogStream = {
+        onmessage: null,
+        onerror: null,
+        addEventListener: (_type, listener) => ends.push(listener),
+        close: () => {
+          state.closed += 1;
+        },
+      };
+      streams.push({ stream, ends });
+      return stream;
+    },
+    say: (data: string) => last()?.stream.onmessage?.({ data }),
+    end: () => last()?.ends.forEach((listener) => listener()),
+    fail: () => last()?.stream.onerror?.(),
+  });
+}
+
+function listenerOf(heard: string[]) {
+  return {
+    line: (text: string) => heard.push(`line ${text}`),
+    end: () => heard.push("end"),
+    fail: (message: string) => heard.push(`fail ${message}`),
+  };
+}
+
 async function failure(work: Promise<unknown>): Promise<unknown> {
   return work.then(
     () => new Error("it went through"),
@@ -335,6 +415,8 @@ function task(slug: string): Task {
     plan: null,
     waits_on: "human",
     agent_running: false,
+    agent_started_at: null,
+    round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
     updated_at: "2026-12-01T10:00:00+00:00",

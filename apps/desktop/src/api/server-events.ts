@@ -3,7 +3,7 @@ export interface ServerEvent {
   project: string;
   /** Null for what is about a project and no task of it. */
   task: string | null;
-  kind: "changed" | "waits-on-human" | "agent-started" | "agent-finished";
+  kind: "changed" | "waits-on-human" | "agent-started" | "agent-finished" | "run-failed";
 }
 
 /** The part of the browser's `EventSource` the app uses. */

@@ -1,3 +1,4 @@
+import { elapsed } from "../app/time";
 import type { AgentSession, HistoryEntry, Outcome, Phase, Readiness, SchedulerStatus, Task } from "../api/factory";
 
 /** What a task is waiting for, which decides what the app offers on it. */
@@ -11,9 +12,15 @@ export type Need =
   | "not-ready"
   | "agent-idle"
   | "merge"
+  | "queued"
+  | "paused"
   | "nothing";
 
 export type Tone = "human" | "agent" | "neutral";
+
+/** A task's place in the scheduler's queue: its entry, the place it holds
+ * (from 1) and how many wait. */
+export type QueueEntry = SchedulerStatus["queue"][number] & { place: number; of: number };
 
 const PHASE_LABELS: Record<Phase, string> = {
   backlog: "Backlog",
@@ -42,7 +49,14 @@ export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
-export function needOf(task: Task, readiness: Readiness): Need {
+/** The task's entry in the scheduler's queue, or null when it waits in
+ * none or the scheduler is not known. */
+export function queueEntry(status: SchedulerStatus | null, project: string, slug: string): QueueEntry | null {
+  const place = status?.queue.findIndex((entry) => entry.project === project && entry.task === slug) ?? -1;
+  return status === null || place < 0 ? null : { ...status.queue[place], place: place + 1, of: status.queue.length };
+}
+
+export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | null): Need {
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
@@ -61,19 +75,32 @@ export function needOf(task: Task, readiness: Readiness): Need {
   if (task.agent_running) {
     return "agent";
   }
-  return readiness.ready ? "agent-idle" : "not-ready";
+  if (!readiness.ready) {
+    return "not-ready";
+  }
+  if (!queued || queued.problem !== null) {
+    return "agent-idle";
+  }
+  return queued.paused ? "paused" : "queued";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
  * a human gets it going again. That includes a task that is an agent's to
- * move while no agent runs. The backlog is not there: nothing is stopped. */
-export function isWaitingOnYou(task: Task): boolean {
-  return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(needOf(task, READY));
+ * move while no agent runs, unless it waits in the scheduler's queue
+ * (queued or paused): with no `scheduler` known, it counts. The backlog is
+ * not there: nothing is stopped. */
+export function isWaitingOnYou(task: Task, scheduler: SchedulerStatus | null, project: string): boolean {
+  return needWaitsOnYou(needOf(task, READY, queueEntry(scheduler, project, task.slug)));
+}
+
+/** Whether a task with this need waits on the human. */
+export function needWaitsOnYou(need: Need): boolean {
+  return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(need);
 }
 
 /** Where the task stands, in one sentence. */
-export function statusOf(task: Task, readiness: Readiness): { text: string; tone: Tone } {
-  switch (needOf(task, readiness)) {
+export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: QueueEntry | null): { text: string; tone: Tone } {
+  switch (needOf(task, readiness, queued)) {
     case "questions":
       return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
     case "findings":
@@ -83,13 +110,20 @@ export function statusOf(task: Task, readiness: Readiness): { text: string; tone
     case "plan":
       return { text: "Waiting on you: approve the plan", tone: "human" };
     case "agent":
-      return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
+      return {
+        text: `Agent is ${AGENT_WORK[task.phase]}${task.agent_started_at === null ? "" : ` · ${elapsed(task.agent_started_at, now)}`}`,
+        tone: "agent",
+      };
     case "not-ready":
       return { text: "Waiting on you: the project is not ready", tone: "human" };
     case "agent-idle":
       return { text: `Waiting on you: ${task.problem ?? "no agent is running"}`, tone: "human" };
     case "merge":
       return { text: "Pull request is open. Review and merge it on GitHub.", tone: "neutral" };
+    case "queued":
+      return { text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`, tone: "agent" };
+    case "paused":
+      return { text: "Waiting: the scheduler is paused", tone: "neutral" };
     case "start":
       return { text: "Not started", tone: "neutral" };
     case "nothing":
@@ -166,10 +200,10 @@ export function historySentence(entry: HistoryEntry): string {
 /** A session as "<Phase> agent: <how it ended>, <duration>, <reported
  * outcome>". One with no end recorded is at work when `running`, and
  * otherwise was cut short, as by a server that stopped. */
-export function sessionSentence(session: AgentSession, running: boolean): string {
+export function sessionSentence(session: AgentSession, running: boolean, now: Date): string {
   const agent = `${phaseLabel(session.phase)} agent`;
   if (session.ended === null && running) {
-    return `${agent}: running`;
+    return `${agent}: running for ${elapsed(session.at, now)}`;
   }
   const parts = [session.ended ?? "no end recorded", duration(session.seconds), outcomeWords(session.outcome)];
   return `${agent}: ${parts.filter((part) => part !== null).join(", ")}`;
@@ -192,10 +226,11 @@ export function outcomeWords(outcome: Outcome | null): string {
 /** Where the task stands with the scheduler, or null when it is nowhere
  * in it. A problem is said in danger tone: no agent will start until the
  * task changes or someone asks again. */
-export function schedulerLine(status: SchedulerStatus, project: string, slug: string): { text: string; danger: boolean } | null {
+export function schedulerLine(status: SchedulerStatus, project: string, slug: string, task: Task, now: Date): { text: string; danger: boolean } | null {
   const isTask = (entry: { project: string; task: string }) => entry.project === project && entry.task === slug;
   if (status.running.some(isTask)) {
-    return { text: "An agent is at work.", danger: false };
+    const text = task.agent_started_at === null ? "An agent is at work." : `An agent has been at work for ${elapsed(task.agent_started_at, now)}.`;
+    return { text, danger: false };
   }
   const place = status.queue.findIndex(isTask);
   const queued = status.queue[place];
@@ -212,6 +247,6 @@ export function schedulerLine(status: SchedulerStatus, project: string, slug: st
 }
 
 /** "1m 15s", or null when not known. */
-function duration(seconds: number | null): string | null {
+export function duration(seconds: number | null): string | null {
   return seconds === null ? null : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }

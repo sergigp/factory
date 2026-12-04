@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { PHASES, type ProjectBoard, type Readiness, type Task, type TaskDetail } from "../api/factory";
+import { PHASES, type ProjectBoard, type Readiness, type SchedulerStatus, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, phaseLabel, statusOf } from "../board/task-text";
+import { useNow } from "../app/time";
+import { useScheduler, useTaskDetail } from "../app/useBoard";
+import { isWaitingOnYou, needOf, needWaitsOnYou, phaseLabel, queueEntry, statusOf, type QueueEntry } from "../board/task-text";
 import { ChecksPanel, Sessions } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
@@ -29,7 +30,10 @@ export function TaskScreen({ slug, project }: Props) {
   const detail = useTaskDetail(app.project, slug);
   const [view, setView] = useState<View>("Task");
   const { readiness } = project;
-  const waiting = project.tasks.filter(isWaitingOnYou);
+  const scheduler = useScheduler();
+  const status: SchedulerStatus | null = scheduler.status === "loaded" ? scheduler.value : null;
+  const queued = queueEntry(status, app.project, slug);
+  const waiting = project.tasks.filter((task) => isWaitingOnYou(task, status, app.project));
   const position = waiting.findIndex((task) => task.slug === slug);
   const next = waiting.find((task) => task.slug !== slug && waiting.indexOf(task) > position) ?? waiting.find((task) => task.slug !== slug);
   const toBoard = () => app.go({ name: "board" });
@@ -47,7 +51,7 @@ export function TaskScreen({ slug, project }: Props) {
           Board
         </button>
         <span className="muted">{app.project}</span>
-        {detail.status === "loaded" && <TaskTitle task={detail.value.task} readiness={readiness} />}
+        {detail.status === "loaded" && <TaskTitle task={detail.value.task} readiness={readiness} queued={queued} />}
         <span className="grow" />
         {position >= 0 && (
           <span className="muted">
@@ -68,7 +72,7 @@ export function TaskScreen({ slug, project }: Props) {
       )}
       {detail.status === "loaded" && (
         <>
-          <PhaseBar task={detail.value.task} readiness={readiness} />
+          <PhaseBar task={detail.value.task} readiness={readiness} queued={queued} />
           <div className="split">
             <main className="split-main">
               <div className="tabs" role="tablist" aria-label="Views">
@@ -79,14 +83,20 @@ export function TaskScreen({ slug, project }: Props) {
                 ))}
               </div>
               {view === "Task" ? (
-                <TaskMain key={`${slug}-${needOf(detail.value.task, readiness)}`} detail={detail.value} readiness={readiness} onDone={onDone} />
+                <TaskMain
+                  key={`${slug}-${needOf(detail.value.task, readiness, queued)}`}
+                  detail={detail.value}
+                  readiness={readiness}
+                  queued={queued}
+                  onDone={onDone}
+                />
               ) : (
                 <div role="tabpanel" aria-label="Logs">
                   <LogsTab task={detail.value.task} />
                 </div>
               )}
             </main>
-            <TaskAside detail={detail.value} readiness={readiness} onDone={onDone} />
+            <TaskAside detail={detail.value} readiness={readiness} queued={queued} onDone={onDone} />
           </div>
         </>
       )}
@@ -94,14 +104,15 @@ export function TaskScreen({ slug, project }: Props) {
   );
 }
 
-function TaskTitle({ task, readiness }: { task: Task; readiness: Readiness }) {
-  const status = statusOf(task, readiness);
+function TaskTitle({ task, readiness, queued }: { task: Task; readiness: Readiness; queued: QueueEntry | null }) {
+  const now = useNow();
+  const status = statusOf(task, readiness, now, queued);
   return (
     <>
       <span className="title" title={task.description}>
         {task.description}
       </span>
-      {isWaitingOnYou(task) ? (
+      {needWaitsOnYou(needOf(task, readiness, queued)) ? (
         <span className="strong tone-human">Waiting on you</span>
       ) : (
         status.tone === "agent" && <span className="strong tone-agent">{status.text}</span>
@@ -110,7 +121,8 @@ function TaskTitle({ task, readiness }: { task: Task; readiness: Readiness }) {
   );
 }
 
-function PhaseBar({ task, readiness }: { task: Task; readiness: Readiness }) {
+function PhaseBar({ task, readiness, queued }: { task: Task; readiness: Readiness; queued: QueueEntry | null }) {
+  const now = useNow();
   if (task.phase === "cancelled") {
     return <p className="phasebar-note">Cancelled</p>;
   }
@@ -120,7 +132,7 @@ function PhaseBar({ task, readiness }: { task: Task; readiness: Readiness }) {
       {PHASES.map((phase, index) => (
         <li
           key={phase}
-          className={index < current ? "past" : index === current ? `current tone-${statusOf(task, readiness).tone}` : ""}
+          className={index < current ? "past" : index === current ? `current tone-${statusOf(task, readiness, now, queued).tone}` : ""}
           aria-current={index === current ? "step" : undefined}
         >
           {phaseLabel(phase)}
@@ -130,9 +142,9 @@ function PhaseBar({ task, readiness }: { task: Task; readiness: Readiness }) {
   );
 }
 
-function TaskMain({ detail, readiness, onDone }: { detail: TaskDetail; readiness: Readiness; onDone(): void }) {
+function TaskMain({ detail, readiness, queued, onDone }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null; onDone(): void }) {
   const { task } = detail;
-  switch (needOf(task, readiness)) {
+  switch (needOf(task, readiness, queued)) {
     case "questions":
       return <QuestionsPanel task={task} questions={detail.questions} onDone={onDone} />;
     case "findings":
@@ -142,19 +154,20 @@ function TaskMain({ detail, readiness, onDone }: { detail: TaskDetail; readiness
     case "plan":
       return <PlanViewer task={task} files={detail.plan_files} />;
     default:
-      return <Overview detail={detail} readiness={readiness} />;
+      return <Overview detail={detail} readiness={readiness} queued={queued} />;
   }
 }
 
 /** A task that needs nothing right now: where it stands and what it has. */
-function Overview({ detail, readiness }: { detail: TaskDetail; readiness: Readiness }) {
+function Overview({ detail, readiness, queued }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null }) {
   const { task } = detail;
+  const now = useNow();
   const answered = detail.questions.filter((question) => question.status === "answered");
   return (
     <>
       <div className="form">
         <div>
-          <h1>{statusOf(task, readiness).text}</h1>
+          <h1>{statusOf(task, readiness, now, queued).text}</h1>
           {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
         </div>
         <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />

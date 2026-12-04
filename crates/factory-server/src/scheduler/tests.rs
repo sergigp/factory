@@ -10,6 +10,7 @@ use chrono::Duration as Ago;
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
+use factory_core::api::reply::Reply;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
 use factory_core::domain::pull_request::pull_request::PullRequest;
@@ -37,7 +38,9 @@ use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
     SLUG, clock, initialise_project, now, slug, task_in, with_playbooks, without_playbooks,
 };
+use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
+use factory_core::views::task_view::TaskView;
 use factory_core::wiring::{Ports, TestWiring};
 use tokio::sync::broadcast;
 
@@ -260,6 +263,103 @@ fn it_should_show_why_a_task_of_a_project_that_is_not_ready_waits() {
 }
 
 #[test]
+fn it_should_give_a_task_of_a_project_not_ready_its_problem() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[waiting("json-output", 0)]);
+    let scheduler = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        3,
+    );
+    let view = TaskView::from(waiting("json-output", 0));
+
+    scheduler.schedule();
+    let task = scheduler.with_problems(NOT_READY, Reply::Task(view.clone()));
+    let board = scheduler.with_problems(
+        NOT_READY,
+        Reply::Board(board_of_not_ready(vec![view.clone()])),
+    );
+
+    let not_ready = TaskView {
+        problem: Some(format!(
+            "project 'yarrtube' is not ready: {}",
+            without_playbooks().missing.join("; ")
+        )),
+        ..view
+    };
+    assert_eq!(task, Reply::Task(not_ready.clone()));
+    assert_eq!(board, Reply::Board(board_of_not_ready(vec![not_ready])));
+}
+
+#[test]
+fn it_should_prefer_the_recorded_problem_over_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(
+        &dir,
+        &[Task {
+            worktree_path: None,
+            ..waiting("a-nowhere", 0)
+        }],
+    );
+    let scheduler = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        3,
+    );
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    initialise_project(
+        &dir.home(),
+        PROJECT,
+        &dir.paths().root().display().to_string(),
+    );
+    scheduler.schedule();
+    let view = TaskView::from(tasks.list().unwrap().remove(0));
+    let task = scheduler.with_problems(PROJECT, Reply::Task(view.clone()));
+
+    assert_eq!(
+        task,
+        Reply::Task(TaskView {
+            problem: Some("task 'a-nowhere' has no worktree to work in".to_string()),
+            ..view
+        })
+    );
+}
+
+#[test]
+fn it_should_give_no_not_ready_problem_to_a_running_or_human_task() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    not_ready_project(&dir, &[]);
+    let scheduler = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        3,
+    );
+    let running = TaskView {
+        agent_running: true,
+        ..TaskView::from(waiting("json-output", 0))
+    };
+    let human = TaskView::from(in_worktree("undo", Phase::ReadyToBuild, 0));
+
+    scheduler.schedule();
+    let board = scheduler.with_problems(
+        NOT_READY,
+        Reply::Board(board_of_not_ready(vec![running.clone(), human.clone()])),
+    );
+
+    assert_eq!(
+        board,
+        Reply::Board(board_of_not_ready(vec![running, human]))
+    );
+}
+
+#[test]
 fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
@@ -278,6 +378,26 @@ fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
     assert_eq!(refused, Some(vec![]));
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(started(&agents), vec![SLUG]);
+}
+
+#[test]
+fn it_should_not_publish_run_failed_when_the_project_is_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let gone = Arc::new(GoneAtCheck {
+        agents: agents.clone(),
+        checks: AtomicUsize::new(0),
+        gone_at: 2,
+    });
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler_over(&dir, events, gone, 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(all(&mut heard), vec![event(SLUG, EventKind::Changed)]);
 }
 
 #[test]
@@ -612,6 +732,28 @@ fn it_should_fail_to_run_a_task_that_waits_for_an_answer() {
 }
 
 #[test]
+fn it_should_not_publish_run_failed_for_a_run_asked_for_that_never_held_its_task() {
+    let dir = TestFactoryDir::new();
+    let asked = Task {
+        blocked: Some("a question".to_string()),
+        ..waiting(SLUG, 0)
+    };
+    project(&dir, &[asked]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, Arc::new(InMemoryAgentRunner::with(vec![])), 3);
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        response,
+        Err(ApiError::new("blocked", "task is blocked: a question"))
+    );
+    assert_eq!(all(&mut heard), vec![]);
+}
+
+#[test]
 fn it_should_fail_to_run_a_task_that_does_not_exist() {
     let dir = TestFactoryDir::new();
     project(&dir, &[]);
@@ -666,11 +808,38 @@ fn it_should_leave_a_task_it_cannot_start_and_go_on_with_the_next() {
         all(&mut heard),
         vec![
             event("a-nowhere", EventKind::Changed),
+            event("a-nowhere", EventKind::RunFailed),
             event("b-next", EventKind::Changed),
             event("b-next", EventKind::AgentStarted),
             event("b-next", EventKind::AgentFinished),
             event("b-next", EventKind::Changed),
             event("b-next", EventKind::WaitsOnHuman),
+        ]
+    );
+}
+
+#[test]
+fn it_should_publish_run_failed_after_changed_when_a_run_fails() {
+    let dir = TestFactoryDir::new();
+    project(
+        &dir,
+        &[Task {
+            worktree_path: None,
+            ..waiting("a-nowhere", 0)
+        }],
+    );
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, Arc::new(InMemoryAgentRunner::with(vec![])), 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        all(&mut heard),
+        vec![
+            event("a-nowhere", EventKind::Changed),
+            event("a-nowhere", EventKind::RunFailed),
         ]
     );
 }
@@ -806,7 +975,13 @@ fn it_should_not_try_a_failing_task_again_because_other_tasks_changed() {
         .collect();
     assert_eq!(emptied, [true, true, true, true]);
     assert_eq!(started(&agents), vec!["b-next", "c-last"]);
-    assert_eq!(tried, vec![event("a-nowhere", EventKind::Changed)]);
+    assert_eq!(
+        tried,
+        vec![
+            event("a-nowhere", EventKind::Changed),
+            event("a-nowhere", EventKind::RunFailed),
+        ]
+    );
 }
 
 #[test]
@@ -1091,6 +1266,20 @@ fn not_ready_project(dir: &TestFactoryDir, tasks: &[Task]) -> FileTaskRepository
     ));
     tasks.iter().for_each(|task| repository.save(task).unwrap());
     repository
+}
+
+/// Every project's board, with only `yarrtube`'s, which has these tasks.
+fn board_of_not_ready(tasks: Vec<TaskView>) -> ProjectBoardListView {
+    ProjectBoardListView {
+        projects: vec![ProjectBoardView {
+            name: NOT_READY.to_string(),
+            repository: "/code/yarrtube".to_string(),
+            readiness: without_playbooks(),
+            tasks,
+            error: None,
+        }],
+        waiting_only: false,
+    }
 }
 
 /// Declares a playbook for every phase in the config of `project`, whose

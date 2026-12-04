@@ -98,6 +98,39 @@ it("should fail to add if the name is taken", async () => {
   expect(refused).toEqual(new Refusal("task 'add-due-dates' already exists", "already-exists"));
 });
 
+it("should follow a fake log line by line, then end", async () => {
+  const factory = createFakeFactory(() => NOW);
+  const heard: string[] = [];
+  factory.followLog("todo-cli", "shell-completions", "logs/20261201T115800-building.jsonl", {
+    line: (text) => heard.push((JSON.parse(text) as { type: string }).type),
+    end: () => heard.push("end"),
+    fail: (message) => heard.push(`fail ${message}`),
+  });
+
+  await vi.advanceTimersByTimeAsync(150);
+  expect(heard).toEqual(["system"]);
+
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(heard).toEqual(["system", "assistant", "user", "assistant", "user", "assistant", "result", "end"]);
+});
+
+it("should end a followed log when its fake session finishes", async () => {
+  const factory = createFakeFactory(() => NOW);
+  const heard: string[] = [];
+  factory.followLog("todo-cli", "export-list-as-json", "logs/20261201T114600-building.jsonl", {
+    line: () => heard.push("line"),
+    end: () => heard.push("end"),
+    fail: (message) => heard.push(`fail ${message}`),
+  });
+
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(heard).toEqual(["line", "line", "line", "line", "line", "line"]);
+
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+  expect(heard).toEqual(["line", "line", "line", "line", "line", "line", "end"]);
+  expect(factory.following("todo-cli", "export-list-as-json", "logs/20261201T114600-building.jsonl")).toEqual(0);
+});
+
 async function settled<T>(work: Promise<T>): Promise<T> {
   await vi.advanceTimersByTimeAsync(200);
   return work;

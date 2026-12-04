@@ -1,3 +1,5 @@
+use chrono::{DateTime, Utc};
+
 use super::task::Task;
 
 /// A task with what a board shows next to it, read from the task's files
@@ -7,6 +9,9 @@ pub struct TaskSummary {
     pub task: Task,
     /// Whether an agent is working on the task right now.
     pub agent_running: bool,
+    /// When the agent at work started its session; only while
+    /// `agent_running`.
+    pub agent_started_at: Option<DateTime<Utc>>,
     /// How many questions wait for a human.
     pub open_questions: usize,
     /// How many findings wait for a human's decision.

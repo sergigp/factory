@@ -1054,6 +1054,36 @@ fn it_should_run_a_task_now() {
 }
 
 #[test]
+fn it_should_stream_run_failed_as_its_kind() {
+    let dir = TestFactoryDir::new();
+    project(
+        &dir,
+        &[Task {
+            worktree_path: None,
+            ..waiting(SLUG, 0)
+        }],
+    );
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let server = serve(api_with(&dir, &agents));
+    let mut events = listen(&server);
+
+    post::<serde_json::Value>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+
+    assert_eq!(
+        next_data(&mut events, 2),
+        vec![
+            json!({"project": "repository", "task": SLUG, "kind": "changed"}),
+            json!({"project": "repository", "task": SLUG, "kind": "run-failed"}),
+        ]
+    );
+}
+
+#[test]
 fn it_should_say_once_each_time_an_agent_leaves_its_task_to_a_human() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);
@@ -1540,6 +1570,34 @@ fn it_should_follow_a_log_whose_session_is_over_to_its_end() {
             ],
             vec!["data: old".to_string(), "event: end".to_string()]
         )
+    );
+}
+
+/// A browser dispatches no event whose data is empty: the end of a log
+/// must carry some.
+#[test]
+fn it_should_end_a_followed_log_with_an_end_event_a_browser_dispatches() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260102T000000Z-building.jsonl", "one\n");
+    let server = serve(api(&dir));
+
+    let mut log = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[here(&dir), vec![("follow", "true".to_string())]].concat(),
+    );
+    let wire: Vec<String> = log
+        .by_ref()
+        .lines()
+        .map(Result::unwrap)
+        .skip_while(|line| line != "event: end")
+        .take(2)
+        .collect();
+
+    assert_eq!(
+        wire,
+        vec!["event: end".to_string(), "data: end".to_string()]
     );
 }
 
@@ -2094,6 +2152,17 @@ fn asks_a_human_through(server: &Arc<OnceLock<SocketAddr>>, dir: &TestFactoryDir
 
 /// The next `count` events of the stream.
 fn next(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Vec<Event> {
+    next_data(events, count)
+        .into_iter()
+        .map(|data| serde_json::from_value(data).unwrap())
+        .collect()
+}
+
+/// The data of the next `count` events of the stream, as sent.
+fn next_data(
+    events: &mut BufReader<Box<dyn Read + Send + Sync>>,
+    count: usize,
+) -> Vec<serde_json::Value> {
     events
         .lines()
         .map(Result::unwrap)

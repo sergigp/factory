@@ -28,6 +28,7 @@ use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
+use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
@@ -856,6 +857,51 @@ fn it_should_show_a_task() {
             playbook: Some(rust_build.path.display().to_string()),
             ..TaskView::from(task_in(Phase::Building))
         }))
+    );
+}
+
+#[test]
+fn it_should_give_the_start_of_the_session_at_work() {
+    let dir = TestFactoryDir::new();
+    let working = Task {
+        history: [
+            some_task().history,
+            vec![agent_started_at(60), agent_started_at(3600)],
+        ]
+        .concat(),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&working));
+    let _running = TaskLocks::new(dir.paths())
+        .try_acquire_run(&slug())
+        .unwrap();
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView::all(vec![TaskSummary {
+            agent_running: true,
+            agent_started_at: Some(now() + chrono::Duration::seconds(3600)),
+            ..idle(working)
+        }])))
+    );
+}
+
+#[test]
+fn it_should_give_no_start_when_no_agent_runs() {
+    let dir = TestFactoryDir::new();
+    let worked_on = Task {
+        history: [some_task().history, vec![agent_started_at(60)]].concat(),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&worked_on));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView::all(vec![idle(worked_on)])))
     );
 }
 
@@ -1976,6 +2022,18 @@ fn files_in(dir: &Path) -> Vec<String> {
         .filter(|entry| entry.path().is_file())
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect()
+}
+
+/// A history entry, `seconds` after the tasks were made, recording that an
+/// agent started on the task in building.
+fn agent_started_at(seconds: i64) -> HistoryEntry {
+    HistoryEntry {
+        at: now() + chrono::Duration::seconds(seconds),
+        event: "agent started".to_string(),
+        from: Phase::Building,
+        to: Phase::Building,
+        note: None,
+    }
 }
 
 /// A history entry, `seconds` after the tasks were made, recording that an

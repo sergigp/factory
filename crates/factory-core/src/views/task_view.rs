@@ -40,6 +40,9 @@ pub struct TaskView {
     /// Whether an agent is working on the task right now. Only `factory
     /// list` and `factory status` fill it in.
     pub agent_running: bool,
+    /// When the agent at work started its session, RFC 3339; only while an
+    /// agent runs.
+    pub agent_started_at: Option<String>,
     /// How many questions wait for a human. Only `factory list` and
     /// `factory status` fill it in.
     pub open_questions: usize,
@@ -83,6 +86,7 @@ impl From<Task> for TaskView {
             plan: None,
             waits_on: task.waits_on().to_string(),
             agent_running: false,
+            agent_started_at: None,
             open_questions: 0,
             findings_awaiting_decision: 0,
             slug: task.slug.to_string(),
@@ -105,6 +109,7 @@ impl From<TaskSummary> for TaskView {
     fn from(summary: TaskSummary) -> Self {
         Self {
             agent_running: summary.agent_running,
+            agent_started_at: summary.agent_started_at.map(|at| at.to_rfc3339()),
             open_questions: summary.open_questions,
             findings_awaiting_decision: summary.findings_awaiting_decision,
             ..summary.task.into()
@@ -177,8 +182,10 @@ impl fmt::Display for TaskView {
             writeln!(f, "  playbook:     none, the phase cannot run: {problem}")?;
         }
         writeln!(f, "  waits on:     {}", self.waits_on)?;
-        if self.agent_running {
-            writeln!(f, "  agent:        running")?;
+        match (self.agent_running, &self.agent_started_at) {
+            (true, Some(at)) => writeln!(f, "  agent:        running since {at}")?,
+            (true, None) => writeln!(f, "  agent:        running")?,
+            (false, _) => {}
         }
         if let Some(problem) = &self.problem {
             writeln!(f, "  problem:      {problem}")?;
@@ -271,6 +278,26 @@ mod tests {
     }
 
     #[test]
+    fn it_should_show_running_since_in_the_status_text() {
+        let view = TaskView {
+            branch: None,
+            round_cap: None,
+            next_steps: vec![],
+            agent_running: true,
+            agent_started_at: Some("2026-12-03T18:02:00+00:00".to_string()),
+            ..task()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [building]\n\
+             \x20 description:  Add due dates\n\
+             \x20 waits on:     agent\n\
+             \x20 agent:        running since 2026-12-03T18:02:00+00:00\n"
+        );
+    }
+
+    #[test]
     fn it_should_show_everything_a_task_has() {
         let view = TaskView {
             note: Some("built".to_string()),
@@ -286,6 +313,7 @@ mod tests {
             plan: Some("openspec/changes/add-due-dates".to_string()),
             playbook: Some("/home/me/.factory/playbooks/building.md".to_string()),
             agent_running: true,
+            agent_started_at: None,
             waits_on: "human".to_string(),
             next_steps: vec![
                 "factory answer add-due-dates \"<comment>\"".to_string(),
@@ -342,6 +370,7 @@ mod tests {
             tasks: vec![
                 TaskView {
                     agent_running: true,
+                    agent_started_at: None,
                     blocked: Some("a question".to_string()),
                     ..task()
                 },
@@ -349,6 +378,7 @@ mod tests {
                     slug: "json-output".to_string(),
                     phase: "verification".to_string(),
                     agent_running: true,
+                    agent_started_at: None,
                     ..task()
                 },
                 TaskView {

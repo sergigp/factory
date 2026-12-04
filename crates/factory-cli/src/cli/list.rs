@@ -136,6 +136,7 @@ mod tests {
 
         let running = TaskSummary {
             agent_running: true,
+            agent_started_at: None,
             ..idle(task.clone())
         };
         assert_eq!(

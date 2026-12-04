@@ -76,6 +76,8 @@ export function createTask(description: string, slug: string | null, taken: stri
     plan: null,
     waits_on: "human",
     agent_running: false,
+    agent_started_at: null,
+    round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
     updated_at: now.toISOString(),
@@ -205,6 +207,34 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
     default:
       return settle(stopped);
   }
+}
+
+/** The lines of a session's log, as an agent's stream-json would read. */
+export function logOf(fake: FakeTask, name: string): string[] {
+  const session = fake.sessions.find((candidate) => candidate.log === name);
+  if (!session) {
+    throw new Refusal(`log '${name}' not found for task '${fake.task.slug}'`);
+  }
+  const tasks = `openspec/changes/${fake.task.slug}/tasks.md`;
+  const lines: unknown[] = [
+    { type: "system", subtype: "init", session_id: "fake" },
+    assistantSays({ type: "text", text: `${capitalised(session.phase)}: reading the plan.` }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: tasks } }),
+    toolAnswers("t1", "## 1. Tasks"),
+    assistantSays({ type: "tool_use", id: "t2", name: "Bash", input: { command: "cargo test" } }),
+    session.ended === null || session.outcome !== null ? toolAnswers("t2", "test result: ok. 12 passed") : toolAnswers("t2", "exit code 101", true),
+    assistantSays({ type: "text", text: "The tests pass." }),
+  ];
+  const ending =
+    session.ended === null
+      ? []
+      : [{ type: "result", duration_ms: (session.seconds ?? 0) * 1000, num_turns: 3, total_cost_usd: 0.42, is_error: false }];
+  return [...lines, ...ending].map((line) => JSON.stringify(line));
+}
+
+/** Whether `name` is the log of the session at work on the task. */
+export function atWork(fake: FakeTask, name: string): boolean {
+  const newest = fake.sessions[fake.sessions.length - 1];
+  return fake.task.agent_running && newest?.log === name && newest.ended === null;
 }
 
 /** What happened to the task, oldest first, as the factory's timeline
@@ -414,4 +444,16 @@ function samplePlan(description: string, folder: string): PlanFile[] {
       markdown: "## Tasks\n\n- [ ] Add the failing test for the happy path\n- [ ] Implement it\n- [ ] Cover the empty input\n- [ ] Update the help text\n",
     },
   ];
+}
+
+function assistantSays(...content: unknown[]) {
+  return { type: "assistant", message: { role: "assistant", content } };
+}
+
+function toolAnswers(id: string, text: string, failed = false) {
+  return { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: text, is_error: failed }] } };
+}
+
+function capitalised(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }

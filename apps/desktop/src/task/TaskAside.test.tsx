@@ -2,9 +2,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { saveSettings } from "../api/settings";
-import { WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
+import { renderInApp } from "../test-support/render-in-app";
+import { TaskAside } from "./TaskAside";
 
 const DUE_DATES = "Set a due date on a todo and see what is overdue.";
 const COMPLETIONS = "Generate shell completions for bash, zsh and fish.";
@@ -126,6 +128,23 @@ it("should start the agent of a task no agent runs", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
 });
 
+it("should say beside a queued or paused task what it waits for, with no Start agent", async () => {
+  const detail = await theFake().task("todo-cli", "export-list-as-json");
+  const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
+  const entry = { project: "todo-cli", task: "export-list-as-json", problem: null };
+  const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: false, place: 2, of: 3 }} onDone={() => {}} />);
+  const queued = moveLines();
+  first.unmount();
+
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: true, place: 1, of: 1 }} onDone={() => {}} />);
+
+  expect([queued, moveLines(), screen.queryByRole("button", { name: "Start agent" })]).toEqual([
+    ["Waiting for an agent", "2 of 3 in the queue. An agent starts on it when one is free."],
+    ["Waiting for the scheduler", "The scheduler is paused: no agent starts until it resumes."],
+    null,
+  ]);
+});
+
 it("should show the missing items beside a task of a project that is not ready", async () => {
   theFake().setReadiness("yarrtube", WITHOUT_PLAYBOOKS);
   const user = await renderApp();
@@ -237,6 +256,12 @@ it("should offer only to remove the record of a closed task", async () => {
   expect(within(aside()).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remove record"]);
   expect(within(history()).getByText("You closed the task.")).toBeInTheDocument();
 });
+
+/** What the move section of the side says, line by line. */
+function moveLines(): string[] {
+  const move = document.querySelector(".split-aside .move");
+  return Array.from(move?.children ?? []).map((line) => line.textContent ?? "");
+}
 
 function aside(): HTMLElement {
   return screen.getByRole("complementary");
