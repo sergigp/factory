@@ -7,7 +7,7 @@ import { messageOf } from "../app/useBoard";
 import { phaseLabel, taskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
 
-/** Cancels a task. If the factory refuses to protect uncommitted work, it
+/** Cancels a task, stopping the agent at work on it first. If the factory refuses to protect uncommitted work, it
  * says so here and asks before discarding it. */
 export function CancelDialog({ task, onClose }: { task: Task; onClose(): void }) {
   const app = useApp();
@@ -61,6 +61,7 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
       }
     >
       <ul className="bullets">
+        {task.agent_running && <li>The agent at work on it is stopped.</li>}
         {task.worktree ? <li>Its worktree is removed.</li> : <li>It has no worktree yet, so nothing is removed.</li>}
         {task.branch && (
           <li>
