@@ -27,7 +27,7 @@
 
 ## Documentation
 
-- [ ] Add `factory edit <task> "<description>"` to the verb table of `docs/implementation-notes.md` (backlog only; clears the title, which is made again) and to the Backlog row of `docs/phases.md`; say in `docs/server.md` that the title is also made again after an edit.
+- [x] Add `factory edit <task> "<description>"` to the verb table of `docs/implementation-notes.md` (backlog only; clears the title, which is made again) and to the Backlog row of `docs/phases.md`; say in `docs/server.md` that the title is also made again after an edit.
 
 ## Verification
 
