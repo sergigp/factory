@@ -118,6 +118,18 @@ it("should show the change below the checks", async () => {
   ]);
 });
 
+it("should say a backlog task has no plan files yet", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Move finished todos out of the main list into an archive file.");
+
+  const change = screen.queryByRole("region", { name: "Change" });
+  expect([change?.textContent, screen.getAllByText("This task has no plan files yet.").length]).toEqual([
+    "ChangeThis task has no plan files yet.",
+    1,
+  ]);
+});
+
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");
