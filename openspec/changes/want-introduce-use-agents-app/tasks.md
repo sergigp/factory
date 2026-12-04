@@ -40,7 +40,7 @@
 
 ## Documentation
 
-- [ ] Say in `docs/server.md` (and the task record in `docs/how-it-works.md`, where `task.json` fields are described) that the server titles each task with the title agent (`[agent] command`, model `sonnet`) after an add and for open untitled tasks on start, that a failure only leaves the description, and that `title` is an optional field of the record and of task views.
+- [x] Say in `docs/server.md` (and the task record in `docs/how-it-works.md`, where `task.json` fields are described) that the server titles each task with the title agent (`[agent] command`, model `sonnet`) after an add and for open untitled tasks on start, that a failure only leaves the description, and that `title` is an optional field of the record and of task views.
 
 ## Verification
 
