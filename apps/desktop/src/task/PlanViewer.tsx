@@ -4,22 +4,23 @@ import { useApp } from "../app/app-context";
 import { openInEditor, planFilePath } from "../app/open-outside";
 import { messageOf } from "../app/useBoard";
 import { PlanMarkdown } from "./PlanMarkdown";
+import { planFileName, planFilesInOrder } from "./plan-files";
 
 /** The plan as its files, listed beside the one shown. */
 export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
   const app = useApp();
-  const [selected, setSelected] = useState(files[0]?.path);
-  const file = files.find((candidate) => candidate.path === selected) ?? files[0];
+  const ordered = planFilesInOrder(files, task.plan);
+  const [selected, setSelected] = useState(ordered[0]?.path);
+  const file = ordered.find((candidate) => candidate.path === selected) ?? ordered[0];
 
   if (!file) {
     return <p className="muted pad">This task has no plan files yet.</p>;
   }
-  const folder = task.plan ? `${task.plan}/` : "";
 
   return (
     <div className="plan">
       <div className="plan-files" role="tablist" aria-label="Plan files" aria-orientation="vertical">
-        {files.map((candidate) => (
+        {ordered.map((candidate) => (
           <button
             key={candidate.path}
             type="button"
@@ -29,7 +30,7 @@ export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
             title={candidate.path}
             onClick={() => setSelected(candidate.path)}
           >
-            {candidate.path.replace(folder, "")}
+            {planFileName(candidate.path, task.plan)}
           </button>
         ))}
       </div>

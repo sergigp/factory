@@ -14,7 +14,7 @@
 - [x] `it_should_show_no_build_progress_if_the_task_list_leaves_the_worktree`: a plan folder that links outside the worktree gives `None`.
 - [x] `it("should show the build progress of a building task")` (TaskCard): "2 of 5 tasks done" and the "Build progress" bar.
 - [x] `it("should show no build progress if none is known")` (TaskCard): nothing shown for a null `plan_progress`.
-- [ ] `it("should list the plan's files in reading order")` (PlanViewer): proposal, design, tasks, then the rest by path; proposal selected.
+- [x] `it("should list the plan's files in reading order")` (PlanViewer): proposal, design, tasks, then the rest by path; proposal selected.
 - [ ] `it("should put proposal, design and tasks first, then the rest by path")` (plan-files): `planFilesInOrder` over relative paths.
 - [ ] `it("should order files whose paths carry the plan folder")` (plan-files): same order with the folder prefix.
 - [ ] `it("should start on the task list if the plan has no proposal")` (PlanViewer): the first in order is selected.

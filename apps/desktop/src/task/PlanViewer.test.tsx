@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
+import type { PlanFile } from "../api/factory";
 import { saveSettings } from "../api/settings";
 import { createMermaidDiagramRenderer, DiagramRendererContext, type DiagramRenderer } from "../app/mermaid-diagram-renderer";
 import { boardTask, theFake } from "../test-support/fake-board";
@@ -23,6 +24,18 @@ it("should show the plan's first file, with a tab for each", async () => {
   ]);
   expect(screen.getByText("openspec/changes/add-due-dates/proposal.md")).toBeInTheDocument();
   expect(screen.getByRole("tabpanel")).toContainElement(screen.getByRole("heading", { level: 2, name: "Why" }));
+});
+
+it("should list the plan's files in reading order", async () => {
+  await renderFiles(["design.md", "proposal.md", "specs/b/spec.md", "specs/a/spec.md", "tasks.md"].map((name) => file(name, `# ${name}\n`)));
+
+  expect(tabs()).toEqual([
+    ["proposal.md", "true"],
+    ["design.md", "false"],
+    ["tasks.md", "false"],
+    ["specs/a/spec.md", "false"],
+    ["specs/b/spec.md", "false"],
+  ]);
 });
 
 it("should show the file of the tab chosen, as markdown", async () => {
@@ -222,6 +235,21 @@ it("should load the diagram library once for several diagrams", async () => {
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<PlanViewer task={detail.task} files={detail.plan_files} />);
+}
+
+async function renderFiles(files: PlanFile[]) {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  return renderInApp(<PlanViewer task={detail.task} files={files} />);
+}
+
+/** A file of the plan of add-due-dates, by its path in the plan folder. */
+function file(name: string, markdown: string): PlanFile {
+  return { path: `openspec/changes/add-due-dates/${name}`, markdown };
+}
+
+/** Each tab's label and whether it is selected. */
+function tabs(): [string | null, string | null][] {
+  return screen.getAllByRole("tab").map((tab) => [tab.textContent, tab.getAttribute("aria-selected")]);
 }
 
 async function renderMarkdown(markdown: string, renderer?: DiagramRenderer) {
