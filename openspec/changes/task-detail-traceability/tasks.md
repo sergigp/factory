@@ -33,7 +33,7 @@
 
 ## Documentation
 
-- [ ] `docs/desktop-app.md`: describe the plan-gap panel and decision, the phase path, and the history's "more" and "Open log" where it describes the task screen.
+- [x] `docs/desktop-app.md`: describe the plan-gap panel and decision, the phase path, and the history's "more" and "Open log" where it describes the task screen.
 
 ## Verification
 

@@ -42,6 +42,9 @@ One developer, running the factory on several repositories on an always-on machi
 | S10 | Say why the scheduler last failed to start a task (its `problem`) on its card and beside it. |
 | S11 | Say on a card where a task that waits on an agent stands with the scheduler: for how long its agent has been at work ("Agent is building · 23 min", from `agent_started_at`), its place in the queue ("Waiting for an agent: 2 of 3 in the queue"), "Waiting: the scheduler is paused", or its problem. A queued or paused task does not wait on the human. |
 | S12 | Say times with the hour in a task's Logs tab and its agent sessions: "11:42" today, "3 Dec 11:42" earlier this year, "28 Nov 2025 09:15" before, with the full date and time to the second as the title. Say how long something has lasted as "<1 min", "23 min" or "1 h 05 min": the Logs tab's line ("An agent has been at work for 23 min.") and the session at work ("Building agent: running for 5 min"). Elapsed times are refreshed every 30 seconds. |
+| S13 | Show a task sent back for a plan gap (`plan_gap` on the task) as a decision, not a failure: its card says "Sent back from <Phase>: the plan must change." and offers "Decide"; its status reads "Waiting on you: decide how the plan changes". Its screen is headed "Sent back from <Phase>: the plan must change", shows the agent's reason under "To decide", says the code built so far stays in the worktree, and lists the agent sessions, with no Checks section. |
+| S14 | Show under a task's phase, in the side's "Phase" section, the "Phase path": every phase it went through, oldest first, a phase it came back to marked with its pass ("Planning · 2nd pass"), the current phase last. A task that never left the backlog has none. |
+| S15 | Say a task's history beside it once: a `done` or `plan-gap` move that repeats the note of the agent's report just before it drops its note. A note over 140 characters is cut with "…" behind "more", which shows it whole and becomes "less". An "An agent started <phase>." entry offers "Open log", which opens that agent's session log. The Logs tab keeps every note whole. |
 
 ### Act
 
@@ -51,6 +54,7 @@ One developer, running the factory on several repositories on an always-on machi
 | A2 | Move a backlog task to planning. |
 | A3 | Approve a plan, or send it back with feedback. |
 | A4 | Answer a blocked task. |
+| A4b | Decide a plan gap: beside its panel, "Your decision for the planner" is required, and "Send decision, plan again" sends it as the answer's comment ("Decision sent. An agent resumed planning."). |
 | A5 | Cancel a task, with the same protection against losing uncommitted work as the command line. |
 | A6 | Remove the record of a backlog, cancelled or closed task. |
 | A7 | Refuse what the core refuses, and show the core's message as it is. |
