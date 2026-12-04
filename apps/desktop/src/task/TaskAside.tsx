@@ -8,15 +8,25 @@ import { clock, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
-import { historySentence, needOf, phaseLabel } from "../board/task-text";
+import { historySentence, needOf, phaseLabel, type QueueEntry } from "../board/task-text";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
-export function TaskAside({ detail, readiness, onDone }: { detail: TaskDetail; readiness: Readiness; onDone(): void }) {
+export function TaskAside({
+  detail,
+  readiness,
+  queued = null,
+  onDone,
+}: {
+  detail: TaskDetail;
+  readiness: Readiness;
+  queued?: QueueEntry | null;
+  onDone(): void;
+}) {
   const app = useApp();
   const now = useNow();
   const { task } = detail;
-  const need = needOf(task, readiness);
+  const need = needOf(task, readiness, queued);
   const removable = ["backlog", "closed", "cancelled"].includes(task.phase);
   const cancellable = task.phase !== "closed" && task.phase !== "cancelled";
 
@@ -45,6 +55,20 @@ export function TaskAside({ detail, readiness, onDone }: { detail: TaskDetail; r
           <button type="button" className="button primary" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
             Start agent
           </button>
+        </section>
+      )}
+      {need === "queued" && queued && (
+        <section className="move">
+          <h2>Waiting for an agent</h2>
+          <p>
+            {queued.place} of {queued.of} in the queue. An agent starts on it when one is free.
+          </p>
+        </section>
+      )}
+      {need === "paused" && (
+        <section className="move">
+          <h2>Waiting for the scheduler</h2>
+          <p>The scheduler is paused: no agent starts until it resumes.</p>
         </section>
       )}
       {need === "not-ready" && (

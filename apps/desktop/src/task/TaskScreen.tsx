@@ -96,7 +96,7 @@ export function TaskScreen({ slug, project }: Props) {
                 </div>
               )}
             </main>
-            <TaskAside detail={detail.value} readiness={readiness} onDone={onDone} />
+            <TaskAside detail={detail.value} readiness={readiness} queued={queued} onDone={onDone} />
           </div>
         </>
       )}
