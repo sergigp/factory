@@ -30,6 +30,9 @@ pub enum EventKind {
     AgentStarted,
     /// That session ended, however it did.
     AgentFinished,
+    /// A run from the queue did not start or failed, and the task got a
+    /// problem.
+    RunFailed,
 }
 
 impl EventKind {
@@ -40,6 +43,7 @@ impl EventKind {
             Self::WaitsOnHuman => "waits-on-human",
             Self::AgentStarted => "agent-started",
             Self::AgentFinished => "agent-finished",
+            Self::RunFailed => "run-failed",
         }
     }
 }

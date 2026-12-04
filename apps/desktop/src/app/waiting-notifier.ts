@@ -1,6 +1,6 @@
 import type { Factory, Task } from "../api/factory";
 import type { ServerEvent, ServerEvents } from "../api/server-events";
-import type { SystemNotifications, TaskTarget } from "../api/system-notifications";
+import type { NotificationTarget, SystemNotifications } from "../api/system-notifications";
 import { waitingNotification } from "./waiting-notification";
 
 /** Tells the human, with a system notification, when a task starts
@@ -12,12 +12,12 @@ export interface WaitingNotifier {
    * human when the app reads it, or that is gone by then, is not notified;
    * one the app cannot read is, without the reason. `open` is called with
    * the task of a notification the human clicks. Returns how to stop. */
-  start(open: (target: TaskTarget) => void): () => void;
+  start(open: (target: NotificationTarget) => void): () => void;
 }
 
 export function createWaitingNotifier(
   events: ServerEvents,
-  factory: Pick<Factory, "board">,
+  factory: Pick<Factory, "board" | "timeline">,
   notifications: SystemNotifications,
 ): WaitingNotifier {
   const notify = async (target: TaskTarget) => {
@@ -50,13 +50,16 @@ export function createWaitingNotifier(
 /** A task as the app found it after an event: read, gone from the board
  * (removed, or its project is), or not readable (the server did not
  * answer, or could not read the project's tasks). */
+/** The task a notification is about. */
+type TaskTarget = NotificationTarget & { task: string };
+
 type TaskRead = { status: "read"; task: Task } | { status: "gone" } | { status: "unreadable" };
 
 function waitingTask(event: ServerEvent): TaskTarget | null {
   return event.kind === "waits-on-human" && event.task !== null ? { project: event.project, task: event.task } : null;
 }
 
-async function readTask(factory: Pick<Factory, "board">, target: TaskTarget): Promise<TaskRead> {
+async function readTask(factory: Pick<Factory, "board" | "timeline">, target: TaskTarget): Promise<TaskRead> {
   try {
     const board = await factory.board();
     const project = board.find((candidate) => candidate.name === target.project);

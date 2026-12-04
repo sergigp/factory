@@ -3,10 +3,12 @@ import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from ".
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import { historySentence, isWaitingOnYou, needOf, schedulerLine, sessionSentence, statusOf } from "./task-text";
 
+const NOW = new Date("2026-12-04T12:00:00Z");
+
 it("should ask for answers if a blocked task has open questions", () => {
   const blocked = task({ phase: "planning", blocked: "the planner has questions", open_questions: 3 });
 
-  expect([needOf(blocked, READY), statusOf(blocked, READY), isWaitingOnYou(blocked)]).toEqual([
+  expect([needOf(blocked, READY), statusOf(blocked, READY, NOW), isWaitingOnYou(blocked)]).toEqual([
     "questions",
     { text: "Waiting on you: 3 questions", tone: "human" },
     true,
@@ -16,7 +18,7 @@ it("should ask for answers if a blocked task has open questions", () => {
 it("should ask for decisions if a blocked task has findings to decide", () => {
   const blocked = task({ phase: "verification", blocked: "1 finding needs a decision", findings_awaiting_decision: 1 });
 
-  expect([needOf(blocked, READY), statusOf(blocked, READY)]).toEqual([
+  expect([needOf(blocked, READY), statusOf(blocked, READY, NOW)]).toEqual([
     "findings",
     { text: "Waiting on you: 1 finding to decide", tone: "human" },
   ]);
@@ -25,7 +27,7 @@ it("should ask for decisions if a blocked task has findings to decide", () => {
 it("should show the reason if a task is blocked on nothing it can list", () => {
   const blocked = task({ phase: "building", blocked: "building failed its checks 3 times" });
 
-  expect([needOf(blocked, READY), statusOf(blocked, READY)]).toEqual([
+  expect([needOf(blocked, READY), statusOf(blocked, READY, NOW)]).toEqual([
     "blocked",
     { text: "Waiting on you: building failed its checks 3 times", tone: "human" },
   ]);
@@ -43,7 +45,7 @@ it("should tell a running agent from one that was never started", () => {
   const running = task({ phase: "building", agent_running: true });
   const parked = task({ phase: "building" });
 
-  expect([statusOf(running, READY), isWaitingOnYou(running), needOf(parked, READY), isWaitingOnYou(parked)]).toEqual([
+  expect([statusOf(running, READY, NOW), isWaitingOnYou(running), needOf(parked, READY), isWaitingOnYou(parked)]).toEqual([
     { text: "Agent is building", tone: "agent" },
     false,
     "agent-idle",
@@ -58,13 +60,13 @@ it("should need the project to be ready when an agent's move has no agent", () =
 });
 
 it("should say the project is not ready in the status line", () => {
-  expect(statusOf(task({ phase: "planning" }), WITHOUT_PLAYBOOKS)).toEqual({ text: "Waiting on you: the project is not ready", tone: "human" });
+  expect(statusOf(task({ phase: "planning" }), WITHOUT_PLAYBOOKS, NOW)).toEqual({ text: "Waiting on you: the project is not ready", tone: "human" });
 });
 
 it("should say the problem of an idle task in its status line", () => {
   const nowhere = task({ phase: "building", problem: "task 'add-due-dates' has no worktree to work in" });
 
-  expect(statusOf(nowhere, READY)).toEqual({ text: "Waiting on you: task 'add-due-dates' has no worktree to work in", tone: "human" });
+  expect(statusOf(nowhere, READY, NOW)).toEqual({ text: "Waiting on you: task 'add-due-dates' has no worktree to work in", tone: "human" });
 });
 
 it("should ask to merge if the task is published", () => {
@@ -117,12 +119,12 @@ it("should say in words everything the factory records in a task's history", () 
 
 it("should say how a session ended and what it reported", () => {
   const said = [
-    sessionSentence(session({ ended: "the agent exited with status 1", seconds: 75 }), false),
-    sessionSentence(session({ phase: "planning", ended: "the agent ended", seconds: 600, outcome: "done" }), false),
-    sessionSentence(session({ ended: "the agent ended", seconds: 59, outcome: "plan-gap" }), false),
-    sessionSentence(session({ phase: "verification", ended: "the agent ended", seconds: 61, outcome: "needs-human" }), false),
-    sessionSentence(session({}), true),
-    sessionSentence(session({}), false),
+    sessionSentence(session({ ended: "the agent exited with status 1", seconds: 75 }), false, NOW),
+    sessionSentence(session({ phase: "planning", ended: "the agent ended", seconds: 600, outcome: "done" }), false, NOW),
+    sessionSentence(session({ ended: "the agent ended", seconds: 59, outcome: "plan-gap" }), false, NOW),
+    sessionSentence(session({ phase: "verification", ended: "the agent ended", seconds: 61, outcome: "needs-human" }), false, NOW),
+    sessionSentence(session({}), true, NOW),
+    sessionSentence(session({}), false, NOW),
   ];
 
   expect(said).toEqual([
@@ -146,7 +148,7 @@ it("should say why no agent started from the scheduler", () => {
   };
 
   const lines = ["add-due-dates", "export-json", "shell-completions", "add-tags", "archive-done"].map((slug) =>
-    schedulerLine(status, "todo-cli", slug),
+    schedulerLine(status, "todo-cli", slug, task({ slug }), NOW),
   );
 
   expect(lines).toEqual([
@@ -177,6 +179,8 @@ function task(overrides: Partial<Task>): Task {
     plan: null,
     waits_on: "human",
     agent_running: false,
+    agent_started_at: null,
+    round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
     updated_at: "2026-12-01T12:00:00.000Z",

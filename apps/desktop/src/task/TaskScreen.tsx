@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PHASES, type ProjectBoard, type Readiness, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useNow } from "../app/time";
 import { useTaskDetail } from "../app/useBoard";
 import { isWaitingOnYou, needOf, phaseLabel, statusOf } from "../board/task-text";
 import { ChecksPanel, Sessions } from "./ChecksPanel";
@@ -95,7 +96,8 @@ export function TaskScreen({ slug, project }: Props) {
 }
 
 function TaskTitle({ task, readiness }: { task: Task; readiness: Readiness }) {
-  const status = statusOf(task, readiness);
+  const now = useNow();
+  const status = statusOf(task, readiness, now);
   return (
     <>
       <span className="title" title={task.description}>
@@ -111,6 +113,7 @@ function TaskTitle({ task, readiness }: { task: Task; readiness: Readiness }) {
 }
 
 function PhaseBar({ task, readiness }: { task: Task; readiness: Readiness }) {
+  const now = useNow();
   if (task.phase === "cancelled") {
     return <p className="phasebar-note">Cancelled</p>;
   }
@@ -120,7 +123,7 @@ function PhaseBar({ task, readiness }: { task: Task; readiness: Readiness }) {
       {PHASES.map((phase, index) => (
         <li
           key={phase}
-          className={index < current ? "past" : index === current ? `current tone-${statusOf(task, readiness).tone}` : ""}
+          className={index < current ? "past" : index === current ? `current tone-${statusOf(task, readiness, now).tone}` : ""}
           aria-current={index === current ? "step" : undefined}
         >
           {phaseLabel(phase)}
@@ -149,12 +152,13 @@ function TaskMain({ detail, readiness, onDone }: { detail: TaskDetail; readiness
 /** A task that needs nothing right now: where it stands and what it has. */
 function Overview({ detail, readiness }: { detail: TaskDetail; readiness: Readiness }) {
   const { task } = detail;
+  const now = useNow();
   const answered = detail.questions.filter((question) => question.status === "answered");
   return (
     <>
       <div className="form">
         <div>
-          <h1>{statusOf(task, readiness).text}</h1>
+          <h1>{statusOf(task, readiness, now).text}</h1>
           {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
         </div>
         <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />

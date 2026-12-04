@@ -85,6 +85,10 @@ export function createHttpFactory(address: string, send: Fetch, events: ServerEv
       const route = ofTask(project, slug, "/logs");
       return (await get<{ content: string }>({ ...route, query: { ...route.query, name } })).content;
     },
+    followLog: (_project, _slug, _name, listener) => {
+      listener.end();
+      return () => {};
+    },
     timeline: async (project, slug) =>
       (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,
     scheduler: () => get<SchedulerStatus>({ path: "/scheduler", query: {} }),

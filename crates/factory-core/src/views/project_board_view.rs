@@ -173,6 +173,7 @@ mod tests {
         TaskSummary {
             task: task_in(phase),
             agent_running: false,
+            agent_started_at: None,
             open_questions: 0,
             findings_awaiting_decision: 0,
         }

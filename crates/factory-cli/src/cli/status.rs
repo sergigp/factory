@@ -58,6 +58,7 @@ mod tests {
                 plan: None,
                 waits_on: "agent".to_string(),
                 agent_running: false,
+                agent_started_at: None,
                 open_questions: 0,
                 findings_awaiting_decision: 0,
                 note: None,

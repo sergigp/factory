@@ -36,3 +36,16 @@ export function clock(iso: string, now: Date): string {
     ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
     : shortDate(iso);
 }
+
+/** The full date and time to the second, for a title. */
+export function fullTime(iso: string): string {
+  void iso;
+  return "";
+}
+
+/** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */
+export function elapsed(iso: string, now: Date): string {
+  void iso;
+  void now;
+  return "";
+}

@@ -32,6 +32,10 @@ export interface Task {
   plan: string | null;
   waits_on: WaitsOn;
   agent_running: boolean;
+  /** When the agent at work started its session; null while none runs. */
+  agent_started_at: string | null;
+  /** How many gate rounds the phase allows, if it caps them. */
+  round_cap: number | null;
   open_questions: number;
   findings_awaiting_decision: number;
   /** Why the task's last run from the queue did not start or failed. */
@@ -173,6 +177,14 @@ export class Refusal extends Error {
   }
 }
 
+/** Hears a log as it is followed: each line, then its end, or why it
+ * could not be followed further. */
+export interface LogListener {
+  line(text: string): void;
+  end(): void;
+  fail(message: string): void;
+}
+
 export interface Factory {
   board(): Promise<ProjectBoard[]>;
   task(project: string, slug: string): Promise<TaskDetail>;
@@ -192,6 +204,10 @@ export interface Factory {
   gate(project: string, slug: string): Promise<GateCheck[]>;
   /** What an agent session wrote, by the name of its log. */
   log(project: string, slug: string, name: string): Promise<string>;
+  /** Follows an agent session's log by the name of its log: every line
+   * written so far, then each new one, until the session ends. Returns how
+   * to stop. */
+  followLog(project: string, slug: string, name: string, listener: LogListener): () => void;
   /** What happened to a task and what the factory did with it, oldest
    * first. */
   timeline(project: string, slug: string): Promise<TimelineEntry[]>;

@@ -11,9 +11,15 @@ export type Need =
   | "not-ready"
   | "agent-idle"
   | "merge"
+  | "queued"
+  | "paused"
   | "nothing";
 
 export type Tone = "human" | "agent" | "neutral";
+
+/** A task's place in the scheduler's queue: its entry, the place it holds
+ * (from 1) and how many wait. */
+export type QueueEntry = SchedulerStatus["queue"][number] & { place: number; of: number };
 
 const PHASE_LABELS: Record<Phase, string> = {
   backlog: "Backlog",
@@ -42,7 +48,17 @@ export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
-export function needOf(task: Task, readiness: Readiness): Need {
+/** The task's entry in the scheduler's queue, or null when it waits in
+ * none or the scheduler is not known. */
+export function queueEntry(status: SchedulerStatus | null, project: string, slug: string): QueueEntry | null {
+  void status;
+  void project;
+  void slug;
+  return null;
+}
+
+export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | null): Need {
+  void queued;
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
@@ -72,8 +88,9 @@ export function isWaitingOnYou(task: Task): boolean {
 }
 
 /** Where the task stands, in one sentence. */
-export function statusOf(task: Task, readiness: Readiness): { text: string; tone: Tone } {
-  switch (needOf(task, readiness)) {
+export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: QueueEntry | null): { text: string; tone: Tone } {
+  void now;
+  switch (needOf(task, readiness, queued)) {
     case "questions":
       return { text: `Waiting on you: ${count(task.open_questions, "question")}`, tone: "human" };
     case "findings":
@@ -90,6 +107,10 @@ export function statusOf(task: Task, readiness: Readiness): { text: string; tone
       return { text: `Waiting on you: ${task.problem ?? "no agent is running"}`, tone: "human" };
     case "merge":
       return { text: "Pull request is open. Review and merge it on GitHub.", tone: "neutral" };
+    case "queued":
+      return { text: "Waiting for an agent", tone: "agent" };
+    case "paused":
+      return { text: "Waiting: the scheduler is paused", tone: "neutral" };
     case "start":
       return { text: "Not started", tone: "neutral" };
     case "nothing":
@@ -166,7 +187,8 @@ export function historySentence(entry: HistoryEntry): string {
 /** A session as "<Phase> agent: <how it ended>, <duration>, <reported
  * outcome>". One with no end recorded is at work when `running`, and
  * otherwise was cut short, as by a server that stopped. */
-export function sessionSentence(session: AgentSession, running: boolean): string {
+export function sessionSentence(session: AgentSession, running: boolean, now: Date): string {
+  void now;
   const agent = `${phaseLabel(session.phase)} agent`;
   if (session.ended === null && running) {
     return `${agent}: running`;
@@ -192,7 +214,9 @@ export function outcomeWords(outcome: Outcome | null): string {
 /** Where the task stands with the scheduler, or null when it is nowhere
  * in it. A problem is said in danger tone: no agent will start until the
  * task changes or someone asks again. */
-export function schedulerLine(status: SchedulerStatus, project: string, slug: string): { text: string; danger: boolean } | null {
+export function schedulerLine(status: SchedulerStatus, project: string, slug: string, task: Task, now: Date): { text: string; danger: boolean } | null {
+  void task;
+  void now;
   const isTask = (entry: { project: string; task: string }) => entry.project === project && entry.task === slug;
   if (status.running.some(isTask)) {
     return { text: "An agent is at work.", danger: false };

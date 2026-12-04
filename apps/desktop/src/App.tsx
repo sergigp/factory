@@ -46,6 +46,9 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
   useEffect(
     () =>
       notifier?.start(({ project, task }) => {
+        if (task === null) {
+          return;
+        }
         const current = boardRef.current;
         if (current.status === "loaded" && !current.value.some((candidate) => candidate.name === project)) {
           setNotice(`${project} is no longer on the board.`);

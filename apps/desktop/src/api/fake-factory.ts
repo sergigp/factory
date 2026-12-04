@@ -189,6 +189,10 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         }
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
       }),
+    followLog: (_project, _slug, _name, listener) => {
+      listener.end();
+      return () => {};
+    },
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
     scheduler: () =>
       answerLater("scheduler", (): SchedulerStatus => {

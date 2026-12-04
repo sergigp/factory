@@ -1,16 +1,16 @@
 import { expect, it } from "vitest";
-import type { ProjectBoard, Task } from "../api/factory";
+import type { ProjectBoard, Task, TimelineEntry } from "../api/factory";
 import { createServerEvents, type EventStream } from "../api/server-events";
-import type { SystemNotification, SystemNotifications, TaskTarget } from "../api/system-notifications";
+import type { SystemNotification, SystemNotifications, NotificationTarget } from "../api/system-notifications";
 import { READY } from "../test-support/fake-board";
 import { createWaitingNotifier } from "./waiting-notifier";
 
-const TARGET: TaskTarget = { project: "todo-cli", task: "add-tags" };
+const TARGET: NotificationTarget = { project: "todo-cli", task: "add-tags" };
 
 it("should notify when a task starts waiting on the human", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])] };
+  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])], timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -77,7 +77,7 @@ it("should notify each task with its own reason if several start waiting at once
 it("should ignore what is not a task starting to wait on the human", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])] };
+  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])], timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -110,7 +110,7 @@ it("should skip a task that was answered before the app read it", async () => {
 it("should skip a task that is gone", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [board([])] };
+  const factory = { board: async () => [board([])], timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -124,7 +124,7 @@ it("should skip a task that is gone", async () => {
 it("should notify without the reason if the project's tasks cannot be read", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [{ ...board([]), error: "tasks.json is not valid" }] };
+  const factory = { board: async () => [{ ...board([]), error: "tasks.json is not valid" }], timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -137,7 +137,7 @@ it("should notify without the reason if the project's tasks cannot be read", asy
 it("should notify without the reason if the server does not answer", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: () => Promise.reject<ProjectBoard[]>(new Error("the server is away")) };
+  const factory = { board: () => Promise.reject<ProjectBoard[]>(new Error("the server is away")), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -150,8 +150,8 @@ it("should notify without the reason if the server does not answer", async () =>
 it("should open the task of a notification the human clicks", () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const opened: TaskTarget[] = [];
-  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), { board: async () => [] }, notifications);
+  const opened: NotificationTarget[] = [];
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), { board: async () => [], timeline: noTimeline }, notifications);
 
   notifier.start((target) => opened.push(target));
   notifications.click(TARGET);
@@ -162,8 +162,8 @@ it("should open the task of a notification the human clicks", () => {
 it("should stop notifying and opening once stopped", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const opened: TaskTarget[] = [];
-  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])] };
+  const opened: NotificationTarget[] = [];
+  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])], timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   const stop = notifier.start((target) => opened.push(target));
@@ -177,6 +177,11 @@ it("should stop notifying and opening once stopped", async () => {
   expect(stream.closed).toEqual(1);
 });
 
+/** A timeline with nothing in it. */
+async function noTimeline(): Promise<TimelineEntry[]> {
+  return [];
+}
+
 /** A factory whose board is read when the test answers: the reads are
  * answered in the order they were asked. */
 function heldReads() {
@@ -188,6 +193,7 @@ function heldReads() {
         asked += 1;
         return new Promise<ProjectBoard[]>((resolve) => waiting.push(resolve));
       },
+      timeline: noTimeline,
     },
     asked: () => asked,
     /** Answers the oldest read, and lets what waited for it finish. */
@@ -200,7 +206,7 @@ function heldReads() {
 
 /** The system's notifications, kept in memory. */
 function fakeNotifications() {
-  const listeners = new Set<(target: TaskTarget) => void>();
+  const listeners = new Set<(target: NotificationTarget) => void>();
   const shown: SystemNotification[] = [];
   const notifications: SystemNotifications = {
     show: async (notification) => {
@@ -213,7 +219,7 @@ function fakeNotifications() {
   };
   return Object.assign(notifications, {
     shown,
-    click: (target: TaskTarget) => listeners.forEach((listener) => listener(target)),
+    click: (target: NotificationTarget) => listeners.forEach((listener) => listener(target)),
   });
 }
 
@@ -264,6 +270,8 @@ function task(changes: Partial<Task>): Task {
     plan: null,
     waits_on: "human",
     agent_running: false,
+    agent_started_at: null,
+    round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
     updated_at: "2026-12-01T10:00:00+00:00",

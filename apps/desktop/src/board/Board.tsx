@@ -1,10 +1,11 @@
-import { PHASES, type ProjectBoard, type Readiness, type Task } from "../api/factory";
+import { PHASES, type ProjectBoard, type Readiness, type SchedulerStatus, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useScheduler } from "../app/useBoard";
 import { EmptyProject } from "./EmptyProject";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectNotReady } from "./ProjectNotReady";
 import { TaskCard } from "./TaskCard";
-import { count, phaseLabel } from "./task-text";
+import { count, phaseLabel, queueEntry } from "./task-text";
 import { WaitingStrip } from "./WaitingStrip";
 
 interface Props {
@@ -18,6 +19,8 @@ const IN_PROGRESS = ["planning", "ready-to-build", "building", "verification", "
 /** A project's tasks: what waits on the human on top, every phase below. */
 export function Board({ projects, project, onProject }: Props) {
   const app = useApp();
+  const scheduler = useScheduler();
+  const status = scheduler.status === "loaded" ? scheduler.value : null;
   const tasks = project.tasks.filter((task) => task.phase !== "cancelled");
   const cancelled = project.tasks.length - tasks.length;
   const inProgress = tasks.filter((task) => IN_PROGRESS.includes(task.phase)).length;
@@ -63,6 +66,8 @@ export function Board({ projects, project, onProject }: Props) {
                 label={phaseLabel(phase)}
                 tasks={tasks.filter((task) => task.phase === phase)}
                 readiness={project.readiness}
+                project={project.name}
+                scheduler={status}
               />
             ))}
           </main>
@@ -74,7 +79,19 @@ export function Board({ projects, project, onProject }: Props) {
 
 /** A phase with tasks is a column; an empty one folds into a rail, so the
  * few tasks in flight get the width. */
-function PhaseColumn({ label, tasks, readiness }: { label: string; tasks: Task[]; readiness: Readiness }) {
+function PhaseColumn({
+  label,
+  tasks,
+  readiness,
+  project,
+  scheduler,
+}: {
+  label: string;
+  tasks: Task[];
+  readiness: Readiness;
+  project: string;
+  scheduler: SchedulerStatus | null;
+}) {
   return (
     <section className={`column${tasks.length === 0 ? " folded" : ""}`} aria-label={tasks.length === 0 ? `${label}, no tasks` : label}>
       <h2>
@@ -83,7 +100,7 @@ function PhaseColumn({ label, tasks, readiness }: { label: string; tasks: Task[]
       {[...tasks]
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         .map((task) => (
-          <TaskCard key={task.slug} task={task} readiness={readiness} />
+          <TaskCard key={task.slug} task={task} readiness={readiness} queued={queueEntry(scheduler, project, task.slug)} />
         ))}
     </section>
   );

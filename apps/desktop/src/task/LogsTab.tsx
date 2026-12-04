@@ -14,7 +14,7 @@ export function LogsTab({ task }: { task: Task }) {
   const now = useNow();
   const timeline = useTimeline(app.project, task.slug);
   const scheduler = useScheduler();
-  const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug) : null;
+  const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug, task, now) : null;
   if (timeline.status === "loading") {
     return null;
   }
@@ -33,12 +33,12 @@ export function LogsTab({ task }: { task: Task }) {
       <ul className="rows" aria-label="Timeline">
         {[...timeline.value].reverse().map((entry, index) =>
           entry.kind === "gate" ? (
-            <GateRound key={index} round={entry} when={clock(entry.at, now)} />
+            <GateRound key={index} round={entry} when={clock(entry.at, now)} now={now} />
           ) : (
             <li key={index}>
               <span className="when muted">{clock(entry.at, now)}</span>
               <span className={entry.kind === "run-failed" ? "grow tone-danger" : "grow"}>
-                {sentence(entry, task.agent_running && entry === newest)}
+                {sentence(entry, task.agent_running && entry === newest, now)}
               </span>
               {entry.kind === "session" && (
                 <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug: task.slug, log: entry.log })}>
@@ -55,7 +55,7 @@ export function LogsTab({ task }: { task: Task }) {
 
 /** A gate round, closed when shown: opened, its checks and the output of
  * the ones that failed. */
-function GateRound({ round, when }: { round: Extract<TimelineEntry, { kind: "gate" }>; when: string }) {
+function GateRound({ round, when, now }: { round: Extract<TimelineEntry, { kind: "gate" }>; when: string; now: Date }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -63,7 +63,7 @@ function GateRound({ round, when }: { round: Extract<TimelineEntry, { kind: "gat
         <span className="when muted">{when}</span>
         <span className="grow">
           <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {sentence(round, false)}
+            {sentence(round, false, now)}
           </button>
         </span>
       </li>
@@ -77,12 +77,12 @@ function GateRound({ round, when }: { round: Extract<TimelineEntry, { kind: "gat
 }
 
 /** The entry in words; `running` says a session is the one at work. */
-function sentence(entry: TimelineEntry, running: boolean): string {
+function sentence(entry: TimelineEntry, running: boolean, now: Date): string {
   switch (entry.kind) {
     case "history":
       return historySentence(entry);
     case "session":
-      return sessionSentence(entry, running);
+      return sessionSentence(entry, running, now);
     case "run-failed":
       return `Could not run: ${entry.message}`;
     case "gate":

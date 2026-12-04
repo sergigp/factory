@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, it, vi } from "vitest";
-import { createTauriNotifications, type TaskTarget } from "./system-notifications";
+import { createTauriNotifications, type NotificationTarget } from "./system-notifications";
 
 const NOTIFICATION = {
   title: "todo-cli: add-tags",
@@ -56,7 +56,7 @@ it("should say nothing if the system fails to show a notification", async () => 
 
 it("should open the task of a notification the human clicks", async () => {
   const shell = fakeShell({ granted: true });
-  const opened: TaskTarget[] = [];
+  const opened: NotificationTarget[] = [];
   createTauriNotifications().onOpen((target) => opened.push(target));
   await settled();
 
@@ -67,7 +67,7 @@ it("should open the task of a notification the human clicks", async () => {
 
 it("should ignore an action that is not a click, or a notification about no task", async () => {
   const shell = fakeShell({ granted: true });
-  const opened: TaskTarget[] = [];
+  const opened: NotificationTarget[] = [];
   createTauriNotifications().onOpen((target) => opened.push(target));
   await settled();
 

@@ -267,6 +267,8 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
       plan: null,
       waits_on: "nobody",
       agent_running: false,
+      agent_started_at: null,
+      round_cap: null,
       open_questions: 0,
       findings_awaiting_decision: 0,
       ...task,

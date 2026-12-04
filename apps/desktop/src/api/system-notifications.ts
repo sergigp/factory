@@ -1,16 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, onAction, requestPermission } from "@tauri-apps/plugin-notification";
 
-/** The task a notification is about, and the one a click on it opens. */
-export interface TaskTarget {
+/** What a notification is about, and what a click on it opens: a task,
+ * or a project when `task` is null. */
+export interface NotificationTarget {
   project: string;
-  task: string;
+  task: string | null;
 }
 
 export interface SystemNotification {
   title: string;
   body: string;
-  target: TaskTarget;
+  target: NotificationTarget;
 }
 
 /** The notifications of the system the app runs on. */
@@ -20,7 +21,7 @@ export interface SystemNotifications {
   show(notification: SystemNotification): Promise<void>;
   /** Calls `listener` when the human clicks a notification, with the task
    * it was about. Returns how to stop. */
-  onOpen(listener: (target: TaskTarget) => void): () => void;
+  onOpen(listener: (target: NotificationTarget) => void): () => void;
 }
 
 /** The click on a notification itself, as the plugin names it. */
@@ -63,7 +64,7 @@ async function askPermission(): Promise<boolean> {
   }
 }
 
-function targetOf(extra: Record<string, unknown> | undefined): TaskTarget | null {
+function targetOf(extra: Record<string, unknown> | undefined): NotificationTarget | null {
   return typeof extra?.project === "string" && typeof extra.task === "string"
     ? { project: extra.project, task: extra.task }
     : null;

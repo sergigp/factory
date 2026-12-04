@@ -335,6 +335,8 @@ function task(slug: string): Task {
     plan: null,
     waits_on: "human",
     agent_running: false,
+    agent_started_at: null,
+    round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
     updated_at: "2026-12-01T10:00:00+00:00",
