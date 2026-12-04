@@ -31,7 +31,7 @@ export function createWaitingNotifier(
 
   const notifyEnded = async (target: TaskTarget) => {
     const read = await readTask(factory, target);
-    if (read.status !== "read") {
+    if (read.status !== "read" || read.task.waits_on === "human") {
       return;
     }
     const body = phaseEndedNotification(read.task, await factory.timeline(target.project, target.task));
