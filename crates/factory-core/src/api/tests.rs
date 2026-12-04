@@ -17,6 +17,7 @@ use crate::domain::agent::run_observer::SilentObserver;
 use crate::domain::agent::task_run::TaskRun;
 use crate::domain::attachment::attachment::Attachment;
 use crate::domain::attachment::attachment_name::AttachmentName;
+use crate::domain::attachment::image_bytes::ImageBytes;
 use crate::domain::attachment::media_type::MediaType;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
@@ -38,7 +39,9 @@ use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
-use crate::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
+use crate::infrastructure::repositories::file_attachment_repository::{
+    AttachmentRepository, FileAttachmentRepository,
+};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
@@ -2644,6 +2647,34 @@ fn it_should_attach_an_image_to_a_task_in_the_backlog() {
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
 }
 
+#[test]
+fn it_should_number_attachments_in_the_order_attached() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let attachments = attachment_repository(&dir);
+    attached(&attachments, "screenshot.png", MediaType::Png);
+
+    let response = api(&dir).execute(&here(&dir), attach("My Mockup (v2).JPEG", "image/jpeg"));
+
+    assert_eq!(
+        response,
+        Ok(Reply::Attachment(AttachmentView {
+            name: "02-my-mockup-v2.jpg".to_string(),
+            media_type: "image/jpeg".to_string(),
+            bytes: 4,
+            path: attached_at(&dir, "02-my-mockup-v2.jpg"),
+        }))
+    );
+    assert_eq!(
+        attachments.list(&slug()).unwrap(),
+        vec![
+            attachment(1, "screenshot.png", MediaType::Png),
+            attachment(2, "my-mockup-v2", MediaType::Jpeg)
+        ]
+    );
+}
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
@@ -2669,6 +2700,18 @@ fn attachment(number: u32, given: &str, media_type: MediaType) -> Attachment {
         name: AttachmentName::numbered(number, given, media_type),
         bytes: 4,
     }
+}
+
+/// Stores `given` as the task's next attachment, as if attached before.
+fn attached(attachments: &FileAttachmentRepository, given: &str, media_type: MediaType) {
+    let number = attachments.list(&slug()).unwrap().len() as u32 + 1;
+    attachments
+        .insert(
+            &slug(),
+            &attachment(number, given, media_type),
+            &ImageBytes::new(image()).unwrap(),
+        )
+        .unwrap();
 }
 
 /// Where the task's attachment `name` is stored, as views show it.

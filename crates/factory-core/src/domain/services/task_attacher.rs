@@ -56,10 +56,21 @@ impl TaskAttacher {
     /// Highest number among the task's attachments, plus one.
     fn next_name(
         &self,
-        _slug: &TaskSlug,
+        slug: &TaskSlug,
         given_name: &str,
         media_type: MediaType,
     ) -> Result<AttachmentName, TaskError> {
-        Ok(AttachmentName::numbered(1, given_name, media_type))
+        let highest = self
+            .attachments
+            .list(slug)?
+            .iter()
+            .map(|attachment| attachment.name.number())
+            .max()
+            .unwrap_or(0);
+        Ok(AttachmentName::numbered(
+            highest + 1,
+            given_name,
+            media_type,
+        ))
     }
 }

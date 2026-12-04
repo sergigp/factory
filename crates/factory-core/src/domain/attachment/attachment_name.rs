@@ -43,7 +43,7 @@ impl AttachmentName {
     }
 
     pub fn media_type(&self) -> MediaType {
-        MediaType::Png
+        stored_media_type(&self.file_name).unwrap_or(MediaType::Png)
     }
 
     pub fn as_str(&self) -> &str {
@@ -55,6 +55,34 @@ impl fmt::Display for AttachmentName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.file_name)
     }
+}
+
+/// The given name's file name without folders and extension, lowercased,
+/// with runs of other than `a-z0-9` as one `-`, and `-` trimmed.
+fn stem(given: &str) -> String {
+    let file_stem = Path::new(given)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(FALLBACK_STEM)
+        .to_lowercase();
+    file_stem
+        .split(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// The media type a stored name's extension stands for.
+fn stored_media_type(file_name: &str) -> Option<MediaType> {
+    let (_, extension) = file_name.rsplit_once('.')?;
+    [
+        MediaType::Png,
+        MediaType::Jpeg,
+        MediaType::Gif,
+        MediaType::Webp,
+    ]
+    .into_iter()
+    .find(|media_type| media_type.extension() == extension)
 }
 
 #[cfg(test)]
@@ -90,12 +118,4 @@ mod tests {
             ]
         );
     }
-}
-
-/// The given name's file name, without folders and extension.
-fn stem(given: &str) -> &str {
-    Path::new(given)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or(FALLBACK_STEM)
 }
