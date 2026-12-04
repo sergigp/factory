@@ -1,0 +1,28 @@
+import { test, expect } from '../helpers/fixtures.js'
+
+// The server's title agent names each task added, and the board shows the
+// task by that name as soon as it is made.
+
+const DESCRIPTION =
+  'Let a todo have a due date, set with --due when it is added. ' +
+  'The list command shows the due date next to each todo. ' +
+  'A new --overdue flag lists only the todos whose due date has passed.'
+
+test('the board shows a task by the title the agent made', async ({ page, factory }) => {
+  factory.scriptTitle('Due dates and overdue filter')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'No tasks in todo-cli yet' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add the first task' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New task' })
+  await dialog.getByLabel('What do you want?').fill(DESCRIPTION)
+  await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
+  await dialog.getByRole('button', { name: 'Add to backlog' }).click()
+
+  const backlog = page.getByRole('region', { name: 'Backlog' })
+  await expect(backlog.getByRole('button', { name: 'Due dates and overdue filter' })).toBeVisible()
+
+  await backlog.getByRole('button', { name: 'Due dates and overdue filter' }).click()
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
+  await expect(page.getByText(DESCRIPTION, { exact: true }).and(page.locator('p'))).toBeVisible()
+})

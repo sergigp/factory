@@ -36,7 +36,7 @@
 
 ## End to end
 
-- [ ] Give `e2e-tests/fakes/agent.mjs` its title mode (before reading any task: started with `--output-format text`, it prints `$E2E_STATE/title` or exits 1 when the file is missing), then add `e2e-tests/tests/titles.spec.js` `the board shows a task by the title the agent made`: `factory.scriptTitle("Due dates and overdue filter")`, add a three-sentence task through the New task dialog, the Backlog card's button reads "Due dates and overdue filter" without a reload, and the task screen's side shows the full description. Passes with `scripts/run-tests.sh --e2e`, as do the existing specs.
+- [x] Give `e2e-tests/fakes/agent.mjs` its title mode (before reading any task: started with `--output-format text`, it prints `$E2E_STATE/title` or exits 1 when the file is missing), then add `e2e-tests/tests/titles.spec.js` `the board shows a task by the title the agent made`: `factory.scriptTitle("Due dates and overdue filter")`, add a three-sentence task through the New task dialog, the Backlog card's button reads "Due dates and overdue filter" without a reload, and the task screen's side shows the full description. Passes with `scripts/run-tests.sh --e2e`, as do the existing specs.
 
 ## Documentation
 
