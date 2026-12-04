@@ -39,6 +39,15 @@ it("should show the task's phase and how long it has been in it", async () => {
   expect(phaseLines()).toEqual(["Ready to build", "In this phase: 25m"]);
 });
 
+it("should count the time in the phase from when the task went back to it", async () => {
+  await theFake().feedback("todo-cli", "add-due-dates", "Accept words like tomorrow");
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  expect(phaseLines()).toEqual(["Planning", "In this phase: just now"]);
+});
+
 it("should approve the plan and go back to the board", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
