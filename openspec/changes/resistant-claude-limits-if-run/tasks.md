@@ -38,7 +38,7 @@ FilePauseRepository:
 
 ## End to end
 
-- [ ] `test('the factory waits for the usage limit and starts again when resumed')` in `e2e-tests/tests/usage-limit.spec.js`: card shows the usage-limit wait, history has no `agent stalled`, `factory scheduler resume` lets the agent plan and the card asks to approve the plan. Passes with `scripts/run-tests.sh --e2e`.
+- [x] `test('the factory waits for the usage limit and starts again when resumed')` in `e2e-tests/tests/usage-limit.spec.js`: card shows the usage-limit wait, history has no `agent stalled`, `factory scheduler resume` lets the agent plan and the card asks to approve the plan. Passes with `scripts/run-tests.sh --e2e`.
 
 ## Documentation
 
