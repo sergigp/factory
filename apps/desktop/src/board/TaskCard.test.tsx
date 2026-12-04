@@ -84,6 +84,12 @@ it("should say what a blocked task waits on you for", async () => {
   expect(screen.getByText("Waiting on you: 2 findings to decide")).toBeInTheDocument();
 });
 
+it("should show the stopped phase time of a task that waits on you", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("priority-levels")), phase_clock: { seconds: 2400, since: null } }} readiness={READY} />);
+
+  expect(screen.getByText("Waiting on you: 2 findings to decide · 40 min")).toBeInTheDocument();
+});
+
 it("should offer the pull request and closing a published task", async () => {
   renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
 
