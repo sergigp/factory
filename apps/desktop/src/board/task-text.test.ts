@@ -22,6 +22,8 @@ import {
 } from "./task-text";
 
 const NOW = new Date("2026-12-04T12:00:00Z");
+/** When the usage limit resets: today at 19:30, local time. */
+const RESETS_TODAY = new Date(2026, 11, 4, 19, 30).toISOString();
 
 it("should head a task with its title", () => {
   expect(taskHeading(task({ title: "Archive done todos", description: "Move finished todos out of the main list." }))).toEqual("Archive done todos");
@@ -192,6 +194,34 @@ it("should say a paused task waits for the scheduler", () => {
     statusOf(waiting, READY, NOW, queued).text,
     needWaitsOnYou(need),
   ]).toEqual(["paused", "Waiting: the scheduler is paused", false]);
+});
+
+it("should say a task waits for the usage limit to reset", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [{ project: "todo-cli", task: "export-json", paused: false, problem: null }],
+    usage_limit_resets_at: RESETS_TODAY,
+  };
+  const queued = queueEntry(status, "todo-cli", "export-json");
+  const waiting = task({ slug: "export-json", phase: "building" });
+  const need = needOf(waiting, READY, queued);
+
+  expect([need, statusOf(waiting, READY, NOW, queued), needWaitsOnYou(need), isWaitingOnYou(waiting, status, "todo-cli")]).toEqual([
+    "limited",
+    { text: "Waiting: the Claude usage limit resets at 19:30", tone: "neutral" },
+    false,
+    false,
+  ]);
+});
+
+it("should say a paused task waits for the scheduler while the usage limit holds", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [{ project: "todo-cli", task: "export-json", paused: true, problem: null }],
+    usage_limit_resets_at: RESETS_TODAY,
+  };
+
+  expect(needOf(task({ slug: "export-json", phase: "building" }), READY, queueEntry(status, "todo-cli", "export-json"))).toEqual("paused");
 });
 
 it("should leave a queued task with a problem idle and waiting on you", () => {

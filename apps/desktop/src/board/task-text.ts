@@ -134,7 +134,10 @@ export function needOf(
   if (!queued || queued.problem !== null) {
     return "agent-idle";
   }
-  return queued.paused ? "paused" : "queued";
+  if (queued.paused) {
+    return "paused";
+  }
+  return queued.usage_limit_resets_at !== null ? "limited" : "queued";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
