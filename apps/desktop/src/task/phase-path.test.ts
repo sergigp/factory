@@ -48,6 +48,10 @@ it("should count the passes of a phase the task came back to", () => {
   ]);
 });
 
+it("should give only the backlog for a task that never left it", () => {
+  expect(phasePath([entry("created", "backlog", "backlog")])).toEqual([{ phase: "backlog", pass: 1 }]);
+});
+
 function entry(event: string, from: Phase, to: Phase): HistoryEntry {
   return { at: "2026-12-04T10:00:00Z", event, from, to, note: null };
 }
