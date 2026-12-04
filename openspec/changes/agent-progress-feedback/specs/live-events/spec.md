@@ -23,6 +23,10 @@ A scheduler run SHALL publish for its task `changed` then `agent-started` when i
 - **WHEN** a queued task's run finds its project not ready
 - **THEN** no `run-failed` is published for it
 
+#### Scenario: Run asked for refused before it holds the task
+- **WHEN** a task that waits for an answer is run by name and refused
+- **THEN** the caller gets the error and no event is published for it
+
 ## ADDED Requirements
 
 ### Requirement: Event kinds

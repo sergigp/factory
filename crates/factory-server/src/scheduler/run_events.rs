@@ -50,12 +50,18 @@ impl<'a> RunEvents<'a> {
     /// whoever follows a run that held the task is told to look again: the
     /// task is nobody's now. That is also so of a run that failed getting
     /// ready (its preflight): a reading made meanwhile found the task run.
-    pub fn run_failed(&self) {
+    /// Such a run that left the task a `problem` then says it failed; one
+    /// refused before it held the task was answered with why, and says
+    /// nothing.
+    pub fn run_failed(&self, problem_recorded: bool) {
         if self.scheduler.session_ended(self.key) {
             self.publish(EventKind::AgentFinished);
         }
         if self.held.get() {
             self.publish(EventKind::Changed);
+            if problem_recorded {
+                self.publish(EventKind::RunFailed);
+            }
         }
     }
 

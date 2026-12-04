@@ -591,10 +591,7 @@ impl Scheduler {
             let ended = self.run_task(&starting, &slug, &events);
             if let Err(error) = &ended {
                 let recorded = self.remember_problem(&starting, error);
-                events.run_failed();
-                if recorded {
-                    self.publish(&starting.key, EventKind::RunFailed);
-                }
+                events.run_failed(recorded);
             }
             ended
         };

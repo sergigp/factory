@@ -732,6 +732,28 @@ fn it_should_fail_to_run_a_task_that_waits_for_an_answer() {
 }
 
 #[test]
+fn it_should_not_publish_run_failed_for_a_run_asked_for_that_never_held_its_task() {
+    let dir = TestFactoryDir::new();
+    let asked = Task {
+        blocked: Some("a question".to_string()),
+        ..waiting(SLUG, 0)
+    };
+    project(&dir, &[asked]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, Arc::new(InMemoryAgentRunner::with(vec![])), 3);
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        response,
+        Err(ApiError::new("blocked", "task is blocked: a question"))
+    );
+    assert_eq!(all(&mut heard), vec![]);
+}
+
+#[test]
 fn it_should_fail_to_run_a_task_that_does_not_exist() {
     let dir = TestFactoryDir::new();
     project(&dir, &[]);
