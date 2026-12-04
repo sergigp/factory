@@ -61,3 +61,41 @@ impl fmt::Display for MediaType {
         f.write_str(self.as_str())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_parse_the_image_media_types() {
+        let media_types: Vec<Result<&str, ValidationError>> =
+            ["image/png", "image/jpeg", "image/gif", "image/webp"]
+                .into_iter()
+                .map(|value| MediaType::parse(value).map(MediaType::as_str))
+                .collect();
+        let variants: Vec<Result<MediaType, ValidationError>> =
+            ["image/png", "image/jpeg", "image/gif", "image/webp"]
+                .into_iter()
+                .map(MediaType::parse)
+                .collect();
+
+        assert_eq!(
+            media_types,
+            vec![
+                Ok("image/png"),
+                Ok("image/jpeg"),
+                Ok("image/gif"),
+                Ok("image/webp")
+            ]
+        );
+        assert_eq!(
+            variants,
+            vec![
+                Ok(MediaType::Png),
+                Ok(MediaType::Jpeg),
+                Ok(MediaType::Gif),
+                Ok(MediaType::Webp)
+            ]
+        );
+    }
+}
