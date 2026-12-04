@@ -16,7 +16,7 @@
 - [x] `it("should show no build progress if none is known")` (TaskCard): nothing shown for a null `plan_progress`.
 - [x] `it("should list the plan's files in reading order")` (PlanViewer): proposal, design, tasks, then the rest by path; proposal selected.
 - [x] `it("should put proposal, design and tasks first, then the rest by path")` (plan-files): `planFilesInOrder` over relative paths.
-- [ ] `it("should order files whose paths carry the plan folder")` (plan-files): same order with the folder prefix.
+- [x] `it("should order files whose paths carry the plan folder")` (plan-files): same order with the folder prefix.
 - [ ] `it("should start on the task list if the plan has no proposal")` (PlanViewer): the first in order is selected.
 - [ ] `it("should show the task list's progress in its tab")` (PlanViewer): "tasks.md · 3/8".
 - [ ] `it("should count ticked and open checkboxes")` (plan-files): `taskListProgress` follows the server's rule.

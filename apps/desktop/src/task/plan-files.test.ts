@@ -15,6 +15,18 @@ it("should put proposal, design and tasks first, then the rest by path", () => {
   ]);
 });
 
+it("should order files whose paths carry the plan folder", () => {
+  const folder = "openspec/changes/add-due-dates";
+  const files = ["specs/a/spec.md", "tasks.md", "design.md", "proposal.md"].map((name) => file(`${folder}/${name}`));
+
+  expect(planFilesInOrder(files, folder).map((ordered) => ordered.path)).toEqual([
+    `${folder}/proposal.md`,
+    `${folder}/design.md`,
+    `${folder}/tasks.md`,
+    `${folder}/specs/a/spec.md`,
+  ]);
+});
+
 function file(path: string): PlanFile {
   return { path, markdown: "" };
 }
