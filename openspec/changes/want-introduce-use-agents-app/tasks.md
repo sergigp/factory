@@ -19,7 +19,7 @@
 - [x] `it_should_title_the_open_untitled_tasks_when_it_starts` (`http/tests.rs`): on start the server titles only the untitled tasks that are neither closed nor cancelled, one at a time.
 - [x] `it("should show the task's title in place of its description")` (`apps/desktop/src/board/TaskCard.test.tsx`): the card's button reads the title.
 - [x] `it("should head a task with its title")` (`board/task-text.test.ts`): `taskHeading` returns the title.
-- [ ] `it("should head a task with its description if it has no title")` (`board/task-text.test.ts`): `taskHeading` falls back to the description.
+- [x] `it("should head a task with its description if it has no title")` (`board/task-text.test.ts`): `taskHeading` falls back to the description.
 - [ ] `it("should show the title of a waiting task")` (`board/WaitingStrip.test.tsx`): the strip card's button reads the title.
 - [ ] `it("should head the task with its title and keep the description as tooltip")` (`task/TaskScreen.test.tsx`): header shows the title, tooltip and side the full description.
 - [ ] `it("should name the task by its title in the subtitle")` (`dialogs/CancelDialog.test.tsx`): subtitle "<title> · in <Phase>".

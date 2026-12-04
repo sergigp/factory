@@ -7,6 +7,10 @@ it("should head a task with its title", () => {
   expect(taskHeading(task({ title: "Archive done todos", description: "Move finished todos out of the main list." }))).toEqual("Archive done todos");
 });
 
+it("should head a task with its description if it has no title", () => {
+  expect(taskHeading(task({ title: null, description: "Move finished todos out of the main list." }))).toEqual("Move finished todos out of the main list.");
+});
+
 const NOW = new Date("2026-12-04T12:00:00Z");
 
 it("should ask for answers if a blocked task has open questions", () => {
