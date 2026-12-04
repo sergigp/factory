@@ -168,9 +168,13 @@ it("should say how a session ended and what it reported", () => {
     "Planning agent: the agent ended, 10m 0s, reported done",
     "Building agent: the agent ended, 0m 59s, reported a gap in the plan",
     "Verification agent: the agent ended, 1m 1s, stopped for you",
-    "Building agent: running",
+    "Building agent: running for 48 h 10 min",
     "Building agent: no end recorded, reported nothing",
   ]);
+});
+
+it("should say a running session is running for its elapsed time", () => {
+  expect(sessionSentence(session({ at: "2026-12-04T11:55:00+00:00" }), true, NOW)).toEqual("Building agent: running for 5 min");
 });
 
 it("should say why no agent started from the scheduler", () => {

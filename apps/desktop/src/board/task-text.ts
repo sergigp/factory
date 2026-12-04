@@ -199,10 +199,9 @@ export function historySentence(entry: HistoryEntry): string {
  * outcome>". One with no end recorded is at work when `running`, and
  * otherwise was cut short, as by a server that stopped. */
 export function sessionSentence(session: AgentSession, running: boolean, now: Date): string {
-  void now;
   const agent = `${phaseLabel(session.phase)} agent`;
   if (session.ended === null && running) {
-    return `${agent}: running`;
+    return `${agent}: running for ${elapsed(session.at, now)}`;
   }
   const parts = [session.ended ?? "no end recorded", duration(session.seconds), outcomeWords(session.outcome)];
   return `${agent}: ${parts.filter((part) => part !== null).join(", ")}`;

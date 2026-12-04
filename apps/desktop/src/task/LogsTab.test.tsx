@@ -41,7 +41,7 @@ it("should read the newest session without an end as running", async () => {
   renderInApp(<LogsTab task={await boardTask("export-list-as-json")} />);
 
   expect(await rows()).toEqual([
-    "Building agent: running",
+    "Building agent: running for 14 min",
     "You approved the plan.",
     "Planning agent: no end recorded, reported nothing",
     "You started planning.",
