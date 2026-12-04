@@ -22,7 +22,7 @@
 - [x] `it_should_say_until_when_the_scheduler_waits_for_the_usage_limit` (`scheduler_view.rs`): the `limit:` line of the scheduler text.
 - [x] `it("should say a task waits for the usage limit to reset")` (`task-text.test.ts`): need `limited` and its status line, not waiting on you.
 - [x] `it("should say a paused task waits for the scheduler while the usage limit holds")` (`task-text.test.ts`): paused wins over limited.
-- [ ] `it("should say in the scheduler line that the task waits for the usage limit")` (`task-text.test.ts`): the Logs tab's line.
+- [x] `it("should say in the scheduler line that the task waits for the usage limit")` (`task-text.test.ts`): the Logs tab's line.
 
 ## Adapters
 

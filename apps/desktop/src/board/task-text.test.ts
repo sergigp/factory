@@ -474,6 +474,19 @@ it("should say why no agent started from the scheduler", () => {
   ]);
 });
 
+it("should say in the scheduler line that the task waits for the usage limit", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [{ project: "todo-cli", task: "export-json", paused: false, problem: null }],
+    usage_limit_resets_at: RESETS_TODAY,
+  };
+
+  expect(schedulerLine(status, "todo-cli", "export-json", task({ slug: "export-json" }), NOW)).toEqual({
+    text: "Waiting: the Claude usage limit resets at 19:30.",
+    danger: false,
+  });
+});
+
 it("should find when the task entered its phase", () => {
   const history = [
     at("2026-12-01T09:00:00Z", entry("created", "backlog", "backlog")),

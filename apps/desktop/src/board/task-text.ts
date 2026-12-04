@@ -331,6 +331,12 @@ export function schedulerLine(
   if (queued.paused) {
     return { text: "Waiting: the scheduler is paused.", danger: false };
   }
+  if (status.usage_limit_resets_at !== null) {
+    return {
+      text: `${usageLimitWait(status.usage_limit_resets_at, now)}.`,
+      danger: false,
+    };
+  }
   return {
     text: `Waiting for an agent: ${place + 1} of ${status.queue.length} in the queue.`,
     danger: false,
@@ -391,12 +397,17 @@ function needStatus(
     case "paused":
       return { text: "Waiting: the scheduler is paused", tone: "neutral" };
     case "limited":
-      return { text: `Waiting: the Claude usage limit resets at ${clock(queued?.usage_limit_resets_at ?? "", now)}`, tone: "neutral" };
+      return { text: usageLimitWait(queued?.usage_limit_resets_at ?? "", now), tone: "neutral" };
     case "start":
       return { text: "Not started", tone: "neutral" };
     case "nothing":
       return { text: phaseLabel(task.phase), tone: "neutral" };
   }
+}
+
+/** "Waiting: the Claude usage limit resets at <time>", the time as the app's clock times say it. */
+function usageLimitWait(resetsAt: string, now: Date): string {
+  return `Waiting: the Claude usage limit resets at ${clock(resetsAt, now)}`;
 }
 
 /** The task's phase time, or null when not known: phase_clock null or absent, or since not a valid time. */
