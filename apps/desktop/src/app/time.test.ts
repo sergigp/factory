@@ -36,6 +36,12 @@ it("should say the date for a moment before today", () => {
   expect(clock(new Date(2026, 11, 1, 23, 59).toISOString(), NOW)).toEqual("1 Dec");
 });
 
+const TODAY = new Date(2026, 11, 4, 12, 0);
+
+it("should say a time of today as hours and minutes", () => {
+  expect(clock(new Date(2026, 11, 4, 11, 42).toISOString(), TODAY)).toEqual("11:42");
+});
+
 it("should refresh the current time every half minute", () => {
   vi.useFakeTimers({ now: NOW });
   const { result } = renderHook(() => useNow());
