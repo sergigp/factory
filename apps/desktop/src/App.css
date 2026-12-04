@@ -882,6 +882,72 @@ textarea.input {
   border-radius: 8px;
 }
 
+.markdown .contains-task-list {
+  padding-left: 4px;
+  list-style: none;
+}
+
+.markdown .table-scroll {
+  overflow-x: auto;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  border: 1px solid var(--border);
+}
+
+.markdown th {
+  font-weight: 600;
+  background: var(--sunken);
+}
+
+.markdown .diagram {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.markdown .diagram-tools {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.markdown .diagram-drawing {
+  display: flex;
+  justify-content: center;
+}
+
+.markdown .diagram-drawing svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown .diagram-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.markdown .diagram-reason {
+  color: var(--danger-text);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
 /* Dialogs */
 
 .dialog {
@@ -890,6 +956,18 @@ textarea.input {
   color: var(--text);
   background: none;
   border: 0;
+}
+
+.dialog.wide {
+  width: calc(100vw - 40px);
+}
+
+.dialog.wide .dialog-body {
+  max-height: calc(100vh - 180px);
+}
+
+.diagram-full {
+  overflow: auto;
 }
 
 .dialog::backdrop {

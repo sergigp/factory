@@ -1,8 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup, configure } from "@testing-library/react";
-import { afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import { fakeFactory } from "./api/current-factory";
+import { resetFakeMermaid } from "./test-support/fake-mermaid";
+
+/** jsdom cannot lay out a diagram: the tests draw with a stand-in for `mermaid`. */
+vi.mock("mermaid", async () => ({ default: (await import("./test-support/fake-mermaid")).fakeMermaid }));
 
 /** The fake answers after 150 ms, which a busy machine can stretch past
  * the default second of `findBy…` and `waitFor`. */
@@ -21,6 +25,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
  * outside the desktop app's window and with no settings saved. */
 beforeEach(() => {
   fakeFactory?.reset();
+  resetFakeMermaid();
   localStorage.clear();
 });
 
