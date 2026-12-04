@@ -61,6 +61,19 @@ it("should link an agent start to the session it started", () => {
   ]);
 });
 
+it("should link no session if none started after the previous agent start", () => {
+  const history = [
+    entry("10:00:03.400", "agent started", "building", "building"),
+    entry("10:20:00.100", "agent started", "building", "building"),
+  ];
+  const sessions = [session("10:00:03", "building"), session("10:20:00", "verification")];
+
+  expect(historyLines(history, sessions)).toEqual([
+    line("10:00:03.400", "An agent started building.", { log: "logs/20261204T100003-building.jsonl" }),
+    line("10:20:00.100", "An agent started building."),
+  ]);
+});
+
 function session(time: string, phase: Phase): AgentSession {
   const log = `logs/20261204T${time.replace(/:/g, "")}-${phase}.jsonl`;
   return { at: `2026-12-04T${time}Z`, phase, log, ended: "the agent ended", seconds: 60, outcome: "done" };
