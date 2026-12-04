@@ -611,6 +611,30 @@ fn it_should_fail_to_title_if_the_agent_fails() {
 }
 
 #[test]
+fn it_should_fail_to_title_if_the_agent_answers_nothing() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[some_task()]);
+    let api = api_over(
+        &dir,
+        Ports {
+            app_agent: Arc::new(InMemoryAppAgent::answering("\n  \n")),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Title { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "title-failed",
+            "no title could be made: task title must not be empty"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
 fn it_should_record_the_outcome_of_a_phase() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[task_in(Phase::Building)]);

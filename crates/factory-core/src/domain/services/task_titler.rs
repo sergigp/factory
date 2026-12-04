@@ -38,14 +38,10 @@ pub trait TaskTitlerApi: Send + Sync {
 impl TaskTitlerApi for TaskTitler {
     fn make(&self, slug: &TaskSlug) -> Result<Option<TaskTitle>, TaskError> {
         let task = self.find(slug)?;
-        if task.title.is_some() {
-            return Ok(None);
+        match task.title {
+            Some(_) => Ok(None),
+            None => self.ask(&task.description).map(Some),
         }
-        let answer = self
-            .agent
-            .ask(&Self::prompt(&task.description))
-            .map_err(TaskError::Untitled)?;
-        Ok(TaskTitle::new(answer).ok())
     }
 
     fn give(&self, slug: &TaskSlug, title: TaskTitle) -> Result<Task, TaskError> {
@@ -64,6 +60,16 @@ impl TaskTitler {
         self.tasks
             .find(slug)?
             .ok_or_else(|| TaskError::NotFound(slug.clone()))
+    }
+
+    /// What the title agent makes of the description: an agent that fails
+    /// and an answer with no title in it both leave the task untitled.
+    fn ask(&self, description: &TaskDescription) -> Result<TaskTitle, TaskError> {
+        let answer = self
+            .agent
+            .ask(&Self::prompt(description))
+            .map_err(TaskError::Untitled)?;
+        TaskTitle::new(answer).map_err(|invalid| TaskError::Untitled(invalid.into()))
     }
 
     fn prompt(description: &TaskDescription) -> String {
