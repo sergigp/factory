@@ -1462,6 +1462,42 @@ fn it_should_say_where_a_plan_gap_sent_the_task_back_from() {
 }
 
 #[test]
+fn it_should_give_no_plan_gap_once_the_task_is_answered() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[reported_in(Phase::Building, Outcome::PlanGap, Some(GAP))],
+    );
+    let api = api(&dir);
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    api.execute(
+        &here(&dir),
+        Command::Answer {
+            task: task(),
+            answers: vec![],
+            decisions: vec![],
+            comment: Some("store dates as UTC".to_string()),
+        },
+    )
+    .unwrap();
+    let stored = tasks.list().unwrap().remove(0);
+
+    let response = api.query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            playbook_problem: Some(NO_PLANNING_PLAYBOOK.to_string()),
+            plan_gap: None,
+            ..TaskView::from(stored)
+        }))
+    );
+}
+
+#[test]
 fn it_should_give_no_phase_clock_outside_the_phases_an_agent_works_in() {
     let dir = TestFactoryDir::new();
     let planned = task_in(Phase::ReadyToBuild);
