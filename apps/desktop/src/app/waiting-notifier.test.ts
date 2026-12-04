@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Phase, ProjectBoard, Task, TimelineEntry } from "../api/factory";
+import type { Phase, ProjectBoard, Readiness, Task, TimelineEntry } from "../api/factory";
 import { createServerEvents, type EventStream } from "../api/server-events";
 import type { SystemNotification, SystemNotifications, NotificationTarget } from "../api/system-notifications";
 import { READY } from "../test-support/fake-board";
@@ -297,6 +297,36 @@ it("should notify a failed run with the task's problem", async () => {
   ]);
 });
 
+it("should notify a project that stopped being ready", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const readiness = readinessOf(READY);
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), readiness.factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+  ]);
+});
+
+const NO_PLANNING_PLAYBOOK = "no playbook declared for planning; set `playbook` under [planning] in the config";
+
+/** A factory whose only project, yarrtube, is as ready as the test sets it. */
+function readinessOf(initial: Readiness) {
+  let readiness = initial;
+  return {
+    factory: { board: async () => [{ ...board([]), name: "yarrtube", readiness }], timeline: noTimeline },
+    set: (changed: Readiness) => {
+      readiness = changed;
+    },
+  };
+}
+
 /** A building session that ended, as the timeline says it. */
 function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>): TimelineEntry {
   return {
@@ -332,15 +362,17 @@ async function noTimeline(): Promise<TimelineEntry[]> {
 }
 
 /** A factory whose board is read when the test answers: the reads are
- * answered in the order they were asked. */
+ * answered in the order they were asked. The read the notifier makes when
+ * it starts, to know how ready each project is, is answered at once, with
+ * no projects, and not counted. */
 function heldReads() {
   const waiting: ((boards: ProjectBoard[]) => void)[] = [];
-  let asked = 0;
+  let asked = -1;
   return {
     factory: {
       board: () => {
         asked += 1;
-        return new Promise<ProjectBoard[]>((resolve) => waiting.push(resolve));
+        return asked === 0 ? Promise.resolve([]) : new Promise<ProjectBoard[]>((resolve) => waiting.push(resolve));
       },
       timeline: noTimeline,
     },
