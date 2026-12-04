@@ -33,8 +33,8 @@
 - [x] `it_should_answer_with_images` (`cli/answer.rs`): images are attached, then the task is answered.
 - [x] `it_should_send_feedback_with_images` (`cli/feedback.rs`): images are attached, then the plan is sent back.
 - [x] `it_should_fail_to_send_feedback_if_an_image_is_over_10_mib` (`cli/feedback.rs`): the size is refused before anything is sent and the task stays in ready-to-build.
-- [ ] `it_should_fail_if_image_is_empty` (`image_bytes.rs`): "an image must not be empty".
-- [ ] `it_should_fail_if_image_is_over_10_mib` (`image_bytes.rs`): "an image must be at most 10 MiB, not <n> bytes".
+- [x] `it_should_fail_if_image_is_empty` (`image_bytes.rs`): "an image must not be empty".
+- [x] `it_should_fail_if_image_is_over_10_mib` (`image_bytes.rs`): "an image must be at most 10 MiB, not <n> bytes".
 - [ ] `it_should_attach_an_image_through_a_server` (`cli/http_transport.rs`): `Attach` reaches the upload route as raw bytes and answers the view; `Attach` joins `commands_on` for the unusual-names test.
 - [ ] `it("should add a task with the images picked")` (`apps/desktop/src/dialogs/NewTaskDialog.test.tsx`): picked images show as thumbnails and are attached in order after the add.
 - [ ] `it("should accept PNG, JPEG, GIF and WebP images up to 10 MiB")` (`app/images.test.ts`): `imageProblem` is undefined for them.

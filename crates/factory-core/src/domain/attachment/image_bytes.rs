@@ -43,4 +43,22 @@ mod tests {
 
         assert_eq!(sizes, vec![Ok(1), Ok(10_485_760)]);
     }
+
+    #[test]
+    fn it_should_fail_if_image_is_empty() {
+        assert_eq!(
+            ImageBytes::new(vec![]),
+            Err(ValidationError("an image must not be empty".to_string()))
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_image_is_over_10_mib() {
+        assert_eq!(
+            ImageBytes::new(vec![7; MAX_IMAGE_BYTES + 1]),
+            Err(ValidationError(
+                "an image must be at most 10 MiB, not 10485761 bytes".to_string()
+            ))
+        );
+    }
 }
