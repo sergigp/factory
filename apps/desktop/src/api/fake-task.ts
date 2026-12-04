@@ -2,6 +2,7 @@ import {
   Refusal,
   type AgentSession,
   type Answer,
+  type Attachment,
   type Finding,
   type HistoryEntry,
   type Outcome,
@@ -45,6 +46,14 @@ export const LINT_OUTPUT = `error: unused import: \`clap_complete::Shell\`
 
 /** The checks of a gate round, in the fake. */
 const GATE_CHECKS = ["build", "test", "lint"];
+
+/** The extension the factory gives an image of each type it takes. */
+const IMAGE_EXTENSIONS: Partial<Record<string, string>> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+};
 
 /** How long a fake agent's session lasts, as the fake factory times it. */
 const AGENT_SECONDS = 6;
@@ -197,8 +206,23 @@ export function mergePullRequest(fake: FakeTask): FakeTask {
 }
 
 /** Refused unless the task waits on a human; numbered as the factory does. */
-export function attach(fake: FakeTask, _image: File): FakeTask {
-  return fake;
+export function attach(fake: FakeTask, image: File): FakeTask {
+  if (fake.task.waits_on !== "human") {
+    throw new Refusal(`cannot attach images to a task in ${fake.task.phase}`);
+  }
+  const extension = IMAGE_EXTENSIONS[image.type];
+  if (extension === undefined) {
+    throw new Refusal(`an image must be PNG, JPEG, GIF or WebP, not '${image.type}'`);
+  }
+  const number = Math.max(0, ...fake.attachments.map((attachment) => Number.parseInt(attachment.name, 10))) + 1;
+  const name = `${String(number).padStart(2, "0")}-${attachmentStem(image.name)}.${extension}`;
+  const attachment: Attachment = {
+    name,
+    media_type: image.type,
+    bytes: image.size,
+    path: `~/.factory/tasks/${fake.task.slug}/attachments/${name}`,
+  };
+  return { ...fake, attachments: [...fake.attachments, attachment], images: { ...fake.images, [name]: image } };
 }
 
 export function ensureRemovable(fake: FakeTask): void {
@@ -444,6 +468,21 @@ function answerNote(fake: FakeTask, given: Answer): string | null {
     given.comment.trim(),
   ].filter((part) => part !== "");
   return parts.length > 0 ? parts.join("; ") : null;
+}
+
+/** The name given without folders and extension, as the factory keeps it:
+ * lowercased, other than `a-z0-9` as one `-`, at most 40 characters. */
+function attachmentStem(given: string): string {
+  const file = given.split(/[/\\]/).pop() ?? "";
+  const dot = file.lastIndexOf(".");
+  const bare = dot > 0 ? file.slice(0, dot) : dot === 0 ? "" : file;
+  const stem = bare
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return stem || "image";
 }
 
 function deriveSlug(description: string): string {

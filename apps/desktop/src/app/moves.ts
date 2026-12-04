@@ -17,7 +17,11 @@ export function approvePlan(project: string, slug: string): Promise<void> {
 }
 
 /** Attaches each image in order, stopping at the first refusal. */
-export async function attachImages(_project: string, _slug: string, _images: File[]): Promise<void> {}
+export async function attachImages(project: string, slug: string, images: File[]): Promise<void> {
+  for (const image of images) {
+    await factory.attach(project, slug, image);
+  }
+}
 
 export function sendFeedback(project: string, slug: string, text: string, _images: File[] = []): Promise<void> {
   return factory.feedback(project, slug, text);

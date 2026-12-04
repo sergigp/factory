@@ -141,6 +141,21 @@ it("should keep the dialog busy while planning the task added starts", async () 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
+it("should add a task with the images picked", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows on narrow terminals", "overflow");
+
+  await user.upload(screen.getByLabelText("Add images"), [image("bug.png", "image/png"), image("mockup.jpg", "image/jpeg")]);
+  const thumbnails = thumbnailNames();
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect([thumbnails, await attachedNames("overflow")]).toEqual([
+    ["bug.png", "mockup.jpg"],
+    ["01-bug.png", "02-mockup.jpg"],
+  ]);
+});
+
 it("should close without adding anything", async () => {
   const user = await renderApp();
 
@@ -186,6 +201,19 @@ async function addWithPlanningRefused(): Promise<UserEvent> {
   await user.click(screen.getByRole("button", { name: "Add and start planning" }));
   await within(screen.getByRole("dialog")).findByRole("alert");
   return user;
+}
+
+function image(name: string, type: string): File {
+  return new File([new Uint8Array([1, 2, 3, 4])], name, { type });
+}
+
+/** The names of the images the dialog shows, in order. */
+function thumbnailNames(): string[] {
+  return within(screen.getByRole("dialog")).queryAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt") ?? "");
+}
+
+async function attachedNames(slug: string): Promise<string[]> {
+  return (await theFake().task("todo-cli", slug)).attachments.map((attachment) => attachment.name);
 }
 
 function addButtons(): HTMLElement[] {
