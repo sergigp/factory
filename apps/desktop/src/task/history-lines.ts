@@ -21,6 +21,7 @@ export interface HistoryLine {
 /** The history as the side says it, oldest first: a `done` or `plan-gap` move repeating
  * the latest report's note drops it, long notes are cut, agent starts carry their log. */
 export function historyLines(history: readonly HistoryEntry[], sessions: readonly AgentSession[]): HistoryLine[] {
+  const logs = startedLogs(history, sessions);
   return history.map((entry, index) => {
     const said = repeatsReport(entry, history.slice(0, index)) ? { ...entry, note: null } : entry;
     const cut = said.note !== null && said.note.length > NOTE_LIMIT;
@@ -28,22 +29,33 @@ export function historyLines(history: readonly HistoryEntry[], sessions: readonl
       at: entry.at,
       sentence: historySentence(cut ? { ...said, note: `${said.note?.slice(0, NOTE_LIMIT)}…` } : said),
       full: cut ? historySentence(said) : null,
-      log: entry.event === AGENT_STARTED ? startedSession(entry, history.slice(0, index), sessions) : null,
+      log: logs[index] ?? null,
     };
   });
 }
 
-/** The log of the session an agent start started: the latest of its phase that started
- * in its second or before, and after the previous agent start; null when there is none. */
-function startedSession(start: HistoryEntry, before: readonly HistoryEntry[], sessions: readonly AgentSession[]): string | null {
-  const previous = [...before].reverse().find((earlier) => earlier.event === AGENT_STARTED);
-  const started = sessions.filter(
-    (session) =>
-      session.phase === start.to &&
-      second(session.at) <= second(start.at) &&
-      (previous === undefined || second(session.at) > second(previous.at)),
+/** For each history entry, the log of the session it started, if it is an agent start
+ * with one: the session of its phase that started in its second or before, and after
+ * the previous agent start. Session times are whole seconds (log names), so starts
+ * and sessions in the same second are paired in order, each session once. */
+function startedLogs(history: readonly HistoryEntry[], sessions: readonly AgentSession[]): (string | null)[] {
+  const linked = history.reduce<{ logs: (string | null)[]; previous: HistoryEntry | null; taken: readonly string[] }>(
+    ({ logs, previous, taken }, entry) => {
+      if (entry.event !== AGENT_STARTED) {
+        return { logs: [...logs, null], previous, taken };
+      }
+      const session = sessions.find(
+        (candidate) =>
+          candidate.phase === entry.to &&
+          !taken.includes(candidate.log) &&
+          second(candidate.at) <= second(entry.at) &&
+          (previous === null || second(candidate.at) >= second(previous.at)),
+      );
+      return { logs: [...logs, session?.log ?? null], previous: entry, taken: session ? [...taken, session.log] : taken };
+    },
+    { logs: [], previous: null, taken: [] },
   );
-  return started[started.length - 1]?.log ?? null;
+  return linked.logs;
 }
 
 /** The whole second `iso` falls in. */

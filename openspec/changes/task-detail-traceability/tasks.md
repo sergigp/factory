@@ -29,7 +29,7 @@
 
 ## End to end
 
-- [ ] `a finding decided as "change the plan" sends the task back to planning` (e2e-tests/tests/findings.spec.js): change its steps to the new waiting card ("Sent back from Verification: the plan must change.", "Decide"), the plan-gap panel with the reason under "To decide", the "Phase path" ending with "Planning · 2nd pass", the reason once in the history, "Open log" on an "An agent started verification." entry opening the log dialog, and the decision sent through "Your decision for the planner" and "Send decision, plan again"; the revised plan still carries the decision.
+- [x] `a finding decided as "change the plan" sends the task back to planning` (e2e-tests/tests/findings.spec.js): change its steps to the new waiting card ("Sent back from Verification: the plan must change.", "Decide"), the plan-gap panel with the reason under "To decide", the "Phase path" ending with "Planning · 2nd pass", the reason once in the history, "Open log" on an "An agent started verification." entry opening the log dialog, and the decision sent through "Your decision for the planner" and "Send decision, plan again"; the revised plan still carries the decision.
 
 ## Documentation
 

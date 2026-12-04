@@ -59,7 +59,7 @@ test('a task goes from the board to a published pull request and is closed', asy
   await expect(history.getByText('You approved the plan.')).toBeVisible()
   await expect(history.getByText('Moved to Published.')).toBeVisible()
   const phase = page.getByRole('region', { name: 'Phase' })
-  await expect(phase.getByText('Published', { exact: true })).toBeVisible()
+  await expect(phase.getByText('Published', { exact: true }).first()).toBeVisible()
   await expect(phase.getByText(/^In this phase: (just now|\d+m)$/)).toBeVisible()
   await page.getByRole('button', { name: 'Board' }).click()
 
