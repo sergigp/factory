@@ -5,7 +5,7 @@ import { EmptyProject } from "./EmptyProject";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectNotReady } from "./ProjectNotReady";
 import { TaskCard } from "./TaskCard";
-import { count, phaseLabel, queueEntry } from "./task-text";
+import { inProgressSummary, phaseLabel, queueEntry } from "./task-text";
 import { WaitingStrip } from "./WaitingStrip";
 
 interface Props {
@@ -14,8 +14,6 @@ interface Props {
   onProject(name: string): void;
 }
 
-const IN_PROGRESS = ["planning", "ready-to-build", "building", "verification", "publishing"];
-
 /** A project's tasks: what waits on the human on top, every phase below. */
 export function Board({ projects, project, onProject }: Props) {
   const app = useApp();
@@ -23,14 +21,13 @@ export function Board({ projects, project, onProject }: Props) {
   const status = scheduler.status === "loaded" ? scheduler.value : null;
   const tasks = project.tasks.filter((task) => task.phase !== "cancelled");
   const cancelled = project.tasks.length - tasks.length;
-  const inProgress = tasks.filter((task) => IN_PROGRESS.includes(task.phase)).length;
 
   return (
     <div className="screen">
       <header className="topbar">
         <span className="brand">Factory</span>
         <ProjectMenu projects={projects} current={project.name} scheduler={status} onSelect={onProject} />
-        {tasks.length > 0 && <span className="muted">{count(inProgress, "task")} in progress</span>}
+        {tasks.length > 0 && <span className="muted">{inProgressSummary(tasks)}</span>}
         {cancelled > 0 && (
           <button type="button" className="link muted" onClick={() => app.show({ name: "cancelled" })}>
             {cancelled} cancelled

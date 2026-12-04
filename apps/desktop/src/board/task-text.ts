@@ -137,6 +137,14 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
   }
 }
 
+const IN_PROGRESS: readonly Phase[] = ["planning", "ready-to-build", "building", "verification", "publishing"];
+
+/** "<n> task(s) in progress", plus "(<n> <phase>, …)" in phase order when any is. */
+export function inProgressSummary(tasks: readonly Task[]): string {
+  const inProgress = tasks.filter((task) => IN_PROGRESS.includes(task.phase)).length;
+  return `${count(inProgress, "task")} in progress`;
+}
+
 export function count(amount: number, noun: string): string {
   return `${amount} ${noun}${amount === 1 ? "" : "s"}`;
 }

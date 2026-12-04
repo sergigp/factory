@@ -2,7 +2,7 @@
 
 ## Walking skeleton
 
-- [ ] Add `inProgressSummary(tasks)` to `apps/desktop/src/board/task-text.ts`, returning today's text (`count(n, "task") + " in progress"`, the in-progress phase list moved from `Board.tsx`), and use it in `Board.tsx`'s top bar in place of the inline text. Done when `scripts/run-tests.sh --web-ui` and `--web` pass unchanged.
+- [x] Add `inProgressSummary(tasks)` to `apps/desktop/src/board/task-text.ts`, returning today's text (`count(n, "task") + " in progress"`, the in-progress phase list moved from `Board.tsx`), and use it in `Board.tsx`'s top bar in place of the inline text. Done when `scripts/run-tests.sh --web-ui` and `--web` pass unchanged.
 
 ## Behaviour
 
