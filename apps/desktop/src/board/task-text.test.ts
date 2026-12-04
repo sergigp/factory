@@ -263,6 +263,15 @@ it("should take the creation for a task in the backlog", () => {
   expect(phaseEnteredAt(history, "backlog")).toEqual("2026-12-01T09:00:00Z");
 });
 
+it("should find nothing if no entry moved the task into its phase", () => {
+  const history = [
+    at("2026-12-01T09:00:00Z", entry("created", "backlog", "backlog")),
+    at("2026-12-01T10:00:00Z", entry("agent started", "publishing", "publishing")),
+  ];
+
+  expect(phaseEnteredAt(history, "publishing")).toEqual(undefined);
+});
+
 it("should show as it is a history event it does not know", () => {
   expect(historySentence(entry("reopened", "closed", "backlog", "by hand"))).toEqual("reopened: by hand.");
 });
