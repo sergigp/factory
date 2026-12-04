@@ -1,7 +1,7 @@
 import type { AgentSession } from "../api/factory";
 import { lasted } from "../app/time";
 import { phaseLabel } from "../board/task-text";
-import { dollars, phaseUsage, tokenCount } from "./usage";
+import { dollars, phaseUsage, tokenCount, type PhaseUsage } from "./usage";
 
 /** What the task's agents used, per phase and in total; nothing without sessions. */
 export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
@@ -17,7 +17,8 @@ export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
           <li key={row.phase}>
             <span className="usage-head">
               <span className="strong">{row.phase === "total" ? "Total" : phaseLabel(row.phase)}</span>
-              {` · ${lasted(row.seconds)} · ${dollars(row.costUsd)}`}
+              {` · ${lasted(row.seconds)} · `}
+              <Cost row={row} />
             </span>
             <span className="usage-tokens small muted">
               {`${tokenCount(row.outputTokens)} output · ${tokenCount(row.cacheWriteTokens)} cache write`}
@@ -26,5 +27,18 @@ export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
         ))}
       </ol>
     </section>
+  );
+}
+
+/** The row's cost, marked "+" when some of its runs have no cost yet. */
+function Cost({ row }: { row: PhaseUsage }) {
+  if (row.withoutCost === 0) {
+    return <span className="usage-cost">{dollars(row.costUsd)}</span>;
+  }
+  const runs = row.withoutCost === 1 ? "1 run" : `${row.withoutCost} runs`;
+  return (
+    <span className="usage-cost" title={`${runs} without a cost yet`}>
+      {`${dollars(row.costUsd)}+`}
+    </span>
   );
 }

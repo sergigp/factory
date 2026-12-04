@@ -317,6 +317,20 @@ it("should say the tokens of a phase in thousands and millions", async () => {
   expect(usageTokens()).toEqual(["512 output · 1.3M cache write", "60.3k output · 224.8k cache write", "60.8k output · 1.5M cache write"]);
 });
 
+it("should mark the cost of a phase with a run without a cost yet", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const killed: AgentSession = { ...session("building", 10, 0), ended: "the agent was killed", outcome: null, usage: null };
+  const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), killed];
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageCosts()).toEqual([
+    ["$1.50", null],
+    ["$7.40+", "1 run without a cost yet"],
+    ["$8.90+", "1 run without a cost yet"],
+  ]);
+});
+
 /** A session of `phase` that ran `seconds` and cost `costUsd`. */
 function session(phase: Phase, seconds: number | null, costUsd: number, tokens: Partial<SessionUsage> = {}): AgentSession {
   return {
@@ -338,6 +352,11 @@ function usageRows(): string[] {
 /** The tokens line of each row of the side's "Usage" section. */
 function usageTokens(): string[] {
   return Array.from(document.querySelectorAll(".usage .usage-tokens")).map((row) => row.textContent ?? "");
+}
+
+/** The cost of each row of the side's "Usage" section, with its title. */
+function usageCosts(): [string, string | null][] {
+  return Array.from(document.querySelectorAll(".usage .usage-cost")).map((cost) => [cost.textContent ?? "", cost.getAttribute("title")]);
 }
 
 /** The side's section headings, in order. */

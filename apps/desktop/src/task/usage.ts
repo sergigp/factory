@@ -46,7 +46,7 @@ function summed(phase: Phase | "total", sessions: AgentSession[]): PhaseUsage {
     costUsd: total(sessions, (session) => session.usage?.cost_usd ?? 0),
     outputTokens: total(sessions, (session) => session.usage?.output_tokens ?? 0),
     cacheWriteTokens: total(sessions, (session) => session.usage?.cache_write_tokens ?? 0),
-    withoutCost: 0,
+    withoutCost: sessions.filter((session) => session.usage === null).length,
   };
 }
 
