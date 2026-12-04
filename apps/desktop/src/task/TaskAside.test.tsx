@@ -123,6 +123,14 @@ it("should show the phases the task went through, with the pass of a phase it ca
   ]).toEqual([["Backlog", "Planning", "Ready to build", "Planning · 2nd pass"], "Planning · 2nd pass"]);
 });
 
+it("should show no phase path for a task in the backlog", async () => {
+  const user = await renderApp();
+
+  await openTask(user, ARCHIVE);
+
+  expect([phaseLines(), screen.queryByRole("list", { name: "Phase path" })]).toEqual([["Backlog", expect.stringMatching(/^In this phase: /)], null]);
+});
+
 it("should show the phase of a cancelled task", async () => {
   const user = await renderApp();
 
