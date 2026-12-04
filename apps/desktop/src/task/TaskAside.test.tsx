@@ -311,6 +311,18 @@ it("should fail to send a decision on a plan gap if none is written", async () =
   ]);
 });
 
+it("should show the reason of a plan gap once in the history", async () => {
+  await sendBackForAPlanGap();
+  const user = await renderApp();
+
+  await openTask(user, PRIORITY);
+
+  expect(historyLines().slice(0, 2)).toEqual([
+    "Back to Planning for a gap in the plan.",
+    "The agent found a gap in the plan: the plan must answer: The flag is --priority, the plan says --prio.",
+  ]);
+});
+
 it("should start planning a backlog task", async () => {
   const user = await renderApp();
   await openTask(user, ARCHIVE);
@@ -706,6 +718,13 @@ function phaseLines(): string[] {
 
 function aside(): HTMLElement {
   return screen.getByRole("complementary");
+}
+
+/** The sentences of the history, the latest first. */
+function historyLines(): string[] {
+  return within(history())
+    .getAllByRole("listitem")
+    .map((entry) => entry.lastElementChild?.textContent ?? "");
 }
 
 function history(): HTMLElement {

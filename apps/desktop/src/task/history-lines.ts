@@ -3,6 +3,9 @@ import { historySentence } from "../board/task-text";
 
 export const NOTE_LIMIT = 140;
 
+/** The moves that act on the agent's report, and say its note again. */
+const REPORT_MOVES = ["done", "plan-gap"];
+
 export interface HistoryLine {
   readonly at: string;
   /** The sentence, its note cut to NOTE_LIMIT characters and "…" when longer. */
@@ -16,5 +19,14 @@ export interface HistoryLine {
 /** The history as the side says it, oldest first: a `done` or `plan-gap` move repeating
  * the latest report's note drops it, long notes are cut, agent starts carry their log. */
 export function historyLines(history: readonly HistoryEntry[], sessions: readonly AgentSession[]): HistoryLine[] {
-  return history.map((entry) => ({ at: entry.at, sentence: historySentence(entry), full: null, log: sessions.length < 0 ? "" : null }));
+  return history.map((entry, index) => {
+    const said = repeatsReport(entry, history.slice(0, index)) ? { ...entry, note: null } : entry;
+    return { at: entry.at, sentence: historySentence(said), full: null, log: sessions.length < 0 ? "" : null };
+  });
+}
+
+/** Whether `entry` is a move on the agent's report whose note is the latest report's before it. */
+function repeatsReport(entry: HistoryEntry, before: readonly HistoryEntry[]): boolean {
+  const report = [...before].reverse().find((earlier) => earlier.event.startsWith("reported "));
+  return REPORT_MOVES.includes(entry.event) && entry.note !== null && report?.note === entry.note;
 }
