@@ -23,7 +23,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/live-updates.spec.js`: in `the board follows an agent and another client without a reload`, after the first "Agent is planning", assert the Planning card's status reads exactly "Agent is planning · <1 min".
+- [x] `e2e-tests/tests/live-updates.spec.js`: in `the board follows an agent and another client without a reload`, after the first "Agent is planning", assert the Planning card's status reads exactly "Agent is planning · <1 min".
 
 ## Verification
 
