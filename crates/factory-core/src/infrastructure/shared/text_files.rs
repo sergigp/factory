@@ -2,6 +2,7 @@
 //! in its worktree and the logs of its agents.
 
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
@@ -79,6 +80,19 @@ pub fn list(dir: &Path) -> anyhow::Result<Vec<(String, u64)>> {
 pub fn read(path: &Path) -> anyhow::Result<String> {
     let bytes = fs::read(path).with_context(|| format!("could not read {}", path.display()))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// At most the last `bytes` of the file, as text. Bytes that are not text,
+/// such as a character cut at the start, are replaced, not refused.
+pub fn tail(path: &Path, bytes: u64) -> anyhow::Result<String> {
+    let context = || format!("could not read {}", path.display());
+    let mut file = fs::File::open(path).with_context(context)?;
+    let length = file.metadata().with_context(context)?.len();
+    file.seek(SeekFrom::Start(length.saturating_sub(bytes)))
+        .with_context(context)?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail).with_context(context)?;
+    Ok(String::from_utf8_lossy(&tail).into_owned())
 }
 
 fn read_as(file: &Path, shown: &Path) -> anyhow::Result<TextFile> {
@@ -219,6 +233,50 @@ mod tests {
         assert_eq!(
             files,
             vec![("a.jsonl".to_string(), 1), ("b.jsonl".to_string(), 2)]
+        );
+    }
+
+    #[test]
+    fn it_should_read_a_short_file_whole_as_its_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("session.jsonl"), "one\ntwo\n").unwrap();
+
+        let text = tail(&dir.path().join("session.jsonl"), 1024).unwrap();
+
+        assert_eq!(text, "one\ntwo\n");
+    }
+
+    #[test]
+    fn it_should_read_only_the_last_bytes_of_a_long_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = format!("{}\n", "x".repeat(1023));
+        let content = format!("MARKER\n{}last\n", line.repeat(300));
+        fs::write(dir.path().join("session.jsonl"), &content).unwrap();
+
+        let text = tail(&dir.path().join("session.jsonl"), 256 * 1024).unwrap();
+
+        assert_eq!(
+            (
+                text.len(),
+                text.contains("MARKER"),
+                text.ends_with("\nlast\n")
+            ),
+            (256 * 1024, false, true)
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_read_the_tail_of_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let text = tail(&dir.path().join("missing.jsonl"), 1024);
+
+        assert_eq!(
+            text.map_err(|error| error.to_string()),
+            Err(format!(
+                "could not read {}",
+                dir.path().join("missing.jsonl").display()
+            ))
         );
     }
 

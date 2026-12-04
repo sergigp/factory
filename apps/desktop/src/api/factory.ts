@@ -134,12 +134,21 @@ export interface AgentSession {
   seconds: number | null;
   /** What its agent reported, or null when it reported nothing. */
   outcome: Outcome | null;
+  /** What it used, from its log's final result line; null until there is one. */
+  usage: SessionUsage | null;
+}
+
+/** What one agent session used: its cost in dollars and its tokens. */
+export interface SessionUsage {
+  cost_usd: number;
+  output_tokens: number;
+  cache_write_tokens: number;
 }
 
 /** One thing that happened to a task, or that the factory did with it. */
 export type TimelineEntry =
   | { kind: "history"; at: string; phase: Phase; event: string; from: Phase; to: Phase; note: string | null }
-  | { kind: "session"; at: string; phase: Phase; log: string; ended: string | null; seconds: number | null; outcome: Outcome | null }
+  | { kind: "session"; at: string; phase: Phase; log: string; ended: string | null; seconds: number | null; outcome: Outcome | null; usage: SessionUsage | null }
   | { kind: "gate"; at: string; phase: Phase; passed: boolean; checks: GateCheck[] }
   | { kind: "run-failed"; at: string; phase: Phase; message: string };
 

@@ -641,6 +641,7 @@ function session(overrides: Partial<AgentSession>): AgentSession {
     ended: null,
     seconds: null,
     outcome: null,
+    usage: null,
     ...overrides,
   };
 }

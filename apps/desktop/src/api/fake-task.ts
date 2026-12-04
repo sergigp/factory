@@ -313,7 +313,7 @@ function record(fake: FakeTask, event: string, to: Phase, note: string | null, n
 /** The session of the phase's agent, ended: the one at work if the task
  * has one, or else a new one. */
 function session(fake: FakeTask, phase: Phase, outcome: Outcome, now: Date): FakeTask {
-  const ending = { ended: "the agent ended", seconds: AGENT_SECONDS, outcome };
+  const ending = { ended: "the agent ended", seconds: AGENT_SECONDS, outcome, usage: null };
   const open = fake.sessions[fake.sessions.length - 1];
   if (open && open.ended === null && open.phase === phase) {
     return { ...fake, sessions: [...fake.sessions.slice(0, -1), { ...open, ...ending }] };

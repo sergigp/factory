@@ -200,6 +200,6 @@ function sessionOf(entry: TimelineEntry): AgentSession[] {
   if (entry.kind !== "session") {
     return [];
   }
-  const { at, phase, log, ended, seconds, outcome } = entry;
-  return [{ at, phase, log, ended, seconds, outcome }];
+  const { at, phase, log, ended, seconds, outcome, usage } = entry;
+  return [{ at, phase, log, ended, seconds, outcome, usage: usage ?? null }];
 }

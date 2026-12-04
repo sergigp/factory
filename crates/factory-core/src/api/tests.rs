@@ -71,7 +71,7 @@ use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
 use crate::views::task_view::{TaskListView, TaskView};
-use crate::views::timeline_view::{TimelineEntryView, TimelineView};
+use crate::views::timeline_view::{SessionUsageView, TimelineEntryView, TimelineView};
 use crate::wiring::{Ports, TestWiring};
 
 #[test]
@@ -1969,6 +1969,7 @@ fn it_should_log_how_a_session_ended() {
             ended: Some("the agent exited with status 1".to_string()),
             seconds: Some(0),
             outcome: None,
+            usage: None,
         }]
     );
 }
@@ -2020,6 +2021,7 @@ fn it_should_give_a_session_the_outcome_its_agent_reported() {
             ended: Some("the agent ended".to_string()),
             seconds: Some(0),
             outcome: Some("done".to_string()),
+            usage: None,
         }]
     );
 }
@@ -2049,6 +2051,7 @@ fn it_should_give_a_session_no_outcome_when_its_agent_reported_nothing() {
             ended: Some("the agent ran out of time and was stopped".to_string()),
             seconds: Some(0),
             outcome: None,
+            usage: None,
         }]
     );
 }
@@ -2070,6 +2073,7 @@ fn it_should_show_a_session_without_an_end_when_none_is_logged() {
             ended: None,
             seconds: None,
             outcome: None,
+            usage: None,
         }]
     );
 }
@@ -2259,6 +2263,7 @@ fn it_should_order_sessions_that_started_in_the_same_second() {
         ended: None,
         seconds: None,
         outcome: None,
+        usage: None,
     };
     assert_eq!(
         sessions(response),
@@ -2306,6 +2311,7 @@ fn it_should_give_each_session_only_the_outcome_reported_during_it() {
                 ended: Some("the agent ended".to_string()),
                 seconds: Some(5),
                 outcome: Some("done".to_string()),
+                usage: None,
             },
             TimelineEntryView::Session {
                 at: "2026-01-01T00:00:10+00:00".to_string(),
@@ -2314,6 +2320,7 @@ fn it_should_give_each_session_only_the_outcome_reported_during_it() {
                 ended: Some("the agent exited with status 1".to_string()),
                 seconds: Some(10),
                 outcome: None,
+                usage: None,
             },
         ]
     );
@@ -2342,6 +2349,7 @@ fn it_should_give_a_session_without_an_end_the_outcome_reported_before_the_next_
         ended: None,
         seconds: None,
         outcome: Some(outcome.to_string()),
+        usage: None,
     };
     assert_eq!(
         sessions(response),
@@ -2360,6 +2368,115 @@ fn it_should_give_a_session_without_an_end_the_outcome_reported_before_the_next_
     );
 }
 
+#[test]
+fn it_should_give_a_session_the_usage_its_log_ends_with() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{ASSISTANT_LINE}\n{RESULT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![building_session(Some(SessionUsageView {
+            cost_usd: 1_040_000,
+            output_tokens: 9982,
+            cache_write_tokens: 59690,
+        }))]
+    );
+}
+
+#[test]
+fn it_should_give_a_session_no_usage_while_its_log_has_no_result() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{ASSISTANT_LINE}\n{ASSISTANT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(sessions(response), vec![building_session(None)]);
+}
+
+#[test]
+fn it_should_give_a_session_no_usage_when_its_result_line_is_cut_short() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{ASSISTANT_LINE}\n{{\"type\":\"result\",\"total_cost_usd\":1."),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(sessions(response), vec![building_session(None)]);
+}
+
+#[test]
+fn it_should_give_a_session_no_usage_when_its_result_lacks_a_field() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        "{\"type\":\"result\",\"total_cost_usd\":1.04,\"usage\":{\"output_tokens\":9982}}\n",
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(sessions(response), vec![building_session(None)]);
+}
+
+#[test]
+fn it_should_read_the_usage_of_the_last_result_line() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let earlier = r#"{"type":"result","total_cost_usd":0.5,"usage":{"output_tokens":10,"cache_creation_input_tokens":20}}"#;
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{earlier}\n{ASSISTANT_LINE}\n{RESULT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![building_session(Some(SessionUsageView {
+            cost_usd: 1_040_000,
+            output_tokens: 9982,
+            cache_write_tokens: 59690,
+        }))]
+    );
+}
+
+#[test]
+fn it_should_print_a_session_line_the_same_with_usage() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{RESULT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response.unwrap().to_string(),
+        "2026-01-01 00:00:00  [building]  session 20260101T000000Z-building.jsonl: no end \
+         recorded, reported nothing\n2026-01-01 00:00:00  [backlog]  created\n"
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -2372,6 +2489,12 @@ const NOT_READY: &str = "project 'repository' is not ready: no playbook declared
                          declared for verification; set `playbook` under [verification] in the \
                          config; no playbook declared for publishing; set `playbook` under \
                          [publishing] in the config";
+
+/// A line of a session log where the agent spoke.
+const ASSISTANT_LINE: &str = r#"{"type":"assistant","message":{"content":[]}}"#;
+
+/// The line a session log ends with when its agent finished.
+const RESULT_LINE: &str = r#"{"type":"result","total_cost_usd":1.04,"usage":{"output_tokens":9982,"cache_creation_input_tokens":59690}}"#;
 
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
@@ -2507,6 +2630,20 @@ fn checking(dir: &TestFactoryDir, checks: FakeCheckRunner) -> Ports {
         )),
         checks: Arc::new(checks),
         ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+    }
+}
+
+/// The building session that started when the task was made, as the
+/// timeline shows it with no end recorded.
+fn building_session(usage: Option<SessionUsageView>) -> TimelineEntryView {
+    TimelineEntryView::Session {
+        at: AT.to_string(),
+        phase: "building".to_string(),
+        log: "20260101T000000Z-building.jsonl".to_string(),
+        ended: None,
+        seconds: None,
+        outcome: None,
+        usage,
     }
 }
 

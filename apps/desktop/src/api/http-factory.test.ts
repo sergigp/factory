@@ -48,7 +48,7 @@ it("should show a task with its questions, findings, history, plan and sessions"
     findings: [],
     history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }],
     plan_files: [{ path: "proposal.md", markdown: "## Why\n" }],
-    sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null }],
+    sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null, usage: null }],
   });
   expect(server.requests.map((request) => request.url)).toEqual([
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags",
@@ -97,9 +97,37 @@ it("should read the sessions from the timeline", async () => {
         ended: "the agent ended",
         seconds: 75,
         outcome: "done",
+        usage: null,
       },
     ],
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/timeline",
+  ]);
+});
+
+it("should read the usage of each session from the timeline", async () => {
+  const usage = { cost_usd: 1.04, output_tokens: 9982, cache_write_tokens: 59690 };
+  const ended = { ended: "the agent ended", seconds: 75, outcome: "done" };
+  const server = stubServer([
+    answer(200, task("add-tags")),
+    answer(200, { slug: "add-tags", open: 0, questions: [] }),
+    answer(200, { slug: "add-tags", open: 0, findings: [] }),
+    answer(200, []),
+    answer(200, { slug: "add-tags", files: [] }),
+    answer(200, {
+      slug: "add-tags",
+      entries: [
+        { kind: "session", at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ...ended, usage },
+        { kind: "session", at: "2026-12-01T10:30:00+00:00", phase: "building", log: "20261201T103000Z-building.jsonl", ...ended },
+      ],
+    }),
+  ]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const detail = await factory.task("todo-cli", "add-tags");
+
+  expect(detail.sessions).toEqual([
+    { at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ...ended, usage },
+    { at: "2026-12-01T10:30:00+00:00", phase: "building", log: "20261201T103000Z-building.jsonl", ...ended, usage: null },
   ]);
 });
 

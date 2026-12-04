@@ -52,8 +52,8 @@ it("should fail to run the checks if the factory refuses", async () => {
 
 it("should list the agent sessions, the latest first, each with its log", async () => {
   const sessions: AgentSession[] = [
-    { at: "2026-11-28T10:00:00Z", phase: "planning", log: "logs/a.jsonl", ended: null, seconds: null, outcome: null },
-    { at: "2026-11-29T10:00:00Z", phase: "building", log: "logs/b.jsonl", ended: "the agent ended", seconds: 75, outcome: "done" },
+    { at: "2026-11-28T10:00:00Z", phase: "planning", log: "logs/a.jsonl", ended: null, seconds: null, outcome: null, usage: null },
+    { at: "2026-11-29T10:00:00Z", phase: "building", log: "logs/b.jsonl", ended: "the agent ended", seconds: 75, outcome: "done", usage: null },
   ];
   const user = userEvent.setup();
   const { asked } = renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={sessions} />);
@@ -73,6 +73,7 @@ it("should show each session's outcome", async () => {
     ended: "the agent ended",
     seconds: 75,
     outcome,
+    usage: null,
   });
   const sessions = [session("logs/a.jsonl", null), session("logs/b.jsonl", "needs-human"), session("logs/c.jsonl", "plan-gap"), session("logs/d.jsonl", "done")];
 
@@ -89,8 +90,8 @@ it("should show each session's outcome", async () => {
 
 it("should read the newest session without an end as running while an agent runs", () => {
   const sessions: AgentSession[] = [
-    { at: "2026-11-28T10:00:00Z", phase: "planning", log: "logs/a.jsonl", ended: null, seconds: null, outcome: null },
-    { at: "2026-11-29T10:00:00Z", phase: "building", log: "logs/b.jsonl", ended: null, seconds: null, outcome: null },
+    { at: "2026-11-28T10:00:00Z", phase: "planning", log: "logs/a.jsonl", ended: null, seconds: null, outcome: null, usage: null },
+    { at: "2026-11-29T10:00:00Z", phase: "building", log: "logs/b.jsonl", ended: null, seconds: null, outcome: null, usage: null },
   ];
 
   renderInApp(<Sessions slug="shell-completions" sessions={sessions} running />);

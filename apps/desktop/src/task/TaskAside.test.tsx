@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { Refusal } from "../api/factory";
+import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
 import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
@@ -373,6 +373,107 @@ it("should offer only to remove the record of a closed task", async () => {
   expect(within(aside()).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remove record"]);
   expect(within(history()).getByText("You closed the task.")).toBeInTheDocument();
 });
+
+it("should show the usage of each phase above the history, with a total", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73)];
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+
+  expect([usageRows(), headings().slice(-2)]).toEqual([
+    ["Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63"],
+    ["Usage", "History"],
+  ]);
+});
+
+it("should say the tokens of a phase in thousands and millions", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const sessions = [
+    session("planning", 300, 1.5, { output_tokens: 512, cache_write_tokens: 1_250_000 }),
+    session("building", 600, 2, { output_tokens: 60_000, cache_write_tokens: 224_000 }),
+    session("building", 60, 0.5, { output_tokens: 323, cache_write_tokens: 848 }),
+  ];
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageTokens()).toEqual(["512 output · 1.3M cache write", "60.3k output · 224.8k cache write", "60.8k output · 1.5M cache write"]);
+});
+
+it("should mark the cost of a phase with a run without a cost yet", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const killed: AgentSession = { ...session("building", 10, 0), ended: "the agent was killed", outcome: null, usage: null };
+  const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), killed];
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageCosts()).toEqual([
+    ["$1.50", null],
+    ["$7.40+", "1 run without a cost yet"],
+    ["$8.90+", "1 run without a cost yet"],
+  ]);
+});
+
+it("should count an agent at work as a run without a cost yet", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const atWork: AgentSession = { ...session("verification", null, 0), ended: null, outcome: null, usage: null };
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions: [atWork] }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageCosts()).toEqual([
+    ["$0.00+", "1 run without a cost yet"],
+    ["$0.00+", "1 run without a cost yet"],
+  ]);
+});
+
+it("should leave a session without a duration out of the run time", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const sessions = [session("planning", 300, 1.5), session("planning", null, 0.5)];
+
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+
+  expect(usageRows()).toEqual(["Planning · 5 min · $2.00", "Total · 5 min · $2.00"]);
+});
+
+it("should hide the usage of a task without sessions", async () => {
+  const user = await renderApp();
+
+  await openTask(user, ARCHIVE);
+
+  expect(headings()).toEqual(["Your move", "Task", "History"]);
+});
+
+/** A session of `phase` that ran `seconds` and cost `costUsd`. */
+function session(phase: Phase, seconds: number | null, costUsd: number, tokens: Partial<SessionUsage> = {}): AgentSession {
+  return {
+    at: "2026-12-01T10:00:00+00:00",
+    phase,
+    log: `logs/${phase}-${seconds}-${costUsd}.jsonl`,
+    ended: "the agent ended",
+    seconds,
+    outcome: "done",
+    usage: { cost_usd: costUsd, output_tokens: 0, cache_write_tokens: 0, ...tokens },
+  };
+}
+
+/** The first line of each row of the side's "Usage" section. */
+function usageRows(): string[] {
+  return Array.from(document.querySelectorAll(".usage .usage-head")).map((row) => row.textContent ?? "");
+}
+
+/** The tokens line of each row of the side's "Usage" section. */
+function usageTokens(): string[] {
+  return Array.from(document.querySelectorAll(".usage .usage-tokens")).map((row) => row.textContent ?? "");
+}
+
+/** The cost of each row of the side's "Usage" section, with its title. */
+function usageCosts(): [string, string | null][] {
+  return Array.from(document.querySelectorAll(".usage .usage-cost")).map((cost) => [cost.textContent ?? "", cost.getAttribute("title")]);
+}
+
+/** The side's section headings, in order. */
+function headings(): string[] {
+  return within(aside()).getAllByRole("heading").map((heading) => heading.textContent ?? "");
+}
 
 /** What the move section of the side says, line by line. */
 function moveLines(): string[] {

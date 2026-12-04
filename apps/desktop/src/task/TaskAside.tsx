@@ -8,6 +8,7 @@ import { clock, timeInPhase, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
+import { UsageSection } from "./UsageSection";
 import { historySentence, needOf, phaseEnteredAt, phaseLabel, statusOf, type QueueEntry } from "../board/task-text";
 
 /** Beside a task: the human's move if there is one here, the task's
@@ -104,6 +105,8 @@ export function TaskAside({
           </div>
         )}
       </section>
+
+      <UsageSection sessions={detail.sessions} />
 
       <section className="field">
         <h2 className="label">History</h2>
