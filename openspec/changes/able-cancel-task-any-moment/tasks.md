@@ -35,7 +35,7 @@
 
 ## Documentation
 
-- [ ] Update `docs/desktop-app.md` (S2: cancelled tasks are shown in Closed), `docs/phases.md` ("Cancelled": an agent at work is stopped first), `docs/server.md` (the cancel route stops the task's agent) and `docs/testing.md` (`cancel.spec.js` in the e2e table).
+- [x] Update `docs/desktop-app.md` (S2: cancelled tasks are shown in Closed), `docs/phases.md` ("Cancelled": an agent at work is stopped first), `docs/server.md` (the cancel route stops the task's agent) and `docs/testing.md` (`cancel.spec.js` in the e2e table).
 
 ## Verification
 

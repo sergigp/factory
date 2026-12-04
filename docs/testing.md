@@ -53,6 +53,7 @@ Setup goes through the server's API and the command line, never through the task
 |---|---|
 | `happy-path.spec.js` | A task added on the board, planned (the agent asks, the user answers), approved, built, verified, published with its pull request's link, refused closing until merged, then closed. |
 | `refusals.spec.js` | A gate that keeps failing (the checks and their output on the board, then a comment that gets planning going); the factory's refusal to start an agent it cannot find, in its own words; a cancel that would lose uncommitted work; a short name that is taken. |
+| `cancel.spec.js` | A task cancelled from its screen while its agent is at work: the agent is stopped, and the task shows in Closed as "Cancelled <day> <Mon>". |
 | `live-updates.spec.js` | The board and a task's page following the agent and another client through the event stream, without a reload. |
 | `findings.spec.js` | A finding decided on the board: fixed, then published; or sent back to planning as a gap in the plan. |
 | `plan-viewer.spec.js` | A plan as the board shows it, drawn by the real diagram library: a GFM table, a diagram with its source and full size, a diagram that cannot be drawn shown as its source with the reason, a diagram that cannot run a script or navigate, and the library loaded only once a plan has a diagram. |
