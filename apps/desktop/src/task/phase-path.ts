@@ -19,5 +19,12 @@ export function phasePath(history: readonly HistoryEntry[]): PhaseStep[] {
 
 /** "Planning", or "Planning · 2nd pass". */
 export function stepLabel(step: PhaseStep): string {
-  return step.pass === 1 ? phaseLabel(step.phase) : `${phaseLabel(step.phase)} · ${step.pass}nd pass`;
+  return step.pass === 1 ? phaseLabel(step.phase) : `${phaseLabel(step.phase)} · ${ordinal(step.pass)} pass`;
+}
+
+/** "2nd", "3rd", "4th", "11th", "21st"… */
+function ordinal(count: number): string {
+  const teen = count % 100 >= 11 && count % 100 <= 13;
+  const suffix = teen ? "th" : (["th", "st", "nd", "rd"][count % 10] ?? "th");
+  return `${count}${suffix}`;
 }

@@ -14,7 +14,7 @@
 - [x] `it("should fail to send a decision on a plan gap if none is written")` (task/TaskAside.test.tsx): the send button stays disabled for an empty or blank field.
 - [x] `it("should show the phases the task went through, with the pass of a phase it came back to")` (task/TaskAside.test.tsx): `PhasePath` lists `phasePath` steps with `stepLabel`, the last as the current step.
 - [x] `it("should list the phases in the order the task entered them")` (task/phase-path.test.ts).
-- [ ] `it("should count the passes of a phase the task came back to")` (task/phase-path.test.ts): 2nd, 3rd and 4th pass labels.
+- [x] `it("should count the passes of a phase the task came back to")` (task/phase-path.test.ts): 2nd, 3rd and 4th pass labels.
 - [ ] `it("should show no phase path for a task in the backlog")` (task/TaskAside.test.tsx): `PhasePath` renders nothing for a single step.
 - [ ] `it("should give only the backlog for a task that never left it")` (task/phase-path.test.ts).
 - [ ] `it("should show the reason of a plan gap once in the history")` (task/TaskAside.test.tsx): `HistoryList` says the lines of `historyLines`, the repeated move note dropped.
