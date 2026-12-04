@@ -60,6 +60,16 @@ it("should add the phase time to an agent's status line", () => {
   expect([statusOf(started, READY, NOW).text, statusOf(unknown, READY, NOW).text]).toEqual(["Agent is building · 23 min", "Agent is building"]);
 });
 
+it("should leave the times out if they are not valid times", () => {
+  const status: SchedulerStatus = { running: [{ project: "todo-cli", task: "a-task" }], queue: [] };
+  const garbled = task({ phase: "building", agent_running: true, phase_clock: { seconds: 0, since: "not a time" }, agent_started_at: "not a time" });
+
+  expect([statusOf(garbled, READY, NOW).text, schedulerLine(status, "todo-cli", "a-task", garbled, NOW)]).toEqual([
+    "Agent is building",
+    { text: "An agent is at work.", danger: false },
+  ]);
+});
+
 it("should say a queued task's place in the queue", () => {
   const status: SchedulerStatus = {
     running: [],

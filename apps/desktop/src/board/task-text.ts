@@ -269,14 +269,23 @@ function phaseTime(task: Task, now: Date): string | null {
   if (clock === null || clock === undefined) {
     return null;
   }
-  const running = clock.since === null ? 0 : (now.getTime() - new Date(clock.since).getTime()) / 1000;
-  return lasted(clock.seconds + running);
+  if (clock.since === null) {
+    return lasted(clock.seconds);
+  }
+  const since = instant(clock.since);
+  return since === null ? null : lasted(clock.seconds + (now.getTime() - since) / 1000);
 }
 
 /** For how long the agent at work has run, or null when its start is null, absent or not a valid time. */
 function agentElapsed(task: Task, now: Date): string | null {
   const started = task.agent_started_at;
-  return started === null || started === undefined ? null : elapsed(started, now);
+  return started === null || started === undefined || instant(started) === null ? null : elapsed(started, now);
+}
+
+/** The time `iso` says, in milliseconds, or null when it is not a valid time. */
+function instant(iso: string): number | null {
+  const time = new Date(iso).getTime();
+  return Number.isNaN(time) ? null : time;
 }
 
 /** `text`, followed by " · <time>" when the time is known. */
