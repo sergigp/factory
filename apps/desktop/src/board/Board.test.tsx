@@ -6,6 +6,7 @@ import {
   READY,
   WITHOUT_PLAYBOOKS,
   boardProject,
+  boardTask,
   theFake,
 } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
@@ -161,6 +162,14 @@ it("should show how to start in a project with no tasks", async () => {
   expect(
     screen.queryByRole("region", { name: "Waiting on you" }),
   ).not.toBeInTheDocument();
+});
+
+it("should show the columns of a project whose only tasks are cancelled", async () => {
+  const dotfiles: ProjectBoard = { ...(await boardProject("dotfiles")), tasks: [await boardTask("remote-sync")] };
+  renderInApp(<Board projects={[dotfiles]} project={dotfiles} onProject={() => undefined} />, "dotfiles");
+
+  expect(screen.queryByRole("heading", { name: "No tasks in dotfiles yet" })).not.toBeInTheDocument();
+  expect(columnSummary(screen.getByRole("region", { name: "Closed" }))).toEqual("Closed · 1: Sync todos with a remote server.");
 });
 
 it("should say a project could not be read", async () => {

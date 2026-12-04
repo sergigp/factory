@@ -19,7 +19,7 @@ export function Board({ projects, project, onProject }: Props) {
   const app = useApp();
   const scheduler = useScheduler();
   const status = scheduler.status === "loaded" ? scheduler.value : null;
-  const tasks = project.tasks.filter((task) => task.phase !== "cancelled");
+  const { tasks } = project;
 
   return (
     <div className="screen">
@@ -56,7 +56,7 @@ export function Board({ projects, project, onProject }: Props) {
               <PhaseColumn
                 key={phase}
                 label={phaseLabel(phase)}
-                tasks={project.tasks.filter((task) => inColumn(task, phase))}
+                tasks={tasks.filter((task) => inColumn(task, phase))}
                 readiness={project.readiness}
                 project={project.name}
                 scheduler={status}
