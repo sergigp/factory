@@ -2273,6 +2273,21 @@ fn it_should_give_a_session_the_usage_its_log_ends_with() {
     );
 }
 
+#[test]
+fn it_should_give_a_session_no_usage_while_its_log_has_no_result() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{ASSISTANT_LINE}\n{ASSISTANT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(sessions(response), vec![building_session(None)]);
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
