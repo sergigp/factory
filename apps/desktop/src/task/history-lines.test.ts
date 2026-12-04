@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { HistoryEntry, Phase } from "../api/factory";
+import type { AgentSession, HistoryEntry, Phase } from "../api/factory";
 import { historyLines } from "./history-lines";
 
 it("should drop the note of a move that repeats the report before it", () => {
@@ -47,6 +47,24 @@ it("should keep a note of 140 characters whole", () => {
     line("10:00:00", `You sent the plan back: ${note}.`),
   ]);
 });
+
+it("should link an agent start to the session it started", () => {
+  const history = [
+    entry("10:00:03.400", "agent started", "building", "building"),
+    entry("10:20:00.100", "agent started", "verification", "verification"),
+  ];
+  const sessions = [session("10:00:03", "building"), session("10:20:00", "verification")];
+
+  expect(historyLines(history, sessions)).toEqual([
+    line("10:00:03.400", "An agent started building.", { log: "logs/20261204T100003-building.jsonl" }),
+    line("10:20:00.100", "An agent started verification.", { log: "logs/20261204T102000-verification.jsonl" }),
+  ]);
+});
+
+function session(time: string, phase: Phase): AgentSession {
+  const log = `logs/20261204T${time.replace(/:/g, "")}-${phase}.jsonl`;
+  return { at: `2026-12-04T${time}Z`, phase, log, ended: "the agent ended", seconds: 60, outcome: "done" };
+}
 
 function entry(time: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
   return { at: `2026-12-04T${time}Z`, event, from, to, note };

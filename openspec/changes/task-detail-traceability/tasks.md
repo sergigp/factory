@@ -24,7 +24,7 @@
 - [x] `it("should cut a note longer than 140 characters")` (task/history-lines.test.ts): `sentence` cut with "…", `full` whole.
 - [x] `it("should keep a note of 140 characters whole")` (task/history-lines.test.ts).
 - [x] `it("should open the log of the session an agent started from the history")` (task/TaskAside.test.tsx): the fake's `startAgent` records "agent started" with an open session; "Open log" on that entry opens the log dialog on it.
-- [ ] `it("should link an agent start to the session it started")` (task/history-lines.test.ts).
+- [x] `it("should link an agent start to the session it started")` (task/history-lines.test.ts).
 - [ ] `it("should link no session if none started after the previous agent start")` (task/history-lines.test.ts).
 
 ## End to end
