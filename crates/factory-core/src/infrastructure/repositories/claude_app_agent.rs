@@ -198,3 +198,41 @@ mod tests {
         }
     }
 }
+
+/// Against the real `claude`, logged in on this machine: run by name, never
+/// by `cargo test`.
+#[cfg(test)]
+mod claude_contract_tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::domain::services::task_titler::{TaskTitler, TaskTitlerApi};
+    use crate::domain::task::task::Task;
+    use crate::domain::task::task_description::TaskDescription;
+    use crate::infrastructure::repositories::file_task_repository::{
+        FileTaskRepository, TaskRepository,
+    };
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::{now, slug};
+
+    #[test]
+    #[ignore = "needs a logged-in `claude`"]
+    fn it_should_answer_with_a_short_title() {
+        let dir = TestFactoryDir::new();
+        let tasks = Arc::new(FileTaskRepository::new(dir.paths()));
+        let description = TaskDescription::new(
+            "Let a todo have a due date, set with --due when it is added or later with an edit \
+             command. The list command shows the due date next to each todo, and a new \
+             --overdue flag lists only the todos whose due date has passed and that are not done.",
+        )
+        .unwrap();
+        tasks
+            .save(&Task::create(slug(), description, now()))
+            .unwrap();
+        let titler = TaskTitler::new(tasks, Arc::new(ClaudeAppAgent::new("claude")));
+
+        let title = titler.make(&slug());
+
+        assert!(matches!(title, Ok(Some(_))), "{title:?}");
+    }
+}

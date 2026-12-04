@@ -32,7 +32,7 @@
 - [x] `ClaudeAppAgent`: `it_should_fail_if_the_agent_exits_with_an_error`: the error carries what it printed on stderr.
 - [x] `ClaudeAppAgent`: `it_should_fail_if_the_agent_runs_past_its_timeout`: killed after `with_timeout`, with an error saying so.
 - [x] `ClaudeAppAgent`: `it_should_fail_if_the_agent_cannot_be_started`: the error names the command.
-- [ ] `ClaudeAppAgent`: `claude_contract_tests::it_should_answer_with_a_short_title`, `#[ignore]`d: the real `claude` answers a line `TaskTitle::new` accepts. Written and compiled only; it is not run here (it needs a logged-in `claude`).
+- [x] `ClaudeAppAgent`: `claude_contract_tests::it_should_answer_with_a_short_title`, `#[ignore]`d: the real `claude` answers a line `TaskTitle::new` accepts. Written and compiled only; it is not run here (it needs a logged-in `claude`).
 
 ## End to end
 
