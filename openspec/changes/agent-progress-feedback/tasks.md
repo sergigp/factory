@@ -40,19 +40,19 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.29 [board] `it("should not notify a project's readiness on the first read")`.
 - [x] 2.30 [board] `it("should open a project's board from a readiness notification")` (App).
 
-- [ ] 2.31 [log] `it("should read assistant text and tool calls in order")`.
-- [ ] 2.32 [log] `it("should attach a tool result to its call")`.
-- [ ] 2.33 [log] `it("should mark a failed tool result")`.
-- [ ] 2.34 [log] `it("should leave out system messages and unknown blocks")`.
-- [ ] 2.35 [log] `it("should keep a line that is not JSON as raw")`.
-- [ ] 2.36 [log] `it("should summarise a tool call by what it works on")`: Bash, Read, Grep, WebFetch, Task, unknown, cut at 120 with "…".
-- [ ] 2.37 [log] `it("should read the session summary from the result")`: `summaryLine` "1m 15s · 52 turns · $1.84".
-- [ ] 2.38 [log] `it("should show the transcript of a session log")` (LogDialog, fake factory).
-- [ ] 2.39 [log] `it("should open a tool call to its input and result")`.
-- [ ] 2.40 [log] `it("should show the raw log when Raw is on")`.
-- [ ] 2.41 [log] `it("should add lines of a session at work as they come and say Live")`.
-- [ ] 2.42 [log] `it("should stop following when closed")`.
-- [ ] 2.43 [log] `it("should keep what was read when following fails")`.
+- [x] 2.31 [log] `it("should read assistant text and tool calls in order")`.
+- [x] 2.32 [log] `it("should attach a tool result to its call")`.
+- [x] 2.33 [log] `it("should mark a failed tool result")`.
+- [x] 2.34 [log] `it("should leave out system messages and unknown blocks")`.
+- [x] 2.35 [log] `it("should keep a line that is not JSON as raw")`.
+- [x] 2.36 [log] `it("should summarise a tool call by what it works on")`: Bash, Read, Grep, WebFetch, Task, unknown, cut at 120 with "…".
+- [x] 2.37 [log] `it("should read the session summary from the result")`: `summaryLine` "1m 15s · 52 turns · $1.84".
+- [x] 2.38 [log] `it("should show the transcript of a session log")` (LogDialog, fake factory).
+- [x] 2.39 [log] `it("should open a tool call to its input and result")`.
+- [x] 2.40 [log] `it("should show the raw log when Raw is on")`.
+- [x] 2.41 [log] `it("should add lines of a session at work as they come and say Live")`.
+- [x] 2.42 [log] `it("should stop following when closed")`.
+- [x] 2.43 [log] `it("should keep what was read when following fails")`.
 
 ## 3. Infrastructure adapters (TDD)
 
@@ -60,11 +60,11 @@ Server events:
 - [x] 3.1 [server] `it_should_stream_run_failed_as_its_kind`: the SSE data has `"kind": "run-failed"`.
 
 HttpFactory:
-- [ ] 3.2 [log] `it("should follow a log by name and pass each line, then end")`: `…/logs?follow=true&name=<log>`, `end` closes the stream.
-- [ ] 3.3 [log] `it("should fail and close when the log stream errors")`.
+- [x] 3.2 [log] `it("should follow a log by name and pass each line, then end")`: `…/logs?follow=true&name=<log>`, `end` closes the stream.
+- [x] 3.3 [log] `it("should fail and close when the log stream errors")`.
 
 Fake factory:
-- [ ] 3.4 [log] `it("should follow a fake log line by line, then end")`.
+- [x] 3.4 [log] `it("should follow a fake log line by line, then end")`.
 
 ## 4. Verification
 

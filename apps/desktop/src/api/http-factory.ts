@@ -28,11 +28,26 @@ interface Route {
   query: Query;
 }
 
+/** The part of the browser's `EventSource` following a log uses. */
+export interface LogStream {
+  onmessage: ((message: { data: string }) => void) | null;
+  onerror: (() => void) | null;
+  addEventListener(type: "end", listener: () => void): void;
+  close(): void;
+}
+
 /** The factory server at `address`, over its HTTP API. Each call is one
  * request, but `task`, which asks for each part of a task's detail. A
  * refusal is thrown as the server said it, with its code when the app
- * knows it. `onChange` listens to the server's events. */
-export function createHttpFactory(address: string, send: Fetch, events: ServerEvents): Factory {
+ * knows it. `onChange` listens to the server's events. `openLog` opens
+ * the stream of a followed log: an `EventSource`, unless a test speaks
+ * through its own. */
+export function createHttpFactory(
+  address: string,
+  send: Fetch,
+  events: ServerEvents,
+  openLog: (url: string) => LogStream = (url) => new EventSource(url) as LogStream,
+): Factory {
   const ask = async <T>(method: string, route: Route, body?: unknown): Promise<T> => {
     const response = await reach(address, send, method, route, body);
     if (!response.ok) {
@@ -47,6 +62,10 @@ export function createHttpFactory(address: string, send: Fetch, events: ServerEv
   const get = <T>(route: Route) => ask<T>("GET", route);
   const act = async (project: string, slug: string, verb: string, body?: unknown): Promise<void> => {
     await ask("POST", ofTask(project, slug, `/${verb}`), body);
+  };
+  const readLog = async (project: string, slug: string, name: string): Promise<string> => {
+    const route = ofTask(project, slug, "/logs");
+    return (await get<{ content: string }>({ ...route, query: { ...route.query, name } })).content;
   };
 
   return {
@@ -81,13 +100,33 @@ export function createHttpFactory(address: string, send: Fetch, events: ServerEv
     },
     run: (project, slug) => act(project, slug, "run"),
     gate: async (project, slug) => (await get<{ checks: GateCheck[] }>(ofTask(project, slug, "/gate"))).checks,
-    log: async (project, slug, name) => {
+    log: readLog,
+    followLog: (project, slug, name, listener) => {
       const route = ofTask(project, slug, "/logs");
-      return (await get<{ content: string }>({ ...route, query: { ...route.query, name } })).content;
-    },
-    followLog: (_project, _slug, _name, listener) => {
-      listener.end();
-      return () => {};
+      const stream = openLog(urlOf(address, { ...route, query: { ...route.query, follow: "true", name } }));
+      let following = true;
+      const stop = () => {
+        following = false;
+        stream.close();
+      };
+      stream.onmessage = (message) => listener.line(message.data);
+      stream.addEventListener("end", () => {
+        stop();
+        listener.end();
+      });
+      // A stream says nothing of why it failed: the log read whole does.
+      stream.onerror = () => {
+        stop();
+        readLog(project, slug, name).then(
+          () => listener.fail(`the factory server at ${address} stopped sending the log`),
+          (error: unknown) => listener.fail(error instanceof Error ? error.message : String(error)),
+        );
+      };
+      return () => {
+        if (following) {
+          stop();
+        }
+      };
     },
     timeline: async (project, slug) =>
       (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,
@@ -97,10 +136,8 @@ export function createHttpFactory(address: string, send: Fetch, events: ServerEv
 }
 
 async function reach(address: string, send: Fetch, method: string, route: Route, body: unknown): Promise<Response> {
-  const query = new URLSearchParams(route.query).toString();
-  const url = `${address}${API_ROOT}${route.path}${query === "" ? "" : `?${query}`}`;
   try {
-    return await send(url, {
+    return await send(urlOf(address, route), {
       method,
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -108,6 +145,11 @@ async function reach(address: string, send: Fetch, method: string, route: Route,
   } catch {
     throw new Error(`the factory server at ${address} does not answer. Is \`factory serve\` running there? Its address is in Settings.`);
   }
+}
+
+function urlOf(address: string, route: Route): string {
+  const query = new URLSearchParams(route.query).toString();
+  return `${address}${API_ROOT}${route.path}${query === "" ? "" : `?${query}`}`;
 }
 
 /** What the server refused: `{ error, code }`. Whatever else answers in

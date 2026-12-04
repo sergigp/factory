@@ -1,4 +1,4 @@
-import { type Factory, type GateCheck, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
+import { type Factory, type GateCheck, type LogListener, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -8,6 +8,8 @@ const AGENT_MS = 6000;
 /** How long the fake factory takes to answer, so loading states are seen. */
 const ANSWER_MS = 150;
 const CHECKS_MS = 1500;
+/** How long the fake takes between two lines of a log it sends. */
+const LINE_MS = 40;
 /** How long until somebody merges a pull request opened in this session.
  * Closing the task before that is refused, as the real factory does. */
 const MERGE_MS = 15_000;
@@ -32,6 +34,13 @@ export interface FakeFactory extends Factory {
   /** The scheduler says `status` from now on, whatever the tasks are, as
    * when it queues or pauses tasks the fake would have started. */
   setScheduler(status: SchedulerStatus): void;
+  /** The agent of a session at work writes `line` to its log. */
+  writeLog(project: string, slug: string, name: string, line: string): void;
+  /** Following the log `name` of the task fails with `message`, as when
+   * the connection to the server drops. */
+  breakLog(project: string, slug: string, name: string, message: string): void;
+  /** How many follow the log `name` of the task now. */
+  following(project: string, slug: string, name: string): number;
   /** Back to the sample board, with nothing refused. Agents started before
    * do nothing any more. */
   reset(): void;
@@ -51,6 +60,10 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
   /** What the scheduler says when a test set it; else it is worked out from the tasks. */
   let scheduled: SchedulerStatus | null = null;
   const listeners = new Set<() => void>();
+  /** What agents at work wrote to their logs since the board was seeded,
+   * and who follows each log, by `logKey`. */
+  const written = new Map<string, string[]>();
+  const followers = new Map<string, Set<LogListener>>();
 
   const changed = () => listeners.forEach((listener) => listener());
 
@@ -69,7 +82,19 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     projects = projects.map((candidate) =>
       candidate.name === project ? { ...candidate, tasks: tasks(candidate.tasks) } : candidate,
     );
+    endFinishedLogs();
     changed();
+  };
+
+  /** The followers of a log whose session is no longer at work hear its end. */
+  const endFinishedLogs = () => {
+    [...followers].forEach(([key, following]) => {
+      const [project, slug, name] = JSON.parse(key) as [string, string, string];
+      if (!exists(project, slug) || !fakeTask.atWork(find(project, slug), name)) {
+        followers.delete(key);
+        following.forEach((listener) => listener.end());
+      }
+    });
   };
 
   const change = (project: string, slug: string, transition: (task: FakeTask) => FakeTask) => {
@@ -127,6 +152,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
   const seed = () => {
     generation += 1;
     scheduled = null;
+    written.clear();
+    followers.clear();
     refusals.clear();
     readiness.clear();
     projects = seedProjects(now());
@@ -195,9 +222,41 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         }
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
       }),
-    followLog: (_project, _slug, _name, listener) => {
-      listener.end();
-      return () => {};
+    followLog: (project, slug, name, listener) => {
+      const started = generation;
+      const key = logKey(project, slug, name);
+      let timer: ReturnType<typeof setTimeout>;
+      /** The lines left to send, one at a time, then the end of a log no
+       * agent writes to any more, or else what its agent writes next. */
+      const send = (left: string[]) => {
+        if (started !== generation) {
+          return;
+        }
+        const [next, ...rest] = left;
+        if (next !== undefined) {
+          listener.line(next);
+          timer = setTimeout(() => send(rest), LINE_MS);
+        } else if (exists(project, slug) && fakeTask.atWork(find(project, slug), name)) {
+          followers.set(key, new Set([...(followers.get(key) ?? []), listener]));
+        } else {
+          listener.end();
+        }
+      };
+      timer = setTimeout(() => {
+        try {
+          const refusal = refusals.get("followLog");
+          if (refusal) {
+            throw refusal;
+          }
+          send([...fakeTask.logOf(find(project, slug), name), ...(written.get(key) ?? [])]);
+        } catch (error) {
+          listener.fail(error instanceof Error ? error.message : String(error));
+        }
+      }, ANSWER_MS);
+      return () => {
+        clearTimeout(timer);
+        followers.get(key)?.delete(listener);
+      };
     },
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
     scheduler: () =>
@@ -234,9 +293,25 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       readiness.set(project, set);
       changed();
     },
+    writeLog: (project, slug, name, line) => {
+      const key = logKey(project, slug, name);
+      written.set(key, [...(written.get(key) ?? []), line]);
+      followers.get(key)?.forEach((listener) => listener.line(line));
+    },
+    breakLog: (project, slug, name, message) => {
+      const key = logKey(project, slug, name);
+      const broken = followers.get(key) ?? new Set();
+      followers.delete(key);
+      broken.forEach((listener) => listener.fail(message));
+    },
+    following: (project, slug, name) => followers.get(logKey(project, slug, name))?.size ?? 0,
     reset: () => {
       seed();
       changed();
     },
   };
+}
+
+function logKey(project: string, slug: string, name: string): string {
+  return JSON.stringify([project, slug, name]);
 }
