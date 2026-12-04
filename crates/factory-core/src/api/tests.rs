@@ -889,6 +889,23 @@ fn it_should_give_the_start_of_the_session_at_work() {
 }
 
 #[test]
+fn it_should_give_no_start_when_no_agent_runs() {
+    let dir = TestFactoryDir::new();
+    let worked_on = Task {
+        history: [some_task().history, vec![agent_started_at(60)]].concat(),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, std::slice::from_ref(&worked_on));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView::all(vec![idle(worked_on)])))
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(
