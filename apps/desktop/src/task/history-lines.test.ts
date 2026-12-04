@@ -76,7 +76,7 @@ it("should link no session if none started after the previous agent start", () =
 
 function session(time: string, phase: Phase): AgentSession {
   const log = `logs/20261204T${time.replace(/:/g, "")}-${phase}.jsonl`;
-  return { at: `2026-12-04T${time}Z`, phase, log, ended: "the agent ended", seconds: 60, outcome: "done" };
+  return { at: `2026-12-04T${time}Z`, phase, log, ended: "the agent ended", seconds: 60, outcome: "done", usage: null };
 }
 
 function entry(time: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {

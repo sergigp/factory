@@ -242,7 +242,7 @@ export function startAgent(fake: FakeTask, now: Date): FakeTask {
     throw new Refusal(`an agent is already running task '${fake.task.slug}'`);
   }
   const phase = fake.task.phase;
-  const open: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ended: null, seconds: null, outcome: null };
+  const open: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ended: null, seconds: null, outcome: null, usage: null };
   const started = record({ ...fake, sessions: [...fake.sessions, open] }, "agent started", phase, null, now);
   return settle({ ...started, task: { ...started.task, agent_running: true } });
 }
