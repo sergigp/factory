@@ -145,6 +145,7 @@ fn it_should_title_an_added_task_soon_after() {
             200,
             TaskView {
                 task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
                 ..TaskView::from(titled)
             }
         )

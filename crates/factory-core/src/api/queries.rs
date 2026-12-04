@@ -27,7 +27,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::infrastructure::shared::text_files;
-use crate::views::attachment_view::AttachmentContentView;
+use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
 use crate::views::gate_view::GateView;
@@ -124,8 +124,16 @@ fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
     let (playbook, playbook_problem) =
         shown_playbook(services.playbook_finder.find(summary.task.phase));
     let decide = decide_step(services, &summary.task)?;
+    let attachments_dir = services.paths.attachments_dir(&slug);
+    let attachments = services
+        .attachment_finder
+        .list(&slug)?
+        .into_iter()
+        .map(|attachment| AttachmentView::new(attachment, &attachments_dir))
+        .collect();
     let view = TaskView {
         task_dir: Some(services.paths.task_dir(&slug).display().to_string()),
+        attachments: Some(attachments),
         plan: plan_in_worktree(services, &summary.task),
         playbook,
         playbook_problem,

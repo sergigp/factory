@@ -1107,6 +1107,7 @@ fn it_should_show_a_task() {
         response,
         Ok(Reply::Task(TaskView {
             task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
             playbook: Some(rust_build.path.display().to_string()),
             ..TaskView::from(task_in(Phase::Building))
         }))
@@ -2778,6 +2779,43 @@ fn it_should_fail_to_attach_if_it_is_not_an_image() {
     assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
 }
 
+#[test]
+fn it_should_list_the_attachments_in_the_task_status() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let attachments = attachment_repository(&dir);
+    attached(&attachments, "screenshot.png", MediaType::Png);
+    attached(&attachments, "mockup.jpg", MediaType::Jpeg);
+    let empty = TestFactoryDir::new();
+    config_repository(&empty, &some_config());
+    task_repository(&empty, &[some_task()]);
+
+    let status = api(&dir).query(&here(&dir), Query::Status { task: task() });
+    let without_folder = api(&empty).query(&here(&empty), Query::Status { task: task() });
+    let list = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        attachments_of(status),
+        vec![Some(vec![
+            AttachmentView {
+                name: "01-screenshot.png".to_string(),
+                media_type: "image/png".to_string(),
+                bytes: 4,
+                path: attached_at(&dir, "01-screenshot.png"),
+            },
+            AttachmentView {
+                name: "02-mockup.jpg".to_string(),
+                media_type: "image/jpeg".to_string(),
+                bytes: 4,
+                path: attached_at(&dir, "02-mockup.jpg"),
+            },
+        ])]
+    );
+    assert_eq!(attachments_of(without_folder), vec![Some(vec![])]);
+    assert_eq!(attachments_of(list), vec![None]);
+}
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
@@ -2815,6 +2853,19 @@ fn attached(attachments: &FileAttachmentRepository, given: &str, media_type: Med
             &ImageBytes::new(image()).unwrap(),
         )
         .unwrap();
+}
+
+/// The attachments of each task a reply shows.
+fn attachments_of(reply: Result<Reply, ApiError>) -> Vec<Option<Vec<AttachmentView>>> {
+    match reply.unwrap() {
+        Reply::Task(view) => vec![view.attachments],
+        Reply::Tasks(list) => list
+            .tasks
+            .into_iter()
+            .map(|view| view.attachments)
+            .collect(),
+        other => panic!("not a task: {other:?}"),
+    }
 }
 
 /// Where the task's attachment `name` is stored, as views show it.

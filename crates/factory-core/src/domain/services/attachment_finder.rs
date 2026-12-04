@@ -29,8 +29,11 @@ pub trait AttachmentFinderApi: Send + Sync {
 }
 
 impl AttachmentFinderApi for AttachmentFinder {
-    fn list(&self, _slug: &TaskSlug) -> Result<Vec<Attachment>, TaskError> {
-        Ok(vec![])
+    fn list(&self, slug: &TaskSlug) -> Result<Vec<Attachment>, TaskError> {
+        self.tasks
+            .find(slug)?
+            .ok_or_else(|| TaskError::NotFound(slug.clone()))?;
+        Ok(self.attachments.list(slug)?)
     }
 
     fn read(&self, _slug: &TaskSlug, name: &str) -> Result<(Attachment, Vec<u8>), TaskError> {

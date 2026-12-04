@@ -17,7 +17,7 @@
 - [x] `it_should_fail_to_attach_if_the_task_is_missing` (`api/tests.rs`): `not-found`.
 - [x] `it_should_fail_to_attach_if_it_is_not_an_image` (`api/tests.rs`): `application/pdf` is `invalid-input` and nothing is stored.
 - [x] `it_should_fail_to_parse_another_media_type` (`media_type.rs`): other types and `""` fail with "an image must be PNG, JPEG, GIF or WebP, not '<value>'".
-- [ ] `it_should_list_the_attachments_in_the_task_status` (`api/tests.rs`): `Status` carries the attachments in order with absolute paths, `[]` without a folder; list views carry none.
+- [x] `it_should_list_the_attachments_in_the_task_status` (`api/tests.rs`): `Status` carries the attachments in order with absolute paths, `[]` without a folder; list views carry none.
 - [ ] `it_should_read_an_attachment_by_its_name` (`api/tests.rs`): `Query::Attachment` answers the bytes and media type.
 - [ ] `it_should_fail_to_read_an_attachment_the_task_does_not_list` (`api/tests.rs`): any other name, `../task.json` included, is `attachment-not-found`.
 - [ ] `it_should_show_an_attachment_line_per_image_after_the_task_files` (`views/task_view.rs`): one `  attachment:   <path>` line per image after `task files:`.
