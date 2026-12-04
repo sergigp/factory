@@ -2124,12 +2124,9 @@ fn asks_a_human_through(server: &Arc<OnceLock<SocketAddr>>, dir: &TestFactoryDir
 
 /// The next `count` events of the stream.
 fn next(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> Vec<Event> {
-    events
-        .lines()
-        .map(Result::unwrap)
-        .filter_map(|line| line.strip_prefix("data: ").map(String::from))
-        .take(count)
-        .map(|data| serde_json::from_str(&data).unwrap())
+    next_data(events, count)
+        .into_iter()
+        .map(|data| serde_json::from_value(data).unwrap())
         .collect()
 }
 
