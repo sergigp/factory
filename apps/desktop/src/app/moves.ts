@@ -23,10 +23,14 @@ export async function attachImages(project: string, slug: string, images: File[]
   }
 }
 
-export function sendFeedback(project: string, slug: string, text: string, _images: File[] = []): Promise<void> {
-  return factory.feedback(project, slug, text);
+/** The images first: a refused one sends nothing more. */
+export async function sendFeedback(project: string, slug: string, text: string, images: File[] = []): Promise<void> {
+  await attachImages(project, slug, images);
+  await factory.feedback(project, slug, text);
 }
 
-export function sendAnswer(project: string, slug: string, answer: Answer, _images: File[] = []): Promise<void> {
-  return factory.answer(project, slug, answer);
+/** The images first: a refused one sends nothing more. */
+export async function sendAnswer(project: string, slug: string, answer: Answer, images: File[] = []): Promise<void> {
+  await attachImages(project, slug, images);
+  await factory.answer(project, slug, answer);
 }

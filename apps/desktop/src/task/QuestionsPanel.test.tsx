@@ -52,6 +52,22 @@ it("should send the answers chosen and resume planning", async () => {
   expect(detail.history[detail.history.length - 1]?.note).toEqual("Q2, Q3, Q4; Keep it small");
 });
 
+it("should send answers with the images picked", async () => {
+  const user = await renderApp();
+  await openTask(user, CONFIG);
+
+  await user.upload(screen.getByLabelText("Add images"), new File([new Uint8Array([137, 80, 78, 71])], "layout.png", { type: "image/png" }));
+  await user.click(screen.getByRole("button", { name: "Send answers, resume planning" }));
+
+  expect(await screen.findByText("Answers sent. An agent resumed planning.")).toHaveRole("status");
+  const detail = await theFake().task("todo-cli", "config-file-support");
+  expect([detail.attachments.map((attachment) => attachment.name), detail.task.open_questions, detail.task.phase]).toEqual([
+    ["01-layout.png"],
+    0,
+    "planning",
+  ]);
+});
+
 it("should send the recommendations as they are", async () => {
   const user = await renderApp();
   await openTask(user, CONFIG);

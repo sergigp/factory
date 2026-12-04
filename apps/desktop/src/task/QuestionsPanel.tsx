@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Question, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
 import { count, phaseLabel } from "../board/task-text";
 
@@ -19,6 +20,7 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
     Object.fromEntries(open.map((question) => [question.id, question.options.length > 0 ? "" : question.recommendation])),
   );
   const [comment, setComment] = useState("");
+  const [images, setImages] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
 
   const missing = open.filter((question) => choices[question.id] === OWN && (words[question.id] ?? "").trim() === "");
@@ -28,7 +30,7 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
     const answers = Object.fromEntries(
       open.map((question) => [question.id, choices[question.id] === OWN ? (words[question.id] ?? "") : (choices[question.id] ?? "")]),
     );
-    const sent = await app.act(() => sendAnswer(app.project, task.slug, { questions: answers, findings: {}, comment }));
+    const sent = await app.act(() => sendAnswer(app.project, task.slug, { questions: answers, findings: {}, comment }, images));
     setSending(false);
     if (sent) {
       app.notify(`Answers sent. An agent resumed ${phaseLabel(task.phase).toLowerCase()}.`);
@@ -104,7 +106,9 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
         <label htmlFor="answer-comment" className="strong">
           Anything else for the agent? (optional)
         </label>
-        <textarea id="answer-comment" className="input" rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
+        <ImageDrop images={images} onChange={setImages} disabled={sending}>
+          <textarea id="answer-comment" className="input" rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
+        </ImageDrop>
       </div>
       <div className="actions center">
         <button type="submit" className="button primary large" disabled={sending || missing.length > 0}>

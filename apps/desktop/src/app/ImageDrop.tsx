@@ -52,7 +52,7 @@ export function ImageDrop({
     >
       {children}
       {images.length > 0 && (
-        <ul className="thumbnails" aria-label="Images">
+        <ul className="thumbnails" aria-label="Images to attach">
           {images.map((image, index) => (
             <li key={`${image.name}-${index}`}>
               <Thumbnail image={image} />

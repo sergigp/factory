@@ -46,12 +46,12 @@
 - [x] `it("should refuse a file that is not one of those images")` (`app/images.test.ts`)
 - [x] `it("should refuse an image over 10 MiB")` (`app/images.test.ts`)
 - [x] `it("should keep the task added and not plan it if an image is refused")` (`NewTaskDialog.test.tsx`): the added state says "Not every image was attached." and planning is not started.
-- [ ] `it("should send feedback with the images picked")` (`apps/desktop/src/task/TaskAside.test.tsx`): images attached first, then the feedback.
-- [ ] `it("should answer a blocked task with the images picked")` (`TaskAside.test.tsx`)
-- [ ] `it("should keep the comment and the images if an image is refused")` (`TaskAside.test.tsx`): nothing else sent, the form kept.
-- [ ] `it("should show the task's images beside it")` (`TaskAside.test.tsx`): an "Images" list of "Open <name>" thumbnails, none for a task without images.
-- [ ] `it("should open an image at full size")` (`TaskAside.test.tsx`): a dialog titled with the name shows the image.
-- [ ] `it("should send answers with the images picked")` (`apps/desktop/src/task/QuestionsPanel.test.tsx`): images attached before the answers.
+- [x] `it("should send feedback with the images picked")` (`apps/desktop/src/task/TaskAside.test.tsx`): images attached first, then the feedback.
+- [x] `it("should answer a blocked task with the images picked")` (`TaskAside.test.tsx`)
+- [x] `it("should keep the comment and the images if an image is refused")` (`TaskAside.test.tsx`): nothing else sent, the form kept.
+- [x] `it("should show the task's images beside it")` (`TaskAside.test.tsx`): an "Images" list of "Open <name>" thumbnails, none for a task without images.
+- [x] `it("should open an image at full size")` (`TaskAside.test.tsx`): a dialog titled with the name shows the image.
+- [x] `it("should send answers with the images picked")` (`apps/desktop/src/task/QuestionsPanel.test.tsx`): images attached before the answers.
 - [x] `it("should attach an image as its bytes")` (`apps/desktop/src/api/http-factory.test.ts`): one POST to `…/attachments?name=` with the File as body and its content type.
 - [x] `it("should read an attachment as a blob")` (`http-factory.test.ts`)
 - [x] `it("should give a task detail the attachments of its status")` (`http-factory.test.ts`): `[]` when the status has none.
