@@ -81,6 +81,11 @@ pub fn read(path: &Path) -> anyhow::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// At most the last `bytes` of the file, as text.
+pub fn tail(path: &Path, _bytes: u64) -> anyhow::Result<String> {
+    read(path)
+}
+
 fn read_as(file: &Path, shown: &Path) -> anyhow::Result<TextFile> {
     Ok(TextFile {
         path: shown.display().to_string(),

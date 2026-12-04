@@ -2,7 +2,7 @@
 
 ## 1. Walking skeleton
 
-- [ ] 1.1 Create every type and signature of design.md's ## Types & Signatures and wire them end to end: `SessionUsage` (`from_log_tail` returns None), `SessionStart.usage` and `with_usage`, `TimelineEntry::Session.usage`, `text_files::tail` (reads the whole file), `TimelineFinder::sessions` calling `tail` and `from_log_tail`, `SessionUsageView` with the `micro_dollars` serde module and `TimelineEntryView::Session.usage`; TS `SessionUsage`, `AgentSession.usage` and the `session` timeline entry's `usage`, `sessionOf` copying it, the fake factory's sessions with `usage: null`, `task/usage.ts` (`phaseUsage` returns `[]`), `UsageSection` rendering nothing, placed in `TaskAside` above "History". Done when the workspace builds and `scripts/run-tests.sh --lint --rust --web` pass.
+- [x] 1.1 Create every type and signature of design.md's ## Types & Signatures and wire them end to end: `SessionUsage` (`from_log_tail` returns None), `SessionStart.usage` and `with_usage`, `TimelineEntry::Session.usage`, `text_files::tail` (reads the whole file), `TimelineFinder::sessions` calling `tail` and `from_log_tail`, `SessionUsageView` with the `micro_dollars` serde module and `TimelineEntryView::Session.usage`; TS `SessionUsage`, `AgentSession.usage` and the `session` timeline entry's `usage`, `sessionOf` copying it, the fake factory's sessions with `usage: null`, `task/usage.ts` (`phaseUsage` returns `[]`), `UsageSection` rendering nothing, placed in `TaskAside` above "History". Done when the workspace builds and `scripts/run-tests.sh --lint --rust --web` pass.
 
 ## 2. Behaviour (TDD)
 

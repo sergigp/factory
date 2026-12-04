@@ -1852,6 +1852,7 @@ fn it_should_log_how_a_session_ended() {
             ended: Some("the agent exited with status 1".to_string()),
             seconds: Some(0),
             outcome: None,
+            usage: None,
         }]
     );
 }
@@ -1903,6 +1904,7 @@ fn it_should_give_a_session_the_outcome_its_agent_reported() {
             ended: Some("the agent ended".to_string()),
             seconds: Some(0),
             outcome: Some("done".to_string()),
+            usage: None,
         }]
     );
 }
@@ -1932,6 +1934,7 @@ fn it_should_give_a_session_no_outcome_when_its_agent_reported_nothing() {
             ended: Some("the agent ran out of time and was stopped".to_string()),
             seconds: Some(0),
             outcome: None,
+            usage: None,
         }]
     );
 }
@@ -1953,6 +1956,7 @@ fn it_should_show_a_session_without_an_end_when_none_is_logged() {
             ended: None,
             seconds: None,
             outcome: None,
+            usage: None,
         }]
     );
 }
@@ -2142,6 +2146,7 @@ fn it_should_order_sessions_that_started_in_the_same_second() {
         ended: None,
         seconds: None,
         outcome: None,
+        usage: None,
     };
     assert_eq!(
         sessions(response),
@@ -2189,6 +2194,7 @@ fn it_should_give_each_session_only_the_outcome_reported_during_it() {
                 ended: Some("the agent ended".to_string()),
                 seconds: Some(5),
                 outcome: Some("done".to_string()),
+                usage: None,
             },
             TimelineEntryView::Session {
                 at: "2026-01-01T00:00:10+00:00".to_string(),
@@ -2197,6 +2203,7 @@ fn it_should_give_each_session_only_the_outcome_reported_during_it() {
                 ended: Some("the agent exited with status 1".to_string()),
                 seconds: Some(10),
                 outcome: None,
+                usage: None,
             },
         ]
     );
@@ -2225,6 +2232,7 @@ fn it_should_give_a_session_without_an_end_the_outcome_reported_before_the_next_
         ended: None,
         seconds: None,
         outcome: Some(outcome.to_string()),
+        usage: None,
     };
     assert_eq!(
         sessions(response),

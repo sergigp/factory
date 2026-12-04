@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::gate_view::GateCheckView;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_usage::SessionUsage;
 use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
 
 /// How far the detail of a failed check is indented, under its name.
@@ -34,6 +35,8 @@ pub enum TimelineEntryView {
         ended: Option<String>,
         seconds: Option<u64>,
         outcome: Option<String>,
+        #[serde(default)]
+        usage: Option<SessionUsageView>,
     },
     Gate {
         at: String,
@@ -46,6 +49,15 @@ pub enum TimelineEntryView {
         phase: String,
         message: String,
     },
+}
+
+/// What one agent session used; its cost in dollars on the wire.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionUsageView {
+    #[serde(with = "micro_dollars")]
+    pub cost_usd: u64,
+    pub output_tokens: u64,
+    pub cache_write_tokens: u64,
 }
 
 impl TimelineView {
@@ -79,6 +91,7 @@ impl From<TimelineEntry> for TimelineEntryView {
                 ended,
                 seconds,
                 outcome,
+                usage,
             } => Self::Session {
                 at: at.to_rfc3339(),
                 phase: phase.to_string(),
@@ -86,6 +99,7 @@ impl From<TimelineEntry> for TimelineEntryView {
                 ended,
                 seconds,
                 outcome: outcome.map(|outcome| outcome.to_string()),
+                usage: usage.map(SessionUsageView::from),
             },
             TimelineEntry::Gate {
                 at,
@@ -103,6 +117,16 @@ impl From<TimelineEntry> for TimelineEntryView {
                 phase: phase.to_string(),
                 message,
             },
+        }
+    }
+}
+
+impl From<SessionUsage> for SessionUsageView {
+    fn from(usage: SessionUsage) -> Self {
+        Self {
+            cost_usd: usage.cost_micros,
+            output_tokens: usage.output_tokens,
+            cache_write_tokens: usage.cache_write_tokens,
         }
     }
 }
@@ -147,6 +171,7 @@ impl fmt::Display for TimelineEntryView {
                 ended,
                 seconds,
                 outcome,
+                ..
             } => {
                 let ended = ended.as_deref().unwrap_or("no end recorded");
                 let duration = seconds
@@ -190,6 +215,22 @@ fn write_check(f: &mut fmt::Formatter<'_>, check: &GateCheckView) -> fmt::Result
         .try_for_each(|line| writeln!(f, "{DETAIL_INDENT}{line}"))
 }
 
+/// Micro-dollars written and read as a number of dollars.
+mod micro_dollars {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    const MICROS_PER_DOLLAR: f64 = 1_000_000.0;
+
+    pub fn serialize<S: Serializer>(micros: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f64(*micros as f64 / MICROS_PER_DOLLAR)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+        let dollars = f64::deserialize(deserializer)?;
+        Ok((dollars * MICROS_PER_DOLLAR).round() as u64)
+    }
+}
+
 /// An RFC 3339 time as `YYYY-MM-DD HH:MM:SS`; one shorter is shown as it is.
 fn when(at: &str) -> String {
     at.get(..19).unwrap_or(at).replace('T', " ")
@@ -210,6 +251,7 @@ mod tests {
                 ended: Some("the agent exited with status 1".to_string()),
                 seconds: Some(75),
                 outcome: None,
+                usage: None,
             }],
         };
 

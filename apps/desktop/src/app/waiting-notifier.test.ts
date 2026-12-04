@@ -412,6 +412,7 @@ function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>):
     ended: "the agent ended",
     seconds: 75,
     outcome: null,
+    usage: null,
     ...changes,
   };
 }

@@ -1,5 +1,6 @@
 use chrono::{DateTime, NaiveDateTime, Utc};
 
+use super::session_usage::SessionUsage;
 use super::task_log_entry::{LoggedCheck, TaskLogEntry, TaskLogEvent};
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
@@ -22,6 +23,7 @@ pub enum TimelineEntry {
         ended: Option<String>,
         seconds: Option<u64>,
         outcome: Option<Outcome>,
+        usage: Option<SessionUsage>,
     },
     Gate {
         at: DateTime<Utc>,
@@ -42,6 +44,7 @@ pub struct SessionStart {
     pub at: DateTime<Utc>,
     pub phase: Phase,
     pub log: String,
+    pub usage: Option<SessionUsage>,
 }
 
 impl SessionStart {
@@ -59,7 +62,12 @@ impl SessionStart {
             at: at.and_utc(),
             phase,
             log: name.to_string(),
+            usage: None,
         })
+    }
+
+    pub fn with_usage(self, usage: Option<SessionUsage>) -> Self {
+        Self { usage, ..self }
     }
 
     /// Which of the sessions that started in its second it is: 1 for
@@ -156,6 +164,7 @@ impl TimelineEntry {
             ended: end.as_ref().map(|(_, ended, _)| ended.clone()),
             seconds: end.map(|(_, _, seconds)| seconds),
             outcome,
+            usage: start.usage,
         }
     }
 
