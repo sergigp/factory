@@ -29,8 +29,9 @@ impl Pauses {
         resets_at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> Self {
+        let wait = resets_at.or(Some(now));
         Self {
-            usage_limit_resets_at: resets_at.or(Some(now)),
+            usage_limit_resets_at: wait.max(self.usage_limit_resets_at),
             ..self
         }
     }
@@ -127,5 +128,31 @@ mod tests {
             (pauses.covers("api"), pauses.covers("todo-cli")),
             (false, true)
         );
+    }
+
+    #[test]
+    fn it_should_keep_the_later_usage_limit_wait() {
+        let now = at("2026-12-04T17:00:00Z");
+        let until_half_past =
+            Pauses::default().waiting_for_usage_limit(Some(at("2026-12-04T19:30:00Z")), now);
+
+        let shorter = until_half_past
+            .clone()
+            .waiting_for_usage_limit(Some(at("2026-12-04T18:00:00Z")), now);
+        let longer = until_half_past.waiting_for_usage_limit(Some(at("2026-12-04T20:00:00Z")), now);
+
+        assert_eq!(
+            (shorter.usage_limit_wait(now), longer.usage_limit_wait(now)),
+            (
+                Some(at("2026-12-04T19:30:00Z")),
+                Some(at("2026-12-04T20:00:00Z"))
+            )
+        );
+    }
+
+    fn at(time: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(time)
+            .unwrap()
+            .with_timezone(&Utc)
     }
 }
