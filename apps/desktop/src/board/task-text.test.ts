@@ -257,6 +257,12 @@ it("should find the latest entry if the task came back to its phase", () => {
   expect(phaseEnteredAt(history, "planning")).toEqual("2026-12-01T11:20:00Z");
 });
 
+it("should take the creation for a task in the backlog", () => {
+  const history = [at("2026-12-01T09:00:00Z", entry("created", "backlog", "backlog"))];
+
+  expect(phaseEnteredAt(history, "backlog")).toEqual("2026-12-01T09:00:00Z");
+});
+
 it("should show as it is a history event it does not know", () => {
   expect(historySentence(entry("reopened", "closed", "backlog", "by hand"))).toEqual("reopened: by hand.");
 });

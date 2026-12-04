@@ -14,7 +14,7 @@
 - [x] `it("should find the latest entry if the task came back to its phase")` in `task-text.test.ts`.
 - [x] `it("should say just now for less than a minute in a phase")` in `time.test.ts`.
 - [x] `it("should show the phase of a cancelled task")` in `TaskAside.test.tsx`, replacing TaskScreen's "should show a cancelled task off the phases": "Cancelled", "In this phase: 4d", no "Phases" list.
-- [ ] `it("should take the creation for a task in the backlog")` in `task-text.test.ts`.
+- [x] `it("should take the creation for a task in the backlog")` in `task-text.test.ts`.
 - [ ] `it("should show the phase without the time if the history does not say when it entered it")` in `TaskAside.test.tsx`: subtitle-language-picker shows "Publishing" and no "In this phase" line.
 - [ ] `it("should find nothing if no entry moved the task into its phase")` in `task-text.test.ts`.
 

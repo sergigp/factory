@@ -53,7 +53,8 @@ export function phaseLabel(phase: Phase): string {
  * moved it there (from another phase), or of its `created` entry for the
  * backlog; undefined when the history does not say. */
 export function phaseEnteredAt(history: readonly HistoryEntry[], phase: Phase): string | undefined {
-  return [...history].reverse().find((entry) => entry.to === phase && entry.from !== entry.to)?.at;
+  const entered = (entry: HistoryEntry) => entry.to === phase && (entry.from !== entry.to || entry.event === "created");
+  return [...history].reverse().find(entered)?.at;
 }
 
 /** The task's entry in the scheduler's queue, or null when it waits in
