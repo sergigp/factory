@@ -104,4 +104,17 @@ mod tests {
             Ok("Add due dates to todos and a filter for overdue".to_string())
         );
     }
+
+    #[test]
+    fn it_should_fail_if_title_is_empty() {
+        let rejected: Vec<Result<TaskTitle, ValidationError>> = ["", "\n  \n", "\"\"", "**"]
+            .into_iter()
+            .map(TaskTitle::new)
+            .collect();
+
+        assert_eq!(
+            rejected,
+            vec![Err(ValidationError("task title must not be empty".to_string())); 4]
+        );
+    }
 }
