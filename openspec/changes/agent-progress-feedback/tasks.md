@@ -14,7 +14,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.4 [server] `it_should_give_a_task_of_a_project_not_ready_its_problem`: task and board views carry the `project-not-ready` message.
 - [x] 2.5 [server] `it_should_prefer_the_recorded_problem_over_not_ready`.
 - [x] 2.6 [server] `it_should_give_no_not_ready_problem_to_a_running_or_human_task`.
-- [ ] 2.7 [server] `it_should_publish_run_failed_after_changed_when_a_run_fails`: events `changed`, `run-failed`.
+- [x] 2.7 [server] `it_should_publish_run_failed_after_changed_when_a_run_fails`: events `changed`, `run-failed`.
 - [ ] 2.8 [server] `it_should_not_publish_run_failed_when_the_project_is_not_ready`.
 
 - [ ] 2.9 [board] `it("should say a time of today as hours and minutes")`: "11:42".

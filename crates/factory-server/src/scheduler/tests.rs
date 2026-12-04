@@ -766,11 +766,38 @@ fn it_should_leave_a_task_it_cannot_start_and_go_on_with_the_next() {
         all(&mut heard),
         vec![
             event("a-nowhere", EventKind::Changed),
+            event("a-nowhere", EventKind::RunFailed),
             event("b-next", EventKind::Changed),
             event("b-next", EventKind::AgentStarted),
             event("b-next", EventKind::AgentFinished),
             event("b-next", EventKind::Changed),
             event("b-next", EventKind::WaitsOnHuman),
+        ]
+    );
+}
+
+#[test]
+fn it_should_publish_run_failed_after_changed_when_a_run_fails() {
+    let dir = TestFactoryDir::new();
+    project(
+        &dir,
+        &[Task {
+            worktree_path: None,
+            ..waiting("a-nowhere", 0)
+        }],
+    );
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, Arc::new(InMemoryAgentRunner::with(vec![])), 3);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        all(&mut heard),
+        vec![
+            event("a-nowhere", EventKind::Changed),
+            event("a-nowhere", EventKind::RunFailed),
         ]
     );
 }
@@ -906,7 +933,13 @@ fn it_should_not_try_a_failing_task_again_because_other_tasks_changed() {
         .collect();
     assert_eq!(emptied, [true, true, true, true]);
     assert_eq!(started(&agents), vec!["b-next", "c-last"]);
-    assert_eq!(tried, vec![event("a-nowhere", EventKind::Changed)]);
+    assert_eq!(
+        tried,
+        vec![
+            event("a-nowhere", EventKind::Changed),
+            event("a-nowhere", EventKind::RunFailed),
+        ]
+    );
 }
 
 #[test]

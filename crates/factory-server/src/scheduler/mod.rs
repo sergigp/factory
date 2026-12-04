@@ -590,8 +590,11 @@ impl Scheduler {
             };
             let ended = self.run_task(&starting, &slug, &events);
             if let Err(error) = &ended {
-                self.remember_problem(&starting, error);
+                let recorded = self.remember_problem(&starting, error);
                 events.run_failed();
+                if recorded {
+                    self.publish(&starting.key, EventKind::RunFailed);
+                }
             }
             ended
         };
@@ -622,12 +625,12 @@ impl Scheduler {
     /// agent was stopped with the server, nor one of a project that is not
     /// ready: its readiness says when it is started again. The task is read before the
     /// problem is recorded, so a reading of the tasks made after it finds
-    /// the task as the run left it.
-    fn remember_problem(&self, starting: &Starting, error: &ApiError) {
+    /// the task as the run left it. Says whether a problem was recorded.
+    fn remember_problem(&self, starting: &Starting, error: &ApiError) -> bool {
         if [ALREADY_RUNNING, PROJECT_NOT_READY].contains(&error.code.as_ref())
             || self.state().stopping
         {
-            return;
+            return false;
         }
         let status = Query::Status {
             task: starting.key.task.clone(),
@@ -644,6 +647,7 @@ impl Scheduler {
             message: error.message.clone(),
         };
         state.problems.insert(starting.key.clone(), problem);
+        true
     }
 
     fn forget_problem(&self, key: &TaskKey) {
