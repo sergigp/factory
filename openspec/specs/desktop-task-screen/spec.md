@@ -230,7 +230,7 @@ The middle of the task screen SHALL offer two tabs, "Task" and "Logs", on every 
 - **THEN** the Logs tab stays shown with the task's logs read again
 
 ### Requirement: What the factory does with the task now
-The Logs tab SHALL start with a line saying where the task stands with the scheduler, from its status (see `scheduler`): "An agent has been at work for <elapsed>." while a run holds it and the task's `agent_started_at` is known, "An agent is at work." while a run holds it otherwise; "Waiting for an agent: <i> of <n> in the queue." when queued; "Waiting: the scheduler is paused." when its queue entry is paused; "No agent started: <problem>" in danger tone when it has a problem. A task in none of these SHALL get no line.
+The Logs tab SHALL start with a line saying where the task stands with the scheduler, from its status (see `scheduler`): "An agent has been at work for <elapsed>." while a run holds it and the task's `agent_started_at` is known, "An agent is at work." while a run holds it otherwise; "Waiting for an agent: <i> of <n> in the queue." when queued; "Waiting: the scheduler is paused." when its queue entry is paused; "Waiting: the Claude usage limit resets at <time>." when it is queued, not paused, and the scheduler's `usage_limit_resets_at` is set (the time as the app's clock times say it); "No agent started: <problem>" in danger tone when it has a problem. A task in none of these SHALL get no line.
 
 #### Scenario: Preflight refused
 - **WHEN** a task in planning is queued with problem "cannot run 'add-due-dates': no playbook declared for planning; set `playbook` under [planning] in the config"
@@ -243,6 +243,10 @@ The Logs tab SHALL start with a line saying where the task stands with the sched
 #### Scenario: Agent at work for a while
 - **WHEN** a run holds a task whose `agent_started_at` is 23 minutes ago
 - **THEN** the Logs tab starts with "An agent has been at work for 23 min."
+
+#### Scenario: Waiting for the usage limit
+- **WHEN** a task is queued, not paused, with no problem, and the scheduler's `usage_limit_resets_at` is today at 19:30 local time
+- **THEN** the Logs tab starts with "Waiting: the Claude usage limit resets at 19:30."
 
 ### Requirement: Timeline in the Logs tab
 The Logs tab SHALL list the task's timeline (see `task-timeline`) latest first, each entry with its time as the agent sessions show it and a sentence: a history entry as its history sentence; a session as "<Phase> agent: <how it ended>, <duration>, <reported outcome>" with "Open log"; a run failure as "Could not run: <message>" in danger tone; a gate as "Checks passed" or "Checks failed: <failed names>". A failure to read it as a danger notice.
