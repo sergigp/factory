@@ -314,6 +314,23 @@ it("should notify a project that stopped being ready", async () => {
   ]);
 });
 
+it("should notify a project that became ready again", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const readiness = readinessOf({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), readiness.factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  readiness.set(READY);
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "yarrtube", body: "Ready again: agents can start.", target: { project: "yarrtube", task: null } },
+  ]);
+});
+
 const NO_PLANNING_PLAYBOOK = "no playbook declared for planning; set `playbook` under [planning] in the config";
 
 /** A factory whose only project, yarrtube, is as ready as the test sets it. */
