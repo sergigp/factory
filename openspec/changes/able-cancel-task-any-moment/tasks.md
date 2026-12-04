@@ -30,8 +30,8 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/cancel.spec.js` — `test('a task whose agent is at work is cancelled from its screen and shows in Closed')`: agent holds in planning; cancel from the task screen; notice "Cancelled. The branch <slug> is kept."; card "Cancelled <date>" in the Closed column; `factory.status` has `phase: 'cancelled'` and `agent_running: false`.
-- [ ] `e2e-tests/tests/refusals.spec.js` — in the uncommitted-work cancel test, replace the "1 cancelled" link check with the card in the Closed column.
+- [x] `e2e-tests/tests/cancel.spec.js` — `test('a task whose agent is at work is cancelled from its screen and shows in Closed')`: agent holds in planning; cancel from the task screen; notice "Cancelled. The branch <slug> is kept."; card "Cancelled <date>" in the Closed column; `factory.status` has `phase: 'cancelled'` and `agent_running: false`.
+- [x] `e2e-tests/tests/refusals.spec.js` — in the uncommitted-work cancel test, replace the "1 cancelled" link check with the card in the Closed column.
 
 ## Documentation
 
