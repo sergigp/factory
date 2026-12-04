@@ -59,7 +59,7 @@ impl TaskTitlerApi for TaskTitler {
 
     fn give(&self, slug: &TaskSlug, made: MadeTitle) -> Result<Task, TaskError> {
         let task = self.find(slug)?;
-        if task.title.is_some() {
+        if task.title.is_some() || task.description != made.from {
             return Ok(task);
         }
         let titled = task.with_title(made.title);
@@ -87,5 +87,41 @@ impl TaskTitler {
 
     fn prompt(description: &TaskDescription) -> String {
         format!("{TITLE_PROMPT}{description}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::{now, slug, some_task, task_repository};
+
+    /// The race cannot be reached through `Title`: the description changes
+    /// between the agent's answer and the title being stored.
+    #[test]
+    fn it_should_skip_giving_a_title_made_from_an_older_description() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[some_task()]);
+        let titler = TaskTitler::new(
+            tasks.clone(),
+            Arc::new(InMemoryAppAgent::answering("Due dates")),
+        );
+        let made = titler.make(&slug()).unwrap().unwrap();
+        let edited = some_task()
+            .edit(
+                TaskDescription::new("Add due dates and an overdue filter").unwrap(),
+                now(),
+            )
+            .unwrap();
+        tasks.save(&edited).unwrap();
+
+        let response = titler.give(&slug(), made);
+
+        assert!(
+            matches!(&response, Ok(task) if *task == edited),
+            "{response:?}"
+        );
+        assert_eq!(tasks.list().unwrap(), vec![edited]);
     }
 }

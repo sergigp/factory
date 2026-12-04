@@ -12,7 +12,7 @@
 - [x] `it_should_edit_a_backlog_task` (`crates/factory-cli/src/cli/edit.rs`): the verb edits through the client.
 - [x] `it_should_answer_every_command_as_the_api_does` (`crates/factory-cli/src/cli/http_transport.rs`): add `Command::Edit` on a backlog task, before it is planned, to `commands()` and `commands_on()`; HTTP answers as the API does.
 - [x] `it_should_title_an_edited_task_again` (`crates/factory-server/src/http/tests.rs`): `POST …/edit` answers untitled, then the server titles the task from its new description and publishes `changed`.
-- [ ] `it_should_skip_giving_a_title_made_from_an_older_description` (`crates/factory-core/src/domain/services/task_titler.rs`): `give` drops a title whose `from` is no longer the task's description.
+- [x] `it_should_skip_giving_a_title_made_from_an_older_description` (`crates/factory-core/src/domain/services/task_titler.rs`): `give` drops a title whose `from` is no longer the task's description.
 - [ ] `it("should edit the description of a backlog task")` (`apps/desktop/src/task/TaskAside.test.tsx`): "Edit description", "Save description" edits the task, says "Description saved." and shows the new description.
 - [ ] `it("should say the description was edited")` (`apps/desktop/src/board/task-text.test.ts`): `historySentence` of `edited` is "You edited the description."
 - [ ] `it("should not save a blank or unchanged description")` (`TaskAside.test.tsx`): "Save description" disabled when blank or unchanged.
