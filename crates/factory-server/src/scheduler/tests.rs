@@ -294,6 +294,43 @@ fn it_should_give_a_task_of_a_project_not_ready_its_problem() {
 }
 
 #[test]
+fn it_should_prefer_the_recorded_problem_over_not_ready() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(
+        &dir,
+        &[Task {
+            worktree_path: None,
+            ..waiting("a-nowhere", 0)
+        }],
+    );
+    let scheduler = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        3,
+    );
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    initialise_project(
+        &dir.home(),
+        PROJECT,
+        &dir.paths().root().display().to_string(),
+    );
+    scheduler.schedule();
+    let view = TaskView::from(tasks.list().unwrap().remove(0));
+    let task = scheduler.with_problems(PROJECT, Reply::Task(view.clone()));
+
+    assert_eq!(
+        task,
+        Reply::Task(TaskView {
+            problem: Some("task 'a-nowhere' has no worktree to work in".to_string()),
+            ..view
+        })
+    );
+}
+
+#[test]
 fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
