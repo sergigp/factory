@@ -11,7 +11,7 @@
 - [x] `it("should find when the task entered its phase")` in `task-text.test.ts`: latest entry into the phase from another phase, same-phase entries ignored.
 - [x] `it("should say the time in a phase in days, hours and minutes, leaving out zero parts")` in `time.test.ts`.
 - [x] `it("should count the time in the phase from when the task went back to it")` in `TaskAside.test.tsx`: "Planning" and "In this phase: just now" after feedback.
-- [ ] `it("should find the latest entry if the task came back to its phase")` in `task-text.test.ts`.
+- [x] `it("should find the latest entry if the task came back to its phase")` in `task-text.test.ts`.
 - [ ] `it("should say just now for less than a minute in a phase")` in `time.test.ts`.
 - [ ] `it("should show the phase of a cancelled task")` in `TaskAside.test.tsx`, replacing TaskScreen's "should show a cancelled task off the phases": "Cancelled", "In this phase: 4d", no "Phases" list.
 - [ ] `it("should take the creation for a task in the backlog")` in `task-text.test.ts`.
