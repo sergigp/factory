@@ -42,6 +42,10 @@ it("should say a time of an earlier day with its date and time", () => {
   expect(clock(new Date(2026, 11, 3, 18, 2).toISOString(), TODAY)).toEqual("3 Dec 18:02");
 });
 
+it("should say a time of an earlier year with its year", () => {
+  expect(clock(new Date(2025, 10, 28, 9, 15).toISOString(), TODAY)).toEqual("28 Nov 2025 09:15");
+});
+
 it("should refresh the current time every half minute", () => {
   vi.useFakeTimers({ now: NOW });
   const { result } = renderHook(() => useNow());
