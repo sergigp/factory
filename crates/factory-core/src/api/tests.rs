@@ -612,6 +612,43 @@ fn it_should_fail_to_edit_a_task_that_started_planning() {
 }
 
 #[test]
+fn it_should_fail_to_edit_if_description_is_blank() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[some_task()]);
+    let command = Command::Edit {
+        task: task(),
+        description: "  ".to_string(),
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "task description must not be empty"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_fail_to_edit_a_missing_task() {
+    let dir = TestFactoryDir::new();
+    let command = Command::Edit {
+        task: task(),
+        description: "Add due dates and an overdue filter".to_string(),
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+    );
+}
+
+#[test]
 fn it_should_title_a_task() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[some_task()]);

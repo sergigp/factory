@@ -7,8 +7,8 @@
 - [x] `it_should_edit_a_backlog_task` (`crates/factory-core/src/api/tests.rs`): `Edit` trims the description, clears the title, records `edited` and bumps `updated_at`.
 - [x] `it_should_leave_the_task_as_it_was_if_the_description_is_the_same` (`api/tests.rs`): the same text once trimmed changes nothing.
 - [x] `it_should_fail_to_edit_a_task_that_started_planning` (`api/tests.rs`): `illegal-move` "cannot edit a task in planning", task unchanged.
-- [ ] `it_should_fail_to_edit_if_description_is_blank` (`api/tests.rs`): `invalid-input` "task description must not be empty".
-- [ ] `it_should_fail_to_edit_a_missing_task` (`api/tests.rs`): `not-found`.
+- [x] `it_should_fail_to_edit_if_description_is_blank` (`api/tests.rs`): `invalid-input` "task description must not be empty".
+- [x] `it_should_fail_to_edit_a_missing_task` (`api/tests.rs`): `not-found`.
 - [ ] `it_should_edit_a_backlog_task` (`crates/factory-cli/src/cli/edit.rs`): the verb edits through the client.
 - [ ] `it_should_answer_every_command_as_the_api_does` (`crates/factory-cli/src/cli/http_transport.rs`): add `Command::Edit` on a backlog task, before it is planned, to `commands()` and `commands_on()`; HTTP answers as the API does.
 - [ ] `it_should_title_an_edited_task_again` (`crates/factory-server/src/http/tests.rs`): `POST …/edit` answers untitled, then the server titles the task from its new description and publishes `changed`.
