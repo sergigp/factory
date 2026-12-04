@@ -7,7 +7,7 @@
 - [x] `it_should_title_a_task` (`crates/factory-core/src/api/tests.rs`): `Title` asks the app agent with the title prompt and stores the title, leaving `updated_at` and history as they were.
 - [x] `it_should_keep_the_first_non_empty_line_trimmed` (`domain/task/task_title.rs`): `TaskTitle::new` keeps the first non-empty line, trimmed.
 - [x] `it_should_strip_quotes_and_markdown_marks_from_the_ends` (`domain/task/task_title.rs`): quotes, backticks, `*` and `#` are stripped from the ends.
-- [ ] `it_should_cut_the_title_to_ten_words` (`domain/task/task_title.rs`): only the first 10 words are kept.
+- [x] `it_should_cut_the_title_to_ten_words` (`domain/task/task_title.rs`): only the first 10 words are kept.
 - [ ] `it_should_fail_if_title_is_empty` (`domain/task/task_title.rs`): nothing left is `ValidationError("task title must not be empty")`.
 - [ ] `it_should_skip_titling_if_the_task_has_a_title` (`api/tests.rs`): a titled task is answered as it is without asking the agent.
 - [ ] `it_should_fail_to_title_if_the_agent_fails` (`api/tests.rs`): an agent error is `title-failed` and the task is unchanged.

@@ -92,4 +92,16 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn it_should_cut_the_title_to_ten_words() {
+        let title = TaskTitle::new(
+            "\n\"Add due dates to todos and a filter for overdue ones in the list\"\nMore text",
+        );
+
+        assert_eq!(
+            title.map(|title| title.to_string()),
+            Ok("Add due dates to todos and a filter for overdue".to_string())
+        );
+    }
 }
