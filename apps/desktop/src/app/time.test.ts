@@ -50,6 +50,10 @@ it("should say elapsed times under a minute, in minutes and in hours", () => {
   expect([0.5, 23, 65].map((minutes) => elapsed(minutesBefore(NOW, minutes), NOW))).toEqual(["<1 min", "23 min", "1 h 05 min"]);
 });
 
+it("should say just now for less than a minute in a phase", () => {
+  expect([0, 0.5].map((minutes) => timeInPhase(minutesBefore(NOW, minutes), NOW))).toEqual(["just now", "just now"]);
+});
+
 it("should say the time in a phase in days, hours and minutes, leaving out zero parts", () => {
   expect([1, 59, 60, 65, 24 * 60, 24 * 60 + 3 * 60, 2 * 24 * 60 + 3 * 60 + 5].map((minutes) => timeInPhase(minutesBefore(NOW, minutes), NOW))).toEqual([
     "1m",
