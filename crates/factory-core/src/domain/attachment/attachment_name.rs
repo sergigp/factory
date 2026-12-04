@@ -1,5 +1,4 @@
 use std::fmt;
-use std::path::Path;
 
 use super::media_type::MediaType;
 
@@ -31,7 +30,11 @@ impl AttachmentName {
     /// A stored file's name, when it is one (`<digits>-<rest>.<known ext>`);
     /// `None` for any other file.
     pub fn parse(stored: &str) -> Option<Self> {
-        let (digits, _) = stored.split_once('-')?;
+        let (digits, rest) = stored.split_once('-')?;
+        if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) || rest.is_empty() {
+            return None;
+        }
+        stored_media_type(stored)?;
         Some(Self {
             number: digits.parse().ok()?,
             file_name: stored.to_string(),
@@ -58,12 +61,13 @@ impl fmt::Display for AttachmentName {
 }
 
 /// The given name's file name without folders and extension, lowercased,
-/// with runs of other than `a-z0-9` as one `-`, and `-` trimmed.
+/// with runs of other than `a-z0-9` as one `-`, `-` trimmed, cut to 40
+/// chars; `image` when nothing is left.
 fn stem(given: &str) -> String {
-    let file_stem = Path::new(given)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or(FALLBACK_STEM)
+    let file_name = given.rsplit(['/', '\\']).next().unwrap_or(given);
+    let file_stem = file_name
+        .rsplit_once('.')
+        .map_or(file_name, |(stem, _)| stem)
         .to_lowercase();
     let safe = file_stem
         .split(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit())
@@ -71,7 +75,10 @@ fn stem(given: &str) -> String {
         .collect::<Vec<_>>()
         .join("-");
     let cut: String = safe.chars().take(MAX_STEM_CHARS).collect();
-    cut.trim_end_matches('-').to_string()
+    match cut.trim_end_matches('-') {
+        "" => FALLBACK_STEM.to_string(),
+        stem => stem.to_string(),
+    }
 }
 
 /// The media type a stored name's extension stands for.
@@ -138,6 +145,50 @@ mod tests {
                 "02-my-mockup-v2.jpg".to_string(),
                 "02-c-shots-nder-the-hood.jpg".to_string(),
                 format!("02-{}.jpg", "a".repeat(40)),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_name_an_image_without_a_usable_name_image() {
+        let names: Vec<String> = ["", ".png", "???.gif", "/tmp/.gif"]
+            .into_iter()
+            .map(|given| AttachmentName::numbered(1, given, MediaType::Gif).to_string())
+            .collect();
+
+        assert_eq!(names, vec!["01-image.gif".to_string(); 4]);
+    }
+
+    #[test]
+    fn it_should_read_a_stored_name() {
+        let stored: Vec<Option<(u32, MediaType, String)>> = [
+            "02-my-mockup-v2.jpg",
+            "10-c.webp",
+            "notes.txt",
+            "x.png",
+            "02-a.bmp",
+            "ab-c.png",
+            "-c.png",
+            ".01-a.png.tmp",
+        ]
+        .into_iter()
+        .map(|name| {
+            AttachmentName::parse(name)
+                .map(|name| (name.number(), name.media_type(), name.to_string()))
+        })
+        .collect();
+
+        assert_eq!(
+            stored,
+            vec![
+                Some((2, MediaType::Jpeg, "02-my-mockup-v2.jpg".to_string())),
+                Some((10, MediaType::Webp, "10-c.webp".to_string())),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             ]
         );
     }
