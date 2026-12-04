@@ -8,9 +8,11 @@ export function PhasePath({ history }: { history: HistoryEntry[] }) {
     return null;
   }
   return (
-    <ol aria-label="Phase path">
-      {steps.map((step) => (
-        <li key={`${step.phase}-${step.pass}`}>{stepLabel(step)}</li>
+    <ol className="phase-path small muted" aria-label="Phase path">
+      {steps.map((step, index) => (
+        <li key={`${step.phase}-${step.pass}`} aria-current={index === steps.length - 1 ? "step" : undefined}>
+          {stepLabel(step)}
+        </li>
       ))}
     </ol>
   );

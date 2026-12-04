@@ -110,6 +110,19 @@ it("should count the time in the phase from when the task went back to it", asyn
   expect(phaseLines()).toEqual(["Planning", "In this phase: just now"]);
 });
 
+it("should show the phases the task went through, with the pass of a phase it came back to", async () => {
+  await theFake().feedback("todo-cli", "add-due-dates", "Accept words like tomorrow");
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  const path = screen.queryByRole("list", { name: "Phase path" });
+  expect([
+    within(path ?? document.createElement("ol")).queryAllByRole("listitem").map((step) => step.textContent),
+    path?.querySelector('[aria-current="step"]')?.textContent,
+  ]).toEqual([["Backlog", "Planning", "Ready to build", "Planning · 2nd pass"], "Planning · 2nd pass"]);
+});
+
 it("should show the phase of a cancelled task", async () => {
   const user = await renderApp();
 
@@ -676,9 +689,11 @@ function taskLines(): string[] {
   return Array.from(task?.querySelectorAll("p") ?? []).map((line) => line.textContent ?? "");
 }
 
-/** What the side's "Phase" section says, line by line. */
+/** What the side's "Phase" section says, line by line, without its phase path. */
 function phaseLines(): string[] {
-  return Array.from(screen.getByRole("region", { name: "Phase" }).children).map((line) => line.textContent ?? "");
+  return Array.from(screen.getByRole("region", { name: "Phase" }).children)
+    .filter((line) => line.getAttribute("aria-label") !== "Phase path")
+    .map((line) => line.textContent ?? "");
 }
 
 function aside(): HTMLElement {
