@@ -29,7 +29,7 @@
 - [x] `it("should keep the file chosen when the task's need changes")` (TaskScreen): the Change section lives outside the keyed panel.
 - [x] `it("should give a building task its progress from its task list")` (fake-factory): the fake's board fills `plan_progress` with `taskListProgress`.
 - [x] `it("should read the board again every 5 seconds while an agent builds")` (useBoard): `watchWhile` with `anyAgentBuilding` schedules a read every `WATCH_EVERY_MS`.
-- [ ] `it("should stop reading the board on a timer once no agent builds")` (useBoard): no timer once `watchWhile` is false.
+- [x] `it("should stop reading the board on a timer once no agent builds")` (useBoard): no timer once `watchWhile` is false.
 - [ ] `it("should read a task again every 5 seconds while its agent runs")` (useBoard): `useTaskDetail` watches `agent_running`.
 - [ ] Readability CSS in `App.css`: ticked checklist items muted and struck through, heading sizes by level with a rule above `h2`, the card's progress bar (visual only; checked in Verification).
 

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type ProjectBoard, type TaskDetail } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
@@ -64,11 +64,8 @@ it("should fail to load a task that is not there", async () => {
 });
 
 it("should read the board again every 5 seconds while an agent builds", async () => {
-  vi.useFakeTimers();
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  const reads = vi.spyOn(theFake(), "board");
+  onFakeTime();
+  const reads = spied("board");
   renderHook(() => useBoard());
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
@@ -77,9 +74,42 @@ it("should read the board again every 5 seconds while an agent builds", async ()
   expect(reads).toHaveBeenCalledTimes(3);
 });
 
+it("should stop reading the board on a timer once no agent builds", async () => {
+  onFakeTime();
+  renderHook(() => useBoard());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+  const cancelled = theFake().cancel("todo-cli", "export-list-as-json", true);
+  await vi.advanceTimersByTimeAsync(2 * ANSWERED);
+  await cancelled;
+  const reads = spied("board");
+
+  await vi.advanceTimersByTimeAsync(3 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).not.toHaveBeenCalled();
+});
+
 it("should say an error by its message, and anything else as it is", () => {
   expect([messageOf(new Refusal("refused")), messageOf("text"), messageOf(42)]).toEqual(["refused", "text", "42"]);
 });
+
+/** Time is the test's own until it ends; what is mounted is unmounted
+ * first, so no timer it set outlives the test. */
+function onFakeTime() {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+}
+
+/** Counts the fake's answers to `verb`, until the test ends. */
+function spied(verb: "board" | "task") {
+  const spy = vi.spyOn(theFake(), verb);
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+  return spy;
+}
 
 function projectNames(board: Loaded<ProjectBoard[]>): string[] {
   return board.status === "loaded" ? board.value.map((project) => project.name) : [];
