@@ -36,7 +36,7 @@
 ## End to end
 
 - [x] Fake agent (`e2e-tests/fakes/agent.mjs`): planning behaviour `plan-with-tasks` (proposal.md, design.md, tasks.md with 3 boxes in `plan/<slug>/`) and building behaviour `tick-and-hold` (ticks one box, commits, holds until released, then ticks the rest, commits and reports done).
-- [ ] `tests/build-progress.spec.js` `'the board and the task follow a build as it ticks its tasks'`: card "1 of 3 tasks done", task screen tabs proposal.md, design.md, "tasks.md · 1/3", then the task leaves building after release.
+- [x] `tests/build-progress.spec.js` `'the board and the task follow a build as it ticks its tasks'`: card "1 of 3 tasks done", task screen tabs proposal.md, design.md, "tasks.md · 1/3", then the task leaves building after release.
 - [ ] `tests/findings.spec.js`: add the step that the task waiting on findings shows the region "Change" with its plan's tabs below the findings.
 
 ## Verification
