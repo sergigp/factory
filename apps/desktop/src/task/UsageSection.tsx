@@ -1,5 +1,7 @@
 import type { AgentSession } from "../api/factory";
-import { phaseUsage } from "./usage";
+import { lasted } from "../app/time";
+import { phaseLabel } from "../board/task-text";
+import { dollars, phaseUsage } from "./usage";
 
 /** What the task's agents used, per phase and in total; nothing without sessions. */
 export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
@@ -7,5 +9,19 @@ export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
   if (rows.length === 0) {
     return null;
   }
-  return null;
+  return (
+    <section className="field">
+      <h2 className="label">Usage</h2>
+      <ol className="usage">
+        {rows.map((row) => (
+          <li key={row.phase}>
+            <span className="usage-head">
+              <span className="strong">{row.phase === "total" ? "Total" : phaseLabel(row.phase)}</span>
+              {` · ${lasted(row.seconds)} · ${dollars(row.costUsd)}`}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }

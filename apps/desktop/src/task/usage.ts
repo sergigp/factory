@@ -1,4 +1,4 @@
-import type { AgentSession, Phase } from "../api/factory";
+import { PHASES, type AgentSession, type Phase } from "../api/factory";
 
 /** What the agent sessions of one phase used, or of all of them for "total". */
 export interface PhaseUsage {
@@ -15,7 +15,12 @@ export interface PhaseUsage {
 /** One row per phase an agent worked in, in pipeline order, then the
  * total; none without sessions. */
 export function phaseUsage(sessions: AgentSession[]): PhaseUsage[] {
-  return sessions.flatMap(() => []);
+  if (sessions.length === 0) {
+    return [];
+  }
+  const phases = PHASES.filter((phase) => sessions.some((session) => session.phase === phase));
+  const rows = phases.map((phase) => summed(phase, sessions.filter((session) => session.phase === phase)));
+  return [...rows, summed("total", sessions)];
 }
 
 /** A token count: "512", "60.3k", "1.3M". */
@@ -25,5 +30,16 @@ export function tokenCount(count: number): string {
 
 /** A cost in dollars: "$4.23". */
 export function dollars(usd: number): string {
-  return `$${usd}`;
+  return `$${usd.toFixed(2)}`;
+}
+
+function summed(phase: Phase | "total", sessions: AgentSession[]): PhaseUsage {
+  return {
+    phase,
+    seconds: sessions.reduce((sum, session) => sum + (session.seconds ?? 0), 0),
+    costUsd: sessions.reduce((sum, session) => sum + (session.usage?.cost_usd ?? 0), 0),
+    outputTokens: 0,
+    cacheWriteTokens: 0,
+    withoutCost: 0,
+  };
 }

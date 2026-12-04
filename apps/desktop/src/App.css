@@ -616,6 +616,19 @@ textarea.input {
   list-style: none;
 }
 
+.usage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.usage li {
+  display: flex;
+  flex-direction: column;
+}
+
 .history li {
   display: flex;
   gap: 10px;

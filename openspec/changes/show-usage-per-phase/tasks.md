@@ -14,7 +14,7 @@
 - [x] 2.6 `api/tests.rs`: `it_should_print_a_session_line_the_same_with_usage`: the text form of a session with usage equals the one without.
 - [x] 2.7 `factory-server` `http/tests.rs`: `it_should_answer_the_timeline_with_the_usage_of_each_session`: `usage` is `{"cost_usd": 1.04, "output_tokens": 9982, "cache_write_tokens": 59690}`, and `null` for a log without a result line.
 - [x] 2.8 `http-factory.test.ts`: `it("should read the usage of each session from the timeline")`: usage copied; a session entry with no `usage` key reads as null.
-- [ ] 2.9 `TaskAside.test.tsx`: `it("should show the usage of each phase above the history, with a total")`: planning 300 s $1.50 and 420 s $2.73, building 3900 s $7.40 → "Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63", the section before "History".
+- [x] 2.9 `TaskAside.test.tsx`: `it("should show the usage of each phase above the history, with a total")`: planning 300 s $1.50 and 420 s $2.73, building 3900 s $7.40 → "Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63", the section before "History".
 - [ ] 2.10 `TaskAside.test.tsx`: `it("should say the tokens of a phase in thousands and millions")`: "60.3k output · 224.8k cache write" and "512 output · 1.3M cache write".
 - [ ] 2.11 `TaskAside.test.tsx`: `it("should mark the cost of a phase with a run without a cost yet")`: a killed building session without usage → "$7.40+" with title "1 run without a cost yet", the Total cost ends in "+".
 - [ ] 2.12 `TaskAside.test.tsx`: `it("should count an agent at work as a run without a cost yet")`: a verification session at work → "$0.00+".
