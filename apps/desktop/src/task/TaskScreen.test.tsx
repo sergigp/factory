@@ -130,6 +130,18 @@ it("should say a backlog task has no plan files yet", async () => {
   ]);
 });
 
+it("should keep the file chosen when the task's need changes", async () => {
+  const user = await renderApp();
+  await openTask(user, "Give each todo a priority and sort by it.");
+  await user.click(screen.getByRole("tab", { name: "design.md" }));
+
+  await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "leave" }, comment: "" });
+
+  await screen.findByRole("heading", { level: 1, name: /^Agent is verifying/ });
+  const change = screen.getByRole("region", { name: "Change" });
+  expect(within(change).getByRole("tab", { selected: true }).textContent).toEqual("design.md");
+});
+
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");

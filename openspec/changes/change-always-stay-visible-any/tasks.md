@@ -26,7 +26,7 @@
 - [x] `it("should show the change below the findings")` (TaskScreen).
 - [x] `it("should show the change below the checks")` (TaskScreen).
 - [x] `it("should say a backlog task has no plan files yet")` (TaskScreen): the Change section's empty message; the overview no longer renders its own plan viewer.
-- [ ] `it("should keep the file chosen when the task's need changes")` (TaskScreen): the Change section lives outside the keyed panel.
+- [x] `it("should keep the file chosen when the task's need changes")` (TaskScreen): the Change section lives outside the keyed panel.
 - [ ] `it("should give a building task its progress from its task list")` (fake-factory): the fake's board fills `plan_progress` with `taskListProgress`.
 - [ ] `it("should read the board again every 5 seconds while an agent builds")` (useBoard): `watchWhile` with `anyAgentBuilding` schedules a read every `WATCH_EVERY_MS`.
 - [ ] `it("should stop reading the board on a timer once no agent builds")` (useBoard): no timer once `watchWhile` is false.
