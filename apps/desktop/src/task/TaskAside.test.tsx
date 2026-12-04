@@ -31,6 +31,14 @@ it("should show the task's details and its history, the latest first", async () 
   ]);
 });
 
+it("should show the task's phase and how long it has been in it", async () => {
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  expect(phaseLines()).toEqual(["Ready to build", "In this phase: 25m"]);
+});
+
 it("should approve the plan and go back to the board", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
@@ -261,6 +269,11 @@ it("should offer only to remove the record of a closed task", async () => {
 function moveLines(): string[] {
   const move = document.querySelector(".split-aside .move");
   return Array.from(move?.children ?? []).map((line) => line.textContent ?? "");
+}
+
+/** What the side's "Phase" section says, line by line. */
+function phaseLines(): string[] {
+  return Array.from(screen.getByRole("region", { name: "Phase" }).children).map((line) => line.textContent ?? "");
 }
 
 function aside(): HTMLElement {

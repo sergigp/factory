@@ -47,7 +47,8 @@ export function fullTime(iso: string): string {
 
 /** How long since `iso`, to the minute: "just now", "1m", "1h 5m", "2d 3h". */
 export function timeInPhase(iso: string, now: Date): string {
-  return "just now";
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  return `${minutes}m`;
 }
 
 /** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */
