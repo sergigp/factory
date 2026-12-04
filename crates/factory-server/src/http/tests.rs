@@ -967,13 +967,13 @@ fn it_should_attach_an_image_sent_as_its_bytes() {
     let server = serve(api(&dir));
     let mut events = listen(&server);
 
-    let response = answer::<AttachmentView>(upload(
+    let response = upload::<AttachmentView>(
         &server,
         &dir,
         "screenshot.png",
         Some("image/png"),
         &image(4),
-    ));
+    );
 
     assert_eq!(response, (200, attached_view(&dir, "01-screenshot.png", 4)));
     assert_eq!(stored_image(&dir, "01-screenshot.png"), image(4));
@@ -988,13 +988,13 @@ fn it_should_attach_an_image_larger_than_a_json_body() {
     let server = serve(api(&dir));
     let three_mib = 3 * 1024 * 1024;
 
-    let response = answer::<AttachmentView>(upload(
+    let response = upload::<AttachmentView>(
         &server,
         &dir,
         "big.png",
         Some("image/png"),
         &image(three_mib),
-    ));
+    );
 
     assert_eq!(
         response,
@@ -1010,13 +1010,13 @@ fn it_should_fail_to_attach_a_body_over_10_mib() {
     task_repository(&dir, &[some_task()]);
     let server = serve(api(&dir));
 
-    let response = answer::<ApiError>(upload(
+    let response = upload::<ApiError>(
         &server,
         &dir,
         "huge.png",
         Some("image/png"),
         &image(10 * 1024 * 1024 + 1),
-    ));
+    );
 
     assert_eq!(
         response,
@@ -1038,7 +1038,7 @@ fn it_should_fail_to_attach_a_body_without_a_media_type() {
     task_repository(&dir, &[some_task()]);
     let server = serve(api(&dir));
 
-    let response = answer::<ApiError>(upload(&server, &dir, "screenshot.png", None, &image(4)));
+    let response = upload::<ApiError>(&server, &dir, "screenshot.png", None, &image(4));
 
     assert_eq!(
         response,
@@ -1059,14 +1059,13 @@ fn it_should_serve_an_attachment_with_its_media_type() {
     config_repository(&dir, &some_config());
     task_repository(&dir, &[some_task()]);
     let server = serve(api(&dir));
-    upload(
+    upload::<AttachmentView>(
         &server,
         &dir,
         "screenshot.png",
         Some("image/png"),
         &image(4),
-    )
-    .unwrap();
+    );
 
     let found = response_of(
         with(
@@ -2530,24 +2529,26 @@ fn post<T: DeserializeOwned>(
 }
 
 /// Sends `content` to the task's upload route as its body, with its media
-/// type when there is one.
-fn upload(
+/// type when there is one; the status and the view or refusal answered.
+fn upload<T: DeserializeOwned>(
     server: &RunningServer,
     dir: &TestFactoryDir,
     name: &str,
     media_type: Option<&str>,
     content: &[u8],
-) -> Result<ureq::Response, ureq::Error> {
+) -> (u16, T) {
     let request = with(
         ureq::post(&url(server, "/projects/-/tasks/add-due-dates/attachments")),
         &here(dir),
     )
     .query("name", name);
-    media_type
-        .map_or(request.clone(), |media_type| {
-            request.set("Content-Type", media_type)
-        })
-        .send_bytes(content)
+    answer(
+        media_type
+            .map_or(request.clone(), |media_type| {
+                request.set("Content-Type", media_type)
+            })
+            .send_bytes(content),
+    )
 }
 
 /// An image of `size` bytes.
