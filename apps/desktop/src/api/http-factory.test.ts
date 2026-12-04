@@ -201,6 +201,23 @@ it("should fail and close when the log stream errors", async () => {
   expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?name=gone.jsonl", body: undefined }]);
 });
 
+it("should fail when the log stream breaks off a log the server still has", async () => {
+  const logs = fakeLogStream();
+  const server = stubServer([answer(200, { slug: "add-tags", name: "20261201T101500Z-planning.jsonl", content: "one\ntwo\n" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents(), logs.open);
+  const heard: string[] = [];
+
+  factory.followLog("todo-cli", "add-tags", "20261201T101500Z-planning.jsonl", listenerOf(heard));
+  logs.say("one");
+  logs.fail();
+  await vi.waitFor(() => expect(heard).toEqual(["line one", "fail the factory server at http://lab:7777 stopped sending the log"]));
+
+  expect(logs.closed).toEqual(1);
+  expect(server.requests).toEqual([
+    { method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?name=20261201T101500Z-planning.jsonl", body: undefined },
+  ]);
+});
+
 it("should fail to close with the server's refusal and its code", async () => {
   const said = "the pull request of 'add-tags' is not merged; merge it first, or drop the task with `factory cancel add-tags`";
   const server = stubServer([answer(409, { error: said, code: "pull-request-not-merged" })]);
