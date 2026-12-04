@@ -64,7 +64,7 @@ use crate::test_support::{
     task_repository, without_playbooks,
 };
 use crate::views::advance_view::AdvanceView;
-use crate::views::attachment_view::AttachmentView;
+use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::gate_view::{GateCheckView, GateView};
@@ -2814,6 +2814,74 @@ fn it_should_list_the_attachments_in_the_task_status() {
     );
     assert_eq!(attachments_of(without_folder), vec![Some(vec![])]);
     assert_eq!(attachments_of(list), vec![None]);
+}
+
+#[test]
+fn it_should_read_an_attachment_by_its_name() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    attached(
+        &attachment_repository(&dir),
+        "screenshot.png",
+        MediaType::Png,
+    );
+
+    let response = api(&dir).query(
+        &here(&dir),
+        Query::Attachment {
+            task: task(),
+            name: "01-screenshot.png".to_string(),
+        },
+    );
+
+    assert_eq!(
+        response,
+        Ok(Reply::AttachmentContent(AttachmentContentView {
+            name: "01-screenshot.png".to_string(),
+            media_type: "image/png".to_string(),
+            content: image(),
+        }))
+    );
+}
+
+#[test]
+fn it_should_fail_to_read_an_attachment_the_task_does_not_list() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    attached(
+        &attachment_repository(&dir),
+        "screenshot.png",
+        MediaType::Png,
+    );
+
+    let refusals: Vec<Result<Reply, ApiError>> = ["../task.json", "09-nothing.png"]
+        .into_iter()
+        .map(|name| {
+            api(&dir).query(
+                &here(&dir),
+                Query::Attachment {
+                    task: task(),
+                    name: name.to_string(),
+                },
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        refusals,
+        vec![
+            Err(ApiError::new(
+                "attachment-not-found",
+                "attachment '../task.json' not found for task 'add-due-dates'"
+            )),
+            Err(ApiError::new(
+                "attachment-not-found",
+                "attachment '09-nothing.png' not found for task 'add-due-dates'"
+            )),
+        ]
+    );
 }
 
 /// The factory of the repository in `dir`, with nothing outside its files:

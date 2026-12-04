@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
 use crate::domain::attachment::attachment::Attachment;
-use crate::domain::attachment::attachment_name::AttachmentName;
-use crate::domain::attachment::media_type::MediaType;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
@@ -36,13 +34,18 @@ impl AttachmentFinderApi for AttachmentFinder {
         Ok(self.attachments.list(slug)?)
     }
 
-    fn read(&self, _slug: &TaskSlug, name: &str) -> Result<(Attachment, Vec<u8>), TaskError> {
-        Ok((
-            Attachment {
-                name: AttachmentName::numbered(1, name, MediaType::Png),
-                bytes: 0,
-            },
-            vec![],
-        ))
+    /// Only a name the task lists is read, so no other file of the task's
+    /// folder, nor any outside it, can be asked for.
+    fn read(&self, slug: &TaskSlug, name: &str) -> Result<(Attachment, Vec<u8>), TaskError> {
+        let attachment = self
+            .list(slug)?
+            .into_iter()
+            .find(|attachment| attachment.name.as_str() == name)
+            .ok_or_else(|| TaskError::AttachmentNotFound {
+                slug: slug.clone(),
+                name: name.to_string(),
+            })?;
+        let content = self.attachments.content(slug, &attachment.name)?;
+        Ok((attachment, content))
     }
 }
