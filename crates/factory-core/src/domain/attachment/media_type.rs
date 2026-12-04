@@ -98,4 +98,31 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn it_should_fail_to_parse_another_media_type() {
+        let refusals: Vec<Result<MediaType, ValidationError>> =
+            ["application/pdf", "image/bmp", "IMAGE/PNG", ""]
+                .into_iter()
+                .map(MediaType::parse)
+                .collect();
+
+        assert_eq!(
+            refusals,
+            vec![
+                Err(ValidationError(
+                    "an image must be PNG, JPEG, GIF or WebP, not 'application/pdf'".to_string()
+                )),
+                Err(ValidationError(
+                    "an image must be PNG, JPEG, GIF or WebP, not 'image/bmp'".to_string()
+                )),
+                Err(ValidationError(
+                    "an image must be PNG, JPEG, GIF or WebP, not 'IMAGE/PNG'".to_string()
+                )),
+                Err(ValidationError(
+                    "an image must be PNG, JPEG, GIF or WebP, not ''".to_string()
+                )),
+            ]
+        );
+    }
 }
