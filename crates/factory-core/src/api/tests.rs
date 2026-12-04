@@ -2745,6 +2745,39 @@ fn it_should_fail_to_attach_if_the_task_does_not_wait_on_a_human() {
     );
 }
 
+#[test]
+fn it_should_fail_to_attach_if_the_task_is_missing() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[]);
+
+    let response = api(&dir).execute(&here(&dir), attach("screenshot.png", "image/png"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+    );
+    assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_fail_to_attach_if_it_is_not_an_image() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+
+    let response = api(&dir).execute(&here(&dir), attach("notes.pdf", "application/pdf"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "an image must be PNG, JPEG, GIF or WebP, not 'application/pdf'"
+        ))
+    );
+    assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
+}
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
