@@ -15,6 +15,7 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
   const app = useApp();
   const [lines, setLines] = useState<string[]>([]);
   const [following, setFollowing] = useState<Following>({ status: "loading" });
+  const [raw, setRaw] = useState(false);
 
   useEffect(
     () =>
@@ -36,6 +37,9 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
       onClose={onClose}
       footer={
         <>
+          <button type="button" className="button" aria-pressed={raw} onClick={() => setRaw(!raw)}>
+            Raw
+          </button>
           <span className="grow" />
           <button type="button" className="button" onClick={onClose}>
             Close
@@ -46,9 +50,15 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
       {following.status === "loading" && <p className="muted">Loading…</p>}
       {following.status === "failed" && <p className="notice danger">{following.message}</p>}
       {following.status === "ended" && lines.length === 0 && <p className="muted">The session wrote nothing.</p>}
-      {(following.status === "reading" || following.status === "ended") && lines.length > 0 && (
-        <TranscriptView transcript={readTranscript(lines)} live={false} />
-      )}
+      {(following.status === "reading" || following.status === "ended") &&
+        lines.length > 0 &&
+        (raw ? (
+          <pre className="output log" aria-label={`Log ${log}`}>
+            {lines.join("\n")}
+          </pre>
+        ) : (
+          <TranscriptView transcript={readTranscript(lines)} live={false} />
+        ))}
     </Dialog>
   );
 }

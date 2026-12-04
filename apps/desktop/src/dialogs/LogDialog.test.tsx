@@ -46,6 +46,24 @@ it("should open a tool call to its input and result", async () => {
   expect(screen.queryByLabelText("Input")).not.toBeInTheDocument();
 });
 
+it("should show the raw log when Raw is on", async () => {
+  const user = userEvent.setup();
+  const log = "logs/20261201T115800-building.jsonl";
+  renderInApp(<LogDialog slug="shell-completions" log={log} onClose={() => undefined} />);
+  await screen.findByRole("list", { name: "Transcript" });
+
+  await user.click(screen.getByRole("button", { name: "Raw" }));
+
+  expect(screen.getByRole("button", { name: "Raw" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByLabelText(`Log ${log}`).textContent).toEqual((await linesOf("shell-completions", log)).join("\n"));
+  expect(screen.queryByRole("list", { name: "Transcript" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Raw" }));
+
+  expect(screen.getByRole("list", { name: "Transcript" })).toBeInTheDocument();
+  expect(screen.queryByLabelText(`Log ${log}`)).not.toBeInTheDocument();
+});
+
 it("should close", async () => {
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");
@@ -73,4 +91,16 @@ function entriesOf(dialog: HTMLElement): (string | null)[] {
   return within(within(dialog).getByRole("list", { name: "Transcript" }))
     .getAllByRole("listitem")
     .map((item) => item.textContent);
+}
+
+/** Every line of a fake log, as following it gives them. */
+function linesOf(slug: string, log: string): Promise<string[]> {
+  const lines: string[] = [];
+  return new Promise((resolve, reject) => {
+    theFake().followLog("todo-cli", slug, log, {
+      line: (text) => lines.push(text),
+      end: () => resolve(lines),
+      fail: (message) => reject(new Error(message)),
+    });
+  });
 }
