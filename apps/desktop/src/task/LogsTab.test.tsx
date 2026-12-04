@@ -30,6 +30,13 @@ it("should say why no agent started", async () => {
   ]);
 });
 
+it("should say for how long an agent has been at work in the Logs tab", async () => {
+  const started = new Date(Date.now() - 23 * 60_000).toISOString();
+  renderInApp(<LogsTab task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} />);
+
+  expect((await screen.findByText(/^An agent /).catch(() => null))?.textContent).toEqual("An agent has been at work for 23 min.");
+});
+
 it("should read the newest session without an end as running", async () => {
   renderInApp(<LogsTab task={await boardTask("export-list-as-json")} />);
 

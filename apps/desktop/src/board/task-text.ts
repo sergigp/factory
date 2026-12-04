@@ -226,11 +226,10 @@ export function outcomeWords(outcome: Outcome | null): string {
  * in it. A problem is said in danger tone: no agent will start until the
  * task changes or someone asks again. */
 export function schedulerLine(status: SchedulerStatus, project: string, slug: string, task: Task, now: Date): { text: string; danger: boolean } | null {
-  void task;
-  void now;
   const isTask = (entry: { project: string; task: string }) => entry.project === project && entry.task === slug;
   if (status.running.some(isTask)) {
-    return { text: "An agent is at work.", danger: false };
+    const text = task.agent_started_at === null ? "An agent is at work." : `An agent has been at work for ${elapsed(task.agent_started_at, now)}.`;
+    return { text, danger: false };
   }
   const place = status.queue.findIndex(isTask);
   const queued = status.queue[place];
