@@ -31,6 +31,8 @@ export interface FakeFactory extends Factory {
   /** The task carries `problem`, as when the scheduler could not start its
    * agent. */
   setProblem(project: string, slug: string, problem: string): void;
+  /** The task carries `title`, as when the server's title agent made it. */
+  setTitle(project: string, slug: string, title: string): void;
   /** The scheduler says `status` from now on, whatever the tasks are, as
    * when it queues or pauses tasks the fake would have started. */
   setScheduler(status: SchedulerStatus): void;
@@ -284,6 +286,9 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     },
     setProblem: (project, slug, problem) => {
       change(project, slug, (task) => ({ ...task, task: { ...task.task, problem } }));
+    },
+    setTitle: (project, slug, title) => {
+      change(project, slug, (task) => ({ ...task, task: { ...task.task, title } }));
     },
     setScheduler: (status) => {
       scheduled = status;

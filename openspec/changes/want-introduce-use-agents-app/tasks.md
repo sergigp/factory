@@ -21,7 +21,7 @@
 - [x] `it("should head a task with its title")` (`board/task-text.test.ts`): `taskHeading` returns the title.
 - [x] `it("should head a task with its description if it has no title")` (`board/task-text.test.ts`): `taskHeading` falls back to the description.
 - [x] `it("should show the title of a waiting task")` (`board/WaitingStrip.test.tsx`): the strip card's button reads the title.
-- [ ] `it("should head the task with its title and keep the description as tooltip")` (`task/TaskScreen.test.tsx`): header shows the title, tooltip and side the full description.
+- [x] `it("should head the task with its title and keep the description as tooltip")` (`task/TaskScreen.test.tsx`): header shows the title, tooltip and side the full description.
 - [ ] `it("should name the task by its title in the subtitle")` (`dialogs/CancelDialog.test.tsx`): subtitle "<title> · in <Phase>".
 - [ ] `it("should list a cancelled task by its title")` (`dialogs/CancelledDialog.test.tsx`): the list names the task by its title.
 

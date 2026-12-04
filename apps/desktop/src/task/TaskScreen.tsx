@@ -3,7 +3,7 @@ import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, typ
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useScheduler, useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, needWaitsOnYou, queueEntry, statusOf, type QueueEntry } from "../board/task-text";
+import { isWaitingOnYou, needOf, needWaitsOnYou, queueEntry, statusOf, taskHeading, type QueueEntry } from "../board/task-text";
 import { ChecksPanel, Sessions } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
@@ -109,7 +109,7 @@ function TaskTitle({ task, readiness, queued }: { task: Task; readiness: Readine
   return (
     <>
       <span className="title" title={task.description}>
-        {task.description}
+        {taskHeading(task)}
       </span>
       {needWaitsOnYou(needOf(task, readiness, queued)) ? (
         <span className="strong tone-human">Waiting on you</span>
