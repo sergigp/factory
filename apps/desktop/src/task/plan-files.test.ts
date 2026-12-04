@@ -39,6 +39,10 @@ it("should count ticked and open checkboxes", () => {
   ]);
 });
 
+it("should have no progress without checkboxes", () => {
+  expect(taskListProgress("## Tasks\n\n- write the code\n* test it\n")).toBeUndefined();
+});
+
 function file(path: string): PlanFile {
   return { path, markdown: "" };
 }
