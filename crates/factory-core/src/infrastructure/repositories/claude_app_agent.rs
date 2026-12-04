@@ -1,4 +1,7 @@
+use std::env;
 use std::time::Duration;
+
+use crate::infrastructure::shared::process;
 
 const MODEL: &str = "sonnet";
 const TIMEOUT: Duration = Duration::from_secs(120);
@@ -32,7 +35,19 @@ impl ClaudeAppAgent {
 
 impl AppAgent for ClaudeAppAgent {
     fn ask(&self, prompt: &str) -> anyhow::Result<String> {
-        Ok(String::new())
+        let arguments = [
+            "--print",
+            prompt,
+            "--output-format",
+            "text",
+            "--model",
+            MODEL,
+            "--permission-mode",
+            "dontAsk",
+        ];
+        let output =
+            process::run_within(&self.command, &arguments, &env::temp_dir(), self.timeout)?;
+        Ok(output.map(|output| output.stdout).unwrap_or_default())
     }
 }
 
@@ -73,5 +88,59 @@ impl AppAgent for InMemoryAppAgent {
         self.answer
             .clone()
             .map_err(|problem| anyhow::anyhow!(problem))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+
+    #[test]
+    fn it_should_ask_the_agent_with_no_tools_and_return_what_it_prints() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(
+            dir.path(),
+            "for argument in \"$@\"; do echo \"$argument\"; done",
+        );
+
+        let answer = ClaudeAppAgent::new(agent).ask("name this task");
+
+        assert_eq!(
+            answer.unwrap(),
+            "--print\nname this task\n--output-format\ntext\n--model\nsonnet\n\
+             --permission-mode\ndontAsk\n"
+        );
+    }
+
+    /// A program standing in for the agent's command, ready to run.
+    fn script(dir: &Path, body: &str) -> String {
+        let path: PathBuf = dir.join("agent.sh");
+        fs::write(
+            &path,
+            format!("#!/bin/sh\n[ -n \"$FACTORY_TEST_PROBE\" ] && exit 0\n{body}\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        wait_until_runnable(&path);
+        path.display().to_string()
+    }
+
+    /// A process another test forks while a script is being written
+    /// inherits the script's open file until it execs, and running the
+    /// script meanwhile fails with "Text file busy". Once it ran, nothing
+    /// holds it open any more. The probe runs the script without its body.
+    fn wait_until_runnable(script: &Path) {
+        const TEXT_FILE_BUSY: i32 = 26;
+        while let Err(error) = std::process::Command::new(script)
+            .env("FACTORY_TEST_PROBE", "1")
+            .output()
+        {
+            assert_eq!(error.raw_os_error(), Some(TEXT_FILE_BUSY), "{error}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
