@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { Refusal } from "../api/factory";
@@ -80,6 +80,24 @@ it("should add lines of a session at work as they come and say Live", async () =
   expect(screen.getByText("Live")).toBeInTheDocument();
 });
 
+it("should keep the newest line in view unless scrolled up", async () => {
+  const log = "logs/20261201T114600-building.jsonl";
+  renderInApp(<LogDialog slug="export-list-as-json" log={log} onClose={() => undefined} />);
+  await followed("export-list-as-json", log);
+  const view = scrollable(screen.getByRole("log", { name: "Session log" }), { height: 200, content: 1000 });
+
+  act(() => theFake().writeLog("todo-cli", "export-list-as-json", log, "one more line"));
+
+  expect(view.element.scrollTop).toEqual(1000);
+
+  view.element.scrollTop = 300;
+  fireEvent.scroll(view.element);
+  view.content = 1200;
+  act(() => theFake().writeLog("todo-cli", "export-list-as-json", log, "and another"));
+
+  expect(view.element.scrollTop).toEqual(300);
+});
+
 it("should stop following when closed", async () => {
   const log = "logs/20261201T114600-building.jsonl";
   const { unmount } = renderInApp(<LogDialog slug="export-list-as-json" log={log} onClose={() => undefined} />);
@@ -146,4 +164,21 @@ function linesOf(slug: string, log: string): Promise<string[]> {
 /** The dialog read the whole log of the session at work, and follows it. */
 async function followed(slug: string, log: string): Promise<void> {
   await vi.waitFor(() => expect(theFake().following("todo-cli", slug, log)).toEqual(1));
+}
+
+/** `element` as a box `height` tall over `content` that can change, which
+ * jsdom does not lay out. */
+function scrollable(element: HTMLElement, size: { height: number; content: number }) {
+  const view = { element, content: size.content };
+  let top = 0;
+  Object.defineProperty(element, "clientHeight", { configurable: true, get: () => size.height });
+  Object.defineProperty(element, "scrollHeight", { configurable: true, get: () => view.content });
+  Object.defineProperty(element, "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set: (value: number) => {
+      top = value;
+    },
+  });
+  return view;
 }

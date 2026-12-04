@@ -762,13 +762,11 @@ textarea.input {
 }
 
 .output.log {
-  max-height: 60vh;
-  overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.transcript {
+.log-view {
   max-height: 60vh;
   overflow-y: auto;
 }
