@@ -23,7 +23,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/titles.spec.js` `editing a backlog task gives it a new title`: add a task titled "Due dates", script the next title "Due dates and overdue filter", edit its description on the task screen, and see "You edited the description." and the new title on the Backlog card without a reload. Passes with `scripts/run-tests.sh --e2e`, as do the existing specs.
+- [x] `e2e-tests/tests/titles.spec.js` `editing a backlog task gives it a new title`: add a task titled "Due dates", script the next title "Due dates and overdue filter", edit its description on the task screen, and see "You edited the description." and the new title on the Backlog card without a reload. Passes with `scripts/run-tests.sh --e2e`, as do the existing specs.
 
 ## Documentation
 

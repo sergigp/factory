@@ -26,3 +26,27 @@ test('the board shows a task by the title the agent made', async ({ page, factor
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
   await expect(page.getByText(DESCRIPTION, { exact: true }).and(page.locator('p'))).toBeVisible()
 })
+
+test('editing a backlog task gives it a new title', async ({ page, factory }) => {
+  const edited = `${DESCRIPTION} Todos can be sorted by due date.`
+  factory.scriptTitle('Due dates')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Add the first task' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New task' })
+  await dialog.getByLabel('What do you want?').fill(DESCRIPTION)
+  await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
+  await dialog.getByRole('button', { name: 'Add to backlog' }).click()
+  const backlog = page.getByRole('region', { name: 'Backlog' })
+  await expect(backlog.getByRole('button', { name: 'Due dates', exact: true })).toBeVisible()
+
+  factory.scriptTitle('Due dates and overdue filter')
+  await backlog.getByRole('button', { name: 'Due dates', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit description' }).click()
+  await page.getByLabel('Description').fill(edited)
+  await page.getByRole('button', { name: 'Save description' }).click()
+
+  await expect(page.getByText(edited, { exact: true }).and(page.locator('p'))).toBeVisible()
+  await expect(page.getByText('You edited the description.')).toBeVisible()
+  await page.getByRole('button', { name: 'Board' }).click()
+  await expect(backlog.getByRole('button', { name: 'Due dates and overdue filter' })).toBeVisible()
+})
