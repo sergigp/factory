@@ -64,7 +64,7 @@ HttpFactory:
 - [x] 3.3 [log] `it("should fail and close when the log stream errors")`.
 
 Fake factory:
-- [ ] 3.4 [log] `it("should follow a fake log line by line, then end")`.
+- [x] 3.4 [log] `it("should follow a fake log line by line, then end")`.
 
 ## 4. Verification
 

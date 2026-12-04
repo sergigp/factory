@@ -1,6 +1,6 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { Refusal } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
 import { openTask, renderApp } from "../test-support/render-app";
@@ -24,13 +24,14 @@ it("should show the transcript of a session log", async () => {
     "The tests pass.",
   ]);
   expect(within(dialog).queryByText("Loading…")).not.toBeInTheDocument();
-  expect(within(dialog).queryByText("Live")).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(within(dialog).queryByText("Live")).not.toBeInTheDocument());
 });
 
 it("should open a tool call to its input and result", async () => {
   const user = userEvent.setup();
   renderInApp(<LogDialog slug="shell-completions" log="logs/20261201T115800-building.jsonl" onClose={() => undefined} />);
-  const call = await screen.findByRole("button", { name: "Bash cargo test" });
+  await screen.findByText("1m 15s · 3 turns · $0.42");
+  const call = screen.getByRole("button", { name: "Bash cargo test" });
 
   expect(call).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByLabelText("Input")).not.toBeInTheDocument();
@@ -51,7 +52,7 @@ it("should show the raw log when Raw is on", async () => {
   const user = userEvent.setup();
   const log = "logs/20261201T115800-building.jsonl";
   renderInApp(<LogDialog slug="shell-completions" log={log} onClose={() => undefined} />);
-  await screen.findByRole("list", { name: "Transcript" });
+  await screen.findByText("1m 15s · 3 turns · $0.42");
 
   await user.click(screen.getByRole("button", { name: "Raw" }));
 
@@ -68,7 +69,7 @@ it("should show the raw log when Raw is on", async () => {
 it("should add lines of a session at work as they come and say Live", async () => {
   const log = "logs/20261201T114600-building.jsonl";
   renderInApp(<LogDialog slug="export-list-as-json" log={log} onClose={() => undefined} />);
-  await screen.findByRole("list", { name: "Transcript" });
+  await followed("export-list-as-json", log);
 
   act(() =>
     theFake().writeLog("todo-cli", "export-list-as-json", log, JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t9", name: "Bash", input: { command: "cargo build" } }] } })),
@@ -82,8 +83,7 @@ it("should add lines of a session at work as they come and say Live", async () =
 it("should stop following when closed", async () => {
   const log = "logs/20261201T114600-building.jsonl";
   const { unmount } = renderInApp(<LogDialog slug="export-list-as-json" log={log} onClose={() => undefined} />);
-  await screen.findByText("Live");
-  expect(theFake().following("todo-cli", "export-list-as-json", log)).toEqual(1);
+  await followed("export-list-as-json", log);
 
   unmount();
 
@@ -93,7 +93,7 @@ it("should stop following when closed", async () => {
 it("should keep what was read when following fails", async () => {
   const log = "logs/20261201T114600-building.jsonl";
   renderInApp(<LogDialog slug="export-list-as-json" log={log} onClose={() => undefined} />);
-  await screen.findByText("Live");
+  await followed("export-list-as-json", log);
 
   act(() => theFake().breakLog("todo-cli", "export-list-as-json", log, "the factory server at http://lab:7777 does not answer"));
 
@@ -141,4 +141,9 @@ function linesOf(slug: string, log: string): Promise<string[]> {
       fail: (message) => reject(new Error(message)),
     });
   });
+}
+
+/** The dialog read the whole log of the session at work, and follows it. */
+async function followed(slug: string, log: string): Promise<void> {
+  await vi.waitFor(() => expect(theFake().following("todo-cli", slug, log)).toEqual(1));
 }

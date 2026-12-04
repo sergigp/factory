@@ -121,6 +121,22 @@ async function find(factory: Factory, slug: string, project = "dotfiles"): Promi
   return task;
 }
 
+it("should follow a fake log line by line, then end", async () => {
+  const factory = createFakeFactory(() => NOW);
+  const heard: string[] = [];
+  factory.followLog("todo-cli", "shell-completions", "logs/20261201T115800-building.jsonl", {
+    line: (text) => heard.push((JSON.parse(text) as { type: string }).type),
+    end: () => heard.push("end"),
+    fail: (message) => heard.push(`fail ${message}`),
+  });
+
+  await vi.advanceTimersByTimeAsync(150);
+  expect(heard).toEqual(["system"]);
+
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(heard).toEqual(["system", "assistant", "user", "assistant", "user", "assistant", "result", "end"]);
+});
+
 function summary(task: Task): string {
   return [
     task.phase,

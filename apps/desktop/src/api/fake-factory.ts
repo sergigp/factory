@@ -8,6 +8,8 @@ const AGENT_MS = 6000;
 /** How long the fake factory takes to answer, so loading states are seen. */
 const ANSWER_MS = 150;
 const CHECKS_MS = 1500;
+/** How long the fake takes between two lines of a log it sends. */
+const LINE_MS = 40;
 /** How long until somebody merges a pull request opened in this session.
  * Closing the task before that is refused, as the real factory does. */
 const MERGE_MS = 15_000;
@@ -205,22 +207,30 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     followLog: (project, slug, name, listener) => {
       const started = generation;
       const key = logKey(project, slug, name);
-      const timer = setTimeout(() => {
+      let timer: ReturnType<typeof setTimeout>;
+      /** The lines left to send, one at a time, then the end of a log no
+       * agent writes to any more, or else what its agent writes next. */
+      const send = (left: string[]) => {
         if (started !== generation) {
           return;
         }
+        const [next, ...rest] = left;
+        if (next !== undefined) {
+          listener.line(next);
+          timer = setTimeout(() => send(rest), LINE_MS);
+        } else if (exists(project, slug) && fakeTask.atWork(find(project, slug), name)) {
+          followers.set(key, new Set([...(followers.get(key) ?? []), listener]));
+        } else {
+          listener.end();
+        }
+      };
+      timer = setTimeout(() => {
         try {
           const refusal = refusals.get("followLog");
           if (refusal) {
             throw refusal;
           }
-          const task = find(project, slug);
-          [...fakeTask.logOf(task, name), ...(written.get(key) ?? [])].forEach((line) => listener.line(line));
-          if (fakeTask.atWork(task, name)) {
-            followers.set(key, new Set([...(followers.get(key) ?? []), listener]));
-          } else {
-            listener.end();
-          }
+          send([...fakeTask.logOf(find(project, slug), name), ...(written.get(key) ?? [])]);
         } catch (error) {
           listener.fail(error instanceof Error ? error.message : String(error));
         }
