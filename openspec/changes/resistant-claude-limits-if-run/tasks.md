@@ -19,7 +19,7 @@
 - [x] `it_should_run_a_task_by_name_while_waiting_for_the_usage_limit` (`scheduler/tests.rs`): `run` bypasses the wait.
 - [x] `it_should_stop_waiting_for_the_usage_limit_on_resume` (`scheduler/tests.rs`): resuming everything ends and unsaves the wait.
 - [x] `it_should_not_start_the_next_phase_while_waiting_for_the_usage_limit` (`scheduler/tests.rs`): a queue run ends before its next phase's agent while the wait holds.
-- [ ] `it_should_say_until_when_the_scheduler_waits_for_the_usage_limit` (`scheduler_view.rs`): the `limit:` line of the scheduler text.
+- [x] `it_should_say_until_when_the_scheduler_waits_for_the_usage_limit` (`scheduler_view.rs`): the `limit:` line of the scheduler text.
 - [ ] `it("should say a task waits for the usage limit to reset")` (`task-text.test.ts`): need `limited` and its status line, not waiting on you.
 - [ ] `it("should say a paused task waits for the scheduler while the usage limit holds")` (`task-text.test.ts`): paused wins over limited.
 - [ ] `it("should say in the scheduler line that the task waits for the usage limit")` (`task-text.test.ts`): the Logs tab's line.

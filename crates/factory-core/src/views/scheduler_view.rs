@@ -57,6 +57,12 @@ impl fmt::Display for SchedulerView {
                 self.paused_projects.join(", ")
             )?,
         }
+        if let Some(resets_at) = &self.usage_limit_resets_at {
+            writeln!(
+                f,
+                "limit:      the Claude usage limit was reached; agents start again at {resets_at}"
+            )?;
+        }
         writeln!(
             f,
             "agents:     {} at work, {} at once",
@@ -142,6 +148,26 @@ mod tests {
         assert_eq!(
             view.to_string(),
             "scheduler:  running\nagents:     0 at work, 3 at once\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_until_when_the_scheduler_waits_for_the_usage_limit() {
+        let view = SchedulerView {
+            max_agents: 3,
+            paused: false,
+            paused_projects: vec![],
+            usage_limit_resets_at: Some("2026-12-04T19:30:00Z".to_string()),
+            running: vec![],
+            queue: vec![],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "scheduler:  running\n\
+             limit:      the Claude usage limit was reached; agents start again at \
+             2026-12-04T19:30:00Z\n\
+             agents:     0 at work, 3 at once\n"
         );
     }
 
