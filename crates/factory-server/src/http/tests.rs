@@ -140,6 +140,32 @@ fn it_should_title_an_added_task_soon_after() {
 }
 
 #[test]
+fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::failing("not logged in"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+    asked(&agent, 1);
+
+    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
 fn it_should_list_the_tasks_of_the_project_of_a_directory() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
@@ -2206,6 +2232,18 @@ fn heard(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> V
         .take(count)
         .map(|data| serde_json::from_str(&data).unwrap())
         .collect()
+}
+
+/// Waits until the title agent was asked `count` prompts.
+fn asked(agent: &InMemoryAppAgent, count: usize) {
+    let waited = std::time::Instant::now();
+    while agent.prompts().len() < count {
+        assert!(
+            waited.elapsed() < Duration::from_secs(10),
+            "the title agent was not asked"
+        );
+        std::thread::yield_now();
+    }
 }
 
 /// The data of the next `count` events of the stream, as sent.
