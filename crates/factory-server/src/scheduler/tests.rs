@@ -1194,6 +1194,24 @@ fn it_should_start_no_agent_until_the_usage_limit_resets() {
     );
 }
 
+#[test]
+fn it_should_wait_fifteen_minutes_if_the_usage_limit_gives_no_reset_time() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![hits_the_usage_limit(None)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler
+            .status()
+            .map(|status| status.usage_limit_resets_at),
+        Ok(Some("2026-12-04T18:45:00Z".to_string()))
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();

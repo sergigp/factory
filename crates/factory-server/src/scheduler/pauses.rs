@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 /// How long the scheduler waits when the limit gives no reset time, or a past one.
@@ -29,9 +29,11 @@ impl Pauses {
         resets_at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> Self {
-        let wait = resets_at.or(Some(now));
+        let wait = resets_at
+            .filter(|resets_at| *resets_at > now)
+            .unwrap_or(now + Duration::minutes(USAGE_LIMIT_RETRY_MINUTES));
         Self {
-            usage_limit_resets_at: wait.max(self.usage_limit_resets_at),
+            usage_limit_resets_at: Some(wait).max(self.usage_limit_resets_at),
             ..self
         }
     }
