@@ -352,6 +352,14 @@ it("should leave a session without a duration out of the run time", async () => 
   expect(usageRows()).toEqual(["Planning · 5 min · $2.00", "Total · 5 min · $2.00"]);
 });
 
+it("should hide the usage of a task without sessions", async () => {
+  const user = await renderApp();
+
+  await openTask(user, ARCHIVE);
+
+  expect(headings()).toEqual(["Your move", "Task", "History"]);
+});
+
 /** A session of `phase` that ran `seconds` and cost `costUsd`. */
 function session(phase: Phase, seconds: number | null, costUsd: number, tokens: Partial<SessionUsage> = {}): AgentSession {
   return {

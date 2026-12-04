@@ -19,7 +19,7 @@
 - [x] 2.11 `TaskAside.test.tsx`: `it("should mark the cost of a phase with a run without a cost yet")`: a killed building session without usage → "$7.40+" with title "1 run without a cost yet", the Total cost ends in "+".
 - [x] 2.12 `TaskAside.test.tsx`: `it("should count an agent at work as a run without a cost yet")`: a verification session at work → "$0.00+".
 - [x] 2.13 `TaskAside.test.tsx`: `it("should leave a session without a duration out of the run time")`: sessions of 300 s and null in planning → "5 min".
-- [ ] 2.14 `TaskAside.test.tsx`: `it("should hide the usage of a task without sessions")`: no "Usage" heading.
+- [x] 2.14 `TaskAside.test.tsx`: `it("should hide the usage of a task without sessions")`: no "Usage" heading.
 
 ## 3. Infrastructure adapters (TDD)
 
