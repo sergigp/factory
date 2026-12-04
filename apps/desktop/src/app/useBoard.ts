@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
 import type { ProjectBoard, SchedulerStatus, TaskDetail, TimelineEntry } from "../api/factory";
+import { anyAgentBuilding } from "../board/task-text";
 import { coalesced } from "./coalesced";
 
 export type Loaded<T> = { status: "loading" } | { status: "failed"; message: string } | { status: "loaded"; value: T };
@@ -10,9 +11,10 @@ const LOADING = { status: "loading" } as const;
 /** How often a watched read is repeated. */
 export const WATCH_EVERY_MS = 5_000;
 
-/** Every project with its tasks, kept up to date as they change. */
+/** Every project with its tasks, kept up to date as they change, and read
+ * again every `WATCH_EVERY_MS` while an agent builds, so build progress moves. */
 export function useBoard(): Loaded<ProjectBoard[]> {
-  return useFactory(readBoard);
+  return useFactory(readBoard, anyAgentBuilding);
 }
 
 /** One task with its questions, findings, plan and history, kept up to date. */
@@ -54,18 +56,31 @@ function useFactory<T>(read: () => Promise<T>, watchWhile?: (value: T) => boolea
 
   useEffect(() => {
     let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Reads again in a while if the answer is one to watch; a read before
+     * that comes replaces the timer. */
+    const watch = (value: T) => {
+      clearTimeout(timer);
+      timer = watchWhile?.(value) ? setTimeout(load, WATCH_EVERY_MS) : undefined;
+    };
     const load = coalesced(() =>
       read()
-        .then((value) => current && setState({ read, loaded: { status: "loaded", value } }))
+        .then((value) => {
+          if (current) {
+            setState({ read, loaded: { status: "loaded", value } });
+            watch(value);
+          }
+        })
         .catch((error) => current && setState({ read, loaded: { status: "failed", message: messageOf(error) } })),
     );
     load();
     const stop = factory.onChange(load);
     return () => {
       current = false;
+      clearTimeout(timer);
       stop();
     };
-  }, [read]);
+  }, [read, watchWhile]);
 
   return state.read === read ? state.loaded : LOADING;
 }

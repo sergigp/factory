@@ -1,9 +1,12 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type ProjectBoard, type TaskDetail } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
 import { startPlanning } from "./moves";
-import { messageOf, useBoard, useTaskDetail, type Loaded } from "./useBoard";
+import { messageOf, useBoard, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
+
+/** Long enough for the fake to answer a read. */
+const ANSWERED = 200;
 
 it("should load the board", async () => {
   const { result } = renderHook(() => useBoard());
@@ -58,6 +61,20 @@ it("should fail to load a task that is not there", async () => {
   const { result } = renderHook(() => useTaskDetail("todo-cli", "no-such-task"));
 
   await waitFor(() => expect(result.current).toEqual({ status: "failed", message: "task 'no-such-task' not found" }));
+});
+
+it("should read the board again every 5 seconds while an agent builds", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const reads = vi.spyOn(theFake(), "board");
+  renderHook(() => useBoard());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+
+  await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(3);
 });
 
 it("should say an error by its message, and anything else as it is", () => {

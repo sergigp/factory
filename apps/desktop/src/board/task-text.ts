@@ -234,7 +234,7 @@ export function buildProgressText(progress: PlanProgress): string {
 
 /** Whether any task of the board is in building with an agent running. */
 export function anyAgentBuilding(projects: ProjectBoard[]): boolean {
-  return false;
+  return projects.some((project) => project.tasks.some((task) => task.phase === "building" && task.agent_running));
 }
 
 export function count(amount: number, noun: string): string {
