@@ -56,7 +56,10 @@ impl AppAgent for ClaudeAppAgent {
                 bail!("the title agent failed: {}", output.tail(LAST_LINES))
             }
             Some(output) => Ok(output.stdout),
-            None => Ok(String::new()),
+            None => bail!(
+                "the title agent was stopped: it ran past {:?}",
+                self.timeout
+            ),
         }
     }
 }
@@ -136,6 +139,21 @@ mod tests {
         assert_eq!(
             answer.map_err(|error| error.to_string()),
             Err("the title agent failed: broken".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_the_agent_runs_past_its_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "sleep 30");
+
+        let answer = ClaudeAppAgent::new(agent)
+            .with_timeout(Duration::from_millis(50))
+            .ask("name this task");
+
+        assert_eq!(
+            answer.map_err(|error| error.to_string()),
+            Err("the title agent was stopped: it ran past 50ms".to_string())
         );
     }
 
