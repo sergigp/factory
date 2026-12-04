@@ -77,7 +77,19 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     projects = projects.map((candidate) =>
       candidate.name === project ? { ...candidate, tasks: tasks(candidate.tasks) } : candidate,
     );
+    endFinishedLogs();
     changed();
+  };
+
+  /** The followers of a log whose session is no longer at work hear its end. */
+  const endFinishedLogs = () => {
+    [...followers].forEach(([key, following]) => {
+      const [project, slug, name] = JSON.parse(key) as [string, string, string];
+      if (!exists(project, slug) || !fakeTask.atWork(find(project, slug), name)) {
+        followers.delete(key);
+        following.forEach((listener) => listener.end());
+      }
+    });
   };
 
   const change = (project: string, slug: string, transition: (task: FakeTask) => FakeTask) => {
