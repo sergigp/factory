@@ -52,14 +52,11 @@ export function phaseLabel(phase: Phase): string {
 /** The task's entry in the scheduler's queue, or null when it waits in
  * none or the scheduler is not known. */
 export function queueEntry(status: SchedulerStatus | null, project: string, slug: string): QueueEntry | null {
-  void status;
-  void project;
-  void slug;
-  return null;
+  const place = status?.queue.findIndex((entry) => entry.project === project && entry.task === slug) ?? -1;
+  return status === null || place < 0 ? null : { ...status.queue[place], place: place + 1, of: status.queue.length };
 }
 
 export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | null): Need {
-  void queued;
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
@@ -78,14 +75,22 @@ export function needOf(task: Task, readiness: Readiness, queued?: QueueEntry | n
   if (task.agent_running) {
     return "agent";
   }
-  return readiness.ready ? "agent-idle" : "not-ready";
+  if (!readiness.ready) {
+    return "not-ready";
+  }
+  return queued && queued.problem === null ? "queued" : "agent-idle";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
  * a human gets it going again. That includes a task that is an agent's to
  * move while no agent runs. The backlog is not there: nothing is stopped. */
 export function isWaitingOnYou(task: Task): boolean {
-  return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(needOf(task, READY));
+  return needWaitsOnYou(needOf(task, READY));
+}
+
+/** Whether a task with this need waits on the human. */
+export function needWaitsOnYou(need: Need): boolean {
+  return ["questions", "findings", "blocked", "plan", "not-ready", "agent-idle"].includes(need);
 }
 
 /** Where the task stands, in one sentence. */
@@ -111,7 +116,7 @@ export function statusOf(task: Task, readiness: Readiness, now: Date, queued?: Q
     case "merge":
       return { text: "Pull request is open. Review and merge it on GitHub.", tone: "neutral" };
     case "queued":
-      return { text: "Waiting for an agent", tone: "agent" };
+      return { text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`, tone: "agent" };
     case "paused":
       return { text: "Waiting: the scheduler is paused", tone: "neutral" };
     case "start":

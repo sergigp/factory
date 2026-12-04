@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AgentSession, HistoryEntry, Phase, SchedulerStatus, Task } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
-import { historySentence, isWaitingOnYou, needOf, schedulerLine, sessionSentence, statusOf } from "./task-text";
+import { historySentence, isWaitingOnYou, needOf, needWaitsOnYou, queueEntry, schedulerLine, sessionSentence, statusOf } from "./task-text";
 
 const NOW = new Date("2026-12-04T12:00:00Z");
 
@@ -58,6 +58,26 @@ it("should add the elapsed time to an agent's status line", () => {
   const unknown = task({ phase: "building", agent_running: true });
 
   expect([statusOf(started, READY, NOW).text, statusOf(unknown, READY, NOW).text]).toEqual(["Agent is building · 23 min", "Agent is building"]);
+});
+
+it("should say a queued task's place in the queue", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "add-due-dates", paused: false, problem: null },
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
+    ],
+  };
+  const queued = queueEntry(status, "todo-cli", "export-json");
+  const waiting = task({ slug: "export-json", phase: "building" });
+  const need = needOf(waiting, READY, queued);
+
+  expect([need, statusOf(waiting, READY, NOW, queued).text, needWaitsOnYou(need)]).toEqual([
+    "queued",
+    "Waiting for an agent: 2 of 3 in the queue",
+    false,
+  ]);
 });
 
 it("should need the project to be ready when an agent's move has no agent", () => {
