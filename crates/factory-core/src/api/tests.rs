@@ -70,7 +70,7 @@ use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
 use crate::views::task_view::{TaskListView, TaskView};
-use crate::views::timeline_view::{TimelineEntryView, TimelineView};
+use crate::views::timeline_view::{SessionUsageView, TimelineEntryView, TimelineView};
 use crate::wiring::{Ports, TestWiring};
 
 #[test]
@@ -2251,6 +2251,28 @@ fn it_should_give_a_session_without_an_end_the_outcome_reported_before_the_next_
     );
 }
 
+#[test]
+fn it_should_give_a_session_the_usage_its_log_ends_with() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{ASSISTANT_LINE}\n{RESULT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        sessions(response),
+        vec![building_session(Some(SessionUsageView {
+            cost_usd: 1_040_000,
+            output_tokens: 9982,
+            cache_write_tokens: 59690,
+        }))]
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -2263,6 +2285,12 @@ const NOT_READY: &str = "project 'repository' is not ready: no playbook declared
                          declared for verification; set `playbook` under [verification] in the \
                          config; no playbook declared for publishing; set `playbook` under \
                          [publishing] in the config";
+
+/// A line of a session log where the agent spoke.
+const ASSISTANT_LINE: &str = r#"{"type":"assistant","message":{"content":[]}}"#;
+
+/// The line a session log ends with when its agent finished.
+const RESULT_LINE: &str = r#"{"type":"result","total_cost_usd":1.04,"usage":{"output_tokens":9982,"cache_creation_input_tokens":59690}}"#;
 
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
@@ -2398,6 +2426,20 @@ fn checking(dir: &TestFactoryDir, checks: FakeCheckRunner) -> Ports {
         )),
         checks: Arc::new(checks),
         ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+    }
+}
+
+/// The building session that started when the task was made, as the
+/// timeline shows it with no end recorded.
+fn building_session(usage: Option<SessionUsageView>) -> TimelineEntryView {
+    TimelineEntryView::Session {
+        at: AT.to_string(),
+        phase: "building".to_string(),
+        log: "20260101T000000Z-building.jsonl".to_string(),
+        ended: None,
+        seconds: None,
+        outcome: None,
+        usage,
     }
 }
 
