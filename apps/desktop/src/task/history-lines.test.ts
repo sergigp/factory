@@ -32,6 +32,22 @@ it("should keep the note of a move that says something else", () => {
   ]);
 });
 
+it("should cut a note longer than 140 characters", () => {
+  const note = `${"x".repeat(140)}y`;
+
+  expect(historyLines([entry("10:00:00", "feedback", "ready-to-build", "planning", note)], [])).toEqual([
+    line("10:00:00", `You sent the plan back: ${"x".repeat(140)}….`, { full: `You sent the plan back: ${note}.` }),
+  ]);
+});
+
+it("should keep a note of 140 characters whole", () => {
+  const note = "x".repeat(140);
+
+  expect(historyLines([entry("10:00:00", "feedback", "ready-to-build", "planning", note)], [])).toEqual([
+    line("10:00:00", `You sent the plan back: ${note}.`),
+  ]);
+});
+
 function entry(time: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
   return { at: `2026-12-04T${time}Z`, event, from, to, note };
 }

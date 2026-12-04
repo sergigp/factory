@@ -21,8 +21,8 @@
 - [x] `it("should drop the note of a move that repeats the report before it")` (task/history-lines.test.ts): `done` and `plan-gap` moves.
 - [x] `it("should keep the note of a move that says something else")` (task/history-lines.test.ts).
 - [x] `it("should cut a long note in the history behind more")` (task/TaskAside.test.tsx): "more" shows the full sentence and becomes "less".
-- [ ] `it("should cut a note longer than 140 characters")` (task/history-lines.test.ts): `sentence` cut with "…", `full` whole.
-- [ ] `it("should keep a note of 140 characters whole")` (task/history-lines.test.ts).
+- [x] `it("should cut a note longer than 140 characters")` (task/history-lines.test.ts): `sentence` cut with "…", `full` whole.
+- [x] `it("should keep a note of 140 characters whole")` (task/history-lines.test.ts).
 - [ ] `it("should open the log of the session an agent started from the history")` (task/TaskAside.test.tsx): the fake's `startAgent` records "agent started" with an open session; "Open log" on that entry opens the log dialog on it.
 - [ ] `it("should link an agent start to the session it started")` (task/history-lines.test.ts).
 - [ ] `it("should link no session if none started after the previous agent start")` (task/history-lines.test.ts).
