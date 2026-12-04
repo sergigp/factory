@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::thread;
 
 use factory_core::api::Api;
@@ -6,10 +7,13 @@ use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
+use factory_core::views::task_view::TaskView;
 
 use crate::events::{Event, EventBus, EventKind};
 
 const HUMAN: &str = "human";
+/// The phases of a task the factory is done with.
+const TERMINAL_PHASES: [&str; 2] = ["closed", "cancelled"];
 
 /// The factory as the server runs it: the core's API, telling every
 /// listener what each command changed.
@@ -56,7 +60,25 @@ impl Factory {
 
     /// Titles, one at a time, every task of every project that has no title
     /// and is neither closed nor cancelled. Blocks until done.
-    pub fn title_untitled(&self) {}
+    pub fn title_untitled(&self) {
+        let everywhere = ProjectSelector::directory(PathBuf::new());
+        let Ok(Reply::Board(board)) = self.query(&everywhere, Query::ListAll { waiting: false })
+        else {
+            return;
+        };
+        board
+            .projects
+            .into_iter()
+            .flat_map(|project| {
+                let selector = everywhere.clone().named(project.name);
+                project
+                    .tasks
+                    .into_iter()
+                    .filter(is_untitled_and_open)
+                    .map(move |task| (selector.clone(), task.slug))
+            })
+            .for_each(|(project, task)| self.title(&project, task));
+    }
 
     pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
         self.api.query(project, query)
@@ -130,6 +152,12 @@ impl Factory {
             _ => None,
         }
     }
+}
+
+/// Whether the task still needs a title: it has none and is neither closed
+/// nor cancelled.
+fn is_untitled_and_open(task: &TaskView) -> bool {
+    task.title.is_none() && !TERMINAL_PHASES.contains(&task.phase.as_str())
 }
 
 /// The task a reply shows and whose move its next one is, for the replies

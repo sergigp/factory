@@ -166,6 +166,51 @@ fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
 }
 
 #[test]
+fn it_should_title_the_open_untitled_tasks_when_it_starts() {
+    let dir = TestFactoryDir::new();
+    let repository = dir.paths().root().display().to_string();
+    initialise_project(&dir.home(), "repository", &repository);
+    let titled = Task {
+        title: Some(TaskTitle::new("JSON output").unwrap()),
+        ..named("json-output", task_in(Phase::Planning))
+    };
+    let closed = task_in(Phase::Closed);
+    let cancelled = named("archive", task_in(Phase::Cancelled));
+    let open = named("undo", some_task());
+    let tasks = task_repository(
+        &dir,
+        &[
+            closed.clone(),
+            cancelled.clone(),
+            titled.clone(),
+            open.clone(),
+        ],
+    );
+    let agent = Arc::new(InMemoryAppAgent::answering("Undo the last change"));
+    let expected = vec![
+        closed,
+        cancelled,
+        titled,
+        Task {
+            title: Some(TaskTitle::new("Undo the last change").unwrap()),
+            ..open
+        },
+    ];
+
+    let _server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    stored(tasks.as_ref(), &expected);
+
+    assert_eq!(agent.prompts().len(), 1);
+    assert_eq!(tasks.list().unwrap(), expected);
+}
+
+#[test]
 fn it_should_list_the_tasks_of_the_project_of_a_directory() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
@@ -2243,6 +2288,23 @@ fn asked(agent: &InMemoryAppAgent, count: usize) {
             "the title agent was not asked"
         );
         std::thread::yield_now();
+    }
+}
+
+/// Waits until the repository holds the tasks given, or gives up and lets
+/// the test's assertion say what it holds.
+fn stored(tasks: &dyn TaskRepository, expected: &[Task]) {
+    let waited = std::time::Instant::now();
+    while tasks.list().unwrap() != expected && waited.elapsed() < Duration::from_secs(10) {
+        std::thread::yield_now();
+    }
+}
+
+/// The task, under another slug.
+fn named(slug: &str, task: Task) -> Task {
+    Task {
+        slug: factory_core::domain::task::task_slug::TaskSlug::new(slug).unwrap(),
+        ..task
     }
 }
 
