@@ -591,6 +591,27 @@ fn it_should_leave_the_task_as_it_was_if_the_description_is_the_same() {
 }
 
 #[test]
+fn it_should_fail_to_edit_a_task_that_started_planning() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+    let command = Command::Edit {
+        task: task(),
+        description: "Add due dates and an overdue filter".to_string(),
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot edit a task in planning"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
+}
+
+#[test]
 fn it_should_title_a_task() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[some_task()]);
