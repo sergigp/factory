@@ -347,6 +347,30 @@ it("should notify a project that became ready again", async () => {
   ]);
 });
 
+it("should read again how ready each project is when the stream connects", async () => {
+  const stream = fakeStream();
+  const notifications = fakeNotifications();
+  const readiness = readinessOf(READY);
+  let reads = 0;
+  const factory = {
+    ...readiness.factory,
+    board: () => (++reads === 1 ? Promise.reject<ProjectBoard[]>(new Error("the server is away")) : readiness.factory.board()),
+  };
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
+
+  notifier.start(() => {});
+  await settled();
+  stream.connect();
+  await settled();
+  readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
+  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  await settled();
+
+  expect(notifications.shown).toEqual([
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+  ]);
+});
+
 it("should not notify a project's readiness on the first read", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();

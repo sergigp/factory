@@ -12,8 +12,8 @@ export interface WaitingNotifier {
   /** Notifies from now on: once for each `waits-on-human` event of the
    * server, for each `agent-finished` one whose task stays with agents, for
    * each `run-failed` one, for each `changed` one about a project whose
-   * readiness flipped since the app last read it (it reads the board once
-   * on starting), and for nothing else (connecting again to the server, or
+   * readiness flipped since the app last read it (it reads the board on
+   * starting and each time the stream connects), and for nothing else (connecting again to the server, or
    * reading the board, notifies nothing). A task that no longer
    * waits on a human when the app reads it, or that is gone by then, is not
    * notified as waiting; one the app cannot read is, without the reason.
@@ -82,8 +82,10 @@ export function createWaitingNotifier(
   return {
     start: (open) => {
       const stopOpening = notifications.onOpen(open);
-      void factory.board().then(remember, () => undefined);
+      const readReadiness = () => void factory.board().then(remember, () => undefined);
+      readReadiness();
       const stopNotifying = events.subscribe({
+        onConnect: readReadiness,
         onEvent: (event) => {
           if (event.task === null) {
             if (event.kind === "changed") {
