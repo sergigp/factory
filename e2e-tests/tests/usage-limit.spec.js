@@ -11,7 +11,9 @@ test('the factory waits for the usage limit and starts again when resumed', asyn
   await page.goto('/')
 
   const planning = page.getByRole('region', { name: 'Planning' })
-  await expect(planning.getByText(/^Waiting: the Claude usage limit resets at \d{2}:\d{2}/)).toBeVisible()
+  // The fake resets an hour ahead: run late in the evening, that is tomorrow
+  // and the board puts the date before the time ("5 Dec 00:30").
+  await expect(planning.getByText(/^Waiting: the Claude usage limit resets at (\d{1,2} [A-Z][a-z]+ )?\d{2}:\d{2}/)).toBeVisible()
   const history = factory.cli('history', 'add-due-dates')
   expect(history).toContain('agent started')
   expect(history).not.toContain('agent stalled')
