@@ -61,7 +61,7 @@ Server events:
 
 HttpFactory:
 - [x] 3.2 [log] `it("should follow a log by name and pass each line, then end")`: `…/logs?follow=true&name=<log>`, `end` closes the stream.
-- [ ] 3.3 [log] `it("should fail and close when the log stream errors")`.
+- [x] 3.3 [log] `it("should fail and close when the log stream errors")`.
 
 Fake factory:
 - [ ] 3.4 [log] `it("should follow a fake log line by line, then end")`.

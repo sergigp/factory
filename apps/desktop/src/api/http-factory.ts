@@ -61,6 +61,10 @@ export function createHttpFactory(
   const act = async (project: string, slug: string, verb: string, body?: unknown): Promise<void> => {
     await ask("POST", ofTask(project, slug, `/${verb}`), body);
   };
+  const readLog = async (project: string, slug: string, name: string): Promise<string> => {
+    const route = ofTask(project, slug, "/logs");
+    return (await get<{ content: string }>({ ...route, query: { ...route.query, name } })).content;
+  };
 
   return {
     board: () => get<ProjectBoard[]>({ path: "/tasks", query: {} }),
@@ -94,19 +98,33 @@ export function createHttpFactory(
     },
     run: (project, slug) => act(project, slug, "run"),
     gate: async (project, slug) => (await get<{ checks: GateCheck[] }>(ofTask(project, slug, "/gate"))).checks,
-    log: async (project, slug, name) => {
-      const route = ofTask(project, slug, "/logs");
-      return (await get<{ content: string }>({ ...route, query: { ...route.query, name } })).content;
-    },
+    log: readLog,
     followLog: (project, slug, name, listener) => {
       const route = ofTask(project, slug, "/logs");
       const stream = openLog(urlOf(address, { ...route, query: { ...route.query, follow: "true", name } }));
+      let following = true;
+      const stop = () => {
+        following = false;
+        stream.close();
+      };
       stream.onmessage = (message) => listener.line(message.data);
       stream.addEventListener("end", () => {
-        stream.close();
+        stop();
         listener.end();
       });
-      return () => stream.close();
+      // A stream says nothing of why it failed: the log read whole does.
+      stream.onerror = () => {
+        stop();
+        readLog(project, slug, name).then(
+          () => listener.fail(`the factory server at ${address} stopped sending the log`),
+          (error: unknown) => listener.fail(error instanceof Error ? error.message : String(error)),
+        );
+      };
+      return () => {
+        if (following) {
+          stop();
+        }
+      };
     },
     timeline: async (project, slug) =>
       (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,

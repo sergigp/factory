@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { Refusal, type ProjectBoard, type Task } from "./factory";
 import { createHttpFactory, type LogStream } from "./http-factory";
 import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
@@ -185,6 +185,20 @@ it("should follow a log by name and pass each line, then end", () => {
   expect(heard).toEqual(["line one", "line two", "end"]);
   expect(logs.opened).toEqual(["http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?follow=true&name=20261201T101500Z-planning.jsonl"]);
   expect(logs.closed).toEqual(1);
+});
+
+it("should fail and close when the log stream errors", async () => {
+  const logs = fakeLogStream();
+  const server = stubServer([answer(404, { error: "log 'gone.jsonl' not found for task 'add-tags'", code: "log-not-found" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents(), logs.open);
+  const heard: string[] = [];
+
+  factory.followLog("todo-cli", "add-tags", "gone.jsonl", listenerOf(heard));
+  logs.fail();
+  await vi.waitFor(() => expect(heard).toEqual(["fail log 'gone.jsonl' not found for task 'add-tags'"]));
+
+  expect(logs.closed).toEqual(1);
+  expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?name=gone.jsonl", body: undefined }]);
 });
 
 it("should fail to close with the server's refusal and its code", async () => {
