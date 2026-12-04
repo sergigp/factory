@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ago, clock, shortDate, useNow } from "./time";
+import { ago, clock, elapsed, shortDate, useNow } from "./time";
 
 const NOW = new Date(2026, 11, 2, 12, 0);
 
@@ -44,6 +44,10 @@ it("should say a time of an earlier day with its date and time", () => {
 
 it("should say a time of an earlier year with its year", () => {
   expect(clock(new Date(2025, 10, 28, 9, 15).toISOString(), TODAY)).toEqual("28 Nov 2025 09:15");
+});
+
+it("should say elapsed times under a minute, in minutes and in hours", () => {
+  expect([0.5, 23, 65].map((minutes) => elapsed(minutesBefore(NOW, minutes), NOW))).toEqual(["<1 min", "23 min", "1 h 05 min"]);
 });
 
 it("should refresh the current time every half minute", () => {

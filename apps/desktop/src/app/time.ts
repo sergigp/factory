@@ -48,7 +48,12 @@ export function fullTime(iso: string): string {
 
 /** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */
 export function elapsed(iso: string, now: Date): string {
-  void iso;
-  void now;
-  return "";
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) {
+    return "<1 min";
+  }
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 }
