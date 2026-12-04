@@ -13,12 +13,12 @@
 - [x] `it_should_start_no_agent_until_the_usage_limit_resets` (`scheduler/tests.rs`): the limit starts the wait; queued tasks are not started; status shows `usage_limit_resets_at`.
 - [x] `it_should_keep_the_later_usage_limit_wait` (`pauses.rs`): a wait ending earlier does not shorten one ending later.
 - [x] `it_should_wait_fifteen_minutes_if_the_usage_limit_gives_no_reset_time` (`scheduler/tests.rs`): no reset time waits clock + 15 min.
-- [ ] `it_should_keep_waiting_for_the_usage_limit_after_a_restart` (`scheduler/tests.rs`): the wait is saved and restored.
-- [ ] `it_should_start_agents_again_once_the_usage_limit_resets` (`scheduler/tests.rs`): a past wait holds nothing and the status shows null.
-- [ ] `it_should_keep_waiting_if_the_usage_limit_wait_cannot_be_saved` (`scheduler/tests.rs`): an unsaved wait still holds.
-- [ ] `it_should_run_a_task_by_name_while_waiting_for_the_usage_limit` (`scheduler/tests.rs`): `run` bypasses the wait.
-- [ ] `it_should_stop_waiting_for_the_usage_limit_on_resume` (`scheduler/tests.rs`): resuming everything ends and unsaves the wait.
-- [ ] `it_should_not_start_the_next_phase_while_waiting_for_the_usage_limit` (`scheduler/tests.rs`): a queue run ends before its next phase's agent while the wait holds.
+- [x] `it_should_keep_waiting_for_the_usage_limit_after_a_restart` (`scheduler/tests.rs`): the wait is saved and restored.
+- [x] `it_should_start_agents_again_once_the_usage_limit_resets` (`scheduler/tests.rs`): a past wait holds nothing and the status shows null.
+- [x] `it_should_keep_waiting_if_the_usage_limit_wait_cannot_be_saved` (`scheduler/tests.rs`): an unsaved wait still holds.
+- [x] `it_should_run_a_task_by_name_while_waiting_for_the_usage_limit` (`scheduler/tests.rs`): `run` bypasses the wait.
+- [x] `it_should_stop_waiting_for_the_usage_limit_on_resume` (`scheduler/tests.rs`): resuming everything ends and unsaves the wait.
+- [x] `it_should_not_start_the_next_phase_while_waiting_for_the_usage_limit` (`scheduler/tests.rs`): a queue run ends before its next phase's agent while the wait holds.
 - [ ] `it_should_say_until_when_the_scheduler_waits_for_the_usage_limit` (`scheduler_view.rs`): the `limit:` line of the scheduler text.
 - [ ] `it("should say a task waits for the usage limit to reset")` (`task-text.test.ts`): need `limited` and its status line, not waiting on you.
 - [ ] `it("should say a paused task waits for the scheduler while the usage limit holds")` (`task-text.test.ts`): paused wins over limited.

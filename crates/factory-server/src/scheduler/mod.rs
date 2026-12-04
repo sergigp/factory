@@ -547,13 +547,15 @@ impl Scheduler {
     }
 
     /// Whether a run may go on with its task's phase: not once the
-    /// server is stopping, and not for a paused project unless the task
-    /// was asked for by name. A run told yes that starts an agent
-    /// (`starts_agent`: the phase is not one whose report waits to be
-    /// acted on) says so at once, and `pause` and `stop` wait for that.
+    /// server is stopping, and not for a paused project or while the usage
+    /// limit holds unless the task was asked for by name. A run told yes
+    /// that starts an agent (`starts_agent`: the phase is not one whose
+    /// report waits to be acted on) says so at once, and `pause` and `stop`
+    /// wait for that.
     fn may_go_on(&self, key: &TaskKey, starts_agent: bool) -> bool {
+        let now = self.now();
         let mut state = self.state();
-        let paused = state.pauses.covers(&key.project);
+        let paused = state.pauses.covers(&key.project) || state.pauses.waits_for_usage_limit(now);
         let stopping = state.stopping;
         let Some(run) = state.runs.iter_mut().find(|run| run.key == *key) else {
             return false;
