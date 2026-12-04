@@ -543,6 +543,10 @@ it("should find nothing if no entry moved the task into its phase", () => {
   expect(phaseEnteredAt(history, "publishing")).toEqual(undefined);
 });
 
+it("should say the description was edited", () => {
+  expect(historySentence(entry("edited", "backlog", "backlog"))).toEqual("You edited the description.");
+});
+
 it("should show as it is a history event it does not know", () => {
   expect(
     historySentence(entry("reopened", "closed", "backlog", "by hand")),
