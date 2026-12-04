@@ -51,8 +51,7 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
       {following.status === "reading" && <p className="live">Live</p>}
       {following.status === "failed" && <p className="notice danger">{following.message}</p>}
       {following.status === "ended" && lines.length === 0 && <p className="muted">The session wrote nothing.</p>}
-      {(following.status === "reading" || following.status === "ended") &&
-        lines.length > 0 &&
+      {lines.length > 0 &&
         (raw ? (
           <pre className="output log" aria-label={`Log ${log}`}>
             {lines.join("\n")}

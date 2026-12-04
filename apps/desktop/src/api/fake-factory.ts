@@ -31,6 +31,9 @@ export interface FakeFactory extends Factory {
   setProblem(project: string, slug: string, problem: string): void;
   /** The agent of a session at work writes `line` to its log. */
   writeLog(project: string, slug: string, name: string, line: string): void;
+  /** Following the log `name` of the task fails with `message`, as when
+   * the connection to the server drops. */
+  breakLog(project: string, slug: string, name: string, message: string): void;
   /** How many follow the log `name` of the task now. */
   following(project: string, slug: string, name: string): number;
   /** Back to the sample board, with nothing refused. Agents started before
@@ -259,6 +262,12 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       const key = logKey(project, slug, name);
       written.set(key, [...(written.get(key) ?? []), line]);
       followers.get(key)?.forEach((listener) => listener.line(line));
+    },
+    breakLog: (project, slug, name, message) => {
+      const key = logKey(project, slug, name);
+      const broken = followers.get(key) ?? new Set();
+      followers.delete(key);
+      broken.forEach((listener) => listener.fail(message));
     },
     following: (project, slug, name) => followers.get(logKey(project, slug, name))?.size ?? 0,
     reset: () => {
