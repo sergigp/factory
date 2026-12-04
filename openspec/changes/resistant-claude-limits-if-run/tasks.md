@@ -42,7 +42,7 @@ FilePauseRepository:
 
 ## Documentation
 
-- [ ] Update `docs/how-it-works.md` (an agent that hits the usage limit: no round, the factory waits until the reset, `run`/`resume` to go on) and `docs/server.md` (`scheduler.json` `usage_limit_resets_at`, status field, `limit:` line); verify by reading the changed sections against the specs.
+- [x] Update `docs/how-it-works.md` (an agent that hits the usage limit: no round, the factory waits until the reset, `run`/`resume` to go on) and `docs/server.md` (`scheduler.json` `usage_limit_resets_at`, status field, `limit:` line); verify by reading the changed sections against the specs.
 
 ## Verification
 

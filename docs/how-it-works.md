@@ -139,11 +139,13 @@ The scheduler is part of the server (`crates/factory-server/src/scheduler`). Whe
 | nothing | Starts an agent for every task that waits on one. |
 | `factory scheduler status` | Says whether it is paused, what runs and what waits. |
 | `factory scheduler pause [--project <p>]` | Starts no agent, for every project or for one. An agent at work finishes its phase, and the task's next phase waits. Kept in `~/.factory/scheduler.json`, so a restart does not forget it. |
-| `factory scheduler resume [--project <p>]` | Starts agents again. |
-| `factory run <task>` | Starts that task now: ahead of the others, past `max_agents`, and whatever is paused. Its run still takes one of the `max_agents` places: it jumps the queue, it does not add a place. With `--follow` it stays and prints what happens to the task until its next move is not an agent's. |
+| `factory scheduler resume [--project <p>]` | Starts agents again. Without `--project` it also ends a wait for the Claude usage limit. |
+| `factory run <task>` | Starts that task now: ahead of the others, past `max_agents`, and whatever is paused or however long the usage limit still holds. Its run still takes one of the `max_agents` places: it jumps the queue, it does not add a place. With `--follow` it stays and prints what happens to the task until its next move is not an agent's. |
 | `factory run` | The same as `factory scheduler resume`. |
 
 A task whose agent cannot be started, or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again. The tasks of a project that is not ready (the preflight below) are passed over with the same why, which their task views also carry as `problem`, but nothing is recorded against them: the scheduler starts them by itself once the project is ready, and sends `changed` for the project whenever its readiness changes.
+
+**The Claude usage limit.** Every agent shares one Claude account, so when its usage limit is reached every session ends at once. The factory reads it from the session's own log (the last `result` line has `"api_error": "usage_limit_reached"`; the reset time is the `resetsAt` of the last `rejected` `rate_limit_info`): the session ended "the agent hit the Claude usage limit, which resets at <time>". Such a session that left nothing counts no round and changes nothing on the task, and its run ends after that phase. The scheduler then starts no agent from the queue, and lets no run go on to its next phase, until the reset time (15 minutes from then when the log gives none, or one already past); the first pass after it starts the queue again. The wait is kept in `~/.factory/scheduler.json`, so a restart keeps waiting. `factory scheduler status` shows it as a `limit:` line, and the board as "Waiting: the Claude usage limit resets at <time>". To try before then, `factory run <task>` starts a task anyway, and `factory scheduler resume` (or `factory run`) without `--project` ends the wait.
 
 What happened to a task and what the factory did with it is in its timeline: `factory log <task>` (`--json` for the entries as data, `GET …/tasks/<task>/timeline`). It merges the task's history with its agent sessions, each with how it ended, how long it ran and what its agent reported, and with the task's factory log: the runs that could not start or failed, and each gate round with its checks. Oldest first.
 
@@ -264,7 +266,7 @@ The checks are all run by the binary, in the worktree, when an outcome of `done`
 | publishing | questions answered, pull request open | the phase's `checks` | 1 |
 
 - **Questions answered:** an agent that asks something must stop and report needs-human, not report done.
-- **A round** is a failed gate, or an agent that ended and left nothing (it crashed, ran out of time, or just stopped). Past the cap the task is blocked.
+- **A round** is a failed gate, or an agent that ended and left nothing (it crashed, ran out of time, or just stopped). Past the cap the task is blocked. An agent that hit the Claude usage limit counts no round: the factory waits for the limit to reset instead.
 - Before anything is started: the preflight, the project's readiness.
 - `factory gate <task>` runs the same checks without moving the task or counting a round. Agents run it before they report.
 
@@ -287,7 +289,7 @@ After each of them except the last, the server starts the agents again by itself
 ~/.factory/
   playbooks/<name>.md                  the playbooks, shared by every project
   server.toml                          the server's config
-  scheduler.json                       what the scheduler is paused for
+  scheduler.json                       what the scheduler is paused for, and until when the usage limit holds
   <project>/
     config.toml                        base branch, playbooks, checks, commands, [agent]
     tasks/
