@@ -89,6 +89,14 @@ it("should show the findings of a task verified", async () => {
   ]);
 });
 
+it("should show the change below the questions", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Read defaults from a config file in the home directory.");
+
+  expect(changeBelow("The agent has 3 questions")).toEqual(["proposal.md", "design.md", "tasks.md · 0/2", "specs/config-file-support/spec.md"]);
+});
+
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");
@@ -141,6 +149,22 @@ async function clickTab(user: UserEvent, name: string) {
   if (tab) {
     await user.click(tab);
   }
+}
+
+/** The tabs of the "Change" section, if it comes after the panel headed
+ * `panel`; else what is wrong. */
+function changeBelow(panel: string): string[] | string {
+  const heading = screen.getByRole("heading", { level: 1, name: panel });
+  const change = screen.queryByRole("region", { name: "Change" });
+  if (change === null) {
+    return "no Change section";
+  }
+  if (!(heading.compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+    return "the Change section is above the panel";
+  }
+  return within(change)
+    .getAllByRole("tab")
+    .map((tab) => tab.textContent ?? "");
 }
 
 function emptyProject(): ProjectBoard {

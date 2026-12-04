@@ -51,7 +51,7 @@ it("should show loading, not the task before, when asked for another task", asyn
   const switched = result.current;
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
-  expect([switched, detailSummary(result.current)]).toEqual([{ status: "loading" }, "priority-levels verification plan files=0"]);
+  expect([switched, detailSummary(result.current)]).toEqual([{ status: "loading" }, "priority-levels verification plan files=4"]);
 });
 
 it("should fail to load a task that is not there", async () => {
