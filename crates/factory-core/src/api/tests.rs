@@ -2341,6 +2341,25 @@ fn it_should_read_the_usage_of_the_last_result_line() {
     );
 }
 
+#[test]
+fn it_should_print_a_session_line_the_same_with_usage() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{RESULT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    assert_eq!(
+        response.unwrap().to_string(),
+        "2026-01-01 00:00:00  [building]  session 20260101T000000Z-building.jsonl: no end \
+         recorded, reported nothing\n2026-01-01 00:00:00  [backlog]  created\n"
+    );
+}
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 

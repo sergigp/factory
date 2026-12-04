@@ -11,7 +11,7 @@
 - [x] 2.3 `api/tests.rs`: `it_should_give_a_session_no_usage_when_its_result_line_is_cut_short`: a log ending in `{"type":"result","total_cost_usd":1.` → None.
 - [x] 2.4 `api/tests.rs`: `it_should_give_a_session_no_usage_when_its_result_lacks_a_field`: a `result` line without `usage.cache_creation_input_tokens` → None.
 - [x] 2.5 `api/tests.rs`: `it_should_read_the_usage_of_the_last_result_line`: two `result` lines → the second one's usage.
-- [ ] 2.6 `api/tests.rs`: `it_should_print_a_session_line_the_same_with_usage`: the text form of a session with usage equals the one without.
+- [x] 2.6 `api/tests.rs`: `it_should_print_a_session_line_the_same_with_usage`: the text form of a session with usage equals the one without.
 - [ ] 2.7 `factory-server` `http/tests.rs`: `it_should_answer_the_timeline_with_the_usage_of_each_session`: `usage` is `{"cost_usd": 1.04, "output_tokens": 9982, "cache_write_tokens": 59690}`, and `null` for a log without a result line.
 - [ ] 2.8 `http-factory.test.ts`: `it("should read the usage of each session from the timeline")`: usage copied; a session entry with no `usage` key reads as null.
 - [ ] 2.9 `TaskAside.test.tsx`: `it("should show the usage of each phase above the history, with a total")`: planning 300 s $1.50 and 420 s $2.73, building 3900 s $7.40 → "Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63", the section before "History".
