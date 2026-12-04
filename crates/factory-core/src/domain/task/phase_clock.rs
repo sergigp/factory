@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
 use super::phase::Phase;
+use super::task::ANSWERED;
 
 /// A clock that has not run.
 const STOPPED: PhaseClock = PhaseClock {
@@ -49,7 +50,16 @@ impl PhaseClock {
     fn after(self, entry: &HistoryEntry) -> Self {
         match entry.event.as_str() {
             event if event == Outcome::NeedsHuman.as_str() => self.stopped_at(entry.at),
+            ANSWERED => self.started_again_at(entry.at),
             _ => self,
+        }
+    }
+
+    /// Starts the clock again at `at`; a running clock keeps running.
+    fn started_again_at(self, at: DateTime<Utc>) -> Self {
+        match self.since {
+            Some(_) => self,
+            None => Self::started_at(self.seconds, at),
         }
     }
 

@@ -992,6 +992,36 @@ fn it_should_stop_the_phase_clock_while_the_task_waits_on_a_human() {
 }
 
 #[test]
+fn it_should_start_the_phase_clock_again_once_a_human_answers() {
+    let dir = TestFactoryDir::new();
+    let answered = Task {
+        blocked: None,
+        history: [
+            waiting_on_a_human().history,
+            vec![happened_at(
+                3600,
+                "answered",
+                Phase::Planning,
+                Phase::Planning,
+            )],
+        ]
+        .concat(),
+        ..waiting_on_a_human()
+    };
+    task_repository(&dir, std::slice::from_ref(&answered));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            phase_clock: Some(phase_clock(600, Some("2026-01-01T01:00:00+00:00"))),
+            ..TaskView::from(answered)
+        })
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task() {
     let dir = TestFactoryDir::new();
     let planned = after(
