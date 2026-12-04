@@ -10,7 +10,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 
 - [x] 2.1 [server] `it_should_give_the_start_of_the_session_at_work`: `agent_started_at` is the latest `agent started` history entry while a run lock is held.
 - [x] 2.2 [server] `it_should_give_no_start_when_no_agent_runs`: null without a run lock, also with past sessions.
-- [ ] 2.3 [server] `it_should_show_running_since_in_the_status_text`: `agent:        running since <rfc3339>`.
+- [x] 2.3 [server] `it_should_show_running_since_in_the_status_text`: `agent:        running since <rfc3339>`.
 - [ ] 2.4 [server] `it_should_give_a_task_of_a_project_not_ready_its_problem`: task and board views carry the `project-not-ready` message.
 - [ ] 2.5 [server] `it_should_prefer_the_recorded_problem_over_not_ready`.
 - [ ] 2.6 [server] `it_should_give_no_not_ready_problem_to_a_running_or_human_task`.
