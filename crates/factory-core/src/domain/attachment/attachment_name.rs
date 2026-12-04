@@ -57,6 +57,41 @@ impl fmt::Display for AttachmentName {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_number_the_name_given() {
+        let names: Vec<(u32, String)> = [
+            (1, "screenshot.png", MediaType::Png),
+            (12, "screenshot.png", MediaType::Png),
+            (100, "screenshot.png", MediaType::Png),
+            (3, "photo.jpeg", MediaType::Jpeg),
+            (4, "anim.gif", MediaType::Gif),
+            (5, "shot.png", MediaType::Webp),
+        ]
+        .into_iter()
+        .map(|(number, given, media_type)| {
+            let name = AttachmentName::numbered(number, given, media_type);
+            (name.number(), name.to_string())
+        })
+        .collect();
+
+        assert_eq!(
+            names,
+            vec![
+                (1, "01-screenshot.png".to_string()),
+                (12, "12-screenshot.png".to_string()),
+                (100, "100-screenshot.png".to_string()),
+                (3, "03-photo.jpg".to_string()),
+                (4, "04-anim.gif".to_string()),
+                (5, "05-shot.webp".to_string()),
+            ]
+        );
+    }
+}
+
 /// The given name's file name, without folders and extension.
 fn stem(given: &str) -> &str {
     Path::new(given)
