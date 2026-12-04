@@ -274,6 +274,8 @@ impl TaskRunner {
 
     /// Acts on what the agent left on the task. The agent's word is only
     /// what it reported: how its session ended matters when it left nothing.
+    /// A session cut short by the usage limit is no stall: nothing is
+    /// counted against the task.
     fn settle(&self, started: &Task, exit: AgentExit, log: &Path) -> Result<Task, TaskError> {
         let slug = &started.slug;
         let _lock = self.locks.acquire(slug)?;
@@ -282,7 +284,9 @@ impl TaskRunner {
             Ok(task)
         } else if task.reported.is_some() {
             Ok(self.advancer.advance(slug)?.task)
-        } else if task.history.len() > started.history.len() {
+        } else if task.history.len() > started.history.len()
+            || matches!(exit, AgentExit::UsageLimited(_))
+        {
             Ok(task)
         } else {
             self.stall(task, exit, log)
@@ -308,7 +312,7 @@ fn left(task: &Task, phase: Phase) -> bool {
 
 /// Whether the run stops after this phase: its session hit the usage limit.
 fn ends_run(run: &PhaseRun) -> bool {
-    false
+    matches!(run.exit, Some(AgentExit::UsageLimited(_)))
 }
 
 fn timeout(config: &FactoryConfig) -> Duration {
@@ -640,6 +644,33 @@ mod tests {
             })
         );
         assert_eq!(tasks.list().unwrap(), vec![stalled_twice]);
+    }
+
+    #[test]
+    fn it_should_leave_the_task_as_it_was_if_the_agent_hit_the_usage_limit() {
+        let dir = TestFactoryDir::new();
+        let twice_failed = Task {
+            failed_gates: 2,
+            ..in_worktree(Phase::Planning)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&twice_failed));
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let limited = AgentExit::UsageLimited(Some(resets_at()));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(limited)]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let unchanged = agent_started(twice_failed, Phase::Planning);
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Ok(TaskRun {
+                phases: vec![phase_run(&dir, Phase::Planning, limited, &unchanged)],
+                task: unchanged.clone(),
+            })
+        );
+        assert_eq!(tasks.list().unwrap(), vec![unchanged]);
+        assert_eq!(started(&agents), vec![session(&dir, Phase::Planning)]);
     }
 
     #[test]
@@ -1169,6 +1200,13 @@ mod tests {
     /// An agent that ends without telling the factory anything.
     fn ends(exit: AgentExit) -> AgentScript {
         Box::new(move |_| exit)
+    }
+
+    /// When the usage limit of the tests resets.
+    fn resets_at() -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     fn agent_started(task: Task, phase: Phase) -> Task {
