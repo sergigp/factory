@@ -99,6 +99,12 @@ it("should show the build progress of a building task", async () => {
   expect([screen.queryByText("2 of 5 tasks done") !== null, bar?.getAttribute("value"), bar?.getAttribute("max")]).toEqual([true, "2", "5"]);
 });
 
+it("should show no build progress if none is known", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), plan_progress: null }} readiness={READY} />);
+
+  expect([screen.queryByText(/tasks done/), screen.queryByRole("progressbar")]).toEqual([null, null]);
+});
+
 it("should say what a blocked task waits on you for", async () => {
   renderInApp(<TaskCard task={await boardTask("priority-levels")} readiness={READY} />);
 
