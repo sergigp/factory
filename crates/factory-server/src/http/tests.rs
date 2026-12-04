@@ -1043,6 +1043,72 @@ fn it_should_answer_the_timeline_of_a_task() {
 }
 
 #[test]
+fn it_should_answer_the_timeline_with_the_usage_of_each_session() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    log_file(
+        &dir,
+        "20260101T000000Z-planning.jsonl",
+        "{\"type\":\"result\",\"total_cost_usd\":1.04,\"usage\":{\"output_tokens\":9982,\
+         \"cache_creation_input_tokens\":59690,\"cache_read_input_tokens\":1832900}}\n",
+    );
+    log_file(
+        &dir,
+        "20260101T000001Z-building.jsonl",
+        "{\"type\":\"assistant\"}\n",
+    );
+    let server = serve(api(&dir));
+
+    let (status, timeline) = get::<serde_json::Value>(
+        &server,
+        "/projects/-/tasks/add-due-dates/timeline",
+        &here(&dir),
+    );
+
+    let session = |at: &str, phase: &str, log: &str, usage: serde_json::Value| {
+        json!({
+            "kind": "session",
+            "at": at,
+            "phase": phase,
+            "log": log,
+            "ended": null,
+            "seconds": null,
+            "outcome": null,
+            "usage": usage,
+        })
+    };
+    assert_eq!(
+        (status, timeline["entries"].clone()),
+        (
+            200,
+            json!([
+                session(
+                    "2026-01-01T00:00:00+00:00",
+                    "planning",
+                    "20260101T000000Z-planning.jsonl",
+                    json!({"cost_usd": 1.04, "output_tokens": 9982, "cache_write_tokens": 59690}),
+                ),
+                {
+                    "kind": "history",
+                    "at": "2026-01-01T00:00:00+00:00",
+                    "phase": "backlog",
+                    "event": "created",
+                    "from": "backlog",
+                    "to": "backlog",
+                    "note": null,
+                },
+                session(
+                    "2026-01-01T00:00:01+00:00",
+                    "building",
+                    "20260101T000001Z-building.jsonl",
+                    serde_json::Value::Null,
+                ),
+            ])
+        )
+    );
+}
+
+#[test]
 fn it_should_refuse_the_timeline_of_a_missing_task() {
     let dir = TestFactoryDir::new();
     let server = serve(api(&dir));
