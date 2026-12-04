@@ -38,6 +38,15 @@ it("should list the plan's files in reading order", async () => {
   ]);
 });
 
+it("should start on the task list if the plan has no proposal", async () => {
+  await renderFiles([file("notes.md", "# Notes\n"), file("tasks.md", "# Tasks\n")]);
+
+  expect(tabs()).toEqual([
+    ["tasks.md", "true"],
+    ["notes.md", "false"],
+  ]);
+});
+
 it("should show the file of the tab chosen, as markdown", async () => {
   const user = userEvent.setup();
   await renderPlan();
