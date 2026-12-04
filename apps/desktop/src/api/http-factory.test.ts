@@ -147,6 +147,21 @@ it("should add a task", async () => {
   ]);
 });
 
+it("should edit a task", async () => {
+  const server = stubServer([answer(200, task("archive-done-todos"))]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.edit("todo-cli", "archive-done-todos", "Move finished todos into an archive file, one per month.");
+
+  expect(server.requests).toEqual([
+    {
+      method: "POST",
+      url: "http://lab:7777/api/v1/projects/todo-cli/tasks/archive-done-todos/edit",
+      body: { description: "Move finished todos into an archive file, one per month." },
+    },
+  ]);
+});
+
 it("should answer a blocked task", async () => {
   const server = stubServer([answer(200, task("add-tags"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());

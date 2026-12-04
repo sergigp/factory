@@ -100,6 +100,20 @@ export function createTask(description: string, slug: string | null, taken: stri
   return record(fresh, "created", "backlog", null, now);
 }
 
+/** Refuses outside the backlog and a blank description; the same text changes nothing. */
+export function edit(fake: FakeTask, description: string, now: Date): FakeTask {
+  requirePhase(fake, "edit", ["backlog"]);
+  const text = description.trim();
+  if (text === "") {
+    throw new Refusal("task description must not be empty");
+  }
+  if (text === fake.task.description) {
+    return fake;
+  }
+  const edited = { ...fake, task: { ...fake.task, description: text, title: null } };
+  return record(edited, "edited", "backlog", null, now);
+}
+
 export function plan(fake: FakeTask, project: string, now: Date): FakeTask {
   requirePhase(fake, "plan", ["backlog"]);
   const slug = fake.task.slug;

@@ -12,7 +12,7 @@ use cli::http_transport::HttpTransport;
 use cli::server_address::ServerAddress;
 use cli::{
     Cli, Commands, FindingCommands, QuestionCommands, SchedulerCommands, add, advance, answer,
-    build, cancel, close, config, feedback, finding_add, finding_fixed, finding_list, gate,
+    build, cancel, close, config, edit, feedback, finding_add, finding_fixed, finding_list, gate,
     history, init, instructions, list, log, plan, projects, question_add, question_list, remove,
     report, run, scheduler, serve, status,
 };
@@ -77,6 +77,7 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Init { repository } => show(json, &init::run(&client, repository)?),
         Commands::Config => show(json, &config::run(&client)?),
         Commands::Add { description, slug } => show(json, &add::run(&client, description, slug)?),
+        Commands::Edit { task, description } => show(json, &edit::run(&client, task, description)?),
         Commands::List { waiting, .. } => show(json, &list::run(&client, waiting)?),
         Commands::Status { task } => show(json, &status::run(&client, task)?),
         Commands::Instructions { task } => show(json, &instructions::run(&client, task)?),

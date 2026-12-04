@@ -185,6 +185,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         replaceTasks(project, (tasks) => [...tasks, created]);
         return created.task;
       }),
+    edit: (project, slug, description) =>
+      answerLater("edit", () => change(project, slug, (task) => fakeTask.edit(task, description, now()))),
     plan: (project, slug) => answerLater("plan", () => move(project, slug, (task) => fakeTask.plan(task, project, now()))),
     build: (project, slug) => answerLater("build", () => move(project, slug, (task) => fakeTask.build(task, now()))),
     feedback: (project, slug, text) =>

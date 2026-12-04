@@ -89,6 +89,7 @@ export function createHttpFactory(
       };
     },
     add: (project, description, slug) => ask<Task>("POST", ofProject(project, "/tasks"), { description, slug }),
+    edit: (project, slug, description) => act(project, slug, "edit", { description }),
     plan: (project, slug) => act(project, slug, "plan"),
     build: (project, slug) => act(project, slug, "build"),
     feedback: (project, slug, text) => act(project, slug, "feedback", { text }),

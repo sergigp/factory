@@ -6,7 +6,7 @@ The `factory` command line as its user (a human, a script or an agent) sees it: 
 ## Requirements
 
 ### Requirement: Task and project verbs
-The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>]`, `list [--waiting] [--all]`, `status|instructions|history|log|plan|build|gate|advance|close|remove <TASK>`, `feedback <TASK> <TEXT>`, `report <TASK> <OUTCOME> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
+The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>]`, `edit <TASK> <DESCRIPTION>`, `list [--waiting] [--all]`, `status|instructions|history|log|plan|build|gate|advance|close|remove <TASK>`, `feedback <TASK> <TEXT>`, `report <TASK> <OUTCOME> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
 
 #### Scenario: Help and version
 - **WHEN** the user runs `factory --help`, `factory <verb> --help` or `factory --version`
@@ -23,6 +23,14 @@ The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repos
 #### Scenario: Log of a task
 - **WHEN** the user runs `factory log add-due-dates`
 - **THEN** the task's timeline is printed in its text form (see `task-timeline`), or as its JSON view with `--json`
+
+#### Scenario: Edit needs a description
+- **WHEN** the user runs `factory edit add-due-dates`
+- **THEN** it fails as a usage error because `<DESCRIPTION>` is required
+
+#### Scenario: Edit prints the task
+- **WHEN** the user runs `factory edit add-due-dates "Add due dates and an overdue filter"` on a backlog task
+- **THEN** the task view is printed with the new description, or as JSON with `--json` (see `task-lifecycle`)
 
 ### Requirement: Question and finding verbs
 The command line SHALL accept `question add <TASK> --question <Q> [--context <C>] [--option <O>]... --recommendation <R>`, `question list <TASK> [--open]`, `finding add <TASK> --severity <S> --category <C> --location <L> --summary <S> --status <S> [--risk <R>] [--recommendation <R>]`, `finding fixed <TASK> <ID>...` and `finding list <TASK> [--markdown]`, sending every value as typed for the server to validate (see `questions`, `findings`).

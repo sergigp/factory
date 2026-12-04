@@ -32,8 +32,8 @@ use factory_core::views::task_view::{TaskListView, TaskView};
 use factory_core::views::timeline_view::TimelineView;
 use factory_server::events::Event;
 use factory_server::http::dto::{
-    AddRequest, AnswerRequest, CancelRequest, FeedbackRequest, FixedRequest, InitRequest,
-    PauseRequest, ReportRequest, VersionView,
+    AddRequest, AnswerRequest, CancelRequest, EditRequest, FeedbackRequest, FixedRequest,
+    InitRequest, PauseRequest, ReportRequest, VersionView,
 };
 use factory_server::{API_ROOT, API_VERSION, ELSEWHERE};
 
@@ -129,6 +129,9 @@ impl Transport for HttpTransport {
             }
             Command::FindingFixed { task, ids } => self
                 .send::<FindingListView>(on(&task, "/findings/fixed"), Some(&FixedRequest { ids })),
+            Command::Edit { task, description } => {
+                self.send::<TaskView>(on(&task, "/edit"), Some(&EditRequest { description }))
+            }
             // The server titles its tasks by itself: no route asks it to.
             Command::Title { .. } => Err(CliError::new(
                 INVALID_INPUT,
@@ -636,7 +639,7 @@ mod tests {
         assert_eq!(over_http, in_process);
         assert_eq!(
             refusals(&over_http),
-            vec![(11, "pull-request-not-merged".to_string())]
+            vec![(12, "pull-request-not-merged".to_string())]
         );
     }
 
@@ -807,6 +810,10 @@ mod tests {
     fn commands_on(task: &str) -> Vec<Command> {
         let task = || task.to_string();
         vec![
+            Command::Edit {
+                task: task(),
+                description: "Add due dates and an overdue filter".to_string(),
+            },
             Command::Plan { task: task() },
             Command::Build { task: task() },
             Command::Feedback {
@@ -930,6 +937,10 @@ mod tests {
             Command::Add {
                 description: "Add due dates".to_string(),
                 slug: None,
+            },
+            Command::Edit {
+                task: task("a-backlog"),
+                description: "Add due dates and an overdue filter".to_string(),
             },
             Command::Plan {
                 task: task("a-backlog"),

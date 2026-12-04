@@ -54,6 +54,8 @@ pub enum Command {
     FindingFixed { task: String, ids: Vec<String> },
     /// Give a task a short title made by the title agent, unless it has one.
     Title { task: String },
+    /// Rewrite the description of a backlog task. Its title is made again.
+    Edit { task: String, description: String },
 }
 
 impl Command {
@@ -74,7 +76,8 @@ impl Command {
             | Self::QuestionAdd { task, .. }
             | Self::FindingAdd { task, .. }
             | Self::FindingFixed { task, .. }
-            | Self::Title { task } => Some(task),
+            | Self::Title { task }
+            | Self::Edit { task, .. } => Some(task),
         }
     }
 }

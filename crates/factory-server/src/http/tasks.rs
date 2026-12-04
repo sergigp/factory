@@ -11,8 +11,8 @@ use factory_core::views::task_view::TaskView;
 
 use super::blocking::run_blocking;
 use super::dto::{
-    AddRequest, AnswerRequest, CancelRequest, FeedbackRequest, FixedRequest, ReportRequest,
-    RequestQuery,
+    AddRequest, AnswerRequest, CancelRequest, EditRequest, FeedbackRequest, FixedRequest,
+    ReportRequest, RequestQuery,
 };
 use super::error::HttpError;
 use super::extract::{Body, Params, RawBody, Segments, parse};
@@ -273,7 +273,7 @@ pub async fn fix_findings(
     change(factory, project, command).await
 }
 
-/// `POST …/{verb}`: build, feedback, answer, close, cancel, report or
+/// `POST …/{verb}`: build, feedback, answer, edit, close, cancel, report or
 /// advance (`run` has a route of its own). An `advance` that leaves the task where it was is still an
 /// answer: its view says so.
 pub async fn act(
@@ -356,6 +356,13 @@ fn command(verb: &str, task: String, body: &[u8]) -> Result<Command, HttpError> 
             Command::Cancel {
                 task,
                 force: request.force,
+            }
+        }
+        "edit" => {
+            let request: EditRequest = parse(body)?;
+            Command::Edit {
+                task,
+                description: request.description,
             }
         }
         "report" => {

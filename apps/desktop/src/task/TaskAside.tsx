@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { factory } from "../api/current-factory";
-import type { Readiness, TaskDetail } from "../api/factory";
+import type { Readiness, Task, TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
 import { openInEditor } from "../app/open-outside";
@@ -30,6 +30,7 @@ export function TaskAside({
   const need = needOf(task, readiness, queued);
   const removable = ["backlog", "closed", "cancelled"].includes(task.phase);
   const cancellable = task.phase !== "closed" && task.phase !== "cancelled";
+  const [draft, setDraft] = useState<string | null>(null);
 
   return (
     <aside className="split-aside">
@@ -42,7 +43,7 @@ export function TaskAside({
           <button
             type="button"
             className="button primary"
-            disabled={!readiness.ready}
+            disabled={!readiness.ready || draft !== null}
             onClick={() => app.act(() => startPlanning(app.project, task.slug))}
           >
             Start planning
@@ -90,7 +91,7 @@ export function TaskAside({
 
       <section className="field">
         <h2 className="label">Task</h2>
-        <p>{task.description}</p>
+        <Description task={task} text={draft} setText={setDraft} />
         <p className="mono small muted">
           {task.slug}
           {task.branch && ` · branch ${task.branch}`}
@@ -154,6 +155,51 @@ function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readi
       <span className={`pill phase-label tone-${tone}`}>{phaseLabel(task.phase)}</span>
       {enteredAt !== undefined && <span className="small muted">In this phase: {timeInPhase(enteredAt, now)}</span>}
     </section>
+  );
+}
+
+/** The description of the task; in the backlog, with "Edit description".
+ * The draft being typed, if any, is the side's: Start planning waits for it. */
+function Description({ task, text, setText }: { task: Task; text: string | null; setText(text: string | null): void }) {
+  const app = useApp();
+
+  const save = async (description: string) => {
+    if (await app.act(() => factory.edit(app.project, task.slug, description))) {
+      setText(null);
+      app.notify("Description saved.");
+    }
+  };
+
+  if (text === null || task.phase !== "backlog") {
+    return (
+      <>
+        <p>{task.description}</p>
+        {task.phase === "backlog" && (
+          <div className="actions">
+            <button type="button" className="button tiny" onClick={() => setText(task.description)}>
+              Edit description
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+  const nothingToSave = text.trim() === "" || text.trim() === task.description;
+  return (
+    <div className="form">
+      <label htmlFor="task-description" className="strong">
+        Description
+      </label>
+      <textarea id="task-description" className="input" rows={4} value={text} onChange={(event) => setText(event.target.value)} />
+      <div className="actions">
+        <button type="button" className="button primary" disabled={nothingToSave} onClick={() => save(text)}>
+          Save description
+        </button>
+        <button type="button" className="button" onClick={() => setText(null)}>
+          Discard changes
+        </button>
+      </div>
+    </div>
   );
 }
 

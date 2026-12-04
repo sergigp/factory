@@ -71,11 +71,11 @@ The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p
 - **AND** for a task that does not exist it is 404 `not-found`
 
 ### Requirement: Task command routes
-The API SHALL have these command routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: `DELETE` on the task (`remove`), `POST /plan`, `POST /run`, `POST /questions`, `POST /findings`, `POST /findings/fixed`, and `POST /{verb}` for `build`, `close`, `advance`, `feedback`, `answer`, `cancel` and `report`. An `advance` that did not move the task SHALL still be 200.
+The API SHALL have these command routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: `DELETE` on the task (`remove`), `POST /plan`, `POST /run`, `POST /questions`, `POST /findings`, `POST /findings/fixed`, and `POST /{verb}` for `build`, `close`, `advance`, `feedback`, `answer`, `cancel`, `report` and `edit`. An `advance` that did not move the task SHALL still be 200.
 
 #### Scenario: Verb bodies
 - **WHEN** a client posts a verb
-- **THEN** `build`, `close`, `advance`, `plan` and `run` need no body (one sent to `run` is ignored), `feedback` takes `{text}`, `answer` `{answers?: [{question, answer}], decisions?: [{finding, decision}], comment?}`, `cancel` `{force?}` (default false), `report` `{outcome, reason?}`, `questions` `{question, context?, options, recommendation}`, `findings` `{severity, category, location, summary, status, risk?, recommendation?}`, `findings/fixed` `{ids}`
+- **THEN** `build`, `close`, `advance`, `plan` and `run` need no body (one sent to `run` is ignored), `feedback` takes `{text}`, `answer` `{answers?: [{question, answer}], decisions?: [{finding, decision}], comment?}`, `cancel` `{force?}` (default false), `report` `{outcome, reason?}`, `edit` `{description}`, `questions` `{question, context?, options, recommendation}`, `findings` `{severity, category, location, summary, status, risk?, recommendation?}`, `findings/fixed` `{ids}`
 
 #### Scenario: Verb answers
 - **WHEN** a command succeeds
@@ -84,6 +84,10 @@ The API SHALL have these command routes on a task, relative to `/api/v1/projects
 #### Scenario: Advance that does not move
 - **WHEN** a client posts `…/advance` and the gate fails
 - **THEN** the answer is 200 with `moved: false` and `from` equal to `to`
+
+#### Scenario: Edit a backlog task
+- **WHEN** a client posts `…/edit` with `{"description": "Add due dates and an overdue filter"}` on a backlog task
+- **THEN** the answer is 200 with the task, its new description and `"title": null`, and a `changed` event names the task
 
 ### Requirement: Project and task selection
 A route's `{p}` SHALL name the project unless it is `-`; then the `project` query SHALL name it or, without one, the project SHALL be the one whose repository contains the `directory` query, which SHALL be an absolute path on the server's machine. A `{t}` of `-` SHALL be replaced by the `task` query when given. Names given this way SHALL be passed on as typed and refused as the core refuses them.

@@ -11,6 +11,7 @@ import { TaskAside } from "./TaskAside";
 const DUE_DATES = "Set a due date on a todo and see what is overdue.";
 const COMPLETIONS = "Generate shell completions for bash, zsh and fish.";
 const ARCHIVE = "Move finished todos out of the main list into an archive file.";
+const EDITED_ARCHIVE = "Move finished todos into an archive file, one per month.";
 
 it("should show the task's details and its history, the latest first", async () => {
   const user = await renderApp();
@@ -137,6 +138,88 @@ it("should start planning a backlog task", async () => {
   await user.click(within(aside()).getByRole("button", { name: "Start planning" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+});
+
+it("should edit the description of a backlog task", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  await user.clear(within(aside()).getByLabelText("Description"));
+  await user.type(within(aside()).getByLabelText("Description"), EDITED_ARCHIVE);
+  await user.click(within(aside()).getByRole("button", { name: "Save description" }));
+
+  expect(await screen.findByText("Description saved.")).toHaveRole("status");
+  await waitFor(() => expect(taskLines()[0]).toEqual(EDITED_ARCHIVE));
+  expect(within(history()).getAllByRole("listitem")[0]?.lastElementChild?.textContent).toEqual("You edited the description.");
+  expect((await boardTask("archive-done-todos")).description).toEqual(EDITED_ARCHIVE);
+});
+
+it("should not save a blank or unchanged description", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  const untouched = within(aside()).getByRole("button", { name: "Save description" }).hasAttribute("disabled");
+  await user.clear(within(aside()).getByLabelText("Description"));
+
+  expect([untouched, within(aside()).getByRole("button", { name: "Save description" }).hasAttribute("disabled")]).toEqual([true, true]);
+});
+
+it("should discard the changes", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  await user.type(within(aside()).getByLabelText("Description"), " And zip it.");
+  await user.click(within(aside()).getByRole("button", { name: "Discard changes" }));
+
+  expect(taskLines()[0]).toEqual(ARCHIVE);
+  expect(within(aside()).getByRole("button", { name: "Edit description" })).toBeInTheDocument();
+  expect((await boardTask("archive-done-todos")).description).toEqual(ARCHIVE);
+});
+
+it("should fail to edit if the factory refuses, and keep what was typed", async () => {
+  theFake().refuse("edit", new Refusal("cannot edit a task in planning"));
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  await user.clear(within(aside()).getByLabelText("Description"));
+  await user.type(within(aside()).getByLabelText("Description"), EDITED_ARCHIVE);
+  await user.click(within(aside()).getByRole("button", { name: "Save description" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("cannot edit a task in planning");
+  expect(within(aside()).getByLabelText("Description")).toHaveValue(EDITED_ARCHIVE);
+});
+
+it("should not start planning while the description is being edited", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+
+  expect(within(aside()).getByRole("button", { name: "Start planning" })).toBeDisabled();
+});
+
+it("should close the edit of the description if the task leaves the backlog", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+  await user.click(within(aside()).getByRole("button", { name: "Edit description" }));
+  await user.type(within(aside()).getByLabelText("Description"), " And zip it.");
+
+  await theFake().plan("todo-cli", "archive-done-todos");
+
+  await waitFor(() => expect(within(aside()).queryByRole("button", { name: "Save description" })).not.toBeInTheDocument());
+  expect(taskLines()[0]).toEqual(ARCHIVE);
+});
+
+it("should not offer to edit a task past the backlog", async () => {
+  const user = await renderApp();
+
+  await openTask(user, DUE_DATES);
+
+  expect(within(aside()).queryByRole("button", { name: "Edit description" })).not.toBeInTheDocument();
 });
 
 it("should disable Start planning and list the missing items while the project is not ready", async () => {
@@ -397,6 +480,12 @@ function headings(): string[] {
 function moveLines(): string[] {
   const move = document.querySelector(".split-aside .move");
   return Array.from(move?.children ?? []).map((line) => line.textContent ?? "");
+}
+
+/** What the side's "Task" section says, paragraph by paragraph. */
+function taskLines(): string[] {
+  const task = screen.getByRole("heading", { name: "Task" }).closest("section");
+  return Array.from(task?.querySelectorAll("p") ?? []).map((line) => line.textContent ?? "");
 }
 
 /** What the side's "Phase" section says, line by line. */
