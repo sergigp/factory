@@ -79,6 +79,17 @@ it("should add lines of a session at work as they come and say Live", async () =
   expect(screen.getByText("Live")).toBeInTheDocument();
 });
 
+it("should stop following when closed", async () => {
+  const log = "logs/20261201T114600-building.jsonl";
+  const { unmount } = renderInApp(<LogDialog slug="export-list-as-json" log={log} onClose={() => undefined} />);
+  await screen.findByText("Live");
+  expect(theFake().following("todo-cli", "export-list-as-json", log)).toEqual(1);
+
+  unmount();
+
+  expect(theFake().following("todo-cli", "export-list-as-json", log)).toEqual(0);
+});
+
 it("should close", async () => {
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");

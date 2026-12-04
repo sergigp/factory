@@ -51,7 +51,7 @@ Tracks for parallel work after the skeleton: **[server]** (Rust), **[board]** (t
 - [x] 2.39 [log] `it("should open a tool call to its input and result")`.
 - [x] 2.40 [log] `it("should show the raw log when Raw is on")`.
 - [x] 2.41 [log] `it("should add lines of a session at work as they come and say Live")`.
-- [ ] 2.42 [log] `it("should stop following when closed")`.
+- [x] 2.42 [log] `it("should stop following when closed")`.
 - [ ] 2.43 [log] `it("should keep what was read when following fails")`.
 
 ## 3. Infrastructure adapters (TDD)
