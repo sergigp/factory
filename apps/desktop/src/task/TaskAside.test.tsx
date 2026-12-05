@@ -262,6 +262,17 @@ it("should say beside a queued or paused task what it waits for, with no Start a
   ]);
 });
 
+it("should say a task waits for the usage limit beside the task", async () => {
+  const detail = await theFake().task("todo-cli", "export-list-as-json");
+  const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
+  const resetsAt = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 19, 30).toISOString();
+  const queued = { project: "todo-cli", task: "export-list-as-json", problem: null, paused: false, place: 1, of: 1, usage_limit_resets_at: resetsAt };
+
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={queued} onDone={() => {}} />);
+
+  expect(moveLines()).toEqual(["Waiting for the usage limit", "No agent starts until the Claude usage limit resets at 19:30."]);
+});
+
 it("should say an agent is at work beside the task", async () => {
   const detail = await theFake().task("todo-cli", "export-list-as-json");
 

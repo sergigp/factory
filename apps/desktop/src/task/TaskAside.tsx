@@ -76,6 +76,11 @@ export function TaskAside({
           <p>The scheduler is paused: no agent starts until it resumes.</p>
         </Move>
       )}
+      {need === "limited" && queued && (
+        <Move tone={tone} title="Waiting for the usage limit">
+          <p>No agent starts until the Claude usage limit resets at {clock(queued.usage_limit_resets_at ?? "", now)}.</p>
+        </Move>
+      )}
       {need === "not-ready" && (
         <Move tone={tone} title="The project is not ready">
           <p>No agent starts in it until it has:</p>

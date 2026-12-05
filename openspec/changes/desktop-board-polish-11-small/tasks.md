@@ -19,7 +19,7 @@
 - [x] `it("should say an agent is at work beside the task")` (`task/TaskAside.test.tsx`): new box for need "agent" with `agentStatus(task)` and "This page updates when the agent is done.", tone from `moveTone`.
 - [x] `it("should say a queued task in the neutral tone")` (`board/task-text.test.ts`): `statusOf` gives queued the "neutral" tone (the phase chip follows).
 - [x] `it("should tone the side's box by whose move it is")` (`board/task-text.test.ts`): `moveTone` for every need; `Move` styles "agent" as `move move-agent` and "neutral" as `move move-neutral`, both in `App.css`.
-- [ ] `it("should say a task waits for the usage limit beside the task")` (`task/TaskAside.test.tsx`): new box for need "limited".
+- [x] `it("should say a task waits for the usage limit beside the task")` (`task/TaskAside.test.tsx`): new box for need "limited".
 - [ ] `it("should show the slug once if the branch is named like it")` (`task/TaskAside.test.tsx`): side uses `slugAndBranch`; update the existing details test.
 - [ ] `it("should show the branch if it is named otherwise")` (`task/TaskAside.test.tsx`).
 - [ ] `it("should name the branch only if it differs from the slug")` (`board/task-text.test.ts`).
