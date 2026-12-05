@@ -141,6 +141,27 @@ it("should give a building task its progress from its task list", async () => {
   expect(progress).toEqual([{ done: 2, total: 5 }, null, null]);
 });
 
+it("should move a task in the queue", async () => {
+  const factory = createFakeFactory(() => NOW);
+  factory.setScheduler({
+    running: [],
+    queue: ["a-first", "b-second", "c-third"].map((task) => ({ project: "todo-cli", task, paused: false, problem: null })),
+    usage_limit_resets_at: null,
+  });
+
+  await settled(factory.moveInQueue("todo-cli", "c-third", 1));
+
+  expect((await settled(factory.scheduler())).queue.map((entry) => entry.task)).toEqual(["a-first", "c-third", "b-second"]);
+});
+
+it("should fail to move a task that is not in the queue", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const refused = await failure(factory.moveInQueue("todo-cli", "shell-completions", 0));
+
+  expect(refused).toEqual(new Refusal("task 'shell-completions' of 'todo-cli' is not in the queue"));
+});
+
 async function settled<T>(work: Promise<T>): Promise<T> {
   await vi.advanceTimersByTimeAsync(200);
   return work;
