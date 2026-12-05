@@ -90,3 +90,39 @@ fn default_max_rounds() -> u32 {
 fn default_poll_secs() -> u64 {
     DEFAULT_POLL_SECS
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_match_human_paths_across_folders_only_with_double_star() {
+        let config = ReviewConfig {
+            human_paths: vec!["migrations/*.sql".to_string(), "billing/**".to_string()],
+            ..ReviewConfig::default()
+        };
+        let files = [
+            "migrations/0042.sql",
+            "migrations/old/0001.sql",
+            "billing/invoices/tax.rs",
+            "src/billing.rs",
+        ]
+        .map(String::from);
+
+        let touched = config.touched_human_paths(&files);
+
+        assert_eq!(
+            touched,
+            vec![
+                (
+                    "migrations/0042.sql".to_string(),
+                    "migrations/*.sql".to_string()
+                ),
+                (
+                    "billing/invoices/tax.rs".to_string(),
+                    "billing/**".to_string()
+                ),
+            ]
+        );
+    }
+}
