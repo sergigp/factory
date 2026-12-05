@@ -37,3 +37,35 @@ impl ClaudeUsage {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_read_the_five_hour_usage_of_the_last_rate_limit_event() {
+        let tail = [usage_event(0.42), usage_event(0.645)].join("\n");
+
+        let usage = ClaudeUsage::from_log_tail(&tail);
+
+        assert_eq!(
+            usage,
+            Some(ClaudeUsage {
+                percent: 65,
+                resets_at: resets_at(),
+            })
+        );
+    }
+
+    fn usage_event(utilization: f64) -> String {
+        format!(
+            r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{{"five_hour":{{"utilization":{utilization},"resetsAt":1796412600,"status":"allowed"}}}}}}}}"#
+        )
+    }
+
+    fn resets_at() -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+}

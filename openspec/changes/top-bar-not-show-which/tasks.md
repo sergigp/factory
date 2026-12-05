@@ -10,7 +10,7 @@
 - [x] `it_should_answer_an_edit_with_the_title_pending` (http/tests.rs): edits mark titling too; update `it_should_title_an_edited_task_again`.
 - [x] `it_should_not_mark_the_title_pending_if_an_edit_keeps_the_title` (http/tests.rs): mark only when the reply's task has no title.
 - [x] `it_should_report_the_claude_usage_an_agent_at_work_printed` (scheduler/tests.rs): `status()` reads the running sessions' log tails outside the lock and reports `claude_usage`; update existing expected `SchedulerView`s.
-- [ ] `it_should_read_the_five_hour_usage_of_the_last_rate_limit_event` (domain/agent/claude_usage.rs): parse the last `rate_limit_event` with `unifiedWindows.five_hour`, percent rounded.
+- [x] `it_should_read_the_five_hour_usage_of_the_last_rate_limit_event` (domain/agent/claude_usage.rs): parse the last `rate_limit_event` with `unifiedWindows.five_hour`, percent rounded.
 - [ ] `it_should_read_no_usage_without_a_five_hour_window` (claude_usage.rs): other lines and events without the window give `None`.
 - [ ] `it_should_skip_a_line_cut_short` (claude_usage.rs): a tail starting mid-line still yields the event.
 - [ ] `it_should_report_the_latest_claude_usage_of_a_log` (scheduler/tests.rs): the latest event of a log replaces the kept usage.
