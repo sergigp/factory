@@ -1653,6 +1653,56 @@ fn it_should_put_a_task_moved_past_the_end_last() {
     );
 }
 
+#[test]
+fn it_should_move_a_paused_task() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    scheduler.pause(None).unwrap();
+
+    let moved = scheduler.move_in_queue(key(PROJECT, "c-third"), 0);
+
+    let paused = |queued: QueuedTaskView| QueuedTaskView {
+        paused: true,
+        ..queued
+    };
+    assert_eq!(
+        moved,
+        Ok(SchedulerView {
+            paused: true,
+            queue: vec![
+                paused(queued("c-third", 1)),
+                paused(queued("a-first", 3)),
+                paused(queued("b-second", 2))
+            ],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
+fn it_should_put_tasks_that_join_later_after_the_moved_ones() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+
+    tasks.save(&waiting("d-old", 9)).unwrap();
+
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("c-third", 1),
+                queued("a-first", 3),
+                queued("b-second", 2),
+                queued("d-old", 9)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
