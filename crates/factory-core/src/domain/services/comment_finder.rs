@@ -30,6 +30,11 @@ pub trait CommentFinderApi: Send + Sync {
 impl CommentFinderApi for CommentFinder {
     fn list(&self, slug: &TaskSlug) -> Result<Vec<ReviewComment>, TaskError> {
         self.finder.find(slug)?;
-        Ok(vec![])
+        Ok(self
+            .comments
+            .list(slug)?
+            .into_iter()
+            .filter(|comment| !comment.from_factory)
+            .collect())
     }
 }

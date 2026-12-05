@@ -83,7 +83,7 @@ use crate::test_support::{
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
-use crate::views::comment_view::CommentView;
+use crate::views::comment_view::{CommentListView, CommentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::gate_view::{GateCheckView, GateView};
@@ -2228,6 +2228,40 @@ fn it_should_fail_to_record_a_question_outcome_without_its_question() {
                 .unwrap()
         ),
         (vec![revising], vec![waiting_comment("c7")])
+    );
+}
+
+#[test]
+fn it_should_list_the_comments_of_a_task_without_the_factory_s_replies() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+    let comments = FileCommentRepository::new(dir.paths());
+    let reply = ReviewComment::posted_by_factory(
+        CommentId::new("r901").unwrap(),
+        CommentAuthor {
+            login: "factory".to_string(),
+            bot: true,
+        },
+        "Renamed.".to_string(),
+        now(),
+    );
+    comments
+        .insert(&slug(), &answered_comment("r12", 1))
+        .unwrap();
+    comments.insert(&slug(), &reply).unwrap();
+
+    let response = api(&dir).query(&here(&dir), Query::Comments { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comments(CommentListView {
+            slug: "add-due-dates".to_string(),
+            waiting: 1,
+            comments: vec![
+                CommentView::from(waiting_comment("c7")),
+                CommentView::from(answered_comment("r12", 1)),
+            ],
+        }))
     );
 }
 

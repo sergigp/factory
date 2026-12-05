@@ -53,8 +53,8 @@ impl CommentListView {
     pub fn new(slug: &TaskSlug, comments: Vec<ReviewComment>) -> Self {
         Self {
             slug: slug.to_string(),
-            waiting: 0,
-            comments: vec![],
+            waiting: comments.iter().filter(|comment| comment.waits()).count(),
+            comments: comments.into_iter().map(CommentView::from).collect(),
         }
     }
 }

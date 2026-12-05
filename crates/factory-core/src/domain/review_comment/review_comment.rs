@@ -5,6 +5,9 @@ use super::comment_author::CommentAuthor;
 use super::comment_id::CommentId;
 use super::comment_outcome::CommentOutcome;
 
+/// The comment that approves a pull request on a human route.
+pub const APPROVE: &str = "/approve";
+
 /// A comment of a task's pull request, as the factory stores it: what
 /// GitHub says, plus the round it was handed to and its outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,12 +51,12 @@ impl ReviewComment {
 
     /// Whether the comment waits for a revise agent's outcome.
     pub fn waits(&self) -> bool {
-        false
+        !self.from_factory && self.outcome.is_none() && !self.is_approval()
     }
 
     /// Whether the comment's first line, trimmed, is `/approve`.
     pub fn is_approval(&self) -> bool {
-        false
+        self.body.lines().next().map(str::trim) == Some(APPROVE)
     }
 
     pub fn handed_to(self, round: u32) -> Self {

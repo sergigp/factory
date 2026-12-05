@@ -25,7 +25,7 @@
 - [x] `it_should_fail_to_record_an_outcome_for_an_unknown_comment`: `comment-not-found`.
 - [x] `it_should_fail_to_record_a_comment_outcome_outside_revise`: `illegal-move`.
 - [x] `it_should_record_nothing_if_the_reply_cannot_be_posted`.
-- [ ] `it_should_list_the_comments_of_a_task_without_the_factory_s_replies`: `CommentFinder`, `CommentListView`.
+- [x] `it_should_list_the_comments_of_a_task_without_the_factory_s_replies`: `CommentFinder`, `CommentListView`.
 - [ ] `it_should_force_the_route_to_human`: `RouteSetter`, `Route::forced_human`, label.
 - [ ] `it_should_set_the_route_back_to_auto_if_no_rule_applies`: `RouteDecider::set_auto`.
 - [ ] `it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies`: `human-route-required`.
