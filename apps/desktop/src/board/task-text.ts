@@ -478,7 +478,7 @@ function needStatus(
     case "queued":
       return {
         text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`,
-        tone: "agent",
+        tone: "neutral",
       };
     case "paused":
       return { text: "Waiting: the scheduler is paused", tone: "neutral" };

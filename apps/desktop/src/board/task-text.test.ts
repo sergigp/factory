@@ -207,6 +207,23 @@ it("should say a queued task's place in the queue", () => {
   ]).toEqual(["queued", "Waiting for an agent: 2 of 3 in the queue", false]);
 });
 
+it("should say a queued task in the neutral tone", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "add-due-dates", paused: false, problem: null },
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+    ],
+    usage_limit_resets_at: null,
+  };
+  const waiting = task({ slug: "export-json", phase: "building" });
+
+  expect(statusOf(waiting, READY, NOW, queueEntry(status, "todo-cli", "export-json"))).toEqual({
+    text: "Waiting for an agent: 2 of 2 in the queue",
+    tone: "neutral",
+  });
+});
+
 it("should say a paused task waits for the scheduler", () => {
   const status: SchedulerStatus = {
     running: [],
