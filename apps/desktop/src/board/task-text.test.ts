@@ -34,6 +34,14 @@ it("should head a task with its description if it has no title", () => {
   expect(taskHeading(task({ title: null, description: "Move finished todos out of the main list." }))).toEqual("Move finished todos out of the main list.");
 });
 
+it("should head a task without trailing punctuation", () => {
+  const headings = ["Add due dates,", "Add due dates:", "Add due dates; ", "Add due dates , : ;\n", "Add, due: dates; now.", "Add due dates."].map((description) =>
+    taskHeading(task({ title: null, description })),
+  );
+
+  expect(headings).toEqual(["Add due dates", "Add due dates", "Add due dates", "Add due dates", "Add, due: dates; now.", "Add due dates."]);
+});
+
 it("should say when a task the factory is done with ended", () => {
   const at = "2026-11-28T12:00:00Z";
 
