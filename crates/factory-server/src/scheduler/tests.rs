@@ -1248,6 +1248,30 @@ fn it_should_report_the_latest_claude_usage_of_a_log() {
 }
 
 #[test]
+fn it_should_report_the_claude_usage_printed_well_before_the_end_of_a_log() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let later = format!(r#"{{"type":"assistant","text":"{}"}}"#, "a".repeat(4096));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64), &later],
+        asks_a_human(&tasks),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    let status = scheduler.status();
+
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            claude_usage: Some(usage(64)),
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
 fn it_should_keep_the_claude_usage_after_the_session_ends() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
