@@ -5,6 +5,8 @@ import { test, expect } from '../helpers/fixtures.js'
 // by the scheduled agents, and the board follows on its own.
 test('a task goes from the board to a published pull request and is closed', async ({ page, factory, context }) => {
   factory.scriptAgent({ planning: ['ask', 'plan'] })
+  // Building runs on settings of its own; every other phase on [agent]'s.
+  factory.setPhaseAgent('building', { model: 'sonnet', effort: 'medium', mcp_servers: [] })
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'No tasks in todo-cli yet' })).toBeVisible()
@@ -45,6 +47,18 @@ test('a task goes from the board to a published pull request and is closed', asy
   await expect(waiting).toBeHidden()
   const pull = factory.pullRequest('add-due-dates')
   expect(pull).toMatchObject({ state: 'OPEN', title: 'Add due dates to tasks' })
+
+  // Building's agent was started with its own settings, planning's with none.
+  expect(factory.agentArguments('building').slice(-5)).toEqual(['--model', 'sonnet', '--effort', 'medium', '--strict-mcp-config'])
+  expect(factory.agentArguments('planning')).not.toContain('--model')
+  expect(factory.sessionRecords('add-due-dates', 'building')[0]).toEqual({
+    type: 'factory_session',
+    phase: 'building',
+    model: 'sonnet',
+    effort: 'medium',
+    tools: null,
+    mcp_servers: [],
+  })
 
   // The pull request's link opens it.
   await context.route('https://github.com/**', (route) => route.fulfill({ body: 'the pull request' }))

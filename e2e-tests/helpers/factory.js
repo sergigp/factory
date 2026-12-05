@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -126,6 +126,31 @@ class Factory {
     const config = readFileSync(file, 'utf8')
     const line = `command = ${JSON.stringify(command ?? join(FAKES, 'agent.mjs'))}`
     writeFileSync(file, config.replace(/^command = .*$/m, line))
+  }
+
+  /**
+   * Gives a phase agent settings of its own, as a user adding a
+   * `[<phase>.agent]` table to the config would: e.g.
+   * `{ model: 'sonnet', mcp_servers: [] }`.
+   */
+  setPhaseAgent(phase, settings) {
+    const file = join(this.paths.home, PROJECT, 'config.toml')
+    const keys = Object.entries(settings).map(([key, value]) => `${key} = ${JSON.stringify(value)}`)
+    appendFileSync(file, `\n[${phase}.agent]\n${keys.join('\n')}\n`)
+  }
+
+  /** The arguments the last session of the phase was started with. */
+  agentArguments(phase) {
+    return JSON.parse(readFileSync(join(this.paths.state, 'arguments', `${phase}.json`), 'utf8'))
+  }
+
+  /** The first line of each session log of the task's phase, oldest first, parsed. */
+  sessionRecords(slug, phase) {
+    const dir = join(this.paths.home, PROJECT, 'tasks', slug, 'logs', 'agents')
+    return readdirSync(dir)
+      .filter((name) => new RegExp(`^\\d{8}T\\d{6}Z-${phase}(-\\d+)?\\.jsonl$`).test(name))
+      .sort()
+      .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8').split('\n')[0]))
   }
 
   /** Runs the command line against this factory's server, on its project. */

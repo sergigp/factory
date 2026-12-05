@@ -38,7 +38,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/happy-path.spec.js` step: the stand-in agent (`e2e-tests/fakes/agent.mjs`) writes its arguments to `$E2E_STATE/arguments/<phase>.json`; a helper in `e2e-tests/helpers/factory.js` appends `[building.agent]` (`model = "sonnet"`, `effort = "medium"`, `mcp_servers = []`) to the config before the task starts; after publishing, assert building's arguments end with `--model sonnet --effort medium --strict-mcp-config`, planning's have no `--model`, and the first line of the building log under `<home>/todo-cli/tasks/add-due-dates/logs/agents/` is its `factory_session` record.
+- [x] `e2e-tests/tests/happy-path.spec.js` step: the stand-in agent (`e2e-tests/fakes/agent.mjs`) writes its arguments to `$E2E_STATE/arguments/<phase>.json`; a helper in `e2e-tests/helpers/factory.js` appends `[building.agent]` (`model = "sonnet"`, `effort = "medium"`, `mcp_servers = []`) to the config before the task starts; after publishing, assert building's arguments end with `--model sonnet --effort medium --strict-mcp-config`, planning's have no `--model`, and the first line of the building log under `<home>/todo-cli/tasks/add-due-dates/logs/agents/` is its `factory_session` record.
 
 ## Documentation
 
