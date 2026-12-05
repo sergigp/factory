@@ -28,7 +28,7 @@
 - [x] `ClaudeAgentRunner`: `it_should_pass_the_sessions_effort_tools_and_mcp_servers_after_the_model` — `--effort`, `--tools`, `--strict-mcp-config`, `--mcp-config` in order; `mcp_config` keeps the names' order.
 - [x] `ClaudeAgentRunner`: `it_should_pass_only_strict_mcp_config_for_no_mcp_servers`.
 - [x] `ClaudeAgentRunner`: `it_should_pass_an_empty_tools_argument_for_no_tools`.
-- [ ] `ClaudeAgentRunner`: `it_should_start_the_log_with_the_sessions_settings` — `write_session_record` writes the first line; update `it_should_run_the_agent_in_the_worktree_and_log_what_it_prints` and every other test asserting a whole log to expect it.
+- [x] `ClaudeAgentRunner`: `it_should_start_the_log_with_the_sessions_settings` — `write_session_record` writes the first line; update `it_should_run_the_agent_in_the_worktree_and_log_what_it_prints` and every other test asserting a whole log to expect it.
 - [ ] `ClaudeMcpServerRepository`: `it_should_find_a_server_of_the_local_scope_first`.
 - [ ] `ClaudeMcpServerRepository`: `it_should_find_a_server_of_the_project_file`.
 - [ ] `ClaudeMcpServerRepository`: `it_should_find_a_server_of_the_user_scope`.

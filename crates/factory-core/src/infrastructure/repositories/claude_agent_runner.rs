@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
+use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -9,10 +10,12 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
+use serde::Serialize;
 
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
 use crate::domain::agent::mcp_server::McpServer;
+use crate::domain::task::phase::Phase;
 use crate::infrastructure::shared::agent_host::AgentHost;
 
 const POLL: Duration = Duration::from_millis(200);
@@ -20,6 +23,20 @@ const POLL: Duration = Duration::from_millis(200);
 const USAGE_LIMIT_REACHED: &str = "usage_limit_reached";
 const STOPPED_FOR_CANCEL: &str = "the agent was stopped: its task was cancelled";
 const NOT_STARTED_FOR_CANCEL: &str = "the agent was not started: its task was cancelled";
+/// The `type` of the log's first line, which the factory writes itself.
+const SESSION_RECORD: &str = "factory_session";
+
+/// The log's first line: the phase and what its agent runs with.
+#[derive(Serialize)]
+struct SessionRecord<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    phase: Phase,
+    model: Option<&'a str>,
+    effort: Option<&'a str>,
+    tools: Option<&'a [String]>,
+    mcp_servers: Option<Vec<&'a str>>,
+}
 
 pub trait AgentRunner: Send + Sync {
     /// Fails if no agent can be started on this machine, saying why.
@@ -93,7 +110,8 @@ impl AgentRunner for ClaudeAgentRunner {
 
 impl ClaudeAgentRunner {
     fn spawn(&self, session: &AgentSession) -> anyhow::Result<Child> {
-        let log = create_log(session)?;
+        let mut log = create_log(session)?;
+        write_session_record(&mut log, session)?;
         let errors = log.try_clone().context("could not open the agent's log")?;
         Command::new(&self.command)
             .args(self.arguments(session))
@@ -168,6 +186,24 @@ fn is_program(command: &str) -> bool {
     }
     std::env::var_os("PATH")
         .is_some_and(|folders| std::env::split_paths(&folders).any(|dir| dir.join(path).is_file()))
+}
+
+/// Writes the session's settings as the log's first line, so whoever reads
+/// the log knows what the agent ran with.
+fn write_session_record(log: &mut File, session: &AgentSession) -> anyhow::Result<()> {
+    let record = SessionRecord {
+        kind: SESSION_RECORD,
+        phase: session.phase,
+        model: session.model.as_deref(),
+        effort: session.effort.as_deref(),
+        tools: session.tools.as_deref(),
+        mcp_servers: session
+            .mcp_servers
+            .as_ref()
+            .map(|servers| servers.iter().map(|server| server.name.as_str()).collect()),
+    };
+    let line = serde_json::to_string(&record).context("could not write the session's record")?;
+    writeln!(log, "{line}").with_context(|| format!("could not write to {}", session.log.display()))
 }
 
 /// `{"mcpServers": {...}}`, the servers in the order given.
@@ -436,7 +472,9 @@ mod tests {
         assert_eq!(
             fs::read_to_string(&session.log).unwrap(),
             format!(
-                "{}\n--print\ndo the phase\n--output-format\nstream-json\n--verbose\n\
+                "{{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":\"opus\",\
+                 \"effort\":null,\"tools\":null,\"mcp_servers\":null}}\n\
+                 {}\n--print\ndo the phase\n--output-format\nstream-json\n--verbose\n\
                  --permission-mode\ndontAsk\n--allowedTools\nRead,Bash(git *)\n--add-dir\n{}\n\
                  --model\nopus\n",
                 session.worktree.canonicalize().unwrap().display(),
@@ -564,6 +602,26 @@ mod tests {
     }
 
     #[test]
+    fn it_should_start_the_log_with_the_sessions_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo hello");
+        let session = AgentSession {
+            model: Some("sonnet".to_string()),
+            effort: Some("medium".to_string()),
+            mcp_servers: Some(vec![]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(&session.log).unwrap(),
+            "{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":\"sonnet\",\
+             \"effort\":\"medium\",\"tools\":null,\"mcp_servers\":[]}\nhello\n"
+        );
+    }
+
+    #[test]
     fn it_should_say_the_agent_failed_if_it_exits_with_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "echo broken >&2; exit 3");
@@ -573,7 +631,10 @@ mod tests {
         let exit = runner.run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::Failed(Some(3)));
-        assert_eq!(fs::read_to_string(&session.log).unwrap(), "broken\n");
+        assert_eq!(
+            fs::read_to_string(&session.log).unwrap(),
+            format!("{RECORD}\nbroken\n")
+        );
     }
 
     #[test]
@@ -681,7 +742,7 @@ mod tests {
         assert_eq!(exit, AgentExit::Completed);
         assert_eq!(
             fs::read_to_string(&session.log).unwrap(),
-            "http://127.0.0.1:7777\n"
+            format!("{RECORD}\nhttp://127.0.0.1:7777\n")
         );
     }
 
@@ -696,7 +757,7 @@ mod tests {
 
         let stopping = thread::spawn(move || {
             let waited = Instant::now();
-            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+            while fs::read_to_string(&log).unwrap_or_default() != format!("{RECORD}\nstarted\n") {
                 assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
                 thread::yield_now();
             }
@@ -739,7 +800,7 @@ mod tests {
         let error = runner.run(&session).unwrap_err();
         stopping.join().unwrap();
         let deaf = fs::read_to_string(&session.log).unwrap();
-        let deaf: libc::pid_t = deaf.lines().next().unwrap().parse().unwrap();
+        let deaf: libc::pid_t = deaf.lines().nth(1).unwrap().parse().unwrap();
 
         assert_eq!(
             error.to_string(),
@@ -773,7 +834,7 @@ mod tests {
 
         let stopping = thread::spawn(move || {
             let waited = Instant::now();
-            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+            while fs::read_to_string(&log).unwrap_or_default() != format!("{RECORD}\nstarted\n") {
                 assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
                 thread::yield_now();
             }
@@ -833,7 +894,7 @@ mod tests {
         let ended = runner.run(&session).map_err(|error| error.to_string());
         cancelling.join().unwrap();
         let deaf = fs::read_to_string(&session.log).unwrap();
-        let deaf: libc::pid_t = deaf.lines().next().unwrap().parse().unwrap();
+        let deaf: libc::pid_t = deaf.lines().nth(1).unwrap().parse().unwrap();
 
         assert_eq!(
             ended,
@@ -867,7 +928,7 @@ mod tests {
 
         let cancelling = thread::spawn(move || {
             let waited = Instant::now();
-            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+            while fs::read_to_string(&log).unwrap_or_default() != format!("{RECORD}\nstarted\n") {
                 assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
                 thread::yield_now();
             }
@@ -950,6 +1011,10 @@ mod tests {
             mcp_servers: None,
         }
     }
+
+    /// The first line of the log of a session that sets nothing.
+    const RECORD: &str = "{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":null,\
+                          \"effort\":null,\"tools\":null,\"mcp_servers\":null}";
 
     /// An agent that writes each argument it gets on a line of its own to
     /// the file returned with it.
