@@ -56,13 +56,12 @@ impl Factory {
             _ => project.clone(),
         };
         let titled_again = matches!(command, Command::Add { .. } | Command::Edit { .. });
-        let added = matches!(command, Command::Add { .. });
         let named = command.task().map(String::from);
         let waited_on = named
             .as_deref()
             .and_then(|task| self.waits_on(&project, task));
         let reply = self.api.execute(&project, command)?;
-        let reply = if added {
+        let reply = if titled_again {
             self.titling_soon(&project, reply)
         } else {
             reply

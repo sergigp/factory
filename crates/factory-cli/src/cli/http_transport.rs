@@ -682,7 +682,8 @@ mod tests {
 
     /// The same commands on two factories that start alike, one through a
     /// server and one in this process, answer alike, but for the server's
-    /// own field: the task an add leaves untitled is pending its title.
+    /// own field: the task an add or an edit leaves untitled is pending its
+    /// title.
     #[test]
     fn it_should_answer_every_command_as_the_api_does() {
         let served = seeded();
@@ -700,7 +701,7 @@ mod tests {
             .map(|command| api.execute(&here(&local), command))
             .collect();
 
-        assert_eq!(over_http, title_pending_at(in_process, &[0]));
+        assert_eq!(over_http, title_pending_at(in_process, &[0, 1]));
         assert_eq!(
             refusals(&over_http),
             vec![(12, "pull-request-not-merged".to_string())]

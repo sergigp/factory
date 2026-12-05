@@ -321,6 +321,48 @@ fn it_should_clear_the_title_pending_and_publish_a_change_if_the_title_fails() {
 }
 
 #[test]
+fn it_should_answer_an_edit_with_the_title_pending() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[titled(some_task())]);
+    let agent = Arc::new(InMemoryAppAgent::holding("Due dates and overdue filter"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let edited = Task {
+        description: TaskDescription::new("Add due dates and an overdue filter").unwrap(),
+        ..after(some_task(), "edited", Phase::Backlog, Phase::Backlog, None)
+    };
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/edit",
+        &here(&dir),
+        json!({ "description": "Add due dates and an overdue filter" }),
+    );
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    agent.release();
+
+    assert_eq!(
+        (response, status.1.title_pending),
+        (
+            (
+                200,
+                TaskView {
+                    title_pending: true,
+                    ..TaskView::from(edited)
+                }
+            ),
+            true
+        )
+    );
+}
+
+#[test]
 fn it_should_title_an_edited_task_again() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
@@ -352,7 +394,16 @@ fn it_should_title_an_edited_task_again() {
         json!({ "description": "Add due dates and an overdue filter" }),
     );
 
-    assert_eq!(response, (200, TaskView::from(edited.clone())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(edited.clone())
+            }
+        )
+    );
     assert_eq!(
         heard(&mut events, 2),
         vec![event(EventKind::Changed), event(EventKind::Changed)]
