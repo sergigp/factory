@@ -24,6 +24,14 @@ it("should show the task's title in place of its description", async () => {
   expect(buttonNames()).toEqual(["Archive done todos", "Start planning"]);
 });
 
+it("should head a card without trailing punctuation, the description as tooltip", async () => {
+  const description = "Add a --due flag to the add command, and:";
+  renderInApp(<TaskCard task={{ ...(await boardTask("archive-done-todos")), title: null, description }} readiness={READY} />);
+
+  const title = screen.getAllByRole("button")[0];
+  expect([title.textContent, title.title]).toEqual(["Add a --due flag to the add command, and", description]);
+});
+
 it("should offer to start planning a backlog task", async () => {
   renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={READY} />);
 

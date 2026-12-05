@@ -21,7 +21,7 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
 
   return (
     <article className={`card${waiting ? " card-human" : ""}${ended !== undefined ? " card-quiet" : ""}`}>
-      <button type="button" className="card-title" onClick={() => app.go({ name: "task", slug: task.slug })}>
+      <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug })}>
         {taskHeading(task)}
       </button>
       {ended !== undefined ? (
