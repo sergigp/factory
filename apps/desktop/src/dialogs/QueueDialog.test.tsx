@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import type { ProjectBoard, SchedulerStatus } from "../api/factory";
+import { Refusal, type ProjectBoard, type SchedulerStatus } from "../api/factory";
 import { boardProject, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { QueueDialog } from "./QueueDialog";
@@ -112,6 +112,19 @@ it("should not move the first task up nor the last down", async () => {
       (screen.getByRole("button", { name }) as HTMLButtonElement).disabled,
     ),
   ).toEqual([true, false, false, true]);
+});
+
+it("should show the refusal and keep the order if a move is refused", async () => {
+  theFake().setScheduler(threeQueued());
+  theFake().refuse("moveInQueue", new Refusal("task 'b-second' of 'todo-cli' is not in the queue"));
+  const { asked } = renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Move b-second up" }));
+
+  await waitFor(() =>
+    expect(asked.refusals).toEqual([{ title: "The factory refused", detail: "task 'b-second' of 'todo-cli' is not in the queue" }]),
+  );
+  expect(rows(screen.getByRole("list", { name: "Waiting" }))).toEqual(["1 todo-cli · a-first", "2 todo-cli · b-second", "3 todo-cli · c-third"]);
 });
 
 function threeQueued(): SchedulerStatus {
