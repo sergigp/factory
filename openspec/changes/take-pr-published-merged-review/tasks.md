@@ -91,23 +91,23 @@
 - [x] `it_should_follow_a_task_through_review_until_it_is_closed` (cli/run.rs).
 - [x] `it_should_show_the_review_and_merging_config` (cli/config.rs, `ConfigView` fields).
 - [x] `it_should_answer_every_command_as_the_api_does` (http_transport.rs, extended with comment, comments, route, approve, report risk).
-- [ ] `should show the review, revise and merging columns` (Board.test.tsx): `PHASES`.
-- [ ] `should derive the needs of review, revise and merging tasks` (task-text.test.ts).
-- [ ] `should show the route and offer only the pull request on a review card` (TaskCard.test.tsx).
-- [ ] `should ask to review a pull request that waits for approval` (WaitingStrip.test.tsx).
-- [ ] `should say the status of review needs` (task-text.test.ts): `reviewStatus`.
-- [ ] `should list who moves a task in each phase` (EmptyProject.test.tsx, changed).
-- [ ] `should show the route with its reasons and complexity` (TaskAside.test.tsx): `RouteSection`.
-- [ ] `should name the route and the move that changes it` (route-text.test.ts).
-- [ ] `should force a person on an auto route` (TaskAside.test.tsx).
-- [ ] `should show a refused auto route as a notice` (TaskAside.test.tsx).
-- [ ] `should approve a pull request waiting for approval` (TaskAside.test.tsx).
-- [ ] `should check a task in review now` (TaskAside.test.tsx).
-- [ ] `should close a task blocked in merging if merged` (TaskAside.test.tsx).
-- [ ] `should list the comments of the pull request with their outcomes` (TaskScreen.test.tsx): `CommentsPanel`.
-- [ ] `should say each comment outcome` (comment-text.test.ts).
-- [ ] `should open the follow-up task of a comment` (TaskScreen.test.tsx).
-- [ ] `should say the review history events` (task-text.test.ts): `historySentence` for revise, rebased, route, ready to merge, merged, merge failed, merged outside, pull request closed, comment outcomes.
+- [x] `should show the review, revise and merging columns` (Board.test.tsx): `PHASES`.
+- [x] `should derive the needs of review, revise and merging tasks` (task-text.test.ts).
+- [x] `should show the route and offer only the pull request on a review card` (TaskCard.test.tsx).
+- [x] `should ask to review a pull request that waits for approval` (WaitingStrip.test.tsx).
+- [x] `should say the status of review needs` (task-text.test.ts): `reviewStatus`.
+- [x] `should list who moves a task in each phase` (EmptyProject.test.tsx, changed).
+- [x] `should show the route with its reasons and complexity` (TaskAside.test.tsx): `RouteSection`.
+- [x] `should name the route and the move that changes it` (route-text.test.ts).
+- [x] `should force a person on an auto route` (TaskAside.test.tsx).
+- [x] `should show a refused auto route as a notice` (TaskAside.test.tsx).
+- [x] `should approve a pull request waiting for approval` (TaskAside.test.tsx).
+- [x] `should check a task in review now` (TaskAside.test.tsx).
+- [x] `should close a task blocked in merging if merged` (TaskAside.test.tsx).
+- [x] `should list the comments of the pull request with their outcomes` (TaskScreen.test.tsx): `CommentsPanel`.
+- [x] `should say each comment outcome` (comment-text.test.ts).
+- [x] `should open the follow-up task of a comment` (TaskScreen.test.tsx).
+- [x] `should say the review history events` (task-text.test.ts): `historySentence` for revise, rebased, route, ready to merge, merged, merge failed, merged outside, pull request closed, comment outcomes.
 
 ## Adapters
 
