@@ -73,6 +73,7 @@ impl Phase {
             (Phase::Verification, Outcome::Done) => Some(Phase::Publishing),
             (Phase::Verification, Outcome::PlanGap) => Some(Phase::Planning),
             (Phase::Publishing, Outcome::Done) => Some(Phase::Review),
+            (Phase::Revise, Outcome::Done) => Some(Phase::Review),
             _ => None,
         }
     }
@@ -153,6 +154,7 @@ mod tests {
                 (Phase::Verification, Outcome::Done, Phase::Publishing),
                 (Phase::Verification, Outcome::PlanGap, Phase::Planning),
                 (Phase::Publishing, Outcome::Done, Phase::Review),
+                (Phase::Revise, Outcome::Done, Phase::Review),
             ]
         );
     }

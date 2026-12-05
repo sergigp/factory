@@ -893,6 +893,64 @@ fn report_done(risk: RiskInput) -> Command {
 }
 
 #[test]
+fn it_should_move_a_task_back_to_review_when_revise_is_done() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let earlier = ReportedRisk {
+        at: now(),
+        phase: Phase::Publishing,
+        risk: RiskReport {
+            complexity: Complexity::Low,
+            reason: "a one-line fix".to_string(),
+            deploy_steps: false,
+            manual_rollback: false,
+        },
+    };
+    let revising = Task {
+        revise_rounds: 1,
+        reported_risks: vec![earlier.clone()],
+        ..task_in(Phase::Revise)
+    };
+    let tasks = task_repository(&dir, &[revising.clone()]);
+    let api = api(&dir);
+    let risk = risk_input(Some("high"), Some("reworked the scheduler"), false);
+    let reported = after(
+        revising,
+        "reported done",
+        Phase::Revise,
+        Phase::Revise,
+        None,
+    );
+    let expected = Task {
+        phase: Phase::Review,
+        reported_risks: vec![
+            earlier,
+            ReportedRisk {
+                at: now(),
+                phase: Phase::Revise,
+                risk: RiskReport {
+                    complexity: Complexity::High,
+                    reason: "reworked the scheduler".to_string(),
+                    deploy_steps: false,
+                    manual_rollback: false,
+                },
+            },
+        ],
+        ..after(reported, "done", Phase::Revise, Phase::Review, None)
+    };
+
+    let reporting = api.execute(&here(&dir), report_done(risk));
+    let response = api.execute(&here(&dir), Command::Advance { task: task() });
+
+    assert!(reporting.is_ok(), "{reporting:?}");
+    assert!(matches!(
+        response,
+        Ok(Reply::Advance(AdvanceView { moved: true, .. }))
+    ));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
 fn it_should_fail_to_report_a_risk_outside_publishing_and_revise() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
