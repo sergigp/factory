@@ -160,6 +160,9 @@ impl Task {
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
+        if risk.is_some() && !self.phase.reports_risk() {
+            return Err(TaskError::RiskNotReportable(self.phase));
+        }
         match outcome {
             Outcome::NeedsHuman => self.block(note, now),
             _ => self.record_report(outcome, note, risk, now),

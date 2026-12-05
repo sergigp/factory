@@ -105,7 +105,7 @@ impl Phase {
 
     /// Whether an agent reports the pull request's risk with `done`.
     pub fn reports_risk(self) -> bool {
-        false
+        matches!(self, Phase::Publishing | Phase::Revise)
     }
 
     /// Whether the factory watches the task's pull request.

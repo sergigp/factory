@@ -874,6 +874,42 @@ fn it_should_store_the_risk_reported_with_done_once_the_gate_passes() {
     assert_eq!(tasks.list().unwrap(), vec![expected]);
 }
 
+fn risk_input(complexity: Option<&str>, reason: Option<&str>, deploy_steps: bool) -> RiskInput {
+    RiskInput {
+        complexity: complexity.map(String::from),
+        complexity_reason: reason.map(String::from),
+        deploy_steps,
+        manual_rollback: false,
+    }
+}
+
+fn report_done(risk: RiskInput) -> Command {
+    Command::Report {
+        task: task(),
+        outcome: "done".to_string(),
+        reason: None,
+        risk,
+    }
+}
+
+#[test]
+fn it_should_fail_to_report_a_risk_outside_publishing_and_revise() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+    let risk = risk_input(Some("low"), Some("a one-line fix"), false);
+
+    let response = api(&dir).execute(&here(&dir), report_done(risk));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "risk-not-reportable",
+            "complexity is reported only with done in publishing or revise; the task is in building"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+}
+
 #[test]
 fn it_should_advance_a_task_whose_gate_passes() {
     let dir = TestFactoryDir::new();
