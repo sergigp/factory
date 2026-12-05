@@ -31,11 +31,7 @@
 - [x] `it("should word a session that reported nothing as failed")` (`board/task-text.test.ts`).
 - [x] `it("should word a session at the usage limit as stopped")` (`board/task-text.test.ts`).
 - [x] `it("should word a session that reported or runs as before")` (`board/task-text.test.ts`).
-- [ ] `it("should open the plan on its proposal")` (`task/PlanViewer.test.tsx`): initial selection from `openingPlanFile`.
-- [ ] `it("should open on proposal.md if it is listed")` (`task/plan-files.test.ts`).
-- [ ] `it("should open on the first listed file if there is no proposal")` (`task/plan-files.test.ts`).
-- [ ] `it("should list only the markdown files of a plan")` (`task/PlanViewer.test.tsx`): the viewer lists `listedPlanFiles`; remove the non-markdown `<pre>` branch and the existing `.openspec.yaml` test that relied on it.
-- [ ] `it("should list only markdown files that are not hidden")` (`task/plan-files.test.ts`).
+- Point 11 (plan viewer) dropped while publishing: main's #43 rewrote the plan viewer to list the change in reading order, `proposal.md` first. Its tasks are removed.
 
 ## End to end
 

@@ -21,7 +21,7 @@ Task screen
 - An agent session that ended without reporting reads "<Phase> · Failed: <reason>" in the danger colour.
 - A history entry whose note ends "; its log is <path>" shows the sentence without the path and an "Open log" link; entries from another day show their date (no longer cut by the time column's width).
 - The side shows the slug once when the branch has the same name.
-- The plan viewer lists only markdown files, no hidden ones, and opens on `proposal.md` when there is one.
+- Point 11 (plan viewer: markdown files only, `proposal.md` first) is dropped: main's #43 already lists the change in reading order, `proposal.md` first, and both sides rewrote the same viewer. Leaving hidden and non-markdown files out is a separate task.
 - The top bar's "Next" reads "Next waiting" and shows only when another task waits on the human.
 
 ## Capabilities
@@ -33,12 +33,12 @@ None.
 ### Modified Capabilities
 
 - `desktop-board`: task status tone of a queued task, task cards (title clamp and trim, one time, cancelled tag), waiting strip card width.
-- `desktop-task-screen`: frame (no status in the top bar), walking through what waits ("Next waiting"), overview (no status heading), plan viewer (markdown files only, proposal first), agent sessions (failed wording), task details (slug once), history (log link, dates), moves beside the task (box per state, tone).
+- `desktop-task-screen`: frame (no status in the top bar), walking through what waits ("Next waiting"), overview (no status heading), agent sessions (failed wording), task details (slug once), history (log link, dates), moves beside the task (box per state, tone).
 
 ## Impact
 
 - `apps/desktop/src/board/`: `task-text.ts`, `TaskCard.tsx`, `WaitingStrip.tsx`.
-- `apps/desktop/src/task/`: `TaskScreen.tsx`, `TaskAside.tsx`, `ChecksPanel.tsx` (`Sessions`), `PlanViewer.tsx`, new `plan-files.ts`.
+- `apps/desktop/src/task/`: `TaskScreen.tsx`, `TaskAside.tsx`, `ChecksPanel.tsx` (`Sessions`).
 - `apps/desktop/src/App.css`.
 - `e2e-tests/tests/cancel.spec.js`: one step added.
 - No HTTP API, CLI or stored-file change.
@@ -61,8 +61,6 @@ flowchart LR
     screen["TaskScreen.tsx"]:::changed
     aside["TaskAside.tsx"]:::changed
     checks["ChecksPanel.tsx"]:::changed
-    viewer["PlanViewer.tsx"]:::changed
-    planfiles["plan-files.ts"]:::new
     logs["LogsTab.tsx"]
   end
   css["App.css"]:::changed
@@ -76,15 +74,13 @@ flowchart LR
   checks --> tasktext
   logs --> tasktext
   cancel --> tasktext
-  viewer --> planfiles
-  screen --> viewer
   screen --> aside
 ```
 
 ## Evidence
 
 - A screenshot of the board with sample data: a queued card in grey, a running card in blue, a card with no "min ago" line, a clamped title, a 420px waiting card and a cancelled card with its tag.
-- A screenshot of a task screen: no status in the top bar or heading, the side box in its tone, a failed session row, a history entry with "Open log" and a date, the slug once, the plan viewer opened on `proposal.md`, and "Next waiting".
+- A screenshot of a task screen: no status in the top bar or heading, the side box in its tone, a failed session row, a history entry with "Open log" and a date, the slug once, and "Next waiting".
 
 ## Manual checks for the reviewer
 

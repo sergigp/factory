@@ -32,26 +32,11 @@ The screen SHALL show "<i> of <n> waiting on you" when the task waits on the hum
 - **THEN** no "Next waiting" button is shown
 
 ### Requirement: Overview
-The overview SHALL show the agent sessions, the answered questions ("Questions · <n>", each with the chosen option's text or the answer as written), the findings table "Findings of verification · <n>" and, if the task has plan files, the plan viewer. It SHALL NOT repeat the task's status line as a heading.
+The overview SHALL show the agent sessions, the answered questions ("Questions · <n>", each with the chosen option's text or the answer as written) and the findings table "Findings of verification · <n>"; the change follows it as below every panel. It SHALL NOT repeat the task's status line as a heading.
 
 #### Scenario: Agent running
 - **WHEN** an agent is building the task
 - **THEN** the overview has no "Agent is building" heading, and the side's box says it
-
-### Requirement: Plan viewer
-The plan viewer SHALL list one tab per markdown plan file (a path ending in ".md"), leaving out hidden files (any path part starting with ".") and every other file, such as `.openspec.yaml`, each labelled by its path with the plan folder prefix removed. It SHALL open on the plan's `proposal.md` when there is one, and on the first listed file otherwise; it SHALL show the selected file's full path and its content rendered as GitHub-flavoured markdown, with mermaid diagrams drawn (see "Diagrams in a plan"). "Open in VS Code" SHALL open the shown file on the server's machine (path under the task's worktree unless the factory gave an absolute path; see `desktop-shell`), saying a failure as a passing notice. With no markdown plan files it SHALL say "This task has no plan files yet.".
-
-#### Scenario: Switch file
-- **WHEN** the user clicks the tab of another plan file
-- **THEN** that file is rendered as markdown
-
-#### Scenario: Proposal first
-- **WHEN** a plan's files are `design.md`, `proposal.md` and `tasks.md`, in that order
-- **THEN** the viewer opens on `proposal.md`
-
-#### Scenario: Only markdown files
-- **WHEN** a plan's files are `.openspec.yaml`, `proposal.md`, `notes.txt` and `specs/.draft.md`
-- **THEN** the viewer lists only `proposal.md`
 
 ### Requirement: Agent sessions and log dialog
 Where shown, "Agent sessions" SHALL list the task's sessions from its timeline latest first with their time as the Logs tab says times, each with "Open log", and be hidden when there are none. A row SHALL read "<Phase> · running" for the newest session with no end while an agent works on the task, "<Phase> · <outcome>" as the Logs tab says outcomes when its agent reported one, "<Phase> · stopped at the Claude usage limit" when it reported nothing and ended at the usage limit, and otherwise "<Phase> · Failed: <reason>" in the danger colour, the reason being how it ended without "the agent " ("exited with status 1", "was killed", "ran out of time and was stopped"), "ended without reporting an outcome" for an agent that ended by itself, or "no end recorded". The log dialog, titled "Agent session" with the log name as subtitle, SHALL show "Loading…", then the session as a transcript (see `agent-transcript`), "The session wrote nothing." when its log is empty, or the failure as a danger notice.
