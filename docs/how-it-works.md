@@ -8,8 +8,8 @@ The binary keeps the rules; agents do the work of a phase. Nothing an agent says
 
 ```mermaid
 flowchart TD
-    human["You<br/>add, plan, answer, build, close, run"]
-    agent["Agent of a phase<br/>status, question, finding, report"]
+    human["You<br/>add, plan, answer, build, approve, route, run"]
+    agent["Agent of a phase<br/>status, question, finding, comment, report"]
     cli["factory-cli<br/>one thin command per verb"]
     server["factory serve<br/>the API over HTTP"]
     core["factory-core<br/>phases, transitions, gates, round caps"]
@@ -88,13 +88,19 @@ stateDiagram-v2
     building --> planning: agent reports plan-gap (blocked)
     verification --> publishing: agent reports done, gate passes
     verification --> planning: agent reports plan-gap (blocked)
-    publishing --> published: agent reports done, gate passes
-    published --> closed: you: factory close
+    publishing --> review: agent reports done, gate passes
+    review --> revise: watch finds comments, conflicts or red CI
+    revise --> review: agent reports done, gate passes
+    review --> review: watch rebases a branch only behind
+    review --> merging: watch finds it ready for its route
+    merging --> review: not ready any more, or merge failed (blocked)
+    merging --> closed: factory merges, removes worktree and branch
+    review --> closed: merged or closed on GitHub
     closed --> [*]
     ready_to_build: ready-to-build
 ```
 
-In planning, building, verification and publishing an agent works, started by the server. Any of them can also stop **blocked**: the task stays in its phase with a reason, until you run `factory answer`.
+In planning, building, verification, publishing and revise an agent works, started by the server. Any of them can also stop **blocked**: the task stays in its phase with a reason, until you run `factory answer`. In review and merging no agent works: the server watches the task's pull request (see [Watching pull requests](#watching-pull-requests)). A task stored in the old terminal phase is read as review, and watched like any other.
 
 ```mermaid
 sequenceDiagram
@@ -123,10 +129,16 @@ sequenceDiagram
     F->>A: publishing
     A-->>F: PR opened, report done
     Note over F: gate: pull request open
-    F-->>You: stops: published
-
-    You->>F: (merge on GitHub) factory close <task>
+    Note over F: review: watch the pull request every poll_secs
+    F->>A: revise round 1: a comment
+    A-->>F: factory comment with a reply, pushed, report done
+    Note over F: gate: pushed, comments answered, build, test, lint
+    Note over F: review: green, mergeable, route auto
+    F->>F: merging: gh pr merge, remove worktree and branch
+    F-->>You: closed
 ```
+
+On a `human` route the task stops in review instead, waiting for your approval: `factory approve <task>` (or an approval on GitHub), and the next watch merges it.
 
 Each agent is a separate process with an empty context. It knows nothing of the previous one: everything it needs is on disk, in the task's record, its worktree and its files.
 
@@ -147,6 +159,20 @@ The scheduler is part of the server (`crates/factory-server/src/scheduler`). Whe
 A task whose agent cannot be started, or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again. The tasks of a project that is not ready (the preflight below) are passed over with the same why, which their task views also carry as `problem`, but nothing is recorded against them: the scheduler starts them by itself once the project is ready, and sends `changed` for the project whenever its readiness changes.
 
 **The Claude usage limit.** Every agent shares one Claude account, so when its usage limit is reached every session ends at once. The factory reads it from the session's own log (the last `result` line has `"api_error": "usage_limit_reached"`; the reset time is the `resetsAt` of the last `rejected` `rate_limit_info`): the session ended "the agent hit the Claude usage limit, which resets at <time>". Such a session that left nothing counts no round and changes nothing on the task, and its run ends after that phase. The scheduler then starts no agent from the queue, and lets no run go on to its next phase, until the reset time (15 minutes from then when the log gives none, or one already past); the first pass after it starts the queue again. The wait is kept in `~/.factory/scheduler.json`, so a restart keeps waiting. `factory scheduler status` shows it as a `limit:` line, and the board as "Waiting: the Claude usage limit resets at <time>". To try before then, `factory run <task>` starts a task anyway, and `factory scheduler resume` (or `factory run`) without `--project` ends the wait.
+
+### Watching pull requests
+
+On each pass, after starting what it can, the scheduler also watches the pull request of every task in review or merging, blocked or not, that no run holds and that it last watched at least `[review] poll_secs` seconds ago (60 by default). It does so one task at a time, without taking one of the `max_agents` places, and even while it is paused. There are no webhooks: a watch reads the pull request with `gh` from the main checkout (its state, head commit, mergeability, how far behind it is, the checks of the head commit, changed files, labels, reviews and comments), stores its comments in the task's `comments.json`, and then:
+
+| The pull request | The watch |
+|---|---|
+| merged or closed on GitHub | removes the worktree and branch; the task is closed (`merged outside`, `pull request closed`) |
+| conflicts, a red check, or comments waiting for an outcome | moves the task to revise with every reason at once (`revise: rebase, ci, comments`), and asks for another pass so its agent starts; past `[review] max_rounds` it blocks the task in review instead |
+| only behind its base branch | rebases the branch onto it in the worktree and pushes with `--force-with-lease` (`rebased`), with no agent and no round; a rebase that stops on a conflict is aborted and becomes the `rebase` reason |
+| checks pending, or mergeability not computed yet | nothing: the task waits (`waiting_for` `checks` or `mergeability`) |
+| green, mergeable, up to date, no comment waiting, and approved after the last push if the route is `human` | moves the task to merging and merges it in the same watch: `gh pr merge` with `[merging] method`, pinned with `--match-head-commit`, then the close cleanup (`merged: <method>`) |
+
+Each watch also decides the merge route (see [phases.md](phases.md#routes)) and keeps the `route:auto` or `route:human` label in step. A watch saves the task only when something changed, and publishes `changed` for a task it moved. One that fails (`gh` or `git` failing) leaves the task as it was and is recorded as its `problem`, and tried again at the next due watch. `factory run <task>` on a task in review or merging watches it at once.
 
 What happened to a task and what the factory did with it is in its timeline: `factory log <task>` (`--json` for the entries as data, `GET …/tasks/<task>/timeline`). It merges the task's history with its agent sessions, each with how it ended, how long it ran and what its agent reported, and with the task's factory log: the runs that could not start or failed, and each gate round with its checks. Oldest first.
 
@@ -189,9 +215,10 @@ Whose move it is comes from the task alone (`Task::waits_on`):
 
 | `waits_on` | When |
 |---|---|
-| `human` | backlog, ready-to-build, or the task is blocked |
-| `agent` | planning, building, verification or publishing, and not blocked |
-| `nobody` | published, closed or cancelled |
+| `human` | backlog, ready-to-build, the task is blocked, or it is in review waiting for a person's approval |
+| `agent` | planning, building, verification, publishing or revise, and not blocked |
+| `pull-request` | review or merging otherwise: the next move depends on the pull request, and the scheduler's watch makes it |
+| `nobody` | closed or cancelled |
 
 Two locks, both files next to the task's folder:
 
@@ -232,7 +259,7 @@ flowchart TD
 
 | Layer | Where | Says |
 |---|---|---|
-| Skill | `skills/factory-<plan\|build\|verify\|publish>/SKILL.md`, compiled into the binary | The protocol: read the status, nobody is present, never push in building, check with `factory gate`, end with `factory report` and stop. |
+| Skill | `skills/factory-<plan\|build\|verify\|publish\|revise>/SKILL.md`, compiled into the binary | The protocol: read the status, nobody is present, never push in building, check with `factory gate`, end with `factory report` and stop. |
 | Playbook | `~/.factory/playbooks/<name>.md`, declared per phase in the config | How this kind of project does the work. |
 | Allowlist | `allowed_tools` in the phase's `[<phase>.agent]`, else `[agent]`'s; `tools` and `mcp_servers` the same way | What the process may use at all. Anything else is refused, and the agent works around it or reports needs-human. `tools` and `mcp_servers`, when set, limit what is loaded into its prompt. |
 
@@ -241,7 +268,10 @@ flowchart TD
 | planning | `factory-plan` | `openspec-plan` | The plan committed, or questions and `exploration.md` |
 | building | `factory-build` | `rust-build` | Code and tests committed |
 | verification | `factory-verify` | `rust-audit` | Findings recorded, fixes committed |
-| publishing | `factory-publish` | `pr-with-evidence` | Branch pushed, pull request open |
+| publishing | `factory-publish` | `pr-with-evidence` | Branch pushed, pull request open, its complexity reported |
+| revise | `factory-revise` | the library's revise playbook | Every comment of the round given an outcome (`factory comment`), fixes pushed |
+
+In revise the prompt also carries the round: `Revise round <n>: <reasons>`, then each comment of the round with its id, author, file and line, and body.
 
 The allowlist an agent gets is its phase's configured list (the phase's own, which replaces `[agent]`'s, or `[agent]`'s) plus `Bash(<program> *)` for the program of every command the project declared (`[commands]` and the phases' `checks`), since the agent runs those to check its own work. `factory config` shows the result.
 
@@ -255,6 +285,8 @@ An agent ends its phase with one of three outcomes:
 | `needs-human` | It cannot go on without a person. | blocks the task in its phase, with the reason |
 | `plan-gap` (building, verification) | The plan is wrong or incomplete. | sends the task back to planning, blocked |
 
+With `done` in publishing and revise the agent also reports the pull request's risk: `--complexity <low|medium|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]`. It is stored once the gate passes and decides the merge route.
+
 There is no "failed": an agent that cannot finish reports `needs-human`, and one that is wrong about being done, crashes or runs out of time is caught by the gate and the round caps.
 
 The checks are all run by the binary, in the worktree, when an outcome of `done` is acted on. "Declared" comes from the project's `config.toml`.
@@ -265,6 +297,9 @@ The checks are all run by the binary, in the worktree, when an outcome of `done`
 | building | questions answered, work committed | the phase's `checks`, then `build`, `test`, `lint` | 2 |
 | verification | questions answered, work committed, findings settled | the phase's `checks`, then `build`, `test`, `lint` | 2 |
 | publishing | questions answered, pull request open | the phase's `checks` | 1 |
+| revise | questions answered, work pushed, comments answered, findings settled | the phase's `checks`, then `build`, `test`, `lint` | 2 |
+
+Review ⇄ revise has its own cap: `[review] max_rounds` revise rounds (3 by default), then the task is blocked in review.
 
 - **Questions answered:** an agent that asks something must stop and report needs-human, not report done.
 - **A round** is a failed gate, or an agent that ended and left nothing (it crashed, ran out of time, or just stopped). Past the cap the task is blocked. An agent that hit the Claude usage limit counts no round: the factory waits for the limit to reset instead.
@@ -280,9 +315,11 @@ The checks are all run by the binary, in the worktree, when an outcome of `done`
 | Verification needs a decision on findings | blocked in verification | `factory answer <task> F2=fix F3=leave …` |
 | A round cap was reached | blocked in its phase | fix the cause, then `factory answer <task> "…"` |
 | Building or verification found a plan gap | blocked in planning | `factory answer <task> "…"`, and planning runs again |
-| Published | in published | review and merge on GitHub, then `factory close <task>` |
+| The pull request's route is `human` | in review, waiting for approval | review it, then `factory approve <task>` (or approve on GitHub); the factory merges it |
+| The review ⇄ revise round cap was reached, or the factory's merge failed | blocked in review | look at the pull request, then `factory answer <task> "…"` |
+| The cleanup after the merge found uncommitted files | blocked in merging | commit or delete them, then `factory close <task>` |
 
-After each of them except the last, the server starts the agents again by itself. `factory list --waiting` shows every task that waits on you, and `factory scheduler status` every task that waits on an agent.
+After each of them the server goes on by itself: it starts the agents again, or watches the pull request again. `factory list --waiting` shows every task that waits on you, and `factory scheduler status` every task that waits on an agent.
 
 **Images.** A screenshot often says more than the description: `--image <path>` on `factory add`, `factory answer` and `factory feedback` (repeat it for more), or paste, drop or pick them in the board's New task dialog, in the comment of an answer and in the plan's feedback. PNG, JPEG, GIF and WebP, at most 10 MiB each. An image can be attached only while the task waits on you (in the backlog, ready-to-build, or blocked), never while an agent works: it is kept in the task's folder, under `attachments/`, and never in its worktree. `factory status <task>` lists them, one `attachment:` line each, and `--json` as `attachments`, each with its `name`, `media_type`, `bytes` and absolute `path`: the agents open each `path` and look at it with the description.
 
@@ -302,6 +339,7 @@ After each of them except the last, the server starts the agents again by itself
         task.json                      phase, blocked, rounds, history; title, once the server's title agent made one (optional: a record without it is untitled)
         questions.json                 what the task asked, and your answers
         findings.json                  what verification found
+        comments.json                  the pull request's comments, and their outcomes
         exploration.md                 planning's notes
         attachments/<NN>-<stem>.<ext>  the images you attached, numbered in the order attached (none: no folder)
         logs/factory.jsonl             what the factory did with the task: runs that failed, sessions' ends, gate rounds

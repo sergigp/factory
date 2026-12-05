@@ -2,9 +2,9 @@
 
 How a project tells the factory how to do the work of a phase, and what a playbook must look like.
 
-The factory knows phases, gates and outcomes ([phases.md](phases.md)). It does not know how a given project plans, builds, audits or publishes. That part is a **playbook**.
+The factory knows phases, gates and outcomes ([phases.md](phases.md)). It does not know how a given project plans, builds, audits, publishes or revises a pull request. That part is a **playbook**.
 
-> **Status:** built: declaring playbooks, findings, questions, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks).
+> **Status:** built: declaring playbooks, findings, questions, comment outcomes, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks) (the revise playbook lives in the playbooks library, see below).
 
 ## What a playbook is
 
@@ -36,6 +36,9 @@ playbook = "rust-audit"
 
 [publishing]
 playbook = "pr-with-evidence"
+
+[revise]
+playbook = "revise-round"
 ```
 
 - A phase's table also takes `checks`: commands the factory runs itself before the task may leave the phase, named as the gate will show them. `{task}` in a command stands for the task's slug. The factory knows no plan format, so "the plan validates" and "every task is done" are checks a project declares, not something the binary knows how to do:
@@ -55,6 +58,35 @@ playbook = "pr-with-evidence"
 - `factory config` shows the name declared for each phase.
 
 A Rust and a TypeScript project differ only in which names they declare.
+
+### Review and merging
+
+Review and merging have no agent, so no playbook: the factory watches the pull request and merges it itself ([phases.md](phases.md#7-review)). Their tables only say how:
+
+```toml
+[review]
+auto_merge = "low"                 # never, low, medium or high: the highest complexity that merges alone (default never)
+human_paths = ["migrations/**"]    # globs over the files the pull request changes; ** crosses folders (default none)
+human_checks = { "coverage kept" = "scripts/coverage-kept" }   # run in the task's worktree; non-zero needs a person (default none)
+bots = ["coderabbit"]              # logins read as bots, besides GitHub's own bots and logins ending in [bot] (default none)
+max_rounds = 3                     # revise rounds before the task waits for a person (default 3)
+poll_secs = 60                     # seconds between two watches of a pull request (default 60)
+
+[merging]
+method = "squash"                  # squash, merge or rebase (default: the first the repository allows, in that order)
+```
+
+| Key | What it decides |
+|---|---|
+| `auto_merge` | The highest complexity reported (`--complexity`) that may merge without a person. `never` keeps every pull request for a person. |
+| `human_paths` | A pull request that touches a matching file always needs a person. |
+| `human_checks` | Commands run in the task's worktree; one that fails makes the route `human`. |
+| `bots` | Logins whose comments are a bot's and whose approvals do not count. Their comments still need an outcome. |
+| `max_rounds` | The review ⇄ revise round cap. Reached, the task is blocked in review until a person answers. |
+| `poll_secs` | How often the server's scheduler reads each pull request in review or merging. |
+| `method` | How the factory merges. |
+
+`auto_merge` and `method` are checked when the config is read: an unknown value makes every command on the project fail, naming the allowed values. `factory init` writes these tables as commented examples.
 
 ### Playbooks come in sets
 
@@ -114,13 +146,14 @@ The phase skill hands these over. A playbook must not look them up or ask for th
 | Failed checks | The checks that failed the last time the gate was tried in this phase, since a human last answered. |
 | Failed rounds | How many times the gate failed in this phase, and the history of which checks failed. |
 | Open decisions | Verification only, after a human decided: the findings to fix. |
+| Round and comments | Revise only: the round's number and reasons (`rebase`, `ci`, `comments`), then each comment of the round with its id, author, whether a person or a bot, file and line when inline, and its body. |
 
 ## Rules
 
 Every playbook follows these. Where a playbook and these rules disagree, the rules win.
 
 1. **Nobody is present.** Never ask a question in the conversation, never wait for direction, never present something and stop. What you would ask becomes a recorded question (see [Questions](#questions)). This holds for planning too: it works in rounds, and a round that has something to ask ends with a batch of questions (see [Planning in rounds](#planning-in-rounds)).
-2. **Commit, do not push.** Work that is not committed fails the gate. Only the publishing playbook pushes. Never force-push.
+2. **Commit, do not push.** Work that is not committed fails the gate. Only the publishing and revise playbooks push. Never force-push, except a revise round's rebase, with `--force-with-lease`.
 3. **Do not move the task.** A playbook does not run `factory report`, `advance`, `build` or `answer`. The phase skill reports the outcome.
 4. **Stay inside your phase.** A building or verification playbook does not rewrite the plan. If the plan is wrong or incomplete, that is a plan gap: say so and stop, do not work around it.
 5. **Use the factory's words.** Results are findings with the statuses below and questions in the format below, not a vocabulary of your own.
@@ -188,7 +221,7 @@ Commands:
 - `factory answer <task> F2=fix F3=leave F4=plan "any comment"`: the human decides. `plan` turns the finding into a plan gap. A finding the agent left can be decided too, which overrules it. The decisions go to the task's history and the comment to its status. Once no finding waits for a decision, a blocked task resumes in verification. Until then it stays blocked, and an answer with no decision in it is refused: deciding is what resumes it.
 - `factory finding fixed <task> F2`: the agent marks as fixed a `to-fix` finding it fixed, or a `plan-gap` finding that the revised plan closes.
 
-Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification. They keep their ids when a task comes back for another round.
+Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification or revise. A finding remembers whether it ever needed a decision: such a finding makes the task's merge route `human`, even once decided. They keep their ids when a task comes back for another round.
 
 ### Questions
 
@@ -249,6 +282,50 @@ What replaces the back and forth of a conversation:
 
 Questions and answers are structured; the notes are markdown, since prose and diagrams do not fit a schema.
 
+## Revising a pull request
+
+Once a pull request is open the task is in review, and the factory watches it. When comments wait for an outcome, the pull request conflicts with its base branch, or a check of its head commit is red, the task goes to revise and an agent follows the project's revise playbook for one round. The round's reasons come all at once, in this order:
+
+| Reason | Means | The playbook |
+|---|---|---|
+| `rebase` | GitHub says the pull request conflicts with its base branch, or the factory tried to rebase it and could not do it cleanly. | Rebases the branch onto the base branch, resolves the conflicts and pushes with `--force-with-lease`. |
+| `ci` | A check of the head commit failed, errored, was cancelled, timed out or needs an action. | Fixes it. |
+| `comments` | Comments of the pull request wait for an outcome: inline ones, conversation ones, review summaries. | Deals with each and gives it an outcome. |
+
+A pull request that is only behind its base branch, with no conflict, is no reason: the factory rebases and force-pushes it itself, with no agent and no round.
+
+Every comment of the round gets one outcome, recorded through the binary once its work is pushed:
+
+```
+factory comment <task> <comment-id> <done|question|follow-up|finding> --note "<one line>" [--reply "<text>"] [--finding <id>] [--question <id>]
+```
+
+| Outcome | When | Needs |
+|---|---|---|
+| `done` | The comment's ask is done, or its question answered. | — |
+| `question` | Only a person can decide it. | `--question <Q-id>`, a question recorded first |
+| `follow-up` | Worth doing, not in this pull request. The factory creates a backlog task from the note, linked to this one. | — |
+| `finding` | A problem recorded rather than fixed here. A finding above `low` makes the merge route `human`. | `--finding <F-id>`, a finding recorded first |
+
+With `--reply` the factory posts the text in the comment's thread itself, and remembers it as its own so it is never a comment to answer. `factory comments <task>` lists every comment with its outcome. A comment from a bot gets an outcome too.
+
+The revise table also takes `checks`, which run in the revise gate after `questions answered`, `work pushed`, `comments answered` and `findings settled`, and before `build`, `test` and `lint`:
+
+```toml
+[revise]
+playbook = "revise-round"
+checks = { "typecheck" = "npm run typecheck" }
+```
+
+The round ends with `done` and the pull request's complexity as it is now (`--complexity <low|medium|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]`); the factory keeps the highest ever reported. A revise round never sends the task back to planning: there is no `plan-gap` in revise.
+
+### Divergences from the playbooks of factory-playbooks#3
+
+The publishing and revise playbooks of [sergigp/factory-playbooks#3](https://github.com/sergigp/factory-playbooks/pull/3) (`publish.md`, `revise-round.md`) are used as written, except:
+
+- **Steps 7–8 of `revise-round.md` are one step**: `factory comment <task> <id> <outcome> --note "…" --reply "<text>"`. The agent does not reply with `gh`: the factory posts the reply, and would take a reply by `gh` for a new comment to answer.
+- **The `rebase` reason only comes for conflicts**, or for a rebase the factory could not do cleanly. A branch that is only behind is rebased by the factory, so the playbook never rebases it just to bring it up to date.
+
 ## Per phase
 
 | Phase | The playbook must leave | It must not |
@@ -256,7 +333,8 @@ Questions and answers are structured; the notes are markdown, since prose and di
 | Planning | Each round: either questions asked and the notes written, or a plan in the worktree, committed, in the format its set expects, and complete enough to build without further questions. | Start implementing; ask in a conversation. |
 | Building | The plan implemented, with tests, committed. Whatever the plan format uses to mark progress (ticked tasks) brought up to date. | Change the plan; push. |
 | Verification | Every finding recorded; fixes committed. | Decide a `needs-decision` finding; re-audit from scratch when it comes back only to apply decisions. |
-| Publishing | The branch pushed and a pull request open against the base branch, with its description and evidence. | Open a second pull request; merge. |
+| Publishing | The branch pushed and a pull request open against the base branch, with its description and evidence; the pull request's risk for the phase skill to report (`--complexity`, `--complexity-reason`, `--deploy-steps`, `--manual-rollback`). | Open a second pull request; merge. |
+| Revise | Every reason of the round dealt with: conflicts resolved by a rebase, red CI fixed, every comment of the round given an outcome; the fixes committed and pushed; the round's risk for the phase skill to report. | Merge; reply to a comment with `gh`; rewrite the plan. |
 
 Whatever a phase's gate runs (build, test, lint, and the checks declared per phase) is the factory's business: a playbook should run the same commands before finishing, but the gate decides.
 
@@ -290,6 +368,6 @@ Most playbooks start as a command written for a human at the keyboard. Convertin
 
 ## Not covered here
 
-- **Closing the plan.** With OpenSpec a change is archived once it is merged. The factory stops at the pull request, so nothing does that today.
+- **Closing the plan.** With OpenSpec a change is archived once it is merged. The factory merges the pull request but runs no agent after it, so nothing does that today.
 - **A missing playbook is not checked by the gate.** The server starts nothing without one, and the phase skill refuses to run; nothing in the binary stops a task driven by hand from being reported done without one.
 - Evidence and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).

@@ -14,12 +14,12 @@ Before the factory, the flow was run by hand: create an OpenSpec change, apply i
 
 ## Iterations
 
-Each iteration is usable on its own. Iterations 1, 2, 3, 5, 7 and 8 are built; 4 and 6 are open.
+Each iteration is usable on its own. Iterations 1, 2, 3, 4, 5, 7 and 8 are built; 6 is open.
 
 1. **Binary and phase skills** (built). The `factory` binary holds the task record, the transition table, gates and caps. One skill per phase covers planning, building, verification and publishing. A task starts from a description, is planned interactively, and after approval goes through to an open pull request. A human in an agent session drives it by running the next phase. A command-line listing of tasks is the first "board".
 2. **Question loop** (built). Agents can ask, a human answers, the task resumes in the same phase.
 3. **Planning with explore** (built). Planning starts with OpenSpec explore and passes the task on to a drafted change: the `openspec-plan` playbook.
-4. **Review handling** (open). Act on a review, merge, route requested changes back. A first version, driven by a skill, was built and then removed: the factory's output is an open pull request, and this is to be designed again.
+4. **Review handling** (built). The server watches each open pull request with `gh` (review): comments, conflicts and red CI start a revise round with an agent, a branch only behind is rebased by the factory, and a pull request ready for its merge route is merged by the factory (merging), which then closes the task. The route is `auto` or `human`, decided from the complexity the agents report and hard rules; a `human` route waits for a person's approval. See [phases.md](phases.md#7-review).
 5. **Unattended driver and queue** (built). The binary spawns the agent sessions itself, and approved tasks are picked up without a human starting each run. Built as the scheduler of the factory server ([server.md](server.md#running-agents)): it starts a fresh agent per phase for every task that waits on one, a few at a time, with nobody at a terminal. The desktop app tells a human, with a system notification, when a task starts waiting on them.
 6. **Deploy detection** (open). Merged to deployed.
 7. **Board UI** (built). A desktop app, described in [desktop-app.md](desktop-app.md), whose front end a phone also opens as a page. It holds no rules. Plans are approved or sent back from it.
@@ -36,7 +36,9 @@ Each iteration is usable on its own. Iterations 1, 2, 3, 5, 7 and 8 are built; 4
 | Planning ends when its gate passes; approval happens in ready to build | Separates producing the plan from judging it. |
 | Verification may edit code | Small fixes should not need a trip back to building. Findings that need judgement go to a human, who decides what to fix. |
 | Publishing is its own phase | Preparing the pull request and its evidence is real work with its own deliverable. |
-| The factory ends at an open pull request | A human reviews and merges on GitHub, then runs `factory close`. Review handling is to be designed again. |
+| The factory takes a pull request to merged | It watches the pull request by polling `gh` (no webhooks), answers its comments in revise rounds, and merges it itself. A person is needed only where the risk says so: the merge route. |
+| Once a pull request exists, the task never goes back to planning, building or verification | Review moves only between review and revise, on to merging; what does not belong in the pull request becomes a follow-up task. |
+| The merge route is never lowered by an agent | The highest complexity ever reported counts, hard rules force `human`, and only a person sets `auto` back. |
 | A deterministic binary holds the rules; agents work through commands and skills | The same split OpenSpec uses. Predictable routing, enforceable caps, resumable. |
 | The driver is swappable | The binary refuses illegal moves, so a human, an orchestrating agent or the binary itself can drive without changing the rules. |
 | A task starts from a description | The human says what is wanted; planning turns it into a plan. |
@@ -50,7 +52,6 @@ Each iteration is usable on its own. Iterations 1, 2, 3, 5, 7 and 8 are built; 4
 ## Open questions
 
 - **Notifications on the phone:** the desktop app notifies through the system; the front end opened as a page, on a phone or in a browser, does not.
-- **Review handling:** how the factory takes a review verdict, what it does with comments that have no verdict, and where feedback that contradicts the plan goes.
 - **Deploy detection:** how a repository tells the factory a change is live, and what happens in repositories with no deploy.
 - **Evidence:** how a task declares what publishing must attach.
 - **Concurrency:** the server limits agents per machine (`max_agents`, 3 by default); the right default is open.
@@ -59,4 +60,4 @@ Each iteration is usable on its own. Iterations 1, 2, 3, 5, 7 and 8 are built; 4
 
 - **Plan pre-flight:** an agent reviews a plan for ambiguity before a human sees it. Most downstream failures are plan failures.
 - **Feedback into conventions:** findings that recur in verification become rules for planning and building, so they stop recurring.
-- **Auto-merge by risk class:** only once there is data, for example a long run of pull requests where review changed nothing.
+- **Tuning auto-merge from data:** `[review] auto_merge` is set by hand per project; raise it only once there is data, for example a long run of pull requests where review changed nothing.

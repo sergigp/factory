@@ -1,6 +1,6 @@
 # The phases
 
-A software factory takes a task from an idea to an open pull request. A **phase** is where a task is at a given moment. A task is in exactly one phase at a time, and every phase is described with the same contract.
+A software factory takes a task from an idea to a merged pull request. A **phase** is where a task is at a given moment. A task is in exactly one phase at a time, and every phase is described with the same contract.
 
 This document defines the vocabulary and the contract, fills the contract in for each phase, and shows how tasks move between them.
 
@@ -32,7 +32,7 @@ Every phase is defined by these seven parts.
 - **Gate:** what the factory checks itself before letting the task leave. A gate is objective: it passes or it fails. An agent saying "done" is not a gate.
 - **Outcomes:** the possible results of the phase. Each maps to exactly one transition.
 - **Human points:** where a human is involved.
-  - Decision: the phase cannot end without a human verdict (start the build, give feedback, close).
+  - Decision: the phase cannot end without a human verdict (start the build, give feedback, approve a pull request).
   - Needs human: the agent cannot go on, or is unsure, and reports `needs-human`. The task is blocked: it pauses in its phase and resumes there after the answer.
 - **Limits:** how many rounds a loop inside the phase may take. Reaching the cap blocks the task instead of looping again.
 
@@ -46,14 +46,18 @@ Every phase is defined by these seven parts.
 | 4 | Building | agent, autonomous | The plan is implemented. |
 | 5 | Verification | agent, autonomous | The implementation is audited and fixed. |
 | 6 | Publishing | agent, autonomous | The pull request is prepared and opened. |
-| 7 | Published | none | The pull request is open; a human reviews and merges it. |
-| 8 | Closed | none | The task is over. |
+| 7 | Review | the factory, watching the pull request | The pull request waits for comments, CI, the base branch and, on a human route, an approval. |
+| 8 | Revise | agent, autonomous | A round answers comments, resolves conflicts and fixes CI. |
+| 9 | Merging | the factory | The pull request is merged. |
+| 10 | Closed | none | The task is over. |
 
 What a plan looks like and where it goes is the planning playbook's business. The factory knows no plan format.
 
+A task stored by an earlier version of the factory in the old terminal phase `published` is read as Review.
+
 ## Flow
 
-Solid arrows are automatic: an agent reports, the factory checks the gate and makes the move. Dotted arrows are a human's command, named on the arrow. Agents only work while the factory server is running: its scheduler starts them.
+Solid arrows are automatic: an agent reports and the factory checks the gate, or the factory's watch of the pull request decides, and the factory makes the move. Dotted arrows are a human's command, named on the arrow. Agents and watches only run while the factory server is running: its scheduler starts them.
 
 ```mermaid
 flowchart TD
@@ -63,7 +67,9 @@ flowchart TD
     building[Building]
     verification[Verification]
     publishing[Publishing]
-    published[Published]
+    review[Review]
+    revise[Revise]
+    merging[Merging]
     closed[Closed]
     cancelled[Cancelled<br/>by a human, from any phase]
 
@@ -75,8 +81,14 @@ flowchart TD
     building -- plan gap --> planning
     verification -- gate passes --> publishing
     verification -- plan gap --> planning
-    publishing -- gate passes --> published
-    published -. factory close .-> closed
+    publishing -- gate passes --> review
+    review -- comments, conflicts or red CI --> revise
+    revise -- gate passes --> review
+    review -- ready for its route --> merging
+    merging -- merge failed or not ready --> review
+    merging -- merged --> closed
+    review -- merged or closed on GitHub --> closed
+    review -. factory close, once merged .-> closed
 ```
 
 | From | Outcome | To | Kind |
@@ -89,15 +101,39 @@ flowchart TD
 | Building | `plan-gap` | Planning | automatic |
 | Verification | `done`, gate passes | Publishing | automatic |
 | Verification | `plan-gap` | Planning | automatic |
-| Publishing | `done`, gate passes | Published | automatic |
-| Published | `factory close`, once merged | Closed | human |
+| Publishing | `done`, gate passes | Review | automatic |
+| Review | a comment waits for an outcome, a conflict, or red CI | Revise | automatic (the watch) |
+| Revise | `done`, gate passes | Review | automatic |
+| Review | ready for its route: green, mergeable, up to date, no comment waiting, and approved if the route is `human` | Merging | automatic (the watch) |
+| Merging | merged | Closed | automatic |
+| Merging | not ready any more, or `gh pr merge` refused | Review | automatic |
+| Review, Merging | the pull request was merged or closed on GitHub | Closed | automatic (the watch) |
+| Review, Merging | `factory close`, once merged | Closed | human |
 | Any but closed and cancelled | `factory cancel` | Cancelled | human |
 
 Notes:
 
 - **A plan gap** has no gate. The move back to Planning is automatic, and the task arrives blocked: a human says how to close the gap with `factory answer`.
 - **Feedback** is only taken in Ready to build today. Taking it in every phase is in [todo.md](todo.md).
-- **Published:** the factory's part ends with an open pull request. Reviewing and merging it happens on GitHub, by a human.
+- **Once a pull request exists** a task never goes back to planning, building or verification: it moves between Review and Revise, on to Merging, or to Closed or Cancelled.
+- **`factory close`** is no longer the normal end: the factory closes a task once it merged its pull request, or saw it merged or closed on GitHub. A person uses it for a task the factory left, such as one blocked in Merging because the cleanup would lose uncommitted files.
+
+### Routes
+
+Each task in Review has a merge route, `auto` or `human`, with its reasons. It is decided when the watch first sees the task and again whenever the head commit or the reported risks change. It is `human` when any of these applies, each one a reason:
+
+- no complexity was reported;
+- `[review] auto_merge` is `never`, or the highest complexity ever reported is above it;
+- the pull request changes a file matching a glob of `[review] human_paths`;
+- the last report has deploy steps (`--deploy-steps`) or needs a manual rollback (`--manual-rollback`);
+- a finding of the task was ever `needs-decision`, even if decided since;
+- a comment's `finding` outcome points at a finding above `low`;
+- a command of `[review] human_checks` exits non-zero;
+- a person forced it (`factory route <task> human`).
+
+Otherwise it is `auto`. The complexity reported is never lowered: the highest of every round counts. A `human` route stays `human`, collecting reasons, until a person runs `factory route <task> auto`, which is refused with `human-route-required` while a rule applies. The pull request carries a `route:auto` or `route:human` label to match.
+
+An `auto` task merges once green. A `human` one also waits for a person's approval after the last push: a GitHub review `APPROVED` of the head commit, or a `/approve` comment (which `factory approve` posts), by someone who is not a bot.
 
 ## Gates
 
@@ -109,8 +145,9 @@ Every gate of an agent's phase also checks that no question the task asked is st
 | Building | Questions answered; the work is committed (nothing uncommitted in the worktree, and commits ahead of the base branch); the checks declared for building (for example, that every task of the plan is ticked); the build, test and lint commands. |
 | Verification | Questions answered; the work is committed; no finding is `needs-decision`, `to-fix` or `plan-gap`; the checks declared for verification; the build, test and lint commands again, since verification may edit code. |
 | Publishing | Questions answered; the branch has an open pull request; the checks declared for publishing (for example, that CI is green). |
+| Revise | Questions answered; the work is pushed (the worktree is clean and its head is the pull request's head); every comment of the round has an outcome; no finding is `needs-decision`, `to-fix` or `plan-gap`; the checks declared for revise; the build, test and lint commands. |
 
-Build, test and lint are run only if the project declares them.
+Build, test and lint are run only if the project declares them. Review and Merging have no gate: their moves are the factory's own, decided by watching the pull request.
 
 ## 1. Backlog
 
@@ -192,27 +229,59 @@ Prepares everything a reviewer needs and opens the pull request.
 |---|---|
 | Input | The verified branch and its findings. |
 | Actor and mode | Agent, autonomous. |
-| Deliverable | Branch pushed; pull request open with title, description, verification report and evidence where the playbook asks for it. |
+| Deliverable | Branch pushed; pull request open with title, description, verification report and evidence where the playbook asks for it; its risk reported with `--complexity <low|medium|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]`. |
 | Gate | See [Gates](#gates). |
-| Outcomes | `done` → Published. |
+| Outcomes | `done` → Review. |
 | Human points | Needs human: evidence cannot be produced, or the pull request cannot be opened. |
 | Limits | 1 failed gate. |
 
-## 7. Published
+## 7. Review
 
-The factory's part is done: the pull request is open. A human reviews and merges it on GitHub. The task keeps its worktree and branch until it is closed.
+The pull request is open and the factory watches it. No agent works here: the server's scheduler reads the pull request with `gh` every `[review] poll_secs` seconds (60 by default) and moves the task itself. The task keeps its worktree and branch until it is closed.
 
 | Part | Definition |
 |---|---|
 | Input | An open pull request. |
-| Actor and mode | None: the factory waits on nobody. The review and the merge happen on GitHub. |
-| Deliverable | None. |
-| Gate | None. `factory close` refuses until the pull request is merged, and while the worktree has uncommitted files. |
-| Outcomes | `factory close` → Closed. |
-| Human points | Decision: a human merges the pull request and closes the task. |
+| Actor and mode | The factory, watching the pull request. It waits on the pull request, or on a person when the route is `human` and nobody approved yet. |
+| Deliverable | A pull request ready for its route, or the reasons for a revise round. |
+| Gate | None: the watch decides. |
+| Outcomes | Comments waiting for an outcome, conflicts with the base branch, or a red check → Revise, with every reason of the round at once (`rebase`, `ci`, `comments`). Green, mergeable, up to date, no comment waiting and, for a `human` route, approved after the last push → Merging. Merged or closed on GitHub → Closed. Only behind its base branch, with no conflict: the factory rebases the branch and force-pushes it with lease itself, with no agent and no round. |
+| Human points | Decision: approve a `human` route (`factory approve`, or an approval on GitHub); force or relax the route (`factory route`). Needs human: the round cap is reached, or a merge failed. |
+| Limits | `[review] max_rounds` revise rounds (3 by default), counted since the task entered Review from Publishing or a person last answered it. |
+
+Pending checks, and a mergeability GitHub has not computed yet, are no reason: the task waits, and its status says for what (`checks`, `mergeability` or `approval`).
+
+## 8. Revise
+
+A round on the pull request: answers its comments, resolves conflicts with the base branch, fixes red CI, and pushes.
+
+| Part | Definition |
+|---|---|
+| Input | The round's number and reasons, and each comment of the round (id, author, person or bot, file and line, body), given in the agent's instructions. |
+| Actor and mode | Agent, autonomous. |
+| Deliverable | Fixes committed and pushed (a rebase force-pushed with lease); an outcome for every comment of the round, recorded with `factory comment` (`done`, `question`, `follow-up` or `finding`), the reply posted by the factory with `--reply`; the round's risk reported with `--complexity`. |
+| Gate | See [Gates](#gates). |
+| Outcomes | `done` → Review. |
+| Human points | Needs human: the agent asks a question, or cannot go on. |
+| Limits | 2 failed gates. |
+
+A `follow-up` outcome creates a backlog task linked to this one. A finding recorded here, or a comment's `finding` outcome above `low`, makes the route `human`.
+
+## 9. Merging
+
+The factory merges the pull request. No agent works here.
+
+| Part | Definition |
+|---|---|
+| Input | A pull request the watch found ready for its route. |
+| Actor and mode | The factory. |
+| Deliverable | The pull request merged, with `[merging] method` (`squash`, `merge` or `rebase`; by default the first the repository allows, in that order), pinned to the head commit it checked; then the worktree and branch removed. |
+| Gate | None: the factory reads the pull request again first, and goes back to Review if it is no longer ready. |
+| Outcomes | Merged → Closed. No longer ready → Review. `gh pr merge` refused → Review, blocked; never retried until a person answers. |
+| Human points | Needs human: the merge failed, or the cleanup found uncommitted files in the worktree (the task stays blocked in Merging; once a person removed them, `factory close` ends it). |
 | Limits | None. |
 
-## 8. Closed
+## 10. Closed
 
 Terminal phase. The worktree and the branch are removed on entry.
 
@@ -231,23 +300,26 @@ These do not change the phase, so they are not arrows.
 | Building | another round after a failed gate | 2 |
 | Verification | another round after a failed gate | 2 |
 | Publishing | another round after a failed gate | 1 |
+| Revise | another round after a failed gate | 2 |
+| Review ⇄ Revise | revise rounds on the pull request (`[review] max_rounds`) | 3 by default |
 
-An agent that ends without reporting an outcome counts as a round too. Reaching a cap blocks the task.
+An agent that ends without reporting an outcome counts as a round too. Reaching a cap blocks the task. The review ⇄ revise cap blocks it in Review, with `round cap reached in review: <n> revise round(s); <reasons>`; answering it resets the count, and the next watch starts a round.
 
 ## Blocked
 
-A task is blocked in Planning, Building, Verification or Publishing when:
+A task is blocked in Planning, Building, Verification, Publishing, Review, Revise or Merging when:
 
 - its agent reports `needs-human`;
-- a round cap is reached;
+- a round cap is reached, the review ⇄ revise cap included;
 - it arrives in Planning after a plan gap;
-- its worktree is missing.
+- its worktree is missing;
+- the factory's merge failed (blocked in Review), or the cleanup after a merge found uncommitted files (blocked in Merging).
 
 It carries the reason, pauses where it is, and resumes in the same phase once a human runs `factory answer`: with answers to every open question (`Q1=a`), decisions on its findings (`F2=fix`), or just a comment when nothing is open.
 
 ## Not built
 
-Acting on a review verdict, merging, and detecting a deploy are not part of the factory: its output is a pull request. See [roadmap.md](roadmap.md).
+Detecting a deploy is not part of the factory: its output is a merged pull request. See [roadmap.md](roadmap.md).
 
 ## Open points
 

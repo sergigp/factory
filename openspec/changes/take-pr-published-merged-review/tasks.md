@@ -141,7 +141,7 @@
 
 ## Documentation
 
-- [ ] Update `README.md` (phases, `comment`/`comments`/`route`/`approve`, report flags), `docs/phases.md` (review, revise, merging, route rules, round cap), `docs/playbooks.md` (revise playbook and checks, `[review]`/`[merging]` keys, divergences from sergigp/factory-playbooks#3: `--reply` replaces steps 7–8, `rebase` only for conflicts), `docs/how-it-works.md` (scheduler watch) and every doc or help text naming `published` or `factory close` as the normal end; verify with `grep -rn "published" README.md docs/` showing only the legacy alias note.
+- [x] Update `README.md` (phases, `comment`/`comments`/`route`/`approve`, report flags), `docs/phases.md` (review, revise, merging, route rules, round cap), `docs/playbooks.md` (revise playbook and checks, `[review]`/`[merging]` keys, divergences from sergigp/factory-playbooks#3: `--reply` replaces steps 7–8, `rebase` only for conflicts), `docs/how-it-works.md` (scheduler watch) and every doc or help text naming `published` or `factory close` as the normal end; verify with `grep -rn "published" README.md docs/` showing only the legacy alias note.
 
 ## Verification
 
