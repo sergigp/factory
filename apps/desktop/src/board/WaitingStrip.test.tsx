@@ -27,6 +27,15 @@ it("should show the title of a waiting task", async () => {
   expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Due dates and overdue filter", "Review plan"]);
 });
 
+it("should head a waiting card without trailing punctuation, the description as tooltip", async () => {
+  const description = "Set a due date on a todo, and:";
+  const waiting = { ...(await boardTask("add-due-dates")), title: null, description };
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[waiting]} elsewhere={[]} onProject={() => undefined} />);
+
+  const title = screen.getAllByRole("button")[0];
+  expect([title.textContent, title.title]).toEqual(["Set a due date on a todo, and", description]);
+});
+
 it("should open the task of a card's next move", async () => {
   const todo = await boardProject("todo-cli");
   const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
