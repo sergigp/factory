@@ -25,9 +25,14 @@ impl RiskReport {
         let Some(complexity) = complexity else {
             return Ok(None);
         };
+        let complexity = Complexity::parse(&complexity)?;
+        let reason = reason
+            .map(|reason| reason.trim().to_string())
+            .filter(|reason| !reason.is_empty())
+            .ok_or_else(|| ValidationError("--complexity needs --complexity-reason".to_string()))?;
         Ok(Some(Self {
-            complexity: Complexity::parse(&complexity)?,
-            reason: reason.unwrap_or_default(),
+            complexity,
+            reason,
             deploy_steps,
             manual_rollback,
         }))
