@@ -49,7 +49,7 @@
 
 ## Documentation
 
-- [ ] `docs/server.md`: add `POST /scheduler/queue/move {project, task, position}` to the route table and the manual queue order to the scheduler bullets; `docs/how-it-works.md`: `scheduler.json` also keeps the queue order, and the board's Queue dialog reorders the queue.
+- [x] `docs/server.md`: add `POST /scheduler/queue/move {project, task, position}` to the route table and the manual queue order to the scheduler bullets; `docs/how-it-works.md`: `scheduler.json` also keeps the queue order, and the board's Queue dialog reorders the queue.
 
 ## Verification
 

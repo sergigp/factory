@@ -142,6 +142,7 @@ The scheduler is part of the server (`crates/factory-server/src/scheduler`). Whe
 | `factory scheduler resume [--project <p>]` | Starts agents again. Without `--project` it also ends a wait for the Claude usage limit. |
 | `factory run <task>` | Starts that task now: ahead of the others, past `max_agents`, and whatever is paused or however long the usage limit still holds. Its run still takes one of the `max_agents` places: it jumps the queue, it does not add a place. With `--follow` it stays and prints what happens to the task until its next move is not an agent's. |
 | `factory run` | The same as `factory scheduler resume`. |
+| the board's Queue dialog | Lists what runs and what waits, across every project, in the order agents take the tasks. Dragging a waiting task onto another (or its "Move up" / "Move down") puts it in that place, and the scheduler takes the tasks in that order; tasks that start waiting later go after them. A task keeps its place only while it waits: once an agent takes it, or it stops waiting on one, its place is forgotten. Kept in `~/.factory/scheduler.json`, so a restart does not forget it. |
 
 A task whose agent cannot be started, or whose run ends in an error, does not stop the others: it stays in the queue with why (`factory scheduler status`), and the scheduler leaves it alone until the task changes, or until `run` or `resume` asks again. The tasks of a project that is not ready (the preflight below) are passed over with the same why, which their task views also carry as `problem`, but nothing is recorded against them: the scheduler starts them by itself once the project is ready, and sends `changed` for the project whenever its readiness changes.
 
@@ -291,7 +292,7 @@ After each of them except the last, the server starts the agents again by itself
 ~/.factory/
   playbooks/<name>.md                  the playbooks, shared by every project
   server.toml                          the server's config
-  scheduler.json                       what the scheduler is paused for, and until when the usage limit holds
+  scheduler.json                       what the scheduler is paused for, until when the usage limit holds, and the queue order a move left
   <project>/
     config.toml                        base branch, playbooks, checks, commands, [agent]
     tasks/
