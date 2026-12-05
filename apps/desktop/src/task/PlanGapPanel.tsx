@@ -1,7 +1,8 @@
 import type { Task } from "../api/factory";
 import { phaseLabel } from "../board/task-text";
+import { PlanGapDecision } from "./PlanGapDecision";
 
-/** Where a plan gap sent the task back from, what to decide, and that the code stays. */
+/** Where a plan gap sent the task back from, what to decide, that the code stays, and the human's decision. */
 export function PlanGapPanel({ task, onDone }: { task: Task; onDone(): void }) {
   return (
     <div className="form">
@@ -15,7 +16,10 @@ export function PlanGapPanel({ task, onDone }: { task: Task; onDone(): void }) {
       <p className="muted">
         The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.
       </p>
-      {onDone === undefined && null}
+      <section className="move" aria-label="Your decision">
+        <h2>Your decision</h2>
+        <PlanGapDecision slug={task.slug} onDone={onDone} />
+      </section>
     </div>
   );
 }

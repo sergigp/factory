@@ -113,7 +113,7 @@ it("should fail to cancel if the factory refuses for another reason, outside the
 
   expect(await screen.findByRole("alert")).toHaveTextContent("the task is locked by another command");
   expect(dialog).not.toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "History" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
 });
 
 it("should keep the task", async () => {

@@ -18,11 +18,12 @@ it("should list what waits on you, each with its next move", async () => {
   const todo = await boardProject("todo-cli");
   renderInApp(<WaitingStrip project="todo-cli" scheduler={UNDO_QUEUED} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
-  expect(screen.getByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Waiting on you · 5" })).toBeInTheDocument();
   expect(cards()).toEqual([
     "Read defaults from a config file in the home directory. | The planner has 3 questions for you. | Answer 3 questions",
     "Set a due date on a todo and see what is overdue. | The plan is written and needs your approval before anything is built. | Review plan",
     "Generate shell completions for bash, zsh and fish. | Stopped in Building: building failed its checks 3 times. | Failed check: lint. | See what failed | Open worktree",
+    "Import todos from a CSV file. | Stopped in Building: building stopped after 3 failed runs. | See what failed | Open worktree",
     "Give each todo a priority and sort by it. | Verification found 2 things that need your decision. | Decide",
   ]);
 });
@@ -49,7 +50,7 @@ it("should open the task of a card's next move", async () => {
 
   await userEvent.click(screen.getByRole("button", { name: "Answer 3 questions" }));
   await userEvent.click(screen.getByRole("button", { name: "Review plan" }));
-  await userEvent.click(screen.getByRole("button", { name: "See what failed" }));
+  await userEvent.click(screen.getAllByRole("button", { name: "See what failed" })[0]!);
   await userEvent.click(screen.getByRole("button", { name: "Decide" }));
   await userEvent.click(screen.getByRole("button", { name: "Give each todo a priority and sort by it." }));
 
@@ -76,7 +77,7 @@ it("should open the worktree of a blocked task in VS Code", async () => {
   const todo = await boardProject("todo-cli");
   const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
-  await userEvent.click(screen.getByRole("button", { name: "Open worktree" }));
+  await userEvent.click(screen.getAllByRole("button", { name: "Open worktree" })[0]!);
 
   await waitFor(() => expect(window.opened).toEqual(["vscode://file/~/.factory/worktrees/shell-completions"]));
   expect(asked.notices).toEqual([]);
@@ -87,7 +88,7 @@ it("should say if the system fails to open the worktree", async () => {
   const todo = await boardProject("todo-cli");
   const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
-  await userEvent.click(screen.getByRole("button", { name: "Open worktree" }));
+  await userEvent.click(screen.getAllByRole("button", { name: "Open worktree" })[0]!);
 
   await waitFor(() => expect(asked.notices).toEqual(["no application handles vscode: links"]));
 });
@@ -153,7 +154,7 @@ it("should point to the other projects where something waits", async () => {
 
   await userEvent.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
 
-  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["4 waiting in todo-cli", "1 waiting in yarrtube"]);
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["5 waiting in todo-cli", "1 waiting in yarrtube"]);
   expect(chosen).toEqual(["yarrtube"]);
 });
 

@@ -369,11 +369,12 @@ function logName(now: Date, phase: Phase): string {
 }
 
 /** What the agent of the phase does with a finding decided as "change the
- * plan": it reports a plan gap, and the factory sends the task back to
- * planning, blocked by it. */
+ * plan": it starts, reports a plan gap, and the factory sends the task back
+ * to planning, blocked by it. */
 function sentBackForPlanGap(fake: FakeTask, planGaps: Finding[], now: Date): FakeTask {
   const reason = `the plan must answer: ${planGaps.map((finding) => finding.summary).join("; ")}`;
-  const reported = record(fake, "reported plan-gap", fake.task.phase, reason, now);
+  const started = record(fake, "agent started", fake.task.phase, null, now);
+  const reported = record(session(started, fake.task.phase, "plan-gap", now), "reported plan-gap", fake.task.phase, reason, now);
   const blocked = { ...reported, task: { ...reported.task, blocked: planGapReason(reason) } };
   return record(blocked, "plan-gap", "planning", reason, now);
 }

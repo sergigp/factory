@@ -3,18 +3,16 @@ import { factory } from "../api/current-factory";
 import type { Readiness, Task, TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { ImageDrop } from "../app/ImageDrop";
-import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
+import { approvePlan, sendFeedback, startPlanning } from "../app/moves";
 import { openInEditor } from "../app/open-outside";
-import { clock, timeInPhase, useNow } from "../app/time";
+import { clock, fullTime, timeInPhase, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
 import { UsageSection } from "./UsageSection";
 import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
-import type { ActivityItem } from "./activity";
-import { HistoryList } from "./HistoryList";
+import { isFailed, shortText, type ActivityItem } from "./activity";
 import { PhasePath } from "./PhasePath";
-import { PlanGapDecision } from "./PlanGapDecision";
 import { TaskImages } from "./TaskImages";
 
 /** Beside a task: the human's move if there is one here, the task's
@@ -47,12 +45,6 @@ export function TaskAside({
     <aside className="split-aside">
       <PhaseSection detail={detail} readiness={readiness} queued={queued} />
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
-      {need === "plan-gap" && (
-        <Move tone={tone} title="Your decision">
-          <PlanGapDecision slug={task.slug} onDone={onDone} />
-        </Move>
-      )}
-      {need === "blocked" && <Comment slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />}
       {need === "start" && (
         <Move tone={tone} title="Your move">
           <button
@@ -127,11 +119,26 @@ export function TaskAside({
 
       <UsageSection sessions={detail.sessions} />
 
-      <section className="field">
-        <h2 className="label">History</h2>
-        <HistoryList slug={task.slug} history={detail.history} sessions={detail.sessions} />
-        {activity.length < 0 && <button type="button" onClick={onSeeActivity} />}
-      </section>
+      {activity.length > 0 && (
+        <section className="field">
+          <h2 className="label">Activity</h2>
+          <ol className="history" aria-label="Latest activity">
+            {activity.slice(0, 3).map((item, index) => (
+              <li key={`${item.at}-${index}`}>
+                <span className="when muted" title={fullTime(item.at)}>
+                  {clock(item.at, now)}
+                </span>
+                <span className={isFailed(item) ? "tone-danger" : undefined}>{shortText(item, now)}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="actions">
+            <button type="button" className="link" onClick={onSeeActivity}>
+              See all activity
+            </button>
+          </div>
+        </section>
+      )}
 
       <div className="aside-foot">
         {cancellable && (
@@ -275,35 +282,3 @@ function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
   );
 }
 
-function Comment({ slug, phase, onDone }: { slug: string; phase: string; onDone(): void }) {
-  const app = useApp();
-  const [comment, setComment] = useState("");
-  const [images, setImages] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
-
-  const send = async () => {
-    setBusy(true);
-    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment }, images));
-    setBusy(false);
-    if (went) {
-      app.notify(`Answer sent. An agent resumed ${phase}.`);
-      onDone();
-    }
-  };
-
-  return (
-    <section className="move">
-      <h2>Your answer</h2>
-      <p>Fix the cause in the worktree, or tell the agent what to do. A fresh agent starts with your comment and the attempt count back at zero.</p>
-      <label htmlFor="blocked-comment" className="strong">
-        Comment for the agent (optional)
-      </label>
-      <ImageDrop images={images} onChange={setImages} disabled={busy}>
-        <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
-      </ImageDrop>
-      <button type="button" className="button primary" disabled={busy} onClick={send}>
-        {busy ? "Sending…" : `Answer and resume ${phase}`}
-      </button>
-    </section>
-  );
-}

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { factory } from "../api/current-factory";
-import type { AgentSession, GateCheck, Task } from "../api/factory";
+import type { GateCheck, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { useNow } from "../app/time";
+import { ImageDrop } from "../app/ImageDrop";
+import { sendAnswer } from "../app/moves";
 import { messageOf } from "../app/useBoard";
-import { phaseLabel, sessionRow } from "../board/task-text";
-import { When } from "./When";
+import { phaseLabel } from "../board/task-text";
 
 type Checks =
   | { status: "not-run" }
@@ -13,9 +13,9 @@ type Checks =
   | { status: "failed"; message: string }
   | { status: "done"; checks: GateCheck[] };
 
-/** Why a task stopped without a question: what failed last, what each
- * agent session ended with, and the checks themselves when asked for.
- * Running them is a full build, so it never happens by itself. */
+/** Why a task stopped without a question: what failed last, the checks
+ * themselves when asked for, and the human's answer to it. Running the
+ * checks is a full build, so it never happens by itself. */
 export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
   const app = useApp();
   const [checks, setChecks] = useState<Checks>({ status: "not-run" });
@@ -53,7 +53,7 @@ export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
         {checks.status === "failed" && <p className="notice danger">{checks.message}</p>}
         {checks.status === "done" && <CheckList checks={checks.checks} />}
       </section>
-      {onDone === undefined && null}
+      <YourAnswer slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />
     </div>
   );
 }
@@ -82,32 +82,36 @@ export function CheckList({ checks }: { checks: GateCheck[] }) {
   );
 }
 
-/** Each session, latest first, with what its agent reported; the newest one
- * with no end reads "running" while an agent works on the task. */
-export function Sessions({ slug, sessions, running }: { slug: string; sessions: AgentSession[]; running: boolean }) {
+/** The human's answer to a blocked task: an optional comment and images, sent to resume its phase. */
+function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDone(): void }) {
   const app = useApp();
-  const now = useNow();
-  if (sessions.length === 0) {
-    return null;
-  }
-  const newest = sessions[sessions.length - 1];
+  const [comment, setComment] = useState("");
+  const [images, setImages] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const send = async () => {
+    setBusy(true);
+    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment }, images));
+    setBusy(false);
+    if (went) {
+      app.notify(`Answer sent. An agent resumed ${phase}.`);
+      onDone();
+    }
+  };
+
   return (
-    <section className="field">
-      <h2>Agent sessions</h2>
-      <ul className="rows">
-        {[...sessions].reverse().map((session) => {
-          const row = sessionRow(session, running, session === newest);
-          return (
-            <li key={session.log}>
-              <When at={session.at} now={now} />
-              <span className={row.failed ? "grow tone-danger" : "grow"}>{row.text}</span>
-              <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug, log: session.log })}>
-                Open log
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+    <section className="move" aria-label="Your answer">
+      <h2>Your answer</h2>
+      <p>Fix the cause in the worktree, or tell the agent what to do. A fresh agent starts with your comment and the attempt count back at zero.</p>
+      <label htmlFor="blocked-comment" className="strong">
+        Comment for the agent (optional)
+      </label>
+      <ImageDrop images={images} onChange={setImages} disabled={busy}>
+        <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
+      </ImageDrop>
+      <button type="button" className="button primary" disabled={busy} onClick={send}>
+        {busy ? "Sending…" : `Answer and resume ${phase}`}
+      </button>
     </section>
   );
 }

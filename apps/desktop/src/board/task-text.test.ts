@@ -20,7 +20,6 @@ import {
   queueEntry,
   queueLabel,
   schedulerLine,
-  sessionRow,
   sessionSentence,
   slugAndBranch,
   statusOf,
@@ -528,48 +527,6 @@ it("should say a running session is running for its elapsed time", () => {
   expect(
     sessionSentence(session({ at: "2026-12-04T11:55:00+00:00" }), true, NOW),
   ).toEqual("Building agent: running for 5 min");
-});
-
-it("should word a session that reported nothing as failed", () => {
-  const rows = [
-    session({ ended: "the agent exited with status 1", seconds: 75 }),
-    session({ ended: "the agent was killed", seconds: 75 }),
-    session({ ended: "the agent ran out of time and was stopped", seconds: 3600 }),
-    session({ ended: "the agent ended", seconds: 75 }),
-    session({}),
-  ].map((ended) => sessionRow(ended, false, true));
-
-  expect(rows).toEqual([
-    { text: "Building · Failed: exited with status 1", failed: true },
-    { text: "Building · Failed: was killed", failed: true },
-    { text: "Building · Failed: ran out of time and was stopped", failed: true },
-    { text: "Building · Failed: ended without reporting an outcome", failed: true },
-    { text: "Building · Failed: no end recorded", failed: true },
-  ]);
-});
-
-it("should word a session at the usage limit as stopped", () => {
-  const rows = [
-    session({ ended: "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z", seconds: 75 }),
-    session({ ended: "the agent hit the Claude usage limit", seconds: 75 }),
-  ].map((limited) => sessionRow(limited, false, true));
-
-  expect(rows).toEqual([
-    { text: "Building · stopped at the Claude usage limit", failed: false },
-    { text: "Building · stopped at the Claude usage limit", failed: false },
-  ]);
-});
-
-it("should word a session that reported or runs as before", () => {
-  expect([
-    sessionRow(session({ phase: "planning", ended: "the agent ended", seconds: 75, outcome: "done" }), false, true),
-    sessionRow(session({ ended: "the agent ended", seconds: 75, outcome: "needs-human" }), false, true),
-    sessionRow(session({}), true, true),
-  ]).toEqual([
-    { text: "Planning · reported done", failed: false },
-    { text: "Building · stopped for you", failed: false },
-    { text: "Building · running", failed: false },
-  ]);
 });
 
 it("should say why no agent started from the scheduler", () => {

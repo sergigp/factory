@@ -710,6 +710,72 @@ textarea.input {
   font-size: inherit;
 }
 
+/* Activity: a heading per day, an entry per line. Agent entries read
+   stronger than the moves of the human and the factory. */
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.activity-day h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.activity-light {
+  color: var(--muted);
+}
+
+.activity-agent .activity-text {
+  font-weight: 600;
+}
+
+.activity-item .actor {
+  flex: none;
+  width: 56px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.activity-item .actor-agent {
+  color: var(--agent);
+}
+
+.activity-item .link {
+  margin-left: 8px;
+  padding: 0;
+  font-size: inherit;
+}
+
+.activity-attempts {
+  width: 100%;
+  margin-top: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--danger-border);
+}
+
+.standing {
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .phase-path {
   display: flex;
   flex-wrap: wrap;
@@ -1009,17 +1075,6 @@ textarea.input {
 }
 
 /* Plan */
-
-/* The task's change, under whatever panel the task needs. */
-.change {
-  border-top: 1px solid var(--border);
-}
-
-.change > h2 {
-  margin: 0;
-  padding: 16px 40px 0;
-  font-size: 15px;
-}
 
 .plan {
   display: grid;

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useNow } from "../app/time";
 import { useScheduler, useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, nextWaiting, queueEntry, taskHeading, type QueueEntry } from "../board/task-text";
+import { isWaitingOnYou, needOf, nextWaiting, queueEntry, statusOf, taskHeading, type Need, type QueueEntry } from "../board/task-text";
 import { activityItems, type ActivityItem } from "./activity";
 import { ActivityList } from "./ActivityList";
-import { ChecksPanel, Sessions } from "./ChecksPanel";
+import { ChecksPanel } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
 import { PlanGapPanel } from "./PlanGapPanel";
@@ -15,7 +16,9 @@ import { QuestionsTab } from "./QuestionsTab";
 import { TaskAside } from "./TaskAside";
 import { openingTab, tabAfterUpdate, tabLabel, tabName, tabsOf, type TaskTab } from "./task-tabs";
 import { TaskTabs, tabIds } from "./TaskTabs";
-import type { Need } from "../board/task-text";
+
+/** How many of the latest activity items the Overview lists. */
+const OVERVIEW_ACTIVITY = 5;
 
 interface Props {
   slug: string;
@@ -83,7 +86,15 @@ function TaskTitle({ task }: { task: Task }) {
   );
 }
 
-/** The tabs of a task and the side, the tab selected kept while the task is read again. */
+/** What the tabs show: the tab selected, and the need and tabs it was chosen for. */
+interface Shown {
+  readonly tab: TaskTab;
+  readonly need: Need;
+  readonly tabs: readonly TaskTab[];
+}
+
+/** The tabs of a task and the side. The tab selected is kept while the task
+ * is read again, and the plan file chosen while the tabs and the need change. */
 function TaskViews({
   slug,
   detail,
@@ -101,7 +112,7 @@ function TaskViews({
   const need = needOf(detail.task, readiness, queued);
   const activity = activityItems(detail);
   const tabs = tabsOf(detail, activity);
-  const [shown, setShown] = useState<{ tab: TaskTab; need: Need; tabs: readonly TaskTab[] }>(() => ({ tab: openingTab(need, tabs), need, tabs }));
+  const [shown, setShown] = useState<Shown>(() => ({ tab: openingTab(need, tabs), need, tabs }));
   const [planFile, setPlanFile] = useState<string | undefined>(undefined);
   if (shown.need !== need || shown.tabs.join() !== tabs.join()) {
     setShown({ tab: tabAfterUpdate(shown.tab, shown.need, need, tabs), need, tabs });
@@ -117,21 +128,17 @@ function TaskViews({
     <div className="split">
       <main className="split-main">
         <TaskTabs tabs={tabs} selected={selected} label={(tab) => tabLabel(tab, detail.questions)} onSelect={select} />
-        <div role="tabpanel" id={tabIds(selected).panel} aria-labelledby={tabIds(selected).tab} aria-label={tabName(selected)}>
+        <div role="tabpanel" id={tabIds(selected).panel} aria-label={tabName(selected)}>
           {selected === "overview" && (
-            <>
-              <Overview key={`${slug}-${need}`} detail={detail} need={need} activity={activity} onOpenLog={openLog} onDone={onDone} />
-              {need !== "plan" && (
-                <section className="change" aria-label="Change">
-                  <h2>Change</h2>
-                  <PlanViewer task={detail.task} files={detail.plan_files} chosen={planFile} onChoose={setPlanFile} />
-                </section>
-              )}
-            </>
+            <Overview key={`${slug}-${need}`} detail={detail} readiness={readiness} queued={queued} need={need} activity={activity} onOpenLog={openLog} onDone={onDone} />
           )}
           {selected === "plan" && <PlanViewer task={detail.task} files={detail.plan_files} chosen={planFile} onChoose={setPlanFile} />}
           {selected === "questions" && <QuestionsTab questions={detail.questions} />}
-          {selected === "activity" && <ActivityList items={activity} onOpenLog={openLog} />}
+          {selected === "activity" && (
+            <div className="form">
+              <ActivityList items={activity} onOpenLog={openLog} />
+            </div>
+          )}
           {selected === "logs" && <LogsTab task={detail.task} />}
         </div>
       </main>
@@ -140,20 +147,25 @@ function TaskViews({
   );
 }
 
-/** What the task needs from the human now, or where it stands. */
+/** What the task needs from the human now; for a task that needs no form, where it stands. */
 function Overview({
   detail,
+  readiness,
+  queued,
   need,
   activity,
   onOpenLog,
   onDone,
 }: {
   detail: TaskDetail;
+  readiness: Readiness;
+  queued: QueueEntry | null;
   need: Need;
   activity: readonly ActivityItem[];
   onOpenLog(log: string): void;
   onDone(): void;
 }) {
+  const now = useNow();
   const { task } = detail;
   switch (need) {
     case "questions":
@@ -161,52 +173,20 @@ function Overview({
     case "findings":
       return <FindingsPanel task={task} findings={detail.findings} onDone={onDone} />;
     case "plan-gap":
-      return (
-        <>
-          <PlanGapPanel task={task} onDone={onDone} />
-          <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
-        </>
-      );
+      return <PlanGapPanel task={task} onDone={onDone} />;
     case "blocked":
-      return (
-        <>
-          <ChecksPanel task={task} onDone={onDone} />
-          <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
-        </>
-      );
-    case "plan":
-      return <PlanViewer task={task} files={detail.plan_files} />;
+      return <ChecksPanel task={task} onDone={onDone} />;
     default:
-      return <Standing detail={detail} activity={activity} onOpenLog={onOpenLog} />;
+      return (
+        <div className="form">
+          <p className="standing">{statusOf(task, readiness, now, queued).text}</p>
+          {activity.length > 0 && (
+            <section className="field" aria-label="Latest activity">
+              <ActivityList items={activity} limit={OVERVIEW_ACTIVITY} onOpenLog={onOpenLog} />
+            </section>
+          )}
+          <FindingsTable findings={detail.findings} title="Findings of verification" />
+        </div>
+      );
   }
-}
-
-/** A task that needs nothing right now: where it stands and what it has. */
-function Standing({ detail, activity, onOpenLog }: { detail: TaskDetail; activity: readonly ActivityItem[]; onOpenLog(log: string): void }) {
-  const { task } = detail;
-  const answered = detail.questions.filter((question) => question.status === "answered");
-  return (
-    <div className="form">
-      <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
-      {answered.length > 0 && (
-        <section className="field">
-          <h2>Questions · {answered.length}</h2>
-          <ul className="rows">
-            {answered.map((question) => (
-              <li key={question.id}>
-                <span className="when muted">{question.id}</span>
-                <span className="grow">
-                  {question.question}
-                  <br />
-                  <span className="strong">{question.options.find((option) => option.key === question.answer)?.text ?? question.answer}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {activity.length < 0 && <ActivityList items={activity} limit={5} onOpenLog={onOpenLog} />}
-      <FindingsTable findings={detail.findings} title="Findings of verification" />
-    </div>
-  );
 }

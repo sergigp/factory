@@ -237,39 +237,10 @@ export function nextWaiting(waiting: readonly Task[], slug: string): Task | unde
 
 /** The chosen option's text, the answer as written, or undefined while open. */
 export function answerText(question: Question): string | undefined {
-  return question ? undefined : undefined;
-}
-
-/** A row of "Agent sessions": "<Phase> · running|<outcome>|stopped at the
- * Claude usage limit|Failed: <reason>", and whether it failed. */
-export interface SessionRow {
-  readonly text: string;
-  readonly failed: boolean;
-}
-
-export function sessionRow(session: AgentSession, running: boolean, newest: boolean): SessionRow {
-  const phase = phaseLabel(session.phase);
-  if (running && newest && session.ended === null) {
-    return { text: `${phase} · running`, failed: false };
+  if (question.status === "open" || question.answer === null) {
+    return undefined;
   }
-  if (session.outcome !== null) {
-    return { text: `${phase} · ${outcomeWords(session.outcome)}`, failed: false };
-  }
-  if (session.ended?.startsWith(USAGE_LIMIT)) {
-    return { text: `${phase} · stopped at the Claude usage limit`, failed: false };
-  }
-  return { text: `${phase} · Failed: ${failure(session.ended)}`, failed: true };
-}
-
-/** How the factory says an agent stopped at the usage limit. */
-const USAGE_LIMIT = "the agent hit the Claude usage limit";
-
-/** Why a session that reported nothing failed: how it ended without "the agent ". */
-function failure(ended: string | null): string {
-  if (ended === null) {
-    return "no end recorded";
-  }
-  return ended === "the agent ended" ? "ended without reporting an outcome" : ended.replace(/^the agent /, "");
+  return question.options.find((option) => option.key === question.answer)?.text ?? question.answer;
 }
 
 /** Where the task stands, in one sentence, ending with the task's phase time when it is known. */

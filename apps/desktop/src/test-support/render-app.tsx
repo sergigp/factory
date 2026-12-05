@@ -18,5 +18,5 @@ export async function openTask(user: UserEvent, description: string): Promise<vo
     throw new Error(`no task "${description}" on the board`);
   }
   await user.click(title);
-  await screen.findByRole("heading", { name: "History" });
+  await screen.findByRole("heading", { name: "Activity" });
 }
