@@ -14,6 +14,7 @@ import {
   isWaitingOnYou,
   needOf,
   needWaitsOnYou,
+  nextWaiting,
   phaseEnteredAt,
   queueEntry,
   schedulerLine,
@@ -40,6 +41,16 @@ it("should head a task without trailing punctuation", () => {
   );
 
   expect(headings).toEqual(["Add due dates", "Add due dates", "Add due dates", "Add due dates", "Add, due: dates; now.", "Add due dates."]);
+});
+
+it("should find the next waiting task, wrapping to the first", () => {
+  const waiting = ["a", "b", "c"].map((slug) => task({ slug }));
+
+  expect([nextWaiting(waiting, "a")?.slug, nextWaiting(waiting, "c")?.slug, nextWaiting(waiting, "elsewhere")?.slug]).toEqual(["b", "a", "a"]);
+});
+
+it("should find no next waiting task if no other task waits", () => {
+  expect([nextWaiting([], "a"), nextWaiting([task({ slug: "a" })], "a")]).toEqual([undefined, undefined]);
 });
 
 it("should say when a task the factory is done with ended", () => {

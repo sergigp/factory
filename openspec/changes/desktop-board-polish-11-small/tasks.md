@@ -14,8 +14,8 @@
 - [x] `it("should not say where the task stands in the top bar")` (`task/TaskScreen.test.tsx`): `TaskTitle` shows the heading only; update the existing tests that read the status from `.topbar span`.
 - [x] `it("should not head the overview with the status line")` (`task/TaskScreen.test.tsx`): remove the overview's `<h1>` and its "This page updates…" line; update the existing "should show where a task stands while an agent works on it" test to read them from the side's box.
 - [x] `it("should hide Next waiting if no other task waits")` (`task/TaskScreen.test.tsx`): the button reads "Next waiting" and shows only when `nextWaiting` finds a task; the existing walk tests click "Next waiting".
-- [ ] `it("should find the next waiting task, wrapping to the first")` (`board/task-text.test.ts`).
-- [ ] `it("should find no next waiting task if no other task waits")` (`board/task-text.test.ts`).
+- [x] `it("should find the next waiting task, wrapping to the first")` (`board/task-text.test.ts`).
+- [x] `it("should find no next waiting task if no other task waits")` (`board/task-text.test.ts`).
 - [ ] `it("should say an agent is at work beside the task")` (`task/TaskAside.test.tsx`): new box for need "agent" with `agentStatus(task)` and "This page updates when the agent is done.", tone from `moveTone`.
 - [ ] `it("should say a queued task in the neutral tone")` (`board/task-text.test.ts`): `statusOf` gives queued the "neutral" tone (the phase chip follows).
 - [ ] `it("should tone the side's box by whose move it is")` (`board/task-text.test.ts`): `moveTone` for every need; `Move` styles "agent" as `move move-agent` and "neutral" as `move move-neutral`, both in `App.css`.
