@@ -303,8 +303,10 @@ const AGENT_PHASE_WORDS: Partial<Record<Phase, string>> = {
 
 /** "Claude usage: <n>% · resets <time>", or undefined when unknown or past its reset. */
 export function claudeUsageText(usage: ClaudeUsage | null | undefined, now: Date): string | undefined {
-  const holds = usage && (instant(usage.resets_at) ?? 0) > now.getTime();
-  return usage && holds ? `Claude usage: ${usage.percent}% · resets ${clock(usage.resets_at, now)}` : undefined;
+  if (!usage || (instant(usage.resets_at) ?? 0) <= now.getTime()) {
+    return undefined;
+  }
+  return `Claude usage: ${usage.percent}% · resets ${clock(usage.resets_at, now)}`;
 }
 
 /** Whether the card shows the skeleton: no title, and title_pending true. */

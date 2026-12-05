@@ -717,6 +717,16 @@ it("should say the Claude usage and when it resets", () => {
   ]).toEqual(["Claude usage: 64% · resets 18:00", "Claude usage: 64% · resets 6 Dec 02:00"]);
 });
 
+it("should say nothing of the Claude usage when unknown or reset", () => {
+  const reset = { percent: 64, resets_at: "2026-12-04T11:59:00Z" };
+
+  expect([claudeUsageText(null, NOW), claudeUsageText(undefined, NOW), claudeUsageText(reset, NOW)]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
 function project(name: string, tasks: Task[]): ProjectBoard {
   return { name, repository: `~/code/${name}`, readiness: READY, tasks, error: null };
 }
