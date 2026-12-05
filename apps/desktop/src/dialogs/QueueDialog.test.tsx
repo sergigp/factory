@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
 import { boardProject, theFake } from "../test-support/fake-board";
@@ -64,6 +64,28 @@ it("should fail to show the queue if the scheduler cannot be read", async () => 
 
   expect(await screen.findByText("Could not read the queue: the factory server at http://lab:7777 does not answer")).toBeInTheDocument();
 });
+
+it("should move a task where it is dropped", async () => {
+  theFake().setScheduler(threeQueued());
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+  const [first, , third] = within(await screen.findByRole("list", { name: "Waiting" })).getAllByRole("listitem");
+
+  fireEvent.dragStart(third);
+  fireEvent.dragOver(first);
+  fireEvent.drop(first);
+
+  await waitFor(() =>
+    expect(rows(screen.getByRole("list", { name: "Waiting" }))).toEqual(["1 todo-cli · c-third", "2 todo-cli · a-first", "3 todo-cli · b-second"]),
+  );
+});
+
+function threeQueued(): SchedulerStatus {
+  return {
+    running: [],
+    queue: [queued("todo-cli", "a-first"), queued("todo-cli", "b-second"), queued("todo-cli", "c-third")],
+    usage_limit_resets_at: null,
+  };
+}
 
 function queued(project: string, task: string, more: Partial<SchedulerStatus["queue"][number]> = {}): SchedulerStatus["queue"][number] {
   return { project, task, paused: false, problem: null, ...more };

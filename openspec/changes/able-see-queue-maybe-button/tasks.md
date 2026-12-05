@@ -28,7 +28,7 @@
 - [x] `it("should say which queued tasks are paused or could not start")`: "Paused" and "Not started: <problem>".
 - [x] `it("should say no task waits if the queue is empty")`: "No task waits for an agent."
 - [x] `it("should fail to show the queue if the scheduler cannot be read")`: "Could not read the queue: <message>".
-- [ ] `it("should move a task where it is dropped")`: draggable rows, drop asks to move to the target's position.
+- [x] `it("should move a task where it is dropped")`: draggable rows, drop asks to move to the target's position.
 - [ ] `it("should move a task up")`: "Move <task> up".
 - [ ] `it("should move a task down")`: "Move <task> down".
 - [ ] `it("should not move the first task up nor the last down")`: those buttons are disabled.

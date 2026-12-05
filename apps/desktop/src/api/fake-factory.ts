@@ -62,6 +62,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
   const readiness = new Map<string, Readiness>();
   /** What the scheduler says when a test set it; else it is worked out from the tasks. */
   let scheduled: SchedulerStatus | null = null;
+  /** The queue as the last move left it, applied to what the scheduler says. */
+  let queueOrder: TaskKey[] = [];
   const listeners = new Set<() => void>();
   /** What agents at work wrote to their logs since the board was seeded,
    * and who follows each log, by `logKey`. */
@@ -152,9 +154,30 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     }
   };
 
+  /** What the scheduler says: as a test set it, or worked out from the tasks, with the
+   * tasks a move placed first, in their order. */
+  const schedulerStatus = (): SchedulerStatus => {
+    const status = scheduled ?? workedOutScheduler();
+    const place = (entry: TaskKey) => queueOrder.findIndex((placed) => sameTask(placed, entry));
+    const placed = status.queue.filter((entry) => place(entry) >= 0).sort((a, b) => place(a) - place(b));
+    return { ...status, queue: [...placed, ...status.queue.filter((entry) => place(entry) < 0)] };
+  };
+
+  const workedOutScheduler = (): SchedulerStatus => {
+    const tasks = projects.flatMap((project) => project.tasks.map((fake) => ({ project: project.name, fake })));
+    return {
+      running: tasks.filter(({ fake }) => fake.task.agent_running).map(({ project, fake }) => ({ project, task: fake.task.slug })),
+      queue: tasks
+        .filter(({ fake }) => fake.task.waits_on === "agent" && !fake.task.agent_running)
+        .map(({ project, fake }) => ({ project, task: fake.task.slug, paused: false, problem: fakeTask.problemOf(fake) })),
+      usage_limit_resets_at: null,
+    };
+  };
+
   const seed = () => {
     generation += 1;
     scheduled = null;
+    queueOrder = [];
     written.clear();
     followers.clear();
     refusals.clear();
@@ -273,21 +296,18 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       };
     },
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
-    scheduler: () =>
-      answerLater("scheduler", (): SchedulerStatus => {
-        if (scheduled) {
-          return scheduled;
+    scheduler: () => answerLater("scheduler", schedulerStatus),
+    moveInQueue: (project, task, position) =>
+      answerLater("moveInQueue", () => {
+        const { queue } = schedulerStatus();
+        const moved = queue.find((entry) => sameTask(entry, { project, task }));
+        if (!moved) {
+          throw new Refusal(`task '${task}' of '${project}' is not in the queue`);
         }
-        const tasks = projects.flatMap((project) => project.tasks.map((fake) => ({ project: project.name, fake })));
-        return {
-          running: tasks.filter(({ fake }) => fake.task.agent_running).map(({ project, fake }) => ({ project, task: fake.task.slug })),
-          queue: tasks
-            .filter(({ fake }) => fake.task.waits_on === "agent" && !fake.task.agent_running)
-            .map(({ project, fake }) => ({ project, task: fake.task.slug, paused: false, problem: fakeTask.problemOf(fake) })),
-          usage_limit_resets_at: null,
-        };
+        const others = queue.filter((entry) => entry !== moved);
+        queueOrder = [...others.slice(0, position), moved, ...others.slice(position)].map((entry) => ({ project: entry.project, task: entry.task }));
+        changed();
       }),
-    moveInQueue: () => answerLater("moveInQueue", () => undefined),
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
@@ -339,6 +359,16 @@ function buildProgress(fake: FakeTask): PlanProgress | null {
   }
   const taskList = fake.plan_files.find((file) => planFileName(file.path, fake.task.plan) === "tasks.md");
   return (taskList && taskListProgress(taskList.markdown)) ?? null;
+}
+
+/** A task of a project, by their names. */
+interface TaskKey {
+  project: string;
+  task: string;
+}
+
+function sameTask(a: TaskKey, b: TaskKey): boolean {
+  return a.project === b.project && a.task === b.task;
 }
 
 function logKey(project: string, slug: string, name: string): string {

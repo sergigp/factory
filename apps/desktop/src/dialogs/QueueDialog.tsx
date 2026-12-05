@@ -1,7 +1,12 @@
+import { useState } from "react";
+import { factory } from "../api/current-factory";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
+import { useApp } from "../app/app-context";
 import { useScheduler } from "../app/useBoard";
 import { queuedTaskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
+
+type Queued = SchedulerStatus["queue"][number];
 
 /** The scheduler's runs and queue, across every project; queued rows reorder by drag and drop or buttons. */
 export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; onClose(): void }) {
@@ -36,21 +41,49 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
         {status.queue.length === 0 ? (
           <p className="muted">No task waits for an agent.</p>
         ) : (
-        <ol className="queue" aria-label="Waiting">
-          {status.queue.map((entry, place) => (
-            <li key={`${entry.project}/${entry.task}`} className="queue-row">
-              <span className="queue-place">{place + 1}</span>
-              <span className="queue-task">{[heading(entry), ...notes(entry)].join(" · ")}</span>
-            </li>
-          ))}
-        </ol>
+          <Waiting queue={status.queue} heading={heading} />
         )}
       </section>
     </>
   );
 }
 
+/** The queued rows, each draggable onto another to take its place. */
+function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): string }) {
+  const app = useApp();
+  const [dragged, setDragged] = useState<Queued | null>(null);
+  const move = (entry: Queued, position: number) => app.act(() => factory.moveInQueue(entry.project, entry.task, position));
+
+  return (
+    <ol className="queue" aria-label="Waiting">
+      {queue.map((entry, place) => (
+        <li
+          key={`${entry.project}/${entry.task}`}
+          className="queue-row"
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer?.setData("text/plain", entry.task);
+            setDragged(entry);
+          }}
+          onDragEnd={() => setDragged(null)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            if (dragged !== null && (dragged.project !== entry.project || dragged.task !== entry.task)) {
+              void move(dragged, place);
+            }
+            setDragged(null);
+          }}
+        >
+          <span className="queue-place">{place + 1}</span>
+          <span className="queue-task">{[heading(entry), ...notes(entry)].join(" · ")}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** What holds a queued task back: the pause, and the problem of its last run. */
-function notes(entry: SchedulerStatus["queue"][number]): string[] {
+function notes(entry: Queued): string[] {
   return [entry.paused ? ["Paused"] : [], entry.problem === null ? [] : [`Not started: ${entry.problem}`]].flat();
 }
