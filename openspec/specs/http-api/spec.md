@@ -22,7 +22,7 @@ Every API route SHALL live under `/api/v1`. `GET /api/v1/version` SHALL answer `
 - **THEN** the answer is 404 with `{"error": "the API has no route //api/v1/version", "code": "not-found"}`
 
 ### Requirement: Project and scheduler routes
-The API SHALL have these routes, each answering the JSON of the view named in its scenario: `GET /projects`, `POST /projects`, `GET /tasks`, `GET /projects/{p}/config`, `GET /projects/{p}/tasks`, `POST /projects/{p}/tasks`, `GET /scheduler`, `POST /scheduler/pause`, `POST /scheduler/resume`, `GET /events` (paths relative to `/api/v1`).
+The API SHALL have these routes, each answering the JSON of the view named in its scenario: `GET /projects`, `POST /projects`, `GET /tasks`, `GET /projects/{p}/config`, `GET /projects/{p}/tasks`, `POST /projects/{p}/tasks`, `GET /scheduler`, `POST /scheduler/pause`, `POST /scheduler/resume`, `POST /scheduler/queue/move`, `GET /events` (paths relative to `/api/v1`).
 
 #### Scenario: Projects
 - **WHEN** a client sends `GET /projects`
@@ -44,6 +44,11 @@ The API SHALL have these routes, each answering the JSON of the view named in it
 #### Scenario: Scheduler routes
 - **WHEN** a client sends `GET /scheduler`, or `POST /scheduler/pause` or `POST /scheduler/resume` with optional `{project}`
 - **THEN** the answer is the scheduler status (see `scheduler`)
+
+#### Scenario: Move in the queue
+- **WHEN** a client sends `POST /scheduler/queue/move` with `{project, task, position}`, `position` a non-negative integer
+- **THEN** the answer is the scheduler status after the move (see `scheduler`)
+- **AND** a task that is not queued answers 404 `not-found`, and a body without one of the fields, or with a negative `position`, answers 400 `invalid-input`
 
 ### Requirement: Task query routes
 The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: the task itself, `/history`, `/gate`, `/instructions`, `/plan`, `/logs`, `/timeline`, `/questions`, `/findings` and `/events`, all `GET`.
