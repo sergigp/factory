@@ -1622,6 +1622,20 @@ fn it_should_move_a_task_to_a_place_in_the_queue() {
     );
 }
 
+#[test]
+fn it_should_start_the_task_moved_first() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &three_waiting());
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec!["c-third"]);
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
