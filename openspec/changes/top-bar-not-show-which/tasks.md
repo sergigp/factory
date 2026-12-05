@@ -31,7 +31,7 @@
 - [x] `it("should show the description if the title is not being made")` (TaskCard.test.tsx).
 - [x] `it("should open with the focus on the dialog, not on a row")` (QueueDialog.test.tsx): `Dialog` `focusSelf` → `tabIndex={-1}`, `focus()` after `showModal()`, `.dialog:focus { outline: none }`; `QueueDialog` passes it.
 - [x] `it("should read the scheduler again every 5 seconds while an agent is at work")` (useBoard.test.ts): `useScheduler` watches while `running.length > 0`.
-- [ ] `it("should not read the scheduler on a timer while no agent is at work")` (useBoard.test.ts).
+- [x] `it("should not read the scheduler on a timer while no agent is at work")` (useBoard.test.ts).
 
 ## End to end
 

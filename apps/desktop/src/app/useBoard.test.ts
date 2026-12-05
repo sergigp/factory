@@ -123,6 +123,18 @@ it("should read the scheduler again every 5 seconds while an agent is at work", 
   expect(reads).toHaveBeenCalledTimes(3);
 });
 
+it("should not read the scheduler on a timer while no agent is at work", async () => {
+  onFakeTime();
+  theFake().setScheduler({ running: [], queue: [], usage_limit_resets_at: null, claude_usage: null });
+  const reads = spied("scheduler");
+  renderHook(() => useScheduler());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+
+  await vi.advanceTimersByTimeAsync(3 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(1);
+});
+
 it("should say an error by its message, and anything else as it is", () => {
   expect([messageOf(new Refusal("refused")), messageOf("text"), messageOf(42)]).toEqual(["refused", "text", "42"]);
 });
