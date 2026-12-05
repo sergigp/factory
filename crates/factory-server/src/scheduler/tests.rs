@@ -1601,6 +1601,332 @@ fn it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused() {
     );
 }
 
+#[test]
+fn it_should_move_a_task_to_a_place_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+
+    let moved = scheduler.move_in_queue(key(PROJECT, "c-third"), 1);
+
+    assert_eq!(
+        moved,
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                queued("c-third", 1),
+                queued("b-second", 2)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
+fn it_should_start_the_task_moved_first() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &three_waiting());
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents.clone(), 1);
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(started(&agents), vec!["c-third"]);
+}
+
+#[test]
+fn it_should_put_a_task_moved_past_the_end_last() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+
+    let moved = scheduler.move_in_queue(key(PROJECT, "a-first"), 9);
+
+    assert_eq!(
+        moved,
+        Ok(SchedulerView {
+            queue: vec![queued("b-second", 2), queued("a-first", 3)],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
+fn it_should_move_a_paused_task() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    scheduler.pause(None).unwrap();
+
+    let moved = scheduler.move_in_queue(key(PROJECT, "c-third"), 0);
+
+    let paused = |queued: QueuedTaskView| QueuedTaskView {
+        paused: true,
+        ..queued
+    };
+    assert_eq!(
+        moved,
+        Ok(SchedulerView {
+            paused: true,
+            queue: vec![
+                paused(queued("c-third", 1)),
+                paused(queued("a-first", 3)),
+                paused(queued("b-second", 2))
+            ],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
+fn it_should_put_tasks_that_join_later_after_the_moved_ones() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+
+    tasks.save(&waiting("d-old", 9)).unwrap();
+
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("c-third", 1),
+                queued("a-first", 3),
+                queued("b-second", 2),
+                queued("d-old", 9)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
+fn it_should_announce_a_move_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, no_agents(), 3);
+
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 1).unwrap();
+
+    assert_eq!(all(&mut heard), vec![event("c-third", EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_keep_the_queue_order_after_a_restart() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let before = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    before.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+    drop(before);
+
+    let restarted = scheduler(&dir, EventBus::new(), no_agents(), 3);
+
+    assert_eq!(
+        restarted.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("c-third", 1),
+                queued("a-first", 3),
+                queued("b-second", 2)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
+#[test]
+fn it_should_forget_the_place_of_a_task_once_it_starts() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), nowhere("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_keep_the_places_of_the_other_tasks_once_one_starts() {
+    let dir = TestFactoryDir::new();
+    project(
+        &dir,
+        &[
+            waiting("a-first", 3),
+            nowhere("b-second", 2),
+            waiting("c-third", 1),
+        ],
+    );
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                queued("c-third", 1),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_forget_the_place_of_a_task_run_by_name() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), nowhere("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+
+    let response = scheduler.run(&here(&dir), "b-second".to_string());
+
+    assert_eq!(response.map(|task| task.slug), Ok("b-second".to_string()));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_forget_the_place_of_a_task_that_no_longer_waits_on_an_agent() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+    let asked = Task {
+        blocked: Some("a question".to_string()),
+        ..waiting("c-third", 1)
+    };
+    tasks.save(&asked).unwrap();
+
+    scheduler.status().unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(dir.home().join("scheduler.json")).unwrap(),
+        "{\n  \"paused\": false,\n  \"paused_projects\": [],\n  \"queue_order\": [\n    \
+         {\n      \"project\": \"repository\",\n      \"task\": \"a-first\"\n    },\n    \
+         {\n      \"project\": \"repository\",\n      \"task\": \"b-second\"\n    }\n  ]\n}\n"
+    );
+}
+
+#[test]
+fn it_should_forget_the_place_of_a_started_task_even_if_it_cannot_be_saved() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), nowhere("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+    std::fs::remove_file(dir.home().join("scheduler.json")).unwrap();
+    std::fs::create_dir_all(dir.home().join("scheduler.json")).unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+    scheduler.schedule();
+    hold.wait_for(1);
+
+    let response = scheduler.move_in_queue(key(PROJECT, "a-first"), 1);
+    let after = scheduler.status();
+    hold.release(1);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "not-found",
+            "task 'a-first' of 'repository' is not in the queue"
+        ))
+    );
+    assert_eq!(
+        after,
+        Ok(SchedulerView {
+            running: vec![running("a-first")],
+            queue: vec![queued("b-second", 2)],
+            ..idle(1)
+        })
+    );
+    assert!(scheduler.wait_idle(LONG));
+}
+
+#[test]
+fn it_should_fail_to_move_a_task_if_the_order_cannot_be_saved() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    std::fs::create_dir_all(dir.home().join("scheduler.json")).unwrap();
+
+    let response = scheduler
+        .move_in_queue(key(PROJECT, "c-third"), 0)
+        .map_err(|error| error.code);
+
+    assert_eq!(response, Err("internal".into()));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                queued("b-second", 2),
+                queued("c-third", 1)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
@@ -1673,6 +1999,35 @@ fn save_usage_limit_wait(dir: &TestFactoryDir, resets_at: &str) {
         ),
     )
     .unwrap();
+}
+
+/// `a-first`, `b-second` and `c-third`, waiting on an agent in this order.
+fn three_waiting() -> [Task; 3] {
+    [
+        waiting("a-first", 3),
+        waiting("b-second", 2),
+        waiting("c-third", 1),
+    ]
+}
+
+/// A task waiting on an agent whose run fails to start: it has no worktree.
+fn nowhere(slug: &str, ago: i64) -> Task {
+    Task {
+        worktree_path: None,
+        ..waiting(slug, ago)
+    }
+}
+
+/// The entry of a task whose run failed to start for want of a worktree.
+fn with_no_worktree(queued: QueuedTaskView) -> QueuedTaskView {
+    QueuedTaskView {
+        problem: Some(format!("task '{}' has no worktree to work in", queued.task)),
+        ..queued
+    }
+}
+
+fn no_agents() -> Arc<InMemoryAgentRunner> {
+    Arc::new(InMemoryAgentRunner::with(vec![]))
 }
 
 /// Waits until the scheduler waits for the usage limit; `false` if it does

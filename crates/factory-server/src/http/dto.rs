@@ -84,6 +84,15 @@ pub struct PauseRequest {
     pub project: Option<String>,
 }
 
+/// `POST /scheduler/queue/move`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoveRequest {
+    pub project: String,
+    pub task: String,
+    /// The 0-based place in the whole queue; past the end is last.
+    pub position: usize,
+}
+
 /// The query of a request. Every route reads the parts it has a use for.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct RequestQuery {

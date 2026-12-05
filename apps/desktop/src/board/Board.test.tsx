@@ -62,7 +62,7 @@ it("should count the tasks in progress by phase and no cancelled tasks", async (
   ).not.toBeInTheDocument();
 });
 
-it("should show the status first and the project menu with the actions last", async () => {
+it("should show the status first, then the queue, the project menu and the actions", async () => {
   const projects = await allProjects();
   renderInApp(
     <Board
@@ -75,6 +75,7 @@ it("should show the status first and the project menu with the actions last", as
   const topbar = screen.getByRole("banner");
   const inOrder = [
     within(topbar).getByText(/tasks in progress/),
+    await within(topbar).findByRole("button", { name: /^Queue · \d+$/ }),
     within(topbar).getByRole("button", { name: "todo-cli" }),
     within(topbar).getByRole("button", { name: "Settings" }),
     within(topbar).getByRole("button", { name: "New task" }),
@@ -88,6 +89,31 @@ it("should show the status first and the project menu with the actions last", as
           Node.DOCUMENT_POSITION_FOLLOWING,
     ),
   ).toBe(true);
+});
+
+it("should show how many tasks wait in the queue on the queue button", async () => {
+  theFake().setScheduler({
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "json-output", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
+      { project: "todo-cli", task: "config-file", paused: true, problem: null },
+    ],
+    usage_limit_resets_at: null,
+  });
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  expect(await within(screen.getByRole("banner")).findByRole("button", { name: "Queue · 3" })).toBeInTheDocument();
+});
+
+it("should open the queue from the top bar", async () => {
+  const projects = await allProjects();
+  const { asked } = renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  await userEvent.click(await screen.findByRole("button", { name: /^Queue/ }));
+
+  expect(asked.dialogs).toEqual([{ name: "queue" }]);
 });
 
 it("should open the settings and a new task", async () => {

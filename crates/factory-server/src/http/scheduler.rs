@@ -3,10 +3,10 @@ use axum::extract::State;
 use factory_core::views::scheduler_view::SchedulerView;
 
 use super::blocking::run_blocking;
-use super::dto::PauseRequest;
+use super::dto::{MoveRequest, PauseRequest};
 use super::error::HttpError;
 use super::extract::Body;
-use crate::scheduler::Scheduler;
+use crate::scheduler::{Scheduler, TaskKey};
 
 type Answer = Result<Json<SchedulerView>, HttpError>;
 
@@ -34,6 +34,20 @@ pub async fn resume(
     Body(request): Body<PauseRequest>,
 ) -> Answer {
     run_blocking(move || scheduler.resume(request.project))
+        .await
+        .map(Json)
+}
+
+/// `POST /scheduler/queue/move`: puts a queued task at a place of the queue.
+pub async fn move_in_queue(
+    State(scheduler): State<Scheduler>,
+    Body(request): Body<MoveRequest>,
+) -> Answer {
+    let key = TaskKey {
+        project: request.project,
+        task: request.task,
+    };
+    run_blocking(move || scheduler.move_in_queue(key, request.position))
         .await
         .map(Json)
 }

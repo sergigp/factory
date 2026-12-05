@@ -109,6 +109,17 @@ export function queueEntry(
       };
 }
 
+/** "Queue · <n>", or "Queue" while the scheduler's status is not known. */
+export function queueLabel(status: SchedulerStatus | null): string {
+  return status === null ? "Queue" : `Queue · ${status.queue.length}`;
+}
+
+/** The title of a task of the board, or its slug when the board does not know it. */
+export function queuedTaskHeading(projects: readonly ProjectBoard[], project: string, slug: string): string {
+  const task = projects.find((candidate) => candidate.name === project)?.tasks.find((candidate) => candidate.slug === slug);
+  return task === undefined ? slug : taskHeading(task);
+}
+
 export function needOf(
   task: Task,
   readiness: Readiness,

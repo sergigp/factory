@@ -5,7 +5,7 @@ import { EmptyProject } from "./EmptyProject";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectNotReady } from "./ProjectNotReady";
 import { TaskCard } from "./TaskCard";
-import { inProgressSummary, phaseLabel, queueEntry } from "./task-text";
+import { inProgressSummary, phaseLabel, queueEntry, queueLabel } from "./task-text";
 import { WaitingStrip } from "./WaitingStrip";
 
 interface Props {
@@ -26,6 +26,9 @@ export function Board({ projects, project, onProject }: Props) {
       <header className="topbar">
         {tasks.length > 0 && <span className="muted">{inProgressSummary(tasks)}</span>}
         <span className="grow" />
+        <button type="button" className="button" onClick={() => app.show({ name: "queue" })}>
+          {queueLabel(status)}
+        </button>
         <ProjectMenu projects={projects} current={project.name} scheduler={status} onSelect={onProject} />
         <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>
           Settings

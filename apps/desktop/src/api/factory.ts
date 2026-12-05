@@ -266,6 +266,8 @@ export interface Factory {
   timeline(project: string, slug: string): Promise<TimelineEntry[]>;
   /** What the server's scheduler is doing now. */
   scheduler(): Promise<SchedulerStatus>;
+  /** Puts a queued task at `position` (0-based) of the scheduler's whole queue, or last. */
+  moveInQueue(project: string, task: string, position: number): Promise<void>;
   /** Calls `onChange` whenever something changed. Returns how to stop. */
   onChange(onChange: () => void): () => void;
 }

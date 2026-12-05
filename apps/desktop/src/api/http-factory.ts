@@ -151,6 +151,9 @@ export function createHttpFactory(
     timeline: async (project, slug) =>
       (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,
     scheduler: () => get<SchedulerStatus>({ path: "/scheduler", query: {} }),
+    moveInQueue: async (project, task, position) => {
+      await ask("POST", { path: "/scheduler/queue/move", query: {} }, { project, task, position });
+    },
     onChange: (onChange) => events.subscribe({ onEvent: onChange, onConnect: onChange }),
   };
 }

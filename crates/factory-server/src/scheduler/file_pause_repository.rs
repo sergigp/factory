@@ -65,6 +65,8 @@ fn write(file: &Path, text: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scheduler::TaskKey;
+    use crate::scheduler::queue_order::QueueOrder;
 
     #[test]
     fn it_should_find_nothing_paused_if_nothing_was_saved() {
@@ -142,6 +144,40 @@ mod tests {
     }
 
     #[test]
+    fn it_should_find_the_queue_order_that_was_saved() {
+        let home = tempfile::tempdir().unwrap();
+        let order = QueueOrder::moved(&[task("a-first"), task("b-second")], &task("b-second"), 0);
+        let pauses = Pauses::default().with_queue_order(order);
+
+        FilePauseRepository::new(home.path()).save(&pauses).unwrap();
+
+        assert_eq!(
+            FilePauseRepository::new(home.path()).find().unwrap(),
+            pauses
+        );
+        assert_eq!(
+            fs::read_to_string(home.path().join("scheduler.json")).unwrap(),
+            "{\n  \"paused\": false,\n  \"paused_projects\": [],\n  \"queue_order\": [\n    \
+             {\n      \"project\": \"todo-cli\",\n      \"task\": \"b-second\"\n    },\n    \
+             {\n      \"project\": \"todo-cli\",\n      \"task\": \"a-first\"\n    }\n  ]\n}\n"
+        );
+    }
+
+    #[test]
+    fn it_should_find_no_queue_order_in_a_file_of_an_earlier_version() {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(
+            home.path().join("scheduler.json"),
+            "{\"paused\": false, \"paused_projects\": []}\n",
+        )
+        .unwrap();
+
+        let found = FilePauseRepository::new(home.path()).find().unwrap();
+
+        assert_eq!(found.queue_order, QueueOrder::default());
+    }
+
+    #[test]
     fn it_should_fail_if_the_file_cannot_be_read() {
         let home = tempfile::tempdir().unwrap();
         fs::write(home.path().join("scheduler.json"), "paused").unwrap();
@@ -155,5 +191,13 @@ mod tests {
                 home.path().join("scheduler.json").display()
             )
         );
+    }
+
+    /// A task of `todo-cli`.
+    fn task(task: &str) -> TaskKey {
+        TaskKey {
+            project: "todo-cli".to_string(),
+            task: task.to_string(),
+        }
     }
 }

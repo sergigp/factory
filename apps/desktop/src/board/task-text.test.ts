@@ -19,6 +19,7 @@ import {
   nextWaiting,
   phaseEnteredAt,
   queueEntry,
+  queueLabel,
   schedulerLine,
   sessionRow,
   sessionSentence,
@@ -31,6 +32,17 @@ import {
 const NOW = new Date("2026-12-04T12:00:00Z");
 /** When the usage limit resets: today at 19:30, local time. */
 const RESETS_TODAY = new Date(2026, 11, 4, 19, 30).toISOString();
+
+it("should name the queue button with how many tasks wait, or alone when unknown", () => {
+  const waiting = (task: string): SchedulerStatus["queue"][number] => ({ project: "todo-cli", task, paused: false, problem: null });
+  const status = (queue: SchedulerStatus["queue"]): SchedulerStatus => ({ running: [], queue, usage_limit_resets_at: null });
+
+  expect([queueLabel(null), queueLabel(status([])), queueLabel(status([waiting("a-first"), waiting("b-second")]))]).toEqual([
+    "Queue",
+    "Queue · 0",
+    "Queue · 2",
+  ]);
+});
 
 it("should head a task with its title", () => {
   expect(taskHeading(task({ title: "Archive done todos", description: "Move finished todos out of the main list." }))).toEqual("Archive done todos");

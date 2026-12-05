@@ -120,6 +120,15 @@ it("should not carry a refusal into a dialog", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+it("should open the queue dialog from the board's top bar", async () => {
+  const user = await renderApp();
+
+  await user.click(await screen.findByRole("button", { name: /^Queue · \d+$/ }));
+
+  expect(screen.getByRole("dialog", { name: "Queue" })).toBeInTheDocument();
+  expect(await within(screen.getByRole("dialog", { name: "Queue" })).findByRole("heading", { name: "Waiting" })).toBeInTheDocument();
+});
+
 it("should say what happened in passing, for a few seconds", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const user = await renderApp(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));

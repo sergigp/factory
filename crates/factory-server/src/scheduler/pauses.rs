@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::queue_order::QueueOrder;
+
 /// How long the scheduler waits when the limit gives no reset time, or a past one.
 pub const USAGE_LIMIT_RETRY_MINUTES: i64 = 15;
 
@@ -19,9 +21,19 @@ pub struct Pauses {
     /// Until when no agent starts from the queue. Absent in files of earlier versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_limit_resets_at: Option<DateTime<Utc>>,
+    /// The tasks placed by a move. Absent in files of earlier versions, and when none is.
+    #[serde(default, skip_serializing_if = "QueueOrder::is_empty")]
+    pub queue_order: QueueOrder,
 }
 
 impl Pauses {
+    pub fn with_queue_order(self, queue_order: QueueOrder) -> Self {
+        Self {
+            queue_order,
+            ..self
+        }
+    }
+
     /// Waits until `resets_at`, or `USAGE_LIMIT_RETRY_MINUTES` from `now` when it is
     /// unknown or not after `now`; keeps a wait that ends later.
     pub fn waiting_for_usage_limit(
@@ -61,7 +73,8 @@ impl Pauses {
     }
 
     /// Resumes one project, or everything when none is named: every
-    /// project then runs again, also the ones paused by name.
+    /// project then runs again, also the ones paused by name. The queue
+    /// order stays.
     pub fn resumed(self, project: Option<&str>) -> Self {
         match project {
             Some(project) => Self {
@@ -72,7 +85,7 @@ impl Pauses {
                     .collect(),
                 ..self
             },
-            None => Self::default(),
+            None => Self::default().with_queue_order(self.queue_order),
         }
     }
 
@@ -85,6 +98,7 @@ impl Pauses {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scheduler::TaskKey;
 
     #[test]
     fn it_should_pause_one_project_and_leave_the_others_running() {
@@ -129,6 +143,23 @@ mod tests {
         assert_eq!(
             (pauses.covers("api"), pauses.covers("todo-cli")),
             (false, true)
+        );
+    }
+
+    #[test]
+    fn it_should_keep_the_queue_order_when_everything_is_resumed() {
+        let task = |task: &str| TaskKey {
+            project: "api".to_string(),
+            task: task.to_string(),
+        };
+        let order = QueueOrder::moved(&[task("a-first"), task("b-second")], &task("b-second"), 0);
+        let pauses = Pauses::default()
+            .paused(None)
+            .with_queue_order(order.clone());
+
+        assert_eq!(
+            pauses.resumed(None),
+            Pauses::default().with_queue_order(order)
         );
     }
 

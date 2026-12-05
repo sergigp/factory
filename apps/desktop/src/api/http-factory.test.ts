@@ -241,6 +241,21 @@ it("should cancel and discard the work if told to", async () => {
   ]);
 });
 
+it("should move a task in the queue", async () => {
+  const server = stubServer([answer(200, { max_agents: 1, paused: false, paused_projects: [], usage_limit_resets_at: null, running: [], queue: [] })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.moveInQueue("todo-cli", "add-tags", 0);
+
+  expect(server.requests).toEqual([
+    {
+      method: "POST",
+      url: "http://lab:7777/api/v1/scheduler/queue/move",
+      body: { project: "todo-cli", task: "add-tags", position: 0 },
+    },
+  ]);
+});
+
 it("should read the log of an agent session", async () => {
   const server = stubServer([answer(200, { name: "20261201T101500Z-planning.jsonl", content: "{}\n" })]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
