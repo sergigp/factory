@@ -8,9 +8,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
+use indexmap::IndexMap;
 
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
+use crate::domain::agent::mcp_server::McpServer;
 use crate::infrastructure::shared::agent_host::AgentHost;
 
 const POLL: Duration = Duration::from_millis(200);
@@ -132,7 +134,28 @@ impl ClaudeAgentRunner {
             .model
             .iter()
             .flat_map(|model| ["--model".into(), OsString::from(model)]);
-        fixed.into_iter().chain(model).collect()
+        let effort = session
+            .effort
+            .iter()
+            .flat_map(|effort| ["--effort".into(), OsString::from(effort)]);
+        let tools = session
+            .tools
+            .iter()
+            .flat_map(|tools| ["--tools".into(), OsString::from(tools.join(","))]);
+        let mcp_servers = session.mcp_servers.iter().flat_map(|servers| {
+            let config = (!servers.is_empty())
+                .then(|| ["--mcp-config".into(), OsString::from(mcp_config(servers))]);
+            ["--strict-mcp-config".into()]
+                .into_iter()
+                .chain(config.into_iter().flatten())
+        });
+        fixed
+            .into_iter()
+            .chain(model)
+            .chain(effort)
+            .chain(tools)
+            .chain(mcp_servers)
+            .collect()
     }
 }
 
@@ -145,6 +168,16 @@ fn is_program(command: &str) -> bool {
     }
     std::env::var_os("PATH")
         .is_some_and(|folders| std::env::split_paths(&folders).any(|dir| dir.join(path).is_file()))
+}
+
+/// `{"mcpServers": {...}}`, the servers in the order given.
+fn mcp_config(servers: &[McpServer]) -> String {
+    let servers: IndexMap<&str, &serde_json::Value> = servers
+        .iter()
+        .map(|server| (server.name.as_str(), &server.definition))
+        .collect();
+    serde_json::to_string(&IndexMap::from([("mcpServers", servers)]))
+        .expect("JSON values under string keys always serialize")
 }
 
 /// Each session gets a log of its own; one that is already there is added
@@ -421,6 +454,71 @@ mod tests {
         ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(arguments_of(&arguments), fixed_arguments(&session));
+    }
+
+    #[test]
+    fn it_should_pass_the_sessions_effort_tools_and_mcp_servers_after_the_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = AgentSession {
+            model: Some("sonnet".to_string()),
+            effort: Some("medium".to_string()),
+            tools: Some(vec!["Read".to_string(), "Bash".to_string()]),
+            mcp_servers: Some(vec![
+                McpServer {
+                    name: "playwright".to_string(),
+                    definition: serde_json::json!({"command": "npx", "args": ["@playwright/mcp"]}),
+                },
+                McpServer {
+                    name: "docs".to_string(),
+                    definition: serde_json::json!({"type": "http", "url": "http://docs.test"}),
+                },
+            ]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        let passed = arguments_of(&arguments);
+        let (settings, mcp_config) = passed.split_at(passed.len() - 1);
+        assert_eq!(
+            settings.to_vec(),
+            [
+                fixed_arguments(&session),
+                [
+                    "--model",
+                    "sonnet",
+                    "--effort",
+                    "medium",
+                    "--tools",
+                    "Read,Bash",
+                    "--strict-mcp-config",
+                    "--mcp-config",
+                ]
+                .map(String::from)
+                .to_vec(),
+            ]
+            .concat()
+        );
+        let names_in_order: IndexMap<String, serde_json::Value> = serde_json::from_str::<
+            IndexMap<String, IndexMap<String, serde_json::Value>>,
+        >(&mcp_config[0])
+        .unwrap()
+        .shift_remove("mcpServers")
+        .unwrap();
+        assert_eq!(
+            names_in_order.into_iter().collect::<Vec<_>>(),
+            vec![
+                (
+                    "playwright".to_string(),
+                    serde_json::json!({"command": "npx", "args": ["@playwright/mcp"]})
+                ),
+                (
+                    "docs".to_string(),
+                    serde_json::json!({"type": "http", "url": "http://docs.test"})
+                ),
+            ]
+        );
     }
 
     #[test]
