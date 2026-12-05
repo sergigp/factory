@@ -2320,6 +2320,48 @@ fn it_should_force_the_route_to_human() {
 }
 
 #[test]
+fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let forced = Route {
+        kind: RouteKind::Human,
+        reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+        set_by_person: true,
+        basis: RouteBasis::default(),
+    };
+    let reviewing = Task {
+        route: Some(forced),
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, &[reviewing.clone()]);
+    let command = Command::Route {
+        task: task(),
+        route: "auto".to_string(),
+        reason: None,
+    };
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Auto,
+            reasons: vec![],
+            set_by_person: true,
+            basis: RouteBasis::default(),
+        }),
+        ..after(
+            reviewing,
+            "route auto",
+            Phase::Review,
+            Phase::Review,
+            Some("set by a person"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
 fn it_should_fail_to_record_an_outcome_for_an_unknown_comment() {
     let dir = TestFactoryDir::new();
     revising_with_waiting(&dir, "c7");

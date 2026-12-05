@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::route_decider::RouteDecider;
+use super::route_decider::{RouteDecider, RouteDeciderApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::route::{Route, RouteBasis};
@@ -40,6 +40,14 @@ impl RouteSetter {
     }
 }
 
+impl RouteSetter {
+    /// The accounts the project counts as bots besides GitHub's own.
+    fn bots(&self) -> Result<Vec<String>, TaskError> {
+        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
+        Ok(config.review.bots)
+    }
+}
+
 pub trait RouteSetterApi: Send + Sync {
     /// A person sets the route of a task: `human` always, `auto` only when
     /// no rule keeps it human.
@@ -69,7 +77,13 @@ impl RouteSetterApi for RouteSetter {
         };
         let route = match kind {
             RouteKind::Human => Route::forced_human(task.route.as_ref(), reason, basis),
-            RouteKind::Auto => return Ok(task),
+            RouteKind::Auto => {
+                let review = match &pull_request {
+                    Some(_) => self.pull_requests.find_review(slug, &self.bots()?)?,
+                    None => None,
+                };
+                self.decider.set_auto(&task, review.as_ref())?
+            }
         };
         let routed = task.with_route(route.clone(), self.clock.now());
         self.tasks.save(&routed)?;

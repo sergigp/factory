@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::route::Route;
+use crate::domain::task::route::{Route, RouteBasis};
 use crate::domain::task::route_evidence::RouteEvidence;
 use crate::domain::task::task::Task;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
@@ -61,10 +61,28 @@ impl RouteDeciderApi for RouteDecider {
         task: &Task,
         review: Option<&PullRequestReview>,
     ) -> Result<Route, TaskError> {
-        Ok(Route::decide(
-            None,
-            &RouteEvidence::default(),
-            Default::default(),
-        ))
+        let evidence = RouteEvidence {
+            basis: basis_of(task, review),
+            ..RouteEvidence::default()
+        };
+        Route::set_auto(&evidence, Default::default()).map_err(|reasons| {
+            TaskError::HumanRouteRequired(
+                reasons
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )
+        })
+    }
+}
+
+/// The head commit and the number of reports a route is decided on.
+fn basis_of(task: &Task, review: Option<&PullRequestReview>) -> RouteBasis {
+    RouteBasis {
+        head: review
+            .map(|review| review.pull_request.head.clone())
+            .unwrap_or_default(),
+        reports: task.reported_risks.len(),
     }
 }
