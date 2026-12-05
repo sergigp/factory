@@ -1,15 +1,22 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { Refusal } from "../api/factory";
+import { Refusal, type SchedulerStatus } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { WaitingStrip } from "./WaitingStrip";
 
+/** The scheduler of the sample board: one task queued for an agent. */
+const UNDO_QUEUED: SchedulerStatus = {
+  running: [{ project: "todo-cli", task: "export-list-as-json" }],
+  queue: [{ project: "todo-cli", task: "undo-last-command", paused: false, problem: null }],
+  usage_limit_resets_at: null,
+};
+
 it("should list what waits on you, each with its next move", async () => {
   const todo = await boardProject("todo-cli");
-  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={UNDO_QUEUED} readiness={READY} tasks={todo.tasks} elsewhere={[]} onProject={() => undefined} />);
 
   expect(screen.getByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
   expect(cards()).toEqual([
@@ -132,7 +139,7 @@ it("should show only the other projects if nothing waits here", async () => {
 it("should point to the other projects where something waits", async () => {
   const chosen: string[] = [];
   const elsewhere = [await boardProject("todo-cli"), await boardProject("yarrtube")];
-  renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[]} elsewhere={elsewhere} onProject={(name) => chosen.push(name)} />, "dotfiles");
+  renderInApp(<WaitingStrip project="todo-cli" scheduler={UNDO_QUEUED} readiness={READY} tasks={[]} elsewhere={elsewhere} onProject={(name) => chosen.push(name)} />, "dotfiles");
 
   await userEvent.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
 
