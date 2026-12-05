@@ -88,7 +88,7 @@ impl TaskListerApi for TaskLister {
             agent_started_at: agent_running.then(|| task.agent_started_at()).flatten(),
             open_questions: self.count_open_questions(&task.slug)?,
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
-            plan_progress: self.plan_progress(&task)?,
+            plan_progress: self.plan_progress(&task),
             task,
         })
     }
@@ -117,15 +117,18 @@ impl TaskLister {
             .count())
     }
 
-    /// Only a task in building has its task list read.
-    fn plan_progress(&self, task: &Task) -> Result<Option<PlanProgress>, TaskError> {
+    /// Only a task in building has its task list read. A task list or a
+    /// configuration that cannot be read shows no progress rather than
+    /// failing the listing, which never needed them before.
+    fn plan_progress(&self, task: &Task) -> Option<PlanProgress> {
         if task.phase != Phase::Building {
-            return Ok(None);
+            return None;
         }
-        Ok(self
-            .plans
-            .find(task, TASK_LIST)?
-            .and_then(|file| PlanProgress::of(&file.content)))
+        self.plans
+            .find(task, TASK_LIST)
+            .ok()
+            .flatten()
+            .and_then(|file| PlanProgress::of(&file.content))
     }
 }
 
@@ -157,5 +160,24 @@ mod tests {
             summaries,
             vec![idle(task_in(Phase::ReadyToBuild)), idle(left_to_a_human)]
         );
+    }
+
+    /// The board lists every task of a project; a build's progress that
+    /// cannot be read must not hide them.
+    #[test]
+    fn it_should_list_a_building_task_without_progress_if_the_config_cannot_be_read() {
+        let dir = TestFactoryDir::new();
+        std::fs::create_dir_all(dir.paths().home()).unwrap();
+        std::fs::write(dir.paths().config_file(), "not toml =").unwrap();
+        let building = Task {
+            worktree_path: Some(dir.paths().root().display().to_string()),
+            ..task_in(Phase::Building)
+        };
+
+        let summaries = task_lister(&dir, std::slice::from_ref(&building))
+            .list()
+            .unwrap();
+
+        assert_eq!(summaries, vec![idle(building)]);
     }
 }
