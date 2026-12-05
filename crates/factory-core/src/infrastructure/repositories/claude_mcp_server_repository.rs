@@ -155,6 +155,94 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_find_a_server_of_the_project_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let checkout = dir.path().join("todo-cli");
+        write_json(
+            &checkout,
+            PROJECT_MCP_CONFIG,
+            &json!({"mcpServers": {"docs": {"type": "http", "url": "http://docs.test"}}}),
+        );
+        let claude_config = write_json(
+            dir.path(),
+            CLAUDE_CONFIG,
+            &json!({"mcpServers": {"docs": {"command": "user"}}}),
+        );
+        let repository = ClaudeMcpServerRepository::new(claude_config, checkout);
+
+        assert_eq!(
+            repository.find("docs").unwrap(),
+            Some(server(
+                "docs",
+                json!({"type": "http", "url": "http://docs.test"})
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_find_a_server_of_the_user_scope() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude_config = write_json(
+            dir.path(),
+            CLAUDE_CONFIG,
+            &json!({
+                "mcpServers": {"playwright": {"command": "npx", "args": ["@playwright/mcp"]}},
+                "projects": {"/code/other": {"mcpServers": {"playwright": {"command": "other"}}}},
+            }),
+        );
+        let repository = ClaudeMcpServerRepository::new(claude_config, PathBuf::from(REPOSITORY));
+
+        assert_eq!(
+            repository.find("playwright").unwrap(),
+            Some(server(
+                "playwright",
+                json!({"command": "npx", "args": ["@playwright/mcp"]})
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_find_nothing_without_the_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let repository = ClaudeMcpServerRepository::new(
+            dir.path().join(CLAUDE_CONFIG),
+            dir.path().join("todo-cli"),
+        );
+
+        assert_eq!(repository.find("playwright").unwrap(), None);
+    }
+
+    #[test]
+    fn it_should_fail_to_read_a_config_that_is_not_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude_config = dir.path().join(CLAUDE_CONFIG);
+        fs::write(&claude_config, "{").unwrap();
+        let repository =
+            ClaudeMcpServerRepository::new(claude_config.clone(), PathBuf::from(REPOSITORY));
+
+        assert_eq!(
+            repository
+                .find("playwright")
+                .map_err(|problem| problem.to_string()),
+            Err(format!("{} is not valid JSON", claude_config.display()))
+        );
+    }
+
+    #[test]
+    fn it_should_take_the_claude_config_dir_over_home() {
+        assert_eq!(
+            [
+                claude_config_file(Some("/c".into()), Some("/h".into())),
+                claude_config_file(None, Some("/h".into())),
+            ],
+            [
+                PathBuf::from("/c/.claude.json"),
+                PathBuf::from("/h/.claude.json")
+            ]
+        );
+    }
+
     fn server(name: &str, definition: serde_json::Value) -> McpServer {
         McpServer {
             name: name.to_string(),
