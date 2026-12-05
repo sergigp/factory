@@ -44,6 +44,7 @@ use crate::domain::task::reported_risk::ReportedRisk;
 use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
+use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
@@ -2022,6 +2023,100 @@ fn it_should_record_a_comment_outcome_and_post_its_reply() {
             Phase::Revise,
             Some("renamed")
         )]
+    );
+}
+
+/// A task in its first revise round whose comment `id` waits for an
+/// outcome.
+fn revising_with_waiting(dir: &TestFactoryDir, id: &str) -> Task {
+    config_repository(dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(dir, &[revising.clone()]);
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &waiting_comment(id))
+        .unwrap();
+    revising
+}
+
+fn waiting_comment(id: &str) -> ReviewComment {
+    ReviewComment {
+        outcome: None,
+        ..answered_comment(id, 1)
+    }
+}
+
+fn comment_command(id: &str, outcome: &str, note: &str) -> Command {
+    Command::Comment {
+        task: task(),
+        comment: id.to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: outcome.to_string(),
+            note: note.to_string(),
+            reply: None,
+            finding: None,
+            question: None,
+        },
+    }
+}
+
+#[test]
+fn it_should_create_a_linked_backlog_task_for_a_follow_up() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "c7");
+    let tasks = FileTaskRepository::new(dir.paths());
+    let follow_up = TaskSlug::new("export-todos-as-csv").unwrap();
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::FollowUp,
+            note: "Export todos as CSV".to_string(),
+            finding: None,
+            question: None,
+            follow_up: Some(follow_up.clone()),
+            reply: None,
+            at: now(),
+        }),
+        ..waiting_comment("c7")
+    };
+    let child = Task {
+        follow_up_of: Some(slug()),
+        ..Task::create(
+            follow_up.clone(),
+            TaskDescription::new("Export todos as CSV").unwrap(),
+            now(),
+        )
+    };
+    let parent = after(
+        revising,
+        "comment c7 follow-up",
+        Phase::Revise,
+        Phase::Revise,
+        Some("Export todos as CSV (follow-up export-todos-as-csv)"),
+    );
+
+    let response = api(&dir).execute(
+        &here(&dir),
+        comment_command("c7", "follow-up", "Export todos as CSV"),
+    );
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        (
+            tasks.find(&slug()).unwrap(),
+            tasks.find(&follow_up).unwrap()
+        ),
+        (Some(parent), Some(child))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![answered]
     );
 }
 

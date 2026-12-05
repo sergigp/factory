@@ -344,12 +344,19 @@ impl Task {
         follow_up: Option<&TaskSlug>,
         now: DateTime<Utc>,
     ) -> Self {
+        let note = match follow_up {
+            Some(follow_up) => format!("{note} (follow-up {follow_up})"),
+            None => note,
+        };
         self.recorded(&format!("comment {id} {outcome}"), Some(note), now)
     }
 
     /// A backlog task made from a comment of `parent`'s pull request.
     pub fn as_follow_up_of(self, parent: TaskSlug) -> Self {
-        self
+        Self {
+            follow_up_of: Some(parent),
+            ..self
+        }
     }
 
     /// The highest complexity ever reported.
