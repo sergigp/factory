@@ -82,7 +82,7 @@ impl Phase {
     /// without an outcome, before the task is blocked.
     pub fn round_cap(self) -> Option<u32> {
         match self {
-            Phase::Planning | Phase::Building | Phase::Verification => Some(2),
+            Phase::Planning | Phase::Building | Phase::Verification | Phase::Revise => Some(2),
             Phase::Publishing => Some(1),
             _ => None,
         }
@@ -172,7 +172,8 @@ mod tests {
                 (Phase::Planning, 2),
                 (Phase::Building, 2),
                 (Phase::Verification, 2),
-                (Phase::Publishing, 1)
+                (Phase::Publishing, 1),
+                (Phase::Revise, 2)
             ]
         );
     }
