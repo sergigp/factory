@@ -17,7 +17,12 @@ pub enum AutoMerge {
 
 impl AutoMerge {
     pub fn allows(self, complexity: Complexity) -> bool {
-        false
+        match self {
+            AutoMerge::Never => false,
+            AutoMerge::Low => complexity <= Complexity::Low,
+            AutoMerge::Medium => complexity <= Complexity::Medium,
+            AutoMerge::High => true,
+        }
     }
 
     pub fn as_str(self) -> &'static str {

@@ -57,7 +57,10 @@ impl ReviewConfig {
     }
 
     pub fn human_checks_for(&self, slug: &TaskSlug) -> Vec<Check> {
-        vec![]
+        self.human_checks
+            .iter()
+            .map(|(name, command)| Check::new(name, command).for_task(slug))
+            .collect()
     }
 
     /// The files that match a glob of `human_paths`, each with the first

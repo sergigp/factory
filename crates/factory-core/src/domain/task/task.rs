@@ -376,7 +376,10 @@ impl Task {
 
     /// The highest complexity ever reported.
     pub fn highest_complexity(&self) -> Option<Complexity> {
-        None
+        self.reported_risks
+            .iter()
+            .map(|reported| reported.risk.complexity)
+            .max()
     }
 
     /// When the task last entered review.
