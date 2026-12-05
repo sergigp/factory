@@ -77,11 +77,11 @@
 - [x] `it_should_fail_a_watch_and_change_nothing_if_gh_fails`.
 - [x] `it_should_run_every_phase_until_the_pull_request_is_open` (task_runner.rs, changed to end in review after one watch).
 - [x] `it_should_watch_a_task_in_review_and_run_its_revise_agent`: `drive` loop with `waits_on_pull_request`.
-- [ ] `it_should_watch_a_task_in_review_when_its_watch_is_due` (scheduler/tests.rs).
-- [ ] `it_should_not_watch_a_task_watched_less_than_poll_secs_ago`.
-- [ ] `it_should_start_a_revise_agent_after_a_watch_sends_a_task_to_revise`.
-- [ ] `it_should_record_a_failed_watch_as_the_task_s_problem`.
-- [ ] `it_should_watch_pull_requests_while_paused`.
+- [x] `it_should_watch_a_task_in_review_when_its_watch_is_due` (scheduler/tests.rs).
+- [x] `it_should_not_watch_a_task_watched_less_than_poll_secs_ago`.
+- [x] `it_should_start_a_revise_agent_after_a_watch_sends_a_task_to_revise`.
+- [x] `it_should_record_a_failed_watch_as_the_task_s_problem`.
+- [x] `it_should_watch_pull_requests_while_paused`.
 - [ ] `it_should_send_the_risk_of_a_pull_request` (cli/report.rs).
 - [ ] `it_should_record_the_outcome_of_a_comment` (cli/comment.rs).
 - [ ] `it_should_print_each_comment_with_its_outcome` (cli/comments.rs).

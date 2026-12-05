@@ -10,13 +10,21 @@ use chrono::{DateTime, Duration as Ago, Utc};
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
+use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
+use factory_core::domain::pull_request::checks_state::ChecksState;
 use factory_core::domain::pull_request::pull_request::PullRequest;
+use factory_core::domain::pull_request::pull_request_review::PullRequestReview;
 use factory_core::domain::pull_request::pull_request_state::PullRequestState;
+use factory_core::domain::review_comment::comment_author::CommentAuthor;
+use factory_core::domain::review_comment::comment_id::CommentId;
+use factory_core::domain::review_comment::review_comment::ReviewComment;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::route::{Route, RouteBasis};
+use factory_core::domain::task::route_kind::RouteKind;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::domain::worktree::worktree::Worktree;
@@ -33,11 +41,12 @@ use factory_core::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use factory_core::infrastructure::shared::agent_host::AgentHost;
-use factory_core::infrastructure::shared::clock::FixedClock;
+use factory_core::infrastructure::shared::clock::{FixedClock, MovingClock};
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, clock, initialise_project, now, slug, task_in, with_playbooks, without_playbooks,
+    REVIEW_HEAD, SLUG, clock, initialise_project, now, slug, some_review, task_in, with_playbooks,
+    without_playbooks,
 };
 use factory_core::views::claude_usage_view::ClaudeUsageView;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
@@ -2094,6 +2103,151 @@ async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     assert_eq!((unasked, asked), (false, true));
 }
 
+#[test]
+fn it_should_watch_a_task_in_review_when_its_watch_is_due() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[reviewing()]);
+    let reviews = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ci_running(),
+    ));
+    let clock = Arc::new(MovingClock::new(scheduler_now()));
+    let scheduler = watching(
+        &dir,
+        EventBus::new(),
+        no_agents(),
+        reviews.clone(),
+        clock.clone(),
+    );
+    scheduler.watch_pull_requests();
+    reviews.change_review(&slug(), commented());
+    clock.advance(Ago::seconds(61));
+
+    scheduler.watch_pull_requests();
+
+    assert_eq!(phases(&tasks), vec![Phase::Revise]);
+}
+
+#[test]
+fn it_should_not_watch_a_task_watched_less_than_poll_secs_ago() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[reviewing()]);
+    let reviews = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ci_running(),
+    ));
+    let clock = Arc::new(MovingClock::new(scheduler_now()));
+    let scheduler = watching(
+        &dir,
+        EventBus::new(),
+        no_agents(),
+        reviews.clone(),
+        clock.clone(),
+    );
+    scheduler.watch_pull_requests();
+    reviews.change_review(&slug(), commented());
+    clock.advance(Ago::seconds(10));
+
+    scheduler.watch_pull_requests();
+
+    assert_eq!(phases(&tasks), vec![Phase::Review]);
+}
+
+#[test]
+fn it_should_start_a_revise_agent_after_a_watch_sends_a_task_to_revise() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[reviewing()]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = watching(
+        &dir,
+        events,
+        agents.clone(),
+        Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+
+    scheduler.watch_pull_requests();
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        (started(&agents), phases(&tasks)),
+        (vec![SLUG.to_string()], vec![Phase::Revise])
+    );
+    assert_eq!(
+        all(&mut heard),
+        vec![
+            event(SLUG, EventKind::Changed),
+            event(SLUG, EventKind::Changed),
+            event(SLUG, EventKind::AgentStarted),
+            event(SLUG, EventKind::AgentFinished),
+            event(SLUG, EventKind::Changed),
+            event(SLUG, EventKind::WaitsOnHuman),
+        ]
+    );
+}
+
+#[test]
+fn it_should_record_a_failed_watch_as_the_task_s_problem() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[reviewing()]);
+    let scheduler = watching(
+        &dir,
+        EventBus::new(),
+        no_agents(),
+        Arc::new(
+            FakePullRequestRepository::with_review(&slug(), commented())
+                .failing_lookup("gh: could not resolve host"),
+        ),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+
+    scheduler.watch_pull_requests();
+    scheduler.schedule();
+
+    let shown = (scheduler.inner.api)
+        .query(&here(&dir), Query::Status { task: SLUG.into() })
+        .map(|reply| scheduler.with_problems(PROJECT, reply))
+        .and_then(TaskView::try_from)
+        .map(|task| (task.phase, task.problem));
+    assert_eq!(
+        (shown, phases(&tasks)),
+        (
+            Ok((
+                "review".to_string(),
+                Some("gh: could not resolve host".to_string())
+            )),
+            vec![Phase::Review]
+        )
+    );
+}
+
+#[test]
+fn it_should_watch_pull_requests_while_paused() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[reviewing()]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
+    let scheduler = watching(
+        &dir,
+        EventBus::new(),
+        agents.clone(),
+        Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+    scheduler.pause(None).unwrap();
+
+    scheduler.watch_pull_requests();
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        (started(&agents), phases(&tasks)),
+        (Vec::<String>::new(), vec![Phase::Revise])
+    );
+}
+
 /// The scheduler of the factory in `dir`, whose agents are `agents`. The
 /// work of the task every test uses is committed and its pull request is
 /// open, so its gates pass.
@@ -2133,6 +2287,73 @@ fn scheduler_hosted(
         max_agents,
     )
     .unwrap()
+}
+
+/// The scheduler of the factory in `dir`, whose watches read the pull
+/// requests of `reviews`, on a clock the test moves.
+fn watching(
+    dir: &TestFactoryDir,
+    events: EventBus,
+    agents: Arc<InMemoryAgentRunner>,
+    reviews: Arc<FakePullRequestRepository>,
+    clock: Arc<MovingClock>,
+) -> Scheduler {
+    Scheduler::new(
+        api_over(dir, agents, reviews),
+        events,
+        Arc::new(FilePauseRepository::new(dir.home())),
+        AgentHost::default(),
+        clock,
+        3,
+    )
+    .unwrap()
+}
+
+/// The task every test uses, in review on an auto route decided on the
+/// head of its pull request.
+fn reviewing() -> Task {
+    Task {
+        pull_request_url: Some("https://example.test/pr/1".to_string()),
+        route: Some(Route {
+            kind: RouteKind::Auto,
+            reasons: vec![],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: REVIEW_HEAD.to_string(),
+                reports: 0,
+            },
+        }),
+        ..in_worktree(SLUG, Phase::Review, 0)
+    }
+}
+
+/// Its pull request while CI runs.
+fn ci_running() -> PullRequestReview {
+    PullRequestReview {
+        checks: ChecksState::Pending,
+        ..some_review()
+    }
+}
+
+/// Its pull request with a comment of alice waiting for an outcome.
+fn commented() -> PullRequestReview {
+    PullRequestReview {
+        comments: vec![ReviewComment {
+            id: CommentId::new("r12").unwrap(),
+            author: CommentAuthor {
+                login: "alice".to_string(),
+                bot: false,
+            },
+            path: None,
+            line: None,
+            body: "rename this".to_string(),
+            created_at: now(),
+            from_factory: false,
+            round: None,
+            outcome: None,
+        }],
+        ..some_review()
+    }
 }
 
 /// The scheduler's time: an hour before the usage limit of the tests resets.
@@ -2295,6 +2516,18 @@ fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
         state: PullRequestState::Open,
         head: String::new(),
     };
+    api_over(
+        dir,
+        agents,
+        Arc::new(FakePullRequestRepository::with(&slug(), opened)),
+    )
+}
+
+fn api_over(
+    dir: &TestFactoryDir,
+    agents: Arc<dyn AgentRunner>,
+    pull_requests: Arc<FakePullRequestRepository>,
+) -> Api {
     let ports = Ports {
         agents,
         worktrees: Arc::new(InMemoryWorktreeRepository::with(
@@ -2302,7 +2535,7 @@ fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
             0,
             1,
         )),
-        pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), opened)),
+        pull_requests,
         ..Ports::fake(clock(), dir.playbooks_dir())
     };
     Api::over(Arc::new(TestWiring::new(
