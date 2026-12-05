@@ -169,7 +169,7 @@ it("should keep the file chosen when the task's need changes", async () => {
 
   await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "leave" }, comment: "" });
 
-  await screen.findByRole("heading", { level: 1, name: /^Agent is verifying/ });
+  await screen.findByRole("heading", { level: 2, name: "Agent is verifying" });
   const change = screen.getByRole("region", { name: "Change" });
   expect(within(change).getByRole("tab", { selected: true }).textContent).toEqual("design.md");
 });

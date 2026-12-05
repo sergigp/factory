@@ -41,7 +41,7 @@ it("should load a task with its detail", async () => {
 
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
-  expect(detailSummary(result.current)).toEqual("add-due-dates ready-to-build plan files=5");
+  expect(detailSummary(result.current)).toEqual("add-due-dates ready-to-build plan files=4");
 });
 
 it("should show loading, not the task before, when asked for another task", async () => {

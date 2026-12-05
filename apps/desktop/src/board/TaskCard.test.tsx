@@ -98,7 +98,7 @@ it("should show only the status line's time on a card", async () => {
   });
   const since = new Date(NOW.getTime() - 55 * 60_000).toISOString();
   const updated = new Date(NOW.getTime() - 3 * 60_000).toISOString();
-  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), phase_clock: { seconds: 600, since }, updated_at: updated }} readiness={READY} />);
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), phase_clock: { seconds: 600, since }, updated_at: updated, plan_progress: null }} readiness={READY} />);
 
   expect(Array.from(screen.getByRole("article").querySelectorAll("p")).map((line) => line.textContent)).toEqual(["Agent is building · 1 h 05 min"]);
 });

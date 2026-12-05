@@ -253,7 +253,6 @@ const priorityFindings: Finding[] = [
 ];
 
 const dueDatesPlan: PlanFile[] = [
-  { path: "openspec/changes/add-due-dates/.openspec.yaml", markdown: "schema: spec-driven\ncreated: 2026-12-01\n" },
   {
     path: "openspec/changes/add-due-dates/proposal.md",
     markdown:

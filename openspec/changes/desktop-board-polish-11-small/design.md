@@ -9,7 +9,7 @@
 - History dates: `clock()` already says "3 Dec 14:50"; the fix is the 52px time column that cut it.
 - Backlog cards keep "Added <ago>" (their only time); closed/cancelled keep their date.
 - New public functions: `moveTone`, `slugAndBranch`, `nextWaiting`, `sessionRow`, `historyLine`, `listedPlanFiles`, `openingPlanFile`; types `SessionRow`, `HistoryLine`. Changed: `taskHeading`, `statusOf` (queued tone).
-- HTTP API, CLI, stored files: none. Sample data (`fake-seed.ts`) gains a stalled-agent history note and a `.openspec.yaml` plan file for the browser checks.
+- HTTP API, CLI, stored files: none. Sample data (`fake-seed.ts`) gains a stalled-agent history note for the browser checks.
 - Out of scope: new tabs, column changes, history structure, the Logs tab's wording.
 - Risk: the failed/usage-limit split and the log link match the server's English sentences; a reworded server message falls back to "Failed: <whole ended text>" and a plain sentence with no link.
 - Check: the ## Test Plan test names are the behaviour contract; review those and the final /audit-change result, not the prose below.
