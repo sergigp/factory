@@ -265,7 +265,39 @@ command = "claude"
 timeout_minutes = 60   # at least 1
 allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep",
                  "Bash(git *)", "Bash(gh *)", "Bash(factory *)", "Bash(openspec *)"]
-# model = "opus"
+# model = "opus"          # --model; left out, Claude Code's default
+# effort = "high"         # --effort; left out, no flag
+# tools = ["Read", "Bash"] # --tools: the built-in tools the session loads; left out, all
+# mcp_servers = ["playwright"] # only these MCP servers, by name, from Claude Code's MCP
+#                         # config; [] loads none; left out, Claude Code's usual ones
+```
+
+A phase may override any of `model`, `effort`, `timeout_minutes`, `allowed_tools`, `tools` and `mcp_servers` in a table of its own. Each key it sets replaces `[agent]`'s (a phase's `allowed_tools` replaces the list, it does not add to it); each key it leaves out keeps `[agent]`'s. `command` is `[agent]`'s only.
+
+```toml
+[agent]
+model = "opus"
+allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git *)"]
+
+[building.agent]
+model = "sonnet"
+effort = "medium"
+timeout_minutes = 90
+allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git *)", "Bash(npm *)"]
+tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash"]
+mcp_servers = []
+
+[publishing.agent]
+model = "sonnet"
+mcp_servers = ["playwright"]
+```
+
+`tools` decides what is loaded into the agent's prompt; `allowed_tools` decides what may run without asking. With `mcp_servers` set, the agent gets `--strict-mcp-config` and, for a non-empty list, `--mcp-config` with each named server as Claude Code defines it: in the repository's local scope (`projects` in `.claude.json`), else its `.mcp.json`, else the user scope (`.claude.json` is `$CLAUDE_CONFIG_DIR/.claude.json`, or `~/.claude.json`). `factory config` shows each phase's settings in effect, and each session log starts with a `factory_session` line recording them.
+
+`scripts/cost-report.py` reads those logs and prints what the agents cost, per phase (with each model's share), per task and per session:
+
+```
+scripts/cost-report.py [--since YYYY-MM-DD] [--project NAME] [--root DIR]
 ```
 
 The server has a file of its own, `~/.factory/server.toml`, read when it starts. Without it:
@@ -286,7 +318,7 @@ An agent may also run the program of every command the project declared (`Bash(c
 
 Undeclared commands are simply not checked. That includes a phase's `checks`: the factory knows no plan format, so whether a plan validates or its tasks are done is checked only if the project declares a command for it. [playbooks/README.md](playbooks/README.md) has the checks for the OpenSpec set.
 
-**A project is ready** when the server's machine has everything its agents need: `git`, the agent's command, `gh` logged in to GitHub, a `timeout_minutes` of at least 1, the program each phase check and each command runs (looked up in the server's `PATH`, or from the repository for a path such as `./check.sh`), and a usable playbook for each of the four agent phases. `factory init` and `factory projects` list what a project misses, and so does the app above its board. While a project is not ready, `plan`, `build` and `run` are refused with `project-not-ready` and the scheduler starts nothing in it; once it is ready, the scheduler starts its waiting tasks by itself. Adding a task, answering and everything else still work.
+**A project is ready** when the server's machine has everything its agents need: `git`, the agent's command, `gh` logged in to GitHub, a `timeout_minutes` of at least 1 in `[agent]` and in each phase's agent table, every MCP server an `mcp_servers` names defined in Claude Code's MCP config, the program each phase check and each command runs (looked up in the server's `PATH`, or from the repository for a path such as `./check.sh`), and a usable playbook for each of the four agent phases. `factory init` and `factory projects` list what a project misses, and so does the app above its board. While a project is not ready, `plan`, `build` and `run` are refused with `project-not-ready` and the scheduler starts nothing in it; once it is ready, the scheduler starts its waiting tasks by itself. Adding a task, answering and everything else still work.
 
 A playbook is a markdown file of instructions, shared by every project: `<name>` is `~/.factory/playbooks/<name>.md` and `<set>/<name>` is `~/.factory/playbooks/<set>/<name>.md`, a set being a folder of the library. `factory status <task>` shows the file for the task's phase, or why the phase has none it can use. See [docs/playbooks.md](docs/playbooks.md).
 

@@ -42,7 +42,7 @@
 
 ## Documentation
 
-- [ ] README's config section: `[<phase>.agent]` with the example of the brief, the `effort`, `tools` and `mcp_servers` keys, and what a phase's table replaces; `docs/how-it-works.md`'s allowlist row: per phase, plus `tools` and `mcp_servers`; mention `scripts/cost-report.py` and its usage line in the README.
+- [x] README's config section: `[<phase>.agent]` with the example of the brief, the `effort`, `tools` and `mcp_servers` keys, and what a phase's table replaces; `docs/how-it-works.md`'s allowlist row: per phase, plus `tools` and `mcp_servers`; mention `scripts/cost-report.py` and its usage line in the README.
 
 ## Verification
 
