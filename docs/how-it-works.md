@@ -234,7 +234,7 @@ flowchart TD
 |---|---|---|
 | Skill | `skills/factory-<plan\|build\|verify\|publish>/SKILL.md`, compiled into the binary | The protocol: read the status, nobody is present, never push in building, check with `factory gate`, end with `factory report` and stop. |
 | Playbook | `~/.factory/playbooks/<name>.md`, declared per phase in the config | How this kind of project does the work. |
-| Allowlist | `[agent] allowed_tools` in the config | What the process may use at all. Anything else is refused, and the agent works around it or reports needs-human. |
+| Allowlist | `allowed_tools` in the phase's `[<phase>.agent]`, else `[agent]`'s; `tools` and `mcp_servers` the same way | What the process may use at all. Anything else is refused, and the agent works around it or reports needs-human. `tools` and `mcp_servers`, when set, limit what is loaded into its prompt. |
 
 | Phase | Skill | Playbook of the Rust set | Leaves |
 |---|---|---|---|
@@ -243,7 +243,7 @@ flowchart TD
 | verification | `factory-verify` | `rust-audit` | Findings recorded, fixes committed |
 | publishing | `factory-publish` | `pr-with-evidence` | Branch pushed, pull request open |
 
-The allowlist an agent gets is the configured list plus `Bash(<program> *)` for the program of every command the project declared (`[commands]` and the phases' `checks`), since the agent runs those to check its own work. `factory config` shows the result.
+The allowlist an agent gets is its phase's configured list (the phase's own, which replaces `[agent]`'s, or `[agent]`'s) plus `Bash(<program> *)` for the program of every command the project declared (`[commands]` and the phases' `checks`), since the agent runs those to check its own work. `factory config` shows the result.
 
 ## What the binary checks
 

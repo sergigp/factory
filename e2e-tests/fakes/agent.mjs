@@ -42,6 +42,11 @@ const slug = git('rev-parse', '--abbrev-ref', 'HEAD')
 const task = JSON.parse(factory('status', slug, '--json'))
 const phase = task.phase
 
+// The arguments the factory started the phase's last session with (see
+// `agentArguments` in helpers/factory.js).
+mkdirSync(join(STATE, 'arguments'), { recursive: true })
+writeFileSync(join(STATE, 'arguments', `${phase}.json`), JSON.stringify(process.argv.slice(2)))
+
 // What \`rich-plan\` adds to the plan.
 const RICH_PLAN = `
 ## Where it changes

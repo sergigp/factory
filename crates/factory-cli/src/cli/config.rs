@@ -14,7 +14,9 @@ mod tests {
     use factory_core::domain::config::agent_config::AgentConfig;
     use factory_core::domain::config::commands::Commands;
     use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::config::phase_agent_config::PhaseAgentConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
+    use factory_core::views::phase_agent_view::PhaseAgentView;
     use indexmap::IndexMap;
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -36,6 +38,19 @@ mod tests {
 
         let response = run(&client(&dir));
 
+        let allowed_tools = tools_of(&[
+            "Read",
+            "Edit",
+            "Write",
+            "Glob",
+            "Grep",
+            "Bash(git *)",
+            "Bash(gh *)",
+            "Bash(factory *)",
+            "Bash(openspec *)",
+            "Bash(scripts/tasks-done *)",
+            "Bash(cargo *)",
+        ]);
         assert_eq!(
             response,
             Ok(ConfigView {
@@ -58,7 +73,192 @@ mod tests {
                 agent_command: "claude".to_string(),
                 agent_model: None,
                 agent_timeout_minutes: 60,
-                agent_allowed_tools: [
+                agent_allowed_tools: allowed_tools.clone(),
+                phase_agents: every_phase(PhaseAgentView {
+                    model: None,
+                    effort: None,
+                    timeout_minutes: 60,
+                    allowed_tools,
+                    tools: None,
+                    mcp_servers: None,
+                }),
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_show_each_phases_agent_settings() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_agent(PhaseAgentConfig {
+                model: Some("sonnet".to_string()),
+                effort: Some("medium".to_string()),
+                timeout_minutes: Some(90),
+                tools: Some(tools_of(&["Read", "Bash"])),
+                mcp_servers: Some(vec![]),
+                ..PhaseAgentConfig::default()
+            }),
+            agent: AgentConfig {
+                model: Some("opus".to_string()),
+                ..AgentConfig::default()
+            },
+            ..some_config()
+        };
+        config_repository(&dir, &config);
+
+        let response = run(&client(&dir));
+
+        let shared = PhaseAgentView {
+            model: Some("opus".to_string()),
+            effort: None,
+            timeout_minutes: 60,
+            allowed_tools: default_tools_with_cargo(),
+            tools: None,
+            mcp_servers: None,
+        };
+        assert_eq!(
+            response,
+            Ok(ConfigView {
+                base_branch: "main".to_string(),
+                plan: None,
+                planning_playbook: None,
+                building_playbook: None,
+                verification_playbook: None,
+                publishing_playbook: None,
+                planning_checks: IndexMap::new(),
+                building_checks: IndexMap::new(),
+                verification_checks: IndexMap::new(),
+                publishing_checks: IndexMap::new(),
+                build: Some("cargo build".to_string()),
+                test: Some("cargo test".to_string()),
+                lint: Some("cargo clippy".to_string()),
+                agent_command: "claude".to_string(),
+                agent_model: Some("opus".to_string()),
+                agent_timeout_minutes: 60,
+                agent_allowed_tools: default_tools_with_cargo(),
+                phase_agents: IndexMap::from([
+                    ("planning".to_string(), shared.clone()),
+                    (
+                        "building".to_string(),
+                        PhaseAgentView {
+                            model: Some("sonnet".to_string()),
+                            effort: Some("medium".to_string()),
+                            timeout_minutes: 90,
+                            allowed_tools: default_tools_with_cargo(),
+                            tools: Some(tools_of(&["Read", "Bash"])),
+                            mcp_servers: Some(vec![]),
+                        }
+                    ),
+                    ("verification".to_string(), shared.clone()),
+                    ("publishing".to_string(), shared),
+                ]),
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_read_a_phases_agent_table_from_the_config_file() {
+        let dir = TestFactoryDir::new();
+        write_config(
+            &dir,
+            "base_branch = \"main\"\n\n[agent]\nmcp_servers = [\"playwright\"]\n\n\
+             [building.agent]\nmcp_servers = []\ntools = []\n",
+        );
+
+        let response = run(&client(&dir)).map(|config| {
+            config
+                .phase_agents
+                .into_iter()
+                .map(|(phase, agent)| (phase, agent.tools, agent.mcp_servers))
+                .collect::<Vec<_>>()
+        });
+
+        let playwright = Some(tools_of(&["playwright"]));
+        assert_eq!(
+            response,
+            Ok(vec![
+                ("planning".to_string(), None, playwright.clone()),
+                ("building".to_string(), Some(vec![]), Some(vec![])),
+                ("verification".to_string(), None, playwright.clone()),
+                ("publishing".to_string(), None, playwright),
+            ])
+        );
+    }
+
+    #[test]
+    fn it_should_replace_the_allowed_tools_of_a_phase_that_declares_its_own() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_agent(PhaseAgentConfig {
+                allowed_tools: Some(tools_of(&["Read", "Bash(npm *)"])),
+                ..PhaseAgentConfig::default()
+            }),
+            commands: Commands {
+                test: Some("cargo test".to_string()),
+                ..Commands::default()
+            },
+            agent: AgentConfig {
+                allowed_tools: tools_of(&["Read", "Edit"]),
+                ..AgentConfig::default()
+            },
+            ..some_config()
+        };
+        config_repository(&dir, &config);
+
+        let response = run(&client(&dir)).map(|config| {
+            config
+                .phase_agents
+                .into_iter()
+                .map(|(phase, agent)| (phase, agent.allowed_tools))
+                .collect::<Vec<_>>()
+        });
+
+        let shared = tools_of(&["Read", "Edit", "Bash(cargo *)"]);
+        assert_eq!(
+            response,
+            Ok(vec![
+                ("planning".to_string(), shared.clone()),
+                (
+                    "building".to_string(),
+                    tools_of(&["Read", "Bash(npm *)", "Bash(cargo *)"])
+                ),
+                ("verification".to_string(), shared.clone()),
+                ("publishing".to_string(), shared),
+            ])
+        );
+    }
+
+    #[test]
+    fn it_should_ignore_a_command_under_a_phases_agent_table() {
+        let dir = TestFactoryDir::new();
+        write_config(
+            &dir,
+            "base_branch = \"main\"\n\n[building.agent]\ncommand = \"other\"\n",
+        );
+
+        let command = run(&client(&dir)).map(|config| config.agent_command);
+
+        assert_eq!(command, Ok("claude".to_string()));
+    }
+
+    #[test]
+    fn it_should_show_a_config_whose_agent_values_are_invalid() {
+        let dir = TestFactoryDir::new();
+        write_config(
+            &dir,
+            "base_branch = \"main\"\n\n[building.agent]\ntimeout_minutes = 0\n\
+             mcp_servers = [\"nope\"]\n",
+        );
+
+        let building = run(&client(&dir)).map(|config| config.phase_agents["building"].clone());
+
+        assert_eq!(
+            building,
+            Ok(PhaseAgentView {
+                model: None,
+                effort: None,
+                timeout_minutes: 0,
+                allowed_tools: tools_of(&[
                     "Read",
                     "Edit",
                     "Write",
@@ -68,11 +268,9 @@ mod tests {
                     "Bash(gh *)",
                     "Bash(factory *)",
                     "Bash(openspec *)",
-                    "Bash(scripts/tasks-done *)",
-                    "Bash(cargo *)",
-                ]
-                .map(String::from)
-                .to_vec(),
+                ]),
+                tools: None,
+                mcp_servers: Some(tools_of(&["nope"])),
             })
         );
     }
@@ -232,7 +430,38 @@ mod tests {
         }
     }
 
+    /// Writes `content` as the project's config file, as a human would.
+    fn write_config(dir: &TestFactoryDir, content: &str) {
+        std::fs::create_dir_all(dir.paths().home()).unwrap();
+        std::fs::write(dir.paths().config_file(), content).unwrap();
+    }
+
     fn tools_of(tools: &[&str]) -> Vec<String> {
         tools.iter().map(|tool| tool.to_string()).collect()
+    }
+
+    /// The same agent settings for each agent phase, in phase order.
+    fn every_phase(settings: PhaseAgentView) -> IndexMap<String, PhaseAgentView> {
+        ["planning", "building", "verification", "publishing"]
+            .map(|phase| (phase.to_string(), settings.clone()))
+            .into_iter()
+            .collect()
+    }
+
+    /// The default allowed tools, plus the program of `some_config`'s
+    /// commands.
+    fn default_tools_with_cargo() -> Vec<String> {
+        tools_of(&[
+            "Read",
+            "Edit",
+            "Write",
+            "Glob",
+            "Grep",
+            "Bash(git *)",
+            "Bash(gh *)",
+            "Bash(factory *)",
+            "Bash(openspec *)",
+            "Bash(cargo *)",
+        ])
     }
 }

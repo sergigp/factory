@@ -6,11 +6,12 @@ use anyhow::anyhow;
 use chrono::{DateTime, Utc};
 
 use super::phase_instructions::{PhaseInstructions, PhaseInstructionsApi};
-use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi};
+use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi, missing_mcp_server};
 use super::task_advancer::{TaskAdvancer, TaskAdvancerApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
+use crate::domain::agent::mcp_server::McpServer;
 use crate::domain::agent::phase_run::PhaseRun;
 use crate::domain::agent::run_observer::RunObserver;
 use crate::domain::agent::task_run::TaskRun;
@@ -22,6 +23,7 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::task_log::timeline::LOG_TIMESTAMP;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -38,6 +40,7 @@ pub struct TaskRunner {
     instructions: PhaseInstructions,
     advancer: TaskAdvancer,
     agents: Arc<dyn AgentRunner>,
+    mcp_servers: Arc<dyn McpServerRepository>,
     task_log: Arc<dyn TaskLogRepository>,
     readiness: ReadinessChecker,
     locks: TaskLocks,
@@ -52,6 +55,7 @@ impl TaskRunner {
         configs: Arc<dyn ConfigRepository>,
         advancer: TaskAdvancer,
         agents: Arc<dyn AgentRunner>,
+        mcp_servers: Arc<dyn McpServerRepository>,
         task_log: Arc<dyn TaskLogRepository>,
         readiness: ReadinessChecker,
         locks: TaskLocks,
@@ -65,6 +69,7 @@ impl TaskRunner {
             configs,
             advancer,
             agents,
+            mcp_servers,
             task_log,
             readiness,
             locks,
@@ -215,16 +220,46 @@ impl TaskRunner {
             .worktree_path
             .as_ref()
             .ok_or_else(|| anyhow!("task '{}' has no worktree to work in", task.slug))?;
+        let settings = config.agent_settings(task.phase);
         Ok(AgentSession {
             slug: task.slug.clone(),
             phase: task.phase,
             worktree: PathBuf::from(worktree),
             task_dir: self.paths.task_dir(&task.slug),
             prompt: self.instructions.find(&task.slug)?,
-            allowed_tools: config.allowed_tools(),
-            timeout: timeout(&config),
+            timeout: minutes(settings.timeout_minutes),
             log: self.log_for(task),
+            mcp_servers: self.mcp_definitions(
+                settings.mcp_servers.as_deref(),
+                &mcp_servers_table(&config, task.phase),
+            )?,
+            allowed_tools: settings.allowed_tools,
+            model: settings.model,
+            effort: settings.effort,
+            tools: settings.tools,
         })
+    }
+
+    /// The definition of each MCP server named, in order, if any are. A
+    /// name Claude Code does not define fails as readiness says it, naming
+    /// `table`.
+    fn mcp_definitions(
+        &self,
+        names: Option<&[String]>,
+        table: &str,
+    ) -> Result<Option<Vec<McpServer>>, TaskError> {
+        let Some(names) = names else {
+            return Ok(None);
+        };
+        names
+            .iter()
+            .map(|name| {
+                self.mcp_servers
+                    .find(name)?
+                    .ok_or_else(|| TaskError::from(anyhow!(missing_mcp_server(name, table))))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some)
     }
 
     fn log_for(&self, task: &Task) -> PathBuf {
@@ -319,8 +354,23 @@ fn ends_run(run: &PhaseRun) -> bool {
     matches!(run.exit, Some(AgentExit::UsageLimited(_)))
 }
 
-fn timeout(config: &FactoryConfig) -> Duration {
-    Duration::from_secs(config.agent.timeout_minutes * SECONDS_PER_MINUTE)
+/// The table the phase's MCP servers come from: its own when it names
+/// some, else `[agent]`.
+fn mcp_servers_table(config: &FactoryConfig, phase: Phase) -> String {
+    let own = format!("{phase}.agent");
+    if config
+        .declared_mcp_servers()
+        .iter()
+        .any(|declared| declared.table == own)
+    {
+        own
+    } else {
+        "agent".to_string()
+    }
+}
+
+fn minutes(minutes: u64) -> Duration {
+    Duration::from_secs(minutes * SECONDS_PER_MINUTE)
 }
 
 #[cfg(test)]
@@ -332,8 +382,11 @@ mod tests {
     use super::*;
     use crate::api::error::ApiError;
     use crate::domain::agent::agent_exit::AgentExit;
+    use crate::domain::agent::mcp_server::McpServer;
     use crate::domain::agent::run_observer::SilentObserver;
+    use crate::domain::config::agent_config::AgentConfig;
     use crate::domain::config::factory_config::FactoryConfig;
+    use crate::domain::config::phase_agent_config::PhaseAgentConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::domain::pull_request::pull_request::PullRequest;
     use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -346,6 +399,7 @@ mod tests {
     use crate::infrastructure::repositories::claude_agent_runner::{
         AgentScript, InMemoryAgentRunner,
     };
+    use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
     use crate::infrastructure::repositories::file_task_repository::{
         FileTaskRepository, TaskRepository,
     };
@@ -357,8 +411,8 @@ mod tests {
     use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
         after, clock, config_repository, finding_repository, playbook, playbook_repository,
-        question_repository, readiness_checker, reported_in, slug, some_config, task_in,
-        task_log_repository, task_repository,
+        playbooks_for_every_phase, question_repository, readiness_checker, reported_in, slug,
+        some_config, task_in, task_log_repository, task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";
@@ -1134,6 +1188,221 @@ mod tests {
         assert_eq!(observer.seen(), Vec::<&str>::new());
     }
 
+    #[test]
+    fn it_should_start_every_agent_with_the_shared_settings_without_phase_tables() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
+        ]));
+        let config = FactoryConfig {
+            agent: AgentConfig {
+                model: Some("opus".to_string()),
+                ..AgentConfig::default()
+            },
+            ..declared()
+        };
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
+
+        run(&runner).unwrap();
+
+        let shared = settings(Some("opus"), None, 60, config.allowed_tools(), None);
+        assert_eq!(
+            settings_of(&agents),
+            vec![
+                (Phase::Building, shared.clone()),
+                (Phase::Verification, shared.clone()),
+                (Phase::Publishing, shared),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_start_each_phases_agent_with_its_own_settings() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
+            reports(tasks.clone(), Outcome::Done, None),
+        ]));
+        let config = FactoryConfig {
+            building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+                model: Some("sonnet".to_string()),
+                effort: Some("medium".to_string()),
+                timeout_minutes: Some(90),
+                mcp_servers: Some(vec![]),
+                ..PhaseAgentConfig::default()
+            }),
+            agent: AgentConfig {
+                model: Some("opus".to_string()),
+                ..AgentConfig::default()
+            },
+            ..declared()
+        };
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
+
+        run(&runner).unwrap();
+
+        let shared = settings(Some("opus"), None, 60, config.allowed_tools(), None);
+        assert_eq!(
+            settings_of(&agents),
+            vec![
+                (
+                    Phase::Building,
+                    settings(
+                        Some("sonnet"),
+                        Some("medium"),
+                        90,
+                        config.allowed_tools(),
+                        Some(vec![])
+                    )
+                ),
+                (Phase::Verification, shared.clone()),
+                (Phase::Publishing, shared),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_give_a_session_its_mcp_servers_in_the_order_written() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::Done,
+            None,
+        )]));
+        let (a, b) = (mcp_server("a"), mcp_server("b"));
+        let mcp_servers = Arc::new(FakeMcpServerRepository::with(vec![a.clone(), b.clone()]));
+        let config = FactoryConfig {
+            publishing: declared().publishing.with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["b".to_string(), "a".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let configs = config_repository(&dir, &config);
+        let readiness = ReadinessChecker::new(
+            "repository".to_string(),
+            dir.paths().root().to_path_buf(),
+            configs.clone(),
+            PlaybookFinder::new(configs.clone(), playbooks_for_every_phase(&dir)),
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(FakeProgramFinder::all()),
+            mcp_servers.clone(),
+        );
+        let runner = TaskRunner::new(
+            tasks,
+            configs,
+            advancer,
+            agents.clone(),
+            mcp_servers,
+            task_log_repository(&dir),
+            readiness,
+            TaskLocks::new(dir.paths()),
+            dir.paths(),
+            clock(),
+        );
+
+        run(&runner).unwrap();
+
+        assert_eq!(
+            agents
+                .sessions()
+                .into_iter()
+                .map(|session| (session.phase, session.mcp_servers))
+                .collect::<Vec<_>>(),
+            vec![(Phase::Publishing, Some(vec![b, a]))]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_start_a_session_whose_mcp_server_is_gone_naming_its_table() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let config = FactoryConfig {
+            publishing: declared().publishing.with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["gone".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let configs = config_repository(&dir, &config);
+        let readiness = ReadinessChecker::new(
+            "repository".to_string(),
+            dir.paths().root().to_path_buf(),
+            configs.clone(),
+            PlaybookFinder::new(configs.clone(), playbooks_for_every_phase(&dir)),
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(FakeProgramFinder::all()),
+            Arc::new(FakeMcpServerRepository::with(vec![mcp_server("gone")])),
+        );
+        let runner = TaskRunner::new(
+            tasks.clone(),
+            configs,
+            advancer,
+            agents.clone(),
+            Arc::new(FakeMcpServerRepository::empty()),
+            task_log_repository(&dir),
+            readiness,
+            TaskLocks::new(dir.paths()),
+            dir.paths(),
+            clock(),
+        );
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "internal",
+                "MCP server `gone` in `mcp_servers` under [publishing.agent] is not in Claude \
+                 Code's MCP config; add it with `claude mcp add`, or remove it"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Publishing)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
+    fn it_should_refuse_to_run_with_a_zero_timeout_in_a_phases_agent_table() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let config = FactoryConfig {
+            verification: declared().verification.with_agent(PhaseAgentConfig {
+                timeout_minutes: Some(0),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "project-not-ready",
+                "project 'repository' is not ready: `timeout_minutes` under \
+                 [verification.agent] must be at least 1"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
     /// Lets a run do one phase and no more.
     #[derive(Default)]
     struct OnePhaseObserver {
@@ -1250,6 +1519,7 @@ mod tests {
             configs,
             advancer,
             agents,
+            Arc::new(FakeMcpServerRepository::empty()),
             task_log_repository(dir),
             readiness,
             TaskLocks::new(dir.paths()),
@@ -1411,6 +1681,63 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// A server Claude Code defines under `name`.
+    fn mcp_server(name: &str) -> McpServer {
+        McpServer {
+            name: name.to_string(),
+            definition: serde_json::json!({"command": "npx", "args": [name]}),
+        }
+    }
+
+    /// The settings a session ran with: model, effort, timeout, allowed
+    /// tools, tools and MCP servers.
+    type Settings = (
+        Option<String>,
+        Option<String>,
+        Duration,
+        Vec<String>,
+        Option<Vec<String>>,
+        Option<Vec<McpServer>>,
+    );
+
+    fn settings_of(agents: &InMemoryAgentRunner) -> Vec<(Phase, Settings)> {
+        agents
+            .sessions()
+            .into_iter()
+            .map(|session| {
+                (
+                    session.phase,
+                    (
+                        session.model,
+                        session.effort,
+                        session.timeout,
+                        session.allowed_tools,
+                        session.tools,
+                        session.mcp_servers,
+                    ),
+                )
+            })
+            .collect()
+    }
+
+    /// The settings of a session that sets no tools.
+    fn settings(
+        model: Option<&str>,
+        effort: Option<&str>,
+        minutes: u64,
+        allowed_tools: Vec<String>,
+        mcp_servers: Option<Vec<McpServer>>,
+    ) -> Settings {
+        (
+            model.map(String::from),
+            effort.map(String::from),
+            Duration::from_secs(minutes * 60),
+            allowed_tools,
+            None,
+            mcp_servers,
+        )
     }
 
     fn session(dir: &TestFactoryDir, phase: Phase) -> Started {

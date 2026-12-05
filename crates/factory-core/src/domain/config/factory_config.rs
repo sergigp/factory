@@ -3,8 +3,11 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::agent_config::AgentConfig;
+use super::agent_settings::AgentSettings;
 use super::commands::Commands;
+use super::declared_mcp_server::DeclaredMcpServer;
 use super::declared_program::DeclaredProgram;
+use super::phase_agent_config::PhaseAgentConfig;
 use super::phase_config::PhaseConfig;
 use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
@@ -99,25 +102,56 @@ impl FactoryConfig {
     /// allows, and the programs of the commands it declared, since the agent
     /// runs those to check its own work.
     pub fn allowed_tools(&self) -> Vec<String> {
-        let declared = Phase::ALL
+        self.allowed_tools_from(&self.agent.allowed_tools)
+    }
+
+    /// The agent settings of the phase: its `agent` table over `[agent]`.
+    /// A phase without a table of its own gets `[agent]`'s.
+    pub fn agent_settings(&self, phase: Phase) -> AgentSettings {
+        let own = self
+            .phase_config(phase)
+            .map(|config| config.agent.clone())
+            .unwrap_or_default();
+        AgentSettings {
+            model: own.model.or_else(|| self.agent.model.clone()),
+            effort: own.effort.or_else(|| self.agent.effort.clone()),
+            timeout_minutes: own.timeout_minutes.unwrap_or(self.agent.timeout_minutes),
+            allowed_tools: self.allowed_tools_from(
+                own.allowed_tools
+                    .as_deref()
+                    .unwrap_or(&self.agent.allowed_tools),
+            ),
+            tools: own.tools.or_else(|| self.agent.tools.clone()),
+            mcp_servers: own.mcp_servers.or_else(|| self.agent.mcp_servers.clone()),
+        }
+    }
+
+    /// "`timeout_minutes` under [<table>] must be at least 1" for each
+    /// zero timeout, `[agent]` first, then the phases in order.
+    pub fn invalid_agent_values(&self) -> Vec<String> {
+        self.agent_tables()
             .into_iter()
-            .filter_map(|phase| self.phase_config(phase))
-            .flat_map(|config| config.checks.values().cloned())
-            .chain(self.command_checks().into_iter().map(|check| check.command));
-        let programs = declared
-            .filter_map(|command| program(&command))
-            .map(|program| format!("Bash({program} *)"));
-        self.agent
-            .allowed_tools
-            .iter()
-            .cloned()
-            .chain(programs)
-            .fold(vec![], |mut tools, tool| {
-                if !tools.contains(&tool) {
-                    tools.push(tool);
-                }
-                tools
+            .filter(|(_, agent)| agent.timeout_minutes == Some(0))
+            .map(|(table, _)| format!("`timeout_minutes` under [{table}] must be at least 1"))
+            .collect()
+    }
+
+    /// Every name of every `mcp_servers`, `[agent]` first, then the phases
+    /// in order, each in the order written.
+    pub fn declared_mcp_servers(&self) -> Vec<DeclaredMcpServer> {
+        self.agent_tables()
+            .into_iter()
+            .flat_map(|(table, agent)| {
+                agent
+                    .mcp_servers
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(move |name| DeclaredMcpServer {
+                        name,
+                        table: table.clone(),
+                    })
             })
+            .collect()
     }
 
     /// The program each declared check and command runs first, once per
@@ -137,6 +171,50 @@ impl FactoryConfig {
                 }
                 programs
             })
+    }
+
+    /// `listed`, then the programs of every declared check and command,
+    /// each tool once.
+    fn allowed_tools_from(&self, listed: &[String]) -> Vec<String> {
+        let declared = Phase::ALL
+            .into_iter()
+            .filter_map(|phase| self.phase_config(phase))
+            .flat_map(|config| config.checks.values().cloned())
+            .chain(self.command_checks().into_iter().map(|check| check.command));
+        let programs = declared
+            .filter_map(|command| program(&command))
+            .map(|program| format!("Bash({program} *)"));
+        listed
+            .iter()
+            .cloned()
+            .chain(programs)
+            .fold(vec![], |mut tools, tool| {
+                if !tools.contains(&tool) {
+                    tools.push(tool);
+                }
+                tools
+            })
+    }
+
+    /// Every table of agent settings by its name: `[agent]`, as a phase's
+    /// table that sets every key it has, then each phase's, in order.
+    fn agent_tables(&self) -> Vec<(String, PhaseAgentConfig)> {
+        let shared = PhaseAgentConfig {
+            model: self.agent.model.clone(),
+            effort: self.agent.effort.clone(),
+            timeout_minutes: Some(self.agent.timeout_minutes),
+            allowed_tools: Some(self.agent.allowed_tools.clone()),
+            tools: self.agent.tools.clone(),
+            mcp_servers: self.agent.mcp_servers.clone(),
+        };
+        let phases = Phase::ALL.into_iter().filter_map(|phase| {
+            self.phase_config(phase)
+                .map(|config| (format!("{phase}.agent"), config.agent.clone()))
+        });
+        [("agent".to_string(), shared)]
+            .into_iter()
+            .chain(phases)
+            .collect()
     }
 
     fn phase_config(&self, phase: Phase) -> Option<&PhaseConfig> {

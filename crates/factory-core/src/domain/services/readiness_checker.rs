@@ -7,6 +7,7 @@ use crate::domain::project::readiness::Readiness;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::path_program_finder::ProgramFinder;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -22,6 +23,7 @@ pub struct ReadinessChecker {
     agents: Arc<dyn AgentRunner>,
     pull_requests: Arc<dyn PullRequestRepository>,
     programs: Arc<dyn ProgramFinder>,
+    mcp_servers: Arc<dyn McpServerRepository>,
 }
 
 impl ReadinessChecker {
@@ -34,6 +36,7 @@ impl ReadinessChecker {
         agents: Arc<dyn AgentRunner>,
         pull_requests: Arc<dyn PullRequestRepository>,
         programs: Arc<dyn ProgramFinder>,
+        mcp_servers: Arc<dyn McpServerRepository>,
     ) -> Self {
         Self {
             project,
@@ -43,6 +46,7 @@ impl ReadinessChecker {
             agents,
             pull_requests,
             programs,
+            mcp_servers,
         }
     }
 }
@@ -64,10 +68,11 @@ impl ReadinessCheckerApi for ReadinessChecker {
             self.missing_git(),
             problem(self.agents.check()),
             problem(self.pull_requests.check()),
-            problem(config.agent.check_timeout()),
         ]
         .into_iter()
         .flatten()
+        .chain(config.invalid_agent_values())
+        .chain(self.missing_mcp_servers(&config))
         .chain(self.missing_programs(&config))
         .chain(self.missing_playbooks())
         .collect();
@@ -94,6 +99,26 @@ impl ReadinessChecker {
     fn missing_git(&self) -> Option<String> {
         (!self.programs.finds(GIT, &self.root))
             .then(|| format!("`{GIT}` was not found in the factory server's PATH; install it"))
+    }
+
+    /// Each MCP server a table names that Claude Code does not define, in
+    /// table order, or one item if its config cannot be read. Nothing is
+    /// read when no table names a server.
+    fn missing_mcp_servers(&self, config: &FactoryConfig) -> Vec<String> {
+        let found: Result<Vec<String>, anyhow::Error> = config
+            .declared_mcp_servers()
+            .into_iter()
+            .filter_map(|declared| match self.mcp_servers.find(&declared.name) {
+                Ok(Some(_)) => None,
+                Ok(None) => Some(Ok(missing_mcp_server(&declared.name, &declared.table))),
+                Err(problem) => Some(Err(problem)),
+            })
+            .collect();
+        found.unwrap_or_else(|problem| {
+            vec![format!(
+                "could not read Claude Code's MCP config: {problem:#}"
+            )]
+        })
     }
 
     /// Each program of a declared check or command that cannot be found,
@@ -124,6 +149,15 @@ impl ReadinessChecker {
     }
 }
 
+/// What to do about an MCP server Claude Code does not define. The run
+/// says the same of a server it cannot find.
+pub fn missing_mcp_server(name: &str, table: &str) -> String {
+    format!(
+        "MCP server `{name}` in `mcp_servers` under [{table}] is not in Claude Code's MCP \
+         config; add it with `claude mcp add`, or remove it"
+    )
+}
+
 /// What a check of the machine found wrong, if anything.
 fn problem(checked: anyhow::Result<()>) -> Option<String> {
     checked.err().map(|problem| format!("{problem:#}"))
@@ -135,9 +169,12 @@ mod tests {
 
     use super::*;
     use crate::api::error::ApiError;
+    use crate::domain::agent::mcp_server::McpServer;
     use crate::domain::config::agent_config::AgentConfig;
+    use crate::domain::config::phase_agent_config::PhaseAgentConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
+    use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
     use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -231,6 +268,144 @@ mod tests {
                  (~/.factory/playbooks, or $FACTORY_HOME/playbooks)"
                     .to_string(),
             ]))
+        );
+    }
+
+    #[test]
+    fn it_should_list_a_zero_timeout_of_each_agent_table_in_order() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+                timeout_minutes: Some(0),
+                ..PhaseAgentConfig::default()
+            }),
+            agent: AgentConfig {
+                timeout_minutes: 0,
+                ..AgentConfig::default()
+            },
+            ..declared()
+        };
+        let checker = checker(
+            &dir,
+            &config,
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::unreachable(
+                "`gh` is not logged in to GitHub; run `gh auth login`",
+            )),
+            FakeProgramFinder::all(),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "`gh` is not logged in to GitHub; run `gh auth login`".to_string(),
+                "`timeout_minutes` under [agent] must be at least 1".to_string(),
+                "`timeout_minutes` under [building.agent] must be at least 1".to_string(),
+            ]))
+        );
+    }
+
+    #[test]
+    fn it_should_list_each_mcp_server_claude_code_does_not_define() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["playwright".to_string(), "nope".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let configs = config_repository(&dir, &config);
+        let checker = ReadinessChecker::new(
+            "repository".to_string(),
+            dir.paths().root().to_path_buf(),
+            configs.clone(),
+            PlaybookFinder::new(configs, playbooks_for_every_phase(&dir)),
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(FakeProgramFinder::all()),
+            Arc::new(FakeMcpServerRepository::with(vec![McpServer {
+                name: "playwright".to_string(),
+                definition: serde_json::json!({"command": "npx"}),
+            }])),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "MCP server `nope` in `mcp_servers` under [building.agent] is not in Claude \
+                 Code's MCP config; add it with `claude mcp add`, or remove it"
+                    .to_string()
+            ]))
+        );
+    }
+
+    #[test]
+    fn it_should_list_an_unreadable_mcp_config_once() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["docs".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            publishing: PhaseConfig::with_playbook("pr-with-evidence").with_agent(
+                PhaseAgentConfig {
+                    mcp_servers: Some(vec!["playwright".to_string()]),
+                    ..PhaseAgentConfig::default()
+                },
+            ),
+            ..declared()
+        };
+        let configs = config_repository(&dir, &config);
+        let checker = ReadinessChecker::new(
+            "repository".to_string(),
+            dir.paths().root().to_path_buf(),
+            configs.clone(),
+            PlaybookFinder::new(configs, playbooks_for_every_phase(&dir)),
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(FakeProgramFinder::all()),
+            Arc::new(FakeMcpServerRepository::unreadable(
+                "/home/me/.claude.json is not JSON",
+            )),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "could not read Claude Code's MCP config: /home/me/.claude.json is not JSON"
+                    .to_string()
+            ]))
+        );
+    }
+
+    #[test]
+    fn it_should_not_read_the_mcp_config_if_no_table_names_a_server() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec![]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let configs = config_repository(&dir, &config);
+        let checker = ReadinessChecker::new(
+            "repository".to_string(),
+            dir.paths().root().to_path_buf(),
+            configs.clone(),
+            PlaybookFinder::new(configs, playbooks_for_every_phase(&dir)),
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(FakeProgramFinder::all()),
+            Arc::new(FakeMcpServerRepository::unreadable(
+                "/home/me/.claude.json is not JSON",
+            )),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![]))
         );
     }
 

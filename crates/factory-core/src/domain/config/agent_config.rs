@@ -29,6 +29,15 @@ pub struct AgentConfig {
     pub allowed_tools: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Passed as `--effort`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// The built-in tools the session loads, passed as `--tools`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
+    /// The MCP servers the session loads, by name; set, only those.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_servers: Option<Vec<String>>,
 }
 
 impl Default for AgentConfig {
@@ -38,17 +47,10 @@ impl Default for AgentConfig {
             timeout_minutes: default_timeout_minutes(),
             allowed_tools: default_allowed_tools(),
             model: None,
+            effort: None,
+            tools: None,
+            mcp_servers: None,
         }
-    }
-}
-
-impl AgentConfig {
-    /// Fails when no agent could run: a zero timeout stops it at once.
-    pub fn check_timeout(&self) -> anyhow::Result<()> {
-        if self.timeout_minutes == 0 {
-            anyhow::bail!("`timeout_minutes` under [agent] must be at least 1");
-        }
-        Ok(())
     }
 }
 

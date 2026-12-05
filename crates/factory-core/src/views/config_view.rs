@@ -3,7 +3,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::phase_agent_view::PhaseAgentView;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::task::phase::Phase;
 
 /// The configuration in effect, so an agent never has to know where it is
 /// stored.
@@ -32,13 +34,24 @@ pub struct ConfigView {
     /// What a phase's agent may use without asking: the tools the project
     /// allows, and the programs of the commands it declared.
     pub agent_allowed_tools: Vec<String>,
+    /// Each agent phase's settings, by phase name, in phase order.
+    pub phase_agents: IndexMap<String, PhaseAgentView>,
 }
 
 impl From<FactoryConfig> for ConfigView {
     fn from(config: FactoryConfig) -> Self {
         let agent_allowed_tools = config.allowed_tools();
+        let phase_agents = Phase::ALL
+            .into_iter()
+            .filter(|phase| phase.has_playbook())
+            .map(|phase| {
+                let settings = config.agent_settings(phase);
+                (phase.to_string(), PhaseAgentView::from(settings))
+            })
+            .collect();
         Self {
             agent_allowed_tools,
+            phase_agents,
             agent_command: config.agent.command,
             agent_model: config.agent.model,
             agent_timeout_minutes: config.agent.timeout_minutes,
@@ -111,7 +124,16 @@ impl fmt::Display for ConfigView {
             f,
             "agent may use:         {}",
             self.agent_allowed_tools.join(", ")
-        )
+        )?;
+        self.phase_agents.iter().try_for_each(|(phase, agent)| {
+            writeln!(f, "{:<23}{agent}", format!("{phase} agent:"))?;
+            writeln!(
+                f,
+                "{:<23}{}",
+                format!("{phase} may use:"),
+                agent.allowed_tools.join(", ")
+            )
+        })
     }
 }
 
@@ -157,14 +179,49 @@ mod tests {
              agent command:         claude\n\
              agent model:           opus\n\
              agent timeout:         60 minutes\n\
-             agent may use:         Read, Bash(cargo *)\n"
+             agent may use:         Read, Bash(cargo *)\n\
+             planning agent:        default model, 60 minutes\n\
+             planning may use:      Read, Bash(cargo *)\n\
+             building agent:        default model, 60 minutes\n\
+             building may use:      Read, Bash(cargo *)\n\
+             verification agent:    default model, 60 minutes\n\
+             verification may use:  Read, Bash(cargo *)\n\
+             publishing agent:      default model, 60 minutes\n\
+             publishing may use:    Read, Bash(cargo *)\n"
         );
     }
 
     #[test]
-    fn it_should_say_what_a_project_does_not_declare() {
+    fn it_should_show_each_phases_agent_in_the_text_form() {
+        let shared = PhaseAgentView {
+            allowed_tools: vec!["Read".to_string()],
+            ..default_agent()
+        };
         let view = ConfigView {
-            agent_allowed_tools: vec![],
+            agent_allowed_tools: vec!["Read".to_string()],
+            phase_agents: IndexMap::from([
+                ("planning".to_string(), shared.clone()),
+                (
+                    "building".to_string(),
+                    PhaseAgentView {
+                        model: Some("sonnet".to_string()),
+                        effort: Some("medium".to_string()),
+                        timeout_minutes: 90,
+                        tools: Some(vec!["Read".to_string(), "Bash".to_string()]),
+                        mcp_servers: Some(vec![]),
+                        ..shared.clone()
+                    },
+                ),
+                (
+                    "verification".to_string(),
+                    PhaseAgentView {
+                        tools: Some(vec![]),
+                        mcp_servers: Some(vec!["playwright".to_string(), "docs".to_string()]),
+                        ..shared.clone()
+                    },
+                ),
+                ("publishing".to_string(), shared),
+            ]),
             ..undeclared()
         };
 
@@ -181,7 +238,53 @@ mod tests {
              lint:                  (not declared)\n\
              agent command:         claude\n\
              agent timeout:         60 minutes\n\
-             agent may use:         \n"
+             agent may use:         Read\n\
+             planning agent:        default model, 60 minutes\n\
+             planning may use:      Read\n\
+             building agent:        sonnet, 90 minutes, effort medium, tools Read, Bash, mcp \
+             servers (none)\n\
+             building may use:      Read\n\
+             verification agent:    default model, 60 minutes, tools (none), mcp servers \
+             playwright, docs\n\
+             verification may use:  Read\n\
+             publishing agent:      default model, 60 minutes\n\
+             publishing may use:    Read\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_what_a_project_does_not_declare() {
+        let view = ConfigView {
+            agent_allowed_tools: vec![],
+            phase_agents: every_phase(PhaseAgentView {
+                allowed_tools: vec![],
+                ..default_agent()
+            }),
+            ..undeclared()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "base branch:           main\n\
+             plan:                  (not declared)\n\
+             planning playbook:     (not declared)\n\
+             building playbook:     (not declared)\n\
+             verification playbook: (not declared)\n\
+             publishing playbook:   (not declared)\n\
+             build:                 (not declared)\n\
+             test:                  (not declared)\n\
+             lint:                  (not declared)\n\
+             agent command:         claude\n\
+             agent timeout:         60 minutes\n\
+             agent may use:         \n\
+             planning agent:        default model, 60 minutes\n\
+             planning may use:      \n\
+             building agent:        default model, 60 minutes\n\
+             building may use:      \n\
+             verification agent:    default model, 60 minutes\n\
+             verification may use:  \n\
+             publishing agent:      default model, 60 minutes\n\
+             publishing may use:    \n"
         );
     }
 
@@ -204,7 +307,28 @@ mod tests {
             agent_model: None,
             agent_timeout_minutes: 60,
             agent_allowed_tools: vec!["Read".to_string(), "Bash(cargo *)".to_string()],
+            phase_agents: every_phase(default_agent()),
         }
+    }
+
+    /// The agent settings of a phase with no table of its own, under an
+    /// `[agent]` that sets nothing.
+    fn default_agent() -> PhaseAgentView {
+        PhaseAgentView {
+            model: None,
+            effort: None,
+            timeout_minutes: 60,
+            allowed_tools: vec!["Read".to_string(), "Bash(cargo *)".to_string()],
+            tools: None,
+            mcp_servers: None,
+        }
+    }
+
+    fn every_phase(agent: PhaseAgentView) -> IndexMap<String, PhaseAgentView> {
+        ["planning", "building", "verification", "publishing"]
+            .map(|phase| (phase.to_string(), agent.clone()))
+            .into_iter()
+            .collect()
     }
 
     fn checks(declared: &[(&str, &str)]) -> IndexMap<String, String> {

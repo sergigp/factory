@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use super::mcp_server::McpServer;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task_slug::TaskSlug;
 
@@ -20,4 +21,9 @@ pub struct AgentSession {
     pub timeout: Duration,
     /// Where everything the agent prints goes.
     pub log: PathBuf,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub tools: Option<Vec<String>>,
+    /// Set: the session loads only these, in this order.
+    pub mcp_servers: Option<Vec<McpServer>>,
 }

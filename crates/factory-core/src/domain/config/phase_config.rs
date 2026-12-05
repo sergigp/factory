@@ -2,6 +2,8 @@ use indexmap::IndexMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::phase_agent_config::PhaseAgentConfig;
+
 /// What a project declares for one phase.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhaseConfig {
@@ -17,6 +19,9 @@ pub struct PhaseConfig {
     /// worktree. `{task}` stands for the task's slug.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
+    /// `[<phase>.agent]`.
+    #[serde(default, skip_serializing_if = "PhaseAgentConfig::is_empty")]
+    pub agent: PhaseAgentConfig,
 }
 
 impl PhaseConfig {
@@ -38,7 +43,14 @@ impl PhaseConfig {
         }
     }
 
+    pub fn with_agent(self, agent: PhaseAgentConfig) -> Self {
+        Self { agent, ..self }
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.playbook.is_none() && self.checks.is_empty() && self.plan.is_none()
+        self.playbook.is_none()
+            && self.checks.is_empty()
+            && self.plan.is_none()
+            && self.agent.is_empty()
     }
 }

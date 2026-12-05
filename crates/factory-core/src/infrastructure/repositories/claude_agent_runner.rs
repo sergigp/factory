@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
+use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -8,9 +9,13 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
+use indexmap::IndexMap;
+use serde::Serialize;
 
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
+use crate::domain::agent::mcp_server::McpServer;
+use crate::domain::task::phase::Phase;
 use crate::infrastructure::shared::agent_host::AgentHost;
 
 const POLL: Duration = Duration::from_millis(200);
@@ -18,6 +23,20 @@ const POLL: Duration = Duration::from_millis(200);
 const USAGE_LIMIT_REACHED: &str = "usage_limit_reached";
 const STOPPED_FOR_CANCEL: &str = "the agent was stopped: its task was cancelled";
 const NOT_STARTED_FOR_CANCEL: &str = "the agent was not started: its task was cancelled";
+/// The `type` of the log's first line, which the factory writes itself.
+const SESSION_RECORD: &str = "factory_session";
+
+/// The log's first line: the phase and what its agent runs with.
+#[derive(Serialize)]
+struct SessionRecord<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    phase: Phase,
+    model: Option<&'a str>,
+    effort: Option<&'a str>,
+    tools: Option<&'a [String]>,
+    mcp_servers: Option<Vec<&'a str>>,
+}
 
 pub trait AgentRunner: Send + Sync {
     /// Fails if no agent can be started on this machine, saying why.
@@ -35,15 +54,13 @@ pub trait AgentRunner: Send + Sync {
 /// factory does not reach them behind its back.
 pub struct ClaudeAgentRunner {
     command: String,
-    model: Option<String>,
     host: AgentHost,
 }
 
 impl ClaudeAgentRunner {
-    pub fn new(command: impl Into<String>, model: Option<String>) -> Self {
+    pub fn new(command: impl Into<String>) -> Self {
         Self {
             command: command.into(),
-            model,
             host: AgentHost::default(),
         }
     }
@@ -93,7 +110,8 @@ impl AgentRunner for ClaudeAgentRunner {
 
 impl ClaudeAgentRunner {
     fn spawn(&self, session: &AgentSession) -> anyhow::Result<Child> {
-        let log = create_log(session)?;
+        let mut log = create_log(session)?;
+        write_session_record(&mut log, session)?;
         let errors = log.try_clone().context("could not open the agent's log")?;
         Command::new(&self.command)
             .args(self.arguments(session))
@@ -130,11 +148,32 @@ impl ClaudeAgentRunner {
             "--add-dir".into(),
             session.task_dir.clone().into_os_string(),
         ];
-        let model = self
+        let model = session
             .model
             .iter()
             .flat_map(|model| ["--model".into(), OsString::from(model)]);
-        fixed.into_iter().chain(model).collect()
+        let effort = session
+            .effort
+            .iter()
+            .flat_map(|effort| ["--effort".into(), OsString::from(effort)]);
+        let tools = session
+            .tools
+            .iter()
+            .flat_map(|tools| ["--tools".into(), OsString::from(tools.join(","))]);
+        let mcp_servers = session.mcp_servers.iter().flat_map(|servers| {
+            let config = (!servers.is_empty())
+                .then(|| ["--mcp-config".into(), OsString::from(mcp_config(servers))]);
+            ["--strict-mcp-config".into()]
+                .into_iter()
+                .chain(config.into_iter().flatten())
+        });
+        fixed
+            .into_iter()
+            .chain(model)
+            .chain(effort)
+            .chain(tools)
+            .chain(mcp_servers)
+            .collect()
     }
 }
 
@@ -147,6 +186,34 @@ fn is_program(command: &str) -> bool {
     }
     std::env::var_os("PATH")
         .is_some_and(|folders| std::env::split_paths(&folders).any(|dir| dir.join(path).is_file()))
+}
+
+/// Writes the session's settings as the log's first line, so whoever reads
+/// the log knows what the agent ran with.
+fn write_session_record(log: &mut File, session: &AgentSession) -> anyhow::Result<()> {
+    let record = SessionRecord {
+        kind: SESSION_RECORD,
+        phase: session.phase,
+        model: session.model.as_deref(),
+        effort: session.effort.as_deref(),
+        tools: session.tools.as_deref(),
+        mcp_servers: session
+            .mcp_servers
+            .as_ref()
+            .map(|servers| servers.iter().map(|server| server.name.as_str()).collect()),
+    };
+    let line = serde_json::to_string(&record).context("could not write the session's record")?;
+    writeln!(log, "{line}").with_context(|| format!("could not write to {}", session.log.display()))
+}
+
+/// `{"mcpServers": {...}}`, the servers in the order given.
+fn mcp_config(servers: &[McpServer]) -> String {
+    let servers: IndexMap<&str, &serde_json::Value> = servers
+        .iter()
+        .map(|server| (server.name.as_str(), &server.definition))
+        .collect();
+    serde_json::to_string(&IndexMap::from([("mcpServers", servers)]))
+        .expect("JSON values under string keys always serialize")
 }
 
 /// Each session gets a log of its own; one that is already there is added
@@ -363,7 +430,7 @@ mod tests {
         let missing = dir.path().join("no-such-agent").display().to_string();
 
         let checks = [installed.as_str(), "sh", missing.as_str(), "no-such-agent"].map(|command| {
-            ClaudeAgentRunner::new(command, None)
+            ClaudeAgentRunner::new(command)
                 .check()
                 .map_err(|problem| problem.to_string())
         });
@@ -393,8 +460,11 @@ mod tests {
             dir.path(),
             "pwd; for argument in \"$@\"; do echo \"$argument\"; done",
         );
-        let session = session(dir.path(), Duration::from_secs(10));
-        let runner = ClaudeAgentRunner::new(agent, Some("opus".to_string()));
+        let session = AgentSession {
+            model: Some("opus".to_string()),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+        let runner = ClaudeAgentRunner::new(agent);
 
         let exit = runner.run(&session).unwrap();
 
@@ -402,7 +472,9 @@ mod tests {
         assert_eq!(
             fs::read_to_string(&session.log).unwrap(),
             format!(
-                "{}\n--print\ndo the phase\n--output-format\nstream-json\n--verbose\n\
+                "{{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":\"opus\",\
+                 \"effort\":null,\"tools\":null,\"mcp_servers\":null}}\n\
+                 {}\n--print\ndo the phase\n--output-format\nstream-json\n--verbose\n\
                  --permission-mode\ndontAsk\n--allowedTools\nRead,Bash(git *)\n--add-dir\n{}\n\
                  --model\nopus\n",
                 session.worktree.canonicalize().unwrap().display(),
@@ -412,16 +484,157 @@ mod tests {
     }
 
     #[test]
+    fn it_should_pass_no_setting_flag_a_session_does_not_set() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(arguments_of(&arguments), fixed_arguments(&session));
+    }
+
+    #[test]
+    fn it_should_pass_the_sessions_effort_tools_and_mcp_servers_after_the_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = AgentSession {
+            model: Some("sonnet".to_string()),
+            effort: Some("medium".to_string()),
+            tools: Some(vec!["Read".to_string(), "Bash".to_string()]),
+            mcp_servers: Some(vec![
+                McpServer {
+                    name: "playwright".to_string(),
+                    definition: serde_json::json!({"command": "npx", "args": ["@playwright/mcp"]}),
+                },
+                McpServer {
+                    name: "docs".to_string(),
+                    definition: serde_json::json!({"type": "http", "url": "http://docs.test"}),
+                },
+            ]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        let passed = arguments_of(&arguments);
+        let (settings, mcp_config) = passed.split_at(passed.len() - 1);
+        assert_eq!(
+            settings.to_vec(),
+            [
+                fixed_arguments(&session),
+                [
+                    "--model",
+                    "sonnet",
+                    "--effort",
+                    "medium",
+                    "--tools",
+                    "Read,Bash",
+                    "--strict-mcp-config",
+                    "--mcp-config",
+                ]
+                .map(String::from)
+                .to_vec(),
+            ]
+            .concat()
+        );
+        let names_in_order: IndexMap<String, serde_json::Value> = serde_json::from_str::<
+            IndexMap<String, IndexMap<String, serde_json::Value>>,
+        >(&mcp_config[0])
+        .unwrap()
+        .shift_remove("mcpServers")
+        .unwrap();
+        assert_eq!(
+            names_in_order.into_iter().collect::<Vec<_>>(),
+            vec![
+                (
+                    "playwright".to_string(),
+                    serde_json::json!({"command": "npx", "args": ["@playwright/mcp"]})
+                ),
+                (
+                    "docs".to_string(),
+                    serde_json::json!({"type": "http", "url": "http://docs.test"})
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_pass_only_strict_mcp_config_for_no_mcp_servers() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = AgentSession {
+            mcp_servers: Some(vec![]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(
+            arguments_of(&arguments),
+            [
+                fixed_arguments(&session),
+                vec!["--strict-mcp-config".to_string()]
+            ]
+            .concat()
+        );
+    }
+
+    #[test]
+    fn it_should_pass_an_empty_tools_argument_for_no_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = AgentSession {
+            tools: Some(vec![]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(
+            arguments_of(&arguments),
+            [
+                fixed_arguments(&session),
+                vec!["--tools".to_string(), String::new()]
+            ]
+            .concat()
+        );
+    }
+
+    #[test]
+    fn it_should_start_the_log_with_the_sessions_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = script(dir.path(), "echo hello");
+        let session = AgentSession {
+            model: Some("sonnet".to_string()),
+            effort: Some("medium".to_string()),
+            mcp_servers: Some(vec![]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(&session.log).unwrap(),
+            "{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":\"sonnet\",\
+             \"effort\":\"medium\",\"tools\":null,\"mcp_servers\":[]}\nhello\n"
+        );
+    }
+
+    #[test]
     fn it_should_say_the_agent_failed_if_it_exits_with_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "echo broken >&2; exit 3");
         let session = session(dir.path(), Duration::from_secs(10));
-        let runner = ClaudeAgentRunner::new(agent, None);
+        let runner = ClaudeAgentRunner::new(agent);
 
         let exit = runner.run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::Failed(Some(3)));
-        assert_eq!(fs::read_to_string(&session.log).unwrap(), "broken\n");
+        assert_eq!(
+            fs::read_to_string(&session.log).unwrap(),
+            format!("{RECORD}\nbroken\n")
+        );
     }
 
     #[test]
@@ -434,7 +647,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(
             exit,
@@ -452,7 +665,7 @@ mod tests {
         let agent = prints(dir.path(), &[RATE_LIMIT_REJECTED, RESULT_LIMITED], 1);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(
             exit,
@@ -470,7 +683,7 @@ mod tests {
         let agent = prints(dir.path(), &["not json", RESULT_LIMITED], 1);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::UsageLimited(None));
     }
@@ -485,7 +698,7 @@ mod tests {
         let agent = prints(dir.path(), &[&overloaded], 1);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::Failed(Some(1)));
     }
@@ -496,7 +709,7 @@ mod tests {
         let agent = prints(dir.path(), &[RATE_LIMIT_ALLOWED, RESULT_SUCCESS], 0);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::Completed);
     }
@@ -506,7 +719,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "sleep 30");
         let session = session(dir.path(), Duration::from_millis(50));
-        let runner = ClaudeAgentRunner::new(agent, None);
+        let runner = ClaudeAgentRunner::new(agent);
 
         let exit = runner.run(&session).unwrap();
 
@@ -522,14 +735,14 @@ mod tests {
             "FACTORY_SERVER".to_string(),
             "http://127.0.0.1:7777".to_string(),
         )]);
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host);
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host);
 
         let exit = runner.run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::Completed);
         assert_eq!(
             fs::read_to_string(&session.log).unwrap(),
-            "http://127.0.0.1:7777\n"
+            format!("{RECORD}\nhttp://127.0.0.1:7777\n")
         );
     }
 
@@ -539,12 +752,12 @@ mod tests {
         let agent = script(dir.path(), "echo started; sleep 30 & wait");
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let stopping = thread::spawn(move || {
             let waited = Instant::now();
-            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+            while fs::read_to_string(&log).unwrap_or_default() != format!("{RECORD}\nstarted\n") {
                 assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
                 thread::yield_now();
             }
@@ -570,7 +783,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let stopping = thread::spawn(move || {
@@ -587,7 +800,7 @@ mod tests {
         let error = runner.run(&session).unwrap_err();
         stopping.join().unwrap();
         let deaf = fs::read_to_string(&session.log).unwrap();
-        let deaf: libc::pid_t = deaf.lines().next().unwrap().parse().unwrap();
+        let deaf: libc::pid_t = deaf.lines().nth(1).unwrap().parse().unwrap();
 
         assert_eq!(
             error.to_string(),
@@ -616,12 +829,12 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let stopping = thread::spawn(move || {
             let waited = Instant::now();
-            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+            while fs::read_to_string(&log).unwrap_or_default() != format!("{RECORD}\nstarted\n") {
                 assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
                 thread::yield_now();
             }
@@ -643,7 +856,7 @@ mod tests {
         let agent = script(dir.path(), "echo started");
         let session = session(dir.path(), Duration::from_secs(10));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         host.stop();
 
         let error = runner.run(&session).unwrap_err();
@@ -664,7 +877,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let cancelling = thread::spawn(move || {
@@ -681,7 +894,7 @@ mod tests {
         let ended = runner.run(&session).map_err(|error| error.to_string());
         cancelling.join().unwrap();
         let deaf = fs::read_to_string(&session.log).unwrap();
-        let deaf: libc::pid_t = deaf.lines().next().unwrap().parse().unwrap();
+        let deaf: libc::pid_t = deaf.lines().nth(1).unwrap().parse().unwrap();
 
         assert_eq!(
             ended,
@@ -710,12 +923,12 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let (log, other) = (session.log.clone(), dir.path().join("other.jsonl"));
 
         let cancelling = thread::spawn(move || {
             let waited = Instant::now();
-            while fs::read_to_string(&log).unwrap_or_default() != "started\n" {
+            while fs::read_to_string(&log).unwrap_or_default() != format!("{RECORD}\nstarted\n") {
                 assert!(waited.elapsed() < Duration::from_secs(10), "no agent");
                 thread::yield_now();
             }
@@ -735,7 +948,7 @@ mod tests {
         let agent = script(dir.path(), "echo started");
         let session = session(dir.path(), Duration::from_secs(10));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         host.stop_session(&session.log);
 
         let ended = runner.run(&session).map_err(|error| error.to_string());
@@ -751,7 +964,7 @@ mod tests {
     fn it_should_fail_if_the_agent_cannot_be_started() {
         let dir = tempfile::tempdir().unwrap();
         let session = session(dir.path(), Duration::from_secs(10));
-        let runner = ClaudeAgentRunner::new("no-such-agent-program", None);
+        let runner = ClaudeAgentRunner::new("no-such-agent-program");
 
         let error = runner.run(&session).unwrap_err();
 
@@ -772,7 +985,7 @@ mod tests {
             worktree: dir.path().join("gone"),
             ..present.clone()
         };
-        let runner = ClaudeAgentRunner::new("true", None);
+        let runner = ClaudeAgentRunner::new("true");
 
         assert_eq!(
             [&present, &gone].map(|session| runner.finds_worktree(session)),
@@ -792,7 +1005,57 @@ mod tests {
             allowed_tools: vec!["Read".to_string(), "Bash(git *)".to_string()],
             timeout,
             log: dir.join("task").join("logs").join("building.jsonl"),
+            model: None,
+            effort: None,
+            tools: None,
+            mcp_servers: None,
         }
+    }
+
+    /// The first line of the log of a session that sets nothing.
+    const RECORD: &str = "{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":null,\
+                          \"effort\":null,\"tools\":null,\"mcp_servers\":null}";
+
+    /// An agent that writes each argument it gets on a line of its own to
+    /// the file returned with it.
+    fn records_arguments(dir: &Path) -> (String, PathBuf) {
+        let arguments = dir.join("arguments");
+        let agent = script(
+            dir,
+            &format!(
+                "for argument in \"$@\"; do echo \"$argument\"; done > '{}'",
+                arguments.display()
+            ),
+        );
+        (agent, arguments)
+    }
+
+    fn arguments_of(file: &Path) -> Vec<String> {
+        fs::read_to_string(file)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    /// The arguments every session gets, whatever its settings.
+    fn fixed_arguments(session: &AgentSession) -> Vec<String> {
+        [
+            "--print",
+            "do the phase",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--permission-mode",
+            "dontAsk",
+            "--allowedTools",
+            "Read,Bash(git *)",
+            "--add-dir",
+        ]
+        .map(String::from)
+        .into_iter()
+        .chain([session.task_dir.display().to_string()])
+        .collect()
     }
 
     /// An agent that prints these lines, as its stream-json log, and exits
