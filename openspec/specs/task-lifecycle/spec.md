@@ -351,7 +351,7 @@ As text, `factory list` SHALL print one line per task: its slug in a column at l
 - **THEN** the command fails with code `invalid-input`
 
 ### Requirement: Task view shape
-Every reply that shows a task SHALL be a JSON object with `slug`, `description`, `phase`, `blocked`, `failed_gates`, `round_cap`, `reported`, `pull_request_url`, `worktree`, `branch`, `waits_on`, `agent_running`, `agent_started_at`, `phase_clock`, `open_questions`, `findings_awaiting_decision`, `note`, `comment`, `failed_checks`, `problem`, `next_steps` and `updated_at`; `task_dir`, `playbook`, `playbook_problem` and `plan` SHALL appear only when set. `agent_started_at` SHALL be, while `agent_running` is true, the RFC 3339 time of the task's latest `agent-started` history entry, and null otherwise. `phase_clock` SHALL be null unless the task is in planning, building, verification or publishing; there it SHALL be `{ "seconds": <n>, "since": <RFC 3339 time or null> }`, the time the task has spent in its current phase while not blocked: `seconds` is the whole seconds counted before `since`, and `since` is when the clock last started, null while the task is blocked. The clock SHALL start when the task enters the phase (stopped when it enters blocked, as after a plan gap), stop when the task gets blocked (an agent reports needs-human, the round cap is passed by failed gates or stalled agents, the worktree is missing) and start again when a human answers. It SHALL be derived from the task's history, so a task stored before the field has it. `problem` SHALL be the problem the scheduler recorded for the task (see `scheduler`, "Tasks that cannot start"), or else, for a task whose next move is an agent's while no agent runs it and its project is not ready, the `project-not-ready` message; otherwise null. A command's reply SHALL reflect the task as stored after it.
+Every reply that shows a task SHALL be a JSON object with `slug`, `description`, `phase`, `blocked`, `failed_gates`, `round_cap`, `reported`, `pull_request_url`, `worktree`, `branch`, `waits_on`, `agent_running`, `agent_started_at`, `phase_clock`, `plan_gap`, `open_questions`, `findings_awaiting_decision`, `note`, `comment`, `failed_checks`, `problem`, `next_steps` and `updated_at`; `task_dir`, `playbook`, `playbook_problem` and `plan` SHALL appear only when set. `agent_started_at` SHALL be, while `agent_running` is true, the RFC 3339 time of the task's latest `agent-started` history entry, and null otherwise. `phase_clock` SHALL be null unless the task is in planning, building, verification or publishing; there it SHALL be `{ "seconds": <n>, "since": <RFC 3339 time or null> }`, the time the task has spent in its current phase while not blocked: `seconds` is the whole seconds counted before `since`, and `since` is when the clock last started, null while the task is blocked. The clock SHALL start when the task enters the phase (stopped when it enters blocked, as after a plan gap), stop when the task gets blocked (an agent reports needs-human, the round cap is passed by failed gates or stalled agents, the worktree is missing) and start again when a human answers. It SHALL be derived from the task's history, so a task stored before the field has it. `plan_gap` SHALL be, while the task is blocked by the plan gap that sent it back to planning (its latest phase move is a `plan-gap` entry and `blocked` is still the reason that move set), `{ "from": <the phase it was sent back from>, "reason": <the agent's reason, or null> }`, and null otherwise; it SHALL be derived from the stored task, so a task stored before the field has it. `problem` SHALL be the problem the scheduler recorded for the task (see `scheduler`, "Tasks that cannot start"), or else, for a task whose next move is an agent's while no agent runs it and its project is not ready, the `project-not-ready` message; otherwise null. A command's reply SHALL reflect the task as stored after it.
 
 #### Scenario: View after a command
 - **WHEN** `factory build` succeeds
@@ -392,6 +392,18 @@ Every reply that shows a task SHALL be a JSON object with `slug`, `description`,
 #### Scenario: No phase clock where no agent works
 - **WHEN** a task is in ready-to-build
 - **THEN** its `phase_clock` is null
+
+#### Scenario: Sent back by a plan gap
+- **WHEN** a building agent reports `plan-gap` with reason "the plan must say what an overdue todo is" and `factory advance` moves the task to planning
+- **THEN** the task's `plan_gap` is `{ "from": "building", "reason": "the plan must say what an overdue todo is" }`
+
+#### Scenario: Plan gap answered
+- **WHEN** a human answers that task
+- **THEN** its `plan_gap` is null
+
+#### Scenario: Blocked for another reason after a plan gap
+- **WHEN** a task blocked by a plan gap finds its worktree missing
+- **THEN** its `plan_gap` is null and `blocked` is the missing-worktree reason
 
 ### Requirement: Lifecycle error codes
 The lifecycle verbs SHALL fail without changing the task, with `{ "error": <message>, "code": <code> }` and one of: `invalid-input`, `not-found`, `already-exists`, `illegal-move`, `blocked`, `work-would-be-lost`, `pull-request-not-merged`, `not-initialised`, `project-not-ready`, or `internal` for a storage, git or GitHub failure, whose message carries its causes.

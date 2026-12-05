@@ -1,11 +1,15 @@
 ## MODIFIED Requirements
 
 ### Requirement: Main panel by need
-The middle of the screen SHALL show, by the task's need: questions → the questions panel; findings → the findings panel; plan-gap → the plan-gap panel; blocked → the checks panel; plan → the plan viewer; anything else → an overview. The panel SHALL start fresh (its inputs reset) whenever the task's need changes.
+The middle of the screen SHALL show, by the task's need: questions → the questions panel; findings → the findings panel; plan-gap → the plan-gap panel; blocked → the checks panel; plan → the plan viewer; anything else → an overview. Below every panel but the plan viewer, the screen SHALL show the task's change (see "Change under every panel"). The panel SHALL start fresh (its inputs reset) whenever the task's need changes.
 
 #### Scenario: Plan ready
 - **WHEN** a task in ready-to-build is opened
 - **THEN** the plan viewer is shown in the middle and the verdict beside it
+
+#### Scenario: Findings with the change
+- **WHEN** a task in verification waits on findings and has plan files
+- **THEN** the findings panel is shown, and the "Change" section with the plan viewer below it
 
 #### Scenario: Plan gap
 - **WHEN** a task whose need is plan-gap is opened
