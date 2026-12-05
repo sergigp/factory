@@ -18,7 +18,7 @@
 - [x] `it_should_report_no_claude_usage_once_it_resets` (scheduler/tests.rs): `holds_at` compares with the clock; null at or after the reset.
 - [x] `it_should_keep_the_last_claude_usage_if_a_log_says_none` (scheduler/tests.rs): a log with no usage event leaves the kept usage.
 - [x] `it("should show each agent at work across every project in the top bar")` (Board.test.tsx): render `AgentsAtWork` from `agentsAtWork`.
-- [ ] `it("should list the agents at work oldest first, naming other projects")` (task-text.test.ts): ordering and "<project>: " prefix.
+- [x] `it("should list the agents at work oldest first, naming other projects")` (task-text.test.ts): ordering and "<project>: " prefix.
 - [ ] `it("should leave out the elapsed time of an agent whose start is not known")` (task-text.test.ts).
 - [ ] `it("should say no agent is at work")` (Board.test.tsx).
 - [ ] `it("should show no task counts in the top bar")` (Board.test.tsx): drop the in-progress status and `inProgressSummary`; remove "should count the tasks in progress by phase and no cancelled tasks".

@@ -3,12 +3,14 @@ import type {
   AgentSession,
   HistoryEntry,
   Phase,
+  ProjectBoard,
   Question,
   SchedulerStatus,
   Task,
 } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
+  agentsAtWork,
   answerText,
   endedLabel,
   historySentence,
@@ -708,10 +710,36 @@ it("should say no answer while a question is open or has none", () => {
   ]).toEqual([undefined, undefined, undefined]);
 });
 
+it("should list the agents at work oldest first, naming other projects", () => {
+  const working = (slug: string, title: string, phase: Phase, started: string) =>
+    task({ slug, title, phase, waits_on: "agent", agent_running: true, agent_started_at: started });
+  const projects = [
+    project("todo-cli", [
+      working("queue-fix", "Queue fix", "building", "2026-12-04T11:48:00Z"),
+      task({ slug: "idle", title: "Idle", phase: "planning", waits_on: "agent" }),
+      working("json-output", "JSON output", "verification", "2026-12-04T11:30:00Z"),
+    ]),
+    project("yarrtube", [working("fix-dates", "Fix dates", "publishing", "2026-12-04T11:57:00Z")]),
+    project("api", [working("login", "Login", "planning", "2026-12-04T11:00:00Z")]),
+  ];
+
+  expect(agentsAtWork(projects, "todo-cli", NOW)).toEqual([
+    "api: Login · planning · 1 h 00 min",
+    "JSON output · verifying · 30 min",
+    "Queue fix · building · 12 min",
+    "yarrtube: Fix dates · publishing · 3 min",
+  ]);
+});
+
+function project(name: string, tasks: Task[]): ProjectBoard {
+  return { name, repository: `~/code/${name}`, readiness: READY, tasks, error: null };
+}
+
 function task(overrides: Partial<Task>): Task {
   return {
     slug: "a-task",
     title: null,
+    title_pending: false,
     description: "A task.",
     phase: "backlog",
     blocked: null,

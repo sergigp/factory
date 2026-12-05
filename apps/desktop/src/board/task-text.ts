@@ -301,14 +301,18 @@ export function inProgressSummary(tasks: readonly Task[]): string {
 
 /** "<title> · <phase> · <elapsed>" per task of every project with an agent running, oldest start first, "<project>: " before another project's. */
 export function agentsAtWork(projects: readonly ProjectBoard[], current: string, now: Date): string[] {
-  return projects.flatMap((project) =>
-    project.tasks
-      .filter((task) => task.agent_running)
-      .map((task) => {
-        const prefix = project.name === current ? "" : `${project.name}: `;
-        return `${prefix}${taskHeading(task)} · ${AGENT_PHASE_WORDS[task.phase]} · ${agentElapsed(task, now)}`;
-      }),
-  );
+  return projects
+    .flatMap((project) => project.tasks.filter((task) => task.agent_running).map((task) => ({ project: project.name, task })))
+    .sort((a, b) => startedAt(a.task) - startedAt(b.task))
+    .map(({ project, task }) => {
+      const prefix = project === current ? "" : `${project}: `;
+      return `${prefix}${taskHeading(task)} · ${AGENT_PHASE_WORDS[task.phase]} · ${agentElapsed(task, now)}`;
+    });
+}
+
+/** When the task's agent started, in milliseconds; one whose start is not known sorts last. */
+function startedAt(task: Task): number {
+  return instant(task.agent_started_at ?? "") ?? Number.POSITIVE_INFINITY;
 }
 
 /** The phase an agent works in, as the top bar says it. */
