@@ -8,7 +8,7 @@
 - [x] `it_should_clear_the_title_pending_once_the_title_is_stored` (http/tests.rs): `Factory::title` unmarks after `Command::Title`.
 - [x] `it_should_clear_the_title_pending_and_publish_a_change_if_the_title_fails` (http/tests.rs): unmark and publish `changed` on a failed title.
 - [x] `it_should_answer_an_edit_with_the_title_pending` (http/tests.rs): edits mark titling too; update `it_should_title_an_edited_task_again`.
-- [ ] `it_should_not_mark_the_title_pending_if_an_edit_keeps_the_title` (http/tests.rs): mark only when the reply's task has no title.
+- [x] `it_should_not_mark_the_title_pending_if_an_edit_keeps_the_title` (http/tests.rs): mark only when the reply's task has no title.
 - [ ] `it_should_report_the_claude_usage_an_agent_at_work_printed` (scheduler/tests.rs): `status()` reads the running sessions' log tails outside the lock and reports `claude_usage`; update existing expected `SchedulerView`s.
 - [ ] `it_should_read_the_five_hour_usage_of_the_last_rate_limit_event` (domain/agent/claude_usage.rs): parse the last `rate_limit_event` with `unifiedWindows.five_hour`, percent rounded.
 - [ ] `it_should_read_no_usage_without_a_five_hour_window` (claude_usage.rs): other lines and events without the window give `None`.

@@ -363,6 +363,36 @@ fn it_should_answer_an_edit_with_the_title_pending() {
 }
 
 #[test]
+fn it_should_not_mark_the_title_pending_if_an_edit_keeps_the_title() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[titled(some_task())]);
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates and overdue filter"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let mut events = listen(&server);
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/edit",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+    heard(&mut events, 1);
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+
+    assert_eq!(
+        (response, status.1.title_pending, agent.prompts()),
+        ((200, TaskView::from(titled(some_task()))), false, vec![])
+    );
+}
+
+#[test]
 fn it_should_title_an_edited_task_again() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
