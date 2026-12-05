@@ -53,5 +53,5 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
-- [ ] With `FACTORY_HOME` in a temporary directory, start `factory serve --listen 127.0.0.1:<free port>`, set up a project, `factory scheduler pause`, add and plan three tasks; open the served board with the Playwright MCP browser: the top bar reads "Queue · 3", the dialog lists the three tasks in order; drag the third onto the first and assert the request `POST /api/v1/scheduler/queue/move` with `{project, task, position: 0}`, the dialog's new order, `factory scheduler status` printing the same order and `scheduler.json` holding `queue_order`; take a screenshot; then stop the server and delete the temporary `FACTORY_HOME`.
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
+- [x] With `FACTORY_HOME` in a temporary directory, start `factory serve --listen 127.0.0.1:<free port>`, set up a project, `factory scheduler pause`, add and plan three tasks; open the served board with the Playwright MCP browser: the top bar reads "Queue · 3", the dialog lists the three tasks in order; drag the third onto the first and assert the request `POST /api/v1/scheduler/queue/move` with `{project, task, position: 0}`, the dialog's new order, `factory scheduler status` printing the same order and `scheduler.json` holding `queue_order`; take a screenshot; then stop the server and delete the temporary `FACTORY_HOME`.
