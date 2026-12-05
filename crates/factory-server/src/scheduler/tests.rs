@@ -1271,6 +1271,31 @@ fn it_should_keep_the_claude_usage_after_the_session_ends() {
 }
 
 #[test]
+fn it_should_report_no_claude_usage_once_it_resets() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64)],
+        asks_a_human(&tasks),
+    )]));
+    let scheduler = Scheduler::new(
+        api(&dir, agents),
+        EventBus::new(),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        AgentHost::default(),
+        Arc::new(FixedClock::new(at(RESETS_AT))),
+        1,
+    )
+    .unwrap();
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    let status = scheduler.status();
+
+    assert_eq!(status, Ok(idle(1)));
+}
+
+#[test]
 fn it_should_stop_the_session_of_a_task_it_halts() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);

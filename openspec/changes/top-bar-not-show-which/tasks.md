@@ -15,7 +15,7 @@
 - [x] `it_should_skip_a_line_cut_short` (claude_usage.rs): a tail starting mid-line still yields the event.
 - [x] `it_should_report_the_latest_claude_usage_of_a_log` (scheduler/tests.rs): the latest event of a log replaces the kept usage.
 - [x] `it_should_keep_the_claude_usage_after_the_session_ends` (scheduler/tests.rs): `session_ended` reads the ended session's log; usage kept in `State`.
-- [ ] `it_should_report_no_claude_usage_once_it_resets` (scheduler/tests.rs): `holds_at` compares with the clock; null at or after the reset.
+- [x] `it_should_report_no_claude_usage_once_it_resets` (scheduler/tests.rs): `holds_at` compares with the clock; null at or after the reset.
 - [ ] `it_should_keep_the_last_claude_usage_if_a_log_says_none` (scheduler/tests.rs): a log with no usage event leaves the kept usage.
 - [ ] `it("should show each agent at work across every project in the top bar")` (Board.test.tsx): render `AgentsAtWork` from `agentsAtWork`.
 - [ ] `it("should list the agents at work oldest first, naming other projects")` (task-text.test.ts): ordering and "<project>: " prefix.

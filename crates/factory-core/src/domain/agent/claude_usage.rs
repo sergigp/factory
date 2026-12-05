@@ -18,7 +18,7 @@ impl ClaudeUsage {
 
     /// Whether it still says something at `now`: its reset is later.
     pub fn holds_at(&self, now: DateTime<Utc>) -> bool {
-        false
+        self.resets_at > now
     }
 }
 

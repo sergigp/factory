@@ -574,7 +574,10 @@ impl Scheduler {
 
     /// The usage kept, while it holds at `self.now()`.
     fn claude_usage(&self) -> Option<ClaudeUsageView> {
-        self.state().claude_usage.map(ClaudeUsageView::from)
+        let now = self.now();
+        (self.state().claude_usage)
+            .filter(|usage| usage.holds_at(now))
+            .map(ClaudeUsageView::from)
     }
 
     fn forget_problems(&self, project: Option<&str>) {
