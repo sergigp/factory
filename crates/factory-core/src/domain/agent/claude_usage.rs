@@ -57,6 +57,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_read_no_usage_without_a_five_hour_window() {
+        let tail = [
+            r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796412600,"rateLimitType":"five_hour"}}"#,
+            r#"{"type":"assistant","message":{"content":[]}}"#,
+            r#"{"type":"result","unifiedWindows":{"five_hour":{"utilization":0.5,"resetsAt":1796412600}}}"#,
+        ]
+        .join("\n");
+
+        assert_eq!(ClaudeUsage::from_log_tail(&tail), None);
+    }
+
     fn usage_event(utilization: f64) -> String {
         format!(
             r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{{"five_hour":{{"utilization":{utilization},"resetsAt":1796412600,"status":"allowed"}}}}}}}}"#
