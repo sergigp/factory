@@ -93,11 +93,38 @@ impl WorktreeRepository for GitWorktreeRepository {
     }
 
     fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        let path = self.paths.worktree(&worktree.slug);
+        let status = git_in(&path, &["status", "--porcelain"])?;
+        let uncommitted = status.lines().filter(|line| !line.is_empty()).count();
+        if uncommitted > 0 {
+            bail!(
+                "cannot rebase '{}': its worktree has {uncommitted} uncommitted file(s)",
+                worktree.slug
+            );
+        }
+        let base = worktree.base_branch.as_str();
+        git_in(&path, &["fetch", "origin", base])?;
+        let onto = format!("origin/{base}");
+        if let Err(stopped) = git_in(&path, &["rebase", &onto]) {
+            git_in(&path, &["rebase", "--abort"])
+                .context("could not abort the rebase that stopped")?;
+            return Err(stopped);
+        }
         Ok(())
     }
 
     fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
-        Ok(())
+        let path = self.paths.worktree(&worktree.slug);
+        git_in(
+            &path,
+            &[
+                "push",
+                "--force-with-lease",
+                "origin",
+                worktree.slug.as_str(),
+            ],
+        )
+        .map(|_| ())
     }
 }
 
@@ -461,6 +488,114 @@ mod tests {
             ),
             (false, true)
         );
+    }
+
+    #[test]
+    fn it_should_rebase_a_branch_onto_its_fetched_base_and_push_it() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+        advance_origin_main(&dir, &[("one.txt", "1\n"), ("two.txt", "2\n")]);
+
+        repository.rebase(&worktree()).unwrap();
+        repository.push(&worktree()).unwrap();
+
+        let on_top = git_in(&path, &["log", "--format=%s", "origin/main..HEAD"]).unwrap();
+        let pushed = git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap();
+        assert_eq!(
+            (
+                on_top,
+                git_in(
+                    &path,
+                    &["merge-base", "--is-ancestor", "origin/main", "HEAD"]
+                )
+                .is_ok(),
+                pushed.trim().to_string()
+            ),
+            ("change\n".to_string(), true, head_of(&path))
+        );
+    }
+
+    #[test]
+    fn it_should_abort_a_rebase_that_conflicts() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "README.md", "the task's line\n");
+        let before = head_of(&path);
+        let pushed_before = git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap();
+        advance_origin_main(&dir, &[("README.md", "main's line\n")]);
+
+        let rebased = repository.rebase(&worktree());
+
+        assert_eq!(
+            (
+                rebased.is_err(),
+                head_of(&path),
+                git_in(&path, &["status", "--porcelain"]).unwrap(),
+                git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap()
+            ),
+            (true, before, String::new(), pushed_before)
+        );
+    }
+
+    #[test]
+    fn it_should_refuse_to_rebase_a_worktree_with_uncommitted_files() {
+        let (dir, _origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+        std::fs::write(path.join("draft.txt"), "wip\n").unwrap();
+
+        assert_eq!(
+            repository
+                .rebase(&worktree())
+                .map_err(|problem| problem.to_string()),
+            Err(
+                "cannot rebase 'add-due-dates': its worktree has 1 uncommitted file(s)".to_string()
+            )
+        );
+    }
+
+    /// A repository whose `origin` is a bare repository next to it, with
+    /// `main` pushed, and an identity for the commits a rebase makes.
+    fn with_origin() -> (TestFactoryDir, std::path::PathBuf) {
+        let dir = repository_dir();
+        let root = dir.paths().root().to_path_buf();
+        let origin = dir.home().join("origin.git");
+        std::fs::create_dir_all(dir.home()).unwrap();
+        let origin_path = origin.to_string_lossy().into_owned();
+        git_in(&root, &["init", "--quiet", "--bare", &origin_path]).unwrap();
+        git_in(&root, &["config", "user.name", "test"]).unwrap();
+        git_in(&root, &["config", "user.email", "test@example.test"]).unwrap();
+        git_in(&root, &["config", "commit.gpgsign", "false"]).unwrap();
+        git_in(&root, &["remote", "add", "origin", &origin_path]).unwrap();
+        git_in(&root, &["push", "--quiet", "origin", "main"]).unwrap();
+        (dir, origin)
+    }
+
+    /// The task's worktree with one commit writing `file`, pushed to
+    /// `origin`.
+    fn task_committed(
+        repository: &GitWorktreeRepository,
+        dir: &TestFactoryDir,
+        file: &str,
+        content: &str,
+    ) -> std::path::PathBuf {
+        repository.create(&worktree()).unwrap();
+        let path = dir.paths().worktree(&slug());
+        std::fs::write(path.join(file), content).unwrap();
+        commit_all(&path);
+        git_in(&path, &["push", "--quiet", "origin", "add-due-dates"]).unwrap();
+        path
+    }
+
+    /// Commits `files` on `main` and pushes it, as others merging would.
+    fn advance_origin_main(dir: &TestFactoryDir, files: &[(&str, &str)]) {
+        let root = dir.paths().root().to_path_buf();
+        for (file, content) in files {
+            std::fs::write(root.join(file), content).unwrap();
+            commit_all(&root);
+        }
+        git_in(&root, &["push", "--quiet", "origin", "main"]).unwrap();
     }
 
     fn slug() -> TaskSlug {

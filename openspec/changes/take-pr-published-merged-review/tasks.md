@@ -122,9 +122,9 @@
 - [x] `it_should_reply_to_a_conversation_comment_quoting_it`.
 - [x] `it_should_post_a_comment`.
 - [x] `it_should_fail_to_merge_if_gh_refuses`.
-- [ ] `it_should_rebase_a_branch_onto_its_fetched_base_and_push_it` (git_worktree_repository.rs, local bare `origin`).
-- [ ] `it_should_abort_a_rebase_that_conflicts`.
-- [ ] `it_should_refuse_to_rebase_a_worktree_with_uncommitted_files`.
+- [x] `it_should_rebase_a_branch_onto_its_fetched_base_and_push_it` (git_worktree_repository.rs, local bare `origin`).
+- [x] `it_should_abort_a_rebase_that_conflicts`.
+- [x] `it_should_refuse_to_rebase_a_worktree_with_uncommitted_files`.
 - [ ] `it_should_store_comments_and_read_them_back_oldest_first` (file_comment_repository.rs).
 - [ ] `it_should_read_no_comments_for_a_task_without_the_file`.
 - [ ] `it_should_read_a_task_stored_as_published_as_in_review` (file_task_repository.rs).
