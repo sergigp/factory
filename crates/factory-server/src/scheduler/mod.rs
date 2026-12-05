@@ -36,6 +36,7 @@ use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::Clock;
+use factory_core::infrastructure::shared::text_files;
 use factory_core::views::claude_usage_view::ClaudeUsageView;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::readiness_view::ReadinessView;
@@ -192,6 +193,11 @@ impl Scheduler {
     /// if the tasks cannot be read.
     pub fn status(&self) -> Result<SchedulerView, ApiError> {
         let queue = self.queue()?;
+        let logs: Vec<PathBuf> = (self.state().runs.iter())
+            .filter_map(|run| run.log.clone())
+            .collect();
+        self.note_claude_usage(&logs);
+        let claude_usage = self.claude_usage();
         let state = self.state();
         Ok(SchedulerView {
             max_agents: self.inner.max_agents,
@@ -199,7 +205,7 @@ impl Scheduler {
             paused_projects: state.pauses.projects.iter().cloned().collect(),
             usage_limit_resets_at: (state.pauses.usage_limit_wait(self.now()))
                 .map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, true)),
-            claude_usage: self.claude_usage(),
+            claude_usage,
             running: state.runs.iter().map(RunningTaskView::from).collect(),
             queue,
         })
@@ -556,11 +562,17 @@ impl Scheduler {
     }
 
     /// Reads the end of each log and keeps the last usage one says.
-    fn note_claude_usage(&self, logs: &[PathBuf]) {}
+    fn note_claude_usage(&self, logs: &[PathBuf]) {
+        let said = (logs.iter())
+            .filter_map(|log| text_files::tail(log, CLAUDE_USAGE_TAIL_BYTES).ok())
+            .filter_map(|tail| ClaudeUsage::from_log_tail(&tail))
+            .last();
+        self.state().claude_usage = said;
+    }
 
     /// The usage kept, while it holds at `self.now()`.
     fn claude_usage(&self) -> Option<ClaudeUsageView> {
-        None
+        self.state().claude_usage.map(ClaudeUsageView::from)
     }
 
     fn forget_problems(&self, project: Option<&str>) {

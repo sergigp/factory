@@ -39,6 +39,7 @@ use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
     SLUG, clock, initialise_project, now, slug, task_in, with_playbooks, without_playbooks,
 };
+use factory_core::views::claude_usage_view::ClaudeUsageView;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::views::task_view::TaskView;
@@ -1197,6 +1198,33 @@ fn it_should_start_no_agent_until_the_usage_limit_resets() {
 }
 
 #[test]
+fn it_should_report_the_claude_usage_an_agent_at_work_printed() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64)],
+        hold.then(asks_a_human(&tasks)),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    hold.wait_for(1);
+    let status = scheduler.status();
+    hold.release(1);
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            running: vec![running(SLUG)],
+            claude_usage: Some(usage(64)),
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
 fn it_should_stop_the_session_of_a_task_it_halts() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);
@@ -2045,6 +2073,38 @@ fn waits_for_the_usage_limit(scheduler: &Scheduler) -> bool {
         std::thread::yield_now();
     }
     false
+}
+
+/// An agent that writes `lines` to its session's log, then does what
+/// `then` does.
+fn prints(lines: &[&str], then: AgentScript) -> AgentScript {
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    Box::new(move |session| {
+        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+        let mut log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&session.log)
+            .unwrap();
+        std::io::Write::write_all(&mut log, text.as_bytes()).unwrap();
+        then(session)
+    })
+}
+
+/// The line Claude prints when its five-hour usage is `utilization`, which
+/// resets at `RESETS_AT`.
+fn usage_event(utilization: f64) -> String {
+    format!(
+        r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{{"five_hour":{{"utilization":{utilization},"resetsAt":1796412600,"status":"allowed"}}}}}}}}"#
+    )
+}
+
+/// The usage at `percent`, which resets at `RESETS_AT`.
+fn usage(percent: u32) -> ClaudeUsageView {
+    ClaudeUsageView {
+        percent,
+        resets_at: RESETS_AT.to_string(),
+    }
 }
 
 /// An agent whose session hits Claude's usage limit, which resets then.
