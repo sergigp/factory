@@ -10,7 +10,7 @@
 - [x] `it_should_fail_to_report_a_risk_outside_publishing_and_revise`: `risk-not-reportable` and `Phase::reports_risk`.
 - [x] `it_should_fail_to_report_a_complexity_without_its_reason`.
 - [x] `it_should_parse_every_complexity` and `it_should_fail_if_complexity_is_unknown` (complexity.rs).
-- [ ] `it_should_fail_to_report_risk_flags_without_a_complexity`.
+- [x] `it_should_fail_to_report_risk_flags_without_a_complexity`.
 - [ ] `it_should_move_a_task_back_to_review_when_revise_is_done`: revise + done → review in the transition table, risk appended.
 - [ ] `it_should_allow_only_the_transitions_in_the_table` and `it_should_cap_rounds_only_where_an_agent_works` (phase.rs, changed for review/revise/merging).
 - [ ] `it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered`: revise gate contents in `GateChecker`, `checks_for` Revise.

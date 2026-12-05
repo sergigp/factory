@@ -23,7 +23,13 @@ impl RiskReport {
         manual_rollback: bool,
     ) -> Result<Option<Self>, ValidationError> {
         let Some(complexity) = complexity else {
-            return Ok(None);
+            return match reason.is_some() || deploy_steps || manual_rollback {
+                true => Err(ValidationError(
+                    "--complexity-reason, --deploy-steps and --manual-rollback go with --complexity"
+                        .to_string(),
+                )),
+                false => Ok(None),
+            };
         };
         let complexity = Complexity::parse(&complexity)?;
         let reason = reason

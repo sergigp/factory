@@ -929,6 +929,24 @@ fn it_should_fail_to_report_a_complexity_without_its_reason() {
 }
 
 #[test]
+fn it_should_fail_to_report_risk_flags_without_a_complexity() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+    let risk = risk_input(None, None, true);
+
+    let response = api(&dir).execute(&here(&dir), report_done(risk));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "--complexity-reason, --deploy-steps and --manual-rollback go with --complexity"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Publishing)]);
+}
+
+#[test]
 fn it_should_advance_a_task_whose_gate_passes() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
