@@ -301,8 +301,23 @@ export function inProgressSummary(tasks: readonly Task[]): string {
 
 /** "<title> · <phase> · <elapsed>" per task of every project with an agent running, oldest start first, "<project>: " before another project's. */
 export function agentsAtWork(projects: readonly ProjectBoard[], current: string, now: Date): string[] {
-  return [];
+  return projects.flatMap((project) =>
+    project.tasks
+      .filter((task) => task.agent_running)
+      .map((task) => {
+        const prefix = project.name === current ? "" : `${project.name}: `;
+        return `${prefix}${taskHeading(task)} · ${AGENT_PHASE_WORDS[task.phase]} · ${agentElapsed(task, now)}`;
+      }),
+  );
 }
+
+/** The phase an agent works in, as the top bar says it. */
+const AGENT_PHASE_WORDS: Partial<Record<Phase, string>> = {
+  planning: "planning",
+  building: "building",
+  verification: "verifying",
+  publishing: "publishing",
+};
 
 /** "Claude usage: <n>% · resets <time>", or undefined when unknown or past its reset. */
 export function claudeUsageText(usage: ClaudeUsage | null | undefined, now: Date): string | undefined {

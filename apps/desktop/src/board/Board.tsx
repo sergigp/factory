@@ -80,13 +80,11 @@ function AgentsAtWork({ projects, current }: { projects: ProjectBoard[]; current
   const now = useNow();
   const agents = agentsAtWork(projects, current, now);
   return (
-    <span className="agents-at-work muted">
+    <ul className="agents-at-work muted" aria-label="Agents at work">
       {agents.map((agent) => (
-        <span key={agent} className="agent-at-work">
-          {agent}
-        </span>
+        <li key={agent}>{agent}</li>
       ))}
-    </span>
+    </ul>
   );
 }
 

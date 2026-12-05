@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import type { ProjectBoard } from "../api/factory";
+import type { Phase, ProjectBoard, Task } from "../api/factory";
 import {
   READY,
   WITHOUT_PLAYBOOKS,
@@ -89,6 +89,23 @@ it("should show the status first, then the queue, the project menu and the actio
           Node.DOCUMENT_POSITION_FOLLOWING,
     ),
   ).toBe(true);
+});
+
+it("should show each agent at work across every project in the top bar", async () => {
+  const todo: ProjectBoard = {
+    ...(await boardProject("todo-cli")),
+    tasks: [await atWork("todo-cli", "Queue fix", "building", 12)],
+  };
+  const yarrtube: ProjectBoard = {
+    ...(await boardProject("yarrtube")),
+    tasks: [await atWork("yarrtube", "Fix dates", "planning", 3)],
+  };
+  renderInApp(<Board projects={[todo, yarrtube]} project={todo} onProject={() => undefined} />);
+
+  expect(agentsInTopBar()).toEqual([
+    "Queue fix · building · 12 min",
+    "yarrtube: Fix dates · planning · 3 min",
+  ]);
 });
 
 it("should show how many tasks wait in the queue on the queue button", async () => {
@@ -306,6 +323,28 @@ async function allProjects(): Promise<ProjectBoard[]> {
     await boardProject("yarrtube"),
     await boardProject("dotfiles"),
   ];
+}
+
+/** The first task of `project`, titled `title`, with an agent at work in `phase` for `minutes`. */
+async function atWork(project: string, title: string, phase: Phase, minutes: number): Promise<Task> {
+  const [first] = (await boardProject(project)).tasks;
+  return {
+    ...first,
+    title,
+    phase,
+    blocked: null,
+    waits_on: "agent",
+    agent_running: true,
+    agent_started_at: new Date(Date.now() - minutes * 60_000 - 5_000).toISOString(),
+  };
+}
+
+/** What the top bar says of the agents at work, item by item. */
+function agentsInTopBar(): (string | null)[] {
+  const agents = within(screen.getByRole("banner")).getByRole("list", { name: "Agents at work" });
+  return within(agents)
+    .queryAllByRole("listitem")
+    .map((agent) => agent.textContent);
 }
 
 function columnSummary(column: HTMLElement): string {
