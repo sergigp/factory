@@ -14,7 +14,6 @@ import {
   answerText,
   endedLabel,
   historySentence,
-  inProgressSummary,
   isWaitingOnYou,
   moveTone,
   needOf,
@@ -657,36 +656,6 @@ it("should show as it is a history event it does not know", () => {
   expect(
     historySentence(entry("reopened", "closed", "backlog", "by hand")),
   ).toEqual("reopened: by hand.");
-});
-
-it("should say how many tasks are in progress in each phase", () => {
-  const phases: Phase[] = [
-    "backlog",
-    "planning",
-    "ready-to-build",
-    "verification",
-    "publishing",
-    "publishing",
-    "published",
-    "closed",
-    "cancelled",
-  ];
-
-  expect(inProgressSummary(phases.map((phase) => task({ phase })))).toEqual(
-    "5 tasks in progress (1 planning, 1 ready to build, 1 verifying, 2 publishing)",
-  );
-});
-
-it("should say no task is in progress without a breakdown", () => {
-  expect(
-    inProgressSummary([task({ phase: "backlog" }), task({ phase: "closed" })]),
-  ).toEqual("0 tasks in progress");
-});
-
-it("should say a single task in progress in the singular", () => {
-  expect(inProgressSummary([task({ phase: "building" })])).toEqual(
-    "1 task in progress (1 building)",
-  );
 });
 
 it("should say the answer of a question as its option's text or as written", () => {

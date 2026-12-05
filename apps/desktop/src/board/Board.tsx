@@ -6,7 +6,7 @@ import { EmptyProject } from "./EmptyProject";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectNotReady } from "./ProjectNotReady";
 import { TaskCard } from "./TaskCard";
-import { agentsAtWork, claudeUsageText, inProgressSummary, phaseLabel, queueEntry, queueLabel } from "./task-text";
+import { agentsAtWork, claudeUsageText, phaseLabel, queueEntry, queueLabel } from "./task-text";
 import { WaitingStrip } from "./WaitingStrip";
 
 interface Props {
@@ -25,7 +25,6 @@ export function Board({ projects, project, onProject }: Props) {
   return (
     <div className="screen">
       <header className="topbar">
-        {tasks.length > 0 && <span className="muted">{inProgressSummary(tasks)}</span>}
         <AgentsAtWork projects={projects} current={project.name} />
         <span className="grow" />
         <ClaudeUsageLabel usage={status?.claude_usage} />

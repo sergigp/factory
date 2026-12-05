@@ -42,24 +42,16 @@ it("should show a column per phase with its tasks, the latest first", async () =
   ).toBeInTheDocument();
 });
 
-it("should count the tasks in progress by phase and no cancelled tasks", async () => {
+it("should show no task counts in the top bar", async () => {
   const projects = await allProjects();
-  renderInApp(
-    <Board
-      projects={projects}
-      project={projects[0]}
-      onProject={() => undefined}
-    />,
-  );
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
 
-  expect(
-    screen.getByText(
-      "7 tasks in progress (1 planning, 1 ready to build, 4 building, 1 verifying)",
-    ),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "2 cancelled" }),
-  ).not.toBeInTheDocument();
+  const topbar = screen.getByRole("banner");
+  expect([
+    within(topbar).queryByText(/tasks? in progress/),
+    within(topbar).queryByText(/\d+ (planning|building|verifying)\b.*,/),
+    within(topbar).queryByText(/cancelled/),
+  ]).toEqual([null, null, null]);
 });
 
 it("should show the status first, then the queue, the project menu and the actions", async () => {
@@ -74,7 +66,7 @@ it("should show the status first, then the queue, the project menu and the actio
 
   const topbar = screen.getByRole("banner");
   const inOrder = [
-    within(topbar).getByText(/tasks in progress/),
+    within(topbar).getByRole("list", { name: "Agents at work" }),
     await within(topbar).findByRole("button", { name: /^Queue · \d+$/ }),
     within(topbar).getByRole("button", { name: "todo-cli" }),
     within(topbar).getByRole("button", { name: "Settings" }),

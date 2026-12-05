@@ -277,28 +277,6 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
   }
 }
 
-/** The phases a task is in progress in, in phase order, as the board's status says them. */
-const IN_PROGRESS: ReadonlyArray<[Phase, string]> = [
-  ["planning", "planning"],
-  ["ready-to-build", "ready to build"],
-  ["building", "building"],
-  ["verification", "verifying"],
-  ["publishing", "publishing"],
-];
-
-/** "<n> task(s) in progress", plus "(<n> <phase>, …)" in phase order when any is. */
-export function inProgressSummary(tasks: readonly Task[]): string {
-  const breakdown = IN_PROGRESS.map(([phase, words]) => ({
-    words,
-    amount: tasks.filter((task) => task.phase === phase).length,
-  })).filter(({ amount }) => amount > 0);
-  const inProgress = breakdown.reduce((sum, { amount }) => sum + amount, 0);
-  const summary = `${count(inProgress, "task")} in progress`;
-  return breakdown.length === 0
-    ? summary
-    : `${summary} (${breakdown.map(({ words, amount }) => `${amount} ${words}`).join(", ")})`;
-}
-
 /** "<title> · <phase> · <elapsed>" per task of every project with an agent running, oldest start first, "<project>: " before another project's. */
 export function agentsAtWork(projects: readonly ProjectBoard[], current: string, now: Date): string[] {
   return projects
