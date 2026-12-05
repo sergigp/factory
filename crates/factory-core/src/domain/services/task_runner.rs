@@ -1328,6 +1328,57 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_start_a_session_whose_mcp_server_is_gone_naming_its_table() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let config = FactoryConfig {
+            publishing: declared().publishing.with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["gone".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let configs = config_repository(&dir, &config);
+        let readiness = ReadinessChecker::new(
+            "repository".to_string(),
+            dir.paths().root().to_path_buf(),
+            configs.clone(),
+            PlaybookFinder::new(configs.clone(), playbooks_for_every_phase(&dir)),
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(FakeProgramFinder::all()),
+            Arc::new(FakeMcpServerRepository::with(vec![mcp_server("gone")])),
+        );
+        let runner = TaskRunner::new(
+            tasks.clone(),
+            configs,
+            advancer,
+            agents.clone(),
+            Arc::new(FakeMcpServerRepository::empty()),
+            task_log_repository(&dir),
+            readiness,
+            TaskLocks::new(dir.paths()),
+            dir.paths(),
+            clock(),
+        );
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "internal",
+                "MCP server `gone` in `mcp_servers` under [publishing.agent] is not in Claude \
+                 Code's MCP config; add it with `claude mcp add`, or remove it"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Publishing)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
     fn it_should_refuse_to_run_with_a_zero_timeout_in_a_phases_agent_table() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);

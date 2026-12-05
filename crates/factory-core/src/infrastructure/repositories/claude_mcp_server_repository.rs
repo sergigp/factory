@@ -230,6 +230,22 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fail_to_read_a_config_that_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude_config = dir.path().join(CLAUDE_CONFIG);
+        fs::create_dir(&claude_config).unwrap();
+        let repository =
+            ClaudeMcpServerRepository::new(claude_config.clone(), PathBuf::from(REPOSITORY));
+
+        assert_eq!(
+            repository
+                .find("playwright")
+                .map_err(|problem| problem.to_string()),
+            Err(format!("could not read {}", claude_config.display()))
+        );
+    }
+
+    #[test]
     fn it_should_take_the_claude_config_dir_over_home() {
         assert_eq!(
             [
