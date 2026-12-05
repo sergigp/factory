@@ -36,7 +36,7 @@
 - [x] `it_should_fail_to_approve_a_task_outside_review`.
 - [x] `it_should_record_a_finding_in_revise`: findings allowed in revise, `asked_human`.
 - [x] `it_should_fail_to_decide_plan_on_a_finding_in_revise`: `plan-not-allowed`.
-- [ ] `it_should_ask_a_question_in_revise`.
+- [x] `it_should_ask_a_question_in_revise`.
 - [ ] `it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions`: `PhaseInstructions` for revise; write the full `skills/factory-revise/SKILL.md` (outcome table, `factory comment … --reply`, report with complexity; never merge, approve or dismiss).
 - [ ] `it_should_show_the_route_and_next_steps_of_a_task_in_review`: `TaskView` review fields, `waits_on` `pull-request`/`human`, next steps.
 - [ ] `it_should_close_a_task_in_review_whose_pull_request_is_merged`: `Task::close` from review/merging, `TaskCloser::clean_up`.

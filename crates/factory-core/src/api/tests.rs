@@ -1126,6 +1126,34 @@ fn it_should_ask_a_question() {
 }
 
 #[test]
+fn it_should_ask_a_question_in_revise() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Revise)]);
+    let questions = question_repository(&dir, &[]);
+    let command = Command::QuestionAdd {
+        task: task(),
+        question: QuestionInput {
+            question: "What happens to a todo that is already done?".to_string(),
+            context: Some("It decides the exit code scripts rely on.".to_string()),
+            options: vec!["no-op, exit 0".to_string(), "error, exit 1".to_string()],
+            recommendation: "a".to_string(),
+        },
+    };
+    let expected = Question {
+        phase: Phase::Revise,
+        ..question("Q1", QuestionStatus::Open)
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Question(QuestionView::from(expected.clone())))
+    );
+    assert_eq!(questions.list(&slug()).unwrap(), vec![expected]);
+}
+
+#[test]
 fn it_should_record_a_finding() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Verification)]);
