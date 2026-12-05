@@ -34,7 +34,7 @@ it("should show the task's details and its history, the latest first", async () 
 it("should show the slug once if the branch is named like it", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
 
-  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "add-due-dates" } }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "add-due-dates" } }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(taskLines()[1]).toEqual("add-due-dates");
 });
@@ -42,7 +42,7 @@ it("should show the slug once if the branch is named like it", async () => {
 it("should show the branch if it is named otherwise", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
 
-  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "feature/due-dates" } }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "feature/due-dates" } }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(taskLines()[1]).toEqual("add-due-dates · branch feature/due-dates");
 });
@@ -55,7 +55,7 @@ it("should date a history entry from another day", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: null };
 
-  renderInApp(<TaskAside detail={{ ...detail, history: [...detail.history, yesterday] }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, history: [...detail.history, yesterday] }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(within(history()).getAllByRole("listitem")[0]?.firstElementChild?.textContent).toEqual("3 Dec 14:50");
 });
@@ -110,7 +110,7 @@ it("should show the phase of a cancelled task", async () => {
 it("should show the phase without the time if the history does not say when it entered it", async () => {
   const detail = await theFake().task("yarrtube", "subtitle-language-picker");
 
-  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={detail} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(phaseLines()).toEqual(["Publishing"]);
 });
@@ -185,13 +185,13 @@ it("should show the task's images beside it", async () => {
   await theFake().attach("todo-cli", "add-due-dates", image("bug.png"));
   await theFake().attach("todo-cli", "add-due-dates", new File([new Uint8Array([1, 2])], "mockup.jpg", { type: "image/jpeg" }));
   const [withImages, without] = await Promise.all([theFake().task("todo-cli", "add-due-dates"), theFake().task("todo-cli", "archive-done-todos")]);
-  const first = renderInApp(<TaskAside detail={withImages} readiness={READY} onDone={() => {}} />);
+  const first = renderInApp(<TaskAside detail={withImages} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
   const images = within(aside()).getByRole("list", { name: "Images" });
   await waitFor(() => expect(within(images).getAllByRole("img").map((shown) => shown.getAttribute("src"))).toEqual([expect.stringMatching(/^blob:/), expect.stringMatching(/^blob:/)]));
   const shown = within(images).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
   first.unmount();
 
-  renderInApp(<TaskAside detail={without} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={without} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([shown, within(aside()).queryByRole("list", { name: "Images" })]).toEqual([["Open 01-bug.png", "Open 02-mockup.jpg"], null]);
 });
@@ -446,11 +446,11 @@ it("should say beside a queued or paused task what it waits for, with no Start a
   const detail = await theFake().task("todo-cli", "export-list-as-json");
   const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
   const entry = { project: "todo-cli", task: "export-list-as-json", problem: null, usage_limit_resets_at: null };
-  const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: false, place: 2, of: 3 }} onDone={() => {}} />);
+  const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: false, place: 2, of: 3 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
   const queued = moveLines();
   first.unmount();
 
-  renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: true, place: 1, of: 1 }} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: true, place: 1, of: 1 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([queued, moveLines(), screen.queryByRole("button", { name: "Start agent" })]).toEqual([
     ["Waiting for an agent", "2 of 3 in the queue. An agent starts on it when one is free."],
@@ -465,7 +465,7 @@ it("should say a task waits for the usage limit beside the task", async () => {
   const resetsAt = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 19, 30).toISOString();
   const queued = { project: "todo-cli", task: "export-list-as-json", problem: null, paused: false, place: 1, of: 1, usage_limit_resets_at: resetsAt };
 
-  renderInApp(<TaskAside detail={idle} readiness={READY} queued={queued} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={queued} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(moveLines()).toEqual(["Waiting for the usage limit", "No agent starts until the Claude usage limit resets at 19:30."]);
 });
@@ -473,7 +473,7 @@ it("should say a task waits for the usage limit beside the task", async () => {
 it("should say an agent is at work beside the task", async () => {
   const detail = await theFake().task("todo-cli", "export-list-as-json");
 
-  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={detail} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(moveLines()).toEqual(["Agent is building", "This page updates when the agent is done."]);
 });
@@ -594,7 +594,7 @@ it("should show the usage of each phase above the history, with a total", async 
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73)];
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([usageRows(), headings().slice(-2)]).toEqual([
     ["Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63"],
@@ -610,7 +610,7 @@ it("should say the tokens of a phase in thousands and millions", async () => {
     session("building", 60, 0.5, { output_tokens: 323, cache_write_tokens: 848 }),
   ];
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageTokens()).toEqual(["512 output · 1.3M cache write", "60.3k output · 224.8k cache write", "60.8k output · 1.5M cache write"]);
 });
@@ -620,7 +620,7 @@ it("should mark the cost of a phase with a run without a cost yet", async () => 
   const killed: AgentSession = { ...session("building", 10, 0), ended: "the agent was killed", outcome: null, usage: null };
   const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), killed];
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageCosts()).toEqual([
     ["$1.50", null],
@@ -633,7 +633,7 @@ it("should count an agent at work as a run without a cost yet", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const atWork: AgentSession = { ...session("verification", null, 0), ended: null, outcome: null, usage: null };
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions: [atWork] }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions: [atWork] }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageCosts()).toEqual([
     ["$0.00+", "1 run without a cost yet"],
@@ -645,7 +645,7 @@ it("should leave a session without a duration out of the run time", async () => 
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const sessions = [session("planning", 300, 1.5), session("planning", null, 0.5)];
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageRows()).toEqual(["Planning · 5 min · $2.00", "Total · 5 min · $2.00"]);
 });

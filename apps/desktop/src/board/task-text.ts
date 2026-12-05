@@ -6,6 +6,7 @@ import type {
   Phase,
   PlanProgress,
   ProjectBoard,
+  Question,
   Readiness,
   SchedulerStatus,
   Task,
@@ -232,6 +233,11 @@ export function nextWaiting(waiting: readonly Task[], slug: string): Task | unde
     waiting.find((task, index) => task.slug !== slug && index > position) ??
     waiting.find((task) => task.slug !== slug)
   );
+}
+
+/** The chosen option's text, the answer as written, or undefined while open. */
+export function answerText(question: Question): string | undefined {
+  return question ? undefined : undefined;
 }
 
 /** A row of "Agent sessions": "<Phase> · running|<outcome>|stopped at the

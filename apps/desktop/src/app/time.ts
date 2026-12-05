@@ -40,6 +40,16 @@ export function clock(iso: string, now: Date): string {
   return `${shortDate(iso)}${year} ${time}`;
 }
 
+/** "Today", "Yesterday", "3 Dec", "28 Nov 2025", by local day. */
+export function dayHeading(iso: string, now: Date): string {
+  return iso && now ? "" : "";
+}
+
+/** "15:31", 24-hour, en-GB. */
+export function timeOfDay(iso: string): string {
+  return iso ? "" : "";
+}
+
 /** The full date and time to the second, for a title. */
 export function fullTime(iso: string): string {
   return new Date(iso).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "medium" });

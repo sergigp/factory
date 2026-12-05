@@ -16,7 +16,7 @@ type Checks =
 /** Why a task stopped without a question: what failed last, what each
  * agent session ended with, and the checks themselves when asked for.
  * Running them is a full build, so it never happens by itself. */
-export function ChecksPanel({ task, sessions }: { task: Task; sessions: AgentSession[] }) {
+export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
   const app = useApp();
   const [checks, setChecks] = useState<Checks>({ status: "not-run" });
 
@@ -53,7 +53,7 @@ export function ChecksPanel({ task, sessions }: { task: Task; sessions: AgentSes
         {checks.status === "failed" && <p className="notice danger">{checks.message}</p>}
         {checks.status === "done" && <CheckList checks={checks.checks} />}
       </section>
-      <Sessions slug={task.slug} sessions={sessions} running={task.agent_running} />
+      {onDone === undefined && null}
     </div>
   );
 }

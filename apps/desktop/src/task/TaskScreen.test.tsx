@@ -199,7 +199,7 @@ it("should switch between the task and its logs", async () => {
   const views: [string, boolean, boolean][] = [];
   const shown = () =>
     views.push([
-      screen.queryByRole("tablist", { name: "Views" })?.querySelector('[aria-selected="true"]')?.textContent ?? "no tab",
+      screen.queryByRole("tablist", { name: "Task views" })?.querySelector('[aria-selected="true"]')?.textContent ?? "no tab",
       screen.queryByRole("tablist", { name: "Plan files" }) !== null,
       screen.queryByRole("tabpanel", { name: "Logs" }) !== null,
     ]);
@@ -207,13 +207,13 @@ it("should switch between the task and its logs", async () => {
   shown();
   await clickTab(user, "Logs");
   shown();
-  await clickTab(user, "Task");
+  await clickTab(user, "Overview");
   shown();
 
   expect(views).toEqual([
-    ["Task", true, false],
+    ["Overview", true, false],
     ["Logs", false, true],
-    ["Task", true, false],
+    ["Overview", true, false],
   ]);
 });
 

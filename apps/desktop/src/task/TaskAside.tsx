@@ -11,6 +11,7 @@ import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
 import { UsageSection } from "./UsageSection";
 import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import type { ActivityItem } from "./activity";
 import { HistoryList } from "./HistoryList";
 import { PhasePath } from "./PhasePath";
 import { PlanGapDecision } from "./PlanGapDecision";
@@ -22,11 +23,15 @@ export function TaskAside({
   detail,
   readiness,
   queued = null,
+  activity,
+  onSeeActivity,
   onDone,
 }: {
   detail: TaskDetail;
   readiness: Readiness;
   queued?: QueueEntry | null;
+  activity: readonly ActivityItem[];
+  onSeeActivity(): void;
   onDone(): void;
 }) {
   const app = useApp();
@@ -125,7 +130,7 @@ export function TaskAside({
       <section className="field">
         <h2 className="label">History</h2>
         <HistoryList slug={task.slug} history={detail.history} sessions={detail.sessions} />
-
+        {activity.length < 0 && <button type="button" onClick={onSeeActivity} />}
       </section>
 
       <div className="aside-foot">

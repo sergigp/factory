@@ -10,7 +10,7 @@ import { ChecksPanel, Sessions } from "./ChecksPanel";
 const CHECKS = { timeout: 5000 };
 
 it("should say why the task stopped, without running the checks", async () => {
-  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={[]} />);
+  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} onDone={() => {}} />);
 
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Building stopped: building failed its checks 3 times");
   expect(screen.getByText("The last attempt failed: lint.")).toBeInTheDocument();
@@ -20,7 +20,7 @@ it("should say why the task stopped, without running the checks", async () => {
 
 it("should run the checks when asked and show what failed", async () => {
   const user = userEvent.setup();
-  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={[]} />);
+  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} onDone={() => {}} />);
 
   await user.click(screen.getByRole("button", { name: "Run the checks now" }));
 
@@ -42,7 +42,7 @@ it("should run the checks when asked and show what failed", async () => {
 it("should fail to run the checks if the factory refuses", async () => {
   theFake().refuse("gate", new Refusal("the task has no worktree"));
   const user = userEvent.setup();
-  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={[]} />);
+  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} onDone={() => {}} />);
 
   await user.click(screen.getByRole("button", { name: "Run the checks now" }));
 
@@ -56,7 +56,7 @@ it("should list the agent sessions, the latest first, each with its log", async 
     { at: "2026-11-29T10:00:00Z", phase: "building", log: "logs/b.jsonl", ended: "the agent ended", seconds: 75, outcome: "done", usage: null },
   ];
   const user = userEvent.setup();
-  const { asked } = renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={sessions} />);
+  const { asked } = renderInApp(<Sessions slug="shell-completions" sessions={sessions} running={false} />);
 
   const rows = within(screen.getByRole("heading", { name: "Agent sessions" }).closest("section")!).getAllByRole("listitem");
   await user.click(within(rows[1]!).getByRole("button", { name: "Open log" }));
@@ -77,7 +77,7 @@ it("should show each session's outcome", async () => {
   });
   const sessions = [session("logs/a.jsonl", null), session("logs/b.jsonl", "needs-human"), session("logs/c.jsonl", "plan-gap"), session("logs/d.jsonl", "done")];
 
-  renderInApp(<ChecksPanel task={await boardTask("shell-completions")} sessions={sessions} />);
+  renderInApp(<Sessions slug="shell-completions" sessions={sessions} running={false} />);
 
   const rows = within(screen.getByRole("heading", { name: "Agent sessions" }).closest("section")!).getAllByRole("listitem");
   expect(rows.map((row) => row.querySelector(".grow")?.textContent)).toEqual([

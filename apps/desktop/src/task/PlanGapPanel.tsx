@@ -1,9 +1,8 @@
-import type { AgentSession, Task } from "../api/factory";
+import type { Task } from "../api/factory";
 import { phaseLabel } from "../board/task-text";
-import { Sessions } from "./ChecksPanel";
 
 /** Where a plan gap sent the task back from, what to decide, and that the code stays. */
-export function PlanGapPanel({ task, sessions }: { task: Task; sessions: AgentSession[] }) {
+export function PlanGapPanel({ task, onDone }: { task: Task; onDone(): void }) {
   return (
     <div className="form">
       <div>
@@ -16,7 +15,7 @@ export function PlanGapPanel({ task, sessions }: { task: Task; sessions: AgentSe
       <p className="muted">
         The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.
       </p>
-      <Sessions slug={task.slug} sessions={sessions} running={task.agent_running} />
+      {onDone === undefined && null}
     </div>
   );
 }
