@@ -174,6 +174,25 @@ it("should keep the file chosen when the task's need changes", async () => {
   expect(within(change).getByRole("tab", { selected: true }).textContent).toEqual("design.md");
 });
 
+it("should show a plan gap as the question to decide", async () => {
+  await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" });
+  const user = await renderApp();
+
+  await openTask(user, "Give each todo a priority and sort by it.");
+
+  expect([
+    screen.queryByRole("heading", { level: 1 })?.textContent,
+    screen.queryByRole("heading", { name: "To decide" })?.closest("section")?.textContent,
+    screen.queryByText(CODE_KEPT) !== null,
+    screen.queryByRole("button", { name: "Run the checks now" }),
+  ]).toEqual([
+    "Sent back from Verification: the plan must change",
+    "To decidethe plan must answer: The flag is --priority, the plan says --prio",
+    true,
+    null,
+  ]);
+});
+
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");
@@ -219,6 +238,8 @@ it("should go back to the board", async () => {
 
   expect(asked.routes).toEqual([{ name: "board" }]);
 });
+
+const CODE_KEPT = "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.";
 
 /** Clicks the tab named `name`, if there is one. */
 async function clickTab(user: UserEvent, name: string) {

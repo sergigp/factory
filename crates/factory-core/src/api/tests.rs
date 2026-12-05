@@ -36,7 +36,7 @@ use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
-use crate::domain::worktree::worktree::Worktree;
+use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
 use crate::infrastructure::repositories::file_attachment_repository::{
@@ -73,6 +73,7 @@ use crate::views::init_view::InitView;
 use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogSummaryView, LogView};
 use crate::views::phase_clock_view::PhaseClockView;
+use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
 use crate::views::plan_view::{PlanFileView, PlanView};
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
@@ -1432,6 +1433,126 @@ fn it_should_start_the_phase_clock_stopped_after_a_plan_gap() {
 }
 
 #[test]
+fn it_should_say_where_a_plan_gap_sent_the_task_back_from() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[reported_in(Phase::Building, Outcome::PlanGap, Some(GAP))],
+    );
+    let api = api(&dir);
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    let stored = tasks.list().unwrap().remove(0);
+
+    let response = api.query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
+            playbook_problem: Some(NO_PLANNING_PLAYBOOK.to_string()),
+            plan_gap: Some(PlanGapView {
+                from: "building".to_string(),
+                reason: Some(GAP.to_string()),
+            }),
+            ..TaskView::from(stored)
+        }))
+    );
+}
+
+#[test]
+fn it_should_give_no_plan_gap_once_the_task_is_answered() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[reported_in(Phase::Building, Outcome::PlanGap, Some(GAP))],
+    );
+    let api = api(&dir);
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    api.execute(
+        &here(&dir),
+        Command::Answer {
+            task: task(),
+            answers: vec![],
+            decisions: vec![],
+            comment: Some("store dates as UTC".to_string()),
+        },
+    )
+    .unwrap();
+    let stored = tasks.list().unwrap().remove(0);
+
+    let response = api.query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
+            playbook_problem: Some(NO_PLANNING_PLAYBOOK.to_string()),
+            plan_gap: None,
+            ..TaskView::from(stored)
+        }))
+    );
+}
+
+#[test]
+fn it_should_give_no_plan_gap_if_the_task_is_blocked_for_another_reason() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(
+        &dir,
+        &[Task {
+            worktree_path: Some("/worktrees/add-due-dates".to_string()),
+            ..reported_in(Phase::Building, Outcome::PlanGap, Some(GAP))
+        }],
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![]).without_worktree()),
+            ..ports(&dir)
+        },
+    );
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+    api.execute(
+        &here(&dir),
+        Command::Answer {
+            task: task(),
+            answers: vec![],
+            decisions: vec![],
+            comment: None,
+        },
+    )
+    .unwrap();
+    run(&api, &dir).unwrap();
+    let stored = tasks.list().unwrap().remove(0);
+
+    let response = api.query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
+            playbook: Some(
+                playbook(&dir, "openspec-plan", Phase::Planning)
+                    .path
+                    .display()
+                    .to_string()
+            ),
+            blocked: Some(MISSING_WORKTREE.to_string()),
+            plan_gap: None,
+            ..TaskView::from(stored)
+        }))
+    );
+}
+
+#[test]
 fn it_should_give_no_phase_clock_outside_the_phases_an_agent_works_in() {
     let dir = TestFactoryDir::new();
     let planned = task_in(Phase::ReadyToBuild);
@@ -2591,6 +2712,13 @@ const AT: &str = "2026-01-01T00:00:00+00:00";
 
 /// When a clock an hour ahead of the tasks' says it is.
 const LATER: &str = "2026-01-01T01:00:00+00:00";
+
+/// Why a task in planning has no playbook in a project with none.
+const NO_PLANNING_PLAYBOOK: &str =
+    "no playbook declared for planning; set `playbook` under [planning] in the config";
+
+/// Why an agent sent a task back to planning.
+const GAP: &str = "the plan never says how dates are stored";
 /// Why a task in planning cannot run in a project with no playbooks.
 const NOT_READY: &str = "project 'repository' is not ready: no playbook declared for planning; set \
                          `playbook` under [planning] in the config; no playbook declared for \

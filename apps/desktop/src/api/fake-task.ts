@@ -8,6 +8,7 @@ import {
   type Outcome,
   type Phase,
   type PlanFile,
+  type PlanGap,
   type Question,
   type Task,
   type TaskDetail,
@@ -158,14 +159,15 @@ export function answer(fake: FakeTask, given: Answer, now: Date): FakeTask {
   const questions = fake.questions.map((question) => answered(question, given));
   const findings = fake.findings.map((finding) => decided(finding, given));
   const undecided = findings.filter((finding) => finding.status === "needs-decision").length;
-  const planGap = findings.some((finding) => finding.status === "plan-gap" && given.findings[finding.id] === "plan");
+  const planGaps = findings.filter((finding) => finding.status === "plan-gap" && given.findings[finding.id] === "plan");
   const note = answerNote(fake, given);
   const next = { ...fake, questions, findings };
   if (undecided > 0) {
     return record(next, "decided", fake.task.phase, note, now);
   }
   const unblocked = { ...next, task: { ...next.task, blocked: null, failed_gates: 0, failed_checks: null } };
-  return record(unblocked, "answered", planGap ? "planning" : fake.task.phase, note, now);
+  const resumed = record(unblocked, "answered", fake.task.phase, note, now);
+  return planGaps.length > 0 ? sentBackForPlanGap(resumed, planGaps, now) : resumed;
 }
 
 export function close(fake: FakeTask, now: Date): FakeTask {
@@ -239,7 +241,10 @@ export function startAgent(fake: FakeTask, now: Date): FakeTask {
   if (fake.task.agent_running) {
     throw new Refusal(`an agent is already running task '${fake.task.slug}'`);
   }
-  return settle({ ...fake, task: { ...fake.task, agent_running: true, updated_at: now.toISOString() } });
+  const phase = fake.task.phase;
+  const open: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ended: null, seconds: null, outcome: null, usage: null };
+  const started = record({ ...fake, sessions: [...fake.sessions, open] }, "agent started", phase, null, now);
+  return settle({ ...started, task: { ...started.task, agent_running: true } });
 }
 
 /** What the fake agent of the task's phase leaves behind when it ends. */
@@ -325,6 +330,7 @@ export function settle(fake: FakeTask): FakeTask {
       waits_on,
       open_questions: fake.questions.filter((question) => question.status === "open").length,
       findings_awaiting_decision: fake.findings.filter((finding) => finding.status === "needs-decision").length,
+      plan_gap: planGapOf(fake),
     },
   };
 }
@@ -352,9 +358,36 @@ function session(fake: FakeTask, phase: Phase, outcome: Outcome, now: Date): Fak
   if (open && open.ended === null && open.phase === phase) {
     return { ...fake, sessions: [...fake.sessions.slice(0, -1), { ...open, ...ending }] };
   }
-  const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
-  const entry: AgentSession = { at: now.toISOString(), phase, log: `logs/${stamp}-${phase}.jsonl`, ...ending };
+  const entry: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ...ending };
   return { ...fake, sessions: [...fake.sessions, entry] };
+}
+
+/** The name of the log of a session started at `now`, as the factory names it. */
+function logName(now: Date, phase: Phase): string {
+  const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
+  return `logs/${stamp}-${phase}.jsonl`;
+}
+
+/** What the agent of the phase does with a finding decided as "change the
+ * plan": it reports a plan gap, and the factory sends the task back to
+ * planning, blocked by it. */
+function sentBackForPlanGap(fake: FakeTask, planGaps: Finding[], now: Date): FakeTask {
+  const reason = `the plan must answer: ${planGaps.map((finding) => finding.summary).join("; ")}`;
+  const reported = record(fake, "reported plan-gap", fake.task.phase, reason, now);
+  const blocked = { ...reported, task: { ...reported.task, blocked: planGapReason(reason) } };
+  return record(blocked, "plan-gap", "planning", reason, now);
+}
+
+/** What `blocked` says while a plan gap with this reason blocks a task. */
+function planGapReason(reason: string | null): string {
+  return reason === null ? "plan gap" : `plan gap: ${reason}`;
+}
+
+/** The plan gap blocking the task, as the factory derives it: the latest
+ * phase move is a plan gap, and `blocked` is still what it set. */
+function planGapOf(fake: FakeTask): PlanGap | null {
+  const move = [...fake.history].reverse().find((entry) => entry.from !== entry.to);
+  return move?.event === "plan-gap" && fake.task.blocked === planGapReason(move.note) ? { from: move.from, reason: move.note } : null;
 }
 
 function block(fake: FakeTask, reason: string, now: Date): FakeTask {

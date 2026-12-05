@@ -705,6 +705,29 @@ textarea.input {
   white-space: nowrap;
 }
 
+.history .link {
+  padding: 0;
+  font-size: inherit;
+}
+
+.phase-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phase-path li + li {
+  padding-left: 4px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.phase-path li[aria-current="step"] {
+  font-weight: 600;
+}
+
 .when {
   flex: none;
   width: 52px;

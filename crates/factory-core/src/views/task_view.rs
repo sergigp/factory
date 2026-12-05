@@ -6,6 +6,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::views::attachment_view::AttachmentView;
 use crate::views::phase_clock_view::PhaseClockView;
+use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
 
 /// The narrowest the slug column of a task list gets.
@@ -55,6 +56,10 @@ pub struct TaskView {
     /// The time in the phase while not blocked; null where no agent works.
     #[serde(default)]
     pub phase_clock: Option<PhaseClockView>,
+    /// Where a plan gap sent the task back from, and why, while it blocks
+    /// the task; null otherwise.
+    #[serde(default)]
+    pub plan_gap: Option<PlanGapView>,
     /// How many questions wait for a human. Only `factory list` and
     /// `factory status` fill it in.
     pub open_questions: usize,
@@ -104,6 +109,7 @@ impl From<Task> for TaskView {
             agent_running: false,
             agent_started_at: None,
             phase_clock: task.phase_clock().map(PhaseClockView::from),
+            plan_gap: task.plan_gap().map(PlanGapView::from),
             open_questions: 0,
             findings_awaiting_decision: 0,
             plan_progress: None,

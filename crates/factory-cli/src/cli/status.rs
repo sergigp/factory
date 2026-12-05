@@ -66,6 +66,7 @@ mod tests {
                     seconds: 0,
                     since: Some("2026-01-01T00:00:00+00:00".to_string()),
                 }),
+                plan_gap: None,
                 open_questions: 0,
                 findings_awaiting_decision: 0,
                 plan_progress: None,

@@ -8,6 +8,7 @@ use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
 use super::phase::Phase;
 use super::phase_clock::PhaseClock;
+use super::plan_gap::PlanGap;
 use super::report::Report;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
@@ -291,6 +292,23 @@ impl Task {
         self.phase
             .has_playbook()
             .then(|| PhaseClock::replay(self.phase, &self.history))
+    }
+
+    /// The plan gap blocking the task: its latest phase move is a
+    /// `plan-gap` entry and `blocked` is still `plan_gap_reason(<its note>)`.
+    pub fn plan_gap(&self) -> Option<PlanGap> {
+        self.history
+            .iter()
+            .rev()
+            .find(|entry| entry.from != entry.to)
+            .filter(|entry| {
+                entry.event == Outcome::PlanGap.as_str()
+                    && self.blocked == Some(plan_gap_reason(entry.note.clone()))
+            })
+            .map(|entry| PlanGap {
+                from: entry.from,
+                reason: entry.note.clone(),
+            })
     }
 
     /// Fails if the next move is not an agent's, saying why there is

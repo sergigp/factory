@@ -78,7 +78,7 @@ function WaitingCard({ task, readiness }: { task: Task; readiness: Readiness }) 
             Start agent
           </button>
         )}
-        {need === "findings" && (
+        {(need === "findings" || need === "plan-gap") && (
           <button type="button" className="button primary" onClick={open}>
             Decide
           </button>

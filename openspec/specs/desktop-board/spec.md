@@ -73,11 +73,15 @@ The board SHALL show one column per phase in the order Backlog, Planning, Ready 
 - **THEN** the Closed column is headed "Closed · 5" and holds the five cards, latest update first
 
 ### Requirement: What a task waits for
-The app SHALL derive each task's need, first match wins: closed or cancelled → nothing; blocked with open questions → questions; blocked with findings awaiting decision → findings; other blocked → blocked; backlog → start; ready-to-build → plan; published → merge; else agent if an agent is running, not-ready if its project is not ready, and otherwise from the scheduler's queue entry for the task (see `scheduler`): agent-idle if it has a problem, paused if it is paused, limited if the scheduler's `usage_limit_resets_at` is set, queued if it is there, agent-idle if it is not there or the scheduler's status cannot be read. A task SHALL count as waiting on the human when its need is questions, findings, blocked, plan, not-ready or agent-idle.
+The app SHALL derive each task's need, first match wins: closed or cancelled → nothing; blocked with open questions → questions; blocked with findings awaiting decision → findings; blocked with a `plan_gap` → plan-gap; other blocked → blocked; backlog → start; ready-to-build → plan; published → merge; else agent if an agent is running, not-ready if its project is not ready, and otherwise from the scheduler's queue entry for the task (see `scheduler`): agent-idle if it has a problem, paused if it is paused, limited if the scheduler's `usage_limit_resets_at` is set, queued if it is there, agent-idle if it is not there or the scheduler's status cannot be read. A task SHALL count as waiting on the human when its need is questions, findings, plan-gap, blocked, plan, not-ready or agent-idle. A task without `plan_gap` (as from a server older than the field) SHALL be read as having none.
 
 #### Scenario: Blocked with questions
 - **WHEN** a task is blocked and has 2 open questions and findings to decide
 - **THEN** its need is questions
+
+#### Scenario: Blocked by a plan gap
+- **WHEN** a planning task is blocked, has no open questions and its `plan_gap` is `{ "from": "building", "reason": R }`
+- **THEN** its need is plan-gap and it waits on the human
 
 #### Scenario: Agent's move with no agent
 - **WHEN** a building task is not blocked, no agent runs for it, its project is ready and the scheduler does not list it
@@ -107,8 +111,8 @@ The app SHALL derive each task's need, first match wins: closed or cancelled →
 The app SHALL say where a task stands in one line according to its need. When the task's phase time is known, the line SHALL end with " · <phase time>", the phase time being the task's `phase_clock` `seconds` plus, while its `since` is set, the time since `since`. A task blocked on a human therefore shows a time that does not move until a human answers. The line SHALL be in the human's tone for a need that waits on the human, in the agent's tone (blue) only for an agent at work, and in the neutral tone otherwise, a queued task included.
 
 #### Scenario: Status lines
-- **WHEN** a task's need is questions, findings, blocked, plan, agent, not-ready, agent-idle, queued, paused, merge or start, and its phase time is not known
-- **THEN** its status reads respectively "Waiting on you: <n> question(s)", "Waiting on you: <n> finding(s) to decide", "Waiting on you: <blocked reason>", "Waiting on you: approve the plan", "Agent is planning|building|verifying|opening the pull request" (by phase), "Waiting on you: the project is not ready", "Waiting on you: no agent is running", "Waiting for an agent: <i> of <n> in the queue", "Waiting: the scheduler is paused", "Pull request is open. Review and merge it on GitHub.", "Not started"
+- **WHEN** a task's need is questions, findings, plan-gap, blocked, plan, agent, not-ready, agent-idle, queued, paused, merge or start, and its phase time is not known
+- **THEN** its status reads respectively "Waiting on you: <n> question(s)", "Waiting on you: <n> finding(s) to decide", "Waiting on you: decide how the plan changes", "Waiting on you: <blocked reason>", "Waiting on you: approve the plan", "Agent is planning|building|verifying|opening the pull request" (by phase), "Waiting on you: the project is not ready", "Waiting on you: no agent is running", "Waiting for an agent: <i> of <n> in the queue", "Waiting: the scheduler is paused", "Pull request is open. Review and merge it on GitHub.", "Not started"
 
 #### Scenario: Queued in the neutral tone
 - **WHEN** a building task is second of two in the scheduler's queue and no agent runs for it
@@ -225,6 +229,10 @@ Each waiting card SHALL say why it waits and offer the move for its need. "Start
 #### Scenario: Findings
 - **WHEN** a task waits on 1 finding
 - **THEN** its card says "Verification found 1 thing that needs your decision." and offers "Decide"
+
+#### Scenario: Plan gap
+- **WHEN** a task's need is plan-gap and its `plan_gap` says it was sent back from verification
+- **THEN** its card says "Sent back from Verification: the plan must change." and offers "Decide", and no "Open worktree"
 
 #### Scenario: Plan
 - **WHEN** a task's plan waits for approval

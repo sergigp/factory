@@ -10,7 +10,10 @@ import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
 import { UsageSection } from "./UsageSection";
-import { agentStatus, historyLine, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import { HistoryList } from "./HistoryList";
+import { PhasePath } from "./PhasePath";
+import { PlanGapDecision } from "./PlanGapDecision";
 import { TaskImages } from "./TaskImages";
 
 /** Beside a task: the human's move if there is one here, the task's
@@ -39,6 +42,11 @@ export function TaskAside({
     <aside className="split-aside">
       <PhaseSection detail={detail} readiness={readiness} queued={queued} />
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
+      {need === "plan-gap" && (
+        <Move tone={tone} title="Your decision">
+          <PlanGapDecision slug={task.slug} onDone={onDone} />
+        </Move>
+      )}
       {need === "blocked" && <Comment slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />}
       {need === "start" && (
         <Move tone={tone} title="Your move">
@@ -116,27 +124,8 @@ export function TaskAside({
 
       <section className="field">
         <h2 className="label">History</h2>
-        <ol className="history">
-          {[...detail.history].reverse().map((entry, index) => {
-            const line = historyLine(entry);
-            return (
-              <li key={`${entry.at}-${index}`}>
-                <span className="when muted">{clock(entry.at, now)}</span>
-                <span>
-                  {line.text}
-                  {line.log !== undefined && (
-                    <>
-                      {" "}
-                      <button type="button" className="link" onClick={() => app.show({ name: "log", slug: task.slug, log: line.log ?? "" })}>
-                        Open log
-                      </button>
-                    </>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <HistoryList slug={task.slug} history={detail.history} sessions={detail.sessions} />
+
       </section>
 
       <div className="aside-foot">
@@ -184,6 +173,7 @@ function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readi
     <section className="field" aria-label="Phase">
       <span className={`pill phase-label tone-${tone}`}>{phaseLabel(task.phase)}</span>
       {enteredAt !== undefined && <span className="small muted">In this phase: {timeInPhase(enteredAt, now)}</span>}
+      <PhasePath history={detail.history} />
     </section>
   );
 }

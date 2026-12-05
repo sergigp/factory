@@ -6,6 +6,7 @@ import { isWaitingOnYou, needOf, nextWaiting, queueEntry, taskHeading, type Queu
 import { ChecksPanel, Sessions } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
+import { PlanGapPanel } from "./PlanGapPanel";
 import { PlanViewer } from "./PlanViewer";
 import { QuestionsPanel } from "./QuestionsPanel";
 import { TaskAside } from "./TaskAside";
@@ -135,6 +136,8 @@ function TaskMain({ detail, readiness, queued, onDone }: { detail: TaskDetail; r
       return <QuestionsPanel task={task} questions={detail.questions} onDone={onDone} />;
     case "findings":
       return <FindingsPanel task={task} findings={detail.findings} onDone={onDone} />;
+    case "plan-gap":
+      return <PlanGapPanel task={task} sessions={detail.sessions} />;
     case "blocked":
       return <ChecksPanel task={task} sessions={detail.sessions} />;
     case "plan":

@@ -16,6 +16,7 @@ export type Need =
   | "start"
   | "questions"
   | "findings"
+  | "plan-gap"
   | "blocked"
   | "plan"
   | "agent"
@@ -133,7 +134,9 @@ export function needOf(
       ? "questions"
       : task.findings_awaiting_decision > 0
         ? "findings"
-        : "blocked";
+        : task.plan_gap
+          ? "plan-gap"
+          : "blocked";
   }
   if (task.phase === "backlog") {
     return "start";
@@ -179,6 +182,7 @@ export function needWaitsOnYou(need: Need): boolean {
   return [
     "questions",
     "findings",
+    "plan-gap",
     "blocked",
     "plan",
     "not-ready",
@@ -202,6 +206,7 @@ const MOVE_TONES: Record<Need, Tone> = {
   start: "human",
   questions: "human",
   findings: "human",
+  "plan-gap": "human",
   blocked: "human",
   plan: "human",
   agent: "agent",
@@ -261,28 +266,6 @@ function failure(ended: string | null): string {
   return ended === "the agent ended" ? "ended without reporting an outcome" : ended.replace(/^the agent /, "");
 }
 
-/** A history entry as its sentence without "; its log is <path>", and the
- * log's name (the path's last part) when its note names one. */
-export interface HistoryLine {
-  readonly text: string;
-  readonly log: string | undefined;
-}
-
-export function historyLine(entry: HistoryEntry): HistoryLine {
-  const at = entry.note?.lastIndexOf(LOG_IS) ?? -1;
-  if (entry.note === null || at < 0) {
-    return { text: historySentence(entry), log: undefined };
-  }
-  const path = entry.note.slice(at + LOG_IS.length);
-  return {
-    text: historySentence({ ...entry, note: entry.note.slice(0, at) }),
-    log: path.split("/").pop(),
-  };
-}
-
-/** How the factory ends a history note that names an agent's log. */
-const LOG_IS = "; its log is ";
-
 /** Where the task stands, in one sentence, ending with the task's phase time when it is known. */
 export function statusOf(
   task: Task,
@@ -301,6 +284,8 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
       return `The planner has ${count(task.open_questions, "question")} for you.`;
     case "findings":
       return `Verification found ${count(task.findings_awaiting_decision, "thing")} that ${task.findings_awaiting_decision === 1 ? "needs" : "need"} your decision.`;
+    case "plan-gap":
+      return `Sent back from ${phaseLabel(task.plan_gap?.from ?? task.phase)}: the plan must change.`;
     case "plan":
       return "The plan is written and needs your approval before anything is built.";
     case "not-ready":
@@ -496,6 +481,8 @@ function needStatus(
         text: `Waiting on you: ${count(task.findings_awaiting_decision, "finding")} to decide`,
         tone: "human",
       };
+    case "plan-gap":
+      return { text: "Waiting on you: decide how the plan changes", tone: "human" };
     case "blocked":
       return { text: `Waiting on you: ${task.blocked}`, tone: "human" };
     case "plan":

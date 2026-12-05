@@ -130,6 +130,8 @@ export function seedProjects(now: Date): FakeProject[] {
         ]),
         history: [
           entry(days(1), "created", "backlog", "backlog"),
+          entry(ago(80), "started", "backlog", "planning"),
+          entry(ago(65), "done", "planning", "ready-to-build", "checks passed"),
           entry(ago(55), "approved", "ready-to-build", "building"),
           entry(ago(27), "done", "building", "verification", "checks passed"),
           entry(ago(9), "needs-human", "verification", "verification", "2 findings need a decision"),

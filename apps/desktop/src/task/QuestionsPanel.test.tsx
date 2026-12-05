@@ -49,7 +49,7 @@ it("should send the answers chosen and resume planning", async () => {
     ["Q3", "answered", "The flag, and warn"],
     ["Q4", "answered", "Only the sort order"],
   ]);
-  expect(detail.history[detail.history.length - 1]?.note).toEqual("Q2, Q3, Q4; Keep it small");
+  expect([...detail.history].reverse().find((entry) => entry.event === "answered")?.note).toEqual("Q2, Q3, Q4; Keep it small");
 });
 
 it("should send answers with the images picked", async () => {
