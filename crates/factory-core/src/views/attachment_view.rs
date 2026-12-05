@@ -54,3 +54,34 @@ impl fmt::Display for AttachmentContentView {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_show_an_attachment_with_its_path() {
+        let view = AttachmentView {
+            name: "01-bug.png".to_string(),
+            media_type: "image/png".to_string(),
+            bytes: 4,
+            path: "/factory/tasks/t/attachments/01-bug.png".to_string(),
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "attached 01-bug.png: /factory/tasks/t/attachments/01-bug.png\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_an_attachment_content_with_its_media_type_and_size() {
+        let view = AttachmentContentView {
+            name: "01-bug.png".to_string(),
+            media_type: "image/png".to_string(),
+            content: vec![1, 2, 3],
+        };
+
+        assert_eq!(view.to_string(), "01-bug.png (image/png, 3 bytes)\n");
+    }
+}
