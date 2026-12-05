@@ -25,6 +25,8 @@ pub struct RunEvents<'a> {
     accepted: Cell<Option<Sender<Result<(), ApiError>>>>,
     /// Whether the run held the task, which readers then saw run.
     held: Cell<bool>,
+    /// Whether a watch of the run changed the task.
+    watched: Cell<bool>,
 }
 
 impl<'a> RunEvents<'a> {
@@ -38,12 +40,17 @@ impl<'a> RunEvents<'a> {
             key,
             accepted: Cell::new(Some(accepted)),
             held: Cell::new(false),
+            watched: Cell::new(false),
         }
     }
 
     /// The run is over. If it never said it was accepted, how it ended is
-    /// its first word.
+    /// its first word. Whoever follows a run whose watch changed the task
+    /// is told to look again: the task is nobody's now.
     pub fn run_ended(&self, ended: Result<(), ApiError>) {
+        if ended.is_ok() && self.watched.get() {
+            self.publish(EventKind::Changed);
+        }
         self.answer(ended);
     }
 
@@ -93,6 +100,14 @@ impl RunObserver for RunEvents<'_> {
         self.scheduler.session_started(self.key, log.to_path_buf());
         self.publish(EventKind::Changed);
         self.publish(EventKind::AgentStarted);
+    }
+
+    /// The run watched the task's pull request: `changed` is published
+    /// once the run is over.
+    fn watched(&self, task: &Task) {
+        self.watched.set(true);
+        self.scheduler
+            .publish_wait(self.key, task.waits_on() == HUMAN);
     }
 
     /// The task may be a human's now by the agent's own word, which the

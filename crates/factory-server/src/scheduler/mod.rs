@@ -831,7 +831,7 @@ impl Scheduler {
     ) -> Result<(), ApiError> {
         let services = self.inner.api.open(&starting.project)?;
         if starting.requested {
-            services.finder.find(slug)?.ensure_waits_on_agent()?;
+            services.finder.find(slug)?.ensure_runnable()?;
         }
         services.runner.run(slug, events)?;
         Ok(())

@@ -87,8 +87,8 @@
 - [x] `it_should_print_each_comment_with_its_outcome` (cli/comments.rs).
 - [x] `it_should_print_the_task_with_its_route` and `it_should_fail_if_the_route_is_unknown` (cli/route.rs).
 - [x] `it_should_approve_a_task_in_review` (cli/approve.rs).
-- [ ] `it_should_watch_a_task_in_review_at_once` (cli/run.rs).
-- [ ] `it_should_follow_a_task_through_review_until_it_is_closed` (cli/run.rs).
+- [x] `it_should_watch_a_task_in_review_at_once` (cli/run.rs).
+- [x] `it_should_follow_a_task_through_review_until_it_is_closed` (cli/run.rs).
 - [x] `it_should_show_the_review_and_merging_config` (cli/config.rs, `ConfigView` fields).
 - [ ] `it_should_answer_every_command_as_the_api_does` (http_transport.rs, extended with comment, comments, route, approve, report risk).
 - [ ] `should show the review, revise and merging columns` (Board.test.tsx): `PHASES`.

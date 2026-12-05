@@ -16,11 +16,14 @@ use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeR
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
+use factory_core::domain::worktree::worktree::Worktree;
 use factory_core::infrastructure::repositories::claude_agent_runner::{
     AgentScript, InMemoryAgentRunner,
 };
 use factory_core::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
 use factory_core::infrastructure::repositories::file_task_repository::FileTaskRepository;
+use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 pub use factory_core::test_support::*;
 use factory_core::wiring::{Ports, TestWiring};
@@ -114,6 +117,31 @@ pub fn client_of(server: &RunningServer, project: ProjectSelector) -> Client {
 pub fn api_with_agents(dir: &TestFactoryDir, agents: &Arc<InMemoryAgentRunner>) -> Api {
     let ports = Ports {
         agents: agents.clone(),
+        ..ports(dir)
+    };
+    Api::over(Arc::new(TestWiring::new(
+        dir.home(),
+        dir.paths().root(),
+        ports,
+    )))
+}
+
+/// The factory of the repository in `dir`, whose agents are `agents` and
+/// whose pull requests are `pull_requests`, with the task's worktree
+/// clean and at `FAKE_HEAD`, as a server serves it.
+pub fn api_reviewing(
+    dir: &TestFactoryDir,
+    agents: &Arc<InMemoryAgentRunner>,
+    pull_requests: Arc<FakePullRequestRepository>,
+) -> Api {
+    let ports = Ports {
+        agents: agents.clone(),
+        pull_requests,
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
         ..ports(dir)
     };
     Api::over(Arc::new(TestWiring::new(

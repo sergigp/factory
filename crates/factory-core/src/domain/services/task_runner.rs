@@ -131,6 +131,7 @@ impl TaskRunner {
         loop {
             if task.waits_on_pull_request() {
                 task = self.watcher.watch(&task.slug)?;
+                observer.watched(&task);
                 if task.waits_on_pull_request() {
                     break;
                 }
