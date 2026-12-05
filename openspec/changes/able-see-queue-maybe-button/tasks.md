@@ -37,8 +37,8 @@
 
 ## Adapters
 
-- [ ] `it_should_find_the_queue_order_that_was_saved` (`file_pause_repository.rs`): exact JSON with `queue_order`.
-- [ ] `it_should_find_no_queue_order_in_a_file_of_an_earlier_version` (`file_pause_repository.rs`).
+- [x] `it_should_find_the_queue_order_that_was_saved` (`file_pause_repository.rs`): exact JSON with `queue_order`.
+- [x] `it_should_find_no_queue_order_in_a_file_of_an_earlier_version` (`file_pause_repository.rs`).
 - [ ] `it("should move a task in the queue")` (`http-factory.test.ts`): the request sent.
 - [ ] `it("should move a task in the queue")` (`fake-factory.test.ts`): the fake applies the order to the queue it answers.
 - [ ] `it("should fail to move a task that is not in the queue")` (`fake-factory.test.ts`).
