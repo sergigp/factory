@@ -248,6 +248,8 @@ pub struct FakePullRequestRepository {
     failing_merge: Option<String>,
     /// Why replying fails, if it does.
     failing_reply: Option<String>,
+    /// The first merge method the repository allows.
+    merge_method: Option<MergeMethod>,
     pull_requests: std::sync::Mutex<Vec<(TaskSlug, PullRequest)>>,
     reviews: std::sync::Mutex<Vec<(TaskSlug, PullRequestReview)>>,
     merges: std::sync::Mutex<Vec<(PullRequest, MergeMethod)>>,
@@ -265,6 +267,7 @@ impl FakePullRequestRepository {
             failing_close: None,
             failing_merge: None,
             failing_reply: None,
+            merge_method: Some(MergeMethod::Squash),
             pull_requests: std::sync::Mutex::new(vec![]),
             reviews: std::sync::Mutex::new(vec![]),
             merges: std::sync::Mutex::new(vec![]),
@@ -287,6 +290,14 @@ impl FakePullRequestRepository {
     pub fn failing_merge(self, problem: &str) -> Self {
         Self {
             failing_merge: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// A repository whose first allowed merge method is `method`.
+    pub fn allowing(self, method: MergeMethod) -> Self {
+        Self {
+            merge_method: Some(method),
             ..self
         }
     }
@@ -413,7 +424,7 @@ impl PullRequestRepository for FakePullRequestRepository {
     }
 
     fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>> {
-        Ok(Some(MergeMethod::Squash))
+        Ok(self.merge_method)
     }
 
     fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()> {

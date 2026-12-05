@@ -40,41 +40,41 @@
 - [x] `it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions`: `PhaseInstructions` for revise; write the full `skills/factory-revise/SKILL.md` (outcome table, `factory comment … --reply`, report with complexity; never merge, approve or dismiss).
 - [x] `it_should_show_the_route_and_next_steps_of_a_task_in_review`: `TaskView` review fields, `waits_on` `pull-request`/`human`, next steps.
 - [x] `it_should_close_a_task_in_review_whose_pull_request_is_merged`: `Task::close` from review/merging, `TaskCloser::clean_up`.
-- [ ] `it_should_leave_a_task_unchanged_while_ci_runs` (pull_request_watcher.rs): watch skeleton, `ReviewVerdict::of` waiting on checks.
-- [ ] `it_should_send_a_task_to_revise_for_a_comment_waiting_for_an_outcome`: unseen comments stored, `send_to_revise`.
-- [ ] `it_should_send_a_task_to_revise_for_changes_requested`.
-- [ ] `it_should_send_a_task_to_revise_for_conflicts`.
-- [ ] `it_should_send_a_task_to_revise_for_red_ci`.
-- [ ] `it_should_send_a_task_to_revise_once_for_several_reasons`: history `revise: rebase, ci, comments`, round stamping.
-- [ ] `it_should_order_revise_reasons_rebase_ci_comments` (review_verdict.rs).
-- [ ] `it_should_rebase_and_push_a_task_that_is_only_behind`: `Behind` verdict, `Task::rebased`.
-- [ ] `it_should_send_a_task_to_revise_if_its_rebase_stops`.
-- [ ] `it_should_not_wait_on_a_comment_with_an_outcome_or_a_factory_reply`.
-- [ ] `it_should_wait_on_a_new_comment_in_an_answered_thread`.
-- [ ] `it_should_decide_the_route_when_it_first_sees_the_task`: `RouteDecider::decide`, `with_route`, label.
-- [ ] `it_should_decide_auto_if_no_rule_applies` (route.rs).
-- [ ] `it_should_decide_human_for_touched_human_paths_and_failing_human_checks`.
-- [ ] `it_should_decide_human_for_each_hard_rule` and `it_should_decide_human_above_the_limit_or_with_never` (route.rs).
-- [ ] `it_should_keep_a_human_route_human_when_a_rule_stops_applying`.
-- [ ] `it_should_keep_a_human_route_and_add_its_new_reasons` and `it_should_start_afresh_after_a_person_set_auto` (route.rs).
-- [ ] `it_should_decide_human_for_a_task_stored_as_published_without_complexity`.
-- [ ] `it_should_merge_a_ready_task_on_an_auto_route`: `start_merging`, `merge` pinned to head, `clean_up`, `merged`.
-- [ ] `it_should_merge_with_the_repository_s_method_if_none_is_set`.
-- [ ] `it_should_wait_for_approval_on_a_human_route`: `await_review`, `waits_on` human.
-- [ ] `it_should_merge_a_human_route_approved_on_github_after_the_last_push`.
-- [ ] `it_should_merge_a_human_route_approved_with_an_approve_comment`.
-- [ ] `it_should_read_an_approve_command_from_the_first_line` (review_comment.rs).
-- [ ] `it_should_count_an_approve_comment_only_after_the_head_and_the_review_entry` (review_verdict.rs).
-- [ ] `it_should_ignore_an_approval_before_the_last_push`.
-- [ ] `it_should_ignore_an_approval_from_a_bot`.
-- [ ] `it_should_block_a_task_in_review_if_the_merge_fails`: `fail_merge`, one merge call.
-- [ ] `it_should_postpone_the_merge_if_the_task_is_not_ready_any_more`.
-- [ ] `it_should_close_a_task_merged_outside_the_factory`.
-- [ ] `it_should_close_a_task_whose_pull_request_was_closed_even_if_blocked`.
-- [ ] `it_should_block_a_merged_task_whose_worktree_has_uncommitted_files`.
-- [ ] `it_should_block_a_task_in_review_at_the_round_cap`: `max_rounds`.
-- [ ] `it_should_start_a_round_again_once_a_capped_task_is_answered`.
-- [ ] `it_should_fail_a_watch_and_change_nothing_if_gh_fails`.
+- [x] `it_should_leave_a_task_unchanged_while_ci_runs` (pull_request_watcher.rs): watch skeleton, `ReviewVerdict::of` waiting on checks.
+- [x] `it_should_send_a_task_to_revise_for_a_comment_waiting_for_an_outcome`: unseen comments stored, `send_to_revise`.
+- [x] `it_should_send_a_task_to_revise_for_changes_requested`.
+- [x] `it_should_send_a_task_to_revise_for_conflicts`.
+- [x] `it_should_send_a_task_to_revise_for_red_ci`.
+- [x] `it_should_send_a_task_to_revise_once_for_several_reasons`: history `revise: rebase, ci, comments`, round stamping.
+- [x] `it_should_order_revise_reasons_rebase_ci_comments` (review_verdict.rs).
+- [x] `it_should_rebase_and_push_a_task_that_is_only_behind`: `Behind` verdict, `Task::rebased`.
+- [x] `it_should_send_a_task_to_revise_if_its_rebase_stops`.
+- [x] `it_should_not_wait_on_a_comment_with_an_outcome_or_a_factory_reply`.
+- [x] `it_should_wait_on_a_new_comment_in_an_answered_thread`.
+- [x] `it_should_decide_the_route_when_it_first_sees_the_task`: `RouteDecider::decide`, `with_route`, label.
+- [x] `it_should_decide_auto_if_no_rule_applies` (route.rs).
+- [x] `it_should_decide_human_for_touched_human_paths_and_failing_human_checks`.
+- [x] `it_should_decide_human_for_each_hard_rule` and `it_should_decide_human_above_the_limit_or_with_never` (route.rs).
+- [x] `it_should_keep_a_human_route_human_when_a_rule_stops_applying`.
+- [x] `it_should_keep_a_human_route_and_add_its_new_reasons` and `it_should_start_afresh_after_a_person_set_auto` (route.rs).
+- [x] `it_should_decide_human_for_a_task_stored_as_published_without_complexity`.
+- [x] `it_should_merge_a_ready_task_on_an_auto_route`: `start_merging`, `merge` pinned to head, `clean_up`, `merged`.
+- [x] `it_should_merge_with_the_repository_s_method_if_none_is_set`.
+- [x] `it_should_wait_for_approval_on_a_human_route`: `await_review`, `waits_on` human.
+- [x] `it_should_merge_a_human_route_approved_on_github_after_the_last_push`.
+- [x] `it_should_merge_a_human_route_approved_with_an_approve_comment`.
+- [x] `it_should_read_an_approve_command_from_the_first_line` (review_comment.rs).
+- [x] `it_should_count_an_approve_comment_only_after_the_head_and_the_review_entry` (review_verdict.rs).
+- [x] `it_should_ignore_an_approval_before_the_last_push`.
+- [x] `it_should_ignore_an_approval_from_a_bot`.
+- [x] `it_should_block_a_task_in_review_if_the_merge_fails`: `fail_merge`, one merge call.
+- [x] `it_should_postpone_the_merge_if_the_task_is_not_ready_any_more`.
+- [x] `it_should_close_a_task_merged_outside_the_factory`.
+- [x] `it_should_close_a_task_whose_pull_request_was_closed_even_if_blocked`.
+- [x] `it_should_block_a_merged_task_whose_worktree_has_uncommitted_files`.
+- [x] `it_should_block_a_task_in_review_at_the_round_cap`: `max_rounds`.
+- [x] `it_should_start_a_round_again_once_a_capped_task_is_answered`.
+- [x] `it_should_fail_a_watch_and_change_nothing_if_gh_fails`.
 - [ ] `it_should_run_every_phase_until_the_pull_request_is_open` (task_runner.rs, changed to end in review after one watch).
 - [ ] `it_should_watch_a_task_in_review_and_run_its_revise_agent`: `drive` loop with `waits_on_pull_request`.
 - [ ] `it_should_watch_a_task_in_review_when_its_watch_is_due` (scheduler/tests.rs).

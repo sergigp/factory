@@ -27,11 +27,29 @@ impl Route {
     /// The route from the evidence; a human previous route stays human with
     /// its reasons, unless a person set it auto.
     pub fn decide(previous: Option<&Route>, evidence: &RouteEvidence, limit: AutoMerge) -> Route {
-        Route {
-            kind: RouteKind::Auto,
-            reasons: vec![],
-            set_by_person: false,
-            basis: evidence.basis.clone(),
+        let applying = rules_applying(evidence, limit);
+        let basis = evidence.basis.clone();
+        match previous.filter(|route| route.kind == RouteKind::Human) {
+            Some(human) => {
+                let added = applying
+                    .into_iter()
+                    .filter(|reason| !human.reasons.contains(reason));
+                Route {
+                    kind: RouteKind::Human,
+                    reasons: human.reasons.iter().cloned().chain(added).collect(),
+                    set_by_person: human.set_by_person,
+                    basis,
+                }
+            }
+            None => Route {
+                kind: match applying.is_empty() {
+                    true => RouteKind::Auto,
+                    false => RouteKind::Human,
+                },
+                reasons: applying,
+                set_by_person: false,
+                basis,
+            },
         }
     }
 
@@ -179,6 +197,188 @@ mod tests {
                 },
             ])
         );
+    }
+
+    #[test]
+    fn it_should_decide_auto_if_no_rule_applies() {
+        let route = Route::decide(None, &clean(), AutoMerge::High);
+
+        assert_eq!(route, routed(RouteKind::Auto, vec![]));
+    }
+
+    #[test]
+    fn it_should_decide_human_for_each_hard_rule() {
+        let rules = [
+            RouteEvidence {
+                human_paths: vec![("migrations/1.sql".to_string(), "migrations/**".to_string())],
+                ..clean()
+            },
+            RouteEvidence {
+                last_risk: Some(RiskReport {
+                    deploy_steps: true,
+                    ..low_risk()
+                }),
+                ..clean()
+            },
+            RouteEvidence {
+                last_risk: Some(RiskReport {
+                    manual_rollback: true,
+                    ..low_risk()
+                }),
+                ..clean()
+            },
+            RouteEvidence {
+                decided_findings: vec![FindingId::new("F2").unwrap()],
+                ..clean()
+            },
+            RouteEvidence {
+                revised_findings: vec![(FindingId::new("F4").unwrap(), Severity::Medium)],
+                ..clean()
+            },
+            RouteEvidence {
+                failed_human_checks: vec!["coverage".to_string()],
+                ..clean()
+            },
+        ];
+
+        let reasons = rules.map(|evidence| Route::decide(None, &evidence, AutoMerge::High).reasons);
+
+        assert_eq!(
+            reasons,
+            [
+                vec![RouteReason::HumanPath {
+                    file: "migrations/1.sql".to_string(),
+                    glob: "migrations/**".to_string(),
+                }],
+                vec![RouteReason::DeploySteps],
+                vec![RouteReason::ManualRollback],
+                vec![RouteReason::FindingDecided {
+                    finding: FindingId::new("F2").unwrap(),
+                }],
+                vec![RouteReason::RevisedFinding {
+                    finding: FindingId::new("F4").unwrap(),
+                    severity: Severity::Medium,
+                }],
+                vec![RouteReason::HumanCheckFailed {
+                    check: "coverage".to_string(),
+                }],
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_decide_human_above_the_limit_or_with_never() {
+        let medium = RouteEvidence {
+            highest_complexity: Some(Complexity::Medium),
+            ..clean()
+        };
+        let unreported = RouteEvidence {
+            highest_complexity: None,
+            ..clean()
+        };
+
+        let routes = [
+            Route::decide(None, &medium, AutoMerge::Low),
+            Route::decide(None, &medium, AutoMerge::Never),
+            Route::decide(None, &unreported, AutoMerge::High),
+            Route::decide(None, &medium, AutoMerge::Medium),
+        ];
+
+        assert_eq!(
+            routes,
+            [
+                routed(
+                    RouteKind::Human,
+                    vec![RouteReason::AboveLimit {
+                        complexity: Complexity::Medium,
+                        limit: AutoMerge::Low,
+                    }]
+                ),
+                routed(RouteKind::Human, vec![RouteReason::AutoMergeNever]),
+                routed(RouteKind::Human, vec![RouteReason::NoComplexity]),
+                routed(RouteKind::Auto, vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_keep_a_human_route_and_add_its_new_reasons() {
+        let checked = routed(
+            RouteKind::Human,
+            vec![RouteReason::HumanCheckFailed {
+                check: "coverage".to_string(),
+            }],
+        );
+        let deploy = RouteEvidence {
+            last_risk: Some(RiskReport {
+                deploy_steps: true,
+                ..low_risk()
+            }),
+            ..clean()
+        };
+
+        let route = Route::decide(Some(&checked), &deploy, AutoMerge::High);
+
+        assert_eq!(
+            route,
+            routed(
+                RouteKind::Human,
+                vec![
+                    RouteReason::HumanCheckFailed {
+                        check: "coverage".to_string(),
+                    },
+                    RouteReason::DeploySteps,
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_start_afresh_after_a_person_set_auto() {
+        let set_auto = Route {
+            set_by_person: true,
+            ..routed(RouteKind::Auto, vec![])
+        };
+        let checked = RouteEvidence {
+            failed_human_checks: vec!["coverage".to_string()],
+            ..clean()
+        };
+
+        let routes = [
+            Route::decide(Some(&set_auto), &clean(), AutoMerge::High),
+            Route::decide(Some(&set_auto), &checked, AutoMerge::High),
+        ];
+
+        assert_eq!(
+            routes,
+            [
+                routed(RouteKind::Auto, vec![]),
+                routed(
+                    RouteKind::Human,
+                    vec![RouteReason::HumanCheckFailed {
+                        check: "coverage".to_string(),
+                    }]
+                ),
+            ]
+        );
+    }
+
+    /// Evidence of a low pull request no rule applies to.
+    fn clean() -> RouteEvidence {
+        RouteEvidence {
+            highest_complexity: Some(Complexity::Low),
+            last_risk: Some(low_risk()),
+            ..RouteEvidence::default()
+        }
+    }
+
+    fn routed(kind: RouteKind, reasons: Vec<RouteReason>) -> Route {
+        Route {
+            kind,
+            reasons,
+            set_by_person: false,
+            basis: RouteBasis::default(),
+        }
     }
 
     fn low_risk() -> RiskReport {

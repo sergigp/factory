@@ -33,6 +33,7 @@ pub(crate) const AGENT_STALLED: &str = "agent stalled";
 pub(crate) const WORKTREE_MISSING: &str = "worktree missing";
 pub(crate) const ANSWERED: &str = "answered";
 pub(crate) const EDITED: &str = "edited";
+const ROUND_CAP_REACHED: &str = "round cap reached";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -208,9 +209,14 @@ impl Task {
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.ensure_blocked()?;
+        let revise_rounds = match self.phase {
+            Phase::Review => 0,
+            _ => self.revise_rounds,
+        };
         Ok(Self {
             blocked: None,
             failed_gates: 0,
+            revise_rounds,
             comment: given(comment).or_else(|| self.comment.clone()),
             ..self.recorded(ANSWERED, answer, now)
         })
@@ -290,12 +296,35 @@ impl Task {
         max_rounds: u32,
         now: DateTime<Utc>,
     ) -> Self {
-        self
+        let said = reasons
+            .iter()
+            .map(|reason| reason.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if self.revise_rounds >= max_rounds {
+            let blocked = format!(
+                "round cap reached in review: {} revise round(s); {said}",
+                self.revise_rounds
+            );
+            return Self {
+                waiting_for: None,
+                ..self
+                    .recorded(ROUND_CAP_REACHED, Some(said), now)
+                    .blocked_by(Some(blocked))
+            };
+        }
+        let revise_rounds = self.revise_rounds + 1;
+        Self {
+            revise_rounds,
+            revise_reasons: reasons,
+            waiting_for: None,
+            ..self.moved_to(Phase::Revise, "revise", Some(said), now)
+        }
     }
 
     /// The factory brought the branch up to date with its base.
     pub fn rebased(self, base_branch: &str, now: DateTime<Utc>) -> Self {
-        self
+        self.recorded("rebased", Some(format!("onto {base_branch}")), now)
     }
 
     /// Records the route; history only when its kind or reasons change.
@@ -320,42 +349,60 @@ impl Task {
     /// What the task waits for in review. Not a move: no history, no
     /// `updated_at`.
     pub fn await_review(self, wait: Option<ReviewWait>) -> Self {
-        self
+        Self {
+            waiting_for: wait,
+            ..self
+        }
     }
 
     /// The pull request is ready for its route: the factory merges it.
     pub fn start_merging(self, note: String, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        Ok(self)
+        self.ensure_phase(Phase::Review, "merge")?;
+        Ok(Self {
+            waiting_for: None,
+            ..self.moved_to(Phase::Merging, "ready to merge", Some(note), now)
+        })
     }
 
     /// Back to review: the pull request was not ready any more.
     pub fn postpone_merge(self, why: String, now: DateTime<Utc>) -> Self {
-        self
+        self.moved_to(Phase::Review, "merge postponed", Some(why), now)
     }
 
     /// Back to review, blocked: `gh` refused the merge.
     pub fn fail_merge(self, error: String, now: DateTime<Utc>) -> Self {
-        self
+        let blocked = format!("merge failed: {error}");
+        self.moved_to(Phase::Review, "merge failed", Some(error), now)
+            .blocked_by(Some(blocked))
     }
 
     /// The factory merged the pull request and cleaned up.
     pub fn merged(self, method: MergeMethod, now: DateTime<Utc>) -> Self {
-        self
+        self.moved_to(
+            Phase::Closed,
+            "merged",
+            Some(method.as_str().to_string()),
+            now,
+        )
     }
 
     /// Someone merged the pull request outside the factory.
     pub fn merged_outside(self, now: DateTime<Utc>) -> Self {
-        self
+        self.moved_to(Phase::Closed, "merged outside", None, now)
     }
 
     /// Someone closed the pull request without merging it.
     pub fn pull_request_closed(self, now: DateTime<Utc>) -> Self {
-        self
+        self.moved_to(Phase::Closed, "pull request closed", None, now)
     }
 
-    /// The cleanup after a merge found work that would be lost.
+    /// The cleanup after a merge found work that would be lost: the task
+    /// stays in its phase for a person to clean up and close it.
     pub fn block_cleanup(self, reason: String, now: DateTime<Utc>) -> Self {
-        self
+        Self {
+            updated_at: now,
+            ..self.blocked_by(Some(reason))
+        }
     }
 
     /// A revise agent recorded the outcome of a comment.
@@ -392,7 +439,11 @@ impl Task {
 
     /// When the task last entered review.
     pub fn entered_review_at(&self) -> Option<DateTime<Utc>> {
-        None
+        self.history
+            .iter()
+            .rev()
+            .find(|entry| entry.to == Phase::Review && entry.from != Phase::Review)
+            .map(|entry| entry.at)
     }
 
     /// Whether the next move is the factory's watch of the pull request.
@@ -403,7 +454,10 @@ impl Task {
     /// Ok when a run has something to do: an agent's work, or a pull
     /// request to watch.
     pub fn ensure_runnable(&self) -> Result<(), TaskError> {
-        self.ensure_waits_on_agent()
+        match self.waits_on_pull_request() {
+            true => Ok(()),
+            false => self.ensure_waits_on_agent(),
+        }
     }
 
     pub fn with_pull_request_url(self, url: String) -> Self {

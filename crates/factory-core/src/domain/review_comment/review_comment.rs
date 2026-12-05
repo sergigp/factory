@@ -75,6 +75,47 @@ impl ReviewComment {
 
     /// The observed comments not stored yet, in the order observed.
     pub fn unseen(stored: &[ReviewComment], observed: &[ReviewComment]) -> Vec<ReviewComment> {
-        vec![]
+        observed
+            .iter()
+            .filter(|comment| stored.iter().all(|known| known.id != comment.id))
+            .cloned()
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::now;
+
+    #[test]
+    fn it_should_read_an_approve_command_from_the_first_line() {
+        let bodies = [
+            "/approve",
+            "  /approve  \nlooks good",
+            "looks good\n/approve",
+            "/approved",
+        ];
+
+        let approvals = bodies.map(|body| comment(body).is_approval());
+
+        assert_eq!(approvals, [true, true, false, false]);
+    }
+
+    fn comment(body: &str) -> ReviewComment {
+        ReviewComment {
+            id: CommentId::new("c7").unwrap(),
+            author: CommentAuthor {
+                login: "alice".to_string(),
+                bot: false,
+            },
+            path: None,
+            line: None,
+            body: body.to_string(),
+            created_at: now(),
+            from_factory: false,
+            round: None,
+            outcome: None,
+        }
     }
 }
