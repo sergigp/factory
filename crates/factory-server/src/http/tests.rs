@@ -1944,6 +1944,55 @@ fn it_should_move_a_task_in_the_queue() {
 }
 
 #[test]
+fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3)]);
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/scheduler/queue/move",
+        &[],
+        json!({ "project": "repository", "task": "b-second", "position": 0 }),
+    );
+
+    assert_eq!(
+        response,
+        (
+            404,
+            ApiError::new(
+                "not-found",
+                "task 'b-second' of 'repository' is not in the queue"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_to_move_to_a_negative_position() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let response = post::<ApiError>(
+        &server,
+        "/scheduler/queue/move",
+        &[],
+        json!({ "project": "repository", "task": "a-first", "position": -1 }),
+    );
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "invalid body: invalid value: integer `-1`, expected usize at line 1 column 14"
+            )
+        )
+    );
+}
+
+#[test]
 fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task(), other_task()]);

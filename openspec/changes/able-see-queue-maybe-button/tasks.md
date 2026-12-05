@@ -18,8 +18,8 @@
 - [x] `it_should_fail_to_move_a_task_that_is_not_in_the_queue`: `not-found` "task '<task>' of '<project>' is not in the queue", nothing changed.
 - [x] `it_should_fail_to_move_a_task_if_the_order_cannot_be_saved`: a move that cannot be saved fails and does not take effect.
 - [x] `it_should_move_a_task_in_the_queue` (http): the route answers the reordered status.
-- [ ] `it_should_fail_to_move_a_task_that_is_not_in_the_queue` (http): 404 `not-found`.
-- [ ] `it_should_fail_to_move_to_a_negative_position` (http): 400 `invalid-input`.
+- [x] `it_should_fail_to_move_a_task_that_is_not_in_the_queue` (http): 404 `not-found`.
+- [x] `it_should_fail_to_move_to_a_negative_position` (http): 400 `invalid-input`.
 - [ ] `it("should show the status first, then the queue, the project menu and the actions")`: the Queue button sits between the status and the project menu.
 - [ ] `it("should show how many tasks wait in the queue on the queue button")`: the button reads "Queue · <n>".
 - [ ] `it("should name the queue button with how many tasks wait, or alone when unknown")`: `queueLabel` logic test.
