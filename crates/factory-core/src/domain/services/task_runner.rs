@@ -415,8 +415,8 @@ mod tests {
     use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
         after, clock, config_repository, finding_repository, playbook, playbook_repository,
-        question_repository, readiness_checker, reported_in, slug, some_config, task_in,
-        task_log_repository, task_repository,
+        playbooks_for_every_phase, question_repository, readiness_checker, reported_in, slug,
+        some_config, task_in, task_log_repository, task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";
@@ -1272,6 +1272,90 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_give_a_session_its_mcp_servers_in_the_order_written() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![reports(
+            tasks.clone(),
+            Outcome::Done,
+            None,
+        )]));
+        let (a, b) = (mcp_server("a"), mcp_server("b"));
+        let mcp_servers = Arc::new(FakeMcpServerRepository::with(vec![a.clone(), b.clone()]));
+        let config = FactoryConfig {
+            publishing: declared().publishing.with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["b".to_string(), "a".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let configs = config_repository(&dir, &config);
+        let readiness = ReadinessChecker::new(
+            "repository".to_string(),
+            dir.paths().root().to_path_buf(),
+            configs.clone(),
+            PlaybookFinder::new(configs.clone(), playbooks_for_every_phase(&dir)),
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::empty()),
+            Arc::new(FakeProgramFinder::all()),
+            mcp_servers.clone(),
+        );
+        let runner = TaskRunner::new(
+            tasks,
+            configs,
+            advancer,
+            agents.clone(),
+            mcp_servers,
+            task_log_repository(&dir),
+            readiness,
+            TaskLocks::new(dir.paths()),
+            dir.paths(),
+            clock(),
+        );
+
+        run(&runner).unwrap();
+
+        assert_eq!(
+            agents
+                .sessions()
+                .into_iter()
+                .map(|session| (session.phase, session.mcp_servers))
+                .collect::<Vec<_>>(),
+            vec![(Phase::Publishing, Some(vec![b, a]))]
+        );
+    }
+
+    #[test]
+    fn it_should_refuse_to_run_with_a_zero_timeout_in_a_phases_agent_table() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let config = FactoryConfig {
+            verification: declared().verification.with_agent(PhaseAgentConfig {
+                timeout_minutes: Some(0),
+                ..PhaseAgentConfig::default()
+            }),
+            ..declared()
+        };
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "project-not-ready",
+                "project 'repository' is not ready: `timeout_minutes` under \
+                 [verification.agent] must be at least 1"
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+        assert_eq!(started(&agents), vec![]);
+    }
+
     /// Lets a run do one phase and no more.
     #[derive(Default)]
     struct OnePhaseObserver {
@@ -1550,6 +1634,14 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// A server Claude Code defines under `name`.
+    fn mcp_server(name: &str) -> McpServer {
+        McpServer {
+            name: name.to_string(),
+            definition: serde_json::json!({"command": "npx", "args": [name]}),
+        }
     }
 
     /// The settings a session ran with: model, effort, timeout, allowed

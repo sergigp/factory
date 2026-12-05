@@ -18,8 +18,8 @@
 - [x] `it_should_not_read_the_mcp_config_if_no_table_names_a_server` (readiness_checker.rs): no lookup without a non-empty `mcp_servers`.
 - [x] `it_should_start_every_agent_with_the_shared_settings_without_phase_tables` (task_runner.rs): `session_for` takes model, effort, tools, MCP, allowed tools and timeout from `agent_settings`.
 - [x] `it_should_start_each_phases_agent_with_its_own_settings` (task_runner.rs): each phase's session gets its own settings.
-- [ ] `it_should_give_a_session_its_mcp_servers_in_the_order_written` (task_runner.rs): `mcp_definitions` resolves each name through the port, in order.
-- [ ] `it_should_refuse_to_run_with_a_zero_timeout_in_a_phases_agent_table` (task_runner.rs): `project-not-ready` naming `[verification.agent]`, no agent started, task unchanged.
+- [x] `it_should_give_a_session_its_mcp_servers_in_the_order_written` (task_runner.rs): `mcp_definitions` resolves each name through the port, in order.
+- [x] `it_should_refuse_to_run_with_a_zero_timeout_in_a_phases_agent_table` (task_runner.rs): `project-not-ready` naming `[verification.agent]`, no agent started, task unchanged.
 - [ ] Cost report (no suite covers `scripts/`; checked in `## Verification`): add `scripts/cost-report.py` (copy of the untracked `/home/sergigp/dev/factory/scripts/cost-report.py`, executable): read the `factory_session` line's model in `session_of`, accept `<stamp>-<phase>-<n>.jsonl` logs, and add a "Models" column to the "Per phase" table (`model_of`: the record's model, else the session's reported model, else `unknown`; `model_shares`: each model with its share of the phase's cost, highest first, joined by " · ").
 
 ## Adapters
