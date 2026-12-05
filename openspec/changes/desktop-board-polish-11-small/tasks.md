@@ -23,7 +23,7 @@
 - [x] `it("should show the slug once if the branch is named like it")` (`task/TaskAside.test.tsx`): side uses `slugAndBranch`; update the existing details test.
 - [x] `it("should show the branch if it is named otherwise")` (`task/TaskAside.test.tsx`).
 - [x] `it("should name the branch only if it differs from the slug")` (`board/task-text.test.ts`).
-- [ ] `it("should open the log of a history entry")` (`task/TaskAside.test.tsx`): history renders `historyLine` text plus an "Open log" button that opens the log dialog on the named log.
+- [x] `it("should open the log of a history entry")` (`task/TaskAside.test.tsx`): history renders `historyLine` text plus an "Open log" button that opens the log dialog on the named log.
 - [ ] `it("should split the log out of a history entry")` (`board/task-text.test.ts`).
 - [ ] `it("should leave a history entry without a log whole")` (`board/task-text.test.ts`).
 - [ ] `it("should date a history entry from another day")` (`task/TaskAside.test.tsx`): the time column (`.history .when`) no longer cuts "3 Dec 14:50".

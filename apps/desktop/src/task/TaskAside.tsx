@@ -113,12 +113,25 @@ export function TaskAside({
       <section className="field">
         <h2 className="label">History</h2>
         <ol className="history">
-          {[...detail.history].reverse().map((entry, index) => (
-            <li key={`${entry.at}-${index}`}>
-              <span className="when muted">{clock(entry.at, now)}</span>
-              <span>{historyLine(entry).text}</span>
-            </li>
-          ))}
+          {[...detail.history].reverse().map((entry, index) => {
+            const line = historyLine(entry);
+            return (
+              <li key={`${entry.at}-${index}`}>
+                <span className="when muted">{clock(entry.at, now)}</span>
+                <span>
+                  {line.text}
+                  {line.log !== undefined && (
+                    <>
+                      {" "}
+                      <button type="button" className="link" onClick={() => app.show({ name: "log", slug: task.slug, log: line.log ?? "" })}>
+                        Open log
+                      </button>
+                    </>
+                  )}
+                </span>
+              </li>
+            );
+          })}
         </ol>
       </section>
 
