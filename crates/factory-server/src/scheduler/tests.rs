@@ -1788,6 +1788,28 @@ fn it_should_forget_the_place_of_a_task_run_by_name() {
     );
 }
 
+#[test]
+fn it_should_forget_the_place_of_a_task_that_no_longer_waits_on_an_agent() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+    let asked = Task {
+        blocked: Some("a question".to_string()),
+        ..waiting("c-third", 1)
+    };
+    tasks.save(&asked).unwrap();
+
+    scheduler.status().unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(dir.home().join("scheduler.json")).unwrap(),
+        "{\n  \"paused\": false,\n  \"paused_projects\": [],\n  \"queue_order\": [\n    \
+         {\n      \"project\": \"repository\",\n      \"task\": \"a-first\"\n    },\n    \
+         {\n      \"project\": \"repository\",\n      \"task\": \"b-second\"\n    }\n  ]\n}\n"
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();

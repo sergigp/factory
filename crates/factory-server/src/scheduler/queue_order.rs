@@ -33,7 +33,12 @@ impl QueueOrder {
 
     /// Only the places of the tasks in `queued`.
     pub fn kept(self, queued: &[TaskKey]) -> Self {
-        self
+        Self(
+            self.0
+                .into_iter()
+                .filter(|placed| queued.contains(placed))
+                .collect(),
+        )
     }
 
     /// Without the place of `key`.

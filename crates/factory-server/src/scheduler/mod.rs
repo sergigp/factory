@@ -636,7 +636,10 @@ impl Scheduler {
 
     /// Keeps only the places of `queued`; saves when that changed, saying on stderr if it
     /// cannot. Called from `queue()` under the state's lock.
-    fn keep_places(&self, state: &mut State, queued: &[TaskKey]) {}
+    fn keep_places(&self, state: &mut State, queued: &[TaskKey]) {
+        let order = state.pauses.queue_order.clone().kept(queued);
+        self.change_places(state, order);
+    }
 
     /// Forgets the place of a task a run takes; saved like `keep_places`. Called from
     /// `admit` and `reserve`.
