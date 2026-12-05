@@ -64,3 +64,35 @@ impl From<CommentId> for String {
         id.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_accept_ids_of_each_kind() {
+        let ids =
+            ["r12", "c7", "v345"].map(|id| CommentId::new(id).map(|id| (id.kind(), id.number())));
+
+        assert_eq!(
+            ids,
+            [
+                Ok((CommentKind::Inline, 12)),
+                Ok((CommentKind::Conversation, 7)),
+                Ok((CommentKind::Review, 345)),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_the_id_is_malformed() {
+        let ids = ["12", "x12", "r", "r012", "r1a", ""].map(CommentId::new);
+
+        assert_eq!(
+            ids,
+            ["12", "x12", "r", "r012", "r1a", ""].map(|value| Err(ValidationError(format!(
+                "a comment id is r, c or v followed by its number, like r12: '{value}'"
+            ))))
+        );
+    }
+}
