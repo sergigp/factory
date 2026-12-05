@@ -533,37 +533,55 @@ fn it_should_refuse_an_empty_answer_with_decisions_pending_while_findings_wait()
 }
 
 #[test]
-fn it_should_close_a_task_whose_pull_request_is_merged() {
-    let dir = TestFactoryDir::new();
-    config_repository(&dir, &some_config());
-    let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
-    let merged = PullRequest {
-        url: "https://example.test/pr/1".to_string(),
-        state: PullRequestState::Merged,
-        head: String::new(),
+fn it_should_close_a_task_in_review_whose_pull_request_is_merged() {
+    let blocked_cleanup = Task {
+        blocked: Some("the worktree has 1 uncommitted file(s)".to_string()),
+        ..task_in(Phase::Merging)
     };
-    let api = api_over(
-        &dir,
-        Ports {
-            pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), merged)),
-            ..ports(&dir)
-        },
-    );
-    let expected = Task {
-        phase: Phase::Closed,
-        ..after(
-            task_in(Phase::Review),
-            "closed",
-            Phase::Review,
-            Phase::Closed,
-            None,
-        )
-    };
+    let closings = [task_in(Phase::Review), blocked_cleanup].map(|closing| {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let tasks = task_repository(&dir, std::slice::from_ref(&closing));
+        let merged = PullRequest {
+            url: "https://example.test/pr/1".to_string(),
+            state: PullRequestState::Merged,
+            head: String::new(),
+        };
+        let api = api_over(
+            &dir,
+            Ports {
+                pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), merged)),
+                ..ports(&dir)
+            },
+        );
+        let expected = Task {
+            phase: Phase::Closed,
+            blocked: None,
+            ..after(
+                closing.clone(),
+                "closed",
+                closing.phase,
+                Phase::Closed,
+                None,
+            )
+        };
 
-    let response = api.execute(&here(&dir), Command::Close { task: task() });
+        let response = api.execute(&here(&dir), Command::Close { task: task() });
 
-    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
-    assert_eq!(tasks.list().unwrap(), vec![expected]);
+        (response, tasks.list().unwrap(), expected)
+    });
+
+    closings
+        .into_iter()
+        .for_each(|(response, stored, expected)| {
+            assert_eq!(
+                (response, stored),
+                (
+                    Ok(Reply::Task(TaskView::from(expected.clone()))),
+                    vec![expected]
+                )
+            );
+        });
 }
 
 #[test]

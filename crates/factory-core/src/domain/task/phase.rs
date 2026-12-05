@@ -115,7 +115,7 @@ impl Phase {
 
     /// Whether the factory watches the task's pull request.
     pub fn watches_pull_request(self) -> bool {
-        false
+        matches!(self, Phase::Review | Phase::Merging)
     }
 
     pub fn is_terminal(self) -> bool {

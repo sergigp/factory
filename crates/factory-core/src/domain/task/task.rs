@@ -260,8 +260,16 @@ impl Task {
 
     /// The pull request was merged: the task has nothing left to do.
     pub fn close(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        self.ensure_phase(Phase::Review, "close")?;
-        Ok(self.moved_to(Phase::Closed, "closed", None, now))
+        if !self.phase.watches_pull_request() {
+            return Err(TaskError::IllegalMove {
+                action: "close",
+                phase: self.phase,
+            });
+        }
+        Ok(Self {
+            blocked: None,
+            ..self.moved_to(Phase::Closed, "closed", None, now)
+        })
     }
 
     pub fn cancel(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
