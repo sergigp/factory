@@ -20,9 +20,7 @@ impl ClaudeUsage {
     pub fn holds_at(&self, now: DateTime<Utc>) -> bool {
         self.resets_at > now
     }
-}
 
-impl ClaudeUsage {
     fn from_line(line: &str) -> Option<Self> {
         let line: serde_json::Value = serde_json::from_str(line).ok()?;
         if line["type"] != "rate_limit_event" {

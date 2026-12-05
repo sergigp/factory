@@ -181,10 +181,9 @@ impl Factory {
     }
 
     fn board_with_title_pending(&self, board: ProjectBoardView) -> ProjectBoardView {
-        let name = board.name.clone();
         ProjectBoardView {
             tasks: (board.tasks.into_iter())
-                .map(|task| self.task_with_title_pending(&name, task))
+                .map(|task| self.task_with_title_pending(&board.name, task))
                 .collect(),
             ..board
         }
@@ -214,10 +213,9 @@ impl Factory {
 
     fn say_no_title(&self, project: &ProjectSelector, task: String, error: &ApiError) {
         let name = self.api.project_name(project);
-        let shown = match &name {
-            Ok(name) => name.clone(),
-            Err(_) => project.directory.display().to_string(),
-        };
+        let shown = name
+            .as_ref()
+            .map_or_else(|_| project.directory.display().to_string(), String::clone);
         eprintln!(
             "factory server: no title for {shown}/{task}: {}",
             error.message

@@ -77,6 +77,15 @@ pub struct InMemoryAppAgent {
 
 #[cfg(any(test, feature = "test-support"))]
 impl InMemoryAppAgent {
+    fn new(answer: Result<String, String>, held: bool) -> Self {
+        Self {
+            answer,
+            prompts: std::sync::Mutex::new(vec![]),
+            held: std::sync::Mutex::new(held),
+            released: std::sync::Condvar::new(),
+        }
+    }
+
     pub fn answering(answer: &str) -> Self {
         Self::new(Ok(answer.to_string()), false)
     }
@@ -99,15 +108,6 @@ impl InMemoryAppAgent {
     /// The prompts it was asked, in order.
     pub fn prompts(&self) -> Vec<String> {
         self.prompts.lock().unwrap().clone()
-    }
-
-    fn new(answer: Result<String, String>, held: bool) -> Self {
-        Self {
-            answer,
-            prompts: std::sync::Mutex::new(vec![]),
-            held: std::sync::Mutex::new(held),
-            released: std::sync::Condvar::new(),
-        }
     }
 }
 

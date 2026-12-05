@@ -1000,8 +1000,6 @@ mod tests {
         dir
     }
 
-    /// Every command, in an order each one is legal in, but `close`: no
-    /// pull request is merged.
     /// The replies with no task pending its title: the server titles the
     /// untitled tasks when it starts, so whether one is pending when it is
     /// asked depends on when.
@@ -1052,6 +1050,8 @@ mod tests {
             .collect()
     }
 
+    /// Every command, in an order each one is legal in, but `close`: no
+    /// pull request is merged.
     fn commands() -> Vec<Command> {
         let task = |slug: &str| slug.to_string();
         vec![
