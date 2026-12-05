@@ -38,7 +38,7 @@ impl QueueOrder {
 
     /// Without the place of `key`.
     pub fn without(self, key: &TaskKey) -> Self {
-        self
+        Self(self.0.into_iter().filter(|placed| placed != key).collect())
     }
 
     pub fn is_empty(&self) -> bool {

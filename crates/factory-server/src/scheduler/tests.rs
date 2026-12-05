@@ -1739,6 +1739,30 @@ fn it_should_keep_the_queue_order_after_a_restart() {
     );
 }
 
+#[test]
+fn it_should_forget_the_place_of_a_task_once_it_starts() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), nowhere("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
@@ -1820,6 +1844,22 @@ fn three_waiting() -> [Task; 3] {
         waiting("b-second", 2),
         waiting("c-third", 1),
     ]
+}
+
+/// A task waiting on an agent whose run fails to start: it has no worktree.
+fn nowhere(slug: &str, ago: i64) -> Task {
+    Task {
+        worktree_path: None,
+        ..waiting(slug, ago)
+    }
+}
+
+/// The entry of a task whose run failed to start for want of a worktree.
+fn with_no_worktree(queued: QueuedTaskView) -> QueuedTaskView {
+    QueuedTaskView {
+        problem: Some(format!("task '{}' has no worktree to work in", queued.task)),
+        ..queued
+    }
 }
 
 fn no_agents() -> Arc<InMemoryAgentRunner> {

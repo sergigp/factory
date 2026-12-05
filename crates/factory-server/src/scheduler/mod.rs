@@ -640,7 +640,23 @@ impl Scheduler {
 
     /// Forgets the place of a task a run takes; saved like `keep_places`. Called from
     /// `admit` and `reserve`.
-    fn forget_place(&self, state: &mut State, key: &TaskKey) {}
+    fn forget_place(&self, state: &mut State, key: &TaskKey) {
+        let order = state.pauses.queue_order.clone().without(key);
+        self.change_places(state, order);
+    }
+
+    /// Takes `order` as the queue order, saved when it changed; one that cannot be
+    /// saved still holds, said on the error stream.
+    fn change_places(&self, state: &mut State, order: QueueOrder) {
+        if order == state.pauses.queue_order {
+            return;
+        }
+        let pauses = state.pauses.clone().with_queue_order(order);
+        if let Err(error) = self.inner.pauses.save(&pauses) {
+            eprintln!("factory server: could not save the queue order: {error:#}");
+        }
+        state.pauses = pauses;
+    }
 
     /// Whether a run may go on with its task's phase: not once the
     /// server is stopping, not while its task is cancelled, and not for a
