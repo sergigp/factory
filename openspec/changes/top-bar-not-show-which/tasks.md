@@ -35,9 +35,9 @@
 
 ## End to end
 
-- [ ] Fake support: the e2e title agent (`e2e-tests/fakes/agent.mjs`) waits while `$E2E_STATE/title-hold` exists, with `holdTitle()`/`releaseTitle()` in `e2e-tests/helpers/`; the fake agent's `tick-and-hold` step first prints an allowed `rate_limit_event` with `unifiedWindows.five_hour` `{utilization: 0.64, resetsAt: <now + 2 h>}`.
-- [ ] `titles.spec.js` › "the board shows a task by the title the agent made": with the title held, the Backlog card shows "Naming the task…" and not the description; after release, the titled card.
-- [ ] `build-progress.spec.js`: while the agent holds, the top bar shows "Add due dates · building" and "Claude usage: 64% · resets <time>".
+- [x] Fake support: the e2e title agent (`e2e-tests/fakes/agent.mjs`) waits while `$E2E_STATE/title-hold` exists, with `holdTitle()`/`releaseTitle()` in `e2e-tests/helpers/`; the fake agent's `tick-and-hold` step first prints an allowed `rate_limit_event` with `unifiedWindows.five_hour` `{utilization: 0.64, resetsAt: <now + 2 h>}`.
+- [x] `titles.spec.js` › "the board shows a task by the title the agent made": with the title held, the Backlog card shows "Naming the task…" and not the description; after release, the titled card.
+- [x] `build-progress.spec.js`: while the agent holds, the top bar shows "Add due dates · building" and "Claude usage: 64% · resets <time>".
 
 ## Verification
 
