@@ -139,7 +139,19 @@ impl FactoryConfig {
     /// Every name of every `mcp_servers`, `[agent]` first, then the phases
     /// in order, each in the order written.
     pub fn declared_mcp_servers(&self) -> Vec<DeclaredMcpServer> {
-        vec![]
+        self.agent_tables()
+            .into_iter()
+            .flat_map(|(table, agent)| {
+                agent
+                    .mcp_servers
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(move |name| DeclaredMcpServer {
+                        name,
+                        table: table.clone(),
+                    })
+            })
+            .collect()
     }
 
     /// The program each declared check and command runs first, once per
