@@ -625,10 +625,18 @@ impl Task {
                 format!("factory feedback {slug} \"<text>\""),
             ],
             (None, _, Some(_)) => vec![format!("factory advance {slug}")],
-            (None, phase, None) => reportable_outcomes(phase)
-                .into_iter()
-                .map(|outcome| report_command(slug, outcome))
-                .collect(),
+            (None, phase, None) => {
+                let comment = (phase == Phase::Revise).then(|| {
+                    format!(
+                        "factory comment {slug} <comment-id> \
+                         <done|question|follow-up|finding> --note \"<one line>\""
+                    )
+                });
+                let reports = reportable_outcomes(phase)
+                    .into_iter()
+                    .map(|outcome| report_command(slug, phase, outcome));
+                comment.into_iter().chain(reports).collect()
+            }
         }
     }
 
@@ -859,12 +867,15 @@ fn reportable_outcomes(phase: Phase) -> Vec<Outcome> {
         .collect()
 }
 
-/// The whole command an agent types to report an outcome.
-fn report_command(slug: &TaskSlug, outcome: Outcome) -> String {
-    let reason = if outcome.requires_reason() {
-        " --reason \"<why>\""
-    } else {
-        ""
+/// The whole command an agent types to report an outcome: a phase that
+/// reports risk asks for the complexity with its `done`.
+fn report_command(slug: &TaskSlug, phase: Phase, outcome: Outcome) -> String {
+    let flags = match outcome {
+        _ if outcome.requires_reason() => " --reason \"<why>\"",
+        Outcome::Done if phase.reports_risk() => {
+            " --complexity <low|medium|high> --complexity-reason \"<why>\""
+        }
+        _ => "",
     };
-    format!("factory report {slug} {outcome}{reason}")
+    format!("factory report {slug} {outcome}{flags}")
 }

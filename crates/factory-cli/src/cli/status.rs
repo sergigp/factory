@@ -158,6 +158,39 @@ mod tests {
     }
 
     #[test]
+    fn it_should_ask_for_the_complexity_when_publishing_or_revising() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+
+        let next_steps: Vec<Vec<String>> = [Phase::Publishing, Phase::Revise]
+            .into_iter()
+            .map(|phase| {
+                task_repository(&dir, &[task_in(phase)]);
+                run(&client(&dir), SLUG.to_string()).unwrap().next_steps
+            })
+            .collect();
+
+        let done = "factory report add-due-dates done --complexity <low|medium|high> \
+                    --complexity-reason \"<why>\"";
+        assert_eq!(
+            next_steps,
+            vec![
+                vec![
+                    done.to_string(),
+                    "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+                ],
+                vec![
+                    "factory comment add-due-dates <comment-id> \
+                     <done|question|follow-up|finding> --note \"<one line>\""
+                        .to_string(),
+                    done.to_string(),
+                    "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+                ],
+            ]
+        );
+    }
+
+    #[test]
     fn it_should_say_who_makes_the_next_move_in_every_situation() {
         let dir = TestFactoryDir::new();
         config_repository(&dir, &some_config());
