@@ -6,7 +6,7 @@
 
 ## Behaviour
 
-- [ ] `it_should_store_the_risk_reported_with_done_once_the_gate_passes` (api/tests.rs): `factory report done --complexity …` in publishing moves the task to review with its `ReportedRisk`; drives `RiskReport::from_flags`, `Task::report` with risk and `advance` storing it.
+- [x] `it_should_store_the_risk_reported_with_done_once_the_gate_passes` (api/tests.rs): `factory report done --complexity …` in publishing moves the task to review with its `ReportedRisk`; drives `RiskReport::from_flags`, `Task::report` with risk and `advance` storing it.
 - [ ] `it_should_fail_to_report_a_risk_outside_publishing_and_revise`: `risk-not-reportable` and `Phase::reports_risk`.
 - [ ] `it_should_fail_to_report_a_complexity_without_its_reason`.
 - [ ] `it_should_parse_every_complexity` and `it_should_fail_if_complexity_is_unknown` (complexity.rs).

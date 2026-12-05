@@ -30,9 +30,12 @@ use crate::domain::question::question::Question;
 use crate::domain::question::question_status::QuestionStatus;
 use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
 use crate::domain::services::task_runner::TaskRunnerApi;
+use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
+use crate::domain::task::reported_risk::ReportedRisk;
+use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_summary::TaskSummary;
@@ -806,6 +809,68 @@ fn it_should_record_the_outcome_of_a_phase() {
     let response = api(&dir).execute(&here(&dir), command);
 
     assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_store_the_risk_reported_with_done_once_the_gate_passes() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: String::new(),
+    };
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), open)),
+            ..ports(&dir)
+        },
+    );
+    let report = Command::Report {
+        task: task(),
+        outcome: "done".to_string(),
+        reason: None,
+        risk: RiskInput {
+            complexity: Some("medium".to_string()),
+            complexity_reason: Some("touches the scheduler".to_string()),
+            deploy_steps: true,
+            manual_rollback: false,
+        },
+    };
+    let risk = RiskReport {
+        complexity: Complexity::Medium,
+        reason: "touches the scheduler".to_string(),
+        deploy_steps: true,
+        manual_rollback: false,
+    };
+    let reported = after(
+        task_in(Phase::Publishing),
+        "reported done",
+        Phase::Publishing,
+        Phase::Publishing,
+        None,
+    );
+    let expected = Task {
+        phase: Phase::Review,
+        reported_risks: vec![ReportedRisk {
+            at: now(),
+            phase: Phase::Publishing,
+            risk,
+        }],
+        pull_request_url: Some("https://example.test/pr/1".to_string()),
+        ..after(reported, "done", Phase::Publishing, Phase::Review, None)
+    };
+
+    api.execute(&here(&dir), report).unwrap();
+    let response = api.execute(&here(&dir), Command::Advance { task: task() });
+
+    assert!(matches!(
+        response,
+        Ok(Reply::Advance(AdvanceView { moved: true, .. }))
+    ));
     assert_eq!(tasks.list().unwrap(), vec![expected]);
 }
 

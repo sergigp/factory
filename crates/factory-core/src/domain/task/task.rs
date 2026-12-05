@@ -162,7 +162,7 @@ impl Task {
         self.ensure_not_waiting()?;
         match outcome {
             Outcome::NeedsHuman => self.block(note, now),
-            _ => self.record_report(outcome, note, now),
+            _ => self.record_report(outcome, note, risk, now),
         }
     }
 
@@ -180,7 +180,11 @@ impl Task {
         }
 
         let note = report.note.clone().or_else(|| self.revised_plan_note(to));
-        let moved = self.moved_to(to, report.outcome.as_str(), note, now);
+        let reported_risks = self.reported_risks_with(report.risk.clone(), now);
+        let moved = Self {
+            reported_risks,
+            ..self.moved_to(to, report.outcome.as_str(), note, now)
+        };
         Ok(match report.outcome {
             Outcome::PlanGap => Self {
                 blocked: Some(plan_gap_reason(report.note)),
@@ -604,6 +608,7 @@ impl Task {
         self,
         outcome: Outcome,
         note: Option<String>,
+        risk: Option<RiskReport>,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.next_phase(outcome)?;
@@ -615,7 +620,7 @@ impl Task {
             reported: Some(Report {
                 outcome,
                 note: note.clone(),
-                risk: None,
+                risk,
             }),
             ..self.recorded(&format!("{REPORTED_PREFIX}{outcome}"), note, now)
         })
@@ -655,6 +660,22 @@ impl Task {
     }
 
     /// Moves to another phase, which starts with a clean slate.
+    /// The risks reported so far, with the one of this round once its gate
+    /// passed.
+    fn reported_risks_with(
+        &self,
+        risk: Option<RiskReport>,
+        now: DateTime<Utc>,
+    ) -> Vec<ReportedRisk> {
+        let phase = self.phase;
+        let reported = risk.map(|risk| ReportedRisk {
+            at: now,
+            phase,
+            risk,
+        });
+        [self.reported_risks.clone(), reported.into_iter().collect()].concat()
+    }
+
     fn moved_to(self, to: Phase, event: &str, note: Option<String>, now: DateTime<Utc>) -> Self {
         let from = self.phase;
         Self {

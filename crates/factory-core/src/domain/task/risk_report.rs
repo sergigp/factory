@@ -22,6 +22,14 @@ impl RiskReport {
         deploy_steps: bool,
         manual_rollback: bool,
     ) -> Result<Option<Self>, ValidationError> {
-        Ok(None)
+        let Some(complexity) = complexity else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            complexity: Complexity::parse(&complexity)?,
+            reason: reason.unwrap_or_default(),
+            deploy_steps,
+            manual_rollback,
+        }))
     }
 }
