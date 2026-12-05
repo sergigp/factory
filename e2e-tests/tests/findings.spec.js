@@ -12,7 +12,7 @@ async function approvedTask(factory) {
   factory.cli('build', 'add-due-dates')
 }
 
-test('a finding decided as "fix" is fixed and the task is published', async ({ page, factory }) => {
+test('a finding decided as "fix" is fixed and the pull request waits for a person', async ({ page, factory }) => {
   await approvedTask(factory)
   await page.goto('/')
 
@@ -36,10 +36,12 @@ test('a finding decided as "fix" is fixed and the task is published', async ({ p
   await page.getByRole('button', { name: 'Send decisions, resume verification' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Decisions sent. An agent resumed verification.' })).toBeVisible()
 
-  // A fresh agent fixes it, verification passes and the pull request opens.
-  const published = page.getByRole('region', { name: 'Published' })
-  await expect(published.getByText('Pull request is open. Review and merge it on GitHub.')).toBeVisible()
-  await published.getByRole('button', { name: 'Add due dates' }).click()
+  // A fresh agent fixes it, verification passes and the pull request opens;
+  // a finding a person decided keeps it from merging alone.
+  const review = page.getByRole('region', { name: 'Review' })
+  await expect(review.getByText('Needs a person')).toBeVisible()
+  await review.getByRole('button', { name: 'Add due dates' }).click()
+  await expect(page.getByRole('region', { name: 'Route' }).getByText('finding F1 needed a decision')).toBeVisible()
   const report = page.getByRole('table')
   await expect(page.getByRole('heading', { name: 'Findings of verification · 1' })).toBeVisible()
   await expect(report.getByRole('row', { name: /Due dates in the past are accepted.*Fixed/ })).toBeVisible()

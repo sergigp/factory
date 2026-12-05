@@ -180,11 +180,28 @@ const behaviours = {
     },
   },
   publishing: {
+    // Opens the pull request and reports it low: it may merge alone.
     publish() {
-      execFileSync('gh', ['pr', 'create', '--head', slug, '--title', task.description, '--body', 'Opened by the e2e agent'], {
-        encoding: 'utf8',
-      })
-      factory('report', slug, 'done')
+      openPullRequest()
+      factory('report', slug, 'done', '--complexity', 'low', '--complexity-reason', 'one file')
+    },
+    // Opens the pull request and reports it medium: it needs a person.
+    'publish-medium'() {
+      openPullRequest()
+      factory('report', slug, 'done', '--complexity', 'medium', '--complexity-reason', 'a new table')
+    },
+  },
+  revise: {
+    // Answers every comment handed to it, done, commits and reports low.
+    revise() {
+      const { comments } = JSON.parse(factory('comments', slug, '--json'))
+      const handed = comments.filter((comment) => comment.round !== undefined && comment.outcome === undefined)
+      appendFileSync('feature.txt', `Revised for ${handed.map((comment) => comment.id).join(', ')}.\n`)
+      commit(`revise ${slug}`)
+      for (const comment of handed) {
+        factory('comment', slug, comment.id, 'done', '--note', `answered ${comment.id}`)
+      }
+      factory('report', slug, 'done', '--complexity', 'low', '--complexity-reason', 'one file')
     },
   },
 }
@@ -192,7 +209,7 @@ const behaviours = {
 for (const phaseBehaviours of Object.values(behaviours)) {
   phaseBehaviours['usage-limit'] = usageLimit
 }
-const DEFAULTS = { planning: 'plan', building: 'build', verification: 'verify', publishing: 'publish' }
+const DEFAULTS = { planning: 'plan', building: 'build', verification: 'verify', publishing: 'publish', revise: 'revise' }
 
 log(`started ${phase} ${slug}`)
 let behaviour = next(phase)
@@ -286,6 +303,12 @@ function writePlan(extra, files = {}) {
   }
   commit(`plan ${slug}`)
   factory('report', slug, 'done')
+}
+
+function openPullRequest() {
+  execFileSync('gh', ['pr', 'create', '--head', slug, '--title', task.description, '--body', 'Opened by the e2e agent'], {
+    encoding: 'utf8',
+  })
 }
 
 // Ticks the first \`count\` checkboxes of the task list at \`file\`.

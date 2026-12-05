@@ -135,9 +135,9 @@
 
 ## End to end
 
-- [ ] Teach the e2e fakes the review calls (`e2e-tests/fakes/bin/gh`: `pr view` with head/mergeable/checks/files/labels, compare, reviews, comments, `pr merge`, `label`, replies; `fakes/agent.mjs`: a revise round that records comment outcomes and reports with complexity; `helpers/factory.js`: seed a review comment or approval); then `happy-path.spec.js` (changed) passes: the task goes from Publishing through Review to Closed, merged by the factory on route auto.
-- [ ] `review.spec.js` `a review comment sends the pull request to revise and it merges after`.
-- [ ] `review.spec.js` `a pull request that needs a person merges once approved from the task screen`.
+- [x] Teach the e2e fakes the review calls (`e2e-tests/fakes/bin/gh`: `pr view` with head/mergeable/checks/files/labels, compare, reviews, comments, `pr merge`, `label`, replies; `fakes/agent.mjs`: a revise round that records comment outcomes and reports with complexity; `helpers/factory.js`: seed a review comment or approval); then `happy-path.spec.js` (changed) passes: the task goes from Publishing through Review to Closed, merged by the factory on route auto.
+- [x] `review.spec.js` `a review comment sends the pull request to revise and it merges after`.
+- [x] `review.spec.js` `a pull request that needs a person merges once approved from the task screen`.
 
 ## Documentation
 
