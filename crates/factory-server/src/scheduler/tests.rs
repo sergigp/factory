@@ -1296,6 +1296,34 @@ fn it_should_report_no_claude_usage_once_it_resets() {
 }
 
 #[test]
+fn it_should_keep_the_last_claude_usage_if_a_log_says_none() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 2), waiting("b-second", 1)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        prints(&[&usage_event(0.64)], asks_a_human(&tasks)),
+        prints(
+            &[r#"{"type":"assistant"}"#],
+            hold.then(asks_a_human(&tasks)),
+        ),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    scheduler.schedule();
+    hold.wait_for(1);
+    let status = scheduler.status();
+    hold.release(1);
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        status.map(|status| status.claude_usage),
+        Ok(Some(usage(64)))
+    );
+}
+
+#[test]
 fn it_should_stop_the_session_of_a_task_it_halts() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);
