@@ -46,9 +46,11 @@ export function openingTab(need: Need, tabs: readonly TaskTab[]): TaskTab {
 }
 
 /** The tab after the task was read again: the opening tab when the need changed to one that waits on
- * the human (`needWaitsOnYou`), Overview when `selected` is no longer in `tabs`, `selected` otherwise. */
+ * the human (`needWaitsOnYou`) other than "agent-idle", Overview when `selected` is no longer in `tabs`,
+ * `selected` otherwise. "agent-idle" moves no tab: it shows for a moment between two sessions of a
+ * retried task, or while the scheduler cannot be read, and its move is in the side. */
 export function tabAfterUpdate(selected: TaskTab, before: Need, after: Need, tabs: readonly TaskTab[]): TaskTab {
-  if (after !== before && needWaitsOnYou(after)) {
+  if (after !== before && after !== "agent-idle" && needWaitsOnYou(after)) {
     return openingTab(after, tabs);
   }
   return tabs.includes(selected) ? selected : "overview";

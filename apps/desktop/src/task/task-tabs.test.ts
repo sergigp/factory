@@ -70,6 +70,10 @@ it("should select the opening tab if the task starts waiting on you", () => {
   ]);
 });
 
+it("should keep the selected tab if the task's agent is idle", () => {
+  expect([tabAfterUpdate("logs", "agent", "agent-idle", ALL), tabAfterUpdate("activity", "queued", "agent-idle", ALL)]).toEqual(["logs", "activity"]);
+});
+
 it("should fall back to the overview if the selected tab is gone", () => {
   expect(tabAfterUpdate("plan", "agent", "agent", ["overview", "activity", "logs"])).toEqual("overview");
 });

@@ -353,6 +353,22 @@ it("should keep the selected tab while the task updates", async () => {
   expect(selectedTab()).toEqual("Activity");
 });
 
+it("should keep the selected tab and the plan file chosen if a read of the task fails", async () => {
+  const user = await renderApp();
+  await openTask(user, PRIORITY);
+  await user.click(screen.getByRole("tab", { name: "Plan" }));
+  await user.click(within(panel("Plan")).getByRole("tab", { name: "tasks.md · 3/4" }));
+
+  theFake().refuse("task", new Refusal("the factory is restarting"));
+  theFake().setTitle("todo-cli", "priority-levels", "Priorities");
+  await screen.findByText("the factory is restarting");
+  theFake().allow("task");
+  theFake().setTitle("todo-cli", "priority-levels", "Priority levels");
+  await screen.findByRole("tablist", { name: "Task views" });
+
+  expect([selectedTab(), within(panel("Plan")).getByRole("tab", { selected: true }).textContent]).toEqual(["Plan", "tasks.md · 3/4"]);
+});
+
 it("should select the plan when the plan is written", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   onTestFinished(() => {
@@ -434,6 +450,21 @@ it("should answer a blocked task from the overview", async () => {
     true,
     "Remove the unused import",
   ]);
+});
+
+it("should keep the answer to a blocked task while another tab is open", async () => {
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+  await user.type(within(panel("Overview")).getByLabelText("Comment for the agent (optional)"), "Remove the unused import");
+  await user.upload(within(panel("Overview")).getByLabelText("Add images"), image("error.png"));
+
+  await user.click(screen.getByRole("tab", { name: "Activity" }));
+  await user.click(screen.getByRole("tab", { name: "Overview" }));
+
+  expect([
+    within(panel("Overview")).getByLabelText("Comment for the agent (optional)"),
+    within(panel("Overview")).getAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt")),
+  ]).toEqual([expect.objectContaining({ value: "Remove the unused import" }), ["error.png"]]);
 });
 
 it("should answer a blocked task with the images picked", async () => {

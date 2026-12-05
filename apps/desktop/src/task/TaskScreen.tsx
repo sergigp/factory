@@ -43,6 +43,14 @@ export function TaskScreen({ slug, project }: Props) {
   /** After a move here the human is back on the board, where they see it
    * land. "Next waiting" is the way to go through what waits without the board. */
   const onDone = toBoard;
+  /** The tab and the plan file chosen live here, not in TaskViews, so a failed read of the task does not reset them. */
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [planFile, setPlanFile] = useState<string | undefined>(undefined);
+  const views = detail.status === "loaded" ? viewsOf(detail.value, readiness, queued) : null;
+  const current = views === null ? shown : shownAfterRead(shown, views);
+  if (current !== shown) {
+    setShown(current);
+  }
 
   return (
     <div className="screen">
@@ -73,7 +81,20 @@ export function TaskScreen({ slug, project }: Props) {
           <p className="notice danger">{detail.message}</p>
         </div>
       )}
-      {detail.status === "loaded" && <TaskViews key={slug} slug={slug} detail={detail.value} readiness={readiness} queued={queued} onDone={onDone} />}
+      {detail.status === "loaded" && views !== null && current !== null && (
+        <TaskViews
+          slug={slug}
+          detail={detail.value}
+          readiness={readiness}
+          queued={queued}
+          views={views}
+          selected={current.tab}
+          onSelect={(tab) => setShown({ tab, need: views.need, tabs: views.tabs })}
+          planFile={planFile}
+          onChoosePlanFile={setPlanFile}
+          onDone={onDone}
+        />
+      )}
     </div>
   );
 }
@@ -93,56 +114,81 @@ interface Shown {
   readonly tabs: readonly TaskTab[];
 }
 
-/** The tabs of a task and the side. The tab selected is kept while the task
- * is read again, and the plan file chosen while the tabs and the need change. */
+/** What a read of the task gives the tabs: its need, its activity and the tabs it has. */
+interface Views {
+  readonly need: Need;
+  readonly activity: readonly ActivityItem[];
+  readonly tabs: readonly TaskTab[];
+}
+
+function viewsOf(detail: TaskDetail, readiness: Readiness, queued: QueueEntry | null): Views {
+  const activity = activityItems(detail);
+  return { need: needOf(detail.task, readiness, queued), activity, tabs: tabsOf(detail, activity) };
+}
+
+/** `shown` after a read: the opening tab on the first read, `tabAfterUpdate` when the need or the tabs changed, `shown` itself otherwise. */
+function shownAfterRead(shown: Shown | null, { need, tabs }: Views): Shown {
+  if (shown === null) {
+    return { tab: openingTab(need, tabs), need, tabs };
+  }
+  if (shown.need !== need || shown.tabs.join() !== tabs.join()) {
+    return { tab: tabAfterUpdate(shown.tab, shown.need, need, tabs), need, tabs };
+  }
+  return shown;
+}
+
+/** The tabs of a task and the side. The Overview stays mounted while another
+ * tab is selected, so a form being filled there keeps what was typed. */
 function TaskViews({
   slug,
   detail,
   readiness,
   queued,
+  views: { need, activity, tabs },
+  selected,
+  onSelect,
+  planFile,
+  onChoosePlanFile,
   onDone,
 }: {
   slug: string;
   detail: TaskDetail;
   readiness: Readiness;
   queued: QueueEntry | null;
+  views: Views;
+  selected: TaskTab;
+  onSelect(tab: TaskTab): void;
+  planFile: string | undefined;
+  onChoosePlanFile(file: string): void;
   onDone(): void;
 }) {
   const app = useApp();
-  const need = needOf(detail.task, readiness, queued);
-  const activity = activityItems(detail);
-  const tabs = tabsOf(detail, activity);
-  const [shown, setShown] = useState<Shown>(() => ({ tab: openingTab(need, tabs), need, tabs }));
-  const [planFile, setPlanFile] = useState<string | undefined>(undefined);
-  if (shown.need !== need || shown.tabs.join() !== tabs.join()) {
-    setShown({ tab: tabAfterUpdate(shown.tab, shown.need, need, tabs), need, tabs });
-  }
-  const selected = shown.tab;
-  const select = (tab: TaskTab) => setShown({ tab, need, tabs });
   const openLog = (log: string) => {
-    select("logs");
+    onSelect("logs");
     app.show({ name: "log", slug, log });
   };
 
   return (
     <div className="split">
       <main className="split-main">
-        <TaskTabs tabs={tabs} selected={selected} label={(tab) => tabLabel(tab, detail.questions)} onSelect={select} />
-        <div role="tabpanel" id={tabIds(selected).panel} aria-label={tabName(selected)}>
-          {selected === "overview" && (
-            <Overview key={`${slug}-${need}`} detail={detail} readiness={readiness} queued={queued} need={need} activity={activity} onOpenLog={openLog} onDone={onDone} />
-          )}
-          {selected === "plan" && <PlanViewer task={detail.task} files={detail.plan_files} chosen={planFile} onChoose={setPlanFile} />}
-          {selected === "questions" && <QuestionsTab questions={detail.questions} />}
-          {selected === "activity" && (
-            <div className="form">
-              <ActivityList items={activity} onOpenLog={openLog} />
-            </div>
-          )}
-          {selected === "logs" && <LogsTab task={detail.task} />}
+        <TaskTabs tabs={tabs} selected={selected} label={(tab) => tabLabel(tab, detail.questions)} onSelect={onSelect} />
+        <div role="tabpanel" id={tabIds("overview").panel} aria-label={tabName("overview")} hidden={selected !== "overview"}>
+          <Overview key={`${slug}-${need}`} detail={detail} readiness={readiness} queued={queued} need={need} activity={activity} onOpenLog={openLog} onDone={onDone} />
         </div>
+        {selected !== "overview" && (
+          <div role="tabpanel" id={tabIds(selected).panel} aria-label={tabName(selected)}>
+            {selected === "plan" && <PlanViewer task={detail.task} files={detail.plan_files} chosen={planFile} onChoose={onChoosePlanFile} />}
+            {selected === "questions" && <QuestionsTab questions={detail.questions} />}
+            {selected === "activity" && (
+              <div className="form">
+                <ActivityList items={activity} onOpenLog={openLog} />
+              </div>
+            )}
+            {selected === "logs" && <LogsTab task={detail.task} />}
+          </div>
+        )}
       </main>
-      <TaskAside detail={detail} readiness={readiness} queued={queued} activity={activity} onSeeActivity={() => select("activity")} onDone={onDone} />
+      <TaskAside detail={detail} readiness={readiness} queued={queued} activity={activity} onSeeActivity={() => onSelect("activity")} onDone={onDone} />
     </div>
   );
 }
