@@ -12,7 +12,7 @@
 - [x] `it_should_announce_a_move_in_the_queue`: a move publishes `changed` for the task.
 - [x] `it_should_keep_the_queue_order_after_a_restart`: the order is saved and restored with `scheduler.json`.
 - [x] `it_should_forget_the_place_of_a_task_once_it_starts`: `admit` forgets the place of the task it takes.
-- [ ] `it_should_forget_the_place_of_a_task_run_by_name`: `reserve` forgets the place too.
+- [x] `it_should_forget_the_place_of_a_task_run_by_name`: `reserve` forgets the place too.
 - [ ] `it_should_forget_the_place_of_a_task_that_no_longer_waits_on_an_agent`: `queue()` keeps only the places of queued tasks and saves the change.
 - [ ] `it_should_forget_the_place_of_a_started_task_even_if_it_cannot_be_saved`: a forgotten place that cannot be saved holds in memory, said on stderr.
 - [ ] `it_should_fail_to_move_a_task_that_is_not_in_the_queue`: `not-found` "task '<task>' of '<project>' is not in the queue", nothing changed.

@@ -1763,6 +1763,31 @@ fn it_should_forget_the_place_of_a_task_once_it_starts() {
     );
 }
 
+#[test]
+fn it_should_forget_the_place_of_a_task_run_by_name() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), nowhere("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+
+    let response = scheduler.run(&here(&dir), "b-second".to_string());
+
+    assert_eq!(response.map(|task| task.slug), Ok("b-second".to_string()));
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
