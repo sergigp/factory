@@ -166,7 +166,7 @@ impl FactoryConfig {
     /// in order, each in the order written.
     pub fn declared_mcp_servers(&self) -> Vec<DeclaredMcpServer>;
     // private: fn allowed_tools_from(&self, listed: &[String]) -> Vec<String>;
-    // private: fn agent_tables(&self) -> Vec<(String, &PhaseAgentConfig)>;
+    // private: fn agent_tables(&self) -> Vec<(String, PhaseAgentConfig)>;
 }
 ```
 

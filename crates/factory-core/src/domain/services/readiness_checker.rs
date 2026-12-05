@@ -140,6 +140,7 @@ mod tests {
     use super::*;
     use crate::api::error::ApiError;
     use crate::domain::config::agent_config::AgentConfig;
+    use crate::domain::config::phase_agent_config::PhaseAgentConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
     use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
@@ -234,6 +235,40 @@ mod tests {
                 "playbook 'go-audit' not found; create go-audit.md in the playbooks directory \
                  (~/.factory/playbooks, or $FACTORY_HOME/playbooks)"
                     .to_string(),
+            ]))
+        );
+    }
+
+    #[test]
+    fn it_should_list_a_zero_timeout_of_each_agent_table_in_order() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+                timeout_minutes: Some(0),
+                ..PhaseAgentConfig::default()
+            }),
+            agent: AgentConfig {
+                timeout_minutes: 0,
+                ..AgentConfig::default()
+            },
+            ..declared()
+        };
+        let checker = checker(
+            &dir,
+            &config,
+            Arc::new(InMemoryAgentRunner::with(vec![])),
+            Arc::new(FakePullRequestRepository::unreachable(
+                "`gh` is not logged in to GitHub; run `gh auth login`",
+            )),
+            FakeProgramFinder::all(),
+        );
+
+        assert_eq!(
+            checker.check().map_err(ApiError::from),
+            Ok(Readiness::new(vec![
+                "`gh` is not logged in to GitHub; run `gh auth login`".to_string(),
+                "`timeout_minutes` under [agent] must be at least 1".to_string(),
+                "`timeout_minutes` under [building.agent] must be at least 1".to_string(),
             ]))
         );
     }

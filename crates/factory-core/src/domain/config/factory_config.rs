@@ -7,6 +7,7 @@ use super::agent_settings::AgentSettings;
 use super::commands::Commands;
 use super::declared_mcp_server::DeclaredMcpServer;
 use super::declared_program::DeclaredProgram;
+use super::phase_agent_config::PhaseAgentConfig;
 use super::phase_config::PhaseConfig;
 use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
@@ -128,9 +129,10 @@ impl FactoryConfig {
     /// "`timeout_minutes` under [<table>] must be at least 1" for each
     /// zero timeout, `[agent]` first, then the phases in order.
     pub fn invalid_agent_values(&self) -> Vec<String> {
-        (self.agent.timeout_minutes == 0)
-            .then(|| "`timeout_minutes` under [agent] must be at least 1".to_string())
+        self.agent_tables()
             .into_iter()
+            .filter(|(_, agent)| agent.timeout_minutes == Some(0))
+            .map(|(table, _)| format!("`timeout_minutes` under [{table}] must be at least 1"))
             .collect()
     }
 
@@ -180,6 +182,27 @@ impl FactoryConfig {
                 }
                 tools
             })
+    }
+
+    /// Every table of agent settings by its name: `[agent]`, as a phase's
+    /// table that sets every key it has, then each phase's, in order.
+    fn agent_tables(&self) -> Vec<(String, PhaseAgentConfig)> {
+        let shared = PhaseAgentConfig {
+            model: self.agent.model.clone(),
+            effort: self.agent.effort.clone(),
+            timeout_minutes: Some(self.agent.timeout_minutes),
+            allowed_tools: Some(self.agent.allowed_tools.clone()),
+            tools: self.agent.tools.clone(),
+            mcp_servers: self.agent.mcp_servers.clone(),
+        };
+        let phases = Phase::ALL.into_iter().filter_map(|phase| {
+            self.phase_config(phase)
+                .map(|config| (format!("{phase}.agent"), config.agent.clone()))
+        });
+        [("agent".to_string(), shared)]
+            .into_iter()
+            .chain(phases)
+            .collect()
     }
 
     fn phase_config(&self, phase: Phase) -> Option<&PhaseConfig> {
