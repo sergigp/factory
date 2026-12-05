@@ -991,7 +991,7 @@ fn it_should_move_a_task_back_to_review_when_revise_is_done() {
         reported_risks: vec![earlier.clone()],
         ..task_in(Phase::Revise)
     };
-    let tasks = task_repository(&dir, &[revising.clone()]);
+    let tasks = task_repository(&dir, std::slice::from_ref(&revising));
     let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
     let risk = risk_input(Some("high"), Some("reworked the scheduler"), false);
     let reported = after(
@@ -2182,7 +2182,7 @@ fn it_should_record_a_comment_outcome_and_post_its_reply() {
         revise_rounds: 1,
         ..task_in(Phase::Revise)
     };
-    let tasks = task_repository(&dir, &[revising.clone()]);
+    let tasks = task_repository(&dir, std::slice::from_ref(&revising));
     let waiting = ReviewComment {
         outcome: None,
         ..answered_comment("r12", 1)
@@ -2264,7 +2264,7 @@ fn revising_with_waiting(dir: &TestFactoryDir, id: &str) -> Task {
         revise_rounds: 1,
         ..task_in(Phase::Revise)
     };
-    task_repository(dir, &[revising.clone()]);
+    task_repository(dir, std::slice::from_ref(&revising));
     FileCommentRepository::new(dir.paths())
         .insert(&slug(), &waiting_comment(id))
         .unwrap();
@@ -2554,7 +2554,7 @@ fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
         reported_risks: vec![reported_risk(Complexity::Low)],
         ..task_in(Phase::Review)
     };
-    let tasks = task_repository(&dir, &[reviewing.clone()]);
+    let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
     let command = route_command("auto");
     let expected = Task {
         route: Some(Route {
@@ -2590,7 +2590,7 @@ fn it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies() {
         reported_risks: vec![reported_risk(Complexity::Low)],
         ..task_in(Phase::Review)
     };
-    let tasks = task_repository(&dir, &[forced.clone()]);
+    let tasks = task_repository(&dir, std::slice::from_ref(&forced));
     let review = PullRequestReview {
         files: vec![
             "migrations/0042_due_dates.sql".to_string(),
@@ -2631,7 +2631,7 @@ fn it_should_fail_to_set_the_route_to_auto_above_the_project_limit() {
         reported_risks: vec![reported_risk(Complexity::Low)],
         ..task_in(Phase::Review)
     };
-    let tasks = task_repository(&dir, &[forced.clone()]);
+    let tasks = task_repository(&dir, std::slice::from_ref(&forced));
 
     let response = api(&dir).execute(&here(&dir), route_command("auto"));
 
@@ -2650,7 +2650,7 @@ fn it_should_post_an_approve_comment() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let reviewing = task_in(Phase::Review);
-    let tasks = task_repository(&dir, &[reviewing.clone()]);
+    let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
     let pull_requests = Arc::new(FakePullRequestRepository::with_review(
         &slug(),
         some_review(),

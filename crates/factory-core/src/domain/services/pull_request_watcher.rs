@@ -617,7 +617,7 @@ mod tests {
             route: None,
             ..reviewing()
         };
-        task_repository(&dir, &[unrouted.clone()]);
+        task_repository(&dir, std::slice::from_ref(&unrouted));
         let review: PullRequestReview = ReviewPr {
             checks: ChecksState::Pending,
             labels: vec![],
@@ -655,7 +655,7 @@ mod tests {
             route: None,
             ..reviewing()
         };
-        task_repository(&dir, &[unrouted.clone()]);
+        task_repository(&dir, std::slice::from_ref(&unrouted));
         let config = FactoryConfig {
             review: ReviewConfig {
                 human_paths: vec!["migrations/**".to_string()],
@@ -726,7 +726,7 @@ mod tests {
             route: Some(checked.clone()),
             ..reviewing()
         };
-        task_repository(&dir, &[human.clone()]);
+        task_repository(&dir, std::slice::from_ref(&human));
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
@@ -991,7 +991,7 @@ mod tests {
     fn it_should_postpone_the_merge_if_the_task_is_not_ready_any_more() {
         let dir = TestFactoryDir::new();
         let merging = ready(reviewing(), "route auto");
-        task_repository(&dir, &[merging.clone()]);
+        task_repository(&dir, std::slice::from_ref(&merging));
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
@@ -1063,7 +1063,7 @@ mod tests {
             blocked: Some("round cap reached in review".to_string()),
             ..reviewing()
         };
-        task_repository(&dir, &[blocked.clone()]);
+        task_repository(&dir, std::slice::from_ref(&blocked));
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
@@ -1126,7 +1126,7 @@ mod tests {
             revise_rounds: 3,
             ..reviewing()
         };
-        task_repository(&dir, &[thrice.clone()]);
+        task_repository(&dir, std::slice::from_ref(&thrice));
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
@@ -1164,7 +1164,7 @@ mod tests {
             ..reviewing()
         };
         let answered = capped.answer(None, None, now()).unwrap();
-        task_repository(&dir, &[answered.clone()]);
+        task_repository(&dir, std::slice::from_ref(&answered));
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
@@ -1357,7 +1357,6 @@ mod tests {
                 finding_repository(dir, &findings),
                 comments,
                 Arc::new(FakeCheckRunner::failing(failing_checks)),
-                dir.paths(),
             ),
             TaskCloser::new(tasks.clone(), configs, pull_requests, worktrees, clock()),
             TaskLocks::new(dir.paths()),

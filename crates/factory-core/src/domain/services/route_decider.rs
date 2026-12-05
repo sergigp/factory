@@ -15,14 +15,12 @@ use crate::infrastructure::repositories::file_comment_repository::CommentReposit
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::shell_check_runner::CheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
-use crate::infrastructure::shared::factory_paths::FactoryPaths;
 
 pub struct RouteDecider {
     configs: Arc<dyn ConfigRepository>,
     findings: Arc<dyn FindingRepository>,
     comments: Arc<dyn CommentRepository>,
     checks: Arc<dyn CheckRunner>,
-    paths: FactoryPaths,
 }
 
 impl RouteDecider {
@@ -31,14 +29,12 @@ impl RouteDecider {
         findings: Arc<dyn FindingRepository>,
         comments: Arc<dyn CommentRepository>,
         checks: Arc<dyn CheckRunner>,
-        paths: FactoryPaths,
     ) -> Self {
         Self {
             configs,
             findings,
             comments,
             checks,
-            paths,
         }
     }
 }
@@ -108,7 +104,7 @@ impl RouteDecider {
             decided_findings: findings
                 .iter()
                 .filter(|finding| finding.asked_human)
-                .map(|finding| finding.id.clone())
+                .map(|finding| finding.id)
                 .collect(),
             revised_findings: self.revised_findings(&task.slug, &findings)?,
             failed_human_checks: self.failed_human_checks(&task.slug, config)?,
@@ -131,7 +127,7 @@ impl RouteDecider {
             .filter_map(|outcome| outcome.finding.as_ref())
             .filter_map(|id| findings.iter().find(|finding| &finding.id == id))
             .filter(|finding| finding.severity > Severity::Low)
-            .map(|finding| (finding.id.clone(), finding.severity))
+            .map(|finding| (finding.id, finding.severity))
             .collect())
     }
 

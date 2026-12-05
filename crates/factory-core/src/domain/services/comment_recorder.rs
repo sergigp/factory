@@ -162,7 +162,7 @@ impl CommentRecorder {
                     .any(|question| &question.id == id)
                 {
                     true => Ok(()),
-                    false => Err(QuestionError::NotFound(id.clone()).into()),
+                    false => Err(QuestionError::NotFound(*id).into()),
                 }
             }
             CommentOutcomeKind::Finding => {

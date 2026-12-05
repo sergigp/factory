@@ -110,15 +110,13 @@ fn rules_applying(evidence: &RouteEvidence, limit: AutoMerge) -> Vec<RouteReason
     let decided = evidence
         .decided_findings
         .iter()
-        .map(|finding| RouteReason::FindingDecided {
-            finding: finding.clone(),
-        });
+        .map(|finding| RouteReason::FindingDecided { finding: *finding });
     let revised =
         evidence
             .revised_findings
             .iter()
             .map(|(finding, severity)| RouteReason::RevisedFinding {
-                finding: finding.clone(),
+                finding: *finding,
                 severity: *severity,
             });
     let checks = evidence

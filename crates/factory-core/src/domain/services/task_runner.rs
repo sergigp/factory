@@ -578,7 +578,7 @@ mod tests {
             let phases: Vec<(Phase, Option<AgentExit>)> = run
                 .phases
                 .iter()
-                .map(|phase| (phase.phase, phase.exit.clone()))
+                .map(|phase| (phase.phase, phase.exit))
                 .collect();
             (phases, run.task.phase, events_since(&reviewing, &run.task))
         });
@@ -1688,7 +1688,6 @@ mod tests {
                 finding_repository(dir, &[]),
                 comments.clone(),
                 Arc::new(FakeCheckRunner::passing()),
-                dir.paths(),
             ),
             TaskCloser::new(
                 tasks.clone(),

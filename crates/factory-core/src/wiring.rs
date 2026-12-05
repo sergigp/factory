@@ -198,7 +198,6 @@ impl Services {
                 findings.clone(),
                 comments.clone(),
                 checks.clone(),
-                paths.clone(),
             )
         };
         let closer = || {
