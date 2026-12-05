@@ -205,7 +205,7 @@ const MOVE_TONES: Record<Need, Tone> = {
 
 /** "<slug>", followed by " · branch <branch>" only when the branch is named otherwise. */
 export function slugAndBranch(slug: string, branch: string | null): string {
-  return branch ? `${slug} · branch ${branch}` : slug;
+  return branch && branch !== slug ? `${slug} · branch ${branch}` : slug;
 }
 
 /** The task "Next waiting" opens from `slug`: the next waiting one after it,

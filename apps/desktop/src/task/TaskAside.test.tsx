@@ -19,10 +19,7 @@ it("should show the task's details and its history, the latest first", async () 
   await openTask(user, DUE_DATES);
 
   const task = screen.getByRole("heading", { name: "Task" }).closest("section");
-  expect(Array.from(task!.querySelectorAll("p")).map((line) => line.textContent)).toEqual([
-    DUE_DATES,
-    "add-due-dates · branch add-due-dates",
-  ]);
+  expect(Array.from(task!.querySelectorAll("p")).map((line) => line.textContent)).toEqual([DUE_DATES, "add-due-dates"]);
   expect(within(history()).getAllByRole("listitem").map((entry) => entry.lastElementChild?.textContent)).toEqual([
     "Moved to Ready to build: checks passed.",
     "You answered: Q1.",
@@ -30,6 +27,14 @@ it("should show the task's details and its history, the latest first", async () 
     "You started planning.",
     "Task added to the backlog.",
   ]);
+});
+
+it("should show the slug once if the branch is named like it", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "add-due-dates" } }} readiness={READY} onDone={() => {}} />);
+
+  expect(taskLines()[1]).toEqual("add-due-dates");
 });
 
 it("should show the task's phase and how long it has been in it", async () => {
