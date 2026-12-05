@@ -12,7 +12,7 @@ A task in `review` or `merging` SHALL be watched by the server (see `scheduler`)
 - **THEN** the watch fails with code `internal` and a message naming the `gh` command and `HTTP 502: Bad Gateway`, and the task is unchanged
 
 ### Requirement: Reasons for a revise round
-A watch of a task in `review`, not blocked, whose pull request is open SHALL collect the round's reasons, in this order: `rebase` when GitHub says the pull request conflicts with its base branch, or when a rebase the factory tried could not be done (see "Bringing a pull request up to date"); `ci` when a check of the head commit failed, errored, was cancelled, timed out or needs an action; `comments` when a comment waits for an outcome (see "Comments of a pull request"). With at least one reason the task SHALL move to `revise` with history event `revise` whose note is the reasons joined by `, `, its `revise_reasons` set to them, its revise round count increased by one, and every comment that waits for an outcome stamped with that round. Pending checks and a mergeability GitHub has not computed yet SHALL be no reason: the task waits.
+A watch of a task in `review`, not blocked, whose pull request is open SHALL collect the round's reasons, in this order: `rebase` when GitHub says the pull request conflicts with its base branch, or when a rebase the factory tried could not be done (see "Bringing a pull request up to date"); `ci` when a check of the head commit failed, errored, was cancelled, timed out or needs an action; `comments` when a comment waits for an outcome (see "Comments of a pull request"). With at least one reason the task SHALL move to `revise` with history event `revise` whose note is the reasons joined by `, `, its `revise_reasons` set to them, its revise round count (what the round cap counts, see "Review round cap") increased by one, its revise round number increased by one, and every comment that waits for an outcome stamped with that round number. The round number SHALL never be reset, so that each round of a task has its own number. Pending checks and a mergeability GitHub has not computed yet SHALL be no reason: the task waits.
 
 #### Scenario: Comments
 - **WHEN** a person left an inline review comment that has no outcome
@@ -50,11 +50,15 @@ When the pull request of a task in `review`, not blocked, is behind its base bra
 - **THEN** the rebase is aborted, the branch is as it was, and the task moves to `revise` with reason `rebase`
 
 ### Requirement: Comments of a pull request
-Each watch SHALL store every comment of the pull request in `<project home>/tasks/<slug>/comments.json`, keeping the outcomes already recorded: inline review comments (id `r<GitHub id>`, with file and line), conversation comments (`c<GitHub id>`), and review summaries (`v<GitHub id>`) that have a body or request changes. Each comment SHALL carry its author's login and whether the author is a `bot`: GitHub says the account is a bot, its login ends with `[bot]`, or it is listed in `[review] bots`; otherwise a `person`. A comment SHALL wait for an outcome when it has none, unless the factory posted it (a `--reply`, see "Recording a comment's outcome") or it is an approval command (see "Approval of a human route"). A comment with an outcome SHALL never wait again; a new comment in its thread, by its author or anyone, is a comment of its own that waits.
+Each watch SHALL store every comment of the pull request in `<project home>/tasks/<slug>/comments.json`, keeping the outcomes already recorded: inline review comments (id `r<GitHub id>`, with file and line), conversation comments (`c<GitHub id>`), and review summaries (`v<GitHub id>`) that request changes, or that have a body and do not approve. The body of an approving review, and a pending review not submitted yet, SHALL NOT be a comment. Each comment SHALL carry its author's login and whether the author is a `bot`: GitHub says the account is a bot, its login ends with `[bot]`, or it is listed in `[review] bots`; otherwise a `person`. A comment SHALL wait for an outcome when it has none, unless the factory posted it (a `--reply`, see "Recording a comment's outcome") or it is an approval command (see "Approval of a human route"). A comment with an outcome SHALL never wait again; a new comment in its thread, by its author or anyone, is a comment of its own that waits.
 
 #### Scenario: Author adds to an answered thread
 - **WHEN** comment `r12` has outcome `done` and its author replies in the same thread
 - **THEN** the reply is a new comment `r13` that waits for an outcome, and the next watch sends the task to `revise` with reason `comments`
+
+#### Scenario: Approval with a body
+- **WHEN** alice approves the head commit on GitHub with the body "LGTM"
+- **THEN** no comment is stored for that review, nothing waits for an outcome, and the task is not sent to `revise`
 
 #### Scenario: Factory replies are not comments to answer
 - **WHEN** the factory posted a reply `r14` to `r12`
@@ -72,11 +76,15 @@ Each watch SHALL store every comment of the pull request in `<project home>/task
 - **THEN** the text lists `r12  alice  src/todo.rs:42  done: renamed` and `c7  bob  waiting`, each followed by its body
 
 ### Requirement: Revise round instructions
-The instructions of a task in `revise` (see `agent-runs`) SHALL say, after the brief, the round's number and reasons (`Revise round <n>: <reasons>`), then each comment of the round with its id, author and whether a person or a bot, file and line when inline, and its body, before the skill's text.
+The instructions of a task in `revise` (see `agent-runs`) SHALL say, after the brief, the round's number (the never-reset round number) and reasons (`Revise round <n>: <reasons>`), then each comment stamped with that round number, and no other, with its id, author and whether a person or a bot, file and line when inline, and its body, before the skill's text.
 
 #### Scenario: Round with a comment
 - **WHEN** a task is in revise round 2 for `ci, comments` with comment `r12` by `alice` on `src/todo.rs:42` reading "rename this"
 - **THEN** its instructions show "Revise round 2: ci, comments" and a comment entry `r12 · alice (person) · src/todo.rs:42` followed by "rename this"
+
+#### Scenario: Round after a person answered the round cap
+- **WHEN** `r12` was answered in round 1, the task was blocked at the round cap after round 3, a person answered it, and the next watch sends it to revise for a new comment `c20`
+- **THEN** its instructions show "Revise round 4: comments" and list `c20` only, and the `comments answered` gate check of that round looks only at `c20`
 
 ### Requirement: Recording a comment's outcome
 `factory comment <task> <comment-id> <done|question|follow-up|finding> --note "<line>" [--reply "<text>"] [--finding <id>] [--question <id>]` SHALL record the outcome of a stored comment of a task in `revise`, not blocked, and reply with the comment. The note MUST NOT be blank. `question` SHALL need `--question` naming a question of the task, and `finding` `--finding` naming a finding of the task. With `--reply`, the factory SHALL first post the text as a reply in the comment's thread (an inline comment's thread, or a conversation comment quoting the comment for the other kinds), remember the posted comment as its own, and record its id as the outcome's `reply`; if posting fails nothing is recorded. `follow-up` SHALL create, the first time a comment gets it, a backlog task whose description is the note, whose slug is derived from it (with `-2`, `-3`… when taken) and whose `follow_up_of` is this task, recorded as the outcome's `follow_up`. An outcome MAY be replaced while the task is in `revise`. Each record SHALL add history event `comment <id> <outcome>` with the note, followed by ` (follow-up <slug>)` for a follow-up.
@@ -110,7 +118,7 @@ The instructions of a task in `revise` (see `agent-runs`) SHALL say, after the b
 - **THEN** the command fails with code `internal` and the comment keeps no outcome
 
 ### Requirement: Merge route
-Each task SHALL have a `route`, `auto` or `human`, with its `reasons`, decided by the factory when a watch first sees the task in review and again whenever the pull request's head commit or the reported risks changed. The route SHALL be `human` when any of these applies, each one a reason:
+Each task SHALL have a `route`, `auto` or `human`, with its `reasons`, decided by the factory when a watch first sees the task in review and again, before anything else the watch does with an open pull request, whenever any of these changed since the last decision: the pull request's head commit, the reported risks, the findings of the task that ever needed a decision, or the comments' `finding` outcomes (with the severity of the finding each names). A task in `merging` SHALL have its route brought up to date the same way on the pull request read again just before the merge, and the merge SHALL use that route. The route SHALL be `human` when any of these applies, each one a reason:
 - no complexity was reported (`no complexity reported`);
 - `[review] auto_merge` is `never` (`auto_merge is never`), or the highest complexity ever reported for the task is above it (`complexity <c> is above auto_merge = <limit>`);
 - the pull request changes a file matching a glob of `[review] human_paths` (`touches <file> (<glob>)`);
@@ -148,6 +156,14 @@ Otherwise the route SHALL be `auto`. A route that is `human` SHALL stay `human`,
 #### Scenario: Revise finding above low
 - **WHEN** a comment's outcome is `finding` F4, of severity `medium`
 - **THEN** the route is `human` with reason `revise finding F4 is medium`
+
+#### Scenario: Finding outcome recorded without a push
+- **WHEN** a task with route `auto` is sent to revise, the agent records `factory comment … r15 finding --finding F4` (F4 `medium`) and reports `done` without pushing and without `--complexity`, and the pull request is green and mergeable
+- **THEN** the next watch decides the route again on the same head: it is `human` with reason `revise finding F4 is medium`, the history gains `route human: revise finding F4 is medium`, and the task waits for `approval` instead of merging
+
+#### Scenario: Needs-decision finding recorded in revise without a push
+- **WHEN** a task with route `auto` records finding F5 as `needs-decision` in revise, a person decides it, and the task is back in review with the same head
+- **THEN** the next watch decides the route `human` with reason `finding F5 needed a decision`
 
 #### Scenario: Deploy steps
 - **WHEN** the last report has `--deploy-steps`
@@ -195,7 +211,7 @@ A task in `review`, not blocked, SHALL be ready to merge when its pull request i
 - **THEN** it stays in review with `waiting_for` `approval`, waiting on `human`
 
 ### Requirement: Approval of a human route
-A person's approval SHALL be either a GitHub review in state `APPROVED` of the pull request's head commit by an author who is not a bot, or a conversation comment whose first line is `/approve` by an author who is not a bot, not posted by the factory, created after the head commit's commit date and after the task last entered `review`. `factory approve <task>` SHALL post a `/approve` conversation comment on the task's pull request as the logged-in `gh` user and reply with the task; it SHALL be refused with `illegal-move` outside `review`. An approval command comment SHALL never wait for an outcome.
+Only reviews and comments by authors who are not bots SHALL count. Each person's standing verdict SHALL be their latest submitted GitHub review in state `APPROVED` or `CHANGES_REQUESTED` (reviews in state `COMMENTED`, `DISMISSED` or `PENDING` are no verdict) or their latest valid `/approve` comment, whichever is later; a valid `/approve` comment is a conversation comment whose first line is `/approve`, not posted by the factory, created after the head commit's commit date and after the task last entered `review`, and it counts as an approval of the head commit. A human route SHALL be approved when no person's standing verdict is `CHANGES_REQUESTED` of the head commit and at least one person's standing verdict is an approval of the head commit; the approver named is that person (the earliest such one). `factory approve <task>` SHALL post a `/approve` conversation comment on the task's pull request as the logged-in `gh` user and reply with the task; it SHALL be refused with `illegal-move` outside `review`. An approval command comment SHALL never wait for an outcome.
 
 #### Scenario: Approve from the command line
 - **WHEN** a person runs `factory approve add-due-dates` on a green, mergeable task in review with route `human`
@@ -208,6 +224,18 @@ A person's approval SHALL be either a GitHub review in state `APPROVED` of the p
 #### Scenario: Approval from a bot
 - **WHEN** only `ci-bot[bot]` approved the head commit
 - **THEN** the task waits for `approval`
+
+#### Scenario: Approved, then changes requested by the same reviewer
+- **WHEN** alice approved head `3f2a1c0` and later requested changes on `3f2a1c0`, and the revise round answers her summary without pushing
+- **THEN** the task waits for `approval`; it does not merge
+
+#### Scenario: Changes requested by another reviewer
+- **WHEN** alice approved head `3f2a1c0` and bob then requested changes on `3f2a1c0`
+- **THEN** the task waits for `approval` while bob's request stands, and is ready once bob approves `3f2a1c0` or posts a valid `/approve`
+
+#### Scenario: A comment-only review does not lift an approval
+- **WHEN** alice approved head `3f2a1c0` and later left a `COMMENTED` review on it
+- **THEN** alice's standing verdict is still her approval
 
 #### Scenario: Approve outside review
 - **WHEN** a person runs `factory approve` on a task in building
@@ -244,7 +272,7 @@ A watch of a task in `review` or `merging`, blocked or not, SHALL move it to `cl
 - **THEN** the next watch moves it to `closed` with `pull request closed`
 
 ### Requirement: Review round cap
-The revise rounds of a task SHALL be capped by `[review] max_rounds` (default 3), counted since the task entered `review` from `publishing` or a person last answered it in `review`. When a watch finds reasons for a round and the cap is reached, the task SHALL stay in `review`, blocked with `round cap reached in review: <n> revise round(s); <reasons>`, with history event `round cap reached`. Answering it SHALL reset the count, and the next watch SHALL start a round.
+The revise rounds of a task SHALL be capped by `[review] max_rounds` (default 3), counted since the task entered `review` from `publishing` or a person last answered it in `review`. When a watch finds reasons for a round and the cap is reached, the task SHALL stay in `review`, blocked with `round cap reached in review: <n> revise round(s); <reasons>`, with history event `round cap reached`. Answering it SHALL reset the count, not the round number, and the next watch SHALL start a round.
 
 #### Scenario: Fourth round refused
 - **WHEN** a task with `max_rounds = 3` went to revise three times and a new comment arrives

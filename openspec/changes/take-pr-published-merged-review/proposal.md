@@ -44,8 +44,15 @@ wait for a person only where the risk says so.
   within `auto_merge`.
 - A `human` route is ready once a person approved after the last push: a GitHub approval
   of the head commit, or a `/approve` comment from a person posted after the head commit
-  and after the task last entered review. New `factory approve <task>` posts that
-  comment.
+  and after the task last entered review, counting each person's latest review or
+  `/approve` only, and none while a person's change request on the head stands. An
+  approving review's body is not a comment to answer. New `factory approve <task>` posts
+  that comment.
+- The route is decided again whenever the head, the reported risks, the findings that
+  needed a decision or the comments' `finding` outcomes change, and just before a merge.
+- Invalid `human_paths` globs fail the config read instead of being ignored.
+- Revise rounds carry a number that is never reset, so a round after a person answered
+  the cap only lists its own comments.
 - Review ⇄ revise round cap `[review] max_rounds` (default 3): reached, the task waits
   for a person in `review`.
 - `findings` may also be recorded in `revise`; a finding remembers it once needed a
@@ -100,8 +107,8 @@ written.
 - `apps/desktop`: phases, board, task screen, fake factory.
 - `e2e-tests`: fake `gh` learns the review calls; the happy path ends merged by the
   factory.
-- Storage: `tasks/<slug>/task.json` gains `route`, `reported_risks`, `revise_rounds`,
-  `revise_reasons`, `waiting_for`, `follow_up_of` (all defaulted on read);
+- Storage: `tasks/<slug>/task.json` gains `route` (with the basis it was decided on),
+  `reported_risks`, `revise_rounds`, `revise_round`, `revise_reasons`, `waiting_for`, `follow_up_of` (all defaulted on read);
   new `tasks/<slug>/comments.json`; findings gain `asked_human` (defaults to false).
 - New dependency: `glob` (already in `Cargo.lock`) for `human_paths`.
 

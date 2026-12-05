@@ -3,6 +3,7 @@
 ## Walking skeleton
 
 - [x] Create every type and signature of design.md `## Types & Signatures` in the files it names, wired end to end: `Phase` gains `Review` (alias `published`), `Revise`, `Merging` and every existing match handles them; new domain types (`Complexity`, `RiskReport`, `ReportedRisk`, `Route*`, `ReviseReason`, `ReviewWait`, `review_comment` aggregate, `PullRequestReview`, `Mergeability`, `ChecksState`, `Approval`, `MergeMethod`, `ReviewVerdict`, `AutoMerge`, `ReviewConfig`, `MergingConfig`); new `Task`/`Finding`/`FactoryConfig` fields with serde defaults; port methods on `PullRequestRepository` and `WorktreeRepository` (real adapters return `Ok` with no effect or `None`) and new `CommentRepository` with `FileCommentRepository`; fakes (`FakePullRequestRepository::with_review/failing_merge/failing_reply` and recorders, fake worktree `rebase`/`push`, `FakeCommentRepository`); services `PullRequestWatcher`, `RouteDecider`, `CommentRecorder`, `CommentFinder`, `RouteSetter`, `TaskApprover` constructed in `wiring.rs` and returning the task or an empty list unchanged; `Command::Watch/Comment/Route/Approve`, `Report` risk, `Query::Comments`, `Reply::Comment/Comments`, views; HTTP routes `GET/POST …/comments[/{id}]`, verbs `route`/`approve`, DTOs; CLI verbs `comment`, `comments`, `route`, `approve` and `report` flags, `HttpTransport` arms; `Scheduler::watch_pull_requests` called by the server loop (doing nothing); `skills/factory-revise/SKILL.md` with a one-line body; desktop types, `Factory` methods in `http-factory.ts` and `fake-factory.ts`, `route-text.ts`, `comment-text.ts`, `RouteSection.tsx`, `CommentsPanel.tsx` rendering nothing; test data builders (`test_support.rs`, `fake-task.ts`) with a default for each new field. Done when `cargo build --workspace` succeeds and `scripts/run-tests.sh --lint --rust --web-ui --web` passes with no new test.
+- [ ] Revision skeleton (F1, F2, F3, F6, F10): add `RouteBasis.decided_findings`/`revised_findings` (serde defaults), `RouteDeciderApi::basis` (returning the head and report count only), `Task.revise_round` (serde default 0, set nowhere yet), `HumanPath` in `domain/config/human_path.rs` with `ReviewConfig.human_paths: Vec<HumanPath>` (ConfigView and init hints keep strings), and `ReviewDecision`/`ReviewDecisionKind` replacing `Approval` with `PullRequestReview.decisions` replacing `approvals` (the adapter maps only `APPROVED` as before; the verdict reads approvals from `decisions`); update fakes and test builders. Done when `cargo build` succeeds and `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e` pass with no new test.
 
 ## Behaviour
 
@@ -108,6 +109,18 @@
 - [x] `should say each comment outcome` (comment-text.test.ts).
 - [x] `should open the follow-up task of a comment` (TaskScreen.test.tsx).
 - [x] `should say the review history events` (task-text.test.ts): `historySentence` for revise, rebased, route, ready to merge, merged, merge failed, merged outside, pull request closed, comment outcomes.
+- [ ] `it_should_decide_the_route_again_after_a_finding_outcome_without_a_push` (pull_request_watcher.rs, F1): `RouteDecider::basis` gathers the `finding` outcomes above low; the watch decides again when the basis differs.
+- [ ] `it_should_decide_the_route_again_after_a_needs_decision_finding_without_a_push` (F1): `basis` gathers `asked_human` findings.
+- [ ] `it_should_not_run_human_checks_again_if_the_basis_is_unchanged` (F1).
+- [ ] `it_should_decide_the_route_again_before_merging_a_new_head` (F1): `merge` brings the route up to date on the re-read pull request before the readiness check.
+- [ ] `it_should_wait_for_approval_while_a_change_request_on_the_head_stands` (F3): the verdict uses each person's standing decision.
+- [ ] `it_should_count_only_each_person_s_latest_decision` (review_verdict.rs, F3), including a later `/approve` by the requester lifting their request.
+- [ ] `it_should_not_count_an_approval_while_another_person_s_change_request_stands` (review_verdict.rs, F3).
+- [ ] `it_should_ignore_a_bot_s_change_request_for_approval` (review_verdict.rs, F3).
+- [ ] `it_should_stamp_comments_with_a_round_number_an_answer_does_not_reset` (pull_request_watcher.rs, F10): `send_to_revise` increments `revise_round`; comments stamped with it.
+- [ ] `it_should_give_only_the_new_round_s_comments_after_a_capped_task_is_answered` (api/tests.rs, F10): `PhaseInstructions` uses `revise_round`.
+- [ ] `it_should_check_only_the_current_round_s_comments_in_the_revise_gate` (api/tests.rs, F10): `GateChecker` uses `revise_round`.
+- [ ] `it_should_accept_valid_globs` and `it_should_fail_if_the_glob_is_invalid` (human_path.rs, F2): `HumanPath::new`, `matches`; `touched_human_paths` uses it.
 
 ## Adapters
 
@@ -132,6 +145,8 @@
 - [x] `it_should_read_the_review_and_merging_tables` (toml_config_repository.rs).
 - [x] `it_should_refuse_an_unknown_auto_merge`.
 - [x] `it_should_hint_revise_review_and_merging_in_a_fresh_config`: `[revise]`, `[review]`, `[merging]` init hints.
+- [ ] `it_should_refuse_an_invalid_human_paths_glob` (toml_config_repository.rs, F2): serde reads `human_paths` through `HumanPath`.
+- [ ] `it_should_read_review_decisions_and_no_approving_summary` (github_pull_request_repository.rs, F3, F6): `APPROVED`/`CHANGES_REQUESTED` → `decisions` oldest first; summaries only for change requests and non-blank `COMMENTED`; `it_should_read_the_review_of_a_pull_request` updated for `decisions`.
 
 ## End to end
 
@@ -142,6 +157,7 @@
 ## Documentation
 
 - [x] Update `README.md` (phases, `comment`/`comments`/`route`/`approve`, report flags), `docs/phases.md` (review, revise, merging, route rules, round cap), `docs/playbooks.md` (revise playbook and checks, `[review]`/`[merging]` keys, divergences from sergigp/factory-playbooks#3: `--reply` replaces steps 7–8, `rebase` only for conflicts), `docs/how-it-works.md` (scheduler watch) and every doc or help text naming `published` or `factory close` as the normal end; verify with `grep -rn "published" README.md docs/` showing only the legacy alias note.
+- [ ] Update `docs/phases.md` and `docs/playbooks.md` for the revision: when the route is decided again (findings and `finding` outcomes too), approval as each person's standing review or `/approve` (a change request on the head blocks), an approving review's body is not a comment, revise rounds numbered without reset, and `human_paths` globs validated on read.
 
 ## Verification
 
@@ -149,3 +165,6 @@
 - [x] Manual (agent), report risk and route: with `FACTORY_HOME` in a temp dir, a throwaway git repo with a bare `origin`, `PATH` holding the e2e fake `gh`, start `factory serve --listen 127.0.0.1:<free port>`; drive a task to publishing, run `factory report <t> done --complexity low --complexity-reason "one file"`, then `factory status <t>`: assert phase `review`, `route: auto`, fake `gh` log shows `label` `route:auto`; `factory route <t> human --reason "touches billing"` prints `route: human (forced by a person: touches billing)`; `factory route <t> auto` with a `human_paths` match fails with `human-route-required`. Stop the server, delete the temp dir.
 - [x] Manual (agent), revise loop: same setup; seed an inline comment `r12` in the fake `gh`; wait one watch (`poll_secs = 1`): `factory status` shows `revise`, `factory comments <t>` lists `r12` round 1; `factory comment <t> r12 done --note renamed --reply "Renamed."` then fake `gh` log shows the reply call; `factory comment <t> r12 follow-up --note "split later"` creates a backlog task with `follow_up_of`. Stop and clean up.
 - [x] Manual (agent), board: same setup with a human-route task waiting for approval; open the served board with the Playwright MCP browser: Review column holds the card with "Needs a person" and "Open pull request"; the task screen shows the route reasons and "Approve"; click it and assert the `POST …/approve` request and the fake `gh` log's `/approve` comment; after the next watch the card is gone from Review and the task is Closed; take a screenshot of each step. Stop and clean up.
+- [ ] Revision: run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
+- [ ] Manual (agent), invalid glob: with `FACTORY_HOME` in a temp dir and a throwaway repo whose config has `[review] human_paths = ["**.sql"]`, run `factory config`: assert it fails naming the config file and `invalid human_paths glob '**.sql'`; fix it to `["**/*.sql"]` and assert `factory config` lists it. Clean up.
+- [ ] Manual (agent), route after a finding outcome: same setup as the revise-loop check with `auto_merge = "high"` and a low report; seed comment `r15`, let it go to revise, record `factory finding add` (medium) and `factory comment <t> r15 finding --finding <id> --note "left to a person" --reply "Recorded."`, report `done` without pushing; after the next watch assert `factory status <t>` shows `route: human (revise finding <id> is medium)` and `waiting for: approval`, and the fake `gh` log shows no `pr merge` and a `route:human` label. Stop and clean up.

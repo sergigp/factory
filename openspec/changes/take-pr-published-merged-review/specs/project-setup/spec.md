@@ -25,7 +25,8 @@ watches of a pull request, default 60); `[merging]` with `method` (`squash`, `me
 `rebase`, default: the repository's own); `[commands]` with optional `build`, `test`,
 `lint`; and `[agent]`. Unknown keys SHALL be ignored. Playbook names and commands SHALL
 NOT be validated on read; `auto_merge` and `method` SHALL be, failing to read the config
-with their allowed values named.
+with their allowed values named, and so SHALL every glob of `human_paths`, failing to read
+the config with `invalid human_paths glob '<glob>': <why>`. A glob is never dropped.
 
 #### Scenario: Minimal config
 - **WHEN** a config contains only `base_branch = "main"`
@@ -38,6 +39,10 @@ with their allowed values named.
 #### Scenario: Unknown auto_merge
 - **WHEN** the config says `[review] auto_merge = "always"`
 - **THEN** every command and query on the project fails, naming the file and the allowed values `never, low, medium, high`
+
+#### Scenario: Invalid human_paths glob
+- **WHEN** the config says `[review] human_paths = ["**.sql"]`
+- **THEN** every command and query on the project fails, naming the file and `invalid human_paths glob '**.sql'`, and no watch decides a route with that config
 
 #### Scenario: Plan path and task placeholder
 - **WHEN** `[planning] plan = "openspec/changes/{task}"` and the task is `add-due-dates`

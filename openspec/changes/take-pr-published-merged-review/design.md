@@ -6,10 +6,11 @@
 - Factory replies (Q2): `factory comment … --reply` posts and remembers the reply's id; `reply` is a port write that returns the posted id (the one way to know it), like the atomic-number deviation.
 - Behind only (Q3): the factory rebases and force-pushes with lease itself, no agent and no round; only conflicts or a failed rebase become reason `rebase`.
 - Route `auto` by hand (Q5): only when no hard rule and the complexity is within `auto_merge`; a person's `human` is always accepted. Desktop in full (Q4): route section with buttons, approve, comments panel.
-- New types: `Complexity`, `RiskReport`, `ReportedRisk`, `Route`, `RouteKind`, `RouteReason`, `RouteEvidence`, `ReviseReason`, `ReviewWait`, `ReviewVerdict`, `PullRequestReview`, `Mergeability`, `ChecksState`, `Approval`, `MergeMethod`, `AutoMerge`, `ReviewConfig`, `MergingConfig`, aggregate `review_comment` (`ReviewComment`, `CommentId`, …); services `PullRequestWatcher`, `RouteDecider`, `CommentRecorder`, `CommentFinder`, `RouteSetter`, `TaskApprover`; port `CommentRepository`; `PullRequestRepository` and `WorktreeRepository` gain methods.
-- Storage: `task.json` gains `route`, `reported_risks`, `revise_rounds`, `revise_reasons`, `waiting_for`, `follow_up_of` (serde defaults); new `tasks/<slug>/comments.json`; findings gain `asked_human` (default false). CLI: `comment`, `comments`, `route`, `approve`, `report` risk flags. HTTP: `GET/POST …/comments[/{id}]`, `POST …/route`, `POST …/approve`.
+- Revision after verification: the route is decided again when the head, the reported risks, the needs-decision findings or the `finding` outcomes change (F1), not on every watch (human checks are costly commands); bad `human_paths` globs fail the config read (F2), not dropped; approval is each person's latest `APPROVED`/`CHANGES_REQUESTED` review or valid `/approve`, none while a change request on the head stands (F3); an approving review's body is not a comment (F6); a never-reset `revise_round` numbers rounds and stamps comments, beside the cap count `revise_rounds` (F10), not a filter on answered comments (an outcome may be replaced in its round).
+- New types: `Complexity`, `RiskReport`, `ReportedRisk`, `Route`, `RouteKind`, `RouteReason`, `RouteEvidence`, `ReviseReason`, `ReviewWait`, `ReviewVerdict`, `PullRequestReview`, `Mergeability`, `ChecksState`, `ReviewDecision`, `ReviewDecisionKind` (replace `Approval`), `MergeMethod`, `AutoMerge`, `HumanPath`, `ReviewConfig`, `MergingConfig`, aggregate `review_comment` (`ReviewComment`, `CommentId`, …); services `PullRequestWatcher`, `RouteDecider`, `CommentRecorder`, `CommentFinder`, `RouteSetter`, `TaskApprover`; port `CommentRepository`; `PullRequestRepository` and `WorktreeRepository` gain methods.
+- Storage: `task.json` gains `route` (its `basis` with `decided_findings`, `revised_findings`), `reported_risks`, `revise_rounds`, `revise_round`, `revise_reasons`, `waiting_for`, `follow_up_of` (serde defaults); new `tasks/<slug>/comments.json`; findings gain `asked_human` (default false). CLI: `comment`, `comments`, `route`, `approve`, `report` risk flags. HTTP: `GET/POST …/comments[/{id}]`, `POST …/route`, `POST …/approve`.
 - `glob` (already in `Cargo.lock`) for `human_paths`, not `globset` (pulls regex and aho-corasick).
-- Assumptions: `auto_merge` defaults to `never`; `max_rounds` 3; revise needs a playbook for readiness (breaking for existing configs); a paused scheduler still watches and merges; review summaries count only with a body or changes requested; a failed label is a watch failure (retried next watch); no contract test against real GitHub (fake `gh` fixtures; real repo is a manual check).
+- Assumptions: `auto_merge` defaults to `never`; `max_rounds` 3; revise needs a playbook for readiness (breaking for existing configs); a paused scheduler still watches and merges; review summaries count only with a body or changes requested; a failed label is a watch failure (retried next watch); bots' reviews neither approve nor block a human route (their change requests still send it to revise as comments); `revise_round` defaults to 0 on read (no task was in revise before this change); no contract test against real GitHub (fake `gh` fixtures; real repo is a manual check).
 - Out of scope: webhooks, resolving threads by the factory, per-comment GitHub reactions, re-running flaky CI. Divergences for the playbooks: `revise-round.md` steps 7–8 merge into `factory comment --reply`; `rebase` reason only for conflicts.
 - Risks: a factory rebase push invalidates human approvals of every open PR when `main` moves; polling costs ~5 `gh` calls per task per minute; an agent with `gh` could post `/approve` (mitigated: only comments after the task last entered review count).
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
@@ -92,7 +93,7 @@ sequenceDiagram
   alt merged or closed outside
     W->>T: save(task.merged_outside(now) / pull_request_closed(now))
   else open
-    W->>D: decide(task, review, comments)
+    W->>D: basis(task, review), then decide(task, review) when the basis differs
     W->>G: label(pr, route.kind) when labels differ
     alt verdict Revise(reasons)
       W->>C: save(slug, comment.handed_to(round))
@@ -221,8 +222,14 @@ pub struct RouteEvidence {
 }
 
 // crates/factory-core/src/domain/task/route.rs
+/// What a route was decided on; a watch decides again when any field differs (F1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub struct RouteBasis { pub head: String, pub reports: usize }
+pub struct RouteBasis {
+    pub head: String,
+    pub reports: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub decided_findings: Vec<FindingId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub revised_findings: Vec<(FindingId, Severity)>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Route {
@@ -247,7 +254,8 @@ pub struct Task {
     // … existing fields …
     #[serde(default, skip_serializing_if = "Option::is_none")] pub route: Option<Route>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub reported_risks: Vec<ReportedRisk>,
-    #[serde(default)] pub revise_rounds: u32,
+    #[serde(default)] pub revise_rounds: u32,   // counted by the review cap; reset by an answer
+    #[serde(default)] pub revise_round: u32,    // number of the last revise round; never reset (F10)
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub revise_reasons: Vec<ReviseReason>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub waiting_for: Option<ReviewWait>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub follow_up_of: Option<TaskSlug>,
@@ -255,7 +263,7 @@ pub struct Task {
 impl Task {
     pub fn report(self, outcome: Outcome, note: Option<String>, risk: Option<RiskReport>, now: DateTime<Utc>) -> Result<Self, TaskError>;
     // advance(): stores report.risk as a ReportedRisk; Publishing -> Review resets revise_rounds
-    pub fn send_to_revise(self, reasons: Vec<ReviseReason>, max_rounds: u32, now: DateTime<Utc>) -> Self; // blocks at the cap
+    pub fn send_to_revise(self, reasons: Vec<ReviseReason>, max_rounds: u32, now: DateTime<Utc>) -> Self; // blocks at the cap; else revise_rounds + 1, revise_round + 1
     pub fn rebased(self, base_branch: &str, now: DateTime<Utc>) -> Self;
     pub fn with_route(self, route: Route, now: DateTime<Utc>) -> Self;     // history only when kind/reasons change
     pub fn await_review(self, wait: Option<ReviewWait>) -> Self;          // no history, no updated_at
@@ -373,8 +381,14 @@ pub enum Mergeability { Mergeable, Conflicting, Unknown }
 // crates/factory-core/src/domain/pull_request/checks_state.rs
 pub enum ChecksState { Passed, Pending, Failed(Vec<String>) }
 
-// crates/factory-core/src/domain/pull_request/approval.rs
-pub struct Approval { pub author: CommentAuthor, pub commit: String, pub at: DateTime<Utc> }
+// crates/factory-core/src/domain/pull_request/review_decision.rs   (replaces approval.rs, F3)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewDecision { pub author: CommentAuthor, pub kind: ReviewDecisionKind, pub commit: String, pub at: DateTime<Utc> }
+
+// crates/factory-core/src/domain/pull_request/review_decision_kind.rs
+/// A submitted review's state that decides: COMMENTED, DISMISSED and PENDING reviews are no decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewDecisionKind { Approved, ChangesRequested }
 
 // crates/factory-core/src/domain/pull_request/merge_method.rs
 #[serde(rename_all = "kebab-case")]
@@ -390,8 +404,8 @@ pub struct PullRequestReview {
     pub checks: ChecksState,
     pub files: Vec<String>,
     pub labels: Vec<String>,
-    pub approvals: Vec<Approval>,
-    pub comments: Vec<ReviewComment>, // observed: no outcome, round or from_factory
+    pub decisions: Vec<ReviewDecision>,  // every APPROVED / CHANGES_REQUESTED review, oldest first (was `approvals`)
+    pub comments: Vec<ReviewComment>, // observed: no outcome, round or from_factory; no APPROVED summary (F6)
 }
 
 // crates/factory-core/src/domain/pull_request/review_verdict.rs
@@ -415,11 +429,23 @@ impl ReviewVerdict {
 pub enum AutoMerge { Never, Low, Medium, High }
 impl AutoMerge { pub fn allows(self, complexity: Complexity) -> bool; pub fn as_str(self) -> &'static str; }
 
+// crates/factory-core/src/domain/config/human_path.rs   (F2)
+/// A valid `human_paths` glob; serde reads it through `new`, so a bad glob fails the config read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct HumanPath { glob: String, pattern: glob::Pattern }
+impl HumanPath {
+    /// Err `invalid human_paths glob '<glob>': <glob's error>`.
+    pub fn new(glob: impl Into<String>) -> Result<Self, ValidationError>;
+    pub fn as_str(&self) -> &str;
+    pub fn matches(&self, file: &str) -> bool; // require_literal_separator
+}
+
 // crates/factory-core/src/domain/config/review_config.rs
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewConfig {
     #[serde(default)] pub auto_merge: AutoMerge,                     // Never
-    #[serde(default)] pub human_paths: Vec<String>,
+    #[serde(default)] pub human_paths: Vec<HumanPath>,               // was Vec<String>; ConfigView keeps strings
     #[serde(default)] pub human_checks: IndexMap<String, String>,
     #[serde(default)] pub bots: Vec<String>,
     #[serde(default = "default_max_rounds")] pub max_rounds: u32,   // 3
@@ -503,6 +529,8 @@ impl RouteDecider { pub fn new(configs: Arc<dyn ConfigRepository>, findings: Arc
 pub trait RouteDeciderApi: Send + Sync {
     /// Gathers the evidence (findings, comment outcomes, human paths, human checks) and decides.
     fn decide(&self, task: &Task, review: &PullRequestReview) -> Result<Route, TaskError>;
+    /// The cheap part of the evidence (head, report count, needs-decision findings, finding outcomes), without running human checks (F1).
+    fn basis(&self, task: &Task, review: &PullRequestReview) -> Result<RouteBasis, TaskError>;
     fn set_auto(&self, task: &Task, review: Option<&PullRequestReview>) -> Result<Route, TaskError>;
 }
 
@@ -677,20 +705,24 @@ export function CommentsPanel(props: { comments: readonly Comment[]; onOpenTask:
 3. `store_unseen(slug, &review)`: `comments.list(slug)` → `ReviewComment::unseen(stored, review.comments)` → `comments.insert` each.
 4. Merged → `closer.clean_up(&task)` → `Ok`: save `task.merged_outside(now)` or (in merging) `task.merged(method, now)`; `Err(WorkWouldBeLost)`: save `task.block_cleanup(msg, now)`. Closed → same with `pull_request_closed`.
 5. Blocked → return task.
-6. `route = decider.decide(&task, &review)` unless `route.is_decided_on(basis)`; `task.with_route(route)`; `pull_requests.label(&pr, kind)` when `review.labels` lack `kind.label()` or hold the other.
+6. `basis = decider.basis(&task, &review)` (head, `reported_risks.len()`, `findings.list` → `asked_human` ids, `comments.list` → `Finding` outcomes with severity > Low); `route = decider.decide(&task, &review)` unless `route.is_decided_on(&basis)`; `task.with_route(route)`; `pull_requests.label(&pr, kind)` when `review.labels` lack `kind.label()` or hold the other.
 7. Merging → `merge(task, review)` (step 9). Review → `ReviewVerdict::of(&task, &review, &comments.list(slug))`:
-   - `Revise(reasons)` → `comments.save(handed_to(task.revise_rounds + 1))` for waiting ones (unless capped) → save `task.send_to_revise(reasons, config.review.max_rounds, now)`.
+   - `Revise(reasons)` → `comments.save(handed_to(task.revise_round + 1))` for waiting ones (unless capped) → save `task.send_to_revise(reasons, config.review.max_rounds, now)`.
    - `Behind` → `worktrees.rebase(worktree)` then `worktrees.push(worktree)` → save `task.rebased(base, now)`; either fails → `Revise([Rebase])` as above.
    - `Ready { approved_by }` → save `task.start_merging(note, now)` → step 9.
    - `Waiting(wait)` → save `task.await_review(Some(wait))` only when it differs.
 8. Return the saved task.
-9. `merge(task)`: `review = find_review` again → `ReviewVerdict::of` not `Ready` → save `task.postpone_merge(why)`; else `method = config.merging.method.or(pull_requests.find_merge_method()?)` → `pull_requests.merge(&review.pull_request, method)` → `Err` → save `task.fail_merge(gh error)`; `Ok` → `closer.clean_up(&task)` → save `task.merged(method)` or `block_cleanup`.
+9. `merge(task)`: `review = find_review` again → `store_unseen` → `routed(task, &review)` (step 6 on the re-read pull request) → `ReviewVerdict::of` not `Ready` → save `task.postpone_merge(why)`; else `method = config.merging.method.or(pull_requests.find_merge_method()?)` → `pull_requests.merge(&review.pull_request, method)` → `Err` → save `task.fail_merge(gh error)`; `Ok` → `closer.clean_up(&task)` → save `task.merged(method)` or `block_cleanup`.
 
-**`ReviewVerdict::of(task, review, comments)`** (pure): state Merged/Closed → `Merged`/`Closed`; reasons = [`Rebase` if Conflicting] + [`Ci` if `Failed`] + [`Comments` if any `waits()`] → non-empty → `Revise`; `behind_base > 0` → `Behind`; `Pending` → `Waiting(Checks)`; `Unknown` → `Waiting(Mergeability)`; route `Human` without an approval (approvals with `commit == head` and non-bot author, or a non-bot `is_approval()` comment not `from_factory` with `created_at > max(head_committed_at, task.entered_review_at())`) → `Waiting(Approval)`; else `Ready`.
+**`ReviewVerdict::of(task, review, comments)`** (pure): state Merged/Closed → `Merged`/`Closed`; reasons = [`Rebase` if Conflicting] + [`Ci` if `Failed`] + [`Comments` if any `waits()`] → non-empty → `Revise`; `behind_base > 0` → `Behind`; `Pending` → `Waiting(Checks)`; `Unknown` → `Waiting(Mergeability)`; route `Human` without an approval → `Waiting(Approval)`; else `Ready`. Approval (F3): standing verdicts = per non-bot author, the latest by time of their `review.decisions` and their valid `/approve` comments (`is_approval()`, not `from_factory`, `created_at > max(head_committed_at, task.entered_review_at())`, read as `Approved` of the head); any standing `ChangesRequested` with `commit == head` → none; else the earliest standing `Approved` with `commit == head` → its login.
+
+**`GithubPullRequestRepository::find_review`** reviews: `APPROVED`/`CHANGES_REQUESTED` → `ReviewDecision`; summaries stored as comments only for `CHANGES_REQUESTED`, or `COMMENTED` with a non-blank body (F6); `PENDING`/`DISMISSED` neither.
+
+**Config read** (F2): `TomlConfigRepository::find` → serde → `HumanPath::try_from(String)` → `Err(ValidationError)` → the read fails naming the file and `invalid human_paths glob '<glob>': …`; `touched_human_paths` uses `HumanPath::matches`.
 
 **`RouteDecider::decide(task, review)`**: `config.review`; `findings.list(slug)` → `asked_human` → `decided_findings`; `comments.list(slug)` → outcomes `Finding` → finding severity > Low → `revised_findings`; `config.review.touched_human_paths(&review.files)`; `checks.run(&check, worktree)` for `human_checks_for(slug)` → failed names; `Route::decide(task.route.as_ref(), &evidence, config.review.auto_merge)`.
 
-**Revise round**: `TaskRunner::drive` → `run_phase` (agent, phase `revise`) → `PhaseInstructions::find` (brief + `Revise round <n>: <reasons>` + `comments.list` filtered `round == n` + `REVISE_SKILL`) → agent runs `factory comment …` → `commands::comment` → `CommentRecorder::record(slug, draft)`: `finder.find` → phase `Revise`, not blocked → `comments.list` find id (not `from_factory`) → validate note, question/finding exist → `reply` given: `pull_requests.find(slug)` → `pull_requests.reply(&pr, &comment, text)` → `comments.insert(posted_by_factory(id, …))` → follow-up first time: `creator.create(description = note, derived free slug)` → `tasks.save(child.as_follow_up_of(slug))` → `comments.save(comment.answered(outcome))` → `tasks.save(task.comment_answered(…))`. Agent → `factory report done --complexity …` → `OutcomeReporter::report(slug, Done, note, risk)` → `Task::report` → run's `settle` → `TaskAdvancer::advance` → `GateChecker::check` (revise: questions answered, work pushed via `worktrees.find` + `pull_requests.find`, comments answered via `comments.list` round == `revise_rounds`, findings settled, declared, build/test/lint) → `Task::advance` → `review` (risk stored). `drive` loop: `waits_on_pull_request` → `watcher.watch(slug)` → still waiting → run ends.
+**Revise round**: `TaskRunner::drive` → `run_phase` (agent, phase `revise`) → `PhaseInstructions::find` (brief + `Revise round <task.revise_round>: <reasons>` + `comments.list` filtered `round == Some(task.revise_round)` + `REVISE_SKILL`) → agent runs `factory comment …` → `commands::comment` → `CommentRecorder::record(slug, draft)`: `finder.find` → phase `Revise`, not blocked → `comments.list` find id (not `from_factory`) → validate note, question/finding exist → `reply` given: `pull_requests.find(slug)` → `pull_requests.reply(&pr, &comment, text)` → `comments.insert(posted_by_factory(id, …))` → follow-up first time: `creator.create(description = note, derived free slug)` → `tasks.save(child.as_follow_up_of(slug))` → `comments.save(comment.answered(outcome))` → `tasks.save(task.comment_answered(…))`. Agent → `factory report done --complexity …` → `OutcomeReporter::report(slug, Done, note, risk)` → `Task::report` → run's `settle` → `TaskAdvancer::advance` → `GateChecker::check` (revise: questions answered, work pushed via `worktrees.find` + `pull_requests.find`, comments answered via `comments.list` round == `revise_round`, findings settled, declared, build/test/lint) → `Task::advance` → `review` (risk stored). `drive` loop: `waits_on_pull_request` → `watcher.watch(slug)` → still waiting → run ends.
 
 **`factory route <task> <kind>`**: `commands::route` → `RouteKind::parse` → `RouteSetter::set(slug, kind, reason)`: `finder.find` → phase not backlog/terminal → `Human` → `Route::forced_human(task.route, reason, basis)`; `Auto` → `pull_requests.find_review` (when a PR exists) → `decider.set_auto(&task, review)` → `Err(reasons)` → `TaskError::HumanRouteRequired(joined)`; → `tasks.save(task.with_route(route, now))` → `pull_requests.label` when a PR is open.
 
@@ -765,6 +797,16 @@ Watcher (`crates/factory-core/src/domain/services/pull_request_watcher.rs`, real
 - `it_should_block_a_task_in_review_at_the_round_cap`.
 - `it_should_start_a_round_again_once_a_capped_task_is_answered`.
 - `it_should_fail_a_watch_and_change_nothing_if_gh_fails`.
+- `it_should_decide_the_route_again_after_a_finding_outcome_without_a_push` (F1): auto route, comment `r15` outcome `finding` F4 medium, same head and reports → route human `revise finding F4 is medium`, history `route human: …`, `waiting_for` approval, no merge call.
+- `it_should_decide_the_route_again_after_a_needs_decision_finding_without_a_push` (F1): F5 `asked_human`, same head → route human `finding F5 needed a decision`.
+- `it_should_not_run_human_checks_again_if_the_basis_is_unchanged` (F1): second watch with the same head, reports, findings and outcomes → fake check runner called once.
+- `it_should_decide_the_route_again_before_merging_a_new_head` (F1): task in merging on an auto route decided on head A, re-read pull request at head B touching `migrations/**` → route human, `merge postponed`, no merge call.
+- `it_should_wait_for_approval_while_a_change_request_on_the_head_stands` (F3): alice `Approved` then `ChangesRequested` on head, no waiting comment → `waiting_for` approval, no merge call.
+- `it_should_stamp_comments_with_a_round_number_an_answer_does_not_reset` (F10): `revise_round` 3, `revise_rounds` 3 answered to 0, new comment `c20` → task in revise with `revise_round` 4, `revise_rounds` 1, `c20` round 4, `r12` keeps round 1.
+
+Core API, after the watcher (`api/tests.rs`):
+- `it_should_give_only_the_new_round_s_comments_after_a_capped_task_is_answered` (F10): instructions show `Revise round 4: comments` and `c20` only, not `r12` of round 1.
+- `it_should_check_only_the_current_round_s_comments_in_the_revise_gate` (F10): `r12` answered in round 1, task in revise round 4 (`revise_rounds` 1) with `c20` answered → `comments answered` passes with `1 comment(s) answered`; with `c20` unanswered it fails with `unanswered: c20`.
 
 Runner (`crates/factory-core/src/domain/services/task_runner.rs`):
 - `it_should_run_every_phase_until_the_pull_request_is_open` (changed: ends in review after one watch).
@@ -809,6 +851,8 @@ Desktop (component tests):
 - `it_should_reply_to_a_conversation_comment_quoting_it`.
 - `it_should_post_a_comment`.
 - `it_should_fail_to_merge_if_gh_refuses`.
+- `it_should_read_review_decisions_and_no_approving_summary` (F3, F6): reviews fixture with `APPROVED` "LGTM", `CHANGES_REQUESTED` "split this up", `COMMENTED` "nit", `COMMENTED` empty, `DISMISSED` → `decisions` [approved, changes requested] oldest first; comments only `v` of the change request and of "nit".
+- `it_should_read_the_review_of_a_pull_request` (changed: `decisions` instead of `approvals`).
 
 `git_worktree_repository.rs` (real git, local bare `origin`):
 - `it_should_rebase_a_branch_onto_its_fetched_base_and_push_it`.
@@ -827,11 +871,13 @@ Desktop (component tests):
 - `it_should_read_the_review_and_merging_tables`.
 - `it_should_refuse_an_unknown_auto_merge`.
 - `it_should_hint_revise_review_and_merging_in_a_fresh_config`.
+- `it_should_refuse_an_invalid_human_paths_glob` (F2): `human_paths = ["**.sql"]` → read fails naming the file and `invalid human_paths glob '**.sql'`.
 
 ### 3. Below the entry point
 
 - `domain/task/route.rs`: `it_should_decide_auto_if_no_rule_applies`; `it_should_decide_human_for_each_hard_rule`; `it_should_decide_human_above_the_limit_or_with_never`; `it_should_keep_a_human_route_and_add_its_new_reasons`; `it_should_start_afresh_after_a_person_set_auto`; `it_should_refuse_auto_while_a_rule_applies`.
-- `domain/pull_request/review_verdict.rs`: `it_should_order_revise_reasons_rebase_ci_comments`; `it_should_count_an_approve_comment_only_after_the_head_and_the_review_entry`.
+- `domain/pull_request/review_verdict.rs`: `it_should_order_revise_reasons_rebase_ci_comments`; `it_should_count_an_approve_comment_only_after_the_head_and_the_review_entry`; `it_should_count_only_each_person_s_latest_decision` (F3: approve then change request → waiting; change request then approve → ready; approve then a later `/approve` by the requester lifts their request); `it_should_not_count_an_approval_while_another_person_s_change_request_stands` (F3); `it_should_ignore_a_bot_s_change_request_for_approval` (F3).
+- `domain/config/human_path.rs` (F2): `it_should_accept_valid_globs`; `it_should_fail_if_the_glob_is_invalid` (`**.sql`, `migrations**`, `[a`, exact messages).
 - `domain/task/complexity.rs`: `it_should_parse_every_complexity`; `it_should_fail_if_complexity_is_unknown`.
 - `domain/review_comment/comment_id.rs`: `it_should_accept_ids_of_each_kind`; `it_should_fail_if_the_id_is_malformed`.
 - `domain/review_comment/review_comment.rs`: `it_should_read_an_approve_command_from_the_first_line`.

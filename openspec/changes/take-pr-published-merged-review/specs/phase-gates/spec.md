@@ -143,7 +143,7 @@ The `revise` gate SHALL include `work pushed`: it fails with `the task's worktre
 - **THEN** `work pushed` fails with `9e8d7c6 is not pushed: the pull request is at 3f2a1c0`
 
 ### Requirement: Comments answered check
-The `revise` gate SHALL include `comments answered`, failing while a comment handed to the current revise round has no outcome, with detail `unanswered: <ids joined by ", ">`, and passing with `no comments this round` or `<n> comment(s) answered`.
+The `revise` gate SHALL include `comments answered`, failing while a comment stamped with the current revise round number (never reset, see `pull-request-review`) has no outcome, with detail `unanswered: <ids joined by ", ">`, and passing with `no comments this round` or `<n> comment(s) answered`.
 
 #### Scenario: One left
 - **WHEN** `r12` and `c7` are the round's comments and only `r12` has an outcome
