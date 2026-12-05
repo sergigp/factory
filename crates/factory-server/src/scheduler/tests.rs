@@ -1225,6 +1225,29 @@ fn it_should_report_the_claude_usage_an_agent_at_work_printed() {
 }
 
 #[test]
+fn it_should_report_the_latest_claude_usage_of_a_log() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.42), &usage_event(0.43)],
+        hold.then(asks_a_human(&tasks)),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    hold.wait_for(1);
+    let status = scheduler.status();
+    hold.release(1);
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        status.map(|status| status.claude_usage),
+        Ok(Some(usage(43)))
+    );
+}
+
+#[test]
 fn it_should_stop_the_session_of_a_task_it_halts() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);
