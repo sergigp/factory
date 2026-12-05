@@ -84,14 +84,9 @@ fn stem(given: &str) -> String {
 /// The media type a stored name's extension stands for.
 fn stored_media_type(file_name: &str) -> Option<MediaType> {
     let (_, extension) = file_name.rsplit_once('.')?;
-    [
-        MediaType::Png,
-        MediaType::Jpeg,
-        MediaType::Gif,
-        MediaType::Webp,
-    ]
-    .into_iter()
-    .find(|media_type| media_type.extension() == extension)
+    MediaType::ALL
+        .into_iter()
+        .find(|media_type| media_type.extension() == extension)
 }
 
 #[cfg(test)]
@@ -191,5 +186,10 @@ mod tests {
                 None,
             ]
         );
+    }
+
+    #[test]
+    fn it_should_not_read_a_stored_name_if_its_number_has_a_sign() {
+        assert_eq!(AttachmentName::parse("+1-a.png"), None);
     }
 }

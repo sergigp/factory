@@ -12,7 +12,7 @@ pub enum MediaType {
 }
 
 impl MediaType {
-    const ALL: [MediaType; 4] = [
+    pub(crate) const ALL: [MediaType; 4] = [
         MediaType::Png,
         MediaType::Jpeg,
         MediaType::Gif,

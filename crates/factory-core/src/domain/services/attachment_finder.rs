@@ -22,7 +22,8 @@ pub trait AttachmentFinderApi: Send + Sync {
     /// `NotFound` if the task does not exist.
     fn list(&self, slug: &TaskSlug) -> Result<Vec<Attachment>, TaskError>;
     /// An attachment the task lists, with its bytes; `AttachmentNotFound`
-    /// for any other name.
+    /// for any other name. Only a name the task lists is read, so no other
+    /// file of the task's folder, nor any outside it, can be asked for.
     fn read(&self, slug: &TaskSlug, name: &str) -> Result<(Attachment, Vec<u8>), TaskError>;
 }
 
@@ -34,8 +35,6 @@ impl AttachmentFinderApi for AttachmentFinder {
         Ok(self.attachments.list(slug)?)
     }
 
-    /// Only a name the task lists is read, so no other file of the task's
-    /// folder, nor any outside it, can be asked for.
     fn read(&self, slug: &TaskSlug, name: &str) -> Result<(Attachment, Vec<u8>), TaskError> {
         let attachment = self
             .list(slug)?
