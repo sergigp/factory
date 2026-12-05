@@ -136,7 +136,7 @@ it("should start planning a backlog task", async () => {
 
   await user.click(within(aside()).getByRole("button", { name: "Start planning" }));
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+  expect(await within(aside()).findByRole("heading", { name: "Agent is planning" })).toBeInTheDocument();
 });
 
 it("should edit the description of a backlog task", async () => {
@@ -242,7 +242,7 @@ it("should start the agent of a task no agent runs", async () => {
   expect(within(aside()).getByRole("heading", { name: "No agent is running" })).toBeInTheDocument();
   await user.click(within(aside()).getByRole("button", { name: "Start agent" }));
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+  expect(await within(aside()).findByRole("heading", { name: "Agent is planning" })).toBeInTheDocument();
 });
 
 it("should say beside a queued or paused task what it waits for, with no Start agent", async () => {

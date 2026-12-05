@@ -75,11 +75,20 @@ it("should show where a task stands while an agent works on it", async () => {
 
   await openTask(user, "Set a due date on a todo and see what is overdue.");
 
-  expect(screen.getByRole("heading", { level: 1, name: "Agent is building" })).toBeInTheDocument();
-  expect(screen.getByText("This page updates when the agent is done.")).toBeInTheDocument();
+  const box = screen.getByRole("heading", { level: 2, name: "Agent is building" }).closest("section");
+  expect(box).toHaveTextContent("Agent is buildingThis page updates when the agent is done.");
   const questions = screen.getByRole("heading", { name: "Questions · 1" }).closest("section");
   expect(questions).toHaveTextContent("Q1Which date formats should --due accept?ISO dates only (2026-12-24).");
   expect(screen.getByRole("tablist", { name: "Plan files" })).toBeInTheDocument();
+});
+
+it("should not head the overview with the status line", async () => {
+  await theFake().build("todo-cli", "add-due-dates");
+  const user = await renderApp();
+
+  await openTask(user, "Set a due date on a todo and see what is overdue.");
+
+  expect(screen.queryAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual([]);
 });
 
 it("should show the findings of a task verified", async () => {

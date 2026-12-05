@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { useNow } from "../app/time";
 import { useScheduler, useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, nextWaiting, queueEntry, statusOf, taskHeading, type QueueEntry } from "../board/task-text";
+import { isWaitingOnYou, needOf, nextWaiting, queueEntry, taskHeading, type QueueEntry } from "../board/task-text";
 import { ChecksPanel, Sessions } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
@@ -141,7 +140,7 @@ function TaskMain({ detail, readiness, queued, onDone }: { detail: TaskDetail; r
     case "plan":
       return <PlanViewer task={task} files={detail.plan_files} />;
     default:
-      return <Overview detail={detail} readiness={readiness} queued={queued} />;
+      return <Overview detail={detail} />;
   }
 }
 
@@ -157,16 +156,11 @@ function Change({ detail }: { detail: TaskDetail }) {
 }
 
 /** A task that needs nothing right now: where it stands and what it has. */
-function Overview({ detail, readiness, queued }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null }) {
+function Overview({ detail }: { detail: TaskDetail }) {
   const { task } = detail;
-  const now = useNow();
   const answered = detail.questions.filter((question) => question.status === "answered");
   return (
     <div className="form">
-      <div>
-        <h1>{statusOf(task, readiness, now, queued).text}</h1>
-        {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
-      </div>
       <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
       {answered.length > 0 && (
         <section className="field">

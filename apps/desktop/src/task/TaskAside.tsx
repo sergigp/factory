@@ -9,7 +9,7 @@ import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
 import { UsageSection } from "./UsageSection";
-import { historyLine, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import { agentStatus, historyLine, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
@@ -57,6 +57,11 @@ export function TaskAside({
           <button type="button" className="button primary" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
             Start agent
           </button>
+        </Move>
+      )}
+      {need === "agent" && (
+        <Move tone={tone} title={agentStatus(task)}>
+          <p>This page updates when the agent is done.</p>
         </Move>
       )}
       {need === "queued" && queued && (
