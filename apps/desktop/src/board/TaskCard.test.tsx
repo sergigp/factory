@@ -214,6 +214,14 @@ it("should tag a cancelled card", async () => {
   ]);
 });
 
+it("should show a skeleton while the title is being made", async () => {
+  const task = { ...(await boardTask("archive-done-todos")), title: null, title_pending: true };
+  renderInApp(<TaskCard task={task} readiness={READY} />);
+
+  const card = screen.getByRole("article");
+  expect([card.getAttribute("aria-busy"), card.textContent, screen.queryAllByRole("button")]).toEqual(["true", "Naming the task…", []]);
+});
+
 function buttonNames(): string[] {
   return screen.getAllByRole("button").map((button) => button.textContent ?? "");
 }

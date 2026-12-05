@@ -311,7 +311,7 @@ export function claudeUsageText(usage: ClaudeUsage | null | undefined, now: Date
 
 /** Whether the card shows the skeleton: no title, and title_pending true. */
 export function isTitlePending(task: Task): boolean {
-  return false;
+  return task.title === null && task.title_pending === true;
 }
 
 /** "<done> of <total> tasks done". */
