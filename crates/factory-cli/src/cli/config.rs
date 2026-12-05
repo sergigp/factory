@@ -229,6 +229,53 @@ mod tests {
     }
 
     #[test]
+    fn it_should_ignore_a_command_under_a_phases_agent_table() {
+        let dir = TestFactoryDir::new();
+        write_config(
+            &dir,
+            "base_branch = \"main\"\n\n[building.agent]\ncommand = \"other\"\n",
+        );
+
+        let command = run(&client(&dir)).map(|config| config.agent_command);
+
+        assert_eq!(command, Ok("claude".to_string()));
+    }
+
+    #[test]
+    fn it_should_show_a_config_whose_agent_values_are_invalid() {
+        let dir = TestFactoryDir::new();
+        write_config(
+            &dir,
+            "base_branch = \"main\"\n\n[building.agent]\ntimeout_minutes = 0\n\
+             mcp_servers = [\"nope\"]\n",
+        );
+
+        let building = run(&client(&dir)).map(|config| config.phase_agents["building"].clone());
+
+        assert_eq!(
+            building,
+            Ok(PhaseAgentView {
+                model: None,
+                effort: None,
+                timeout_minutes: 0,
+                allowed_tools: tools_of(&[
+                    "Read",
+                    "Edit",
+                    "Write",
+                    "Glob",
+                    "Grep",
+                    "Bash(git *)",
+                    "Bash(gh *)",
+                    "Bash(factory *)",
+                    "Bash(openspec *)",
+                ]),
+                tools: None,
+                mcp_servers: Some(tools_of(&["nope"])),
+            })
+        );
+    }
+
+    #[test]
     fn it_should_list_checks_in_the_order_they_are_written() {
         let dir = TestFactoryDir::new();
         std::fs::create_dir_all(dir.paths().home()).unwrap();
