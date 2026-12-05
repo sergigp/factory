@@ -28,9 +28,12 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
         <p className="small muted">{ended}</p>
       ) : (
         <>
-          {need !== "start" && <p className={`small strong tone-${status.tone}`}>{status.text}</p>}
+          {need === "start" ? (
+            <p className="small muted">Added {ago(task.updated_at, now)}</p>
+          ) : (
+            <p className={`small strong tone-${status.tone}`}>{status.text}</p>
+          )}
           {task.phase === "building" && task.plan_progress && <BuildProgress progress={task.plan_progress} />}
-          <p className="small muted">{need === "start" ? `Added ${ago(task.updated_at, now)}` : ago(task.updated_at, now)}</p>
         </>
       )}
       {need === "start" && (

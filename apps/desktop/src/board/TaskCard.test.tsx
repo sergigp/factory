@@ -83,6 +83,18 @@ it("should show for how long the task has been in its phase on a card", async ()
   expect(screen.getByText("Agent is building · 1 h 05 min")).toBeInTheDocument();
 });
 
+it("should show only the status line's time on a card", async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const since = new Date(NOW.getTime() - 55 * 60_000).toISOString();
+  const updated = new Date(NOW.getTime() - 3 * 60_000).toISOString();
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), phase_clock: { seconds: 600, since }, updated_at: updated }} readiness={READY} />);
+
+  expect(Array.from(screen.getByRole("article").querySelectorAll("p")).map((line) => line.textContent)).toEqual(["Agent is building · 1 h 05 min"]);
+});
+
 it("should show a running agent without a time if the factory does not send its phase time", async () => {
   const fromAnOldServer = { ...(await boardTask("export-list-as-json")) };
   delete fromAnOldServer.phase_clock;

@@ -6,7 +6,7 @@
 
 ## Behaviour
 
-- [ ] `it("should show only the status line's time on a card")` (`board/TaskCard.test.tsx`): drop the "<n> min ago" line from non-backlog cards; backlog keeps "Added <ago>", closed/cancelled their date.
+- [x] `it("should show only the status line's time on a card")` (`board/TaskCard.test.tsx`): drop the "<n> min ago" line from non-backlog cards; backlog keeps "Added <ago>", closed/cancelled their date.
 - [ ] `it("should head a card without trailing punctuation, the description as tooltip")` (`board/TaskCard.test.tsx`): card title button gets `title={task.description}`, text from `taskHeading`; `.card-title` clamps to 2 lines in `App.css`.
 - [ ] `it("should head a task without trailing punctuation")` (`board/task-text.test.ts`): `taskHeading` trims trailing whitespace, ",", ":" and ";".
 - [ ] `it("should tag a cancelled card")` (`board/TaskCard.test.tsx`): a "Cancelled" tag beside the title in a `.card-head` row, the card quieter (`.card-cancelled`), date line kept; `.card-head`, `.card-cancelled` and `.tag` in `App.css`.
