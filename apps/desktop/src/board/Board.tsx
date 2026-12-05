@@ -1,11 +1,12 @@
-import { PHASES, type Phase, type ProjectBoard, type Readiness, type SchedulerStatus, type Task } from "../api/factory";
+import { PHASES, type ClaudeUsage, type Phase, type ProjectBoard, type Readiness, type SchedulerStatus, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useNow } from "../app/time";
 import { useScheduler } from "../app/useBoard";
 import { EmptyProject } from "./EmptyProject";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectNotReady } from "./ProjectNotReady";
 import { TaskCard } from "./TaskCard";
-import { inProgressSummary, phaseLabel, queueEntry, queueLabel } from "./task-text";
+import { agentsAtWork, claudeUsageText, inProgressSummary, phaseLabel, queueEntry, queueLabel } from "./task-text";
 import { WaitingStrip } from "./WaitingStrip";
 
 interface Props {
@@ -25,7 +26,9 @@ export function Board({ projects, project, onProject }: Props) {
     <div className="screen">
       <header className="topbar">
         {tasks.length > 0 && <span className="muted">{inProgressSummary(tasks)}</span>}
+        <AgentsAtWork projects={projects} current={project.name} />
         <span className="grow" />
+        <ClaudeUsageLabel usage={status?.claude_usage} />
         <button type="button" className="button" onClick={() => app.show({ name: "queue" })}>
           {queueLabel(status)}
         </button>
@@ -70,6 +73,27 @@ export function Board({ projects, project, onProject }: Props) {
       )}
     </div>
   );
+}
+
+/** Each agent at work now, across every project, or "No agent at work". */
+function AgentsAtWork({ projects, current }: { projects: ProjectBoard[]; current: string }) {
+  const now = useNow();
+  const agents = agentsAtWork(projects, current, now);
+  return (
+    <span className="agents-at-work muted">
+      {agents.map((agent) => (
+        <span key={agent} className="agent-at-work">
+          {agent}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** "Claude usage: <n>% · resets <time>" while known and not reset; nothing otherwise. */
+function ClaudeUsageLabel({ usage }: { usage: ClaudeUsage | null | undefined }) {
+  const text = claudeUsageText(usage, useNow());
+  return text === undefined ? null : <span className="muted">{text}</span>;
 }
 
 /** Whether the task's card goes in the column of `phase`: a cancelled task

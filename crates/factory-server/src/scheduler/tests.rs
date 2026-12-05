@@ -1189,6 +1189,7 @@ fn it_should_start_no_agent_until_the_usage_limit_resets() {
         scheduler.status(),
         Ok(SchedulerView {
             usage_limit_resets_at: Some(RESETS_AT.to_string()),
+            claude_usage: None,
             queue: vec![queued("b-second", 2), queued("a-first", 0)],
             ..idle(1)
         })
@@ -2220,6 +2221,7 @@ fn idle(max_agents: usize) -> SchedulerView {
         paused: false,
         paused_projects: vec![],
         usage_limit_resets_at: None,
+        claude_usage: None,
         running: vec![],
         queue: vec![],
     }

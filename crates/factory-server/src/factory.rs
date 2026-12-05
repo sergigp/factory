@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use factory_core::api::Api;
@@ -10,6 +12,7 @@ use factory_core::api::reply::Reply;
 use factory_core::views::task_view::TaskView;
 
 use crate::events::{Event, EventBus, EventKind};
+use crate::scheduler::TaskKey;
 
 const HUMAN: &str = "human";
 /// The phases of a task the factory is done with.
@@ -21,11 +24,17 @@ const TERMINAL_PHASES: [&str; 2] = ["closed", "cancelled"];
 pub struct Factory {
     api: Api,
     events: EventBus,
+    /// The tasks whose title the title agent is making now.
+    titling: Arc<Mutex<HashSet<TaskKey>>>,
 }
 
 impl Factory {
     pub fn new(api: Api, events: EventBus) -> Self {
-        Self { api, events }
+        Self {
+            api,
+            events,
+            titling: Arc::default(),
+        }
     }
 
     /// Where the factory says what changed.
@@ -88,6 +97,17 @@ impl Factory {
     pub fn project_name(&self, project: &ProjectSelector) -> Result<String, ApiError> {
         self.api.project_name(project)
     }
+
+    /// The task views of a task, project tasks or board reply, each with
+    /// `title_pending` set while its title is being made. `project` names
+    /// the project of the first two.
+    pub fn with_title_pending(&self, project: &str, reply: Reply) -> Reply {
+        reply
+    }
+
+    fn mark_titling(&self, project: &ProjectSelector, task: &str) {}
+
+    fn unmark_titling(&self, project: &ProjectSelector, task: &str) {}
 
     fn title_soon(&self, project: &ProjectSelector, reply: &Reply) {
         let Reply::Task(view) = reply else {

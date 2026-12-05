@@ -336,6 +336,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
     ...extra,
     task: {
       title: null,
+      title_pending: false,
       blocked: null,
       failed_gates: 0,
       failed_checks: null,

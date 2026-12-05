@@ -9,6 +9,8 @@ interface Props {
   footer?: ReactNode;
   /** As wide as the window allows, for what does not fit the usual width. */
   wide?: boolean;
+  /** Focus the dialog itself on open (tabIndex -1, no outline), for dialogs with no field to type in. */
+  focusSelf?: boolean;
 }
 
 /** A modal over the app. Escape and a click outside close it. */

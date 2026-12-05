@@ -1,5 +1,6 @@
 pub mod advance_view;
 pub mod attachment_view;
+pub mod claude_usage_view;
 pub mod config_view;
 pub mod finding_view;
 pub mod gate_view;

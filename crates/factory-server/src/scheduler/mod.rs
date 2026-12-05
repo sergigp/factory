@@ -28,6 +28,7 @@ use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
+use factory_core::domain::agent::claude_usage::ClaudeUsage;
 use factory_core::domain::services::task_finder::TaskFinderApi;
 use factory_core::domain::services::task_runner::TaskRunnerApi;
 use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
@@ -35,6 +36,7 @@ use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::Clock;
+use factory_core::views::claude_usage_view::ClaudeUsageView;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
@@ -63,6 +65,9 @@ const STARTING_GRACE: Duration = Duration::from_secs(5);
 
 /// How long a cancel waits, at most, for the session it stopped to end.
 const HALT_GRACE: Duration = Duration::from_secs(10);
+
+/// How much of the end of a session log is read for Claude's usage.
+const CLAUDE_USAGE_TAIL_BYTES: u64 = 256 * 1024;
 
 /// A task of a project, by their names.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -130,6 +135,8 @@ struct State {
     readiness: HashMap<String, ReadinessView>,
     /// The tasks being cancelled: no run starts for them.
     halted: HashSet<TaskKey>,
+    /// The usage the agents' logs last said.
+    claude_usage: Option<ClaudeUsage>,
 }
 
 struct Inner {
@@ -192,6 +199,7 @@ impl Scheduler {
             paused_projects: state.pauses.projects.iter().cloned().collect(),
             usage_limit_resets_at: (state.pauses.usage_limit_wait(self.now()))
                 .map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, true)),
+            claude_usage: self.claude_usage(),
             running: state.runs.iter().map(RunningTaskView::from).collect(),
             queue,
         })
@@ -545,6 +553,14 @@ impl Scheduler {
 
     fn now(&self) -> DateTime<Utc> {
         self.inner.clock.now()
+    }
+
+    /// Reads the end of each log and keeps the last usage one says.
+    fn note_claude_usage(&self, logs: &[PathBuf]) {}
+
+    /// The usage kept, while it holds at `self.now()`.
+    fn claude_usage(&self) -> Option<ClaudeUsageView> {
+        None
     }
 
     fn forget_problems(&self, project: Option<&str>) {

@@ -1853,6 +1853,7 @@ fn it_should_pause_and_resume_the_scheduler() {
         paused: false,
         paused_projects: vec![],
         usage_limit_resets_at: None,
+        claude_usage: None,
         running: vec![],
         queue: vec![],
     };
@@ -1936,6 +1937,7 @@ fn it_should_move_a_task_in_the_queue() {
                 paused: false,
                 paused_projects: vec![],
                 usage_limit_resets_at: None,
+                claude_usage: None,
                 running: vec![],
                 queue: vec![queued("b-second", 2), queued("a-first", 3)],
             }

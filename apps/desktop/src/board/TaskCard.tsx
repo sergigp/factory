@@ -63,6 +63,15 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
   );
 }
 
+/** The skeleton of a card whose title the factory is making: a spinner and "Naming the task…". */
+function TitlePendingCard() {
+  return (
+    <article className="card card-skeleton" aria-busy="true">
+      <p className="small muted">Naming the task…</p>
+    </article>
+  );
+}
+
 /** "<done> of <total> tasks done" and a <progress> named "Build progress". */
 function BuildProgress({ progress }: { progress: PlanProgress }) {
   return (

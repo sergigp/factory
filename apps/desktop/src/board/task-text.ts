@@ -1,6 +1,7 @@
 import { clock, elapsed, lasted, shortDate } from "../app/time";
 import type {
   AgentSession,
+  ClaudeUsage,
   HistoryEntry,
   Outcome,
   Phase,
@@ -296,6 +297,21 @@ export function inProgressSummary(tasks: readonly Task[]): string {
   return breakdown.length === 0
     ? summary
     : `${summary} (${breakdown.map(({ words, amount }) => `${amount} ${words}`).join(", ")})`;
+}
+
+/** "<title> · <phase> · <elapsed>" per task of every project with an agent running, oldest start first, "<project>: " before another project's. */
+export function agentsAtWork(projects: readonly ProjectBoard[], current: string, now: Date): string[] {
+  return [];
+}
+
+/** "Claude usage: <n>% · resets <time>", or undefined when unknown or past its reset. */
+export function claudeUsageText(usage: ClaudeUsage | null | undefined, now: Date): string | undefined {
+  return undefined;
+}
+
+/** Whether the card shows the skeleton: no title, and title_pending true. */
+export function isTitlePending(task: Task): boolean {
+  return false;
 }
 
 /** "<done> of <total> tasks done". */

@@ -70,27 +70,44 @@ impl AppAgent for ClaudeAppAgent {
 pub struct InMemoryAppAgent {
     answer: Result<String, String>,
     prompts: std::sync::Mutex<Vec<String>>,
+    /// Whether `ask` waits for `release` before it answers.
+    held: std::sync::Mutex<bool>,
+    released: std::sync::Condvar,
 }
 
 #[cfg(any(test, feature = "test-support"))]
 impl InMemoryAppAgent {
     pub fn answering(answer: &str) -> Self {
-        Self {
-            answer: Ok(answer.to_string()),
-            prompts: std::sync::Mutex::new(vec![]),
-        }
+        Self::new(Ok(answer.to_string()), false)
     }
 
     pub fn failing(problem: &str) -> Self {
-        Self {
-            answer: Err(problem.to_string()),
-            prompts: std::sync::Mutex::new(vec![]),
-        }
+        Self::new(Err(problem.to_string()), false)
+    }
+
+    /// Answers `answer` only once `release` is called; until then `ask` waits.
+    pub fn holding(answer: &str) -> Self {
+        Self::new(Ok(answer.to_string()), true)
+    }
+
+    /// Lets every `ask`, waiting or to come, answer.
+    pub fn release(&self) {
+        *self.held.lock().unwrap() = false;
+        self.released.notify_all();
     }
 
     /// The prompts it was asked, in order.
     pub fn prompts(&self) -> Vec<String> {
         self.prompts.lock().unwrap().clone()
+    }
+
+    fn new(answer: Result<String, String>, held: bool) -> Self {
+        Self {
+            answer,
+            prompts: std::sync::Mutex::new(vec![]),
+            held: std::sync::Mutex::new(held),
+            released: std::sync::Condvar::new(),
+        }
     }
 }
 
@@ -98,6 +115,8 @@ impl InMemoryAppAgent {
 impl AppAgent for InMemoryAppAgent {
     fn ask(&self, prompt: &str) -> anyhow::Result<String> {
         self.prompts.lock().unwrap().push(prompt.to_string());
+        let held = self.held.lock().unwrap();
+        drop(self.released.wait_while(held, |held| *held).unwrap());
         self.answer
             .clone()
             .map_err(|problem| anyhow::anyhow!(problem))
