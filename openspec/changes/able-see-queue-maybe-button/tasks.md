@@ -45,7 +45,7 @@
 
 ## End to end
 
-- [ ] `test('the user drags a task to the front of the queue and the scheduler takes it first')` in `e2e-tests/tests/queue.spec.js`.
+- [x] `test('the user drags a task to the front of the queue and the scheduler takes it first')` in `e2e-tests/tests/queue.spec.js`.
 
 ## Documentation
 
