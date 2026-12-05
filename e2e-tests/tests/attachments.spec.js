@@ -37,7 +37,7 @@ test('images added with a task, an answer and feedback reach its agent and its p
 
   // The plan lists both images.
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  const plan = page.getByRole('tabpanel')
+  const plan = page.getByRole('tabpanel', { name: 'Plan' })
   await expect(plan.getByRole('heading', { name: 'Images' })).toBeVisible()
   await expect(plan.getByText('01-screenshot.png')).toBeVisible()
   await expect(plan.getByText('02-mockup.png')).toBeVisible()
@@ -48,7 +48,7 @@ test('images added with a task, an answer and feedback reach its agent and its p
   await page.getByRole('button', { name: 'Send feedback, plan again' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Feedback sent. The task is back in Planning.' })).toBeVisible()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  await expect(page.getByRole('tabpanel').getByText('03-colours.png')).toBeVisible()
+  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByText('03-colours.png')).toBeVisible()
 
   // The task's side shows them, and each opens at full size.
   const images = page.getByRole('complementary').getByRole('list', { name: 'Images', exact: true })

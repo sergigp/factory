@@ -33,7 +33,7 @@ test('a task goes from the board to a published pull request and is closed', asy
   // Planning goes on with the answer, and the plan waits for a verdict.
   await expect(waiting.getByText('The plan is written and needs your approval before anything is built.')).toBeVisible()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  const plan = page.getByRole('tabpanel')
+  const plan = page.getByRole('tabpanel', { name: 'Plan' })
   await expect(plan.getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
   await expect(plan.getByText('Where should due dates be stored? In a table of their own')).toBeVisible()
   await page.getByRole('button', { name: 'Approve plan, start building' }).click()
@@ -55,12 +55,28 @@ test('a task goes from the board to a published pull request and is closed', asy
   // The task's page shows it too, with the way it came.
   await published.getByRole('button', { name: 'Add due dates to tasks' }).click()
   await expect(page.getByText(pull.url)).toBeVisible()
-  const history = page.getByRole('list').filter({ hasText: 'Task added to the backlog.' })
-  await expect(history.getByText('You approved the plan.')).toBeVisible()
-  await expect(history.getByText('Moved to Published.')).toBeVisible()
+  const latest = page.getByRole('list', { name: 'Latest activity' })
+  await expect(latest.getByText('Moved to Published.')).toBeVisible()
   const phase = page.getByRole('region', { name: 'Phase' })
   await expect(phase.getByText('Published', { exact: true }).first()).toBeVisible()
   await expect(phase.getByText(/^In this phase: (just now|\d+m)$/)).toBeVisible()
+
+  // All its activity, its questions and an agent's log, in their tabs.
+  await page.getByRole('button', { name: 'See all activity' }).click()
+  const activity = page.getByRole('tabpanel', { name: 'Activity' })
+  await expect(activity.getByText('You approved the plan.')).toBeVisible()
+  await expect(activity.getByText('Task added to the backlog.')).toBeVisible()
+  const today = activity.getByRole('region', { name: 'Today' })
+  const planning = today.getByRole('listitem').filter({ hasText: 'Planning agent ·' }).first()
+  await expect(planning).toBeVisible()
+  await page.getByRole('tab', { name: 'Questions · 1' }).click()
+  const questions = page.getByRole('tabpanel', { name: 'Questions' })
+  await expect(questions.getByRole('listitem').filter({ hasText: 'Where should due dates be stored?' })).toContainText('In a table of their own')
+  await page.getByRole('tab', { name: 'Activity' }).click()
+  await planning.getByRole('button', { name: 'Open log' }).click()
+  await expect(page.getByRole('dialog', { name: 'Agent session' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('dialog', { name: 'Agent session' }).getByRole('button', { name: 'Close' }).click()
   await page.getByRole('button', { name: 'Board' }).click()
 
   // Not merged yet: the factory says so and keeps the task.

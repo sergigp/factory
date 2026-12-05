@@ -11,6 +11,12 @@ export interface FakeProject {
 export function seedProjects(now: Date): FakeProject[] {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
   const days = (count: number) => ago(count * 24 * 60);
+  const later = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
+  /** The name the factory gives the log of a building session started at `at`. */
+  const logOf = (at: string) => `${at.replace(/[-:]/g, "").slice(0, 15)}Z-building.jsonl`;
+  const logPath = (at: string) => `/home/me/.factory/factory/tasks/import-from-csv/logs/agents/${logOf(at)}`;
+  /** When the three building runs of `import-from-csv` started, each failing after a minute. */
+  const failedRuns = [ago(29), ago(20), ago(11)];
 
   const todoCli: FakeTask[] = [
     seeded({ slug: "archive-done-todos", description: "Move finished todos out of the main list into an archive file.", phase: "backlog", updated_at: days(1) }),
@@ -113,6 +119,28 @@ export function seedProjects(now: Date): FakeProject[] {
           entry(ago(7), "gate failed", "building", "building", "lint"),
           entry(ago(4), "gate failed", "building", "building", "lint"),
           entry(ago(4), "needs-human", "building", "building", "building failed its checks 3 times"),
+        ],
+      },
+    ),
+    seeded(
+      { slug: "import-from-csv", description: "Import todos from a CSV file.", phase: "building", blocked: "building stopped after 3 failed runs", plan: "openspec/changes/import-from-csv", updated_at: ago(10) },
+      {
+        asked: true,
+        plan_files: planOf("import-from-csv", "Todos kept elsewhere should come in at once.", [
+          ["CSV row to todo", false],
+          ["import command", false],
+        ]),
+        sessions: failedRuns.map((at) => ({ at, phase: "building" as const, log: logOf(at), ended: "the agent exited with status 1", seconds: 60, outcome: null, usage: null })),
+        history: [
+          entry(days(1), "created", "backlog", "backlog"),
+          entry(ago(120), "started", "backlog", "planning"),
+          entry(ago(90), "done", "planning", "ready-to-build", "checks passed"),
+          entry(ago(40), "approved", "ready-to-build", "building"),
+          ...failedRuns.flatMap((at) => [
+            entry(at, "agent started", "building", "building"),
+            entry(later(at, 60), "agent stalled", "building", "building", `the agent exited with status 1 without reporting an outcome; its log is ${logPath(at)}`),
+          ]),
+          entry(ago(10), "needs-human", "building", "building", `the agent exited with status 1 without reporting an outcome; its log is ${logPath(failedRuns[2] ?? "")}`),
         ],
       },
     ),

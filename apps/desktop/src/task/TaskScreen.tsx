@@ -1,20 +1,24 @@
 import { useState } from "react";
 import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useNow } from "../app/time";
 import { useScheduler, useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, nextWaiting, queueEntry, taskHeading, type QueueEntry } from "../board/task-text";
-import { ChecksPanel, Sessions } from "./ChecksPanel";
+import { isWaitingOnYou, needOf, nextWaiting, queueEntry, statusOf, taskHeading, type Need, type QueueEntry } from "../board/task-text";
+import { activityItems, type ActivityItem } from "./activity";
+import { ActivityList } from "./ActivityList";
+import { ChecksPanel } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
 import { PlanGapPanel } from "./PlanGapPanel";
 import { PlanViewer } from "./PlanViewer";
 import { QuestionsPanel } from "./QuestionsPanel";
+import { QuestionsTab } from "./QuestionsTab";
 import { TaskAside } from "./TaskAside";
+import { openingTab, tabAfterUpdate, tabLabel, tabName, tabsOf, type TaskTab } from "./task-tabs";
+import { TaskTabs, tabIds } from "./TaskTabs";
 
-/** The middle of the screen: what the task needs, or what happened to it. */
-const VIEWS = ["Task", "Logs"] as const;
-
-type View = (typeof VIEWS)[number];
+/** How many of the latest activity items the Overview lists. */
+const OVERVIEW_ACTIVITY = 5;
 
 interface Props {
   slug: string;
@@ -23,12 +27,11 @@ interface Props {
   project: ProjectBoard;
 }
 
-/** One task: what it needs from the human in the middle, the task itself
- * and its history on the side. */
+/** One task: its views in the middle (what it needs, its plan, its
+ * questions, its activity, its logs), the task itself on the side. */
 export function TaskScreen({ slug, project }: Props) {
   const app = useApp();
   const detail = useTaskDetail(app.project, slug);
-  const [view, setView] = useState<View>("Task");
   const { readiness } = project;
   const scheduler = useScheduler();
   const status: SchedulerStatus | null = scheduler.status === "loaded" ? scheduler.value : null;
@@ -40,6 +43,14 @@ export function TaskScreen({ slug, project }: Props) {
   /** After a move here the human is back on the board, where they see it
    * land. "Next waiting" is the way to go through what waits without the board. */
   const onDone = toBoard;
+  /** The tab and the plan file chosen live here, not in TaskViews, so a failed read of the task does not reset them. */
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [planFile, setPlanFile] = useState<string | undefined>(undefined);
+  const views = detail.status === "loaded" ? viewsOf(detail.value, readiness, queued) : null;
+  const current = views === null ? shown : shownAfterRead(shown, views);
+  if (current !== shown) {
+    setShown(current);
+  }
 
   return (
     <div className="screen">
@@ -70,28 +81,19 @@ export function TaskScreen({ slug, project }: Props) {
           <p className="notice danger">{detail.message}</p>
         </div>
       )}
-      {detail.status === "loaded" && (
-        <>
-          <div className="split">
-            <main className="split-main">
-              <div className="tabs" role="tablist" aria-label="Views">
-                {VIEWS.map((candidate) => (
-                  <button key={candidate} type="button" role="tab" aria-selected={candidate === view} className="tab" onClick={() => setView(candidate)}>
-                    {candidate}
-                  </button>
-                ))}
-              </div>
-              {view === "Task" ? (
-                <TaskWithChange slug={slug} detail={detail.value} readiness={readiness} queued={queued} onDone={onDone} />
-              ) : (
-                <div role="tabpanel" aria-label="Logs">
-                  <LogsTab task={detail.value.task} />
-                </div>
-              )}
-            </main>
-            <TaskAside detail={detail.value} readiness={readiness} queued={queued} onDone={onDone} />
-          </div>
-        </>
+      {detail.status === "loaded" && views !== null && current !== null && (
+        <TaskViews
+          slug={slug}
+          detail={detail.value}
+          readiness={readiness}
+          queued={queued}
+          views={views}
+          selected={current.tab}
+          onSelect={(tab) => setShown({ tab, need: views.need, tabs: views.tabs })}
+          planFile={planFile}
+          onChoosePlanFile={setPlanFile}
+          onDone={onDone}
+        />
       )}
     </div>
   );
@@ -105,84 +107,132 @@ function TaskTitle({ task }: { task: Task }) {
   );
 }
 
-/** What the task needs, panel fresh on every change of need, with its change
- * below unless the panel is the plan viewer itself. */
-function TaskWithChange({
+/** What the tabs show: the tab selected, and the need and tabs it was chosen for. */
+interface Shown {
+  readonly tab: TaskTab;
+  readonly need: Need;
+  readonly tabs: readonly TaskTab[];
+}
+
+/** What a read of the task gives the tabs: its need, its activity and the tabs it has. */
+interface Views {
+  readonly need: Need;
+  readonly activity: readonly ActivityItem[];
+  readonly tabs: readonly TaskTab[];
+}
+
+function viewsOf(detail: TaskDetail, readiness: Readiness, queued: QueueEntry | null): Views {
+  const activity = activityItems(detail);
+  return { need: needOf(detail.task, readiness, queued), activity, tabs: tabsOf(detail, activity) };
+}
+
+/** `shown` after a read: the opening tab on the first read, `tabAfterUpdate` when the need or the tabs changed, `shown` itself otherwise. */
+function shownAfterRead(shown: Shown | null, { need, tabs }: Views): Shown {
+  if (shown === null) {
+    return { tab: openingTab(need, tabs), need, tabs };
+  }
+  if (shown.need !== need || shown.tabs.join() !== tabs.join()) {
+    return { tab: tabAfterUpdate(shown.tab, shown.need, need, tabs), need, tabs };
+  }
+  return shown;
+}
+
+/** The tabs of a task and the side. The Overview stays mounted while another
+ * tab is selected, so a form being filled there keeps what was typed. */
+function TaskViews({
   slug,
   detail,
   readiness,
   queued,
+  views: { need, activity, tabs },
+  selected,
+  onSelect,
+  planFile,
+  onChoosePlanFile,
   onDone,
 }: {
   slug: string;
   detail: TaskDetail;
   readiness: Readiness;
   queued: QueueEntry | null;
+  views: Views;
+  selected: TaskTab;
+  onSelect(tab: TaskTab): void;
+  planFile: string | undefined;
+  onChoosePlanFile(file: string): void;
   onDone(): void;
 }) {
-  const need = needOf(detail.task, readiness, queued);
+  const app = useApp();
+  const openLog = (log: string) => {
+    onSelect("logs");
+    app.show({ name: "log", slug, log });
+  };
+
   return (
-    <>
-      <TaskMain key={`${slug}-${need}`} detail={detail} readiness={readiness} queued={queued} onDone={onDone} />
-      {need !== "plan" && <Change key={slug} detail={detail} />}
-    </>
+    <div className="split">
+      <main className="split-main">
+        <TaskTabs tabs={tabs} selected={selected} label={(tab) => tabLabel(tab, detail.questions)} onSelect={onSelect} />
+        <div role="tabpanel" id={tabIds("overview").panel} aria-label={tabName("overview")} hidden={selected !== "overview"}>
+          <Overview key={`${slug}-${need}`} detail={detail} readiness={readiness} queued={queued} need={need} activity={activity} onOpenLog={openLog} onDone={onDone} />
+        </div>
+        {selected !== "overview" && (
+          <div role="tabpanel" id={tabIds(selected).panel} aria-label={tabName(selected)}>
+            {selected === "plan" && <PlanViewer task={detail.task} files={detail.plan_files} chosen={planFile} onChoose={onChoosePlanFile} />}
+            {selected === "questions" && <QuestionsTab questions={detail.questions} />}
+            {selected === "activity" && (
+              <div className="form">
+                <ActivityList items={activity} onOpenLog={openLog} />
+              </div>
+            )}
+            {selected === "logs" && <LogsTab task={detail.task} />}
+          </div>
+        )}
+      </main>
+      <TaskAside detail={detail} readiness={readiness} queued={queued} activity={activity} onSeeActivity={() => onSelect("activity")} onDone={onDone} />
+    </div>
   );
 }
 
-function TaskMain({ detail, readiness, queued, onDone }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null; onDone(): void }) {
+/** What the task needs from the human now; for a task that needs no form, where it stands. */
+function Overview({
+  detail,
+  readiness,
+  queued,
+  need,
+  activity,
+  onOpenLog,
+  onDone,
+}: {
+  detail: TaskDetail;
+  readiness: Readiness;
+  queued: QueueEntry | null;
+  need: Need;
+  activity: readonly ActivityItem[];
+  onOpenLog(log: string): void;
+  onDone(): void;
+}) {
+  const now = useNow();
   const { task } = detail;
-  switch (needOf(task, readiness, queued)) {
+  switch (need) {
     case "questions":
       return <QuestionsPanel task={task} questions={detail.questions} onDone={onDone} />;
     case "findings":
       return <FindingsPanel task={task} findings={detail.findings} onDone={onDone} />;
     case "plan-gap":
-      return <PlanGapPanel task={task} sessions={detail.sessions} />;
+      return <PlanGapPanel task={task} onDone={onDone} />;
     case "blocked":
-      return <ChecksPanel task={task} sessions={detail.sessions} />;
-    case "plan":
-      return <PlanViewer task={task} files={detail.plan_files} />;
+      return <ChecksPanel task={task} onDone={onDone} />;
     default:
-      return <Overview detail={detail} />;
+      return (
+        <div className="form">
+          <p className="standing">{statusOf(task, readiness, now, queued).text}</p>
+          {activity.length > 0 && (
+            <section className="field">
+              <ActivityList items={activity} limit={OVERVIEW_ACTIVITY} onOpenLog={onOpenLog} />
+            </section>
+          )}
+          <FindingsTable findings={detail.findings} title="Findings of verification" />
+        </div>
+      );
   }
-}
-
-/** "Change" section under every panel but the plan viewer. Rendered outside
- * TaskMain's keyed subtree so the chosen file survives a change of need. */
-function Change({ detail }: { detail: TaskDetail }) {
-  return (
-    <section className="change" aria-label="Change">
-      <h2>Change</h2>
-      <PlanViewer task={detail.task} files={detail.plan_files} />
-    </section>
-  );
-}
-
-/** A task that needs nothing right now: where it stands and what it has. */
-function Overview({ detail }: { detail: TaskDetail }) {
-  const { task } = detail;
-  const answered = detail.questions.filter((question) => question.status === "answered");
-  return (
-    <div className="form">
-      <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
-      {answered.length > 0 && (
-        <section className="field">
-          <h2>Questions · {answered.length}</h2>
-          <ul className="rows">
-            {answered.map((question) => (
-              <li key={question.id}>
-                <span className="when muted">{question.id}</span>
-                <span className="grow">
-                  {question.question}
-                  <br />
-                  <span className="strong">{question.options.find((option) => option.key === question.answer)?.text ?? question.answer}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <FindingsTable findings={detail.findings} title="Findings of verification" />
-    </div>
-  );
 }

@@ -6,11 +6,14 @@ import { messageOf } from "../app/useBoard";
 import { PlanMarkdown } from "./PlanMarkdown";
 import { planFileLabel, planFilesInOrder } from "./plan-files";
 
-/** The plan as its files, listed beside the one shown. */
-export function PlanViewer({ task, files }: { task: Task; files: PlanFile[] }) {
+/** The plan as its files, listed beside the one shown. The file chosen is the
+ * caller's when it passes `chosen` and `onChoose`; otherwise the viewer's own. */
+export function PlanViewer({ task, files, chosen, onChoose }: { task: Task; files: PlanFile[]; chosen?: string; onChoose?(path: string): void }) {
   const app = useApp();
   const ordered = planFilesInOrder(files, task.plan);
-  const [selected, setSelected] = useState(ordered[0]?.path);
+  const [own, setOwn] = useState(ordered[0]?.path);
+  const selected = onChoose ? chosen : own;
+  const setSelected = onChoose ?? setOwn;
   const file = ordered.find((candidate) => candidate.path === selected) ?? ordered[0];
 
   if (!file) {

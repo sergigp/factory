@@ -23,7 +23,7 @@ test('the board shows a task by the title the agent made', async ({ page, factor
   await expect(backlog.getByRole('button', { name: 'Due dates and overdue filter' })).toBeVisible()
 
   await backlog.getByRole('button', { name: 'Due dates and overdue filter' }).click()
-  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible()
   await expect(page.getByText(DESCRIPTION, { exact: true }).and(page.locator('p'))).toBeVisible()
 })
 
@@ -46,7 +46,7 @@ test('editing a backlog task gives it a new title', async ({ page, factory }) =>
   await page.getByRole('button', { name: 'Save description' }).click()
 
   await expect(page.getByText(edited, { exact: true }).and(page.locator('p'))).toBeVisible()
-  await expect(page.getByText('You edited the description.')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Latest activity' }).getByText('You edited the description.')).toBeVisible()
   await page.getByRole('button', { name: 'Board' }).click()
   await expect(backlog.getByRole('button', { name: 'Due dates and overdue filter' })).toBeVisible()
 })

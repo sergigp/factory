@@ -15,7 +15,7 @@ it("should show the first project's board once loaded", async () => {
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "todo-cli" })).toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Waiting on you · 5" })).toBeInTheDocument();
 });
 
 it("should fail to show the board if the factory cannot be reached, with the settings at hand", async () => {
@@ -37,7 +37,7 @@ it("should go to a task and back to the board", async () => {
   await user.click(screen.getByRole("button", { name: "Board" }));
 
   expect(onTask).not.toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "Waiting on you · 4" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Waiting on you · 5" })).toBeInTheDocument();
 });
 
 it("should switch project and show its board", async () => {

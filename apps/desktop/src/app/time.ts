@@ -40,6 +40,24 @@ export function clock(iso: string, now: Date): string {
   return `${shortDate(iso)}${year} ${time}`;
 }
 
+/** "Today", "Yesterday", "3 Dec", "28 Nov 2025", by local day. */
+export function dayHeading(iso: string, now: Date): string {
+  const at = new Date(iso);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (at.toDateString() === now.toDateString()) {
+    return "Today";
+  }
+  if (at.toDateString() === yesterday.toDateString()) {
+    return "Yesterday";
+  }
+  return at.getFullYear() === now.getFullYear() ? shortDate(iso) : `${shortDate(iso)} ${at.getFullYear()}`;
+}
+
+/** "15:31", 24-hour, en-GB. */
+export function timeOfDay(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
 /** The full date and time to the second, for a title. */
 export function fullTime(iso: string): string {
   return new Date(iso).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "medium" });

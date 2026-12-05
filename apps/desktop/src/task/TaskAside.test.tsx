@@ -1,5 +1,4 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
@@ -7,6 +6,7 @@ import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../t
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
+import { activityItems } from "./activity";
 import { TaskAside } from "./TaskAside";
 
 const DUE_DATES = "Set a due date on a todo and see what is overdue.";
@@ -15,26 +15,23 @@ const ARCHIVE = "Move finished todos out of the main list into an archive file."
 const EDITED_ARCHIVE = "Move finished todos into an archive file, one per month.";
 const PRIORITY = "Give each todo a priority and sort by it.";
 
-it("should show the task's details and its history, the latest first", async () => {
+it("should show the task's details and its latest activity", async () => {
   const user = await renderApp();
 
   await openTask(user, DUE_DATES);
 
   const task = screen.getByRole("heading", { name: "Task" }).closest("section");
-  expect(Array.from(task!.querySelectorAll("p")).map((line) => line.textContent)).toEqual([DUE_DATES, "add-due-dates"]);
-  expect(within(history()).getAllByRole("listitem").map((entry) => entry.lastElementChild?.textContent)).toEqual([
-    "Moved to Ready to build: checks passed.",
-    "You answered: Q1.",
-    "Stopped for you: the planner has questions.",
-    "You started planning.",
-    "Task added to the backlog.",
-  ]);
+  expect([
+    Array.from(task!.querySelectorAll("p")).map((line) => line.textContent),
+    activityLines(),
+    within(aside()).queryByRole("heading", { name: "History" }),
+  ]).toEqual([[DUE_DATES, "add-due-dates"], ["Moved to Ready to build: checks passed.", "You answered: Q1.", "Stopped for you: the planner has questions."], null]);
 });
 
 it("should show the slug once if the branch is named like it", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
 
-  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "add-due-dates" } }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "add-due-dates" } }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(taskLines()[1]).toEqual("add-due-dates");
 });
@@ -42,22 +39,23 @@ it("should show the slug once if the branch is named like it", async () => {
 it("should show the branch if it is named otherwise", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
 
-  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "feature/due-dates" } }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "feature/due-dates" } }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(taskLines()[1]).toEqual("add-due-dates · branch feature/due-dates");
 });
 
-it("should date a history entry from another day", async () => {
+it("should date an activity entry from another day", async () => {
   vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
   onTestFinished(() => {
     vi.useRealTimers();
   });
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: null };
+  const dated = { ...detail, history: [...detail.history.map((entry) => ({ ...entry, at: new Date(2026, 11, 3, 9, 0).toISOString() })), yesterday] };
 
-  renderInApp(<TaskAside detail={{ ...detail, history: [...detail.history, yesterday] }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={dated} readiness={READY} activity={activityItems(dated)} onSeeActivity={() => {}} onDone={() => {}} />);
 
-  expect(within(history()).getAllByRole("listitem")[0]?.firstElementChild?.textContent).toEqual("3 Dec 14:50");
+  expect(within(activitySection()).getAllByRole("listitem")[0]?.firstElementChild?.textContent).toEqual("3 Dec 14:50");
 });
 
 it("should show the task's phase and how long it has been in it", async () => {
@@ -110,7 +108,7 @@ it("should show the phase of a cancelled task", async () => {
 it("should show the phase without the time if the history does not say when it entered it", async () => {
   const detail = await theFake().task("yarrtube", "subtitle-language-picker");
 
-  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={detail} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(phaseLines()).toEqual(["Publishing"]);
 });
@@ -152,46 +150,17 @@ it("should send feedback with the images picked", async () => {
   expect([detail.task.phase, detail.attachments.map((attachment) => attachment.name)]).toEqual(["planning", ["01-mockup.png"]]);
 });
 
-it("should answer a blocked task with the images picked", async () => {
-  const user = await renderApp();
-  await openTask(user, COMPLETIONS);
-
-  await user.upload(within(aside()).getByLabelText("Add images"), image("error.png"));
-  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
-
-  expect(await screen.findByText("Answer sent. An agent resumed building.")).toHaveRole("status");
-  const detail = await theFake().task("todo-cli", "shell-completions");
-  expect([detail.task.blocked, detail.attachments.map((attachment) => attachment.name)]).toEqual([null, ["01-error.png"]]);
-});
-
-it("should keep the comment and the images if an image is refused", async () => {
-  theFake().refuse("attach", new Refusal("cannot attach images to a task in building"));
-  const user = await renderApp();
-  await openTask(user, COMPLETIONS);
-
-  await user.type(screen.getByLabelText("Comment for the agent (optional)"), "See the error");
-  await user.upload(within(aside()).getByLabelText("Add images"), image("error.png"));
-  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent("cannot attach images to a task in building");
-  expect([
-    screen.getByLabelText("Comment for the agent (optional)"),
-    within(aside()).getAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt")),
-    (await boardTask("shell-completions")).blocked,
-  ]).toEqual([expect.objectContaining({ value: "See the error" }), ["error.png"], expect.any(String)]);
-});
-
 it("should show the task's images beside it", async () => {
   await theFake().attach("todo-cli", "add-due-dates", image("bug.png"));
   await theFake().attach("todo-cli", "add-due-dates", new File([new Uint8Array([1, 2])], "mockup.jpg", { type: "image/jpeg" }));
   const [withImages, without] = await Promise.all([theFake().task("todo-cli", "add-due-dates"), theFake().task("todo-cli", "archive-done-todos")]);
-  const first = renderInApp(<TaskAside detail={withImages} readiness={READY} onDone={() => {}} />);
+  const first = renderInApp(<TaskAside detail={withImages} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
   const images = within(aside()).getByRole("list", { name: "Images" });
   await waitFor(() => expect(within(images).getAllByRole("img").map((shown) => shown.getAttribute("src"))).toEqual([expect.stringMatching(/^blob:/), expect.stringMatching(/^blob:/)]));
   const shown = within(images).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
   first.unmount();
 
-  renderInApp(<TaskAside detail={without} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={without} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([shown, within(aside()).queryByRole("list", { name: "Images" })]).toEqual([["Open 01-bug.png", "Open 02-mockup.jpg"], null]);
 });
@@ -219,111 +188,20 @@ it("should fail to approve the plan if the factory refuses, and stay on the task
   expect((await boardTask("add-due-dates")).phase).toEqual("ready-to-build");
 });
 
-it("should answer a blocked task with a comment and resume its phase", async () => {
+it("should not offer the answer to a blocked task or the decision on a plan gap beside it", async () => {
+  await sendBackForAPlanGap();
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
+  const blocked = [within(aside()).queryByRole("heading", { name: "Your answer" }), within(aside()).queryByLabelText("Comment for the agent (optional)")];
+  await user.click(screen.getByRole("button", { name: "Board" }));
 
-  await user.type(screen.getByLabelText("Comment for the agent (optional)"), "Remove the unused import");
-  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
+  await openTask(user, PRIORITY);
 
-  expect(await screen.findByText("Answer sent. An agent resumed building.")).toHaveRole("status");
-  const detail = await theFake().task("todo-cli", "shell-completions");
-  expect([detail.task.blocked, detail.task.failed_gates, detail.task.agent_running, [...detail.history].reverse().find((entry) => entry.event === "answered")?.note]).toEqual([
+  expect([...blocked, within(aside()).queryByRole("heading", { name: "Your decision" }), within(aside()).queryByLabelText("Your decision for the planner")]).toEqual([
     null,
-    0,
-    true,
-    "Remove the unused import",
-  ]);
-});
-
-it("should fail to answer a blocked task if the factory refuses", async () => {
-  theFake().refuse("answer", new Refusal("task is not blocked"));
-  const user = await renderApp();
-  await openTask(user, COMPLETIONS);
-
-  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent("task is not blocked");
-  expect(screen.getByRole("button", { name: "Answer and resume building" })).toBeEnabled();
-});
-
-it("should send the decision on a plan gap to the planner", async () => {
-  await sendBackForAPlanGap();
-  const user = await renderApp();
-  await openTask(user, PRIORITY);
-
-  await user.type(screen.getByLabelText("Your decision for the planner"), "Keep --priority, the name the repo uses");
-  await user.click(screen.getByRole("button", { name: "Send decision, plan again" }));
-
-  expect(await screen.findByText("Decision sent. An agent resumed planning.")).toHaveRole("status");
-  const detail = await theFake().task("todo-cli", "priority-levels");
-  const answered = [...detail.history].reverse().find((entry) => entry.event === "answered");
-  expect([detail.task.phase, detail.task.blocked, answered?.note]).toEqual(["planning", null, "Keep --priority, the name the repo uses"]);
-});
-
-it("should fail to send a decision on a plan gap if none is written", async () => {
-  await sendBackForAPlanGap();
-  const user = await renderApp();
-  await openTask(user, PRIORITY);
-  const send = screen.getByRole("button", { name: "Send decision, plan again" });
-  const empty = send.hasAttribute("disabled");
-
-  await user.type(screen.getByLabelText("Your decision for the planner"), "   ");
-  await user.click(send);
-
-  expect([empty, send.hasAttribute("disabled"), (await boardTask("priority-levels")).blocked]).toEqual([
-    true,
-    true,
-    "plan gap: the plan must answer: The flag is --priority, the plan says --prio",
-  ]);
-});
-
-it("should show the reason of a plan gap once in the history", async () => {
-  await sendBackForAPlanGap();
-  const user = await renderApp();
-
-  await openTask(user, PRIORITY);
-
-  expect(historyLines().slice(0, 2)).toEqual([
-    "Back to Planning for a gap in the plan.",
-    "The agent found a gap in the plan: the plan must answer: The flag is --priority, the plan says --prio.",
-  ]);
-});
-
-it("should cut a long note in the history behind more", async () => {
-  const feedback = "Accept relative dates. ".repeat(14).slice(0, 300);
-  await theFake().feedback("todo-cli", "add-due-dates", feedback);
-  const user = await renderApp();
-  await openTask(user, DUE_DATES);
-  const feedbackLine = () => historyLines().find((line) => line.startsWith("You sent the plan back"));
-  const seen = [feedbackLine()];
-
-  await clickInEntry(user, "You sent the plan back", "more");
-  seen.push(feedbackLine());
-  await clickInEntry(user, "You sent the plan back", "less");
-  seen.push(feedbackLine());
-
-  expect(seen).toEqual([
-    `You sent the plan back: ${feedback.slice(0, 140)}…. more`,
-    `You sent the plan back: ${feedback}. less`,
-    `You sent the plan back: ${feedback.slice(0, 140)}…. more`,
-  ]);
-});
-
-it("should open the log of the session an agent started from the history", async () => {
-  const user = await renderApp();
-  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
-  await openTask(user, "Retry a failed download three times before giving up.");
-  await user.click(within(aside()).getByRole("button", { name: "Start agent" }));
-  await within(aside()).findByRole("heading", { name: "Agent is planning" });
-
-  await clickInEntry(user, "An agent started planning.", "Open log");
-
-  const [session] = (await theFake().task("yarrtube", "retry-failed-downloads")).sessions;
-  const dialog = screen.queryByRole("dialog", { name: "Agent session" });
-  expect([historyLines()[0], dialog !== null && within(dialog).queryByText(session?.log ?? "") !== null]).toEqual([
-    "An agent started planning. Open log",
-    true,
+    null,
+    null,
+    null,
   ]);
 });
 
@@ -347,7 +225,7 @@ it("should edit the description of a backlog task", async () => {
 
   expect(await screen.findByText("Description saved.")).toHaveRole("status");
   await waitFor(() => expect(taskLines()[0]).toEqual(EDITED_ARCHIVE));
-  expect(within(history()).getAllByRole("listitem")[0]?.lastElementChild?.textContent).toEqual("You edited the description.");
+  expect(activityLines()[0]).toEqual("You edited the description.");
   expect((await boardTask("archive-done-todos")).description).toEqual(EDITED_ARCHIVE);
 });
 
@@ -446,11 +324,11 @@ it("should say beside a queued or paused task what it waits for, with no Start a
   const detail = await theFake().task("todo-cli", "export-list-as-json");
   const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
   const entry = { project: "todo-cli", task: "export-list-as-json", problem: null, usage_limit_resets_at: null };
-  const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: false, place: 2, of: 3 }} onDone={() => {}} />);
+  const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: false, place: 2, of: 3 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
   const queued = moveLines();
   first.unmount();
 
-  renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: true, place: 1, of: 1 }} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: true, place: 1, of: 1 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([queued, moveLines(), screen.queryByRole("button", { name: "Start agent" })]).toEqual([
     ["Waiting for an agent", "2 of 3 in the queue. An agent starts on it when one is free."],
@@ -465,7 +343,7 @@ it("should say a task waits for the usage limit beside the task", async () => {
   const resetsAt = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 19, 30).toISOString();
   const queued = { project: "todo-cli", task: "export-list-as-json", problem: null, paused: false, place: 1, of: 1, usage_limit_resets_at: resetsAt };
 
-  renderInApp(<TaskAside detail={idle} readiness={READY} queued={queued} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={queued} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(moveLines()).toEqual(["Waiting for the usage limit", "No agent starts until the Claude usage limit resets at 19:30."]);
 });
@@ -473,7 +351,7 @@ it("should say a task waits for the usage limit beside the task", async () => {
 it("should say an agent is at work beside the task", async () => {
   const detail = await theFake().task("todo-cli", "export-list-as-json");
 
-  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={detail} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(moveLines()).toEqual(["Agent is building", "This page updates when the agent is done."]);
 });
@@ -578,7 +456,7 @@ it("should fail to remove a record if the factory refuses, and stay on the task"
   await user.click(within(aside()).getByRole("button", { name: "Remove record" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("the task is locked by another command");
-  expect(screen.getByRole("heading", { name: "History" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
 });
 
 it("should offer only to remove the record of a closed task", async () => {
@@ -586,19 +464,20 @@ it("should offer only to remove the record of a closed task", async () => {
 
   await openTask(user, "Add a done command.");
 
-  expect(within(aside()).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remove record"]);
-  expect(within(history()).getByText("You closed the task.")).toBeInTheDocument();
+  expect(within(aside()).getAllByRole("button").map((button) => button.textContent)).toEqual(["See all activity", "Remove record"]);
+  expect(activityLines()).toEqual(["You closed the task."]);
 });
 
-it("should show the usage of each phase above the history, with a total", async () => {
+it("should show the usage of each phase above the activity, with a total", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73)];
+  const withSessions = { ...detail, sessions };
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={withSessions} readiness={READY} activity={activityItems(withSessions)} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([usageRows(), headings().slice(-2)]).toEqual([
     ["Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63"],
-    ["Usage", "History"],
+    ["Usage", "Activity"],
   ]);
 });
 
@@ -610,7 +489,7 @@ it("should say the tokens of a phase in thousands and millions", async () => {
     session("building", 60, 0.5, { output_tokens: 323, cache_write_tokens: 848 }),
   ];
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageTokens()).toEqual(["512 output · 1.3M cache write", "60.3k output · 224.8k cache write", "60.8k output · 1.5M cache write"]);
 });
@@ -620,7 +499,7 @@ it("should mark the cost of a phase with a run without a cost yet", async () => 
   const killed: AgentSession = { ...session("building", 10, 0), ended: "the agent was killed", outcome: null, usage: null };
   const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), killed];
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageCosts()).toEqual([
     ["$1.50", null],
@@ -633,7 +512,7 @@ it("should count an agent at work as a run without a cost yet", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const atWork: AgentSession = { ...session("verification", null, 0), ended: null, outcome: null, usage: null };
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions: [atWork] }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions: [atWork] }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageCosts()).toEqual([
     ["$0.00+", "1 run without a cost yet"],
@@ -645,7 +524,7 @@ it("should leave a session without a duration out of the run time", async () => 
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const sessions = [session("planning", 300, 1.5), session("planning", null, 0.5)];
 
-  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect(usageRows()).toEqual(["Planning · 5 min · $2.00", "Total · 5 min · $2.00"]);
 });
@@ -655,7 +534,7 @@ it("should hide the usage of a task without sessions", async () => {
 
   await openTask(user, ARCHIVE);
 
-  expect(headings()).toEqual(["Your move", "Task", "History"]);
+  expect(headings()).toEqual(["Your move", "Task", "Activity"]);
 });
 
 /** A session of `phase` that ran `seconds` and cost `costUsd`. */
@@ -724,24 +603,13 @@ function aside(): HTMLElement {
   return screen.getByRole("complementary");
 }
 
-/** The sentences of the history, the latest first. */
-function historyLines(): string[] {
-  return within(history())
+/** What the side's latest activity says, the latest first. */
+function activityLines(): string[] {
+  return within(activitySection())
     .getAllByRole("listitem")
     .map((entry) => entry.lastElementChild?.textContent ?? "");
 }
 
-/** Clicks the button named `name` in the latest history entry whose sentence starts with `sentence`, if it has one. */
-async function clickInEntry(user: UserEvent, sentence: string, name: string) {
-  const entry = within(history())
-    .getAllByRole("listitem")
-    .find((item) => item.lastElementChild?.textContent?.startsWith(sentence));
-  const button = entry && within(entry).queryByRole("button", { name });
-  if (button) {
-    await user.click(button);
-  }
-}
-
-function history(): HTMLElement {
-  return screen.getByRole("heading", { name: "History" }).closest("section") ?? document.body;
+function activitySection(): HTMLElement {
+  return within(aside()).getByRole("heading", { name: "Activity" }).closest("section") ?? document.body;
 }

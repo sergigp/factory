@@ -23,10 +23,12 @@ test('a finding decided as "fix" is fixed and the task is published', async ({ p
 
   const decide = page.getByRole('heading', { name: '1 finding needs your decision' })
   await expect(decide).toBeVisible()
-  // The task's change stays in view, below the findings.
-  const change = page.getByRole('region', { name: 'Change' })
-  await expect(change.getByRole('tab')).toHaveText(['proposal.md'])
-  expect((await change.boundingBox()).y).toBeGreaterThan((await decide.boundingBox()).y)
+  // The task's change is in the Plan tab, beside the findings panel of the Overview.
+  await expect(page.getByRole('tab', { name: 'Plan' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Plan' }).click()
+  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByRole('tab')).toHaveText(['proposal.md'])
+  await page.getByRole('tab', { name: 'Overview' }).click()
+  await expect(decide).toBeVisible()
   const finding = page.getByRole('group', { name: /Due dates in the past are accepted/ })
   await expect(finding.getByText('A task can be created already overdue.')).toBeVisible()
   await expect(finding.getByRole('radio', { name: /Leave it.*recommended/ })).toBeChecked()
@@ -66,20 +68,22 @@ test('a finding decided as "change the plan" sends the task back to planning', a
   await expect(toDecide.getByText(reason)).toBeVisible()
   await expect(page.getByRole('list', { name: 'Phase path' }).getByRole('listitem').last()).toHaveText('Planning · 2nd pass')
 
-  const history = page.locator('section', { has: page.getByRole('heading', { name: 'History' }) })
-  await expect(history.getByText(reason)).toHaveCount(1)
-  const verifying = history.getByRole('listitem').filter({ hasText: 'An agent started verification.' }).first()
+  await page.getByRole('tab', { name: 'Activity' }).click()
+  const activity = page.getByRole('tabpanel', { name: 'Activity' })
+  await expect(activity.getByText(reason)).toHaveCount(1)
+  const verifying = activity.getByRole('listitem').filter({ hasText: 'Verification agent ·' }).first()
   await verifying.getByRole('button', { name: 'Open log' }).click()
   const log = page.getByRole('dialog', { name: 'Agent session' })
   await expect(log.getByText(/-verification(-\d+)?\.jsonl$/)).toBeVisible()
   await log.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('tab', { name: 'Overview' }).click()
 
   await page.getByLabel('Your decision for the planner').fill('Due dates in the past are allowed: tasks can be logged late.')
   await page.getByRole('button', { name: 'Send decision, plan again' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Decision sent. An agent resumed planning.' })).toBeVisible()
 
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  const plan = page.getByRole('tabpanel')
+  const plan = page.getByRole('tabpanel', { name: 'Plan' })
   await expect(plan.getByText('the plan must answer: Due dates in the past are accepted')).toBeVisible()
   await expect(plan.getByText('Due dates in the past are allowed: tasks can be logged late.')).toBeVisible()
 })
