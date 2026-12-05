@@ -31,7 +31,7 @@ it("should show a column per phase with its tasks, the latest first", async () =
     "Backlog · 2: Move finished todos out of the main list into an archive file. / Colour output by priority: high in red, low in grey, when the terminal supports it.",
     "Planning · 1: Read defaults from a config file in the home directory.",
     "Ready to build · 1: Set a due date on a todo and see what is overdue.",
-    "Building · 2: Generate shell completions for bash, zsh and fish. / A --json flag on the list command, for scripts.",
+    "Building · 3: Generate shell completions for bash, zsh and fish. / Undo the last command, as long as nothing else changed the todo file since / A --json flag on the list command, for scripts.",
     "Verification · 1: Give each todo a priority and sort by it.",
     "Publishing · 0: ",
     "Published · 1: A --sort created option on the list command.",
@@ -54,7 +54,7 @@ it("should count the tasks in progress by phase and no cancelled tasks", async (
 
   expect(
     screen.getByText(
-      "5 tasks in progress (1 planning, 1 ready to build, 2 building, 1 verifying)",
+      "6 tasks in progress (1 planning, 1 ready to build, 3 building, 1 verifying)",
     ),
   ).toBeInTheDocument();
   expect(
@@ -118,7 +118,7 @@ it("should show what waits on you above the columns", async () => {
 
   const strip = screen.getByRole("region", { name: "Waiting on you" });
   expect(
-    within(strip).getByRole("heading", { name: "Waiting on you · 4" }),
+    await within(strip).findByRole("heading", { name: "Waiting on you · 4" }),
   ).toBeInTheDocument();
   expect(
     within(strip).getByRole("button", { name: "1 waiting in yarrtube" }),

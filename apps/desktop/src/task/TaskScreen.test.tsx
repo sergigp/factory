@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type ProjectBoard } from "../api/factory";
-import { READY, theFake } from "../test-support/fake-board";
+import { READY, boardTask, theFake } from "../test-support/fake-board";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
@@ -13,8 +13,19 @@ it("should show the task and where it stands", async () => {
   await openTask(user, "Set a due date on a todo and see what is overdue.");
 
   expect(screen.getByTitle("Set a due date on a todo and see what is overdue.")).toBeInTheDocument();
-  expect(screen.getByText("Waiting on you", { selector: ".topbar span" })).toBeInTheDocument();
+  expect(screen.getByText("2 of 4 waiting on you")).toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
+});
+
+it("should not say where the task stands in the top bar", async () => {
+  const user = await renderApp();
+  await openTask(user, "Set a due date on a todo and see what is overdue.");
+  const waiting = screen.getByRole("banner").textContent;
+  await user.click(screen.getByRole("button", { name: "Board" }));
+  await openTask(user, "A --json flag on the list command, for scripts.");
+  const building = screen.getByRole("banner").textContent;
+
+  expect([waiting, building].map((text) => /Agent is building|Waiting on you|Waiting for an agent/.test(text ?? ""))).toEqual([false, false]);
 });
 
 it("should head the task with its title and keep the description as tooltip", async () => {
@@ -34,7 +45,7 @@ it("should walk through what waits on you", async () => {
   await openTask(user, "Read defaults from a config file in the home directory.");
   const steps = [screen.getByText(/waiting on you$/).textContent];
   const next = async () => {
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next waiting" }));
     await screen.findByRole("heading", { name: "History" });
     steps.push(screen.getByText(/waiting on you$/).textContent);
   };
@@ -53,9 +64,22 @@ it("should go to the first task waiting from one that does not wait", async () =
   await openTask(user, "A --json flag on the list command, for scripts.");
 
   expect(screen.queryByText(/waiting on you$/)).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Next waiting" }));
 
   expect(await screen.findByTitle("Read defaults from a config file in the home directory.")).toBeInTheDocument();
+});
+
+it("should hide Next waiting if no other task waits", async () => {
+  const onlyThis = { ...emptyProject(), tasks: [await boardTask("add-due-dates")] };
+  const only = renderInApp(<TaskScreen slug="add-due-dates" project={onlyThis} />);
+  await screen.findByRole("heading", { name: "History" });
+  const shown = [screen.getByRole("banner").textContent?.includes("1 of 1 waiting on you"), screen.queryByRole("button", { name: /^Next/ })];
+  only.unmount();
+
+  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  await screen.findByRole("heading", { name: "History" });
+
+  expect([...shown, screen.queryByRole("button", { name: /^Next/ })]).toEqual([true, null, null]);
 });
 
 it("should show where a task stands while an agent works on it", async () => {
@@ -64,12 +88,20 @@ it("should show where a task stands while an agent works on it", async () => {
 
   await openTask(user, "Set a due date on a todo and see what is overdue.");
 
-  expect(screen.getByRole("heading", { level: 1, name: "Agent is building" })).toBeInTheDocument();
-  expect(screen.getByText("This page updates when the agent is done.")).toBeInTheDocument();
-  expect(screen.getByText("Agent is building", { selector: ".topbar span" })).toBeInTheDocument();
+  const box = screen.getByRole("heading", { level: 2, name: "Agent is building" }).closest("section");
+  expect(box).toHaveTextContent("Agent is buildingThis page updates when the agent is done.");
   const questions = screen.getByRole("heading", { name: "Questions · 1" }).closest("section");
   expect(questions).toHaveTextContent("Q1Which date formats should --due accept?ISO dates only (2026-12-24).");
   expect(screen.getByRole("tablist", { name: "Plan files" })).toBeInTheDocument();
+});
+
+it("should not head the overview with the status line", async () => {
+  await theFake().build("todo-cli", "add-due-dates");
+  const user = await renderApp();
+
+  await openTask(user, "Set a due date on a todo and see what is overdue.");
+
+  expect(screen.queryAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual([]);
 });
 
 it("should show the findings of a task verified", async () => {
@@ -137,7 +169,7 @@ it("should keep the file chosen when the task's need changes", async () => {
 
   await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "leave" }, comment: "" });
 
-  await screen.findByRole("heading", { level: 1, name: /^Agent is verifying/ });
+  await screen.findByRole("heading", { level: 2, name: "Agent is verifying" });
   const change = screen.getByRole("region", { name: "Change" });
   expect(within(change).getByRole("tab", { selected: true }).textContent).toEqual("design.md");
 });

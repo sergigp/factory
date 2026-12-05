@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
 import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
@@ -19,10 +20,7 @@ it("should show the task's details and its history, the latest first", async () 
   await openTask(user, DUE_DATES);
 
   const task = screen.getByRole("heading", { name: "Task" }).closest("section");
-  expect(Array.from(task!.querySelectorAll("p")).map((line) => line.textContent)).toEqual([
-    DUE_DATES,
-    "add-due-dates · branch add-due-dates",
-  ]);
+  expect(Array.from(task!.querySelectorAll("p")).map((line) => line.textContent)).toEqual([DUE_DATES, "add-due-dates"]);
   expect(within(history()).getAllByRole("listitem").map((entry) => entry.lastElementChild?.textContent)).toEqual([
     "Moved to Ready to build: checks passed.",
     "You answered: Q1.",
@@ -30,6 +28,68 @@ it("should show the task's details and its history, the latest first", async () 
     "You started planning.",
     "Task added to the backlog.",
   ]);
+});
+
+it("should show the slug once if the branch is named like it", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "add-due-dates" } }} readiness={READY} onDone={() => {}} />);
+
+  expect(taskLines()[1]).toEqual("add-due-dates");
+});
+
+it("should show the branch if it is named otherwise", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "feature/due-dates" } }} readiness={READY} onDone={() => {}} />);
+
+  expect(taskLines()[1]).toEqual("add-due-dates · branch feature/due-dates");
+});
+
+it("should open the log of a history entry", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const stalled = {
+    at: new Date().toISOString(),
+    event: "agent stalled",
+    from: "building" as const,
+    to: "building" as const,
+    note: "the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/add-due-dates/logs/agents/20261204T145054Z-building.jsonl",
+  };
+  const { asked } = renderInApp(<TaskAside detail={{ ...detail, history: [...detail.history, stalled] }} readiness={READY} onDone={() => {}} />);
+  const entry = within(history()).getAllByRole("listitem")[0]!;
+
+  await userEvent.click(within(entry).getByRole("button", { name: "Open log" }));
+
+  expect([entry.lastElementChild?.textContent, asked.dialogs]).toEqual([
+    "The agent ended with nothing to act on: the agent exited with status 1 without reporting an outcome. Open log",
+    [{ name: "log", slug: "add-due-dates", log: "20261204T145054Z-building.jsonl" }],
+  ]);
+});
+
+it("should show the transcript of the log a history entry names", async () => {
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+  const stalled = within(history())
+    .getAllByRole("listitem")
+    .find((entry) => within(entry).queryByRole("button", { name: "Open log" }))!;
+
+  await user.click(within(stalled).getByRole("button", { name: "Open log" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Agent session" });
+  expect(await within(dialog).findByText("1m 15s · 3 turns · $0.42")).toBeInTheDocument();
+});
+
+it("should date a history entry from another day", async () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: null };
+
+  renderInApp(<TaskAside detail={{ ...detail, history: [...detail.history, yesterday] }} readiness={READY} onDone={() => {}} />);
+
+  expect(within(history()).getAllByRole("listitem")[0]?.firstElementChild?.textContent).toEqual("3 Dec 14:50");
 });
 
 it("should show the task's phase and how long it has been in it", async () => {
@@ -136,7 +196,7 @@ it("should start planning a backlog task", async () => {
 
   await user.click(within(aside()).getByRole("button", { name: "Start planning" }));
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+  expect(await within(aside()).findByRole("heading", { name: "Agent is planning" })).toBeInTheDocument();
 });
 
 it("should edit the description of a backlog task", async () => {
@@ -242,7 +302,7 @@ it("should start the agent of a task no agent runs", async () => {
   expect(within(aside()).getByRole("heading", { name: "No agent is running" })).toBeInTheDocument();
   await user.click(within(aside()).getByRole("button", { name: "Start agent" }));
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Agent is planning" })).toBeInTheDocument();
+  expect(await within(aside()).findByRole("heading", { name: "Agent is planning" })).toBeInTheDocument();
 });
 
 it("should say beside a queued or paused task what it waits for, with no Start agent", async () => {
@@ -260,6 +320,25 @@ it("should say beside a queued or paused task what it waits for, with no Start a
     ["Waiting for the scheduler", "The scheduler is paused: no agent starts until it resumes."],
     null,
   ]);
+});
+
+it("should say a task waits for the usage limit beside the task", async () => {
+  const detail = await theFake().task("todo-cli", "export-list-as-json");
+  const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
+  const resetsAt = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 19, 30).toISOString();
+  const queued = { project: "todo-cli", task: "export-list-as-json", problem: null, paused: false, place: 1, of: 1, usage_limit_resets_at: resetsAt };
+
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={queued} onDone={() => {}} />);
+
+  expect(moveLines()).toEqual(["Waiting for the usage limit", "No agent starts until the Claude usage limit resets at 19:30."]);
+});
+
+it("should say an agent is at work beside the task", async () => {
+  const detail = await theFake().task("todo-cli", "export-list-as-json");
+
+  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+
+  expect(moveLines()).toEqual(["Agent is building", "This page updates when the agent is done."]);
 });
 
 it("should show the missing items beside a task of a project that is not ready", async () => {

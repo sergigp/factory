@@ -60,9 +60,10 @@ const AGENT_WORK: Partial<Record<Phase, string>> = {
  * with no agent waits on them either way (not-ready or agent-idle). */
 const READY: Readiness = { ready: true, missing: [] };
 
-/** What a task is called on screen: its title, or its description while it has none. */
+/** What a task is called on screen: its title, or its description while it
+ * has none, with trailing whitespace, ",", ":" and ";" trimmed. */
 export function taskHeading(task: Task): string {
-  return task.title ?? task.description;
+  return (task.title ?? task.description).replace(/[\s,:;]+$/, "");
 }
 
 export function phaseLabel(phase: Phase): string {
@@ -173,6 +174,103 @@ export function needWaitsOnYou(need: Need): boolean {
     "agent-idle",
   ].includes(need);
 }
+
+/** "Agent is planning|building|verifying|opening the pull request", by phase. */
+export function agentStatus(task: Task): string {
+  return `Agent is ${AGENT_WORK[task.phase]}`;
+}
+
+/** The tone of the side's box: "human" when the move is the human's
+ * (start, plan, blocked, questions, findings, not-ready, agent-idle, merge),
+ * "agent" for an agent at work, "neutral" otherwise (queued, paused, limited, nothing). */
+export function moveTone(need: Need): Tone {
+  return MOVE_TONES[need];
+}
+
+const MOVE_TONES: Record<Need, Tone> = {
+  start: "human",
+  questions: "human",
+  findings: "human",
+  blocked: "human",
+  plan: "human",
+  agent: "agent",
+  "not-ready": "human",
+  "agent-idle": "human",
+  merge: "human",
+  queued: "neutral",
+  paused: "neutral",
+  limited: "neutral",
+  nothing: "neutral",
+};
+
+/** "<slug>", followed by " · branch <branch>" only when the branch is named otherwise. */
+export function slugAndBranch(slug: string, branch: string | null): string {
+  return branch && branch !== slug ? `${slug} · branch ${branch}` : slug;
+}
+
+/** The task "Next waiting" opens from `slug`: the next waiting one after it,
+ * wrapping to the first; undefined when no other task waits. */
+export function nextWaiting(waiting: readonly Task[], slug: string): Task | undefined {
+  const position = waiting.findIndex((task) => task.slug === slug);
+  return (
+    waiting.find((task, index) => task.slug !== slug && index > position) ??
+    waiting.find((task) => task.slug !== slug)
+  );
+}
+
+/** A row of "Agent sessions": "<Phase> · running|<outcome>|stopped at the
+ * Claude usage limit|Failed: <reason>", and whether it failed. */
+export interface SessionRow {
+  readonly text: string;
+  readonly failed: boolean;
+}
+
+export function sessionRow(session: AgentSession, running: boolean, newest: boolean): SessionRow {
+  const phase = phaseLabel(session.phase);
+  if (running && newest && session.ended === null) {
+    return { text: `${phase} · running`, failed: false };
+  }
+  if (session.outcome !== null) {
+    return { text: `${phase} · ${outcomeWords(session.outcome)}`, failed: false };
+  }
+  if (session.ended?.startsWith(USAGE_LIMIT)) {
+    return { text: `${phase} · stopped at the Claude usage limit`, failed: false };
+  }
+  return { text: `${phase} · Failed: ${failure(session.ended)}`, failed: true };
+}
+
+/** How the factory says an agent stopped at the usage limit. */
+const USAGE_LIMIT = "the agent hit the Claude usage limit";
+
+/** Why a session that reported nothing failed: how it ended without "the agent ". */
+function failure(ended: string | null): string {
+  if (ended === null) {
+    return "no end recorded";
+  }
+  return ended === "the agent ended" ? "ended without reporting an outcome" : ended.replace(/^the agent /, "");
+}
+
+/** A history entry as its sentence without "; its log is <path>", and the
+ * log's name (the path's last part) when its note names one. */
+export interface HistoryLine {
+  readonly text: string;
+  readonly log: string | undefined;
+}
+
+export function historyLine(entry: HistoryEntry): HistoryLine {
+  const at = entry.note?.lastIndexOf(LOG_IS) ?? -1;
+  if (entry.note === null || at < 0) {
+    return { text: historySentence(entry), log: undefined };
+  }
+  const path = entry.note.slice(at + LOG_IS.length);
+  return {
+    text: historySentence({ ...entry, note: entry.note.slice(0, at) }),
+    log: path.split("/").pop(),
+  };
+}
+
+/** How the factory ends a history note that names an agent's log. */
+const LOG_IS = "; its log is ";
 
 /** Where the task stands, in one sentence, ending with the task's phase time when it is known. */
 export function statusOf(
@@ -392,7 +490,7 @@ function needStatus(
     case "plan":
       return { text: "Waiting on you: approve the plan", tone: "human" };
     case "agent":
-      return { text: `Agent is ${AGENT_WORK[task.phase]}`, tone: "agent" };
+      return { text: agentStatus(task), tone: "agent" };
     case "not-ready":
       return {
         text: "Waiting on you: the project is not ready",
@@ -411,7 +509,7 @@ function needStatus(
     case "queued":
       return {
         text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`,
-        tone: "agent",
+        tone: "neutral",
       };
     case "paused":
       return { text: "Waiting: the scheduler is paused", tone: "neutral" };

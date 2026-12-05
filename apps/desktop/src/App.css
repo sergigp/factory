@@ -382,7 +382,7 @@ textarea.input {
 /* One row however many wait: the board below must stay in sight. */
 .strip-cards {
   display: grid;
-  grid-auto-columns: minmax(260px, 1fr);
+  grid-auto-columns: minmax(260px, 420px);
   grid-auto-flow: column;
   gap: 12px;
   padding-bottom: 2px;
@@ -478,6 +478,32 @@ textarea.input {
   color: var(--muted);
 }
 
+.card-cancelled {
+  opacity: 0.7;
+}
+
+/* A title with a tag beside it. */
+.card-head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.card-head .card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--neutral);
+  background: var(--neutral-soft);
+  border-radius: 4px;
+}
+
 .card-title {
   display: -webkit-box;
   overflow: hidden;
@@ -487,7 +513,7 @@ textarea.input {
   background: none;
   border: 0;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 
 .card-title:hover {
@@ -630,6 +656,22 @@ textarea.input {
   color: var(--human);
 }
 
+.move-agent {
+  border-color: var(--agent-soft);
+}
+
+.move-agent h2 {
+  color: var(--agent);
+}
+
+.move-neutral {
+  border-color: var(--border);
+}
+
+.move-neutral h2 {
+  color: var(--neutral);
+}
+
 .history {
   display: flex;
   flex-direction: column;
@@ -654,6 +696,13 @@ textarea.input {
 .history li {
   display: flex;
   gap: 10px;
+}
+
+/* An entry from another day says its date too: "3 Dec 14:50" in one line. */
+.history .when {
+  width: auto;
+  min-width: 52px;
+  white-space: nowrap;
 }
 
 .when {

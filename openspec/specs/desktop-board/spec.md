@@ -100,11 +100,15 @@ The app SHALL derive each task's need, first match wins: closed or cancelled →
 - **THEN** its need is limited and it does not wait on the human
 
 ### Requirement: Task status line
-The app SHALL say where a task stands in one line according to its need. When the task's phase time is known, the line SHALL end with " · <phase time>", the phase time being the task's `phase_clock` `seconds` plus, while its `since` is set, the time since `since`. A task blocked on a human therefore shows a time that does not move until a human answers.
+The app SHALL say where a task stands in one line according to its need. When the task's phase time is known, the line SHALL end with " · <phase time>", the phase time being the task's `phase_clock` `seconds` plus, while its `since` is set, the time since `since`. A task blocked on a human therefore shows a time that does not move until a human answers. The line SHALL be in the human's tone for a need that waits on the human, in the agent's tone (blue) only for an agent at work, and in the neutral tone otherwise, a queued task included.
 
 #### Scenario: Status lines
 - **WHEN** a task's need is questions, findings, blocked, plan, agent, not-ready, agent-idle, queued, paused, merge or start, and its phase time is not known
 - **THEN** its status reads respectively "Waiting on you: <n> question(s)", "Waiting on you: <n> finding(s) to decide", "Waiting on you: <blocked reason>", "Waiting on you: approve the plan", "Agent is planning|building|verifying|opening the pull request" (by phase), "Waiting on you: the project is not ready", "Waiting on you: no agent is running", "Waiting for an agent: <i> of <n> in the queue", "Waiting: the scheduler is paused", "Pull request is open. Review and merge it on GitHub.", "Not started"
+
+#### Scenario: Queued in the neutral tone
+- **WHEN** a building task is second of two in the scheduler's queue and no agent runs for it
+- **THEN** its status "Waiting for an agent: 2 of 2 in the queue" is in the neutral tone, not the agent's blue
 
 #### Scenario: Waiting for the usage limit
 - **WHEN** a task's need is limited, the scheduler's `usage_limit_resets_at` is today at 19:30 local time, and its phase time is not known
@@ -123,15 +127,23 @@ The app SHALL say where a task stands in one line according to its need. When th
 - **THEN** its status reads "Waiting on you: 2 findings to decide · 40 min", whatever the time
 
 ### Requirement: Task cards
-Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen. A closed card SHALL be shown quietly with "Closed <day> <Mon>", and a cancelled card quietly with "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line and the time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
+Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen, clamped to 2 lines, without a trailing ",", ":" or ";", and with the full description as its tooltip. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A cancelled card SHALL be shown quieter still, with a muted "Cancelled" tag next to its title and "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line as their only time, with no time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
 
 #### Scenario: Agent at work
 - **WHEN** an agent has been building a task for 1 hour and 5 minutes
-- **THEN** its card shows "Agent is building · 1 h 05 min" and offers no button
+- **THEN** its card shows "Agent is building · 1 h 05 min", no "<n> min ago" line, and offers no button
 
 #### Scenario: Cancelled card
 - **WHEN** a task was cancelled on 28 November
-- **THEN** its card in Closed is quiet, reads "Cancelled 28 Nov" and offers no button
+- **THEN** its card in Closed is quieter than a closed card, shows a "Cancelled" tag next to its title, reads "Cancelled 28 Nov" and offers no button
+
+#### Scenario: Title with trailing punctuation
+- **WHEN** a task with no title is described "Add a --due flag to the add command, and:"
+- **THEN** its card's button reads "Add a --due flag to the add command, and" with the whole description as tooltip
+
+#### Scenario: Long title
+- **WHEN** a task's title or description runs over more than 2 lines of its card, in a column, in Closed or in the "Waiting on you" strip
+- **THEN** the card shows its first 2 lines only
 
 #### Scenario: Start planning from the board
 - **WHEN** the user clicks "Start planning" on a backlog card
@@ -154,12 +166,12 @@ Each card SHALL show the task's title, or its description while it has none, as 
 The app SHALL say a past time as "just now" under a minute, "<n> min ago" under an hour, "<n> h ago" under a day, and otherwise "<day> <short month>" (en-GB), refreshing every 30 seconds.
 
 #### Scenario: Hours
-- **WHEN** a task was updated 3 hours and 10 minutes ago
-- **THEN** its card says "3 h ago"
+- **WHEN** a backlog task was added 3 hours and 10 minutes ago
+- **THEN** its card says "Added 3 h ago"
 
 #### Scenario: Days
-- **WHEN** a task was updated two days ago on 28 November
-- **THEN** its card says "28 Nov"
+- **WHEN** a backlog task was added two days ago on 28 November
+- **THEN** its card says "Added 28 Nov"
 
 ### Requirement: Closing a published task
 "Close if merged" SHALL ask the factory to close the task, reading "Checking the pull request…" (disabled) while it waits. A refusal coded `pull-request-not-merged` SHALL be shown as a passing notice, not as a refusal; any other refusal SHALL go to the refusal banner. "Open pull request" SHALL open the task's pull request URL outside the app (see `desktop-shell`), saying any failure as a passing notice.
@@ -177,7 +189,11 @@ The app SHALL say a past time as "just now" under a minute, "<n> min ago" under 
 - **THEN** the refusal banner shows it
 
 ### Requirement: Waiting on you strip
-Above the columns the board SHALL show a "Waiting on you · <n>" strip with a card per waiting task of the project, in the order the factory lists them, each with its title, or its description while it has none (opening the task), a sentence saying why and its next move. For each other project with waiting tasks it SHALL show a pill "<n> waiting in <project>" that switches to that project. When no task of the project waits, the strip SHALL show only those pills, with no heading; when no project has a waiting task, the board SHALL show no strip at all.
+Above the columns the board SHALL show a "Waiting on you · <n>" strip with a card per waiting task of the project, in the order the factory lists them, each at most 420px wide, with its title, or its description while it has none (opening the task), a sentence saying why and its next move. For each other project with waiting tasks it SHALL show a pill "<n> waiting in <project>" that switches to that project. When no task of the project waits, the strip SHALL show only those pills, with no heading; when no project has a waiting task, the board SHALL show no strip at all.
+
+#### Scenario: One waiting task
+- **WHEN** one task of the project waits on the human and the window is 1400px wide
+- **THEN** its strip card is 420px wide, not the width of the window
 
 #### Scenario: Other projects waiting
 - **WHEN** `yarrtube` has 1 waiting task and the user is on `todo-cli`

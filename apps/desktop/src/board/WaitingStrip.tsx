@@ -57,7 +57,7 @@ function WaitingCard({ task, readiness }: { task: Task; readiness: Readiness }) 
 
   return (
     <article className="strip-card">
-      <button type="button" className="card-title" onClick={open}>
+      <button type="button" className="card-title" title={task.description} onClick={open}>
         {taskHeading(task)}
       </button>
       <p>{waitingSentence(task, readiness)}</p>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { factory } from "../api/current-factory";
 import type { Readiness, Task, TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
@@ -9,7 +9,7 @@ import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
 import { UsageSection } from "./UsageSection";
-import { historySentence, needOf, phaseEnteredAt, phaseLabel, statusOf, type QueueEntry } from "../board/task-text";
+import { agentStatus, historyLine, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
@@ -28,6 +28,7 @@ export function TaskAside({
   const now = useNow();
   const { task } = detail;
   const need = needOf(task, readiness, queued);
+  const tone = moveTone(need);
   const removable = ["backlog", "closed", "cancelled"].includes(task.phase);
   const cancellable = task.phase !== "closed" && task.phase !== "cancelled";
   const [draft, setDraft] = useState<string | null>(null);
@@ -38,8 +39,7 @@ export function TaskAside({
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
       {need === "blocked" && <Comment slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />}
       {need === "start" && (
-        <section className="move">
-          <h2>Your move</h2>
+        <Move tone={tone} title="Your move">
           <button
             type="button"
             className="button primary"
@@ -49,53 +49,55 @@ export function TaskAside({
             Start planning
           </button>
           {!readiness.ready && <MissingItems readiness={readiness} />}
-        </section>
+        </Move>
       )}
       {need === "agent-idle" && (
-        <section className="move">
-          <h2>No agent is running</h2>
+        <Move tone={tone} title="No agent is running">
           <p>{task.problem ?? "The task is ready for an agent, and none was started."}</p>
           <button type="button" className="button primary" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
             Start agent
           </button>
-        </section>
+        </Move>
+      )}
+      {need === "agent" && (
+        <Move tone={tone} title={agentStatus(task)}>
+          <p>This page updates when the agent is done.</p>
+        </Move>
       )}
       {need === "queued" && queued && (
-        <section className="move">
-          <h2>Waiting for an agent</h2>
+        <Move tone={tone} title="Waiting for an agent">
           <p>
             {queued.place} of {queued.of} in the queue. An agent starts on it when one is free.
           </p>
-        </section>
+        </Move>
       )}
       {need === "paused" && (
-        <section className="move">
-          <h2>Waiting for the scheduler</h2>
+        <Move tone={tone} title="Waiting for the scheduler">
           <p>The scheduler is paused: no agent starts until it resumes.</p>
-        </section>
+        </Move>
+      )}
+      {need === "limited" && queued && (
+        <Move tone={tone} title="Waiting for the usage limit">
+          <p>No agent starts until the Claude usage limit resets at {clock(queued.usage_limit_resets_at ?? "", now)}.</p>
+        </Move>
       )}
       {need === "not-ready" && (
-        <section className="move">
-          <h2>The project is not ready</h2>
+        <Move tone={tone} title="The project is not ready">
           <p>No agent starts in it until it has:</p>
           <MissingItems readiness={readiness} />
-        </section>
+        </Move>
       )}
       {need === "merge" && (
-        <section className="move">
-          <h2>Your move</h2>
+        <Move tone={tone} title="Your move">
           <p>Review and merge the pull request on GitHub, then close the task.</p>
           <PublishedActions task={task} />
-        </section>
+        </Move>
       )}
 
       <section className="field">
         <h2 className="label">Task</h2>
         <Description task={task} text={draft} setText={setDraft} />
-        <p className="mono small muted">
-          {task.slug}
-          {task.branch && ` · branch ${task.branch}`}
-        </p>
+        <p className="mono small muted">{slugAndBranch(task.slug, task.branch)}</p>
         {task.pull_request_url && <p className="mono small muted">{task.pull_request_url}</p>}
         {task.worktree && (
           <div className="actions">
@@ -111,12 +113,25 @@ export function TaskAside({
       <section className="field">
         <h2 className="label">History</h2>
         <ol className="history">
-          {[...detail.history].reverse().map((entry, index) => (
-            <li key={`${entry.at}-${index}`}>
-              <span className="when muted">{clock(entry.at, now)}</span>
-              <span>{historySentence(entry)}</span>
-            </li>
-          ))}
+          {[...detail.history].reverse().map((entry, index) => {
+            const line = historyLine(entry);
+            return (
+              <li key={`${entry.at}-${index}`}>
+                <span className="when muted">{clock(entry.at, now)}</span>
+                <span>
+                  {line.text}
+                  {line.log !== undefined && (
+                    <>
+                      {" "}
+                      <button type="button" className="link" onClick={() => app.show({ name: "log", slug: task.slug, log: line.log ?? "" })}>
+                        Open log
+                      </button>
+                    </>
+                  )}
+                </span>
+              </li>
+            );
+          })}
         </ol>
       </section>
 
@@ -141,6 +156,17 @@ export function TaskAside({
         )}
       </div>
     </aside>
+  );
+}
+
+/** A box of the side saying what the task waits for, styled by `tone`
+ * (`move` amber for "human", `move move-agent`, `move move-neutral`). */
+function Move({ tone, title, children }: { tone: Tone; title: string; children?: ReactNode }) {
+  return (
+    <section className={tone === "human" ? "move" : `move move-${tone}`}>
+      <h2>{title}</h2>
+      {children}
+    </section>
   );
 }
 

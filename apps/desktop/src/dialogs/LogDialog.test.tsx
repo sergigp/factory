@@ -14,7 +14,7 @@ it("should show the transcript of a session log", async () => {
   await user.click(screen.getAllByRole("button", { name: "Open log" })[0]!);
   const dialog = screen.getByRole("dialog", { name: "Agent session" });
 
-  expect(dialog).toHaveTextContent("logs/20261201T115800-building.jsonl");
+  expect(dialog).toHaveTextContent("20261201T115800Z-building.jsonl");
   expect(within(dialog).getByText("Loading…")).toBeInTheDocument();
   expect(await within(dialog).findByText("1m 15s · 3 turns · $0.42")).toBeInTheDocument();
   expect(entriesOf(dialog)).toEqual([
@@ -29,7 +29,7 @@ it("should show the transcript of a session log", async () => {
 
 it("should open a tool call to its input and result", async () => {
   const user = userEvent.setup();
-  renderInApp(<LogDialog slug="shell-completions" log="logs/20261201T115800-building.jsonl" onClose={() => undefined} />);
+  renderInApp(<LogDialog slug="shell-completions" log="20261201T115800Z-building.jsonl" onClose={() => undefined} />);
   await screen.findByText("1m 15s · 3 turns · $0.42");
   const call = screen.getByRole("button", { name: "Bash cargo test" });
 
@@ -50,7 +50,7 @@ it("should open a tool call to its input and result", async () => {
 
 it("should show the raw log when Raw is on", async () => {
   const user = userEvent.setup();
-  const log = "logs/20261201T115800-building.jsonl";
+  const log = "20261201T115800Z-building.jsonl";
   renderInApp(<LogDialog slug="shell-completions" log={log} onClose={() => undefined} />);
   await screen.findByText("1m 15s · 3 turns · $0.42");
 
@@ -138,7 +138,7 @@ it("should fail to show a log the factory does not have", async () => {
 
 it("should fail to show a log if the factory refuses", async () => {
   theFake().refuse("followLog", new Refusal("the log is too large to send"));
-  renderInApp(<LogDialog slug="shell-completions" log="logs/20261201T115800-building.jsonl" onClose={() => undefined} />);
+  renderInApp(<LogDialog slug="shell-completions" log="20261201T115800Z-building.jsonl" onClose={() => undefined} />);
 
   expect(await screen.findByText("the log is too large to send")).toBeInTheDocument();
 });

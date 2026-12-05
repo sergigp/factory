@@ -24,6 +24,14 @@ it("should show the task's title in place of its description", async () => {
   expect(buttonNames()).toEqual(["Archive done todos", "Start planning"]);
 });
 
+it("should head a card without trailing punctuation, the description as tooltip", async () => {
+  const description = "Add a --due flag to the add command, and:";
+  renderInApp(<TaskCard task={{ ...(await boardTask("archive-done-todos")), title: null, description }} readiness={READY} />);
+
+  const title = screen.getAllByRole("button")[0];
+  expect([title.textContent, title.title]).toEqual(["Add a --due flag to the add command, and", description]);
+});
+
 it("should offer to start planning a backlog task", async () => {
   renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={READY} />);
 
@@ -81,6 +89,18 @@ it("should show for how long the task has been in its phase on a card", async ()
 
   expect(buttonNames()).toEqual(["A --json flag on the list command, for scripts."]);
   expect(screen.getByText("Agent is building · 1 h 05 min")).toBeInTheDocument();
+});
+
+it("should show only the status line's time on a card", async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const since = new Date(NOW.getTime() - 55 * 60_000).toISOString();
+  const updated = new Date(NOW.getTime() - 3 * 60_000).toISOString();
+  renderInApp(<TaskCard task={{ ...(await boardTask("export-list-as-json")), phase_clock: { seconds: 600, since }, updated_at: updated, plan_progress: null }} readiness={READY} />);
+
+  expect(Array.from(screen.getByRole("article").querySelectorAll("p")).map((line) => line.textContent)).toEqual(["Agent is building · 1 h 05 min"]);
 });
 
 it("should show a running agent without a time if the factory does not send its phase time", async () => {
@@ -179,6 +199,18 @@ it("should show a cancelled card quietly with the day it was cancelled", async (
     true,
     ["Sync todos with a remote server."],
     ["Cancelled 28 Nov"],
+  ]);
+});
+
+it("should tag a cancelled card", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("remote-sync")), updated_at: "2026-11-28T12:00:00Z" }} readiness={READY} />);
+
+  const title = screen.getByRole("button", { name: "Sync todos with a remote server." });
+  const card = screen.getByRole("article");
+  expect([title.parentElement?.textContent, card.classList.contains("card-cancelled"), screen.getByText("Cancelled 28 Nov").tagName]).toEqual([
+    "Sync todos with a remote server.Cancelled",
+    true,
+    "P",
   ]);
 });
 

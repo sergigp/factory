@@ -81,6 +81,10 @@ export function seedProjects(now: Date): FakeProject[] {
       },
     ),
     seeded(
+      { slug: "undo-last-command", description: "Undo the last command, as long as nothing else changed the todo file since,", phase: "building", plan: "openspec/changes/undo-last-command", updated_at: ago(6) },
+      { asked: true, history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(70), "started", "backlog", "planning"), entry(ago(6), "approved", "ready-to-build", "building")] },
+    ),
+    seeded(
       { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
       {
         asked: true,
@@ -93,11 +97,18 @@ export function seedProjects(now: Date): FakeProject[] {
         sessions: [
           { at: ago(44), phase: "building", log: "logs/20261201T112100-building.jsonl", ended: "the agent ended", seconds: 1680, outcome: "done", usage: null },
           { at: ago(16), phase: "building", log: "logs/20261201T114900-building.jsonl", ended: "the agent ended", seconds: 540, outcome: "done", usage: null },
-          { at: ago(4), phase: "building", log: "logs/20261201T115800-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null, usage: null },
+          { at: ago(4), phase: "building", log: "20261201T115800Z-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null, usage: null },
         ],
         history: [
-          entry(days(1), "created", "backlog", "backlog"),
-          entry(ago(45), "approved", "ready-to-build", "building"),
+          entry(days(2), "created", "backlog", "backlog"),
+          entry(ago(26 * 60), "approved", "ready-to-build", "building"),
+          entry(
+            ago(25 * 60),
+            "agent stalled",
+            "building",
+            "building",
+            "the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/shell-completions/logs/agents/20261201T115800Z-building.jsonl",
+          ),
           entry(ago(16), "gate failed", "building", "building", "test, lint"),
           entry(ago(7), "gate failed", "building", "building", "lint"),
           entry(ago(4), "gate failed", "building", "building", "lint"),

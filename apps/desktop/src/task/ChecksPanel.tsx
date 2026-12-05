@@ -4,7 +4,7 @@ import type { AgentSession, GateCheck, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
-import { outcomeWords, phaseLabel } from "../board/task-text";
+import { phaseLabel, sessionRow } from "../board/task-text";
 import { When } from "./When";
 
 type Checks =
@@ -95,17 +95,18 @@ export function Sessions({ slug, sessions, running }: { slug: string; sessions: 
     <section className="field">
       <h2>Agent sessions</h2>
       <ul className="rows">
-        {[...sessions].reverse().map((session) => (
-          <li key={session.log}>
-            <When at={session.at} now={now} />
-            <span className="grow">
-              {phaseLabel(session.phase)} · {running && session === newest && session.ended === null ? "running" : outcomeWords(session.outcome)}
-            </span>
-            <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug, log: session.log })}>
-              Open log
-            </button>
-          </li>
-        ))}
+        {[...sessions].reverse().map((session) => {
+          const row = sessionRow(session, running, session === newest);
+          return (
+            <li key={session.log}>
+              <When at={session.at} now={now} />
+              <span className={row.failed ? "grow tone-danger" : "grow"}>{row.text}</span>
+              <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug, log: session.log })}>
+                Open log
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

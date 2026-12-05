@@ -101,7 +101,7 @@ it("should fail to add if the name is taken", async () => {
 it("should follow a fake log line by line, then end", async () => {
   const factory = createFakeFactory(() => NOW);
   const heard: string[] = [];
-  factory.followLog("todo-cli", "shell-completions", "logs/20261201T115800-building.jsonl", {
+  factory.followLog("todo-cli", "shell-completions", "20261201T115800Z-building.jsonl", {
     line: (text) => heard.push((JSON.parse(text) as { type: string }).type),
     end: () => heard.push("end"),
     fail: (message) => heard.push(`fail ${message}`),

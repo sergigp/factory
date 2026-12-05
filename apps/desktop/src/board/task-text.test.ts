@@ -9,17 +9,23 @@ import type {
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
   endedLabel,
+  historyLine,
   historySentence,
   inProgressSummary,
   isWaitingOnYou,
+  moveTone,
   needOf,
   needWaitsOnYou,
+  nextWaiting,
   phaseEnteredAt,
   queueEntry,
   schedulerLine,
+  sessionRow,
   sessionSentence,
+  slugAndBranch,
   statusOf,
   taskHeading,
+  type Need,
 } from "./task-text";
 
 const NOW = new Date("2026-12-04T12:00:00Z");
@@ -32,6 +38,32 @@ it("should head a task with its title", () => {
 
 it("should head a task with its description if it has no title", () => {
   expect(taskHeading(task({ title: null, description: "Move finished todos out of the main list." }))).toEqual("Move finished todos out of the main list.");
+});
+
+it("should head a task without trailing punctuation", () => {
+  const headings = ["Add due dates,", "Add due dates:", "Add due dates; ", "Add due dates , : ;\n", "Add, due: dates; now.", "Add due dates."].map((description) =>
+    taskHeading(task({ title: null, description })),
+  );
+
+  expect(headings).toEqual(["Add due dates", "Add due dates", "Add due dates", "Add due dates", "Add, due: dates; now.", "Add due dates."]);
+});
+
+it("should find the next waiting task, wrapping to the first", () => {
+  const waiting = ["a", "b", "c"].map((slug) => task({ slug }));
+
+  expect([nextWaiting(waiting, "a")?.slug, nextWaiting(waiting, "c")?.slug, nextWaiting(waiting, "elsewhere")?.slug]).toEqual(["b", "a", "a"]);
+});
+
+it("should find no next waiting task if no other task waits", () => {
+  expect([nextWaiting([], "a"), nextWaiting([task({ slug: "a" })], "a")]).toEqual([undefined, undefined]);
+});
+
+it("should name the branch only if it differs from the slug", () => {
+  expect([slugAndBranch("add-due-dates", "add-due-dates"), slugAndBranch("add-due-dates", "feature/due-dates"), slugAndBranch("add-due-dates", null)]).toEqual([
+    "add-due-dates",
+    "add-due-dates · branch feature/due-dates",
+    "add-due-dates",
+  ]);
 });
 
 it("should say when a task the factory is done with ended", () => {
@@ -186,6 +218,43 @@ it("should say a queued task's place in the queue", () => {
     statusOf(waiting, READY, NOW, queued).text,
     needWaitsOnYou(need),
   ]).toEqual(["queued", "Waiting for an agent: 2 of 3 in the queue", false]);
+});
+
+it("should say a queued task in the neutral tone", () => {
+  const status: SchedulerStatus = {
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "add-due-dates", paused: false, problem: null },
+      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+    ],
+    usage_limit_resets_at: null,
+  };
+  const waiting = task({ slug: "export-json", phase: "building" });
+
+  expect(statusOf(waiting, READY, NOW, queueEntry(status, "todo-cli", "export-json"))).toEqual({
+    text: "Waiting for an agent: 2 of 2 in the queue",
+    tone: "neutral",
+  });
+});
+
+it("should tone the side's box by whose move it is", () => {
+  const needs: Need[] = ["start", "plan", "blocked", "questions", "findings", "not-ready", "agent-idle", "merge", "agent", "queued", "paused", "limited", "nothing"];
+
+  expect(Object.fromEntries(needs.map((need) => [need, moveTone(need)]))).toEqual({
+    start: "human",
+    plan: "human",
+    blocked: "human",
+    questions: "human",
+    findings: "human",
+    "not-ready": "human",
+    "agent-idle": "human",
+    merge: "human",
+    agent: "agent",
+    queued: "neutral",
+    paused: "neutral",
+    limited: "neutral",
+    nothing: "neutral",
+  });
 });
 
 it("should say a paused task waits for the scheduler", () => {
@@ -438,6 +507,48 @@ it("should say a running session is running for its elapsed time", () => {
   ).toEqual("Building agent: running for 5 min");
 });
 
+it("should word a session that reported nothing as failed", () => {
+  const rows = [
+    session({ ended: "the agent exited with status 1", seconds: 75 }),
+    session({ ended: "the agent was killed", seconds: 75 }),
+    session({ ended: "the agent ran out of time and was stopped", seconds: 3600 }),
+    session({ ended: "the agent ended", seconds: 75 }),
+    session({}),
+  ].map((ended) => sessionRow(ended, false, true));
+
+  expect(rows).toEqual([
+    { text: "Building · Failed: exited with status 1", failed: true },
+    { text: "Building · Failed: was killed", failed: true },
+    { text: "Building · Failed: ran out of time and was stopped", failed: true },
+    { text: "Building · Failed: ended without reporting an outcome", failed: true },
+    { text: "Building · Failed: no end recorded", failed: true },
+  ]);
+});
+
+it("should word a session at the usage limit as stopped", () => {
+  const rows = [
+    session({ ended: "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z", seconds: 75 }),
+    session({ ended: "the agent hit the Claude usage limit", seconds: 75 }),
+  ].map((limited) => sessionRow(limited, false, true));
+
+  expect(rows).toEqual([
+    { text: "Building · stopped at the Claude usage limit", failed: false },
+    { text: "Building · stopped at the Claude usage limit", failed: false },
+  ]);
+});
+
+it("should word a session that reported or runs as before", () => {
+  expect([
+    sessionRow(session({ phase: "planning", ended: "the agent ended", seconds: 75, outcome: "done" }), false, true),
+    sessionRow(session({ ended: "the agent ended", seconds: 75, outcome: "needs-human" }), false, true),
+    sessionRow(session({}), true, true),
+  ]).toEqual([
+    { text: "Planning · reported done", failed: false },
+    { text: "Building · stopped for you", failed: false },
+    { text: "Building · running", failed: false },
+  ]);
+});
+
 it("should say why no agent started from the scheduler", () => {
   const status: SchedulerStatus = {
     running: [{ project: "todo-cli", task: "add-tags" }],
@@ -556,6 +667,29 @@ it("should find nothing if no entry moved the task into its phase", () => {
 
 it("should say the description was edited", () => {
   expect(historySentence(entry("edited", "backlog", "backlog"))).toEqual("You edited the description.");
+});
+
+it("should split the log out of a history entry", () => {
+  const stalled = entry(
+    "agent stalled",
+    "building",
+    "building",
+    "the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/add-due-dates/logs/agents/20261204T145054Z-building.jsonl",
+  );
+
+  expect(historyLine(stalled)).toEqual({
+    text: "The agent ended with nothing to act on: the agent exited with status 1 without reporting an outcome.",
+    log: "20261204T145054Z-building.jsonl",
+  });
+});
+
+it("should leave a history entry without a log whole", () => {
+  const noted = entry("gate failed", "building", "building", "lint failed");
+
+  expect([historyLine(noted), historyLine(entry("created", "backlog", "backlog"))]).toEqual([
+    { text: historySentence(noted), log: undefined },
+    { text: "Task added to the backlog.", log: undefined },
+  ]);
 });
 
 it("should show as it is a history event it does not know", () => {
