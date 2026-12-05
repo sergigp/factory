@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
 use factory_core::api::Api;
@@ -9,7 +9,8 @@ use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
-use factory_core::views::task_view::TaskView;
+use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
+use factory_core::views::task_view::{TaskListView, TaskView};
 
 use crate::events::{Event, EventBus, EventKind};
 use crate::scheduler::TaskKey;
@@ -55,11 +56,17 @@ impl Factory {
             _ => project.clone(),
         };
         let titled_again = matches!(command, Command::Add { .. } | Command::Edit { .. });
+        let added = matches!(command, Command::Add { .. });
         let named = command.task().map(String::from);
         let waited_on = named
             .as_deref()
             .and_then(|task| self.waits_on(&project, task));
         let reply = self.api.execute(&project, command)?;
+        let reply = if added {
+            self.titling_soon(&project, reply)
+        } else {
+            reply
+        };
         self.announce(&project, named, waited_on, &reply);
         if titled_again {
             self.title_soon(&project, &reply);
@@ -102,12 +109,87 @@ impl Factory {
     /// `title_pending` set while its title is being made. `project` names
     /// the project of the first two.
     pub fn with_title_pending(&self, project: &str, reply: Reply) -> Reply {
-        reply
+        match reply {
+            Reply::Task(task) => Reply::Task(self.task_with_title_pending(project, task)),
+            Reply::Tasks(list) => Reply::Tasks(TaskListView {
+                tasks: (list.tasks.into_iter())
+                    .map(|task| self.task_with_title_pending(project, task))
+                    .collect(),
+                ..list
+            }),
+            Reply::Board(board) => Reply::Board(ProjectBoardListView {
+                projects: (board.projects.into_iter())
+                    .map(|board| self.board_with_title_pending(board))
+                    .collect(),
+                ..board
+            }),
+            other => other,
+        }
     }
 
-    fn mark_titling(&self, project: &ProjectSelector, task: &str) {}
+    /// The reply of a command after which the task is titled: its task, if
+    /// it has no title, marked as being titled, so no client sees it
+    /// without saying so.
+    fn titling_soon(&self, project: &ProjectSelector, reply: Reply) -> Reply {
+        match reply {
+            Reply::Task(view) if view.title.is_none() => {
+                self.mark_titling(project, &view.slug);
+                Reply::Task(TaskView {
+                    title_pending: true,
+                    ..view
+                })
+            }
+            other => other,
+        }
+    }
 
-    fn unmark_titling(&self, project: &ProjectSelector, task: &str) {}
+    fn mark_titling(&self, project: &ProjectSelector, task: &str) {
+        if let Some(key) = self.key(project, task) {
+            self.titling().insert(key);
+        }
+    }
+
+    fn unmark_titling(&self, project: &ProjectSelector, task: &str) {
+        if let Some(key) = self.key(project, task) {
+            self.titling().remove(&key);
+        }
+    }
+
+    fn key(&self, project: &ProjectSelector, task: &str) -> Option<TaskKey> {
+        let project = self.api.project_name(project).ok()?;
+        Some(TaskKey {
+            project,
+            task: task.to_string(),
+        })
+    }
+
+    fn titling(&self) -> MutexGuard<'_, HashSet<TaskKey>> {
+        self.titling.lock().unwrap_or_else(|held| held.into_inner())
+    }
+
+    /// The task, pending a title while it has none and the title agent is
+    /// making it.
+    fn task_with_title_pending(&self, project: &str, task: TaskView) -> TaskView {
+        let key = TaskKey {
+            project: project.to_string(),
+            task: task.slug.clone(),
+        };
+        let title_pending = task.title.is_none() && self.titling().contains(&key);
+        TaskView {
+            title_pending,
+            ..task
+        }
+    }
+
+    fn board_with_title_pending(&self, board: ProjectBoardView) -> ProjectBoardView {
+        let name = board.name.clone();
+        ProjectBoardView {
+            tasks: (board.tasks.into_iter())
+                .map(|task| self.task_with_title_pending(&name, task))
+                .collect(),
+            ..board
+        }
+    }
 
     fn title_soon(&self, project: &ProjectSelector, reply: &Reply) {
         let Reply::Task(view) = reply else {

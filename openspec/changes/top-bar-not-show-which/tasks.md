@@ -4,7 +4,7 @@
 
 ## Behaviour
 
-- [ ] `it_should_answer_an_add_with_the_title_pending` (http/tests.rs): mark the task titling before announcing an add, overlay `title_pending` on add answers and on task/tasks/board reads; update `it_should_title_an_added_task_soon_after` to expect `title_pending: true` in the answer.
+- [x] `it_should_answer_an_add_with_the_title_pending` (http/tests.rs): mark the task titling before announcing an add, overlay `title_pending` on add answers and on task/tasks/board reads; update `it_should_title_an_added_task_soon_after` to expect `title_pending: true` in the answer.
 - [ ] `it_should_clear_the_title_pending_once_the_title_is_stored` (http/tests.rs): `Factory::title` unmarks after `Command::Title`.
 - [ ] `it_should_clear_the_title_pending_and_publish_a_change_if_the_title_fails` (http/tests.rs): unmark and publish `changed` on a failed title.
 - [ ] `it_should_answer_an_edit_with_the_title_pending` (http/tests.rs): edits mark titling too; update `it_should_title_an_edited_task_again`.

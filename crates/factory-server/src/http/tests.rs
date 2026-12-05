@@ -106,7 +106,16 @@ fn it_should_add_a_task() {
         json!({ "description": "Add due dates" }),
     );
 
-    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(some_task())
+            }
+        )
+    );
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
 }
 
@@ -132,7 +141,16 @@ fn it_should_title_an_added_task_soon_after() {
         json!({ "description": "Add due dates" }),
     );
 
-    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(some_task())
+            }
+        )
+    );
     assert_eq!(
         heard(&mut events, 2),
         vec![event(EventKind::Changed), event(EventKind::Changed)]
@@ -152,6 +170,73 @@ fn it_should_title_an_added_task_soon_after() {
                 ..TaskView::from(titled)
             }
         )
+    );
+}
+
+#[test]
+fn it_should_answer_an_add_with_the_title_pending() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        repository: Some(dir.paths().root().display().to_string()),
+        ..some_config()
+    };
+    config_repository(&dir, &config);
+    task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::holding("Due dates for todos"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let pending = TaskView {
+        title_pending: true,
+        ..TaskView::from(some_task())
+    };
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    let list = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+    let board = get::<ProjectBoardListView>(&server, "/tasks", &[]);
+    agent.release();
+    assert_eq!(response, (200, pending.clone()));
+    assert_eq!(
+        status,
+        (
+            200,
+            TaskView {
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                ..pending
+            }
+        )
+    );
+    assert_eq!(
+        list,
+        (
+            200,
+            TaskListView {
+                tasks: vec![TaskView {
+                    title_pending: true,
+                    ..TaskView::from(idle(some_task()))
+                }],
+                waiting_only: false,
+            }
+        )
+    );
+    assert_eq!(
+        (board.1.projects.into_iter())
+            .flat_map(|project| project.tasks)
+            .map(|task| (task.slug, task.title, task.title_pending))
+            .collect::<Vec<_>>(),
+        vec![(SLUG.to_string(), None, true)]
     );
 }
 
@@ -231,7 +316,16 @@ fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
     );
     asked(&agent, 1);
 
-    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(some_task())
+            }
+        )
+    );
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
 }
 

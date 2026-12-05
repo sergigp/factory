@@ -680,7 +680,8 @@ mod tests {
     }
 
     /// The same commands on two factories that start alike, one through a
-    /// server and one in this process, answer alike.
+    /// server and one in this process, answer alike, but for the server's
+    /// own field: the task an add leaves untitled is pending its title.
     #[test]
     fn it_should_answer_every_command_as_the_api_does() {
         let served = seeded();
@@ -698,7 +699,7 @@ mod tests {
             .map(|command| api.execute(&here(&local), command))
             .collect();
 
-        assert_eq!(over_http, in_process);
+        assert_eq!(over_http, title_pending_at(in_process, &[0]));
         assert_eq!(
             refusals(&over_http),
             vec![(12, "pull-request-not-merged".to_string())]
@@ -999,6 +1000,24 @@ mod tests {
 
     /// Every command, in an order each one is legal in, but `close`: no
     /// pull request is merged.
+    /// The replies, those at `indices` with their task pending its title.
+    fn title_pending_at(
+        replies: Vec<Result<Reply, CliError>>,
+        indices: &[usize],
+    ) -> Vec<Result<Reply, CliError>> {
+        replies
+            .into_iter()
+            .enumerate()
+            .map(|(index, reply)| match reply {
+                Ok(Reply::Task(task)) if indices.contains(&index) => Ok(Reply::Task(TaskView {
+                    title_pending: true,
+                    ..task
+                })),
+                other => other,
+            })
+            .collect()
+    }
+
     fn commands() -> Vec<Command> {
         let task = |slug: &str| slug.to_string();
         vec![
