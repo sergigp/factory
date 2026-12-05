@@ -2232,6 +2232,92 @@ fn it_should_fail_to_record_a_question_outcome_without_its_question() {
 }
 
 #[test]
+fn it_should_fail_to_record_an_outcome_for_an_unknown_comment() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+
+    let response = api(&dir).execute(&here(&dir), comment_command("r99", "done", "renamed"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "comment-not-found",
+            "comment 'r99' not found"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_to_record_a_comment_outcome_outside_revise() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Review)]);
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &waiting_comment("c7"))
+        .unwrap();
+
+    let response = api(&dir).execute(&here(&dir), comment_command("c7", "done", "renamed"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot comment a task in review"
+        ))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![waiting_comment("c7")]
+    );
+}
+
+#[test]
+fn it_should_record_nothing_if_the_reply_cannot_be_posted() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "r12");
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: Arc::new(
+                FakePullRequestRepository::with(&slug(), open).failing_reply("gh is down"),
+            ),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "r12".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "done".to_string(),
+            note: "renamed".to_string(),
+            reply: Some("Renamed.".to_string()),
+            finding: None,
+            question: None,
+        },
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Err(ApiError::new("internal", "gh is down")));
+    assert_eq!(
+        (
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (vec![revising], vec![waiting_comment("r12")])
+    );
+}
+
+#[test]
 fn it_should_fail_work_pushed_if_the_head_is_not_on_the_pull_request() {
     let response = revise_gate("3f2a1c0d9e8f", &[]);
 

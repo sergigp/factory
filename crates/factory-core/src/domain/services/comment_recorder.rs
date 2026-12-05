@@ -14,6 +14,9 @@ use crate::domain::review_comment::comment_outcome_draft::CommentOutcomeDraft;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::review_comment::errors::CommentError;
 use crate::domain::review_comment::review_comment::ReviewComment;
+use crate::domain::task::errors::TaskError;
+use crate::domain::task::phase::Phase;
+use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
@@ -79,6 +82,7 @@ impl CommentRecorderApi for CommentRecorder {
         draft: CommentOutcomeDraft,
     ) -> Result<ReviewComment, CommentError> {
         let task = self.finder.find(slug)?;
+        ensure_revising(&task)?;
         let now = self.clock.now();
         self.ensure_points_at_something(slug, &draft)?;
         let comment = self
@@ -120,6 +124,20 @@ impl CommentRecorderApi for CommentRecorder {
         );
         self.tasks.save(&task)?;
         Ok(answered)
+    }
+}
+
+/// Only a revise agent at work answers comments.
+fn ensure_revising(task: &Task) -> Result<(), TaskError> {
+    if task.phase != Phase::Revise {
+        return Err(TaskError::IllegalMove {
+            action: "comment",
+            phase: task.phase,
+        });
+    }
+    match &task.blocked {
+        Some(reason) => Err(TaskError::Blocked(reason.clone())),
+        None => Ok(()),
     }
 }
 
