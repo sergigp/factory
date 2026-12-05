@@ -1870,6 +1870,31 @@ fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
     assert!(scheduler.wait_idle(LONG));
 }
 
+#[test]
+fn it_should_fail_to_move_a_task_if_the_order_cannot_be_saved() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    std::fs::create_dir_all(dir.home().join("scheduler.json")).unwrap();
+
+    let response = scheduler
+        .move_in_queue(key(PROJECT, "c-third"), 0)
+        .map_err(|error| error.code);
+
+    assert_eq!(response, Err("internal".into()));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                queued("b-second", 2),
+                queued("c-third", 1)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();

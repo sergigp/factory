@@ -16,7 +16,7 @@
 - [x] `it_should_forget_the_place_of_a_task_that_no_longer_waits_on_an_agent`: `queue()` keeps only the places of queued tasks and saves the change.
 - [x] `it_should_forget_the_place_of_a_started_task_even_if_it_cannot_be_saved`: a forgotten place that cannot be saved holds in memory, said on stderr.
 - [x] `it_should_fail_to_move_a_task_that_is_not_in_the_queue`: `not-found` "task '<task>' of '<project>' is not in the queue", nothing changed.
-- [ ] `it_should_fail_to_move_a_task_if_the_order_cannot_be_saved`: a move that cannot be saved fails and does not take effect.
+- [x] `it_should_fail_to_move_a_task_if_the_order_cannot_be_saved`: a move that cannot be saved fails and does not take effect.
 - [ ] `it_should_move_a_task_in_the_queue` (http): the route answers the reordered status.
 - [ ] `it_should_fail_to_move_a_task_that_is_not_in_the_queue` (http): 404 `not-found`.
 - [ ] `it_should_fail_to_move_to_a_negative_position` (http): 400 `invalid-input`.
