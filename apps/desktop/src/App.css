@@ -478,6 +478,32 @@ textarea.input {
   color: var(--muted);
 }
 
+.card-cancelled {
+  opacity: 0.7;
+}
+
+/* A title with a tag beside it. */
+.card-head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.card-head .card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--neutral);
+  background: var(--neutral-soft);
+  border-radius: 4px;
+}
+
 .card-title {
   display: -webkit-box;
   overflow: hidden;

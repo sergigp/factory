@@ -202,6 +202,18 @@ it("should show a cancelled card quietly with the day it was cancelled", async (
   ]);
 });
 
+it("should tag a cancelled card", async () => {
+  renderInApp(<TaskCard task={{ ...(await boardTask("remote-sync")), updated_at: "2026-11-28T12:00:00Z" }} readiness={READY} />);
+
+  const title = screen.getByRole("button", { name: "Sync todos with a remote server." });
+  const card = screen.getByRole("article");
+  expect([title.parentElement?.textContent, card.classList.contains("card-cancelled"), screen.getByText("Cancelled 28 Nov").tagName]).toEqual([
+    "Sync todos with a remote server.Cancelled",
+    true,
+    "P",
+  ]);
+});
+
 function buttonNames(): string[] {
   return screen.getAllByRole("button").map((button) => button.textContent ?? "");
 }

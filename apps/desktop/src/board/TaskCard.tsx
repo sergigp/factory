@@ -18,12 +18,23 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
   const status = statusOf(task, readiness, now, queued);
   const waiting = needWaitsOnYou(need);
   const ended = endedLabel(task);
+  const cancelled = task.phase === "cancelled";
+  const title = (
+    <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug })}>
+      {taskHeading(task)}
+    </button>
+  );
 
   return (
-    <article className={`card${waiting ? " card-human" : ""}${ended !== undefined ? " card-quiet" : ""}`}>
-      <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug })}>
-        {taskHeading(task)}
-      </button>
+    <article className={`card${waiting ? " card-human" : ""}${ended !== undefined ? " card-quiet" : ""}${cancelled ? " card-cancelled" : ""}`}>
+      {cancelled ? (
+        <div className="card-head">
+          {title}
+          <span className="tag">Cancelled</span>
+        </div>
+      ) : (
+        title
+      )}
       {ended !== undefined ? (
         <p className="small muted">{ended}</p>
       ) : (
