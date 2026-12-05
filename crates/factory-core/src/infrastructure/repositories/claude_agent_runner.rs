@@ -522,6 +522,48 @@ mod tests {
     }
 
     #[test]
+    fn it_should_pass_only_strict_mcp_config_for_no_mcp_servers() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = AgentSession {
+            mcp_servers: Some(vec![]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(
+            arguments_of(&arguments),
+            [
+                fixed_arguments(&session),
+                vec!["--strict-mcp-config".to_string()]
+            ]
+            .concat()
+        );
+    }
+
+    #[test]
+    fn it_should_pass_an_empty_tools_argument_for_no_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = AgentSession {
+            tools: Some(vec![]),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(
+            arguments_of(&arguments),
+            [
+                fixed_arguments(&session),
+                vec!["--tools".to_string(), String::new()]
+            ]
+            .concat()
+        );
+    }
+
+    #[test]
     fn it_should_say_the_agent_failed_if_it_exits_with_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "echo broken >&2; exit 3");
