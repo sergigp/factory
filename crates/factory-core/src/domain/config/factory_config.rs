@@ -101,25 +101,7 @@ impl FactoryConfig {
     /// allows, and the programs of the commands it declared, since the agent
     /// runs those to check its own work.
     pub fn allowed_tools(&self) -> Vec<String> {
-        let declared = Phase::ALL
-            .into_iter()
-            .filter_map(|phase| self.phase_config(phase))
-            .flat_map(|config| config.checks.values().cloned())
-            .chain(self.command_checks().into_iter().map(|check| check.command));
-        let programs = declared
-            .filter_map(|command| program(&command))
-            .map(|program| format!("Bash({program} *)"));
-        self.agent
-            .allowed_tools
-            .iter()
-            .cloned()
-            .chain(programs)
-            .fold(vec![], |mut tools, tool| {
-                if !tools.contains(&tool) {
-                    tools.push(tool);
-                }
-                tools
-            })
+        self.allowed_tools_from(&self.agent.allowed_tools)
     }
 
     /// The agent settings of the phase: its `agent` table over `[agent]`.
@@ -133,7 +115,11 @@ impl FactoryConfig {
             model: own.model.or_else(|| self.agent.model.clone()),
             effort: own.effort.or_else(|| self.agent.effort.clone()),
             timeout_minutes: own.timeout_minutes.unwrap_or(self.agent.timeout_minutes),
-            allowed_tools: self.allowed_tools(),
+            allowed_tools: self.allowed_tools_from(
+                own.allowed_tools
+                    .as_deref()
+                    .unwrap_or(&self.agent.allowed_tools),
+            ),
             tools: own.tools.or_else(|| self.agent.tools.clone()),
             mcp_servers: own.mcp_servers.or_else(|| self.agent.mcp_servers.clone()),
         }
@@ -170,6 +156,29 @@ impl FactoryConfig {
                     programs.push(declared);
                 }
                 programs
+            })
+    }
+
+    /// `listed`, then the programs of every declared check and command,
+    /// each tool once.
+    fn allowed_tools_from(&self, listed: &[String]) -> Vec<String> {
+        let declared = Phase::ALL
+            .into_iter()
+            .filter_map(|phase| self.phase_config(phase))
+            .flat_map(|config| config.checks.values().cloned())
+            .chain(self.command_checks().into_iter().map(|check| check.command));
+        let programs = declared
+            .filter_map(|command| program(&command))
+            .map(|program| format!("Bash({program} *)"));
+        listed
+            .iter()
+            .cloned()
+            .chain(programs)
+            .fold(vec![], |mut tools, tool| {
+                if !tools.contains(&tool) {
+                    tools.push(tool);
+                }
+                tools
             })
     }
 

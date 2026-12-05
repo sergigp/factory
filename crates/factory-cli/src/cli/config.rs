@@ -186,6 +186,49 @@ mod tests {
     }
 
     #[test]
+    fn it_should_replace_the_allowed_tools_of_a_phase_that_declares_its_own() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            building: PhaseConfig::default().with_agent(PhaseAgentConfig {
+                allowed_tools: Some(tools_of(&["Read", "Bash(npm *)"])),
+                ..PhaseAgentConfig::default()
+            }),
+            commands: Commands {
+                test: Some("cargo test".to_string()),
+                ..Commands::default()
+            },
+            agent: AgentConfig {
+                allowed_tools: tools_of(&["Read", "Edit"]),
+                ..AgentConfig::default()
+            },
+            ..some_config()
+        };
+        config_repository(&dir, &config);
+
+        let response = run(&client(&dir)).map(|config| {
+            config
+                .phase_agents
+                .into_iter()
+                .map(|(phase, agent)| (phase, agent.allowed_tools))
+                .collect::<Vec<_>>()
+        });
+
+        let shared = tools_of(&["Read", "Edit", "Bash(cargo *)"]);
+        assert_eq!(
+            response,
+            Ok(vec![
+                ("planning".to_string(), shared.clone()),
+                (
+                    "building".to_string(),
+                    tools_of(&["Read", "Bash(npm *)", "Bash(cargo *)"])
+                ),
+                ("verification".to_string(), shared.clone()),
+                ("publishing".to_string(), shared),
+            ])
+        );
+    }
+
+    #[test]
     fn it_should_list_checks_in_the_order_they_are_written() {
         let dir = TestFactoryDir::new();
         std::fs::create_dir_all(dir.paths().home()).unwrap();

@@ -8,7 +8,7 @@
 
 - [x] `it_should_show_each_phases_agent_settings` (cli/config.rs): `FactoryConfig::agent_settings` lays the phase's table over `[agent]`; `ConfigView::phase_agents` holds the four agent phases in order.
 - [x] `it_should_read_a_phases_agent_table_from_the_config_file` (cli/config.rs): `[<phase>.agent]` and `[agent]`'s `effort`, `tools`, `mcp_servers` read from TOML; empty lists stay `Some([])`.
-- [ ] `it_should_replace_the_allowed_tools_of_a_phase_that_declares_its_own` (cli/config.rs): a phase's `allowed_tools` replaces `[agent]`'s; every declared program still added.
+- [x] `it_should_replace_the_allowed_tools_of_a_phase_that_declares_its_own` (cli/config.rs): a phase's `allowed_tools` replaces `[agent]`'s; every declared program still added.
 - [ ] `it_should_ignore_a_command_under_a_phases_agent_table` (cli/config.rs): `command` under a phase's table is ignored.
 - [ ] `it_should_show_a_config_whose_agent_values_are_invalid` (cli/config.rs): zero timeout and unknown MCP server under a phase's table still load and show.
 - [ ] `it_should_show_each_phases_agent_in_the_text_form` (views/config_view.rs): `<phase> agent:` and `<phase> may use:` lines after `agent may use:`; update the two existing text-form tests with the phases' lines.
