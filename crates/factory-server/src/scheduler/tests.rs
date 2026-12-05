@@ -1764,6 +1764,38 @@ fn it_should_forget_the_place_of_a_task_once_it_starts() {
 }
 
 #[test]
+fn it_should_keep_the_places_of_the_other_tasks_once_one_starts() {
+    let dir = TestFactoryDir::new();
+    project(
+        &dir,
+        &[
+            waiting("a-first", 3),
+            nowhere("b-second", 2),
+            waiting("c-third", 1),
+        ],
+    );
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                queued("c-third", 1),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
 fn it_should_forget_the_place_of_a_task_run_by_name() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting("a-first", 3), nowhere("b-second", 2)]);
