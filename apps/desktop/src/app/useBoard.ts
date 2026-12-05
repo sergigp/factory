@@ -63,21 +63,30 @@ function useFactory<T>(read: () => Promise<T>, watchWhile?: (value: T) => boolea
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    /** Reads again in a while if the answer is one to watch; a read before
-     * that comes replaces the timer. */
-    const watch = (value: T) => {
+    /** Whether the last answer was one to watch. A failed read keeps
+     * watching what was watched, so one failure does not stop it. */
+    let watching = false;
+    /** Reads again in a while if watching; a read before that comes
+     * replaces the timer. */
+    const rearm = () => {
       clearTimeout(timer);
-      timer = watchWhile?.(value) ? setTimeout(load, WATCH_EVERY_MS) : undefined;
+      timer = watching ? setTimeout(load, WATCH_EVERY_MS) : undefined;
     };
     const load = coalesced(() =>
       read()
         .then((value) => {
           if (current) {
             setState({ read, loaded: { status: "loaded", value } });
-            watch(value);
+            watching = watchWhile?.(value) ?? false;
+            rearm();
           }
         })
-        .catch((error) => current && setState({ read, loaded: { status: "failed", message: messageOf(error) } })),
+        .catch((error) => {
+          if (current) {
+            setState({ read, loaded: { status: "failed", message: messageOf(error) } });
+            rearm();
+          }
+        }),
     );
     load();
     const stop = factory.onChange(load);

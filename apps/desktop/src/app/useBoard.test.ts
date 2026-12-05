@@ -88,6 +88,18 @@ it("should stop reading the board on a timer once no agent builds", async () => 
   expect(reads).not.toHaveBeenCalled();
 });
 
+it("should keep reading the board every 5 seconds after one read fails while an agent builds", async () => {
+  onFakeTime();
+  renderHook(() => useBoard());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+  theFake().refuse("board", new Error("the factory server at http://lab:7777 does not answer"));
+  const reads = spied("board");
+
+  await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(2);
+});
+
 it("should read a task again every 5 seconds while its agent runs", async () => {
   onFakeTime();
   const reads = spied("task");
