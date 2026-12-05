@@ -1703,6 +1703,19 @@ fn it_should_put_tasks_that_join_later_after_the_moved_ones() {
     );
 }
 
+#[test]
+fn it_should_announce_a_move_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = scheduler(&dir, events, no_agents(), 3);
+
+    scheduler.move_in_queue(key(PROJECT, "c-third"), 1).unwrap();
+
+    assert_eq!(all(&mut heard), vec![event("c-third", EventKind::Changed)]);
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();

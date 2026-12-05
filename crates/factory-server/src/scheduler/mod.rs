@@ -232,6 +232,7 @@ impl Scheduler {
             .collect();
         let order = QueueOrder::moved(&queue, &key, position);
         self.change_pauses(|pauses| pauses.with_queue_order(order))?;
+        self.publish(&key, EventKind::Changed);
         self.status()
     }
 
