@@ -1636,6 +1636,23 @@ fn it_should_start_the_task_moved_first() {
     assert_eq!(started(&agents), vec!["c-third"]);
 }
 
+#[test]
+fn it_should_put_a_task_moved_past_the_end_last() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+
+    let moved = scheduler.move_in_queue(key(PROJECT, "a-first"), 9);
+
+    assert_eq!(
+        moved,
+        Ok(SchedulerView {
+            queue: vec![queued("b-second", 2), queued("a-first", 3)],
+            ..idle(3)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
