@@ -33,9 +33,10 @@ export function useTimeline(project: string, slug: string): Loaded<TimelineEntry
 }
 
 /** What the server's scheduler is doing, read again whenever the factory
- * changes. */
+ * changes and every `WATCH_EVERY_MS` while any task is at work, so the
+ * Claude usage its agents say moves. */
 export function useScheduler(): Loaded<SchedulerStatus> {
-  return useFactory(readScheduler);
+  return useFactory(readScheduler, anyAtWork);
 }
 
 export function messageOf(error: unknown): string {
@@ -48,6 +49,10 @@ function readBoard(): Promise<ProjectBoard[]> {
 
 function readScheduler(): Promise<SchedulerStatus> {
   return factory.scheduler();
+}
+
+function anyAtWork(status: SchedulerStatus): boolean {
+  return status.running.length > 0;
 }
 
 function agentRuns(detail: TaskDetail): boolean {

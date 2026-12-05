@@ -3,7 +3,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type ProjectBoard, type TaskDetail } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
 import { startPlanning } from "./moves";
-import { messageOf, useBoard, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
+import { messageOf, useBoard, useScheduler, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
 
 /** Long enough for the fake to answer a read. */
 const ANSWERED = 200;
@@ -111,6 +111,18 @@ it("should read a task again every 5 seconds while its agent runs", async () => 
   expect(reads).toHaveBeenCalledTimes(3);
 });
 
+it("should read the scheduler again every 5 seconds while an agent is at work", async () => {
+  onFakeTime();
+  theFake().setScheduler({ running: [{ project: "todo-cli", task: "export-list-as-json" }], queue: [], usage_limit_resets_at: null, claude_usage: null });
+  const reads = spied("scheduler");
+  renderHook(() => useScheduler());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+
+  await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(3);
+});
+
 it("should say an error by its message, and anything else as it is", () => {
   expect([messageOf(new Refusal("refused")), messageOf("text"), messageOf(42)]).toEqual(["refused", "text", "42"]);
 });
@@ -126,7 +138,7 @@ function onFakeTime() {
 }
 
 /** Counts the fake's answers to `verb`, until the test ends. */
-function spied(verb: "board" | "task") {
+function spied(verb: "board" | "task" | "scheduler") {
   const spy = vi.spyOn(theFake(), verb);
   onTestFinished(() => {
     spy.mockRestore();
