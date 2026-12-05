@@ -262,6 +262,14 @@ it("should say beside a queued or paused task what it waits for, with no Start a
   ]);
 });
 
+it("should say an agent is at work beside the task", async () => {
+  const detail = await theFake().task("todo-cli", "export-list-as-json");
+
+  renderInApp(<TaskAside detail={detail} readiness={READY} onDone={() => {}} />);
+
+  expect(moveLines()).toEqual(["Agent is building", "This page updates when the agent is done."]);
+});
+
 it("should show the missing items beside a task of a project that is not ready", async () => {
   theFake().setReadiness("yarrtube", WITHOUT_PLAYBOOKS);
   const user = await renderApp();

@@ -16,7 +16,7 @@
 - [x] `it("should hide Next waiting if no other task waits")` (`task/TaskScreen.test.tsx`): the button reads "Next waiting" and shows only when `nextWaiting` finds a task; the existing walk tests click "Next waiting".
 - [x] `it("should find the next waiting task, wrapping to the first")` (`board/task-text.test.ts`).
 - [x] `it("should find no next waiting task if no other task waits")` (`board/task-text.test.ts`).
-- [ ] `it("should say an agent is at work beside the task")` (`task/TaskAside.test.tsx`): new box for need "agent" with `agentStatus(task)` and "This page updates when the agent is done.", tone from `moveTone`.
+- [x] `it("should say an agent is at work beside the task")` (`task/TaskAside.test.tsx`): new box for need "agent" with `agentStatus(task)` and "This page updates when the agent is done.", tone from `moveTone`.
 - [ ] `it("should say a queued task in the neutral tone")` (`board/task-text.test.ts`): `statusOf` gives queued the "neutral" tone (the phase chip follows).
 - [ ] `it("should tone the side's box by whose move it is")` (`board/task-text.test.ts`): `moveTone` for every need; `Move` styles "agent" as `move move-agent` and "neutral" as `move move-neutral`, both in `App.css`.
 - [ ] `it("should say a task waits for the usage limit beside the task")` (`task/TaskAside.test.tsx`): new box for need "limited".
