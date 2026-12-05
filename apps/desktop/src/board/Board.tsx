@@ -81,9 +81,7 @@ function AgentsAtWork({ projects, current }: { projects: ProjectBoard[]; current
   const agents = agentsAtWork(projects, current, now);
   return (
     <ul className="agents-at-work muted" aria-label="Agents at work">
-      {agents.map((agent) => (
-        <li key={agent}>{agent}</li>
-      ))}
+      {agents.length === 0 ? <li>No agent at work</li> : agents.map((agent) => <li key={agent}>{agent}</li>)}
     </ul>
   );
 }

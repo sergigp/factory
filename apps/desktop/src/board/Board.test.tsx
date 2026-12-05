@@ -108,6 +108,14 @@ it("should show each agent at work across every project in the top bar", async (
   ]);
 });
 
+it("should say no agent is at work", async () => {
+  const todo = await boardProject("todo-cli");
+  const idle: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, agent_running: false, agent_started_at: null })) };
+  renderInApp(<Board projects={[idle]} project={idle} onProject={() => undefined} />);
+
+  expect(agentsInTopBar()).toEqual(["No agent at work"]);
+});
+
 it("should show how many tasks wait in the queue on the queue button", async () => {
   theFake().setScheduler({
     running: [],
