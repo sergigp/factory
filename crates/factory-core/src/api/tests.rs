@@ -439,6 +439,44 @@ fn it_should_fail_to_answer_with_an_unknown_decision() {
 }
 
 #[test]
+fn it_should_fail_to_decide_plan_on_a_finding_in_revise() {
+    let dir = TestFactoryDir::new();
+    let waiting = Task {
+        blocked: Some("1 finding needs a decision".to_string()),
+        ..task_in(Phase::Revise)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+    let needing = Finding {
+        asked_human: true,
+        ..finding("F3", FindingStatus::NeedsDecision)
+    };
+    let findings = finding_repository(&dir, std::slice::from_ref(&needing));
+    let command = Command::Answer {
+        task: task(),
+        answers: vec![],
+        decisions: vec![FindingDecision {
+            finding: "F3".to_string(),
+            decision: "plan".to_string(),
+        }],
+        comment: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "plan-not-allowed",
+            "a task in revise cannot go back to planning; decide fix or leave, or record a follow-up"
+        ))
+    );
+    assert_eq!(
+        (tasks.list().unwrap(), findings.list(&slug()).unwrap()),
+        (vec![waiting], vec![needing])
+    );
+}
+
+#[test]
 fn it_should_refuse_an_unknown_decision_word_before_checking_the_task_is_blocked() {
     let dir = TestFactoryDir::new();
     let working = task_in(Phase::Verification);

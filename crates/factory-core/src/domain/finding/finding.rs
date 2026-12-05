@@ -68,8 +68,14 @@ impl Finding {
     }
 
     /// Whether the decision may be taken on a finding of a task in `phase`.
+    /// Once a pull request exists, a task never goes back to planning.
     pub fn ensure_decidable(decision: Decision, phase: Phase) -> Result<(), FindingError> {
-        Ok(())
+        match (decision, phase) {
+            (Decision::Plan, Phase::Review | Phase::Revise) => {
+                Err(FindingError::PlanNotAllowed(phase))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The finding with that id among a task's findings.
