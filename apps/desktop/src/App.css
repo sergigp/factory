@@ -921,6 +921,47 @@ textarea.input {
   padding-left: 18px;
 }
 
+/* The Queue dialog: the tasks at work and the queue, whose rows are dragged
+   to another place. */
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue > li {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: grab;
+}
+
+.queue-row:active {
+  cursor: grabbing;
+}
+
+.queue-place {
+  min-width: 18px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-task {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
