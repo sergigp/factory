@@ -77,10 +77,10 @@ function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): 
         >
           <span className="queue-place">{place + 1}</span>
           <span className="queue-task">{[heading(entry), ...notes(entry)].join(" · ")}</span>
-          <button type="button" className="button compact" aria-label={`Move ${entry.task} up`} onClick={() => move(entry, place - 1)}>
+          <button type="button" className="button compact" aria-label={`Move ${entry.task} up`} disabled={place === 0} onClick={() => move(entry, place - 1)}>
             ↑
           </button>
-          <button type="button" className="button compact" aria-label={`Move ${entry.task} down`} onClick={() => move(entry, place + 1)}>
+          <button type="button" className="button compact" aria-label={`Move ${entry.task} down`} disabled={place === queue.length - 1} onClick={() => move(entry, place + 1)}>
             ↓
           </button>
         </li>

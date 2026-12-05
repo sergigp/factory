@@ -102,6 +102,18 @@ it("should move a task down", async () => {
   );
 });
 
+it("should not move the first task up nor the last down", async () => {
+  theFake().setScheduler(threeQueued());
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+  await screen.findByRole("list", { name: "Waiting" });
+
+  expect(
+    ["Move a-first up", "Move a-first down", "Move c-third up", "Move c-third down"].map((name) =>
+      (screen.getByRole("button", { name }) as HTMLButtonElement).disabled,
+    ),
+  ).toEqual([true, false, false, true]);
+});
+
 function threeQueued(): SchedulerStatus {
   return {
     running: [],
