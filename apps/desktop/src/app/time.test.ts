@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ago, clock, elapsed, shortDate, timeInPhase, useNow } from "./time";
+import { ago, clock, dayHeading, elapsed, shortDate, timeInPhase, timeOfDay, useNow } from "./time";
 
 const NOW = new Date(2026, 11, 2, 12, 0);
 
@@ -44,6 +44,20 @@ it("should say a time of an earlier day with its date and time", () => {
 
 it("should say a time of an earlier year with its year", () => {
   expect(clock(new Date(2025, 10, 28, 9, 15).toISOString(), TODAY)).toEqual("28 Nov 2025 09:15");
+});
+
+it("should head a day as today, yesterday or its date", () => {
+  const times = [new Date(2026, 11, 4, 9, 10), new Date(2026, 11, 3, 18, 2), new Date(2026, 11, 1, 11, 0)].map((at) => at.toISOString());
+
+  expect(times.map((at) => [dayHeading(at, TODAY), timeOfDay(at)])).toEqual([
+    ["Today", "09:10"],
+    ["Yesterday", "18:02"],
+    ["1 Dec", "11:00"],
+  ]);
+});
+
+it("should head a day of an earlier year with its year", () => {
+  expect(dayHeading(new Date(2025, 10, 28, 9, 15).toISOString(), TODAY)).toEqual("28 Nov 2025");
 });
 
 it("should say elapsed times under a minute, in minutes and in hours", () => {
