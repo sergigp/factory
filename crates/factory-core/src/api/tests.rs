@@ -24,6 +24,7 @@ use crate::domain::attachment::image_bytes::ImageBytes;
 use crate::domain::attachment::media_type::MediaType;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::finding::finding_id::FindingId;
 use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -2156,6 +2157,77 @@ fn it_should_create_the_follow_up_once_if_its_outcome_is_recorded_again() {
             .map(|task| (task.slug, task.follow_up_of))
             .collect::<Vec<_>>(),
         vec![(slug(), None), (follow_up, Some(slug()))]
+    );
+}
+
+#[test]
+fn it_should_record_a_finding_outcome_naming_its_finding() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "r15");
+    finding_repository(&dir, &[finding("F3", FindingStatus::Left)]);
+    let command = Command::Comment {
+        task: task(),
+        comment: "r15".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "finding".to_string(),
+            note: "behaviour change, left to a person".to_string(),
+            reply: None,
+            finding: Some("F3".to_string()),
+            question: None,
+        },
+    };
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::Finding,
+            note: "behaviour change, left to a person".to_string(),
+            finding: Some(FindingId::new("F3").unwrap()),
+            question: None,
+            follow_up: None,
+            reply: None,
+            at: now(),
+        }),
+        ..waiting_comment("r15")
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![answered]
+    );
+}
+
+#[test]
+fn it_should_fail_to_record_a_question_outcome_without_its_question() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "c7");
+
+    let response = api(&dir).execute(
+        &here(&dir),
+        comment_command("c7", "question", "which format?"),
+    );
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "a question outcome needs --question <id>"
+        ))
+    );
+    assert_eq!(
+        (
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (vec![revising], vec![waiting_comment("c7")])
     );
 }
 

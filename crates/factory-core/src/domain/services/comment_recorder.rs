@@ -5,6 +5,8 @@ use chrono::{DateTime, Utc};
 
 use super::task_creator::{TaskCreator, TaskCreatorApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
+use crate::domain::finding::errors::FindingError;
+use crate::domain::question::errors::QuestionError;
 use crate::domain::review_comment::comment_author::CommentAuthor;
 use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_outcome::CommentOutcome;
@@ -78,6 +80,7 @@ impl CommentRecorderApi for CommentRecorder {
     ) -> Result<ReviewComment, CommentError> {
         let task = self.finder.find(slug)?;
         let now = self.clock.now();
+        self.ensure_points_at_something(slug, &draft)?;
         let comment = self
             .comments
             .list(slug)?
@@ -121,6 +124,45 @@ impl CommentRecorderApi for CommentRecorder {
 }
 
 impl CommentRecorder {
+    /// A question outcome names a question of the task, and a finding
+    /// outcome a finding of it.
+    fn ensure_points_at_something(
+        &self,
+        slug: &TaskSlug,
+        draft: &CommentOutcomeDraft,
+    ) -> Result<(), CommentError> {
+        match draft.kind {
+            CommentOutcomeKind::Question => {
+                let id = draft
+                    .question
+                    .as_ref()
+                    .ok_or(CommentError::MissingQuestion)?;
+                match self
+                    .questions
+                    .list(slug)?
+                    .iter()
+                    .any(|question| &question.id == id)
+                {
+                    true => Ok(()),
+                    false => Err(QuestionError::NotFound(id.clone()).into()),
+                }
+            }
+            CommentOutcomeKind::Finding => {
+                let id = draft.finding.as_ref().ok_or(CommentError::MissingFinding)?;
+                match self
+                    .findings
+                    .list(slug)?
+                    .iter()
+                    .any(|finding| &finding.id == id)
+                {
+                    true => Ok(()),
+                    false => Err(FindingError::NotFound(*id).into()),
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// A backlog task for what a comment asked beyond this task, named
     /// after the note, linked back to the task.
     fn create_follow_up(&self, parent: &TaskSlug, note: &str) -> Result<TaskSlug, CommentError> {
