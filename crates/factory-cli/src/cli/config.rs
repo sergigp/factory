@@ -157,6 +157,35 @@ mod tests {
     }
 
     #[test]
+    fn it_should_read_a_phases_agent_table_from_the_config_file() {
+        let dir = TestFactoryDir::new();
+        write_config(
+            &dir,
+            "base_branch = \"main\"\n\n[agent]\nmcp_servers = [\"playwright\"]\n\n\
+             [building.agent]\nmcp_servers = []\ntools = []\n",
+        );
+
+        let response = run(&client(&dir)).map(|config| {
+            config
+                .phase_agents
+                .into_iter()
+                .map(|(phase, agent)| (phase, agent.tools, agent.mcp_servers))
+                .collect::<Vec<_>>()
+        });
+
+        let playwright = Some(tools_of(&["playwright"]));
+        assert_eq!(
+            response,
+            Ok(vec![
+                ("planning".to_string(), None, playwright.clone()),
+                ("building".to_string(), Some(vec![]), Some(vec![])),
+                ("verification".to_string(), None, playwright.clone()),
+                ("publishing".to_string(), None, playwright),
+            ])
+        );
+    }
+
+    #[test]
     fn it_should_list_checks_in_the_order_they_are_written() {
         let dir = TestFactoryDir::new();
         std::fs::create_dir_all(dir.paths().home()).unwrap();
@@ -309,6 +338,12 @@ mod tests {
             },
             ..some_config()
         }
+    }
+
+    /// Writes `content` as the project's config file, as a human would.
+    fn write_config(dir: &TestFactoryDir, content: &str) {
+        std::fs::create_dir_all(dir.paths().home()).unwrap();
+        std::fs::write(dir.paths().config_file(), content).unwrap();
     }
 
     fn tools_of(tools: &[&str]) -> Vec<String> {
