@@ -3,7 +3,7 @@ import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, typ
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useScheduler, useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, needWaitsOnYou, queueEntry, statusOf, taskHeading, type QueueEntry } from "../board/task-text";
+import { isWaitingOnYou, needOf, needWaitsOnYou, nextWaiting, queueEntry, statusOf, taskHeading, type QueueEntry } from "../board/task-text";
 import { ChecksPanel, Sessions } from "./ChecksPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
@@ -35,7 +35,7 @@ export function TaskScreen({ slug, project }: Props) {
   const queued = queueEntry(status, app.project, slug);
   const waiting = project.tasks.filter((task) => isWaitingOnYou(task, status, app.project));
   const position = waiting.findIndex((task) => task.slug === slug);
-  const next = waiting.find((task) => task.slug !== slug && waiting.indexOf(task) > position) ?? waiting.find((task) => task.slug !== slug);
+  const next = nextWaiting(waiting, slug);
   const toBoard = () => app.go({ name: "board" });
   /** After a move here the human is back on the board, where they see it
    * land. "Next" is the way to go through what waits without the board. */
