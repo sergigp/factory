@@ -12,6 +12,7 @@ import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
   agentsAtWork,
   answerText,
+  claudeUsageText,
   endedLabel,
   historySentence,
   isWaitingOnYou,
@@ -704,6 +705,16 @@ it("should leave out the elapsed time of an agent whose start is not known", () 
   const verifying = task({ title: "Queue fix", phase: "verification", waits_on: "agent", agent_running: true, agent_started_at: null });
 
   expect(agentsAtWork([project("todo-cli", [verifying])], "todo-cli", NOW)).toEqual(["Queue fix · verifying"]);
+});
+
+it("should say the Claude usage and when it resets", () => {
+  const now = new Date(2026, 11, 5, 15, 20);
+  const usage = (resets: Date) => ({ percent: 64, resets_at: resets.toISOString() });
+
+  expect([
+    claudeUsageText(usage(new Date(2026, 11, 5, 18, 0)), now),
+    claudeUsageText(usage(new Date(2026, 11, 6, 2, 0)), now),
+  ]).toEqual(["Claude usage: 64% · resets 18:00", "Claude usage: 64% · resets 6 Dec 02:00"]);
 });
 
 function project(name: string, tasks: Task[]): ProjectBoard {
