@@ -493,6 +493,7 @@ mod tests {
         ConfigRepository, TomlConfigRepository,
     };
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::views::project_board_view::ProjectBoardView;
     use factory_core::wiring::{Ports, TestWiring};
     use factory_server::server::RunningServer;
 
@@ -746,7 +747,7 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(over_http, in_process);
+        assert_eq!(without_title_pending(over_http.clone()), in_process);
         assert_eq!(
             refusals(&over_http),
             vec![
@@ -1000,6 +1001,38 @@ mod tests {
 
     /// Every command, in an order each one is legal in, but `close`: no
     /// pull request is merged.
+    /// The replies with no task pending its title: the server titles the
+    /// untitled tasks when it starts, so whether one is pending when it is
+    /// asked depends on when.
+    fn without_title_pending(
+        replies: Vec<Result<Reply, CliError>>,
+    ) -> Vec<Result<Reply, CliError>> {
+        let settled = |task: TaskView| TaskView {
+            title_pending: false,
+            ..task
+        };
+        replies
+            .into_iter()
+            .map(|reply| match reply {
+                Ok(Reply::Task(task)) => Ok(Reply::Task(settled(task))),
+                Ok(Reply::Tasks(list)) => Ok(Reply::Tasks(TaskListView {
+                    tasks: list.tasks.into_iter().map(settled).collect(),
+                    ..list
+                })),
+                Ok(Reply::Board(board)) => Ok(Reply::Board(ProjectBoardListView {
+                    projects: (board.projects.into_iter())
+                        .map(|project| ProjectBoardView {
+                            tasks: project.tasks.into_iter().map(settled).collect(),
+                            ..project
+                        })
+                        .collect(),
+                    ..board
+                })),
+                other => other,
+            })
+            .collect()
+    }
+
     /// The replies, those at `indices` with their task pending its title.
     fn title_pending_at(
         replies: Vec<Result<Reply, CliError>>,

@@ -199,19 +199,35 @@ impl Factory {
         thread::spawn(move || factory.title(&project, task));
     }
 
-    /// Executes `Title`; a failure goes to the error stream as
-    /// "factory server: no title for <project>/<task>: <message>".
+    /// Executes `Title`, the task pending its title meanwhile; a failure
+    /// goes to the error stream as "factory server: no title for
+    /// <project>/<task>: <message>", and `changed` is published for the
+    /// task, so clients see it is no longer pending.
     fn title(&self, project: &ProjectSelector, task: String) {
+        self.mark_titling(project, &task);
         let command = Command::Title { task: task.clone() };
-        if let Err(error) = self.execute(project, command) {
-            let name = self
-                .api
-                .project_name(project)
-                .unwrap_or_else(|_| project.directory.display().to_string());
-            eprintln!(
-                "factory server: no title for {name}/{task}: {}",
-                error.message
-            );
+        let titled = self.execute(project, command);
+        self.unmark_titling(project, &task);
+        if let Err(error) = titled {
+            self.say_no_title(project, task, &error);
+        }
+    }
+
+    fn say_no_title(&self, project: &ProjectSelector, task: String, error: &ApiError) {
+        let name = self.api.project_name(project);
+        let shown = (name.as_ref())
+            .map(String::clone)
+            .unwrap_or_else(|_| project.directory.display().to_string());
+        eprintln!(
+            "factory server: no title for {shown}/{task}: {}",
+            error.message
+        );
+        if let Ok(project) = name {
+            self.events.publish(Event {
+                project,
+                task: Some(task),
+                kind: EventKind::Changed,
+            });
         }
     }
 
