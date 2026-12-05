@@ -2,7 +2,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::playbook_finder::{PlaybookFinder, PlaybookFinderApi};
-use crate::domain::config::declared_mcp_server::DeclaredMcpServer;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::project::readiness::Readiness;
 use crate::domain::task::errors::TaskError;
@@ -111,7 +110,7 @@ impl ReadinessChecker {
             .into_iter()
             .filter_map(|declared| match self.mcp_servers.find(&declared.name) {
                 Ok(Some(_)) => None,
-                Ok(None) => Some(Ok(missing_mcp_server(&declared))),
+                Ok(None) => Some(Ok(missing_mcp_server(&declared.name, &declared.table))),
                 Err(problem) => Some(Err(problem)),
             })
             .collect();
@@ -152,11 +151,10 @@ impl ReadinessChecker {
 
 /// What to do about an MCP server Claude Code does not define. The run
 /// says the same of a server it cannot find.
-pub fn missing_mcp_server(declared: &DeclaredMcpServer) -> String {
+pub fn missing_mcp_server(name: &str, table: &str) -> String {
     format!(
-        "MCP server `{}` in `mcp_servers` under [{}] is not in Claude Code's MCP config; add \
-         it with `claude mcp add`, or remove it",
-        declared.name, declared.table
+        "MCP server `{name}` in `mcp_servers` under [{table}] is not in Claude Code's MCP \
+         config; add it with `claude mcp add`, or remove it"
     )
 }
 

@@ -15,7 +15,6 @@ use crate::domain::agent::mcp_server::McpServer;
 use crate::domain::agent::phase_run::PhaseRun;
 use crate::domain::agent::run_observer::RunObserver;
 use crate::domain::agent::task_run::TaskRun;
-use crate::domain::config::declared_mcp_server::DeclaredMcpServer;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
@@ -255,12 +254,9 @@ impl TaskRunner {
         names
             .iter()
             .map(|name| {
-                self.mcp_servers.find(name)?.ok_or_else(|| {
-                    TaskError::from(anyhow!(missing_mcp_server(&DeclaredMcpServer {
-                        name: name.clone(),
-                        table: table.to_string(),
-                    })))
-                })
+                self.mcp_servers
+                    .find(name)?
+                    .ok_or_else(|| TaskError::from(anyhow!(missing_mcp_server(name, table))))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Some)

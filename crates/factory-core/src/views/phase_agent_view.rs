@@ -46,12 +46,16 @@ impl fmt::Display for PhaseAgentView {
             .mcp_servers
             .as_deref()
             .map(|servers| format!("mcp servers {}", listed(servers)));
-        let parts: Vec<String> = [Some(model.to_string())]
-            .into_iter()
-            .chain([Some(format!("{} minutes", self.timeout_minutes))])
-            .chain([effort, tools, mcp_servers])
-            .flatten()
-            .collect();
+        let parts: Vec<String> = [
+            Some(model.to_string()),
+            Some(format!("{} minutes", self.timeout_minutes)),
+            effort,
+            tools,
+            mcp_servers,
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         f.write_str(&parts.join(", "))
     }
 }
