@@ -218,7 +218,7 @@ impl Task {
 
     /// The pull request was merged: the task has nothing left to do.
     pub fn close(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        self.ensure_phase(Phase::Published, "close")?;
+        self.ensure_phase(Phase::Review, "close")?;
         Ok(self.moved_to(Phase::Closed, "closed", None, now))
     }
 
@@ -266,7 +266,7 @@ impl Task {
         match self.phase {
             phase if phase.is_terminal() => "nobody",
             _ if self.waits_on_human() => "human",
-            Phase::Published => "nobody",
+            Phase::Review | Phase::Merging => "nobody",
             _ => "agent",
         }
     }
@@ -387,7 +387,7 @@ impl Task {
             (_, phase, _) if phase.is_terminal() => vec![],
             (Some(_), _, _) => vec![format!("factory answer {slug}")],
             (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
-            (None, Phase::Published, _) => vec![format!("factory close {slug}")],
+            (None, Phase::Review, _) => vec![format!("factory close {slug}")],
             (None, Phase::ReadyToBuild, _) => vec![
                 format!("factory build {slug}"),
                 format!("factory feedback {slug} \"<text>\""),

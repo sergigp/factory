@@ -437,7 +437,7 @@ mod tests {
         let verified = passed(built.clone(), Phase::Verification, Phase::Publishing);
         let published = Task {
             pull_request_url: Some(PULL_REQUEST.to_string()),
-            ..passed(verified.clone(), Phase::Publishing, Phase::Published)
+            ..passed(verified.clone(), Phase::Publishing, Phase::Review)
         };
 
         let response = run(&runner);
@@ -1000,10 +1000,10 @@ mod tests {
         let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
         let published = Task {
-            phase: Phase::Published,
+            phase: Phase::Review,
             reported: None,
             pull_request_url: Some(PULL_REQUEST.to_string()),
-            ..after(reported, "done", Phase::Publishing, Phase::Published, None)
+            ..after(reported, "done", Phase::Publishing, Phase::Review, None)
         };
 
         let response = run(&runner);

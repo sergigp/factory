@@ -989,7 +989,7 @@ mod tests {
                 named("c-ready", task_in(Phase::ReadyToBuild)),
                 named("c-approved", task_in(Phase::ReadyToBuild)),
                 blocked,
-                named("e-published", task_in(Phase::Published)),
+                named("e-published", task_in(Phase::Review)),
                 named("f-cancelled", task_in(Phase::Cancelled)),
                 named(
                     "g-planned",

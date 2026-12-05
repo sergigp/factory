@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_report_needs_human_if_no_agent_works_in_the_phase() {
         let dir = TestFactoryDir::new();
-        task_repository(&dir, &[task_in(Phase::Published)]);
+        task_repository(&dir, &[task_in(Phase::Review)]);
 
         let response = run(
             &client(&dir),
@@ -261,7 +261,7 @@ mod tests {
             response,
             Err(CliError::new(
                 "invalid-outcome",
-                "outcome 'needs-human' is not valid in published"
+                "outcome 'needs-human' is not valid in review"
             ))
         );
     }

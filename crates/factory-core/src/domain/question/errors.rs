@@ -54,7 +54,7 @@ mod tests {
     #[test]
     fn it_should_give_every_question_error_its_own_code() {
         let codes: Vec<&str> = [
-            QuestionError::NotAskable(Phase::Published),
+            QuestionError::NotAskable(Phase::Review),
             QuestionError::NotFound(id()),
             QuestionError::NotOpen {
                 id: id(),

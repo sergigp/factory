@@ -469,7 +469,7 @@ fn it_should_refuse_an_empty_answer_with_decisions_pending_while_findings_wait()
 fn it_should_close_a_task_whose_pull_request_is_merged() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
-    let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+    let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
     let merged = PullRequest {
         url: "https://example.test/pr/1".to_string(),
         state: PullRequestState::Merged,
@@ -484,9 +484,9 @@ fn it_should_close_a_task_whose_pull_request_is_merged() {
     let expected = Task {
         phase: Phase::Closed,
         ..after(
-            task_in(Phase::Published),
+            task_in(Phase::Review),
             "closed",
-            Phase::Published,
+            Phase::Review,
             Phase::Closed,
             None,
         )

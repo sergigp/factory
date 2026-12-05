@@ -78,7 +78,7 @@ mod tests {
                 ..task_in(Phase::Building)
             },
         );
-        let published = named("e-published", task_in(Phase::Published));
+        let published = named("e-published", task_in(Phase::Review));
         let done = named("f-done", task_in(Phase::Closed));
         task_repository(
             &dir,

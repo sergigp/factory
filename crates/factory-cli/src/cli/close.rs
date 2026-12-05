@@ -32,7 +32,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let published = Task {
             worktree_path: Some("/worktrees/add-due-dates".to_string()),
-            ..task_in(Phase::Published)
+            ..task_in(Phase::Review)
         };
         let tasks = task_repository(&dir, &[published]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
@@ -40,9 +40,9 @@ mod tests {
         let expected = Task {
             phase: Phase::Closed,
             ..after(
-                task_in(Phase::Published),
+                task_in(Phase::Review),
                 "closed",
-                Phase::Published,
+                Phase::Review,
                 Phase::Closed,
                 None,
             )
@@ -71,7 +71,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_close_if_the_pull_request_is_not_merged() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
 
         let response = run(
@@ -101,14 +101,14 @@ mod tests {
             response.map_err(|error| error.to_json()),
             Err(r#"{"error":"the pull request of 'add-due-dates' is not merged; merge it first, or drop the task with `factory cancel add-due-dates`","code":"pull-request-not-merged"}"#.to_string())
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
         assert_eq!(worktrees.list(), vec![worktree()]);
     }
 
     #[test]
     fn it_should_fail_to_close_if_uncommitted_work_would_be_lost() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 3, 2));
         config_repository(&dir, &some_config());
 
@@ -131,7 +131,7 @@ mod tests {
             response.map_err(|error| error.to_json()),
             Err(r#"{"error":"the task's worktree has 3 uncommitted file(s) that would be lost; commit or delete them, then close again","code":"work-would-be-lost"}"#.to_string())
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
         assert_eq!(worktrees.list(), vec![worktree()]);
         assert_eq!(worktrees.branches(), vec![slug()]);
     }

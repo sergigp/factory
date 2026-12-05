@@ -33,7 +33,7 @@ mod tests {
         let waiting = Task {
             blocked: Some("stuck".to_string()),
             worktree_path: Some("/worktrees/add-due-dates".to_string()),
-            ..task_in(Phase::Published)
+            ..task_in(Phase::Review)
         };
         let tasks = task_repository(&dir, &[waiting]);
         let pull_requests = Arc::new(FakePullRequestRepository::with(
@@ -45,9 +45,9 @@ mod tests {
         let expected = Task {
             phase: Phase::Cancelled,
             ..after(
-                task_in(Phase::Published),
+                task_in(Phase::Review),
                 "cancelled",
-                Phase::Published,
+                Phase::Review,
                 Phase::Cancelled,
                 None,
             )
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn it_should_leave_a_merged_pull_request_alone() {
         let dir = TestFactoryDir::new();
-        task_repository(&dir, &[task_in(Phase::Published)]);
+        task_repository(&dir, &[task_in(Phase::Review)]);
         let pull_requests = Arc::new(FakePullRequestRepository::with(
             &slug(),
             pull_request(PullRequestState::Merged),
@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn it_should_leave_the_pull_request_open_if_the_worktree_cannot_be_removed() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
         let pull_requests = Arc::new(FakePullRequestRepository::with(
             &slug(),
             pull_request(PullRequestState::Open),
@@ -261,7 +261,7 @@ mod tests {
                 "cannot remove a locked working tree"
             ))
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
         assert_eq!(
             pull_requests.list(),
             vec![pull_request(PullRequestState::Open)]
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn it_should_remove_the_worktree_and_keep_the_task_if_the_pull_request_cannot_be_closed() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
         let pull_requests = Arc::new(
             FakePullRequestRepository::with(&slug(), pull_request(PullRequestState::Open))
                 .failing_close("HTTP 502: Bad Gateway"),
@@ -297,7 +297,7 @@ mod tests {
             response,
             Err(CliError::new("internal", "HTTP 502: Bad Gateway"))
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
         assert_eq!(
             pull_requests.list(),
             vec![pull_request(PullRequestState::Open)]
@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn it_should_finish_a_cancel_whose_pull_request_could_not_be_closed() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
         let pull_requests = Arc::new(FakePullRequestRepository::with(
             &slug(),
             pull_request(PullRequestState::Open),
@@ -318,9 +318,9 @@ mod tests {
         let expected = Task {
             phase: Phase::Cancelled,
             ..after(
-                task_in(Phase::Published),
+                task_in(Phase::Review),
                 "cancelled",
-                Phase::Published,
+                Phase::Review,
                 Phase::Cancelled,
                 None,
             )
@@ -349,7 +349,7 @@ mod tests {
     #[test]
     fn it_should_change_nothing_if_the_pull_request_cannot_be_looked_up() {
         let dir = TestFactoryDir::new();
-        let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
+        let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
         config_repository(&dir, &some_config());
 
@@ -372,7 +372,7 @@ mod tests {
             response,
             Err(CliError::new("internal", "HTTP 502: Bad Gateway"))
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Published)]);
+        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
         assert_eq!(worktrees.list(), vec![worktree()]);
     }
 

@@ -115,7 +115,7 @@ mod tests {
                 blocked: Some("which format?".to_string()),
                 ..task_in(Phase::Verification)
             },
-            task_in(Phase::Published),
+            task_in(Phase::Review),
             task_in(Phase::Closed),
             task_in(Phase::Cancelled),
         ];
@@ -161,7 +161,7 @@ mod tests {
                 blocked: Some("which format?".to_string()),
                 ..task_in(Phase::Verification)
             },
-            task_in(Phase::Published),
+            task_in(Phase::Review),
             task_in(Phase::Closed),
             task_in(Phase::Cancelled),
         ];
@@ -334,6 +334,8 @@ mod tests {
                 path("rust-build"),
                 path("rust-audit"),
                 path("pr-with-evidence"),
+                (None, None),
+                (None, None),
                 (None, None),
                 (None, None),
                 (None, None),
