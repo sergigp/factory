@@ -6,7 +6,7 @@ import { test, expect } from '../helpers/fixtures.js'
 
 test("a plan's table and diagrams are drawn, and a broken diagram shows its source", async ({ page, factory }) => {
   await openRichPlan(page, factory)
-  const plan = page.getByRole('tabpanel')
+  const plan = page.getByRole('tabpanel', { name: 'Plan' })
 
   const table = plan.getByRole('table')
   await expect(table.getByRole('columnheader')).toHaveText(['Module', 'Change'])
@@ -36,7 +36,7 @@ test("a plan's table and diagrams are drawn, and a broken diagram shows its sour
 
 test('a diagram cannot run a script or navigate', async ({ page, factory }) => {
   await openRichPlan(page, factory)
-  const untrusted = page.getByRole('tabpanel').getByRole('figure', { name: 'Untrusted labels' })
+  const untrusted = page.getByRole('tabpanel', { name: 'Plan' }).getByRole('figure', { name: 'Untrusted labels' })
   await expect(untrusted.locator('svg')).toBeVisible()
   const url = page.url()
 
@@ -54,7 +54,7 @@ test('the board does not load the diagram library', async ({ page, factory }) =>
   page.on('request', (request) => request.resourceType() === 'script' && scripts.push(request.url()))
   await openRichPlan(page, factory, { beforeOpening: () => expect(scripts.filter(isDiagramLibrary)).toEqual([]) })
 
-  await expect(page.getByRole('tabpanel').getByRole('figure', { name: 'Modules touched' })).toBeVisible()
+  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByRole('figure', { name: 'Modules touched' })).toBeVisible()
   expect(scripts.filter(isDiagramLibrary)).not.toEqual([])
 })
 
@@ -72,5 +72,5 @@ async function openRichPlan(page, factory, { beforeOpening = () => {} } = {}) {
   await expect(waiting.getByText('The plan is written and needs your approval before anything is built.')).toBeVisible()
   beforeOpening()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Plan for light-theme' })).toBeVisible()
+  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByRole('heading', { name: 'Plan for light-theme' })).toBeVisible()
 }

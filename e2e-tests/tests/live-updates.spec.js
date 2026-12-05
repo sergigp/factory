@@ -31,7 +31,7 @@ test('the board follows an agent and another client without a reload', async ({ 
   await expect(page.getByText('This page updates when the agent is done.')).toBeVisible()
 
   factory.release('planning')
-  await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
+  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approve plan, start building' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Board' }).click()

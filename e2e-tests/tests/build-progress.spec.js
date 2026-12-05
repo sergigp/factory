@@ -18,10 +18,11 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   await expect(bar).toHaveAttribute('value', '1')
   await expect(bar).toHaveAttribute('max', '3')
 
-  // The task's change reads proposal, design, then the task list with its progress.
+  // The task's plan reads proposal, design, then the task list with its progress.
   await building.getByRole('button', { name: 'Add due dates' }).click()
-  const change = page.getByRole('region', { name: 'Change' })
-  await expect(change.getByRole('tab')).toHaveText(['proposal.md', 'design.md', 'tasks.md · 1/3'])
+  await page.getByRole('tab', { name: 'Plan' }).click()
+  const plan = page.getByRole('tabpanel', { name: 'Plan' })
+  await expect(plan.getByRole('tab')).toHaveText(['proposal.md', 'design.md', 'tasks.md · 1/3'])
 
   // Released, the agent ticks the rest and the task leaves building.
   factory.release('building')

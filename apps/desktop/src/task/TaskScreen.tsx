@@ -181,7 +181,7 @@ function Overview({
         <div className="form">
           <p className="standing">{statusOf(task, readiness, now, queued).text}</p>
           {activity.length > 0 && (
-            <section className="field" aria-label="Latest activity">
+            <section className="field">
               <ActivityList items={activity} limit={OVERVIEW_ACTIVITY} onOpenLog={onOpenLog} />
             </section>
           )}
