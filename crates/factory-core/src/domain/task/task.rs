@@ -773,7 +773,6 @@ impl Task {
         }
     }
 
-    /// Moves to another phase, which starts with a clean slate.
     /// The risks reported so far, with the one of this round once its gate
     /// passed.
     fn reported_risks_with(
@@ -790,6 +789,7 @@ impl Task {
         [self.reported_risks.clone(), reported.into_iter().collect()].concat()
     }
 
+    /// Moves to another phase, which starts with a clean slate.
     fn moved_to(self, to: Phase, event: &str, note: Option<String>, now: DateTime<Utc>) -> Self {
         let from = self.phase;
         Self {

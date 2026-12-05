@@ -342,7 +342,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
 const REVIEW_FIELDS: &str =
     "url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits";
 
-/// What a check that is no failure and no success concludes.
+/// What a check that failed concludes.
 const FAILED_CONCLUSIONS: [&str; 6] = [
     "FAILURE",
     "ERROR",
@@ -1173,6 +1173,90 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
     }
 
     #[test]
+    fn it_should_read_a_conflicting_pull_request_with_every_review_that_says_something() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, CONFLICTING);
+
+        let review = repository.find_review(&slug(), &[]);
+
+        let at = |time: &str| DateTime::parse_from_rfc3339(time).unwrap().to_utc();
+        let summary = |id: &str, login: &str, body: &str, time: &str| ReviewComment {
+            id: CommentId::new(id).unwrap(),
+            author: CommentAuthor {
+                login: login.to_string(),
+                bot: false,
+            },
+            path: None,
+            line: None,
+            body: body.to_string(),
+            created_at: at(time),
+            from_factory: false,
+            round: None,
+            outcome: None,
+        };
+        assert_eq!(
+            review.map_err(|problem| problem.to_string()),
+            Ok(Some(PullRequestReview {
+                pull_request: PullRequest {
+                    url: "https://example.test/pr/7".to_string(),
+                    state: PullRequestState::Open,
+                    head: "3f2a1c0d".to_string(),
+                },
+                head_committed_at: at("2026-12-01T10:00:00Z"),
+                mergeability: Mergeability::Conflicting,
+                behind_base: 0,
+                checks: ChecksState::Passed,
+                files: vec![],
+                labels: vec![],
+                approvals: vec![],
+                comments: vec![
+                    summary("v40", "bob", "nit: naming", "2026-12-01T11:00:00Z"),
+                    summary("v41", "alice", "", "2026-12-01T12:00:00Z"),
+                ],
+            }))
+        );
+    }
+
+    #[test]
+    fn it_should_read_a_commit_status_as_pending_only_while_pending_or_expected() {
+        let rows = |json: &str| serde_json::from_str::<Vec<CheckRow>>(json).unwrap();
+
+        let checks = [
+            r#"[{"context":"ci/legacy","state":"EXPECTED"}]"#,
+            r#"[{"context":"ci/legacy","state":"SUCCESS"}]"#,
+        ]
+        .map(|json| checks_of(&rows(json)));
+
+        assert_eq!(checks, [ChecksState::Pending, ChecksState::Passed]);
+    }
+
+    #[test]
+    fn it_should_reply_in_an_inline_thread_of_the_pull_request_s_own_number() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("calls");
+        let repository = repository(&dir, &recording(&calls, r#"echo '{"id":13}'"#));
+        let seventh = PullRequest {
+            url: "https://example.test/pr/7".to_string(),
+            ..headed()
+        };
+
+        let reply = repository.reply(&seventh, &commented("r12", "rename this"), "Renamed.");
+
+        assert_eq!(
+            (
+                reply.map_err(|problem| problem.to_string()),
+                std::fs::read_to_string(calls).unwrap()
+            ),
+            (
+                Ok(CommentId::new("r13").unwrap()),
+                "api --method POST repos/{owner}/{repo}/pulls/7/comments/12/replies -f \
+                 body=Renamed.\n"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
     fn it_should_read_bots_from_their_github_type_login_and_the_configured_list() {
         let user = |login: &str, kind: &str| UserRow {
             login: login.to_string(),
@@ -1349,6 +1433,22 @@ echo '{{"squashMergeAllowed":{squash},"mergeCommitAllowed":{merge},"rebaseMergeA
   echo '[{"id":12,"user":{"login":"alice","type":"User"},"path":"src/todo.rs","line":42,"original_line":40,"body":"rename this","created_at":"2026-12-01T11:30:00Z"}]' ;;
 "api repos/{owner}/{repo}/issues/1/comments?per_page=100")
   echo '[{"id":7,"user":{"login":"coderabbit","type":"User"},"body":"LGTM","created_at":"2026-12-01T11:45:00Z"}]' ;;
+*) echo "unexpected: $*" >&2; exit 9 ;;
+esac"#;
+
+    /// A `gh` that answers the reads of a watch of a conflicting pull
+    /// request whose reviews are a comment and a bare request for changes.
+    const CONFLICTING: &str = r#"case "$*" in
+"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits")
+  echo '{"url":"https://example.test/pr/7","state":"OPEN","headRefOid":"3f2a1c0d","number":7,"baseRefName":"main","mergeable":"CONFLICTING","commits":[{"oid":"3f2a1c0d","committedDate":"2026-12-01T10:00:00Z"}]}' ;;
+"api repos/{owner}/{repo}/compare/main...3f2a1c0d")
+  echo '{"status":"ahead","ahead_by":1,"behind_by":0}' ;;
+"api repos/{owner}/{repo}/pulls/7/reviews?per_page=100")
+  echo '[{"id":40,"user":{"login":"bob","type":"User"},"body":"nit: naming","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:00:00Z"},{"id":41,"user":{"login":"alice","type":"User"},"body":"","state":"CHANGES_REQUESTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"}]' ;;
+"api repos/{owner}/{repo}/pulls/7/comments?per_page=100")
+  echo '[]' ;;
+"api repos/{owner}/{repo}/issues/7/comments?per_page=100")
+  echo '[]' ;;
 *) echo "unexpected: $*" >&2; exit 9 ;;
 esac"#;
 
