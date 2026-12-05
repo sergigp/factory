@@ -24,7 +24,7 @@
 
 ## Adapters
 
-- [ ] `ClaudeAgentRunner`: `it_should_pass_no_setting_flag_a_session_does_not_set` — arguments end with `--add-dir <task dir>` when nothing is set.
+- [x] `ClaudeAgentRunner`: `it_should_pass_no_setting_flag_a_session_does_not_set` — arguments end with `--add-dir <task dir>` when nothing is set.
 - [ ] `ClaudeAgentRunner`: `it_should_pass_the_sessions_effort_tools_and_mcp_servers_after_the_model` — `--effort`, `--tools`, `--strict-mcp-config`, `--mcp-config` in order; `mcp_config` keeps the names' order.
 - [ ] `ClaudeAgentRunner`: `it_should_pass_only_strict_mcp_config_for_no_mcp_servers`.
 - [ ] `ClaudeAgentRunner`: `it_should_pass_an_empty_tools_argument_for_no_tools`.

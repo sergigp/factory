@@ -413,6 +413,17 @@ mod tests {
     }
 
     #[test]
+    fn it_should_pass_no_setting_flag_a_session_does_not_set() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agent, arguments) = records_arguments(dir.path());
+        let session = session(dir.path(), Duration::from_secs(10));
+
+        ClaudeAgentRunner::new(agent).run(&session).unwrap();
+
+        assert_eq!(arguments_of(&arguments), fixed_arguments(&session));
+    }
+
+    #[test]
     fn it_should_say_the_agent_failed_if_it_exits_with_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "echo broken >&2; exit 3");
@@ -798,6 +809,48 @@ mod tests {
             tools: None,
             mcp_servers: None,
         }
+    }
+
+    /// An agent that writes each argument it gets on a line of its own to
+    /// the file returned with it.
+    fn records_arguments(dir: &Path) -> (String, PathBuf) {
+        let arguments = dir.join("arguments");
+        let agent = script(
+            dir,
+            &format!(
+                "for argument in \"$@\"; do echo \"$argument\"; done > '{}'",
+                arguments.display()
+            ),
+        );
+        (agent, arguments)
+    }
+
+    fn arguments_of(file: &Path) -> Vec<String> {
+        fs::read_to_string(file)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    /// The arguments every session gets, whatever its settings.
+    fn fixed_arguments(session: &AgentSession) -> Vec<String> {
+        [
+            "--print",
+            "do the phase",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--permission-mode",
+            "dontAsk",
+            "--allowedTools",
+            "Read,Bash(git *)",
+            "--add-dir",
+        ]
+        .map(String::from)
+        .into_iter()
+        .chain([session.task_dir.display().to_string()])
+        .collect()
     }
 
     /// An agent that prints these lines, as its stream-json log, and exits
