@@ -91,6 +91,31 @@ it("should show the status first, then the queue, the project menu and the actio
   ).toBe(true);
 });
 
+it("should show how many tasks wait in the queue on the queue button", async () => {
+  theFake().setScheduler({
+    running: [],
+    queue: [
+      { project: "todo-cli", task: "json-output", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
+      { project: "todo-cli", task: "config-file", paused: true, problem: null },
+    ],
+    usage_limit_resets_at: null,
+  });
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  expect(await within(screen.getByRole("banner")).findByRole("button", { name: "Queue · 3" })).toBeInTheDocument();
+});
+
+it("should open the queue from the top bar", async () => {
+  const projects = await allProjects();
+  const { asked } = renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  await userEvent.click(await screen.findByRole("button", { name: /^Queue/ }));
+
+  expect(asked.dialogs).toEqual([{ name: "queue" }]);
+});
+
 it("should open the settings and a new task", async () => {
   const projects = await allProjects();
   const { asked } = renderInApp(
