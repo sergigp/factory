@@ -89,7 +89,7 @@
 - [ ] `it_should_approve_a_task_in_review` (cli/approve.rs).
 - [ ] `it_should_watch_a_task_in_review_at_once` (cli/run.rs).
 - [ ] `it_should_follow_a_task_through_review_until_it_is_closed` (cli/run.rs).
-- [ ] `it_should_show_the_review_and_merging_config` (cli/config.rs, `ConfigView` fields).
+- [x] `it_should_show_the_review_and_merging_config` (cli/config.rs, `ConfigView` fields).
 - [ ] `it_should_answer_every_command_as_the_api_does` (http_transport.rs, extended with comment, comments, route, approve, report risk).
 - [ ] `should show the review, revise and merging columns` (Board.test.tsx): `PHASES`.
 - [ ] `should derive the needs of review, revise and merging tasks` (task-text.test.ts).

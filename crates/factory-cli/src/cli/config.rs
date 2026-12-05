@@ -12,11 +12,15 @@ mod tests {
     use super::*;
     use crate::cli::test_support::{client, commit_config, config_repository, some_config};
     use factory_core::domain::config::agent_config::AgentConfig;
+    use factory_core::domain::config::auto_merge::AutoMerge;
     use factory_core::domain::config::commands::Commands;
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_agent_config::PhaseAgentConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::views::phase_agent_view::PhaseAgentView;
+    use factory_core::domain::config::merging_config::MergingConfig;
+    use factory_core::domain::config::review_config::ReviewConfig;
+    use factory_core::domain::pull_request::merge_method::MergeMethod;
     use indexmap::IndexMap;
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -272,6 +276,60 @@ mod tests {
                 tools: None,
                 mcp_servers: Some(tools_of(&["nope"])),
             })
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_review_and_merging_config() {
+        let dir = TestFactoryDir::new();
+        let config = FactoryConfig {
+            revise: PhaseConfig::with_playbook("revise")
+                .with_check("ci green", "gh pr checks {task}"),
+            review: ReviewConfig {
+                auto_merge: AutoMerge::Low,
+                human_paths: vec!["migrations/**".to_string()],
+                human_checks: IndexMap::from([(
+                    "coverage".to_string(),
+                    "scripts/coverage-kept".to_string(),
+                )]),
+                bots: vec!["renovate".to_string()],
+                max_rounds: 5,
+                poll_secs: 30,
+            },
+            merging: MergingConfig {
+                method: Some(MergeMethod::Rebase),
+            },
+            ..some_config()
+        };
+        config_repository(&dir, &config);
+
+        let response = run(&client(&dir)).map(|view| {
+            (
+                view.revise_playbook,
+                view.revise_checks,
+                view.auto_merge,
+                view.human_paths,
+                view.human_checks,
+                view.bots,
+                view.max_rounds,
+                view.poll_secs,
+                view.merge_method,
+            )
+        });
+
+        assert_eq!(
+            response,
+            Ok((
+                Some("revise".to_string()),
+                IndexMap::from([("ci green".to_string(), "gh pr checks {task}".to_string())]),
+                "low".to_string(),
+                vec!["migrations/**".to_string()],
+                IndexMap::from([("coverage".to_string(), "scripts/coverage-kept".to_string())]),
+                vec!["renovate".to_string()],
+                5,
+                30,
+                Some("rebase".to_string()),
+            ))
         );
     }
 
