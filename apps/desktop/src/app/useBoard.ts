@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
-import type { ProjectBoard, SchedulerStatus, TaskDetail, TimelineEntry } from "../api/factory";
+import type { Comment, ProjectBoard, SchedulerStatus, TaskDetail, TimelineEntry } from "../api/factory";
 import { anyAgentBuilding } from "../board/task-text";
 import { coalesced } from "./coalesced";
 
@@ -29,6 +29,13 @@ export function useTaskDetail(project: string, slug: string): Loaded<TaskDetail>
  * first, read again whenever the factory changes. */
 export function useTimeline(project: string, slug: string): Loaded<TimelineEntry[]> {
   const read = useCallback(() => factory.timeline(project, slug), [project, slug]);
+  return useFactory(read);
+}
+
+/** The review comments of a task's pull request, oldest first, read again
+ * whenever the factory changes. */
+export function useComments(project: string, slug: string): Loaded<readonly Comment[]> {
+  const read = useCallback(() => factory.comments(project, slug), [project, slug]);
   return useFactory(read);
 }
 

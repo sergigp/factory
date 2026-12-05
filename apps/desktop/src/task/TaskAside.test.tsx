@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
+import userEvent from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
@@ -391,11 +391,11 @@ it("should show the problem beside an idle task", async () => {
 
 it("should show the route with its reasons and complexity", async () => {
   theFake().setTask("todo-cli", SORT, { route: { kind: "human", reasons: [MIGRATIONS], set_by_person: false }, complexity: "medium" });
-  const routed = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} onDone={() => {}} />);
+  const routed = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
   const lines = routeLines();
   routed.unmount();
 
-  renderInApp(<TaskAside detail={await theFake().task("todo-cli", "export-list-as-json")} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={await theFake().task("todo-cli", "export-list-as-json")} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([lines, screen.queryByRole("region", { name: "Route" })]).toEqual([["Route", "Needs a person", MIGRATIONS, "Complexity: medium", "Can merge alone"], null]);
 });
@@ -417,7 +417,7 @@ it("should show a refused auto route as a notice", async () => {
   const refusal = `the route stays human: ${MIGRATIONS}`;
   theFake().setTask("todo-cli", SORT, { route: { kind: "human", reasons: [MIGRATIONS], set_by_person: false } });
   theFake().refuse("setRoute", new Refusal(refusal, "human-route-required"));
-  const { asked } = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} onDone={() => {}} />);
+  const { asked } = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   await userEvent.click(within(route()).getByRole("button", { name: "Can merge alone" }));
 
@@ -444,7 +444,7 @@ it("should check a task in review now", async () => {
   theFake().setTask("todo-cli", SORT, { waits_on: "pull-request", waiting_for: "checks" });
   const run = vi.spyOn(theFake(), "run");
   onTestFinished(() => run.mockRestore());
-  renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
   const lines = moveLines();
 
   await userEvent.click(within(aside()).getByRole("button", { name: "Check now" }));
@@ -459,7 +459,7 @@ it("should check a task in review now", async () => {
 it("should close a task blocked in merging if merged", async () => {
   theFake().setTask("yarrtube", "cache-channel-thumbnails", { phase: "merging", blocked: "merge failed: Head branch was modified", waits_on: "human" });
   const { asked } = renderInApp(
-    <TaskAside detail={await theFake().task("yarrtube", "cache-channel-thumbnails")} readiness={READY} onDone={() => {}} />,
+    <TaskAside detail={await theFake().task("yarrtube", "cache-channel-thumbnails")} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />,
     "yarrtube",
   );
   const lines = moveLines();

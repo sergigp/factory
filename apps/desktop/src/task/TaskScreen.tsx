@@ -2,11 +2,12 @@ import { useState } from "react";
 import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
-import { useScheduler, useTaskDetail } from "../app/useBoard";
+import { useComments, useScheduler, useTaskDetail } from "../app/useBoard";
 import { isWaitingOnYou, needOf, nextWaiting, queueEntry, statusOf, taskHeading, type Need, type QueueEntry } from "../board/task-text";
 import { activityItems, type ActivityItem } from "./activity";
 import { ActivityList } from "./ActivityList";
 import { ChecksPanel } from "./ChecksPanel";
+import { CommentsPanel } from "./CommentsPanel";
 import { FindingsPanel, FindingsTable } from "./FindingsPanel";
 import { LogsTab } from "./LogsTab";
 import { PlanGapPanel } from "./PlanGapPanel";
@@ -232,7 +233,15 @@ function Overview({
             </section>
           )}
           <FindingsTable findings={detail.findings} title="Findings of verification" />
+          {task.pull_request_url !== null && <Comments slug={task.slug} />}
         </div>
       );
   }
+}
+
+/** The comments of the task's pull request, once read; nothing while they are not. */
+function Comments({ slug }: { slug: string }) {
+  const app = useApp();
+  const comments = useComments(app.project, slug);
+  return comments.status === "loaded" ? <CommentsPanel comments={comments.value} onOpenTask={(task) => app.go({ name: "task", slug: task })} /> : null;
 }
