@@ -19,7 +19,7 @@
 - [x] `it_should_record_a_comment_outcome_and_post_its_reply`: `CommentRecorder::record`, reply stored as a factory comment, history.
 - [x] `it_should_accept_ids_of_each_kind` and `it_should_fail_if_the_id_is_malformed` (comment_id.rs).
 - [x] `it_should_create_a_linked_backlog_task_for_a_follow_up`: follow-up task with `follow_up_of`, derived free slug.
-- [ ] `it_should_create_the_follow_up_once_if_its_outcome_is_recorded_again`.
+- [x] `it_should_create_the_follow_up_once_if_its_outcome_is_recorded_again`.
 - [ ] `it_should_record_a_finding_outcome_naming_its_finding`.
 - [ ] `it_should_fail_to_record_a_question_outcome_without_its_question`.
 - [ ] `it_should_fail_to_record_an_outcome_for_an_unknown_comment`: `comment-not-found`.

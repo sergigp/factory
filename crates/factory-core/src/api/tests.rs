@@ -2121,6 +2121,45 @@ fn it_should_create_a_linked_backlog_task_for_a_follow_up() {
 }
 
 #[test]
+fn it_should_create_the_follow_up_once_if_its_outcome_is_recorded_again() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+    let tasks = FileTaskRepository::new(dir.paths());
+    let api = api(&dir);
+    let follow_up = TaskSlug::new("export-todos-as-csv").unwrap();
+
+    let first = api.execute(
+        &here(&dir),
+        comment_command("c7", "follow-up", "Export todos as CSV"),
+    );
+    let again = api.execute(
+        &here(&dir),
+        comment_command("c7", "follow-up", "Export todos as CSV files"),
+    );
+
+    let follow_ups = |reply: Result<Reply, ApiError>| match reply {
+        Ok(Reply::Comment(view)) => view.outcome.and_then(|outcome| outcome.follow_up),
+        _ => None,
+    };
+    assert_eq!(
+        (follow_ups(first), follow_ups(again)),
+        (
+            Some("export-todos-as-csv".to_string()),
+            Some("export-todos-as-csv".to_string())
+        )
+    );
+    assert_eq!(
+        tasks
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|task| (task.slug, task.follow_up_of))
+            .collect::<Vec<_>>(),
+        vec![(slug(), None), (follow_up, Some(slug()))]
+    );
+}
+
+#[test]
 fn it_should_fail_work_pushed_if_the_head_is_not_on_the_pull_request() {
     let response = revise_gate("3f2a1c0d9e8f", &[]);
 

@@ -88,8 +88,13 @@ impl CommentRecorderApi for CommentRecorder {
             Some(text) => Some(self.post_reply(slug, &comment, text, now)?),
             None => None,
         };
-        let follow_up = match draft.kind {
-            CommentOutcomeKind::FollowUp => Some(self.create_follow_up(slug, &draft.note)?),
+        let created_before = comment
+            .outcome
+            .as_ref()
+            .and_then(|outcome| outcome.follow_up.clone());
+        let follow_up = match (draft.kind, created_before) {
+            (CommentOutcomeKind::FollowUp, Some(created)) => Some(created),
+            (CommentOutcomeKind::FollowUp, None) => Some(self.create_follow_up(slug, &draft.note)?),
             _ => None,
         };
         let outcome = CommentOutcome {
