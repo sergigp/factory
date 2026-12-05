@@ -26,8 +26,8 @@
 - [x] `it("should open the queue from the top bar")`: the button asks for the queue dialog.
 - [x] `it("should list the tasks at work and the queue in order, each with its project")`: the dialog's "At work" and "Waiting" lists, with titles from the board.
 - [x] `it("should say which queued tasks are paused or could not start")`: "Paused" and "Not started: <problem>".
-- [ ] `it("should say no task waits if the queue is empty")`: "No task waits for an agent."
-- [ ] `it("should fail to show the queue if the scheduler cannot be read")`: "Could not read the queue: <message>".
+- [x] `it("should say no task waits if the queue is empty")`: "No task waits for an agent."
+- [x] `it("should fail to show the queue if the scheduler cannot be read")`: "Could not read the queue: <message>".
 - [ ] `it("should move a task where it is dropped")`: draggable rows, drop asks to move to the target's position.
 - [ ] `it("should move a task up")`: "Move <task> up".
 - [ ] `it("should move a task down")`: "Move <task> down".

@@ -49,6 +49,22 @@ it("should say which queued tasks are paused or could not start", async () => {
   ]);
 });
 
+it("should say no task waits if the queue is empty", async () => {
+  theFake().setScheduler({ running: [], queue: [], usage_limit_resets_at: null });
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  const dialog = screen.getByRole("dialog", { name: "Queue" });
+  expect(await within(dialog).findByText("No task waits for an agent.")).toBeInTheDocument();
+  expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
+});
+
+it("should fail to show the queue if the scheduler cannot be read", async () => {
+  theFake().refuse("scheduler", new Error("the factory server at http://lab:7777 does not answer"));
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  expect(await screen.findByText("Could not read the queue: the factory server at http://lab:7777 does not answer")).toBeInTheDocument();
+});
+
 function queued(project: string, task: string, more: Partial<SchedulerStatus["queue"][number]> = {}): SchedulerStatus["queue"][number] {
   return { project, task, paused: false, problem: null, ...more };
 }

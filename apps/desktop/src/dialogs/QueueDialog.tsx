@@ -9,6 +9,8 @@ export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; o
 
   return (
     <Dialog title="Queue" subtitle="Agents take these tasks in this order, across every project" onClose={onClose}>
+      {scheduler.status === "loading" && <p className="muted">Loading…</p>}
+      {scheduler.status === "failed" && <p className="notice danger">Could not read the queue: {scheduler.message}</p>}
       {scheduler.status === "loaded" && <Queue status={scheduler.value} projects={projects} />}
     </Dialog>
   );
@@ -31,6 +33,9 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
       )}
       <section className="stack">
         <h2>Waiting</h2>
+        {status.queue.length === 0 ? (
+          <p className="muted">No task waits for an agent.</p>
+        ) : (
         <ol className="queue" aria-label="Waiting">
           {status.queue.map((entry, place) => (
             <li key={`${entry.project}/${entry.task}`} className="queue-row">
@@ -39,6 +44,7 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
             </li>
           ))}
         </ol>
+        )}
       </section>
     </>
   );
