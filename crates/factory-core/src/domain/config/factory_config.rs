@@ -124,14 +124,18 @@ impl FactoryConfig {
 
     /// The agent settings of the phase: its `agent` table over `[agent]`.
     /// A phase without a table of its own gets `[agent]`'s.
-    pub fn agent_settings(&self, _phase: Phase) -> AgentSettings {
+    pub fn agent_settings(&self, phase: Phase) -> AgentSettings {
+        let own = self
+            .phase_config(phase)
+            .map(|config| config.agent.clone())
+            .unwrap_or_default();
         AgentSettings {
-            model: self.agent.model.clone(),
-            effort: self.agent.effort.clone(),
-            timeout_minutes: self.agent.timeout_minutes,
+            model: own.model.or_else(|| self.agent.model.clone()),
+            effort: own.effort.or_else(|| self.agent.effort.clone()),
+            timeout_minutes: own.timeout_minutes.unwrap_or(self.agent.timeout_minutes),
             allowed_tools: self.allowed_tools(),
-            tools: self.agent.tools.clone(),
-            mcp_servers: self.agent.mcp_servers.clone(),
+            tools: own.tools.or_else(|| self.agent.tools.clone()),
+            mcp_servers: own.mcp_servers.or_else(|| self.agent.mcp_servers.clone()),
         }
     }
 

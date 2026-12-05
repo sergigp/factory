@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::phase_agent_view::PhaseAgentView;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::task::phase::Phase;
 
 /// The configuration in effect, so an agent never has to know where it is
 /// stored.
@@ -40,9 +41,17 @@ pub struct ConfigView {
 impl From<FactoryConfig> for ConfigView {
     fn from(config: FactoryConfig) -> Self {
         let agent_allowed_tools = config.allowed_tools();
+        let phase_agents = Phase::ALL
+            .into_iter()
+            .filter(|phase| phase.has_playbook())
+            .map(|phase| {
+                let settings = config.agent_settings(phase);
+                (phase.to_string(), PhaseAgentView::from(settings))
+            })
+            .collect();
         Self {
             agent_allowed_tools,
-            phase_agents: IndexMap::new(),
+            phase_agents,
             agent_command: config.agent.command,
             agent_model: config.agent.model,
             agent_timeout_minutes: config.agent.timeout_minutes,
