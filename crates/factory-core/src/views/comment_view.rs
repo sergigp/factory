@@ -89,9 +89,25 @@ impl From<CommentOutcome> for CommentOutcomeView {
     }
 }
 
+/// `<id>  <author>[ (bot)]  [<path>:<line>]  <outcome kind>: <note>` or
+/// `waiting`, then the body indented.
 impl fmt::Display for CommentView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "{}", self.id)
+        let bot = if self.bot { " (bot)" } else { "" };
+        write!(f, "{}  {}{bot}  ", self.id, self.author)?;
+        if let Some(path) = &self.path {
+            match self.line {
+                Some(line) => write!(f, "{path}:{line}  ")?,
+                None => write!(f, "{path}  ")?,
+            }
+        }
+        match &self.outcome {
+            Some(outcome) => writeln!(f, "{}: {}", outcome.kind, outcome.note)?,
+            None => writeln!(f, "waiting")?,
+        }
+        self.body
+            .lines()
+            .try_for_each(|line| writeln!(f, "  {line}"))
     }
 }
 
