@@ -85,6 +85,7 @@ function waiting(changes: Partial<Task>): Task {
     round_cap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
+    plan_progress: null,
     updated_at: "2026-12-01T10:00:00+00:00",
     ...changes,
   };

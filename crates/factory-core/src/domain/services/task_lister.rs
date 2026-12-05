@@ -2,22 +2,30 @@ use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
+use crate::domain::task::phase::Phase;
+use crate::domain::task::plan_progress::PlanProgress;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
+use crate::infrastructure::repositories::file_plan_repository::PlanRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::task_lock::TaskLocks;
 
+/// The plan file whose checklist is a build's progress.
+const TASK_LIST: &str = "tasks.md";
+
 /// Reads tasks with what a board shows next to each: whether an agent runs
-/// it and what waits for a human. Only task files and locks are read, so it
-/// stays fast however many tasks there are.
+/// it, what waits for a human and how far a build has got. Only task files,
+/// locks and a building task's task list are read, so it stays fast however
+/// many tasks there are.
 #[derive(Clone)]
 pub struct TaskLister {
     finder: TaskFinder,
     questions: Arc<dyn QuestionRepository>,
     findings: Arc<dyn FindingRepository>,
+    plans: Arc<dyn PlanRepository>,
     locks: TaskLocks,
 }
 
@@ -26,12 +34,14 @@ impl TaskLister {
         tasks: Arc<dyn TaskRepository>,
         questions: Arc<dyn QuestionRepository>,
         findings: Arc<dyn FindingRepository>,
+        plans: Arc<dyn PlanRepository>,
         locks: TaskLocks,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks),
             questions,
             findings,
+            plans,
             locks,
         }
     }
@@ -78,6 +88,7 @@ impl TaskListerApi for TaskLister {
             agent_started_at: agent_running.then(|| task.agent_started_at()).flatten(),
             open_questions: self.count_open_questions(&task.slug)?,
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
+            plan_progress: self.plan_progress(&task),
             task,
         })
     }
@@ -104,6 +115,20 @@ impl TaskLister {
             .iter()
             .filter(|finding| finding.awaits_decision())
             .count())
+    }
+
+    /// Only a task in building has its task list read. A task list or a
+    /// configuration that cannot be read shows no progress rather than
+    /// failing the listing, which never needed them before.
+    fn plan_progress(&self, task: &Task) -> Option<PlanProgress> {
+        if task.phase != Phase::Building {
+            return None;
+        }
+        self.plans
+            .find(task, TASK_LIST)
+            .ok()
+            .flatten()
+            .and_then(|file| PlanProgress::of(&file.content))
     }
 }
 
@@ -135,5 +160,24 @@ mod tests {
             summaries,
             vec![idle(task_in(Phase::ReadyToBuild)), idle(left_to_a_human)]
         );
+    }
+
+    /// The board lists every task of a project; a build's progress that
+    /// cannot be read must not hide them.
+    #[test]
+    fn it_should_list_a_building_task_without_progress_if_the_config_cannot_be_read() {
+        let dir = TestFactoryDir::new();
+        std::fs::create_dir_all(dir.paths().home()).unwrap();
+        std::fs::write(dir.paths().config_file(), "not toml =").unwrap();
+        let building = Task {
+            worktree_path: Some(dir.paths().root().display().to_string()),
+            ..task_in(Phase::Building)
+        };
+
+        let summaries = task_lister(&dir, std::slice::from_ref(&building))
+            .list()
+            .unwrap();
+
+        assert_eq!(summaries, vec![idle(building)]);
     }
 }

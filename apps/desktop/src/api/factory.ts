@@ -25,6 +25,12 @@ export interface PhaseClock {
   since: string | null;
 }
 
+/** How many checklist tasks of a building task's plan are done. */
+export interface PlanProgress {
+  done: number;
+  total: number;
+}
+
 /** A task as `factory list` shows it. */
 export interface Task {
   slug: string;
@@ -52,6 +58,8 @@ export interface Task {
   round_cap: number | null;
   open_questions: number;
   findings_awaiting_decision: number;
+  /** Null unless building; absent from a server older than the field. */
+  plan_progress?: PlanProgress | null;
   /** Why the task's last run from the queue did not start or failed. */
   problem: string | null;
   updated_at: string;

@@ -131,6 +131,16 @@ it("should end a followed log when its fake session finishes", async () => {
   expect(factory.following("todo-cli", "export-list-as-json", "logs/20261201T114600-building.jsonl")).toEqual(0);
 });
 
+it("should give a building task its progress from its task list", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const progress = await Promise.all(
+    ["export-list-as-json", "priority-levels", "archive-done-todos"].map(async (slug) => (await find(factory, slug, "todo-cli")).plan_progress),
+  );
+
+  expect(progress).toEqual([{ done: 2, total: 5 }, null, null]);
+});
+
 async function settled<T>(work: Promise<T>): Promise<T> {
   await vi.advanceTimersByTimeAsync(200);
   return work;

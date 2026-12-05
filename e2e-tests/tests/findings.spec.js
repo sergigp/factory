@@ -21,7 +21,12 @@ test('a finding decided as "fix" is fixed and the task is published', async ({ p
   await expect(page.getByRole('region', { name: 'Verification' }).getByText('Waiting on you: 1 finding to decide')).toBeVisible()
   await waiting.getByRole('button', { name: 'Decide' }).click()
 
-  await expect(page.getByRole('heading', { name: '1 finding needs your decision' })).toBeVisible()
+  const decide = page.getByRole('heading', { name: '1 finding needs your decision' })
+  await expect(decide).toBeVisible()
+  // The task's change stays in view, below the findings.
+  const change = page.getByRole('region', { name: 'Change' })
+  await expect(change.getByRole('tab')).toHaveText(['proposal.md'])
+  expect((await change.boundingBox()).y).toBeGreaterThan((await decide.boundingBox()).y)
   const finding = page.getByRole('group', { name: /Due dates in the past are accepted/ })
   await expect(finding.getByText('A task can be created already overdue.')).toBeVisible()
   await expect(finding.getByRole('radio', { name: /Leave it.*recommended/ })).toBeChecked()

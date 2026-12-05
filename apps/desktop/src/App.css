@@ -499,6 +499,28 @@ textarea.input {
   margin-top: 2px;
 }
 
+.card progress {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--agent-soft);
+  border: 0;
+  border-radius: 2px;
+}
+
+.card progress::-webkit-progress-bar {
+  background: var(--agent-soft);
+}
+
+.card progress::-webkit-progress-value {
+  background: var(--agent);
+}
+
+.card progress::-moz-progress-bar {
+  background: var(--agent);
+}
+
 /* Empty project */
 
 .empty {
@@ -875,6 +897,17 @@ textarea.input {
 
 /* Plan */
 
+/* The task's change, under whatever panel the task needs. */
+.change {
+  border-top: 1px solid var(--border);
+}
+
+.change > h2 {
+  margin: 0;
+  padding: 16px 40px 0;
+  font-size: 15px;
+}
+
 .plan {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -947,13 +980,37 @@ textarea.input {
 .markdown h3,
 .markdown h4 {
   margin: 6px 0 0;
-  font-size: 17px;
   font-weight: 700;
 }
 
-.markdown h3,
-.markdown h4 {
+.markdown h1 {
+  font-size: 20px;
+}
+
+/* A rule above each section sets it apart from the one before. */
+.markdown h2 {
+  padding-top: 14px;
+  font-size: 17px;
+  border-top: 1px solid var(--border);
+}
+
+.markdown > h2:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.markdown h3 {
   font-size: 15px;
+}
+
+.markdown h4 {
+  font-size: 14px;
+}
+
+/* A ticked task steps back, so the open ones stand out. */
+.markdown li:has(> input:checked) {
+  color: var(--muted);
+  text-decoration-line: line-through;
 }
 
 .markdown p,

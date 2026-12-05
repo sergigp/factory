@@ -89,6 +89,59 @@ it("should show the findings of a task verified", async () => {
   ]);
 });
 
+it("should show the change below the questions", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Read defaults from a config file in the home directory.");
+
+  expect(changeBelow("The agent has 3 questions")).toEqual(["proposal.md", "design.md", "tasks.md · 0/2", "specs/config-file-support/spec.md"]);
+});
+
+it("should show the change below the findings", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Give each todo a priority and sort by it.");
+
+  expect(changeBelow("2 findings need your decision")).toEqual(["proposal.md", "design.md", "tasks.md · 3/4", "specs/priority-levels/spec.md"]);
+});
+
+it("should show the change below the checks", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Generate shell completions for bash, zsh and fish.");
+
+  expect(changeBelow("Building stopped: building failed its checks 3 times")).toEqual([
+    "proposal.md",
+    "design.md",
+    "tasks.md · 2/3",
+    "specs/shell-completions/spec.md",
+  ]);
+});
+
+it("should say a backlog task has no plan files yet", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Move finished todos out of the main list into an archive file.");
+
+  const change = screen.queryByRole("region", { name: "Change" });
+  expect([change?.textContent, screen.getAllByText("This task has no plan files yet.").length]).toEqual([
+    "ChangeThis task has no plan files yet.",
+    1,
+  ]);
+});
+
+it("should keep the file chosen when the task's need changes", async () => {
+  const user = await renderApp();
+  await openTask(user, "Give each todo a priority and sort by it.");
+  await user.click(screen.getByRole("tab", { name: "design.md" }));
+
+  await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "leave" }, comment: "" });
+
+  await screen.findByRole("heading", { level: 1, name: /^Agent is verifying/ });
+  const change = screen.getByRole("region", { name: "Change" });
+  expect(within(change).getByRole("tab", { selected: true }).textContent).toEqual("design.md");
+});
+
 it("should switch between the task and its logs", async () => {
   const user = await renderApp();
   await openTask(user, "Set a due date on a todo and see what is overdue.");
@@ -141,6 +194,22 @@ async function clickTab(user: UserEvent, name: string) {
   if (tab) {
     await user.click(tab);
   }
+}
+
+/** The tabs of the "Change" section, if it comes after the panel headed
+ * `panel`; else what is wrong. */
+function changeBelow(panel: string): string[] | string {
+  const heading = screen.getByRole("heading", { level: 1, name: panel });
+  const change = screen.queryByRole("region", { name: "Change" });
+  if (change === null) {
+    return "no Change section";
+  }
+  if (!(heading.compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+    return "the Change section is above the panel";
+  }
+  return within(change)
+    .getAllByRole("tab")
+    .map((tab) => tab.textContent ?? "");
 }
 
 function emptyProject(): ProjectBoard {

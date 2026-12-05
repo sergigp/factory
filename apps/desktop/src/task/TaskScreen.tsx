@@ -82,13 +82,7 @@ export function TaskScreen({ slug, project }: Props) {
                 ))}
               </div>
               {view === "Task" ? (
-                <TaskMain
-                  key={`${slug}-${needOf(detail.value.task, readiness, queued)}`}
-                  detail={detail.value}
-                  readiness={readiness}
-                  queued={queued}
-                  onDone={onDone}
-                />
+                <TaskWithChange slug={slug} detail={detail.value} readiness={readiness} queued={queued} onDone={onDone} />
               ) : (
                 <div role="tabpanel" aria-label="Logs">
                   <LogsTab task={detail.value.task} />
@@ -120,6 +114,30 @@ function TaskTitle({ task, readiness, queued }: { task: Task; readiness: Readine
   );
 }
 
+/** What the task needs, panel fresh on every change of need, with its change
+ * below unless the panel is the plan viewer itself. */
+function TaskWithChange({
+  slug,
+  detail,
+  readiness,
+  queued,
+  onDone,
+}: {
+  slug: string;
+  detail: TaskDetail;
+  readiness: Readiness;
+  queued: QueueEntry | null;
+  onDone(): void;
+}) {
+  const need = needOf(detail.task, readiness, queued);
+  return (
+    <>
+      <TaskMain key={`${slug}-${need}`} detail={detail} readiness={readiness} queued={queued} onDone={onDone} />
+      {need !== "plan" && <Change key={slug} detail={detail} />}
+    </>
+  );
+}
+
 function TaskMain({ detail, readiness, queued, onDone }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null; onDone(): void }) {
   const { task } = detail;
   switch (needOf(task, readiness, queued)) {
@@ -136,39 +154,47 @@ function TaskMain({ detail, readiness, queued, onDone }: { detail: TaskDetail; r
   }
 }
 
+/** "Change" section under every panel but the plan viewer. Rendered outside
+ * TaskMain's keyed subtree so the chosen file survives a change of need. */
+function Change({ detail }: { detail: TaskDetail }) {
+  return (
+    <section className="change" aria-label="Change">
+      <h2>Change</h2>
+      <PlanViewer task={detail.task} files={detail.plan_files} />
+    </section>
+  );
+}
+
 /** A task that needs nothing right now: where it stands and what it has. */
 function Overview({ detail, readiness, queued }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null }) {
   const { task } = detail;
   const now = useNow();
   const answered = detail.questions.filter((question) => question.status === "answered");
   return (
-    <>
-      <div className="form">
-        <div>
-          <h1>{statusOf(task, readiness, now, queued).text}</h1>
-          {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
-        </div>
-        <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
-        {answered.length > 0 && (
-          <section className="field">
-            <h2>Questions · {answered.length}</h2>
-            <ul className="rows">
-              {answered.map((question) => (
-                <li key={question.id}>
-                  <span className="when muted">{question.id}</span>
-                  <span className="grow">
-                    {question.question}
-                    <br />
-                    <span className="strong">{question.options.find((option) => option.key === question.answer)?.text ?? question.answer}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <FindingsTable findings={detail.findings} title="Findings of verification" />
+    <div className="form">
+      <div>
+        <h1>{statusOf(task, readiness, now, queued).text}</h1>
+        {task.agent_running && <p className="muted">This page updates when the agent is done.</p>}
       </div>
-      {detail.plan_files.length > 0 && <PlanViewer task={task} files={detail.plan_files} />}
-    </>
+      <Sessions slug={task.slug} sessions={detail.sessions} running={task.agent_running} />
+      {answered.length > 0 && (
+        <section className="field">
+          <h2>Questions · {answered.length}</h2>
+          <ul className="rows">
+            {answered.map((question) => (
+              <li key={question.id}>
+                <span className="when muted">{question.id}</span>
+                <span className="grow">
+                  {question.question}
+                  <br />
+                  <span className="strong">{question.options.find((option) => option.key === question.answer)?.text ?? question.answer}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <FindingsTable findings={detail.findings} title="Findings of verification" />
+    </div>
   );
 }

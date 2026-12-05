@@ -16,10 +16,14 @@ export function seedProjects(now: Date): FakeProject[] {
     seeded({ slug: "archive-done-todos", description: "Move finished todos out of the main list into an archive file.", phase: "backlog", updated_at: days(1) }),
     seeded({ slug: "colour-output-by-priority", description: "Colour output by priority: high in red, low in grey, when the terminal supports it.", phase: "backlog", updated_at: days(2) }),
     seeded(
-      { slug: "config-file-support", description: "Read defaults from a config file in the home directory.", phase: "planning", blocked: "the planner has questions", updated_at: ago(12) },
+      { slug: "config-file-support", description: "Read defaults from a config file in the home directory.", phase: "planning", blocked: "the planner has questions", plan: "openspec/changes/config-file-support", updated_at: ago(12) },
       {
         asked: true,
         questions: configQuestions,
+        plan_files: planOf("config-file-support", "Defaults come from a config file.", [
+          ["Config value objects", false],
+          ["Read the file", false],
+        ]),
         history: [
           entry(days(1), "created", "backlog", "backlog"),
           entry(ago(40), "started", "backlog", "planning"),
@@ -62,6 +66,13 @@ export function seedProjects(now: Date): FakeProject[] {
       { slug: "export-list-as-json", description: "A --json flag on the list command, for scripts.", phase: "building", agent_running: true, plan: "openspec/changes/export-list-as-json", updated_at: ago(14) },
       {
         asked: true,
+        plan_files: planOf("export-list-as-json", "Scripts need the list as JSON.", [
+          ["JSON view of a todo", true],
+          ["--json on the list command", true],
+          ["An empty list is []", false],
+          ["Errors as JSON", false],
+          ["Help text", false],
+        ]),
         history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")],
         sessions: [
           { at: ago(88), phase: "planning", log: "logs/20261201T103200-planning.jsonl", ended: null, seconds: null, outcome: null, usage: null },
@@ -74,6 +85,11 @@ export function seedProjects(now: Date): FakeProject[] {
       {
         asked: true,
         uncommitted_files: 2,
+        plan_files: planOf("shell-completions", "Shells should complete the commands.", [
+          ["A completions command", true],
+          ["bash, zsh and fish", true],
+          ["Install notes", false],
+        ]),
         sessions: [
           { at: ago(44), phase: "building", log: "logs/20261201T112100-building.jsonl", ended: "the agent ended", seconds: 1680, outcome: "done", usage: null },
           { at: ago(16), phase: "building", log: "logs/20261201T114900-building.jsonl", ended: "the agent ended", seconds: 540, outcome: "done", usage: null },
@@ -95,6 +111,12 @@ export function seedProjects(now: Date): FakeProject[] {
         asked: true,
         audited: true,
         findings: priorityFindings,
+        plan_files: planOf("priority-levels", "Some todos matter more than others.", [
+          ["Priority value object", true],
+          ["--priority on todo add", true],
+          ["Sort the list by priority", true],
+          ["Document the levels", false],
+        ]),
         history: [
           entry(days(1), "created", "backlog", "backlog"),
           entry(ago(55), "approved", "ready-to-build", "building"),
@@ -242,6 +264,19 @@ const dueDatesPlan: PlanFile[] = [
   },
 ];
 
+/** A short plan in `openspec/changes/<slug>`: proposal, design, a task list
+ * with the tasks given (ticked when true) and one spec. */
+function planOf(slug: string, why: string, tasks: [string, boolean][]): PlanFile[] {
+  const folder = `openspec/changes/${slug}`;
+  const list = tasks.map(([text, done]) => `- [${done ? "x" : " "}] ${text}`).join("\n");
+  return [
+    { path: `${folder}/proposal.md`, markdown: `## Why\n\n${why}\n\n## What changes\n\n- The smallest change that does it.\n` },
+    { path: `${folder}/design.md`, markdown: "## Review\n\n- Extend the existing module; no new dependency.\n\n## Test Plan\n\n- The happy path.\n- An empty input.\n" },
+    { path: `${folder}/tasks.md`, markdown: `## Walking skeleton\n\n${list}\n` },
+    { path: `${folder}/specs/${slug}/spec.md`, markdown: `## ADDED Requirements\n\n### Requirement: ${why}\n` },
+  ];
+}
+
 function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase" | "updated_at">, extra: Partial<FakeTask> = {}): FakeTask {
   const started = !["backlog", "closed", "cancelled"].includes(task.phase);
   return settle({
@@ -273,6 +308,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
       round_cap: null,
       open_questions: 0,
       findings_awaiting_decision: 0,
+      plan_progress: null,
       ...task,
     },
   });

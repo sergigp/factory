@@ -1,9 +1,12 @@
-import { renderHook, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type ProjectBoard, type TaskDetail } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
 import { startPlanning } from "./moves";
-import { messageOf, useBoard, useTaskDetail, type Loaded } from "./useBoard";
+import { messageOf, useBoard, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
+
+/** Long enough for the fake to answer a read. */
+const ANSWERED = 200;
 
 it("should load the board", async () => {
   const { result } = renderHook(() => useBoard());
@@ -51,7 +54,7 @@ it("should show loading, not the task before, when asked for another task", asyn
   const switched = result.current;
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
-  expect([switched, detailSummary(result.current)]).toEqual([{ status: "loading" }, "priority-levels verification plan files=0"]);
+  expect([switched, detailSummary(result.current)]).toEqual([{ status: "loading" }, "priority-levels verification plan files=4"]);
 });
 
 it("should fail to load a task that is not there", async () => {
@@ -60,9 +63,76 @@ it("should fail to load a task that is not there", async () => {
   await waitFor(() => expect(result.current).toEqual({ status: "failed", message: "task 'no-such-task' not found" }));
 });
 
+it("should read the board again every 5 seconds while an agent builds", async () => {
+  onFakeTime();
+  const reads = spied("board");
+  renderHook(() => useBoard());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+
+  await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(3);
+});
+
+it("should stop reading the board on a timer once no agent builds", async () => {
+  onFakeTime();
+  renderHook(() => useBoard());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+  const cancelled = theFake().cancel("todo-cli", "export-list-as-json", true);
+  await vi.advanceTimersByTimeAsync(2 * ANSWERED);
+  await cancelled;
+  const reads = spied("board");
+
+  await vi.advanceTimersByTimeAsync(3 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).not.toHaveBeenCalled();
+});
+
+it("should keep reading the board every 5 seconds after one read fails while an agent builds", async () => {
+  onFakeTime();
+  renderHook(() => useBoard());
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+  theFake().refuse("board", new Error("the factory server at http://lab:7777 does not answer"));
+  const reads = spied("board");
+
+  await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(2);
+});
+
+it("should read a task again every 5 seconds while its agent runs", async () => {
+  onFakeTime();
+  const reads = spied("task");
+  renderHook(() => useTaskDetail("todo-cli", "export-list-as-json"));
+  await vi.advanceTimersByTimeAsync(ANSWERED);
+
+  await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
+
+  expect(reads).toHaveBeenCalledTimes(3);
+});
+
 it("should say an error by its message, and anything else as it is", () => {
   expect([messageOf(new Refusal("refused")), messageOf("text"), messageOf(42)]).toEqual(["refused", "text", "42"]);
 });
+
+/** Time is the test's own until it ends; what is mounted is unmounted
+ * first, so no timer it set outlives the test. */
+function onFakeTime() {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+}
+
+/** Counts the fake's answers to `verb`, until the test ends. */
+function spied(verb: "board" | "task") {
+  const spy = vi.spyOn(theFake(), verb);
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+  return spy;
+}
 
 function projectNames(board: Loaded<ProjectBoard[]>): string[] {
   return board.status === "loaded" ? board.value.map((project) => project.name) : [];

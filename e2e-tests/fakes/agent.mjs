@@ -75,6 +75,9 @@ flowchart LR
 \`\`\`
 `
 
+// The tasks of the task list \`plan-with-tasks\` writes.
+const TASKS = ['Store the due date', 'Show it in the list', 'Refuse a bad date']
+
 const behaviours = {
   planning: {
     // One question with two options, then the task waits on a human.
@@ -98,6 +101,14 @@ const behaviours = {
     'rich-plan'() {
       writePlan(RICH_PLAN)
     },
+    // The plan as a change is read: a proposal, a design and a task list of
+    // three open tasks.
+    'plan-with-tasks'() {
+      writePlan('', {
+        'design.md': `# Design of ${slug}\n\n## Review\n\n- Store the due date on the task.\n`,
+        'tasks.md': `## Tasks\n\n${TASKS.map((name) => `- [ ] ${name}`).join('\n')}\n`,
+      })
+    },
     // Says it is done without writing the plan: the gate must catch it.
     'skip-plan'() {
       factory('report', slug, 'done')
@@ -105,6 +116,18 @@ const behaviours = {
   },
   building: {
     build() {
+      writeFileSync('feature.txt', `${task.description}\n`)
+      commit(`build ${slug}`)
+      factory('report', slug, 'done')
+    },
+    // Ticks the first task of the plan's task list and commits, holds until
+    // the test releases it, then ticks the rest, builds, commits and reports.
+    'tick-and-hold'() {
+      const list = join('plan', slug, 'tasks.md')
+      tick(list, 1)
+      commit(`tick the first task of ${slug}`)
+      hold(phase)
+      tick(list, TASKS.length)
       writeFileSync('feature.txt', `${task.description}\n`)
       commit(`build ${slug}`)
       factory('report', slug, 'done')
@@ -214,8 +237,9 @@ function usageLimit() {
   process.exit(1)
 }
 
-// Writes the plan, with the answers it was given and \`extra\` after them, commits it and reports done.
-function writePlan(extra) {
+// Writes the plan, with the answers it was given and \`extra\` after them, and
+// the other \`files\` of the plan by name, commits it and reports done.
+function writePlan(extra, files = {}) {
   const answers = JSON.parse(factory('question', 'list', slug, '--json'))
   const lines = (Array.isArray(answers) ? answers : answers.questions ?? [])
     .filter((question) => question.status === 'answered')
@@ -229,8 +253,26 @@ function writePlan(extra) {
       (task.comment ? `\n## What you said\n\n${task.comment}\n` : '') +
       extra,
   )
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(dir, name), content)
+  }
   commit(`plan ${slug}`)
   factory('report', slug, 'done')
+}
+
+// Ticks the first \`count\` checkboxes of the task list at \`file\`.
+function tick(file, count) {
+  let left = count
+  const lines = readFileSync(file, 'utf8')
+    .split('\n')
+    .map((line) => {
+      if (left > 0 && /^- \[[ x]\] /.test(line)) {
+        left -= 1
+        return line.replace(/^- \[[ x]\]/, '- [x]')
+      }
+      return line
+    })
+  writeFileSync(file, lines.join('\n'))
 }
 
 function next(phase) {

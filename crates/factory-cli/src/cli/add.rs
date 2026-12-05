@@ -55,6 +55,7 @@ mod tests {
                 phase_clock: None,
                 open_questions: 0,
                 findings_awaiting_decision: 0,
+                plan_progress: None,
                 note: None,
                 comment: None,
                 failed_checks: None,

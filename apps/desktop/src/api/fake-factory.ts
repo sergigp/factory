@@ -1,4 +1,5 @@
-import { type Factory, type GateCheck, type LogListener, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
+import { planFileName, taskListProgress } from "../task/plan-files";
+import { type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -173,7 +174,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           name: project.name,
           repository: project.repository,
           readiness: readiness.get(project.name) ?? { ready: true, missing: [] },
-          tasks: project.tasks.map((task) => task.task),
+          tasks: project.tasks.map((task) => ({ ...task.task, plan_progress: buildProgress(task) })),
           error: null,
         })),
       ),
@@ -318,6 +319,16 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       changed();
     },
   };
+}
+
+/** How far a building task's build has got, as the factory reads it from
+ * its task list; null for a task in another phase or without one. */
+function buildProgress(fake: FakeTask): PlanProgress | null {
+  if (fake.task.phase !== "building") {
+    return null;
+  }
+  const taskList = fake.plan_files.find((file) => planFileName(file.path, fake.task.plan) === "tasks.md");
+  return (taskList && taskListProgress(taskList.markdown)) ?? null;
 }
 
 function logKey(project: string, slug: string, name: string): string {

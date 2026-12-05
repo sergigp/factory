@@ -65,6 +65,7 @@ use crate::views::init_view::InitView;
 use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogSummaryView, LogView};
 use crate::views::phase_clock_view::PhaseClockView;
+use crate::views::plan_progress_view::PlanProgressView;
 use crate::views::plan_view::{PlanFileView, PlanView};
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
@@ -1744,6 +1745,105 @@ fn it_should_show_no_plan_files_if_the_task_has_no_worktree() {
 }
 
 #[test]
+fn it_should_show_the_build_progress_of_a_building_task() {
+    let dir = TestFactoryDir::new();
+    let worktree = dir.paths().root().join("worktree");
+    write_task_list(&worktree, TASK_LIST_2_OF_5);
+    config_repository(&dir, &with_plan_folder());
+    let building = in_its_worktree(&worktree, Phase::Building);
+    task_repository(&dir, std::slice::from_ref(&building));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        listed(TaskView {
+            plan_progress: Some(PlanProgressView { done: 2, total: 5 }),
+            ..TaskView::from(idle(building))
+        })
+    );
+}
+
+#[test]
+fn it_should_show_the_build_progress_on_the_board() {
+    let home = tempfile::tempdir().unwrap();
+    let worktree = home.path().join("worktree");
+    write_task_list(&worktree, TASK_LIST_2_OF_5);
+    initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+    declare_plan_folder(&home.path().join("todo-cli"));
+    let building = in_its_worktree(&worktree, Phase::Building);
+    save(home.path(), "todo-cli", std::slice::from_ref(&building));
+
+    let response =
+        outside(home.path()).query(&nowhere(home.path()), Query::ListAll { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Board(ProjectBoardListView {
+            projects: vec![ProjectBoardView {
+                name: "todo-cli".to_string(),
+                repository: "/code/todo-cli".to_string(),
+                readiness: without_playbooks(),
+                tasks: vec![TaskView {
+                    plan_progress: Some(PlanProgressView { done: 2, total: 5 }),
+                    ..TaskView::from(idle(building))
+                }],
+                error: None,
+            }],
+            waiting_only: false,
+        }))
+    );
+}
+
+#[test]
+fn it_should_show_no_build_progress_if_the_task_is_not_building() {
+    let dir = TestFactoryDir::new();
+    let worktree = dir.paths().root().join("worktree");
+    write_task_list(&worktree, TASK_LIST_2_OF_5);
+    config_repository(&dir, &with_plan_folder());
+    let approved = in_its_worktree(&worktree, Phase::ReadyToBuild);
+    task_repository(&dir, std::slice::from_ref(&approved));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(response, listed(TaskView::from(idle(approved))));
+}
+
+#[test]
+fn it_should_show_no_build_progress_if_the_plan_has_no_task_list() {
+    let dir = TestFactoryDir::new();
+    let worktree = dir.paths().root().join("worktree");
+    let plan = worktree.join("openspec/changes/add-due-dates");
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::write(plan.join("proposal.md"), "- [x] not a task list\n").unwrap();
+    config_repository(&dir, &with_plan_folder());
+    let building = in_its_worktree(&worktree, Phase::Building);
+    task_repository(&dir, std::slice::from_ref(&building));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(response, listed(TaskView::from(idle(building))));
+}
+
+#[cfg(unix)]
+#[test]
+fn it_should_show_no_build_progress_if_the_task_list_leaves_the_worktree() {
+    let dir = TestFactoryDir::new();
+    let outside = tempfile::tempdir().unwrap();
+    let worktree = dir.paths().root().join("worktree");
+    std::fs::create_dir_all(&worktree).unwrap();
+    write_task_list(outside.path(), TASK_LIST_2_OF_5);
+    std::os::unix::fs::symlink(outside.path().join("openspec"), worktree.join("openspec")).unwrap();
+    config_repository(&dir, &with_plan_folder());
+    let building = in_its_worktree(&worktree, Phase::Building);
+    task_repository(&dir, std::slice::from_ref(&building));
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(response, listed(TaskView::from(idle(building))));
+}
+
+#[test]
 fn it_should_list_the_logs_of_a_task() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
@@ -2496,6 +2596,15 @@ const ASSISTANT_LINE: &str = r#"{"type":"assistant","message":{"content":[]}}"#;
 /// The line a session log ends with when its agent finished.
 const RESULT_LINE: &str = r#"{"type":"result","total_cost_usd":1.04,"usage":{"output_tokens":9982,"cache_creation_input_tokens":59690}}"#;
 
+/// A task list of 5 tasks, 2 of them done.
+const TASK_LIST_2_OF_5: &str = "## Walking skeleton\n\n\
+                                - [x] Create the types\n\n\
+                                ## Behaviour\n\n\
+                                - [x] Add a due date\n\
+                                - [ ] Show the due date\n\
+                                - [ ] Sort by due date\n\
+                                - [ ] Fail on a bad date\n";
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
@@ -2737,6 +2846,43 @@ fn building_with(entries: Vec<HistoryEntry>) -> Vec<HistoryEntry> {
         entries,
     ]
     .concat()
+}
+
+/// A config whose plans go in `openspec/changes/<task>`.
+fn with_plan_folder() -> FactoryConfig {
+    FactoryConfig {
+        planning: PhaseConfig {
+            plan: Some("openspec/changes/{task}".to_string()),
+            ..PhaseConfig::default()
+        },
+        ..some_config()
+    }
+}
+
+/// Adds to the config of the project whose home is `project_home` that its
+/// plans go in `openspec/changes/<task>`.
+fn declare_plan_folder(project_home: &Path) {
+    let config = project_home.join("config.toml");
+    let declared = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        config,
+        format!("{declared}[planning]\nplan = \"openspec/changes/{{task}}\"\n"),
+    )
+    .unwrap();
+}
+
+/// Writes `content` as the `tasks.md` of the task's plan in `worktree`.
+fn write_task_list(worktree: &Path, content: &str) {
+    let plan = worktree.join("openspec/changes/add-due-dates");
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::write(plan.join("tasks.md"), content).unwrap();
+}
+
+fn in_its_worktree(worktree: &Path, phase: Phase) -> Task {
+    Task {
+        worktree_path: Some(worktree.display().to_string()),
+        ..task_in(phase)
+    }
 }
 
 /// The reply of a list of one idle task, shown as `view`.
