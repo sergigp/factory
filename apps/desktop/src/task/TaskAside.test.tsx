@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
 import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
@@ -64,6 +64,19 @@ it("should open the log of a history entry", async () => {
     "The agent ended with nothing to act on: the agent exited with status 1 without reporting an outcome. Open log",
     [{ name: "log", slug: "add-due-dates", log: "20261204T145054Z-building.jsonl" }],
   ]);
+});
+
+it("should date a history entry from another day", async () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: null };
+
+  renderInApp(<TaskAside detail={{ ...detail, history: [...detail.history, yesterday] }} readiness={READY} onDone={() => {}} />);
+
+  expect(within(history()).getAllByRole("listitem")[0]?.firstElementChild?.textContent).toEqual("3 Dec 14:50");
 });
 
 it("should show the task's phase and how long it has been in it", async () => {

@@ -698,6 +698,13 @@ textarea.input {
   gap: 10px;
 }
 
+/* An entry from another day says its date too: "3 Dec 14:50" in one line. */
+.history .when {
+  width: auto;
+  min-width: 52px;
+  white-space: nowrap;
+}
+
 .when {
   flex: none;
   width: 52px;
