@@ -11,7 +11,7 @@
 - [x] `it_should_replace_the_allowed_tools_of_a_phase_that_declares_its_own` (cli/config.rs): a phase's `allowed_tools` replaces `[agent]`'s; every declared program still added.
 - [x] `it_should_ignore_a_command_under_a_phases_agent_table` (cli/config.rs): `command` under a phase's table is ignored.
 - [x] `it_should_show_a_config_whose_agent_values_are_invalid` (cli/config.rs): zero timeout and unknown MCP server under a phase's table still load and show.
-- [ ] `it_should_show_each_phases_agent_in_the_text_form` (views/config_view.rs): `<phase> agent:` and `<phase> may use:` lines after `agent may use:`; update the two existing text-form tests with the phases' lines.
+- [x] `it_should_show_each_phases_agent_in_the_text_form` (views/config_view.rs): `<phase> agent:` and `<phase> may use:` lines after `agent may use:`; update the two existing text-form tests with the phases' lines.
 - [ ] `it_should_list_a_zero_timeout_of_each_agent_table_in_order` (readiness_checker.rs): `FactoryConfig::invalid_agent_values` covers every table, in place of `AgentConfig::check_timeout`.
 - [ ] `it_should_list_each_mcp_server_claude_code_does_not_define` (readiness_checker.rs): `declared_mcp_servers` plus `missing_mcp_servers` through the port.
 - [ ] `it_should_list_an_unreadable_mcp_config_once` (readiness_checker.rs): one item for a port failure.
