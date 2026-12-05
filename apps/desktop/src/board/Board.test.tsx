@@ -62,7 +62,7 @@ it("should count the tasks in progress by phase and no cancelled tasks", async (
   ).not.toBeInTheDocument();
 });
 
-it("should show the status first and the project menu with the actions last", async () => {
+it("should show the status first, then the queue, the project menu and the actions", async () => {
   const projects = await allProjects();
   renderInApp(
     <Board
@@ -75,6 +75,7 @@ it("should show the status first and the project menu with the actions last", as
   const topbar = screen.getByRole("banner");
   const inOrder = [
     within(topbar).getByText(/tasks in progress/),
+    await within(topbar).findByRole("button", { name: /^Queue · \d+$/ }),
     within(topbar).getByRole("button", { name: "todo-cli" }),
     within(topbar).getByRole("button", { name: "Settings" }),
     within(topbar).getByRole("button", { name: "New task" }),

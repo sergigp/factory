@@ -110,8 +110,8 @@ export function queueEntry(
 }
 
 /** "Queue · <n>", or "Queue" while the scheduler's status is not known. */
-export function queueLabel(_status: SchedulerStatus | null): string {
-  return "Queue";
+export function queueLabel(status: SchedulerStatus | null): string {
+  return status === null ? "Queue" : `Queue · ${status.queue.length}`;
 }
 
 /** The title of a task of the board, or its slug when the board does not know it. */

@@ -20,7 +20,7 @@
 - [x] `it_should_move_a_task_in_the_queue` (http): the route answers the reordered status.
 - [x] `it_should_fail_to_move_a_task_that_is_not_in_the_queue` (http): 404 `not-found`.
 - [x] `it_should_fail_to_move_to_a_negative_position` (http): 400 `invalid-input`.
-- [ ] `it("should show the status first, then the queue, the project menu and the actions")`: the Queue button sits between the status and the project menu.
+- [x] `it("should show the status first, then the queue, the project menu and the actions")`: the Queue button sits between the status and the project menu.
 - [ ] `it("should show how many tasks wait in the queue on the queue button")`: the button reads "Queue · <n>".
 - [ ] `it("should name the queue button with how many tasks wait, or alone when unknown")`: `queueLabel` logic test.
 - [ ] `it("should open the queue from the top bar")`: the button asks for the queue dialog.
