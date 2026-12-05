@@ -214,9 +214,10 @@ impl Factory {
 
     fn say_no_title(&self, project: &ProjectSelector, task: String, error: &ApiError) {
         let name = self.api.project_name(project);
-        let shown = (name.as_ref())
-            .map(String::clone)
-            .unwrap_or_else(|_| project.directory.display().to_string());
+        let shown = match &name {
+            Ok(name) => name.clone(),
+            Err(_) => project.directory.display().to_string(),
+        };
         eprintln!(
             "factory server: no title for {shown}/{task}: {}",
             error.message

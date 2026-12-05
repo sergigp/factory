@@ -566,7 +566,7 @@ impl Scheduler {
         let said = (logs.iter())
             .filter_map(|log| text_files::tail(log, CLAUDE_USAGE_TAIL_BYTES).ok())
             .filter_map(|tail| ClaudeUsage::from_log_tail(&tail))
-            .last();
+            .next_back();
         if said.is_some() {
             self.state().claude_usage = said;
         }

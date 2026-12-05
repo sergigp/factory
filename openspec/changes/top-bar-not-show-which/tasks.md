@@ -41,7 +41,7 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
+- [x] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
 - [ ] Agent check, top bar and usage: start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temp dir and a project whose `[agent] command` is a fake script that prints a five-hour `rate_limit_event` at 0.64 then sleeps; build a task; with the Playwright MCP browser on the served board assert the top bar text "<title> · <phase> · <elapsed>" and "Claude usage: 64% · resets <time>", no "tasks in progress", and `GET /scheduler` `claude_usage` `{percent: 64, …}`; screenshot.
 - [ ] Agent check, skeleton: same server with a title agent command that sleeps 10 s before answering; add a task from the New task dialog; assert the Backlog card reads "Naming the task…" (no description) and `GET /projects/-/tasks/<t>` has `title_pending: true`; then the titled card; screenshot both.
 - [ ] Agent check, Queue dialog: with two queued tasks, click "Queue · 2"; assert `document.activeElement` is the dialog and its computed `outline-style` is `none`, no row button focused; press Tab and assert the focused button's outline is the 2px ring; screenshot. Stop the server and delete the temp `FACTORY_HOME`.
