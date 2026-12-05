@@ -28,7 +28,7 @@
 - [x] `it("should not show the Claude usage once it has reset")` (Board.test.tsx).
 - [x] `it("should say nothing of the Claude usage when unknown or reset")` (task-text.test.ts): null, absent, past.
 - [x] `it("should show a skeleton while the title is being made")` (TaskCard.test.tsx): `isTitlePending` → `TitlePendingCard` with spinner and "Naming the task…", CSS for the skeleton and spinner.
-- [ ] `it("should show the description if the title is not being made")` (TaskCard.test.tsx).
+- [x] `it("should show the description if the title is not being made")` (TaskCard.test.tsx).
 - [ ] `it("should open with the focus on the dialog, not on a row")` (QueueDialog.test.tsx): `Dialog` `focusSelf` → `tabIndex={-1}`, `focus()` after `showModal()`, `.dialog:focus { outline: none }`; `QueueDialog` passes it.
 - [ ] `it("should read the scheduler again every 5 seconds while an agent is at work")` (useBoard.test.ts): `useScheduler` watches while `running.length > 0`.
 - [ ] `it("should not read the scheduler on a timer while no agent is at work")` (useBoard.test.ts).

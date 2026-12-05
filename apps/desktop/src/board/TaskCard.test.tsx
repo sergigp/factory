@@ -222,6 +222,24 @@ it("should show a skeleton while the title is being made", async () => {
   expect([card.getAttribute("aria-busy"), card.textContent, screen.queryAllByRole("button")]).toEqual(["true", "Naming the task…", []]);
 });
 
+it("should show the description if the title is not being made", async () => {
+  const { title_pending: _absent, ...older } = { ...(await boardTask("archive-done-todos")), title: null };
+  const description = "Move finished todos out of the main list into an archive file.";
+
+  const cards = [false, undefined].map((pending) => {
+    const task = pending === undefined ? older : { ...older, title_pending: pending };
+    const { unmount } = renderInApp(<TaskCard task={task} readiness={READY} />);
+    const names = buttonNames();
+    unmount();
+    return names;
+  });
+
+  expect(cards).toEqual([
+    [description, "Start planning"],
+    [description, "Start planning"],
+  ]);
+});
+
 function buttonNames(): string[] {
   return screen.getAllByRole("button").map((button) => button.textContent ?? "");
 }
