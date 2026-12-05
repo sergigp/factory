@@ -37,7 +37,7 @@ export function TaskScreen({ slug, project }: Props) {
   const next = nextWaiting(waiting, slug);
   const toBoard = () => app.go({ name: "board" });
   /** After a move here the human is back on the board, where they see it
-   * land. "Next" is the way to go through what waits without the board. */
+   * land. "Next waiting" is the way to go through what waits without the board. */
   const onDone = toBoard;
 
   return (
@@ -59,7 +59,7 @@ export function TaskScreen({ slug, project }: Props) {
         )}
         {next && (
           <button type="button" className="button" onClick={() => app.go({ name: "task", slug: next.slug })}>
-            Next
+            Next waiting
           </button>
         )}
       </header>

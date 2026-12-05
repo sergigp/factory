@@ -13,7 +13,7 @@
 - [x] `it("should head a waiting card without trailing punctuation, the description as tooltip")` (`board/WaitingStrip.test.tsx`): title from `taskHeading` with the description as tooltip; `.strip-cards` columns at most 420px in `App.css`.
 - [x] `it("should not say where the task stands in the top bar")` (`task/TaskScreen.test.tsx`): `TaskTitle` shows the heading only; update the existing tests that read the status from `.topbar span`.
 - [x] `it("should not head the overview with the status line")` (`task/TaskScreen.test.tsx`): remove the overview's `<h1>` and its "This page updates…" line; update the existing "should show where a task stands while an agent works on it" test to read them from the side's box.
-- [ ] `it("should hide Next waiting if no other task waits")` (`task/TaskScreen.test.tsx`): the button reads "Next waiting" and shows only when `nextWaiting` finds a task; the existing walk tests click "Next waiting".
+- [x] `it("should hide Next waiting if no other task waits")` (`task/TaskScreen.test.tsx`): the button reads "Next waiting" and shows only when `nextWaiting` finds a task; the existing walk tests click "Next waiting".
 - [ ] `it("should find the next waiting task, wrapping to the first")` (`board/task-text.test.ts`).
 - [ ] `it("should find no next waiting task if no other task waits")` (`board/task-text.test.ts`).
 - [ ] `it("should say an agent is at work beside the task")` (`task/TaskAside.test.tsx`): new box for need "agent" with `agentStatus(task)` and "This page updates when the agent is done.", tone from `moveTone`.

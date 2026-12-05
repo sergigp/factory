@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type ProjectBoard } from "../api/factory";
-import { READY, theFake } from "../test-support/fake-board";
+import { READY, boardTask, theFake } from "../test-support/fake-board";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
@@ -45,7 +45,7 @@ it("should walk through what waits on you", async () => {
   await openTask(user, "Read defaults from a config file in the home directory.");
   const steps = [screen.getByText(/waiting on you$/).textContent];
   const next = async () => {
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next waiting" }));
     await screen.findByRole("heading", { name: "History" });
     steps.push(screen.getByText(/waiting on you$/).textContent);
   };
@@ -64,9 +64,22 @@ it("should go to the first task waiting from one that does not wait", async () =
   await openTask(user, "A --json flag on the list command, for scripts.");
 
   expect(screen.queryByText(/waiting on you$/)).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Next waiting" }));
 
   expect(await screen.findByTitle("Read defaults from a config file in the home directory.")).toBeInTheDocument();
+});
+
+it("should hide Next waiting if no other task waits", async () => {
+  const onlyThis = { ...emptyProject(), tasks: [await boardTask("add-due-dates")] };
+  const only = renderInApp(<TaskScreen slug="add-due-dates" project={onlyThis} />);
+  await screen.findByRole("heading", { name: "History" });
+  const shown = [screen.getByRole("banner").textContent?.includes("1 of 1 waiting on you"), screen.queryByRole("button", { name: /^Next/ })];
+  only.unmount();
+
+  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  await screen.findByRole("heading", { name: "History" });
+
+  expect([...shown, screen.queryByRole("button", { name: /^Next/ })]).toEqual([true, null, null]);
 });
 
 it("should show where a task stands while an agent works on it", async () => {
