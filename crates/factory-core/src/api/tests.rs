@@ -1451,6 +1451,7 @@ fn it_should_say_where_a_plan_gap_sent_the_task_back_from() {
         response,
         Ok(Reply::Task(TaskView {
             task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
             playbook_problem: Some(NO_PLANNING_PLAYBOOK.to_string()),
             plan_gap: Some(PlanGapView {
                 from: "building".to_string(),
@@ -1490,6 +1491,7 @@ fn it_should_give_no_plan_gap_once_the_task_is_answered() {
         response,
         Ok(Reply::Task(TaskView {
             task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
             playbook_problem: Some(NO_PLANNING_PLAYBOOK.to_string()),
             plan_gap: None,
             ..TaskView::from(stored)
@@ -1536,6 +1538,7 @@ fn it_should_give_no_plan_gap_if_the_task_is_blocked_for_another_reason() {
         response,
         Ok(Reply::Task(TaskView {
             task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
             playbook: Some(
                 playbook(&dir, "openspec-plan", Phase::Planning)
                     .path
