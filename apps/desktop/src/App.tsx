@@ -10,6 +10,7 @@ import { Board } from "./board/Board";
 import { CancelDialog } from "./dialogs/CancelDialog";
 import { LogDialog } from "./dialogs/LogDialog";
 import { NewTaskDialog } from "./dialogs/NewTaskDialog";
+import { QueueDialog } from "./dialogs/QueueDialog";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { TaskScreen } from "./task/TaskScreen";
 import "./App.css";
@@ -113,6 +114,7 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
           {dialog?.name === "new-task" && <NewTaskDialog onClose={closeDialog} />}
           {dialog?.name === "cancel" && dialogTask && <CancelDialog task={dialogTask} onClose={closeDialog} />}
           {dialog?.name === "log" && <LogDialog slug={dialog.slug} log={dialog.log} onClose={closeDialog} />}
+          {dialog?.name === "queue" && <QueueDialog projects={projects} onClose={closeDialog} />}
         </>
       ) : (
         <NoBoard board={board} onSettings={() => showDialog({ name: "settings" })} />

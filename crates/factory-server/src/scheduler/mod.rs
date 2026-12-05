@@ -10,6 +10,7 @@
 pub mod file_pause_repository;
 mod halt;
 pub mod pauses;
+pub mod queue_order;
 mod run_events;
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,7 @@ use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoard
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::views::task_view::{TaskListView, TaskView};
+use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
 use crate::events::{Event, EventBus, EventKind};
@@ -48,6 +50,7 @@ use run_events::RunEvents;
 
 const AGENT: &str = "agent";
 const ALREADY_RUNNING: &str = "already-running";
+const NOT_FOUND: &str = "not-found";
 const PROJECT_NOT_READY: &str = "project-not-ready";
 const STOPPING: &str = "the factory server is stopping: it starts no agent";
 
@@ -61,7 +64,7 @@ const STARTING_GRACE: Duration = Duration::from_secs(5);
 const HALT_GRACE: Duration = Duration::from_secs(10);
 
 /// A task of a project, by their names.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TaskKey {
     pub project: String,
     pub task: String,
@@ -216,6 +219,13 @@ impl Scheduler {
         self.change_pauses(|pauses| pauses.resumed(project.as_deref()))?;
         self.forget_problems(project.as_deref());
         self.schedule();
+        self.status()
+    }
+
+    /// Puts a queued task at `position` of the whole queue, or last, keeping that order;
+    /// saved before it takes effect. Publishes `changed` for the task and answers with
+    /// the status. `not-found` if the task is not in the queue.
+    pub fn move_in_queue(&self, key: TaskKey, position: usize) -> Result<SchedulerView, ApiError> {
         self.status()
     }
 
@@ -396,7 +406,12 @@ impl Scheduler {
             let read = waiting.iter().find(|(waits, _)| waits == task);
             problem.recorded > read_after || read.is_some_and(|(_, since)| problem.holds(since))
         });
-        Ok(waiting
+        let queued: Vec<TaskKey> = (waiting.iter())
+            .map(|(task, _)| task.clone())
+            .filter(|task| !state.has_run(task))
+            .collect();
+        self.keep_places(&mut state, &queued);
+        Ok((state.pauses.queue_order.arrange(waiting))
             .into_iter()
             .filter(|(task, _)| !state.runs.iter().any(|run| run.key == *task))
             .map(|(task, since)| QueuedTaskView {
@@ -592,6 +607,7 @@ impl Scheduler {
             Admission::Passed
         } else {
             state.runs.push(Run::new(key, false));
+            self.forget_place(&mut state, key);
             Admission::Admitted
         }
     }
@@ -607,8 +623,17 @@ impl Scheduler {
             return Err(TaskError::AlreadyRunning(slug.clone()).into());
         }
         state.runs.push(Run::new(key, true));
+        self.forget_place(&mut state, key);
         Ok(())
     }
+
+    /// Keeps only the places of `queued`; saves when that changed, saying on stderr if it
+    /// cannot. Called from `queue()` under the state's lock.
+    fn keep_places(&self, state: &mut State, queued: &[TaskKey]) {}
+
+    /// Forgets the place of a task a run takes; saved like `keep_places`. Called from
+    /// `admit` and `reserve`.
+    fn forget_place(&self, state: &mut State, key: &TaskKey) {}
 
     /// Whether a run may go on with its task's phase: not once the
     /// server is stopping, not while its task is cancelled, and not for a

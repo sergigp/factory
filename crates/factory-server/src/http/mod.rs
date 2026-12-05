@@ -89,6 +89,7 @@ pub fn router(
         .route("/scheduler", get(scheduler::status))
         .route("/scheduler/pause", post(scheduler::pause))
         .route("/scheduler/resume", post(scheduler::resume))
+        .route("/scheduler/queue/move", post(scheduler::move_in_queue))
         .route("/projects", get(projects::list).post(projects::init))
         .route("/tasks", get(projects::board))
         .route("/projects/{project}/config", get(projects::config))

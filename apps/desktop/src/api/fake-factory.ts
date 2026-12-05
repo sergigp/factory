@@ -287,6 +287,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           usage_limit_resets_at: null,
         };
       }),
+    moveInQueue: () => answerLater("moveInQueue", () => undefined),
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);

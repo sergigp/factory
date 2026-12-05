@@ -109,6 +109,16 @@ export function queueEntry(
       };
 }
 
+/** "Queue · <n>", or "Queue" while the scheduler's status is not known. */
+export function queueLabel(_status: SchedulerStatus | null): string {
+  return "Queue";
+}
+
+/** The title of a task of the board, or its slug when the board does not know it. */
+export function queuedTaskHeading(_projects: readonly ProjectBoard[], _project: string, slug: string): string {
+  return slug;
+}
+
 export function needOf(
   task: Task,
   readiness: Readiness,

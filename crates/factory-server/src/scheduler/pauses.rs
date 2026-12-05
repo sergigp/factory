@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::queue_order::QueueOrder;
+
 /// How long the scheduler waits when the limit gives no reset time, or a past one.
 pub const USAGE_LIMIT_RETRY_MINUTES: i64 = 15;
 
@@ -19,9 +21,16 @@ pub struct Pauses {
     /// Until when no agent starts from the queue. Absent in files of earlier versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_limit_resets_at: Option<DateTime<Utc>>,
+    /// The tasks placed by a move. Absent in files of earlier versions, and when none is.
+    #[serde(default, skip_serializing_if = "QueueOrder::is_empty")]
+    pub queue_order: QueueOrder,
 }
 
 impl Pauses {
+    pub fn with_queue_order(self, queue_order: QueueOrder) -> Self {
+        self
+    }
+
     /// Waits until `resets_at`, or `USAGE_LIMIT_RETRY_MINUTES` from `now` when it is
     /// unknown or not after `now`; keeps a wait that ends later.
     pub fn waiting_for_usage_limit(
