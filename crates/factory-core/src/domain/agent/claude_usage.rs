@@ -69,6 +69,20 @@ mod tests {
         assert_eq!(ClaudeUsage::from_log_tail(&tail), None);
     }
 
+    #[test]
+    fn it_should_skip_a_line_cut_short() {
+        let event = usage_event(0.64);
+        let tail = format!("{}\n{event}\n", &usage_event(0.3)[40..]);
+
+        assert_eq!(
+            ClaudeUsage::from_log_tail(&tail),
+            Some(ClaudeUsage {
+                percent: 64,
+                resets_at: resets_at(),
+            })
+        );
+    }
+
     fn usage_event(utilization: f64) -> String {
         format!(
             r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{{"five_hour":{{"utilization":{utilization},"resetsAt":1796412600,"status":"allowed"}}}}}}}}"#
