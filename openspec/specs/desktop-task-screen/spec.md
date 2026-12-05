@@ -37,26 +37,30 @@ The screen SHALL show "<i> of <n> waiting on you" when the task waits on the hum
 - **THEN** no "Next waiting" button is shown
 
 ### Requirement: Main panel by need
-The middle of the screen SHALL show, by the task's need: questions → the questions panel; findings → the findings panel; plan-gap → the plan-gap panel; blocked → the checks panel; plan → the plan viewer; anything else → an overview. Below every panel but the plan viewer, the screen SHALL show the task's change (see "Change under every panel"). The panel SHALL start fresh (its inputs reset) whenever the task's need changes.
+The Overview tab SHALL show, by the task's need: questions → the questions panel; findings → the findings panel; plan-gap → the plan-gap panel with "Your decision"; blocked → the checks panel with "Your answer"; anything else → the overview of where it stands. Its content SHALL start fresh (its inputs reset) whenever the task's need changes. The plan SHALL be in the Plan tab only.
 
 #### Scenario: Plan ready
-- **WHEN** a task in ready-to-build is opened
-- **THEN** the plan viewer is shown in the middle and the verdict beside it
+- **WHEN** a task in ready-to-build is opened and the user selects "Overview"
+- **THEN** the overview says "Waiting on you: approve the plan" and the verdict is beside it
 
 #### Scenario: Findings with the change
 - **WHEN** a task in verification waits on findings and has plan files
-- **THEN** the findings panel is shown, and the "Change" section with the plan viewer below it
+- **THEN** the Overview shows the findings panel and no plan files, and the "Plan" tab shows them
 
 #### Scenario: Plan gap
 - **WHEN** a task whose need is plan-gap is opened
-- **THEN** the plan-gap panel is shown in the middle, with no Checks section, and the decision for the planner beside it
+- **THEN** the Overview shows the plan-gap panel with no Checks section, and "Your decision" under it
 
 ### Requirement: Overview
-The overview SHALL show the agent sessions, the answered questions ("Questions · <n>", each with the chosen option's text or the answer as written) and the findings table "Findings of verification · <n>"; the change follows it as below every panel. It SHALL NOT repeat the task's status line as a heading.
+For a task with no form in the Overview, it SHALL say where the task stands in one sentence, as the board's status line says it (see `desktop-board`), in a paragraph and not as a heading; then its latest 5 activity entries (see `desktop-task-activity`); then the findings table "Findings of verification · <n>" when the task has findings. It SHALL NOT show the plan or the questions, which have their tabs.
 
 #### Scenario: Agent running
 - **WHEN** an agent is building the task
-- **THEN** the overview has no "Agent is building" heading, and the side's box says it
+- **THEN** the overview has no "Agent is building" heading; it says "Agent is building · <time>" and lists the latest activity, and the side's box says "Agent is building"
+
+#### Scenario: Closed task
+- **WHEN** a closed task is opened
+- **THEN** the Overview's sentence starts with "Closed" and the latest activity starts with "You closed the task."
 
 ### Requirement: After a move, back to the board
 After a successful verdict, answer or decisions sent from the task screen, the app SHALL go back to the board and show a passing notice. A refused move SHALL stay on the task with the input kept and the refusal in the banner.
@@ -151,49 +155,26 @@ For a task whose need is blocked (blocked without questions, findings or a plan 
 - **THEN** each check is listed as Pass or Fail, the output of each failed check is shown, and the button becomes "Run checks again"
 
 ### Requirement: Answering a blocked task
-For a task whose need is blocked (blocked without questions, findings or a plan gap), the side SHALL offer "Your answer" with an optional comment and "Answer and resume <phase>", which sends the comment as the answer.
+For a task whose need is blocked (blocked without questions, findings or a plan gap), the Overview SHALL offer "Your answer", under the checks panel, with an optional comment and "Answer and resume <phase>", which sends the comment as the answer. The side SHALL NOT offer it.
 
 #### Scenario: Resume
 - **WHEN** the user answers a task blocked in building and the factory accepts
 - **THEN** the board is shown with "Answer sent. An agent resumed building."
 
-### Requirement: Agent sessions and log dialog
-Where shown, "Agent sessions" SHALL list the task's sessions from its timeline latest first with their time as the Logs tab says times, each with "Open log", and be hidden when there are none. A row SHALL read "<Phase> · running" for the newest session with no end while an agent works on the task, "<Phase> · <outcome>" as the Logs tab says outcomes when its agent reported one, "<Phase> · stopped at the Claude usage limit" when it reported nothing and ended at the usage limit, and otherwise "<Phase> · Failed: <reason>" in the danger colour, the reason being how it ended without "the agent " ("exited with status 1", "was killed", "ran out of time and was stopped"), "ended without reporting an outcome" for an agent that ended by itself, or "no end recorded". The log dialog, titled "Agent session" with the log name as subtitle, SHALL show "Loading…", then the session as a transcript (see `agent-transcript`), "The session wrote nothing." when its log is empty, or the failure as a danger notice.
-
-#### Scenario: Missing log
-- **WHEN** the factory has no such log
-- **THEN** the dialog shows the factory's message as a danger notice
-
-#### Scenario: Second session in the same second
-- **WHEN** a task's sessions log to `20260101T000000Z-building.jsonl` and `20260101T000000Z-building-2.jsonl`
-- **THEN** both sessions show the phase "Building", the `-2` one listed first
-
-#### Scenario: Outcome shown
-- **WHEN** a planning session's agent reported `done`
-- **THEN** its row reads "Planning · reported done", not in the danger colour
-
-#### Scenario: Failed session
-- **WHEN** a building session ended "the agent exited with status 1" and its agent reported nothing
-- **THEN** its row reads "Building · Failed: exited with status 1" in the danger colour
-
-#### Scenario: Session at the usage limit
-- **WHEN** a building session ended "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z" and its agent reported nothing
-- **THEN** its row reads "Building · stopped at the Claude usage limit", not in the danger colour
-
 ### Requirement: Task details beside the task
-The side SHALL show the task's description, its slug, followed by " · branch <branch>" only when the branch is named differently from the slug, the pull request URL when any, "Open worktree in VS Code" when the task has a worktree, and its history latest first, each entry with its time ("11:42" today, "3 Dec 11:42" on another day this year, "28 Nov 2025 09:15" before), shown whole, and a sentence for its event.
+The side SHALL show the task's description, its slug, followed by " · branch <branch>" only when the branch is named differently from the slug, the pull request URL when any, and "Open worktree in VS Code" when the task has a worktree. It SHALL NOT show the task's history: the Activity section and tab stand for it.
 
 #### Scenario: Details
 - **WHEN** a task with slug `add-due-dates` on branch `add-due-dates` is opened
-- **THEN** the side reads its description and "add-due-dates", with no "· branch add-due-dates"
+- **THEN** the side reads its description and "add-due-dates", with no "· branch add-due-dates" and no "History" section
 
 #### Scenario: Branch named otherwise
 - **WHEN** a task with slug `add-due-dates` on branch `feature/due-dates` is opened
 - **THEN** the side reads "add-due-dates · branch feature/due-dates"
 
 #### Scenario: Entry from another day
-- **WHEN** a history entry is from 3 December at 14:50 and today is 4 December
-- **THEN** its time reads "3 Dec 14:50"
+- **WHEN** the latest activity entry is from 3 December at 14:50 and today is 4 December
+- **THEN** its time in the side's Activity section reads "3 Dec 14:50"
 
 ### Requirement: History sentences
 The app SHALL say each history event as a sentence, appending ": <note>" where shown as [note], and SHALL show an unknown event as "<event>[: note].".
@@ -286,17 +267,6 @@ When cancelling is refused with `work-would-be-lost`, the cancel dialog SHALL st
 - **WHEN** cancelling is refused because work would be lost and the user ticks the box and cancels again
 - **THEN** the task is cancelled with its uncommitted work discarded
 
-### Requirement: Task and Logs tabs
-The middle of the task screen SHALL offer two tabs, "Task" and "Logs", on every task. "Task" SHALL show the panel chosen by the task's need (see "Main panel by need") and be selected when the screen opens; "Logs" SHALL show the task's logs. The tab chosen SHALL stay while the task is read again.
-
-#### Scenario: Logs of a task with no agent run
-- **WHEN** the user opens a task in planning that no agent has run and clicks "Logs"
-- **THEN** the Logs tab is shown instead of the task's panel, and "Task" brings the panel back
-
-#### Scenario: Task read again
-- **WHEN** the Logs tab is shown and the factory changes the task
-- **THEN** the Logs tab stays shown with the task's logs read again
-
 ### Requirement: What the factory does with the task now
 The Logs tab SHALL start with a line saying where the task stands with the scheduler, from its status (see `scheduler`): "An agent has been at work for <elapsed>." while a run holds it and the task's `agent_started_at` is known, "An agent is at work." while a run holds it otherwise; "Waiting for an agent: <i> of <n> in the queue." when queued; "Waiting: the scheduler is paused." when its queue entry is paused; "Waiting: the Claude usage limit resets at <time>." when it is queued, not paused, and the scheduler's `usage_limit_resets_at` is set (the time as the app's clock times say it); "No agent started: <problem>" in danger tone when it has a problem. A task in none of these SHALL get no line.
 
@@ -317,7 +287,7 @@ The Logs tab SHALL start with a line saying where the task stands with the sched
 - **THEN** the Logs tab starts with "Waiting: the Claude usage limit resets at 19:30."
 
 ### Requirement: Timeline in the Logs tab
-The Logs tab SHALL list the task's timeline (see `task-timeline`) latest first, each entry with its time as the agent sessions show it and a sentence: a history entry as its history sentence; a session as "<Phase> agent: <how it ended>, <duration>, <reported outcome>" with "Open log"; a run failure as "Could not run: <message>" in danger tone; a gate as "Checks passed" or "Checks failed: <failed names>". A failure to read it as a danger notice.
+The Logs tab SHALL list the task's timeline (see `task-timeline`) latest first, each entry with its time as "Times in the Logs tab" says it and a sentence: a history entry as its history sentence; a session as "<Phase> agent: <how it ended>, <duration>, <reported outcome>" with "Open log"; a run failure as "Could not run: <message>" in danger tone; a gate as "Checks passed" or "Checks failed: <failed names>". A failure to read it as a danger notice.
 
 #### Scenario: Session that reported nothing
 - **WHEN** a building session exited with status 1 after 75 seconds without reporting
@@ -346,7 +316,7 @@ A session with no end recorded SHALL read "running for <elapsed>" when it is the
 - **THEN** its row reads "<Phase> agent: no end recorded, reported nothing"
 
 ### Requirement: Times in the Logs tab
-The Logs tab and the agent sessions list SHALL say a time as "HH:MM" (24-hour, en-GB) when it is today, "<day> <short month> HH:MM" when it is earlier this year, and "<day> <short month> <year> HH:MM" before that, with the full date and time to the second as the time's title.
+The Logs tab and the side's Activity section SHALL say a time as "HH:MM" (24-hour, en-GB) when it is today, "<day> <short month> HH:MM" when it is earlier this year, and "<day> <short month> <year> HH:MM" before that, with the full date and time to the second as the time's title.
 
 #### Scenario: Yesterday
 - **WHEN** today is 4 December 2026 and an entry is at 3 December 2026, 18:02
@@ -452,7 +422,7 @@ The "Phase" section SHALL show "In this phase: <time>", the time since the task 
 - **THEN** the "Phase" section shows "Publishing" and no "In this phase" line
 
 ### Requirement: Usage beside the task
-The side SHALL show a "Usage" section just above "History", with one row per phase that has an agent session, in pipeline order (Planning, Building, Verification, Publishing), then a "Total" row. Each row SHALL show the phase label, the summed run time of its sessions said as the agent sessions list says a duration, the summed cost, and the summed output and cache-write tokens. The section SHALL be hidden when the task has no session.
+The side SHALL show a "Usage" section just above "Activity", with one row per phase that has an agent session, in pipeline order (Planning, Building, Verification, Publishing), then a "Total" row. Each row SHALL show the phase label, the summed run time of its sessions ("<1 min", "23 min", "1 h 05 min"), the summed cost, and the summed output and cache-write tokens. The section SHALL be hidden when the task has no session.
 
 #### Scenario: Two phases
 - **WHEN** a task had two planning sessions of 300 s and 420 s costing $1.50 and $2.73, and one building session of 3900 s costing $7.40
@@ -489,7 +459,7 @@ Beside a task in `backlog`, the side SHALL offer "Edit description" under the de
 
 #### Scenario: Edit and save
 - **WHEN** the user opens a backlog task, clicks "Edit description", types a new description and clicks "Save description"
-- **THEN** the factory is asked to edit the task with the new description, the side shows the new description, the status line says "Description saved." and the history's latest line reads "You edited the description."
+- **THEN** the factory is asked to edit the task with the new description, the side shows the new description, the status line says "Description saved." and the side's latest activity entry reads "You edited the description."
 
 #### Scenario: Nothing to save
 - **WHEN** the text box is blank or holds the current description
@@ -502,21 +472,6 @@ Beside a task in `backlog`, the side SHALL offer "Edit description" under the de
 #### Scenario: Task past the backlog
 - **WHEN** a planning task is opened
 - **THEN** "Edit description" is not offered
-
-### Requirement: Change under every panel
-Below every panel but the plan viewer, the task screen SHALL show a section headed "Change" holding the plan viewer of the task's plan files, in every phase and for every need; with no plan files it SHALL say "This task has no plan files yet.". The section SHALL keep the file chosen when the task's need changes.
-
-#### Scenario: Questions with the change
-- **WHEN** a planning task waits on questions and already has plan files
-- **THEN** the questions panel is shown, and below it the "Change" section with the plan's files
-
-#### Scenario: Blocked with the change
-- **WHEN** a building task is blocked on failed checks
-- **THEN** the checks panel is shown, and below it the "Change" section
-
-#### Scenario: Backlog task
-- **WHEN** a backlog task is opened
-- **THEN** the "Change" section says "This task has no plan files yet."
 
 ### Requirement: Task screen follows the agent
 While an agent runs the task on screen, the screen SHALL read the task again every 5 seconds, on top of reading it whenever the factory changes, so its change shows what the agent writes as it writes it. When no agent runs it, it SHALL stop reading on a timer.
@@ -531,18 +486,6 @@ In a rendered plan file, a ticked checklist item SHALL be shown muted and struck
 #### Scenario: Ticked and open tasks
 - **WHEN** `tasks.md` holds `- [x] Walking skeleton` and `- [ ] Behaviour`
 - **THEN** "Walking skeleton" is shown muted and struck through, and "Behaviour" in normal text
-
-### Requirement: Log of a history entry
-A history entry whose note ends with "; its log is <path>" SHALL be said without that part, followed by an "Open log" link that opens the log dialog on the log named like the path's last part. The absolute path SHALL NOT be shown.
-
-#### Scenario: Agent that stalled
-- **WHEN** a history entry `agent stalled` has the note "the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/add-due-dates/logs/agents/20261204T145054Z-building.jsonl"
-- **THEN** it reads "The agent ended with nothing to act on: the agent exited with status 1 without reporting an outcome." followed by "Open log"
-- **AND** clicking "Open log" opens the log dialog on `20261204T145054Z-building.jsonl`
-
-#### Scenario: Entry without a log
-- **WHEN** a history entry's note names no log
-- **THEN** it reads as its sentence, with no "Open log"
 
 ### Requirement: Images with an answer or with feedback
 The comment of "Your answer", the comment of the questions panel and the feedback box of "Your verdict" SHALL take images (see `desktop-board` "Picking images"). Sending SHALL attach each image in order first, then send the answer or the feedback; when an image is refused, the refusal SHALL be shown, nothing else is sent, and the form keeps what was written and the images. The findings panel takes no images.
@@ -571,14 +514,14 @@ The side SHALL show, under the task's description, the task's images as a list n
 - **THEN** a dialog titled "01-bug.png" shows the image at full size
 
 ### Requirement: Plan-gap panel
-For a task whose need is plan-gap, the middle SHALL be headed "Sent back from <Phase>: the plan must change", <Phase> being the phase its `plan_gap` names. Under "To decide" it SHALL show the agent's reason, or "The agent gave no reason." without one, then say "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.", then the agent sessions.
+For a task whose need is plan-gap, the Overview SHALL be headed "Sent back from <Phase>: the plan must change", <Phase> being the phase its `plan_gap` names. Under "To decide" it SHALL show the agent's reason, or "The agent gave no reason." without one, then say "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.", then "Your decision".
 
 #### Scenario: Sent back from building
 - **WHEN** a task sent back from building with reason "the plan must say what an overdue todo is" is opened
-- **THEN** the middle is headed "Sent back from Building: the plan must change", shows "the plan must say what an overdue todo is" under "To decide", says the code built so far stays, and offers no "Run the checks now"
+- **THEN** the Overview is headed "Sent back from Building: the plan must change", shows "the plan must say what an overdue todo is" under "To decide", says the code built so far stays, and offers no "Run the checks now"
 
 ### Requirement: Deciding a plan gap
-For a task whose need is plan-gap, the side SHALL offer "Your decision" with a required field labelled "Your decision for the planner" and "Send decision, plan again", disabled while the field is empty or blank. Sending SHALL answer the task with the decision as its comment; once accepted, the board SHALL be shown with "Decision sent. An agent resumed planning.".
+For a task whose need is plan-gap, the Overview SHALL offer "Your decision", under the plan-gap panel, with a required field labelled "Your decision for the planner" and "Send decision, plan again", disabled while the field is empty or blank. Sending SHALL answer the task with the decision as its comment; once accepted, the board SHALL be shown with "Decision sent. An agent resumed planning.". The side SHALL NOT offer it.
 
 #### Scenario: Decision sent
 - **WHEN** the user writes "Overdue means past its due date at midnight" and clicks "Send decision, plan again"
@@ -603,35 +546,101 @@ The "Phase" section SHALL show, under the phase label, the list "Phase path" of 
 - **WHEN** a task in the backlog is opened
 - **THEN** the "Phase" section shows no phase path
 
-### Requirement: History notes shown once
-In the history beside the task, a `done` or `plan-gap` entry whose note is the same as the note of the latest `reported <outcome>` entry before it SHALL be said without its note. Any other entry keeps its note.
+### Requirement: Task screen tabs
+The middle of the task screen SHALL offer these tabs, in this order: "Overview", "Plan", "Questions", "Activity", "Logs". "Plan" SHALL be shown only when the task has plan files, "Questions" only when it asked any question, "Activity" only when it has an activity entry; "Overview" and "Logs" SHALL always be shown. Only the selected tab's panel SHALL be in the page.
 
-#### Scenario: Plan gap reason once
-- **WHEN** a task's history has "reported plan-gap" with note R followed by "plan-gap" into planning with note R
-- **THEN** the history reads "The agent found a gap in the plan: R." and "Back to Planning for a gap in the plan."
+#### Scenario: Backlog task
+- **WHEN** a backlog task with no plan files and no questions is opened
+- **THEN** the tabs are "Overview", "Activity" and "Logs"
 
-#### Scenario: Different notes
-- **WHEN** a "done" entry's note differs from the report's before it
-- **THEN** both entries keep their notes
+#### Scenario: Plan waiting for approval
+- **WHEN** a task in ready-to-build with plan files and one answered question is opened
+- **THEN** the tabs are "Overview", "Plan", "Questions · 1", "Activity" and "Logs"
 
-### Requirement: Long history notes
-In the history beside the task, a note longer than 140 characters SHALL be cut to its first 140 characters followed by "…", with a "more" button that shows the whole sentence and becomes "less", which cuts it again.
+### Requirement: Tab that opens
+When the task screen opens, the "Plan" tab SHALL be selected when the task's plan waits for approval and has plan files, and "Overview" otherwise.
 
-#### Scenario: Long feedback
-- **WHEN** the history holds feedback of 300 characters
-- **THEN** its entry shows the first 140 characters, "…" and "more"; clicking "more" shows the whole feedback and "less"
+#### Scenario: Plan waiting for approval
+- **WHEN** a task in ready-to-build is opened
+- **THEN** the "Plan" tab is selected, the plan viewer is shown and the verdict is beside it
 
-#### Scenario: Short note
-- **WHEN** a note has 140 characters or fewer
-- **THEN** it is shown whole, with no "more"
+#### Scenario: Open questions
+- **WHEN** a task blocked with open questions is opened
+- **THEN** the "Overview" tab is selected with the questions panel
 
-### Requirement: Session log from the history
-In the history beside the task, an "An agent started <phase>." entry SHALL offer "Open log" when the task has the session that agent started: the latest session of that phase that started at or before the entry and after the task's previous agent start. "Open log" SHALL open the log dialog on that session (see "Agent sessions and log dialog"). An entry with no such session SHALL offer nothing.
+#### Scenario: Agent at work
+- **WHEN** a task an agent is building is opened
+- **THEN** the "Overview" tab is selected
 
-#### Scenario: Open the log of an agent start
-- **WHEN** an agent started building at 10:00:03 and the task has the session `20260101T100003Z-building.jsonl`
-- **THEN** the entry "An agent started building." offers "Open log", which opens the log dialog with that log's name as subtitle
+### Requirement: Tab kept while the task updates
+The selected tab SHALL stay selected while the task is read again. It SHALL change by itself only when the task's need changes to one that waits on the human (see `desktop-board`), to the tab that would open then; and to "Overview" when the selected tab is no longer shown.
 
-#### Scenario: No session for an agent start
-- **WHEN** an agent start has no session in its phase since the previous agent start
-- **THEN** its entry offers no "Open log"
+#### Scenario: Activity kept while an agent works
+- **WHEN** the Activity tab is selected and the factory changes the task while its agent keeps working
+- **THEN** the Activity tab stays selected
+
+#### Scenario: Plan written while on Logs
+- **WHEN** the Logs tab is selected and the planning agent moves the task to ready-to-build
+- **THEN** the Plan tab is selected
+
+#### Scenario: Questions asked while on Activity
+- **WHEN** the Activity tab is selected and the planning agent stops with open questions
+- **THEN** the Overview tab is selected with the questions panel
+
+### Requirement: Tabs for keyboard and screen readers
+The tabs SHALL be a tab list named "Task views": each tab a `tab` with `aria-selected` and controlling its `tabpanel`, which is named by its tab's name without its count ("Questions" for "Questions · 2 open"). Only the selected tab SHALL be in the Tab order. Left and Right arrows SHALL move to and select the previous and next tab, wrapping; Home and End the first and last.
+
+#### Scenario: Arrow keys
+- **WHEN** the Overview tab has focus and the user presses Right arrow
+- **THEN** the next tab shown has focus and is selected, and its panel is shown
+
+#### Scenario: Wrap and ends
+- **WHEN** the last tab has focus and the user presses Right arrow, then End, then Home
+- **THEN** focus goes to the first tab, then the last, then the first, each one selected
+
+### Requirement: Plan tab
+The "Plan" tab SHALL show the plan viewer at the full width of the middle, in every phase. While the plan waits for approval, the verdict SHALL stay beside it. The file chosen SHALL stay chosen while the task is read again and when its need changes.
+
+#### Scenario: Plan of a task at work
+- **WHEN** the user selects "Plan" on a task an agent is building
+- **THEN** the plan viewer is shown with its first file selected
+
+#### Scenario: Choice kept when the need changes
+- **WHEN** the user shows `tasks.md` in the Plan tab of a task at work and the task stops for questions
+- **THEN** the Overview tab is selected, and selecting "Plan" again shows `tasks.md`
+
+### Requirement: Questions tab
+The "Questions" tab SHALL list every question the task asked, open and answered, in the order asked, each with its id, its text, and the chosen option's text or the answer as written, or "Not answered yet" when open. Its label SHALL read "Questions · <n>" with the count of questions, or "Questions · <k> open" when <k> of them are open. When a question was answered SHALL NOT be shown: the app does not receive it.
+
+#### Scenario: Some open
+- **WHEN** a task asked 4 questions and 3 are open
+- **THEN** the tab reads "Questions · 3 open" and lists Q1 with its answer and Q2 to Q4 as "Not answered yet"
+
+#### Scenario: All answered
+- **WHEN** a task asked one question, answered with option `a` "ISO dates only (2026-12-24)."
+- **THEN** the tab reads "Questions · 1" and lists Q1 with "ISO dates only (2026-12-24)."
+
+### Requirement: Activity tab
+The "Activity" tab SHALL list the task's whole activity (see `desktop-task-activity`) under its day headings, groups collapsed.
+
+#### Scenario: Failed attempts
+- **WHEN** the user selects "Activity" on a task whose last three building sessions exited with status 1
+- **THEN** it shows the group "3 failed attempts in Building · …" collapsed, in the danger colour
+
+### Requirement: Activity beside the task
+The side SHALL show an "Activity" section, just below "Usage" (or where it would be), with the latest 3 activity entries in their short form (see `desktop-task-activity`) and "See all activity", which selects the Activity tab. The side SHALL have no "History" section.
+
+#### Scenario: See all activity
+- **WHEN** the user clicks "See all activity" beside a task
+- **THEN** the Activity tab is selected
+
+#### Scenario: Latest three
+- **WHEN** a task has 5 activity entries
+- **THEN** the side's Activity section lists the 3 newest
+
+### Requirement: Agent session log dialog
+The log dialog, titled "Agent session" with the log name as subtitle, SHALL show "Loading…", then the session as a transcript (see `agent-transcript`), "The session wrote nothing." when its log is empty, or the failure as a danger notice.
+
+#### Scenario: Missing log
+- **WHEN** the factory has no such log
+- **THEN** the dialog shows the factory's message as a danger notice
