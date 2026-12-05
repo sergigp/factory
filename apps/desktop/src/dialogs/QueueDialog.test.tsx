@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
 import { boardProject, theFake } from "../test-support/fake-board";
@@ -76,6 +77,17 @@ it("should move a task where it is dropped", async () => {
 
   await waitFor(() =>
     expect(rows(screen.getByRole("list", { name: "Waiting" }))).toEqual(["1 todo-cli · c-third", "2 todo-cli · a-first", "3 todo-cli · b-second"]),
+  );
+});
+
+it("should move a task up", async () => {
+  theFake().setScheduler(threeQueued());
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Move c-third up" }));
+
+  await waitFor(() =>
+    expect(rows(screen.getByRole("list", { name: "Waiting" }))).toEqual(["1 todo-cli · a-first", "2 todo-cli · c-third", "3 todo-cli · b-second"]),
   );
 });
 
