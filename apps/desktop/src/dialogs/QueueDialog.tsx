@@ -35,11 +35,16 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
           {status.queue.map((entry, place) => (
             <li key={`${entry.project}/${entry.task}`} className="queue-row">
               <span className="queue-place">{place + 1}</span>
-              <span className="queue-task">{heading(entry)}</span>
+              <span className="queue-task">{[heading(entry), ...notes(entry)].join(" · ")}</span>
             </li>
           ))}
         </ol>
       </section>
     </>
   );
+}
+
+/** What holds a queued task back: the pause, and the problem of its last run. */
+function notes(entry: SchedulerStatus["queue"][number]): string[] {
+  return [entry.paused ? ["Paused"] : [], entry.problem === null ? [] : [`Not started: ${entry.problem}`]].flat();
 }

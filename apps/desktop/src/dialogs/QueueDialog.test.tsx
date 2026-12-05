@@ -32,6 +32,23 @@ it("should list the tasks at work and the queue in order, each with its project"
   ]);
 });
 
+it("should say which queued tasks are paused or could not start", async () => {
+  theFake().setScheduler({
+    running: [],
+    queue: [
+      queued("todo-cli", "add-due-dates", { paused: true }),
+      queued("yarrtube", "retry-failed-downloads", { problem: "task 'retry-failed-downloads' has no worktree to work in" }),
+    ],
+    usage_limit_resets_at: null,
+  });
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  expect(rows(await screen.findByRole("list", { name: "Waiting" }))).toEqual([
+    "1 todo-cli · Set a due date on a todo and see what is overdue. · Paused",
+    "2 yarrtube · Retry a failed download three times before giving up. · Not started: task 'retry-failed-downloads' has no worktree to work in",
+  ]);
+});
+
 function queued(project: string, task: string, more: Partial<SchedulerStatus["queue"][number]> = {}): SchedulerStatus["queue"][number] {
   return { project, task, paused: false, problem: null, ...more };
 }
