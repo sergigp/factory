@@ -10,7 +10,7 @@
 - [x] `it_should_move_a_paused_task`: paused tasks move like the others.
 - [x] `it_should_put_tasks_that_join_later_after_the_moved_ones`: tasks without a place follow the placed ones, by the usual rule.
 - [x] `it_should_announce_a_move_in_the_queue`: a move publishes `changed` for the task.
-- [ ] `it_should_keep_the_queue_order_after_a_restart`: the order is saved and restored with `scheduler.json`.
+- [x] `it_should_keep_the_queue_order_after_a_restart`: the order is saved and restored with `scheduler.json`.
 - [ ] `it_should_forget_the_place_of_a_task_once_it_starts`: `admit` forgets the place of the task it takes.
 - [ ] `it_should_forget_the_place_of_a_task_run_by_name`: `reserve` forgets the place too.
 - [ ] `it_should_forget_the_place_of_a_task_that_no_longer_waits_on_an_agent`: `queue()` keeps only the places of queued tasks and saves the change.

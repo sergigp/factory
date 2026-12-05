@@ -1716,6 +1716,29 @@ fn it_should_announce_a_move_in_the_queue() {
     assert_eq!(all(&mut heard), vec![event("c-third", EventKind::Changed)]);
 }
 
+#[test]
+fn it_should_keep_the_queue_order_after_a_restart() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let before = scheduler(&dir, EventBus::new(), no_agents(), 3);
+    before.move_in_queue(key(PROJECT, "c-third"), 0).unwrap();
+    drop(before);
+
+    let restarted = scheduler(&dir, EventBus::new(), no_agents(), 3);
+
+    assert_eq!(
+        restarted.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("c-third", 1),
+                queued("a-first", 3),
+                queued("b-second", 2)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
