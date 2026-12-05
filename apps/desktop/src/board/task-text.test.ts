@@ -731,6 +731,12 @@ it("should list the agents at work oldest first, naming other projects", () => {
   ]);
 });
 
+it("should leave out the elapsed time of an agent whose start is not known", () => {
+  const verifying = task({ title: "Queue fix", phase: "verification", waits_on: "agent", agent_running: true, agent_started_at: null });
+
+  expect(agentsAtWork([project("todo-cli", [verifying])], "todo-cli", NOW)).toEqual(["Queue fix · verifying"]);
+});
+
 function project(name: string, tasks: Task[]): ProjectBoard {
   return { name, repository: `~/code/${name}`, readiness: READY, tasks, error: null };
 }

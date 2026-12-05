@@ -306,7 +306,7 @@ export function agentsAtWork(projects: readonly ProjectBoard[], current: string,
     .sort((a, b) => startedAt(a.task) - startedAt(b.task))
     .map(({ project, task }) => {
       const prefix = project === current ? "" : `${project}: `;
-      return `${prefix}${taskHeading(task)} · ${AGENT_PHASE_WORDS[task.phase]} · ${agentElapsed(task, now)}`;
+      return withTime(`${prefix}${taskHeading(task)} · ${AGENT_PHASE_WORDS[task.phase]}`, agentElapsed(task, now));
     });
 }
 
