@@ -6,7 +6,7 @@ import { startPlanning } from "../app/moves";
 import { openOutside } from "../app/open-outside";
 import { ago, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
-import { buildProgressText, endedLabel, needOf, needWaitsOnYou, statusOf, taskHeading, type QueueEntry } from "./task-text";
+import { buildProgressText, endedLabel, isTitlePending, needOf, needWaitsOnYou, statusOf, taskHeading, type QueueEntry } from "./task-text";
 
 /** A task on the board: what it is and where it stands. A task that waits
  * on the human has its move in the strip above, not here. `queued` is its
@@ -25,6 +25,9 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
     </button>
   );
 
+  if (isTitlePending(task)) {
+    return <TitlePendingCard />;
+  }
   return (
     <article className={`card${waiting ? " card-human" : ""}${ended !== undefined ? " card-quiet" : ""}${cancelled ? " card-cancelled" : ""}`}>
       {cancelled ? (
@@ -59,6 +62,16 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
         </button>
       )}
       {need === "merge" && <PublishedActions task={task} />}
+    </article>
+  );
+}
+
+/** The skeleton of a card whose title the factory is making: a spinner and "Naming the task…". */
+function TitlePendingCard() {
+  return (
+    <article className="card card-skeleton" aria-busy="true">
+      <span className="spinner" aria-hidden="true" />
+      <span className="small muted">Naming the task…</span>
     </article>
   );
 }

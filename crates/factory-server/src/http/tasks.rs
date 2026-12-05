@@ -57,7 +57,7 @@ pub async fn list(
     let query = Query::List {
         waiting: query.waiting,
     };
-    ask_with_problems(factory, scheduler, project, query).await
+    ask_with_server_fields(factory, scheduler, project, query).await
 }
 
 /// `POST /projects/{p}/tasks`.
@@ -85,7 +85,7 @@ pub async fn status(
 ) -> Answer {
     let project = selector(project, &query)?;
     let task = task_named(task, &query);
-    ask_with_problems(factory, scheduler, project, Query::Status { task }).await
+    ask_with_server_fields(factory, scheduler, project, Query::Status { task }).await
 }
 
 /// `DELETE /projects/{p}/tasks/{t}`.
@@ -456,8 +456,9 @@ async fn ask(factory: Factory, project: ProjectSelector, query: Query) -> Answer
         .map(Json)
 }
 
-/// A query whose task views carry the problems the scheduler recorded.
-async fn ask_with_problems(
+/// A query whose task views carry the problems the scheduler recorded and
+/// whether their title is being made.
+async fn ask_with_server_fields(
     factory: Factory,
     scheduler: Scheduler,
     project: ProjectSelector,
@@ -466,7 +467,8 @@ async fn ask_with_problems(
     run_blocking(move || {
         let reply = factory.query(&project, query)?;
         let name = factory.project_name(&project)?;
-        Ok(scheduler.with_problems(&name, reply))
+        let reply = scheduler.with_problems(&name, reply);
+        Ok(factory.with_title_pending(&name, reply))
     })
     .await
     .map(Json)

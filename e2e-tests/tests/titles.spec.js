@@ -10,6 +10,7 @@ const DESCRIPTION =
 
 test('the board shows a task by the title the agent made', async ({ page, factory }) => {
   factory.scriptTitle('Due dates and overdue filter')
+  factory.holdTitle()
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'No tasks in todo-cli yet' })).toBeVisible()
 
@@ -19,8 +20,14 @@ test('the board shows a task by the title the agent made', async ({ page, factor
   await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
 
+  // While the agent makes the title, the card says so, not the description.
   const backlog = page.getByRole('region', { name: 'Backlog' })
+  await expect(backlog.getByText('Naming the task…')).toBeVisible()
+  await expect(backlog.getByText(/Let a todo have a due date/)).toHaveCount(0)
+
+  factory.releaseTitle()
   await expect(backlog.getByRole('button', { name: 'Due dates and overdue filter' })).toBeVisible()
+  await expect(backlog.getByText('Naming the task…')).toHaveCount(0)
 
   await backlog.getByRole('button', { name: 'Due dates and overdue filter' }).click()
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible()

@@ -17,6 +17,10 @@ pub struct TaskView {
     pub slug: String,
     /// A short name made by the title agent; none until it is made.
     pub title: Option<String>,
+    /// Whether the server's title agent is making the task's title now.
+    /// Only the server fills it in.
+    #[serde(default)]
+    pub title_pending: bool,
     pub description: String,
     pub phase: String,
     pub blocked: Option<String>,
@@ -115,6 +119,7 @@ impl From<Task> for TaskView {
             plan_progress: None,
             slug: task.slug.to_string(),
             title: task.title.map(|title| title.to_string()),
+            title_pending: false,
             description: task.description.to_string(),
             phase: task.phase.to_string(),
             blocked: task.blocked,

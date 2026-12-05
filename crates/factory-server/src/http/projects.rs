@@ -46,7 +46,7 @@ pub async fn config(
 }
 
 /// `GET /tasks`: the tasks of every project, each with the problem the
-/// scheduler recorded for it.
+/// scheduler recorded for it and whether its title is being made.
 pub async fn board(
     State(factory): State<Factory>,
     State(scheduler): State<Scheduler>,
@@ -61,7 +61,8 @@ pub async fn board(
     };
     run_blocking(move || {
         let reply = factory.query(&project, query)?;
-        Ok(scheduler.with_problems("", reply))
+        let reply = scheduler.with_problems("", reply);
+        Ok(factory.with_title_pending("", reply))
     })
     .await
     .map(Json)

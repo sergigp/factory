@@ -42,6 +42,8 @@ export interface Task {
   slug: string;
   /** A short name made by the factory's title agent; null until made. */
   title: string | null;
+  /** Whether the title agent is making the title now; absent from older servers. */
+  title_pending?: boolean;
   description: string;
   phase: Phase;
   blocked: string | null;
@@ -187,6 +189,14 @@ export interface SchedulerStatus {
   queue: { project: string; task: string; paused: boolean; problem: string | null }[];
   /** Until when no agent starts: Claude's usage limit was reached. Null when it was not. */
   usage_limit_resets_at: string | null;
+  /** Claude's five-hour usage as the agents' logs last said it. Absent from older servers. */
+  claude_usage?: ClaudeUsage | null;
+}
+
+/** Claude's five-hour usage: how much of it is used, and when it resets. */
+export interface ClaudeUsage {
+  percent: number;
+  resets_at: string;
 }
 
 export interface GateCheck {

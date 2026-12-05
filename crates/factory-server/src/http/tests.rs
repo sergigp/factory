@@ -106,7 +106,16 @@ fn it_should_add_a_task() {
         json!({ "description": "Add due dates" }),
     );
 
-    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(some_task())
+            }
+        )
+    );
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
 }
 
@@ -132,7 +141,16 @@ fn it_should_title_an_added_task_soon_after() {
         json!({ "description": "Add due dates" }),
     );
 
-    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(some_task())
+            }
+        )
+    );
     assert_eq!(
         heard(&mut events, 2),
         vec![event(EventKind::Changed), event(EventKind::Changed)]
@@ -152,6 +170,225 @@ fn it_should_title_an_added_task_soon_after() {
                 ..TaskView::from(titled)
             }
         )
+    );
+}
+
+#[test]
+fn it_should_answer_an_add_with_the_title_pending() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        repository: Some(dir.paths().root().display().to_string()),
+        ..some_config()
+    };
+    config_repository(&dir, &config);
+    task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::holding("Due dates for todos"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let pending = TaskView {
+        title_pending: true,
+        ..TaskView::from(some_task())
+    };
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    let list = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+    let board = get::<ProjectBoardListView>(&server, "/tasks", &[]);
+    agent.release();
+    assert_eq!(response, (200, pending.clone()));
+    assert_eq!(
+        status,
+        (
+            200,
+            TaskView {
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                ..pending
+            }
+        )
+    );
+    assert_eq!(
+        list,
+        (
+            200,
+            TaskListView {
+                tasks: vec![TaskView {
+                    title_pending: true,
+                    ..TaskView::from(idle(some_task()))
+                }],
+                waiting_only: false,
+            }
+        )
+    );
+    assert_eq!(
+        (board.1.projects.into_iter())
+            .flat_map(|project| project.tasks)
+            .map(|task| (task.slug, task.title, task.title_pending))
+            .collect::<Vec<_>>(),
+        vec![(SLUG.to_string(), None, true)]
+    );
+}
+
+#[test]
+fn it_should_clear_the_title_pending_once_the_title_is_stored() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::holding("Due dates for todos"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates for todos").unwrap()),
+        ..some_task()
+    };
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    agent.release();
+    stored(tasks.as_ref(), std::slice::from_ref(&titled));
+
+    assert_eq!(
+        get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir)),
+        (
+            200,
+            TaskView {
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                ..TaskView::from(titled)
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_clear_the_title_pending_and_publish_a_change_if_the_title_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::failing("not logged in"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let mut events = listen(&server);
+
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    assert_eq!(
+        heard(&mut events, 2),
+        vec![event(EventKind::Changed), event(EventKind::Changed)]
+    );
+    assert_eq!(
+        get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir)),
+        (
+            200,
+            TaskView {
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                ..TaskView::from(some_task())
+            }
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_answer_an_edit_with_the_title_pending() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[titled(some_task())]);
+    let agent = Arc::new(InMemoryAppAgent::holding("Due dates and overdue filter"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let edited = Task {
+        description: TaskDescription::new("Add due dates and an overdue filter").unwrap(),
+        ..after(some_task(), "edited", Phase::Backlog, Phase::Backlog, None)
+    };
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/edit",
+        &here(&dir),
+        json!({ "description": "Add due dates and an overdue filter" }),
+    );
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    agent.release();
+
+    assert_eq!(
+        (response, status.1.title_pending),
+        (
+            (
+                200,
+                TaskView {
+                    title_pending: true,
+                    ..TaskView::from(edited)
+                }
+            ),
+            true
+        )
+    );
+}
+
+#[test]
+fn it_should_not_mark_the_title_pending_if_an_edit_keeps_the_title() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[titled(some_task())]);
+    let agent = Arc::new(InMemoryAppAgent::answering("Due dates and overdue filter"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let mut events = listen(&server);
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/edit",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+    heard(&mut events, 1);
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+
+    assert_eq!(
+        (response, status.1.title_pending, agent.prompts()),
+        ((200, TaskView::from(titled(some_task()))), false, vec![])
     );
 }
 
@@ -187,7 +424,16 @@ fn it_should_title_an_edited_task_again() {
         json!({ "description": "Add due dates and an overdue filter" }),
     );
 
-    assert_eq!(response, (200, TaskView::from(edited.clone())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(edited.clone())
+            }
+        )
+    );
     assert_eq!(
         heard(&mut events, 2),
         vec![event(EventKind::Changed), event(EventKind::Changed)]
@@ -231,7 +477,16 @@ fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
     );
     asked(&agent, 1);
 
-    assert_eq!(response, (200, TaskView::from(some_task())));
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(some_task())
+            }
+        )
+    );
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
 }
 
@@ -1415,7 +1670,7 @@ fn it_should_send_no_event_after_a_refusal() {
 #[test]
 fn it_should_run_a_task_now() {
     let dir = TestFactoryDir::new();
-    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let tasks = project(&dir, &[titled(waiting(SLUG, 0))]);
     let hold = Hold::new();
     let agents = Arc::new(InMemoryAgentRunner::with(vec![
         hold.then(asks_a_human(&tasks)),
@@ -1557,10 +1812,10 @@ fn it_should_stream_run_failed_as_its_kind() {
     let dir = TestFactoryDir::new();
     project(
         &dir,
-        &[Task {
+        &[titled(Task {
             worktree_path: None,
             ..waiting(SLUG, 0)
-        }],
+        })],
     );
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
     let server = serve(api_with(&dir, &agents));
@@ -1585,7 +1840,7 @@ fn it_should_stream_run_failed_as_its_kind() {
 #[test]
 fn it_should_say_once_each_time_an_agent_leaves_its_task_to_a_human() {
     let dir = TestFactoryDir::new();
-    project(&dir, &[waiting(SLUG, 0)]);
+    project(&dir, &[titled(waiting(SLUG, 0))]);
     let reports_to = Arc::new(OnceLock::new());
     let agents = Arc::new(InMemoryAgentRunner::with(vec![
         asks_a_human_through(&reports_to, &dir),
@@ -1711,10 +1966,10 @@ fn it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready() {
 #[test]
 fn it_should_start_an_agent_for_a_task_a_command_left_waiting_on_one() {
     let dir = TestFactoryDir::new();
-    let approved = Task {
+    let approved = titled(Task {
         worktree_path: Some("/worktrees/add-due-dates".to_string()),
         ..task_in(Phase::ReadyToBuild)
-    };
+    });
     let tasks = project(&dir, &[approved]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
     let server = serve_scheduling(api_with(&dir, &agents), 1);
@@ -1853,6 +2108,7 @@ fn it_should_pause_and_resume_the_scheduler() {
         paused: false,
         paused_projects: vec![],
         usage_limit_resets_at: None,
+        claude_usage: None,
         running: vec![],
         queue: vec![],
     };
@@ -1936,6 +2192,7 @@ fn it_should_move_a_task_in_the_queue() {
                 paused: false,
                 paused_projects: vec![],
                 usage_limit_resets_at: None,
+                claude_usage: None,
                 running: vec![],
                 queue: vec![queued("b-second", 2), queued("a-first", 3)],
             }
@@ -2861,6 +3118,15 @@ fn stored(tasks: &dyn TaskRepository, expected: &[Task]) {
     let waited = std::time::Instant::now();
     while tasks.list().unwrap() != expected && waited.elapsed() < Duration::from_secs(10) {
         std::thread::yield_now();
+    }
+}
+
+/// The task with a title, so the server does not title it when it starts:
+/// a title that fails would say so with an event of its own.
+fn titled(task: Task) -> Task {
+    Task {
+        title: Some(TaskTitle::new("Due dates").unwrap()),
+        ..task
     }
 }
 

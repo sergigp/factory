@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
 use factory_core::api::Api;
@@ -7,9 +9,11 @@ use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
-use factory_core::views::task_view::TaskView;
+use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
+use factory_core::views::task_view::{TaskListView, TaskView};
 
 use crate::events::{Event, EventBus, EventKind};
+use crate::scheduler::TaskKey;
 
 const HUMAN: &str = "human";
 /// The phases of a task the factory is done with.
@@ -21,11 +25,17 @@ const TERMINAL_PHASES: [&str; 2] = ["closed", "cancelled"];
 pub struct Factory {
     api: Api,
     events: EventBus,
+    /// The tasks whose title the title agent is making now.
+    titling: Arc<Mutex<HashSet<TaskKey>>>,
 }
 
 impl Factory {
     pub fn new(api: Api, events: EventBus) -> Self {
-        Self { api, events }
+        Self {
+            api,
+            events,
+            titling: Arc::default(),
+        }
     }
 
     /// Where the factory says what changed.
@@ -51,6 +61,11 @@ impl Factory {
             .as_deref()
             .and_then(|task| self.waits_on(&project, task));
         let reply = self.api.execute(&project, command)?;
+        let reply = if titled_again {
+            self.titling_soon(&project, reply)
+        } else {
+            reply
+        };
         self.announce(&project, named, waited_on, &reply);
         if titled_again {
             self.title_soon(&project, &reply);
@@ -89,6 +104,91 @@ impl Factory {
         self.api.project_name(project)
     }
 
+    /// The task views of a task, project tasks or board reply, each with
+    /// `title_pending` set while its title is being made. `project` names
+    /// the project of the first two.
+    pub fn with_title_pending(&self, project: &str, reply: Reply) -> Reply {
+        match reply {
+            Reply::Task(task) => Reply::Task(self.task_with_title_pending(project, task)),
+            Reply::Tasks(list) => Reply::Tasks(TaskListView {
+                tasks: (list.tasks.into_iter())
+                    .map(|task| self.task_with_title_pending(project, task))
+                    .collect(),
+                ..list
+            }),
+            Reply::Board(board) => Reply::Board(ProjectBoardListView {
+                projects: (board.projects.into_iter())
+                    .map(|board| self.board_with_title_pending(board))
+                    .collect(),
+                ..board
+            }),
+            other => other,
+        }
+    }
+
+    /// The reply of a command after which the task is titled: its task, if
+    /// it has no title, marked as being titled, so no client sees it
+    /// without saying so.
+    fn titling_soon(&self, project: &ProjectSelector, reply: Reply) -> Reply {
+        match reply {
+            Reply::Task(view) if view.title.is_none() => {
+                self.mark_titling(project, &view.slug);
+                Reply::Task(TaskView {
+                    title_pending: true,
+                    ..view
+                })
+            }
+            other => other,
+        }
+    }
+
+    fn mark_titling(&self, project: &ProjectSelector, task: &str) {
+        if let Some(key) = self.key(project, task) {
+            self.titling().insert(key);
+        }
+    }
+
+    fn unmark_titling(&self, project: &ProjectSelector, task: &str) {
+        if let Some(key) = self.key(project, task) {
+            self.titling().remove(&key);
+        }
+    }
+
+    fn key(&self, project: &ProjectSelector, task: &str) -> Option<TaskKey> {
+        let project = self.api.project_name(project).ok()?;
+        Some(TaskKey {
+            project,
+            task: task.to_string(),
+        })
+    }
+
+    fn titling(&self) -> MutexGuard<'_, HashSet<TaskKey>> {
+        self.titling.lock().unwrap_or_else(|held| held.into_inner())
+    }
+
+    /// The task, pending a title while it has none and the title agent is
+    /// making it.
+    fn task_with_title_pending(&self, project: &str, task: TaskView) -> TaskView {
+        let key = TaskKey {
+            project: project.to_string(),
+            task: task.slug.clone(),
+        };
+        let title_pending = task.title.is_none() && self.titling().contains(&key);
+        TaskView {
+            title_pending,
+            ..task
+        }
+    }
+
+    fn board_with_title_pending(&self, board: ProjectBoardView) -> ProjectBoardView {
+        ProjectBoardView {
+            tasks: (board.tasks.into_iter())
+                .map(|task| self.task_with_title_pending(&board.name, task))
+                .collect(),
+            ..board
+        }
+    }
+
     fn title_soon(&self, project: &ProjectSelector, reply: &Reply) {
         let Reply::Task(view) = reply else {
             return;
@@ -97,19 +197,35 @@ impl Factory {
         thread::spawn(move || factory.title(&project, task));
     }
 
-    /// Executes `Title`; a failure goes to the error stream as
-    /// "factory server: no title for <project>/<task>: <message>".
+    /// Executes `Title`, the task pending its title meanwhile; a failure
+    /// goes to the error stream as "factory server: no title for
+    /// <project>/<task>: <message>", and `changed` is published for the
+    /// task, so clients see it is no longer pending.
     fn title(&self, project: &ProjectSelector, task: String) {
+        self.mark_titling(project, &task);
         let command = Command::Title { task: task.clone() };
-        if let Err(error) = self.execute(project, command) {
-            let name = self
-                .api
-                .project_name(project)
-                .unwrap_or_else(|_| project.directory.display().to_string());
-            eprintln!(
-                "factory server: no title for {name}/{task}: {}",
-                error.message
-            );
+        let titled = self.execute(project, command);
+        self.unmark_titling(project, &task);
+        if let Err(error) = titled {
+            self.say_no_title(project, task, &error);
+        }
+    }
+
+    fn say_no_title(&self, project: &ProjectSelector, task: String, error: &ApiError) {
+        let name = self.api.project_name(project);
+        let shown = name
+            .as_ref()
+            .map_or_else(|_| project.directory.display().to_string(), String::clone);
+        eprintln!(
+            "factory server: no title for {shown}/{task}: {}",
+            error.message
+        );
+        if let Ok(project) = name {
+            self.events.publish(Event {
+                project,
+                task: Some(task),
+                kind: EventKind::Changed,
+            });
         }
     }
 

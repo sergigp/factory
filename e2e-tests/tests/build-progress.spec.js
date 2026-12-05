@@ -18,6 +18,10 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   await expect(bar).toHaveAttribute('value', '1')
   await expect(bar).toHaveAttribute('max', '3')
 
+  // The top bar names the agent at work and the Claude usage it printed.
+  await expect(page.getByRole('list', { name: 'Agents at work' })).toContainText('Add due dates · building')
+  await expect(page.getByText(/^Claude usage: 64% · resets \S+/)).toBeVisible()
+
   // The task's plan reads proposal, design, then the task list with its progress.
   await building.getByRole('button', { name: 'Add due dates' }).click()
   await page.getByRole('tab', { name: 'Plan' }).click()

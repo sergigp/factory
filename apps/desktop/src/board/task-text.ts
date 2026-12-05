@@ -1,6 +1,7 @@
 import { clock, elapsed, lasted, shortDate } from "../app/time";
 import type {
   AgentSession,
+  ClaudeUsage,
   HistoryEntry,
   Outcome,
   Phase,
@@ -276,26 +277,41 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
   }
 }
 
-/** The phases a task is in progress in, in phase order, as the board's status says them. */
-const IN_PROGRESS: ReadonlyArray<[Phase, string]> = [
-  ["planning", "planning"],
-  ["ready-to-build", "ready to build"],
-  ["building", "building"],
-  ["verification", "verifying"],
-  ["publishing", "publishing"],
-];
+/** "<title> · <phase> · <elapsed>" per task of every project with an agent running, oldest start first, "<project>: " before another project's. */
+export function agentsAtWork(projects: readonly ProjectBoard[], current: string, now: Date): string[] {
+  return projects
+    .flatMap((project) => project.tasks.filter((task) => task.agent_running).map((task) => ({ project: project.name, task })))
+    .sort((a, b) => startedAt(a.task) - startedAt(b.task))
+    .map(({ project, task }) => {
+      const prefix = project === current ? "" : `${project}: `;
+      return withTime(`${prefix}${taskHeading(task)} · ${AGENT_PHASE_WORDS[task.phase]}`, agentElapsed(task, now));
+    });
+}
 
-/** "<n> task(s) in progress", plus "(<n> <phase>, …)" in phase order when any is. */
-export function inProgressSummary(tasks: readonly Task[]): string {
-  const breakdown = IN_PROGRESS.map(([phase, words]) => ({
-    words,
-    amount: tasks.filter((task) => task.phase === phase).length,
-  })).filter(({ amount }) => amount > 0);
-  const inProgress = breakdown.reduce((sum, { amount }) => sum + amount, 0);
-  const summary = `${count(inProgress, "task")} in progress`;
-  return breakdown.length === 0
-    ? summary
-    : `${summary} (${breakdown.map(({ words, amount }) => `${amount} ${words}`).join(", ")})`;
+/** When the task's agent started, in milliseconds; one whose start is not known sorts last. */
+function startedAt(task: Task): number {
+  return instant(task.agent_started_at ?? "") ?? Number.POSITIVE_INFINITY;
+}
+
+/** The phase an agent works in, as the top bar says it. */
+const AGENT_PHASE_WORDS: Partial<Record<Phase, string>> = {
+  planning: "planning",
+  building: "building",
+  verification: "verifying",
+  publishing: "publishing",
+};
+
+/** "Claude usage: <n>% · resets <time>", or undefined when unknown or past its reset. */
+export function claudeUsageText(usage: ClaudeUsage | null | undefined, now: Date): string | undefined {
+  if (!usage || (instant(usage.resets_at) ?? 0) <= now.getTime()) {
+    return undefined;
+  }
+  return `Claude usage: ${usage.percent}% · resets ${clock(usage.resets_at, now)}`;
+}
+
+/** Whether the card shows the skeleton: no title, and title_pending true. */
+export function isTitlePending(task: Task): boolean {
+  return task.title === null && task.title_pending === true;
 }
 
 /** "<done> of <total> tasks done". */

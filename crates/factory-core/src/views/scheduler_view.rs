@@ -2,6 +2,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::views::claude_usage_view::ClaudeUsageView;
+
 /// A task an agent is working on, started by the server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunningTaskView {
@@ -42,6 +44,9 @@ pub struct SchedulerView {
     /// Claude's usage limit was reached. None when it was not, or it reset.
     #[serde(default)]
     pub usage_limit_resets_at: Option<String>,
+    /// Claude's five-hour usage as the agents' logs last said it, until it resets.
+    #[serde(default)]
+    pub claude_usage: Option<ClaudeUsageView>,
     pub running: Vec<RunningTaskView>,
     pub queue: Vec<QueuedTaskView>,
 }
@@ -94,6 +99,7 @@ mod tests {
             paused: false,
             paused_projects: vec!["api".to_string()],
             usage_limit_resets_at: None,
+            claude_usage: None,
             running: vec![RunningTaskView {
                 project: "todo-cli".to_string(),
                 task: "add-due-dates".to_string(),
@@ -124,6 +130,7 @@ mod tests {
             paused: true,
             paused_projects: vec![],
             usage_limit_resets_at: None,
+            claude_usage: None,
             running: vec![],
             queue: vec![],
         };
@@ -141,6 +148,7 @@ mod tests {
             paused: false,
             paused_projects: vec![],
             usage_limit_resets_at: None,
+            claude_usage: None,
             running: vec![],
             queue: vec![],
         };
@@ -158,6 +166,7 @@ mod tests {
             paused: false,
             paused_projects: vec![],
             usage_limit_resets_at: Some("2026-12-04T19:30:00Z".to_string()),
+            claude_usage: None,
             running: vec![],
             queue: vec![],
         };

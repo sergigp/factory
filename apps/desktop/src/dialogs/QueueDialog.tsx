@@ -13,7 +13,7 @@ export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; o
   const scheduler = useScheduler();
 
   return (
-    <Dialog title="Queue" subtitle="Agents take these tasks in this order, across every project" onClose={onClose}>
+    <Dialog title="Queue" subtitle="Agents take these tasks in this order, across every project" onClose={onClose} focusSelf>
       {scheduler.status === "loading" && <p className="muted">Loading…</p>}
       {scheduler.status === "failed" && <p className="notice danger">Could not read the queue: {scheduler.message}</p>}
       {scheduler.status === "loaded" && <Queue status={scheduler.value} projects={projects} />}

@@ -493,6 +493,7 @@ mod tests {
         ConfigRepository, TomlConfigRepository,
     };
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::views::project_board_view::ProjectBoardView;
     use factory_core::wiring::{Ports, TestWiring};
     use factory_server::server::RunningServer;
 
@@ -680,7 +681,9 @@ mod tests {
     }
 
     /// The same commands on two factories that start alike, one through a
-    /// server and one in this process, answer alike.
+    /// server and one in this process, answer alike, but for the server's
+    /// own field: the task an add or an edit leaves untitled is pending its
+    /// title.
     #[test]
     fn it_should_answer_every_command_as_the_api_does() {
         let served = seeded();
@@ -698,7 +701,7 @@ mod tests {
             .map(|command| api.execute(&here(&local), command))
             .collect();
 
-        assert_eq!(over_http, in_process);
+        assert_eq!(over_http, title_pending_at(in_process, &[0, 1]));
         assert_eq!(
             refusals(&over_http),
             vec![(12, "pull-request-not-merged".to_string())]
@@ -745,7 +748,7 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(over_http, in_process);
+        assert_eq!(without_title_pending(over_http.clone()), in_process);
         assert_eq!(
             refusals(&over_http),
             vec![
@@ -995,6 +998,56 @@ mod tests {
             ],
         );
         dir
+    }
+
+    /// The replies with no task pending its title: the server titles the
+    /// untitled tasks when it starts, so whether one is pending when it is
+    /// asked depends on when.
+    fn without_title_pending(
+        replies: Vec<Result<Reply, CliError>>,
+    ) -> Vec<Result<Reply, CliError>> {
+        let settled = |task: TaskView| TaskView {
+            title_pending: false,
+            ..task
+        };
+        replies
+            .into_iter()
+            .map(|reply| match reply {
+                Ok(Reply::Task(task)) => Ok(Reply::Task(settled(task))),
+                Ok(Reply::Tasks(list)) => Ok(Reply::Tasks(TaskListView {
+                    tasks: list.tasks.into_iter().map(settled).collect(),
+                    ..list
+                })),
+                Ok(Reply::Board(board)) => Ok(Reply::Board(ProjectBoardListView {
+                    projects: (board.projects.into_iter())
+                        .map(|project| ProjectBoardView {
+                            tasks: project.tasks.into_iter().map(settled).collect(),
+                            ..project
+                        })
+                        .collect(),
+                    ..board
+                })),
+                other => other,
+            })
+            .collect()
+    }
+
+    /// The replies, those at `indices` with their task pending its title.
+    fn title_pending_at(
+        replies: Vec<Result<Reply, CliError>>,
+        indices: &[usize],
+    ) -> Vec<Result<Reply, CliError>> {
+        replies
+            .into_iter()
+            .enumerate()
+            .map(|(index, reply)| match reply {
+                Ok(Reply::Task(task)) if indices.contains(&index) => Ok(Reply::Task(TaskView {
+                    title_pending: true,
+                    ..task
+                })),
+                other => other,
+            })
+            .collect()
     }
 
     /// Every command, in an order each one is legal in, but `close`: no

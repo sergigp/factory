@@ -9,24 +9,30 @@ interface Props {
   footer?: ReactNode;
   /** As wide as the window allows, for what does not fit the usual width. */
   wide?: boolean;
+  /** Focus the dialog itself on open (tabIndex -1, no outline), for dialogs with no field to type in. */
+  focusSelf?: boolean;
 }
 
 /** A modal over the app. Escape and a click outside close it. */
-export function Dialog({ title, subtitle, onClose, children, footer, wide = false }: Props) {
+export function Dialog({ title, subtitle, onClose, children, footer, wide = false, focusSelf = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) {
       element.showModal();
+      if (focusSelf) {
+        element.focus();
+      }
     }
-  }, []);
+  }, [focusSelf]);
 
   return (
     <dialog
       ref={dialog}
       className={wide ? "dialog wide" : "dialog"}
       aria-label={title}
+      tabIndex={focusSelf ? -1 : undefined}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

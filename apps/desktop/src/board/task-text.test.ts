@@ -3,16 +3,18 @@ import type {
   AgentSession,
   HistoryEntry,
   Phase,
+  ProjectBoard,
   Question,
   SchedulerStatus,
   Task,
 } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
+  agentsAtWork,
   answerText,
+  claudeUsageText,
   endedLabel,
   historySentence,
-  inProgressSummary,
   isWaitingOnYou,
   moveTone,
   needOf,
@@ -657,36 +659,6 @@ it("should show as it is a history event it does not know", () => {
   ).toEqual("reopened: by hand.");
 });
 
-it("should say how many tasks are in progress in each phase", () => {
-  const phases: Phase[] = [
-    "backlog",
-    "planning",
-    "ready-to-build",
-    "verification",
-    "publishing",
-    "publishing",
-    "published",
-    "closed",
-    "cancelled",
-  ];
-
-  expect(inProgressSummary(phases.map((phase) => task({ phase })))).toEqual(
-    "5 tasks in progress (1 planning, 1 ready to build, 1 verifying, 2 publishing)",
-  );
-});
-
-it("should say no task is in progress without a breakdown", () => {
-  expect(
-    inProgressSummary([task({ phase: "backlog" }), task({ phase: "closed" })]),
-  ).toEqual("0 tasks in progress");
-});
-
-it("should say a single task in progress in the singular", () => {
-  expect(inProgressSummary([task({ phase: "building" })])).toEqual(
-    "1 task in progress (1 building)",
-  );
-});
-
 it("should say the answer of a question as its option's text or as written", () => {
   const options = [
     { key: "a", text: "In a table of their own" },
@@ -708,10 +680,62 @@ it("should say no answer while a question is open or has none", () => {
   ]).toEqual([undefined, undefined, undefined]);
 });
 
+it("should list the agents at work oldest first, naming other projects", () => {
+  const working = (slug: string, title: string, phase: Phase, started: string) =>
+    task({ slug, title, phase, waits_on: "agent", agent_running: true, agent_started_at: started });
+  const projects = [
+    project("todo-cli", [
+      working("queue-fix", "Queue fix", "building", "2026-12-04T11:48:00Z"),
+      task({ slug: "idle", title: "Idle", phase: "planning", waits_on: "agent" }),
+      working("json-output", "JSON output", "verification", "2026-12-04T11:30:00Z"),
+    ]),
+    project("yarrtube", [working("fix-dates", "Fix dates", "publishing", "2026-12-04T11:57:00Z")]),
+    project("api", [working("login", "Login", "planning", "2026-12-04T11:00:00Z")]),
+  ];
+
+  expect(agentsAtWork(projects, "todo-cli", NOW)).toEqual([
+    "api: Login · planning · 1 h 00 min",
+    "JSON output · verifying · 30 min",
+    "Queue fix · building · 12 min",
+    "yarrtube: Fix dates · publishing · 3 min",
+  ]);
+});
+
+it("should leave out the elapsed time of an agent whose start is not known", () => {
+  const verifying = task({ title: "Queue fix", phase: "verification", waits_on: "agent", agent_running: true, agent_started_at: null });
+
+  expect(agentsAtWork([project("todo-cli", [verifying])], "todo-cli", NOW)).toEqual(["Queue fix · verifying"]);
+});
+
+it("should say the Claude usage and when it resets", () => {
+  const now = new Date(2026, 11, 5, 15, 20);
+  const usage = (resets: Date) => ({ percent: 64, resets_at: resets.toISOString() });
+
+  expect([
+    claudeUsageText(usage(new Date(2026, 11, 5, 18, 0)), now),
+    claudeUsageText(usage(new Date(2026, 11, 6, 2, 0)), now),
+  ]).toEqual(["Claude usage: 64% · resets 18:00", "Claude usage: 64% · resets 6 Dec 02:00"]);
+});
+
+it("should say nothing of the Claude usage when unknown or reset", () => {
+  const reset = { percent: 64, resets_at: "2026-12-04T11:59:00Z" };
+
+  expect([claudeUsageText(null, NOW), claudeUsageText(undefined, NOW), claudeUsageText(reset, NOW)]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+function project(name: string, tasks: Task[]): ProjectBoard {
+  return { name, repository: `~/code/${name}`, readiness: READY, tasks, error: null };
+}
+
 function task(overrides: Partial<Task>): Task {
   return {
     slug: "a-task",
     title: null,
+    title_pending: false,
     description: "A task.",
     phase: "backlog",
     blocked: null,

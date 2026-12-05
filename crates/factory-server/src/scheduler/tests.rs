@@ -39,6 +39,7 @@ use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
     SLUG, clock, initialise_project, now, slug, task_in, with_playbooks, without_playbooks,
 };
+use factory_core::views::claude_usage_view::ClaudeUsageView;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::views::task_view::TaskView;
@@ -1189,9 +1190,160 @@ fn it_should_start_no_agent_until_the_usage_limit_resets() {
         scheduler.status(),
         Ok(SchedulerView {
             usage_limit_resets_at: Some(RESETS_AT.to_string()),
+            claude_usage: None,
             queue: vec![queued("b-second", 2), queued("a-first", 0)],
             ..idle(1)
         })
+    );
+}
+
+#[test]
+fn it_should_report_the_claude_usage_an_agent_at_work_printed() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64)],
+        hold.then(asks_a_human(&tasks)),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    hold.wait_for(1);
+    let status = scheduler.status();
+    hold.release(1);
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            running: vec![running(SLUG)],
+            claude_usage: Some(usage(64)),
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_report_the_latest_claude_usage_of_a_log() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.42), &usage_event(0.43)],
+        hold.then(asks_a_human(&tasks)),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    hold.wait_for(1);
+    let status = scheduler.status();
+    hold.release(1);
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        status.map(|status| status.claude_usage),
+        Ok(Some(usage(43)))
+    );
+}
+
+#[test]
+fn it_should_report_the_claude_usage_printed_well_before_the_end_of_a_log() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let later = format!(r#"{{"type":"assistant","text":"{}"}}"#, "a".repeat(4096));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64), &later],
+        asks_a_human(&tasks),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    let status = scheduler.status();
+
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            claude_usage: Some(usage(64)),
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_keep_the_claude_usage_after_the_session_ends() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64)],
+        asks_a_human(&tasks),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    let status = scheduler.status();
+
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            claude_usage: Some(usage(64)),
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_report_no_claude_usage_once_it_resets() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64)],
+        asks_a_human(&tasks),
+    )]));
+    let scheduler = Scheduler::new(
+        api(&dir, agents),
+        EventBus::new(),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        AgentHost::default(),
+        Arc::new(FixedClock::new(at(RESETS_AT))),
+        1,
+    )
+    .unwrap();
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    let status = scheduler.status();
+
+    assert_eq!(status, Ok(idle(1)));
+}
+
+#[test]
+fn it_should_keep_the_last_claude_usage_if_a_log_says_none() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 2), waiting("b-second", 1)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        prints(&[&usage_event(0.64)], asks_a_human(&tasks)),
+        prints(
+            &[r#"{"type":"assistant"}"#],
+            hold.then(asks_a_human(&tasks)),
+        ),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    scheduler.schedule();
+    hold.wait_for(1);
+    let status = scheduler.status();
+    hold.release(1);
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        status.map(|status| status.claude_usage),
+        Ok(Some(usage(64)))
     );
 }
 
@@ -2046,6 +2198,38 @@ fn waits_for_the_usage_limit(scheduler: &Scheduler) -> bool {
     false
 }
 
+/// An agent that writes `lines` to its session's log, then does what
+/// `then` does.
+fn prints(lines: &[&str], then: AgentScript) -> AgentScript {
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    Box::new(move |session| {
+        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+        let mut log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&session.log)
+            .unwrap();
+        std::io::Write::write_all(&mut log, text.as_bytes()).unwrap();
+        then(session)
+    })
+}
+
+/// The line Claude prints when its five-hour usage is `utilization`, which
+/// resets at `RESETS_AT`.
+fn usage_event(utilization: f64) -> String {
+    format!(
+        r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{{"five_hour":{{"utilization":{utilization},"resetsAt":1796412600,"status":"allowed"}}}}}}}}"#
+    )
+}
+
+/// The usage at `percent`, which resets at `RESETS_AT`.
+fn usage(percent: u32) -> ClaudeUsageView {
+    ClaudeUsageView {
+        percent,
+        resets_at: RESETS_AT.to_string(),
+    }
+}
+
 /// An agent whose session hits Claude's usage limit, which resets then.
 fn hits_the_usage_limit(resets_at: Option<DateTime<Utc>>) -> AgentScript {
     Box::new(move |_| AgentExit::UsageLimited(resets_at))
@@ -2220,6 +2404,7 @@ fn idle(max_agents: usize) -> SchedulerView {
         paused: false,
         paused_projects: vec![],
         usage_limit_resets_at: None,
+        claude_usage: None,
         running: vec![],
         queue: vec![],
     }

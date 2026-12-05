@@ -23,8 +23,13 @@ const HOLD_MS = 60_000
 
 // The title agent: started as `--print <prompt> --output-format text`, in no
 // worktree. It answers what `$E2E_STATE/title` holds (see `scriptTitle` in
-// helpers/factory.js), and fails when nothing is scripted.
+// helpers/factory.js), and fails when nothing is scripted. While
+// `$E2E_STATE/title-hold` exists (see `holdTitle`) it waits before answering.
 if (process.argv[4] === '--output-format' && process.argv[5] === 'text') {
+  const until = Date.now() + HOLD_MS
+  while (existsSync(join(STATE, 'title-hold')) && Date.now() < until) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+  }
   const title = join(STATE, 'title')
   if (!existsSync(title)) {
     process.exit(1)
@@ -120,9 +125,11 @@ const behaviours = {
       commit(`build ${slug}`)
       factory('report', slug, 'done')
     },
-    // Ticks the first task of the plan's task list and commits, holds until
-    // the test releases it, then ticks the rest, builds, commits and reports.
+    // Says Claude's five-hour usage is 64%, resetting in two hours, ticks the
+    // first task of the plan's task list and commits, holds until the test
+    // releases it, then ticks the rest, builds, commits and reports.
     'tick-and-hold'() {
+      printUsage(0.64, Math.floor(Date.now() / 1000) + 2 * 3600)
       const list = join('plan', slug, 'tasks.md')
       tick(list, 1)
       commit(`tick the first task of ${slug}`)
@@ -235,6 +242,21 @@ function usageLimit() {
   process.stdout.write(lines.map((entry) => `${JSON.stringify(entry)}\n`).join(''))
   log(`ended ${phase} ${slug}: usage limit`)
   process.exit(1)
+}
+
+// Prints the rate limit event Claude Code prints while its usage is allowed,
+// with the five-hour window at \`utilization\`, resetting at \`resetsAt\` (seconds).
+function printUsage(utilization, resetsAt) {
+  const event = {
+    type: 'rate_limit_event',
+    rate_limit_info: {
+      status: 'allowed',
+      resetsAt,
+      unifiedWindows: { five_hour: { utilization, resetsAt, status: 'allowed' } },
+    },
+    session_id: 'e2e',
+  }
+  process.stdout.write(`${JSON.stringify(event)}\n`)
 }
 
 // Writes the plan, with the answers it was given and \`extra\` after them, and

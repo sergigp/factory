@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
-import type { ProjectBoard } from "../api/factory";
+import { expect, it, vi } from "vitest";
+import type { Phase, ProjectBoard, Task } from "../api/factory";
 import {
   READY,
   WITHOUT_PLAYBOOKS,
@@ -42,27 +42,25 @@ it("should show a column per phase with its tasks, the latest first", async () =
   ).toBeInTheDocument();
 });
 
-it("should count the tasks in progress by phase and no cancelled tasks", async () => {
+it("should show no task counts in the top bar", async () => {
   const projects = await allProjects();
-  renderInApp(
-    <Board
-      projects={projects}
-      project={projects[0]}
-      onProject={() => undefined}
-    />,
-  );
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
 
-  expect(
-    screen.getByText(
-      "7 tasks in progress (1 planning, 1 ready to build, 4 building, 1 verifying)",
-    ),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "2 cancelled" }),
-  ).not.toBeInTheDocument();
+  const topbar = screen.getByRole("banner");
+  expect([
+    within(topbar).queryByText(/tasks? in progress/),
+    within(topbar).queryByText(/\d+ (planning|building|verifying)\b.*,/),
+    within(topbar).queryByText(/cancelled/),
+  ]).toEqual([null, null, null]);
 });
 
-it("should show the status first, then the queue, the project menu and the actions", async () => {
+it("should show the agents first, then the usage, the queue, the project menu and the actions", async () => {
+  theFake().setScheduler({
+    running: [],
+    queue: [],
+    usage_limit_resets_at: null,
+    claude_usage: { percent: 64, resets_at: new Date(Date.now() + 2 * 3_600_000).toISOString() },
+  });
   const projects = await allProjects();
   renderInApp(
     <Board
@@ -73,22 +71,83 @@ it("should show the status first, then the queue, the project menu and the actio
   );
 
   const topbar = screen.getByRole("banner");
+  const queue = await within(topbar).findByRole("button", { name: /^Queue · \d+$/ });
   const inOrder = [
-    within(topbar).getByText(/tasks in progress/),
-    await within(topbar).findByRole("button", { name: /^Queue · \d+$/ }),
+    within(topbar).getByRole("list", { name: "Agents at work" }),
+    within(topbar).queryByText(/^Claude usage: 64% · resets /),
+    queue,
     within(topbar).getByRole("button", { name: "todo-cli" }),
     within(topbar).getByRole("button", { name: "Settings" }),
     within(topbar).getByRole("button", { name: "New task" }),
   ];
   expect(within(topbar).queryByText("Factory")).not.toBeInTheDocument();
   expect(
-    inOrder.every(
-      (element, i) =>
-        i === 0 ||
-        inOrder[i - 1].compareDocumentPosition(element) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-    ),
+    inOrder.every((element, i) => {
+      const before = inOrder[i - 1];
+      return element !== null && (i === 0 || (before !== null && before.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
+    }),
   ).toBe(true);
+});
+
+it("should show each agent at work across every project in the top bar", async () => {
+  const todo: ProjectBoard = {
+    ...(await boardProject("todo-cli")),
+    tasks: [await atWork("todo-cli", "Queue fix", "building", 12)],
+  };
+  const yarrtube: ProjectBoard = {
+    ...(await boardProject("yarrtube")),
+    tasks: [await atWork("yarrtube", "Fix dates", "planning", 3)],
+  };
+  renderInApp(<Board projects={[todo, yarrtube]} project={todo} onProject={() => undefined} />);
+
+  expect(agentsInTopBar()).toEqual([
+    "Queue fix · building · 12 min",
+    "yarrtube: Fix dates · planning · 3 min",
+  ]);
+});
+
+it("should say no agent is at work", async () => {
+  const todo = await boardProject("todo-cli");
+  const idle: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, agent_running: false, agent_started_at: null })) };
+  renderInApp(<Board projects={[idle]} project={idle} onProject={() => undefined} />);
+
+  expect(agentsInTopBar()).toEqual(["No agent at work"]);
+});
+
+it("should show the Claude usage in the top bar", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 4, 15, 20));
+  theFake().setScheduler({
+    running: [],
+    queue: [],
+    usage_limit_resets_at: null,
+    claude_usage: { percent: 64, resets_at: new Date(2026, 11, 4, 18, 0).toISOString() },
+  });
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  await within(screen.getByRole("banner")).findByRole("button", { name: /^Queue · \d+$/ });
+  const usage = within(screen.getByRole("banner")).queryByText(/^Claude usage/)?.textContent;
+  vi.useRealTimers();
+  expect(usage).toEqual("Claude usage: 64% · resets 18:00");
+});
+
+it("should not show the Claude usage once it has reset", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 4, 18, 1));
+  theFake().setScheduler({
+    running: [],
+    queue: [],
+    usage_limit_resets_at: null,
+    claude_usage: { percent: 64, resets_at: new Date(2026, 11, 4, 18, 0).toISOString() },
+  });
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  await within(screen.getByRole("banner")).findByRole("button", { name: /^Queue · \d+$/ });
+  const usage = within(screen.getByRole("banner")).queryByText(/Claude usage/);
+  vi.useRealTimers();
+  expect(usage).toBeNull();
 });
 
 it("should show how many tasks wait in the queue on the queue button", async () => {
@@ -306,6 +365,28 @@ async function allProjects(): Promise<ProjectBoard[]> {
     await boardProject("yarrtube"),
     await boardProject("dotfiles"),
   ];
+}
+
+/** The first task of `project`, titled `title`, with an agent at work in `phase` for `minutes`. */
+async function atWork(project: string, title: string, phase: Phase, minutes: number): Promise<Task> {
+  const [first] = (await boardProject(project)).tasks;
+  return {
+    ...first,
+    title,
+    phase,
+    blocked: null,
+    waits_on: "agent",
+    agent_running: true,
+    agent_started_at: new Date(Date.now() - minutes * 60_000 - 5_000).toISOString(),
+  };
+}
+
+/** What the top bar says of the agents at work, item by item. */
+function agentsInTopBar(): (string | null)[] {
+  const agents = within(screen.getByRole("banner")).getByRole("list", { name: "Agents at work" });
+  return within(agents)
+    .queryAllByRole("listitem")
+    .map((agent) => agent.textContent);
 }
 
 function columnSummary(column: HTMLElement): string {

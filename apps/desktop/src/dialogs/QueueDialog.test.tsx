@@ -59,6 +59,16 @@ it("should say no task waits if the queue is empty", async () => {
   expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
 });
 
+it("should open with the focus on the dialog, not on a row", async () => {
+  theFake().setScheduler(threeQueued());
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  const dialog = screen.getByRole("dialog", { name: "Queue" });
+  await within(dialog).findByRole("list", { name: "Waiting" });
+  const moves = within(dialog).getAllByRole("button", { name: /^Move .* (up|down)$/ });
+  expect([document.activeElement === dialog, moves.some((move) => move === document.activeElement)]).toEqual([true, false]);
+});
+
 it("should fail to show the queue if the scheduler cannot be read", async () => {
   theFake().refuse("scheduler", new Error("the factory server at http://lab:7777 does not answer"));
   renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);

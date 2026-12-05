@@ -165,6 +165,16 @@ class Factory {
     writeFileSync(join(this.paths.state, 'title'), `${title}\n`)
   }
 
+  /** Makes the title agent wait before it answers, until `releaseTitle`. */
+  holdTitle() {
+    writeFileSync(join(this.paths.state, 'title-hold'), '')
+  }
+
+  /** Lets a title agent held by `holdTitle` answer. */
+  releaseTitle() {
+    rmSync(join(this.paths.state, 'title-hold'), { force: true })
+  }
+
   /** Lets an agent that holds (`hold`) in that phase go on. */
   release(phase) {
     writeFileSync(join(this.paths.state, `release-${phase}`), '')

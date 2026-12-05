@@ -174,6 +174,7 @@ mod tests {
                     paused: false,
                     paused_projects: vec![],
                     usage_limit_resets_at: None,
+                    claude_usage: None,
                     running: vec![],
                     queue: vec![],
                 })
