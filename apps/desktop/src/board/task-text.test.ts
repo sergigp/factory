@@ -3,11 +3,13 @@ import type {
   AgentSession,
   HistoryEntry,
   Phase,
+  Question,
   SchedulerStatus,
   Task,
 } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
+  answerText,
   endedLabel,
   historySentence,
   inProgressSummary,
@@ -685,6 +687,27 @@ it("should say a single task in progress in the singular", () => {
   );
 });
 
+it("should say the answer of a question as its option's text or as written", () => {
+  const options = [
+    { key: "a", text: "In a table of their own" },
+    { key: "b", text: "On the task row" },
+  ];
+
+  expect([
+    answerText(question({ options, answer: "b" })),
+    answerText(question({ options, answer: "Somewhere else" })),
+    answerText(question({ options: [], answer: "In ~/.config/todo/" })),
+  ]).toEqual(["On the task row", "Somewhere else", "In ~/.config/todo/"]);
+});
+
+it("should say no answer while a question is open or has none", () => {
+  expect([
+    answerText(question({ status: "open", answer: null })),
+    answerText(question({ status: "open", answer: "a" })),
+    answerText(question({ answer: null })),
+  ]).toEqual([undefined, undefined, undefined]);
+});
+
 function task(overrides: Partial<Task>): Task {
   return {
     slug: "a-task",
@@ -723,6 +746,20 @@ function entry(
 
 function at(when: string, history: HistoryEntry): HistoryEntry {
   return { ...history, at: when };
+}
+
+function question(overrides: Partial<Question>): Question {
+  return {
+    id: "Q1",
+    phase: "planning",
+    question: "Where should due dates be stored?",
+    context: null,
+    options: [{ key: "a", text: "In a table of their own" }],
+    recommendation: "a",
+    status: "answered",
+    answer: "a",
+    ...overrides,
+  };
 }
 
 function session(overrides: Partial<AgentSession>): AgentSession {
