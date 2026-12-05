@@ -28,9 +28,9 @@
 - [x] `it("should leave a history entry without a log whole")` (`board/task-text.test.ts`).
 - [x] `it("should date a history entry from another day")` (`task/TaskAside.test.tsx`): the time column (`.history .when`) no longer cuts "3 Dec 14:50".
 - [x] `it("should say a session that reported nothing failed")` (`task/ChecksPanel.test.tsx`): `Sessions` renders `sessionRow`, `tone-danger` when failed; update the existing rows that read "reported nothing".
-- [ ] `it("should word a session that reported nothing as failed")` (`board/task-text.test.ts`).
-- [ ] `it("should word a session at the usage limit as stopped")` (`board/task-text.test.ts`).
-- [ ] `it("should word a session that reported or runs as before")` (`board/task-text.test.ts`).
+- [x] `it("should word a session that reported nothing as failed")` (`board/task-text.test.ts`).
+- [x] `it("should word a session at the usage limit as stopped")` (`board/task-text.test.ts`).
+- [x] `it("should word a session that reported or runs as before")` (`board/task-text.test.ts`).
 - [ ] `it("should open the plan on its proposal")` (`task/PlanViewer.test.tsx`): initial selection from `openingPlanFile`.
 - [ ] `it("should open on proposal.md if it is listed")` (`task/plan-files.test.ts`).
 - [ ] `it("should open on the first listed file if there is no proposal")` (`task/plan-files.test.ts`).
