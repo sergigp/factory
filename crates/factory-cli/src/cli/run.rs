@@ -220,6 +220,46 @@ mod tests {
     }
 
     #[test]
+    fn it_should_follow_a_task_on_while_its_revise_agent_works() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        let tasks = task_repository(&dir, &[reviewing()]);
+        let reviews = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            pull_request(PullRequestState::Open, vec![comment("r12")]),
+        ));
+        let (told, heard) = mpsc::channel::<()>();
+        let (heard, revise) = (
+            std::sync::Mutex::new(heard),
+            revises(&dir, &tasks, &reviews),
+        );
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
+            let _ = heard.lock().unwrap().recv_timeout(LONG);
+            revise(session)
+        })]));
+        let server = serve(api_reviewing(&dir, &agents, reviews), 0);
+        let (address, project) = (server.addresses()[0].to_string(), here(&dir));
+        let (done, following) = mpsc::channel();
+        std::thread::spawn(move || {
+            let address = ServerAddress::new(&address, AddressSource::Variable);
+            let client = Client::new(Box::new(HttpTransport::new(address)), project);
+            let mut progress = Telling {
+                after: 2,
+                lines: 0,
+                told,
+            };
+            let _ = done.send(follow(&client, SLUG.to_string(), &mut progress));
+        });
+
+        let response = following.recv_timeout(LONG).expect("followed for too long");
+
+        assert_eq!(
+            (response.map(|task| task.phase), phases(&tasks)),
+            (Ok("closed".to_string()), vec![Phase::Closed])
+        );
+    }
+
+    #[test]
     fn it_should_fail_to_follow_a_task_it_cannot_run() {
         let dir = TestFactoryDir::new();
         ready_for_agents(&dir);
@@ -391,5 +431,27 @@ mod tests {
 
     fn blocked(tasks: &[factory_core::domain::task::task::Task]) -> Vec<Option<String>> {
         tasks.iter().map(|task| task.blocked.clone()).collect()
+    }
+
+    /// Progress that tells `told` once `after` lines were written, and on
+    /// every line after.
+    struct Telling {
+        after: usize,
+        lines: usize,
+        told: mpsc::Sender<()>,
+    }
+
+    impl Write for Telling {
+        fn write(&mut self, written: &[u8]) -> std::io::Result<usize> {
+            self.lines += written.iter().filter(|byte| **byte == b'\n').count();
+            if self.lines >= self.after {
+                let _ = self.told.send(());
+            }
+            Ok(written.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 }

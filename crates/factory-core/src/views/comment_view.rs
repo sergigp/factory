@@ -118,3 +118,38 @@ impl fmt::Display for CommentListView {
             .try_for_each(|comment| fmt::Display::fmt(comment, f))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::review_comment::comment_author::CommentAuthor;
+    use crate::domain::review_comment::comment_id::CommentId;
+    use crate::test_support::now;
+
+    #[test]
+    fn it_should_name_the_kind_of_each_comment() {
+        let kinds = ["r12", "c7", "v31"].map(|id| CommentView::from(comment(id)).kind);
+
+        assert_eq!(
+            kinds,
+            ["inline", "conversation", "review"].map(String::from)
+        );
+    }
+
+    fn comment(id: &str) -> ReviewComment {
+        ReviewComment {
+            id: CommentId::new(id).unwrap(),
+            author: CommentAuthor {
+                login: "alice".to_string(),
+                bot: false,
+            },
+            path: None,
+            line: None,
+            body: "rename this".to_string(),
+            created_at: now(),
+            from_factory: false,
+            round: None,
+            outcome: None,
+        }
+    }
+}

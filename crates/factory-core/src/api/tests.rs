@@ -33,6 +33,7 @@ use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
+use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_status::QuestionStatus;
 use crate::domain::review_comment::comment_author::CommentAuthor;
 use crate::domain::review_comment::comment_id::CommentId;
@@ -2643,6 +2644,185 @@ fn it_should_fail_to_set_the_route_to_auto_above_the_project_limit() {
         ))
     );
     assert_eq!(tasks.list().unwrap(), vec![forced]);
+}
+
+#[test]
+fn it_should_fail_to_set_the_route_to_auto_for_a_complexity_above_the_limit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &merging_alone(AutoMerge::Low, &[]));
+    let forced = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Medium)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&forced));
+
+    let response = api(&dir).execute(&here(&dir), route_command("auto"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "human-route-required",
+            "the route stays human: complexity medium is above auto_merge = low"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![forced]);
+}
+
+#[test]
+fn it_should_keep_the_reasons_of_a_human_route_a_person_forces() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let checked = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::HumanCheckFailed {
+                check: "coverage".to_string(),
+            }],
+            set_by_person: false,
+            basis: RouteBasis::default(),
+        }),
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&checked));
+    let command = Command::Route {
+        task: task(),
+        route: "human".to_string(),
+        reason: Some("touches billing".to_string()),
+    };
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![
+                RouteReason::HumanCheckFailed {
+                    check: "coverage".to_string(),
+                },
+                RouteReason::ForcedByPerson {
+                    reason: Some("touches billing".to_string()),
+                },
+            ],
+            set_by_person: true,
+            basis: RouteBasis::default(),
+        }),
+        ..after(
+            checked,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("human check 'coverage' failed; forced by a person: touches billing"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_fail_to_report_needs_human_in_review() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
+    let command = Command::Report {
+        task: task(),
+        outcome: "needs-human".to_string(),
+        reason: Some("which format?".to_string()),
+        risk: RiskInput::default(),
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-outcome",
+            "outcome 'needs-human' is not valid in review"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
+}
+
+#[test]
+fn it_should_record_a_question_outcome_naming_its_question() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+    question_repository(
+        &dir,
+        &[Question {
+            phase: Phase::Revise,
+            ..question("Q1", QuestionStatus::Open)
+        }],
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "c7".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "question".to_string(),
+            note: "asked which format".to_string(),
+            reply: None,
+            finding: None,
+            question: Some("Q1".to_string()),
+        },
+    };
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::Question,
+            note: "asked which format".to_string(),
+            finding: None,
+            question: Some(QuestionId::new("Q1").unwrap()),
+            follow_up: None,
+            reply: None,
+            at: now(),
+        }),
+        ..waiting_comment("c7")
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![answered]
+    );
+}
+
+#[test]
+fn it_should_fail_to_record_a_finding_outcome_naming_an_unknown_finding() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "r15");
+    finding_repository(&dir, &[finding("F3", FindingStatus::Left)]);
+    let command = Command::Comment {
+        task: task(),
+        comment: "r15".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "finding".to_string(),
+            note: "behaviour change, left to a person".to_string(),
+            reply: None,
+            finding: Some("F9".to_string()),
+            question: None,
+        },
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("finding-not-found", "finding 'F9' not found"))
+    );
+    assert_eq!(
+        (
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (vec![revising], vec![waiting_comment("r15")])
+    );
 }
 
 #[test]

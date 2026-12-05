@@ -1204,6 +1204,376 @@ mod tests {
         assert_eq!(tasks.list().unwrap(), vec![reviewing()]);
     }
 
+    #[test]
+    fn it_should_decide_human_only_for_the_human_checks_that_fail() {
+        let dir = TestFactoryDir::new();
+        let unrouted = Task {
+            route: None,
+            ..reviewing()
+        };
+        task_repository(&dir, std::slice::from_ref(&unrouted));
+        let config = FactoryConfig {
+            review: ReviewConfig {
+                human_checks: [
+                    ("coverage".to_string(), "cargo llvm-cov".to_string()),
+                    (
+                        "migrations".to_string(),
+                        "scripts/migrations-safe".to_string(),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+                ..solo().review
+            },
+            ..solo()
+        };
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                checks: ChecksState::Pending,
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch_with(&dir, &config, pull_requests, worktree(), &["coverage"]);
+
+        assert_eq!(
+            response.map(|task| task.route.map(|route| (route.kind, route.reasons))),
+            Ok(Some((
+                RouteKind::Human,
+                vec![RouteReason::HumanCheckFailed {
+                    check: "coverage".to_string(),
+                }]
+            )))
+        );
+    }
+
+    #[test]
+    fn it_should_record_a_human_route_whose_reasons_changed() {
+        let dir = TestFactoryDir::new();
+        let forced = Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: "an-older-head".to_string(),
+                reports: 1,
+            },
+        };
+        let human = Task {
+            route: Some(forced.clone()),
+            ..reviewing()
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&human));
+        let config = FactoryConfig {
+            review: ReviewConfig {
+                human_checks: [("coverage".to_string(), "cargo llvm-cov".to_string())]
+                    .into_iter()
+                    .collect(),
+                ..solo().review
+            },
+            ..solo()
+        };
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                checks: ChecksState::Pending,
+                labels: vec!["route:human".to_string()],
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch_with(&dir, &config, pull_requests, worktree(), &["coverage"]);
+
+        let expected = Task {
+            route: Some(Route {
+                reasons: vec![
+                    RouteReason::ForcedByPerson { reason: None },
+                    RouteReason::HumanCheckFailed {
+                        check: "coverage".to_string(),
+                    },
+                ],
+                basis: basis(),
+                ..forced
+            }),
+            waiting_for: Some(ReviewWait::Checks),
+            ..after(
+                human,
+                "route human",
+                Phase::Review,
+                Phase::Review,
+                Some("forced by a person; human check 'coverage' failed"),
+            )
+        };
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_record_no_history_if_the_route_is_decided_again_unchanged() {
+        let dir = TestFactoryDir::new();
+        let checked = Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::HumanCheckFailed {
+                check: "coverage".to_string(),
+            }],
+            set_by_person: false,
+            basis: RouteBasis {
+                head: "an-older-head".to_string(),
+                reports: 1,
+            },
+        };
+        let human = Task {
+            route: Some(checked.clone()),
+            ..reviewing()
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&human));
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                checks: ChecksState::Pending,
+                labels: vec!["route:human".to_string()],
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        let expected = Task {
+            route: Some(Route {
+                basis: basis(),
+                ..checked
+            }),
+            waiting_for: Some(ReviewWait::Checks),
+            ..human
+        };
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_hand_waiting_comments_to_the_task_s_next_round() {
+        let dir = TestFactoryDir::new();
+        let once = Task {
+            revise_rounds: 1,
+            ..reviewing()
+        };
+        task_repository(&dir, std::slice::from_ref(&once));
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                comments: vec![observed("r12", "alice")],
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        assert_eq!(
+            (response, stored_comments(&dir)),
+            (
+                Ok(revised(once, "comments", vec![ReviseReason::Comments])),
+                vec![ReviewComment {
+                    round: Some(2),
+                    ..observed("r12", "alice")
+                }]
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_stop_waiting_for_checks_once_a_task_goes_to_revise() {
+        let dir = TestFactoryDir::new();
+        let waiting = Task {
+            waiting_for: Some(ReviewWait::Checks),
+            ..reviewing()
+        };
+        let tasks = task_repository(&dir, &[waiting]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                comments: vec![observed("r12", "alice")],
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        let expected = revised(reviewing(), "comments", vec![ReviseReason::Comments]);
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_stop_waiting_for_checks_once_a_task_is_blocked_at_the_round_cap() {
+        let dir = TestFactoryDir::new();
+        let thrice = Task {
+            revise_rounds: 3,
+            ..reviewing()
+        };
+        let waiting = Task {
+            waiting_for: Some(ReviewWait::Checks),
+            ..thrice.clone()
+        };
+        task_repository(&dir, &[waiting]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                comments: vec![observed("c9", "bob")],
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        assert_eq!(
+            response,
+            Ok(Task {
+                blocked: Some(
+                    "round cap reached in review: 3 revise round(s); comments".to_string()
+                ),
+                ..after(
+                    thrice,
+                    "round cap reached",
+                    Phase::Review,
+                    Phase::Review,
+                    Some("comments"),
+                )
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_stop_waiting_for_approval_once_a_human_route_is_approved() {
+        let dir = TestFactoryDir::new();
+        let waiting = Task {
+            waiting_for: Some(ReviewWait::Approval),
+            ..human_reviewing()
+        };
+        task_repository(&dir, &[waiting]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                approvals: vec![approval("alice", false, REVIEW_HEAD)],
+                ..human_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        assert_eq!(
+            response,
+            Ok(merged(
+                human_reviewing(),
+                "route human, approved by alice",
+                "squash"
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_close_a_task_in_merging_as_merged_if_its_pull_request_was_merged_meanwhile() {
+        let dir = TestFactoryDir::new();
+        let merging = ready(reviewing(), "route auto");
+        let tasks = task_repository(&dir, &[merging]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                state: PullRequestState::Merged,
+                ..auto_review()
+            }
+            .into(),
+        ));
+        let worktrees = worktree();
+
+        let response = watch(&dir, pull_requests.clone(), worktrees.clone(), &[]);
+
+        let expected = merged(reviewing(), "route auto", "squash");
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(
+            (
+                tasks.list().unwrap(),
+                pull_requests.merges(),
+                worktrees.branches()
+            ),
+            (vec![expected], vec![], vec![])
+        );
+    }
+
+    #[test]
+    fn it_should_block_a_task_merged_outside_whose_worktree_has_uncommitted_files() {
+        let dir = TestFactoryDir::new();
+        let earlier = Task {
+            updated_at: now() - Duration::hours(1),
+            ..reviewing()
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&earlier));
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                state: PullRequestState::Merged,
+                ..auto_review()
+            }
+            .into(),
+        ));
+        let worktrees = Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            1,
+            1,
+        ));
+
+        let response = watch(&dir, pull_requests, worktrees.clone(), &[]);
+
+        let expected = Task {
+            blocked: Some(
+                "the task's worktree has 1 uncommitted file(s) that would be lost; commit or \
+                 delete them, then close again"
+                    .to_string(),
+            ),
+            updated_at: now(),
+            ..earlier
+        };
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(
+            (tasks.list().unwrap(), worktrees.branches()),
+            (vec![expected], vec![slug()])
+        );
+    }
+
+    #[test]
+    fn it_should_leave_a_task_outside_review_and_merging_unwatched() {
+        let dir = TestFactoryDir::new();
+        let revising = Task {
+            phase: Phase::Revise,
+            ..reviewing()
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&revising));
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                state: PullRequestState::Merged,
+                ..auto_review()
+            }
+            .into(),
+        ));
+        let worktrees = worktree();
+
+        let response = watch(&dir, pull_requests, worktrees.clone(), &[]);
+
+        assert_eq!(response, Ok(revising.clone()));
+        assert_eq!(
+            (tasks.list().unwrap(), worktrees.branches()),
+            (vec![revising], vec![slug()])
+        );
+    }
+
     /// What a test changes of the pull request every test reads.
     struct ReviewPr {
         state: PullRequestState,

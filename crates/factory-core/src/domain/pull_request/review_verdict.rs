@@ -175,6 +175,52 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_count_an_approve_comment_only_after_the_task_last_moved_into_review() {
+        let entered = Task {
+            route: Some(Route {
+                kind: RouteKind::Human,
+                reasons: vec![],
+                set_by_person: true,
+                basis: RouteBasis::default(),
+            }),
+            history: vec![
+                HistoryEntry {
+                    at: now() + Duration::minutes(10),
+                    event: "done".to_string(),
+                    from: Phase::Revise,
+                    to: Phase::Review,
+                    note: None,
+                },
+                HistoryEntry {
+                    at: now() + Duration::minutes(20),
+                    event: "route human".to_string(),
+                    from: Phase::Review,
+                    to: Phase::Review,
+                    note: None,
+                },
+            ],
+            ..task_in(Phase::Review)
+        };
+        let approve = |minutes| ReviewComment {
+            body: "/approve".to_string(),
+            ..comment(minutes)
+        };
+
+        let verdicts = [10, 15]
+            .map(|minutes| ReviewVerdict::of(&entered, &some_review(), &[approve(minutes)]));
+
+        assert_eq!(
+            verdicts,
+            [
+                ReviewVerdict::Waiting(ReviewWait::Approval),
+                ReviewVerdict::Ready {
+                    approved_by: Some("alice".to_string())
+                },
+            ]
+        );
+    }
+
     /// A comment of alice, `minutes` after the tasks were made.
     fn comment(minutes: i64) -> ReviewComment {
         ReviewComment {

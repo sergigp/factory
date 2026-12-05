@@ -262,6 +262,62 @@ mod tests {
     }
 
     #[test]
+    fn it_should_default_the_rounds_and_poll_of_a_review_table_that_leaves_them_out() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        fs::create_dir_all(dir.paths().home()).unwrap();
+        fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n[review]\nauto_merge = \"low\"\n",
+        )
+        .unwrap();
+
+        let config = repository.find().unwrap().map(|config| config.review);
+
+        assert_eq!(
+            config,
+            Some(ReviewConfig {
+                auto_merge: AutoMerge::Low,
+                human_paths: vec![],
+                human_checks: Default::default(),
+                bots: vec![],
+                max_rounds: 3,
+                poll_secs: 60,
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_leave_no_review_hint_if_the_review_or_merging_table_is_declared() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        let declared = [
+            FactoryConfig {
+                review: ReviewConfig {
+                    auto_merge: AutoMerge::Low,
+                    ..ReviewConfig::default()
+                },
+                ..initial(&dir)
+            },
+            FactoryConfig {
+                merging: MergingConfig {
+                    method: Some(MergeMethod::Rebase),
+                },
+                ..initial(&dir)
+            },
+        ];
+
+        let hinted = declared.map(|config| {
+            repository.save(&config).unwrap();
+            fs::read_to_string(dir.paths().config_file())
+                .unwrap()
+                .contains(REVIEW_HINT)
+        });
+
+        assert_eq!(hinted, [false, false]);
+    }
+
+    #[test]
     fn it_should_refuse_an_unknown_auto_merge() {
         let dir = TestFactoryDir::new();
         let repository = TomlConfigRepository::new(dir.paths());

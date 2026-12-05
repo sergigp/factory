@@ -2248,6 +2248,75 @@ fn it_should_watch_pull_requests_while_paused() {
     );
 }
 
+#[test]
+fn it_should_say_nothing_of_a_watch_that_changes_nothing() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[reviewing()]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = watching(
+        &dir,
+        events,
+        no_agents(),
+        Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ci_running(),
+        )),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+
+    scheduler.watch_pull_requests();
+
+    assert_eq!(
+        (phases(&tasks), all(&mut heard)),
+        (vec![Phase::Review], vec![])
+    );
+}
+
+#[test]
+fn it_should_say_a_run_whose_watch_leaves_the_task_waiting_on_a_human() {
+    let dir = TestFactoryDir::new();
+    let human = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: REVIEW_HEAD.to_string(),
+                reports: 0,
+            },
+        }),
+        ..reviewing()
+    };
+    project(&dir, &[human]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = watching(
+        &dir,
+        events,
+        no_agents(),
+        Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            some_review(),
+        )),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+
+    let response = scheduler.run(&here(&dir), SLUG.to_string());
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        (response.map(|task| task.slug), all(&mut heard)),
+        (
+            Ok(SLUG.to_string()),
+            vec![
+                event(SLUG, EventKind::WaitsOnHuman),
+                event(SLUG, EventKind::Changed),
+            ]
+        )
+    );
+}
+
 /// The scheduler of the factory in `dir`, whose agents are `agents`. The
 /// work of the task every test uses is committed and its pull request is
 /// open, so its gates pass.
