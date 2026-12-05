@@ -12,6 +12,7 @@ import {
   historySentence,
   inProgressSummary,
   isWaitingOnYou,
+  moveTone,
   needOf,
   needWaitsOnYou,
   nextWaiting,
@@ -21,6 +22,7 @@ import {
   sessionSentence,
   statusOf,
   taskHeading,
+  type Need,
 } from "./task-text";
 
 const NOW = new Date("2026-12-04T12:00:00Z");
@@ -221,6 +223,26 @@ it("should say a queued task in the neutral tone", () => {
   expect(statusOf(waiting, READY, NOW, queueEntry(status, "todo-cli", "export-json"))).toEqual({
     text: "Waiting for an agent: 2 of 2 in the queue",
     tone: "neutral",
+  });
+});
+
+it("should tone the side's box by whose move it is", () => {
+  const needs: Need[] = ["start", "plan", "blocked", "questions", "findings", "not-ready", "agent-idle", "merge", "agent", "queued", "paused", "limited", "nothing"];
+
+  expect(Object.fromEntries(needs.map((need) => [need, moveTone(need)]))).toEqual({
+    start: "human",
+    plan: "human",
+    blocked: "human",
+    questions: "human",
+    findings: "human",
+    "not-ready": "human",
+    "agent-idle": "human",
+    merge: "human",
+    agent: "agent",
+    queued: "neutral",
+    paused: "neutral",
+    limited: "neutral",
+    nothing: "neutral",
   });
 });
 

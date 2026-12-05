@@ -193,14 +193,14 @@ const MOVE_TONES: Record<Need, Tone> = {
   findings: "human",
   blocked: "human",
   plan: "human",
-  agent: "human",
+  agent: "agent",
   "not-ready": "human",
   "agent-idle": "human",
   merge: "human",
-  queued: "human",
-  paused: "human",
-  limited: "human",
-  nothing: "human",
+  queued: "neutral",
+  paused: "neutral",
+  limited: "neutral",
+  nothing: "neutral",
 };
 
 /** "<slug>", followed by " · branch <branch>" only when the branch is named otherwise. */

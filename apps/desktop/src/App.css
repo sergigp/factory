@@ -656,6 +656,22 @@ textarea.input {
   color: var(--human);
 }
 
+.move-agent {
+  border-color: var(--agent-soft);
+}
+
+.move-agent h2 {
+  color: var(--agent);
+}
+
+.move-neutral {
+  border-color: var(--border);
+}
+
+.move-neutral h2 {
+  color: var(--neutral);
+}
+
 .history {
   display: flex;
   flex-direction: column;
