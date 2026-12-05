@@ -24,8 +24,8 @@
 - [x] `it("should show the branch if it is named otherwise")` (`task/TaskAside.test.tsx`).
 - [x] `it("should name the branch only if it differs from the slug")` (`board/task-text.test.ts`).
 - [x] `it("should open the log of a history entry")` (`task/TaskAside.test.tsx`): history renders `historyLine` text plus an "Open log" button that opens the log dialog on the named log.
-- [ ] `it("should split the log out of a history entry")` (`board/task-text.test.ts`).
-- [ ] `it("should leave a history entry without a log whole")` (`board/task-text.test.ts`).
+- [x] `it("should split the log out of a history entry")` (`board/task-text.test.ts`).
+- [x] `it("should leave a history entry without a log whole")` (`board/task-text.test.ts`).
 - [ ] `it("should date a history entry from another day")` (`task/TaskAside.test.tsx`): the time column (`.history .when`) no longer cuts "3 Dec 14:50".
 - [ ] `it("should say a session that reported nothing failed")` (`task/ChecksPanel.test.tsx`): `Sessions` renders `sessionRow`, `tone-danger` when failed; update the existing rows that read "reported nothing".
 - [ ] `it("should word a session that reported nothing as failed")` (`board/task-text.test.ts`).

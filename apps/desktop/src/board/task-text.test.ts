@@ -9,6 +9,7 @@ import type {
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
   endedLabel,
+  historyLine,
   historySentence,
   inProgressSummary,
   isWaitingOnYou,
@@ -623,6 +624,29 @@ it("should find nothing if no entry moved the task into its phase", () => {
 
 it("should say the description was edited", () => {
   expect(historySentence(entry("edited", "backlog", "backlog"))).toEqual("You edited the description.");
+});
+
+it("should split the log out of a history entry", () => {
+  const stalled = entry(
+    "agent stalled",
+    "building",
+    "building",
+    "the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/add-due-dates/logs/agents/20261204T145054Z-building.jsonl",
+  );
+
+  expect(historyLine(stalled)).toEqual({
+    text: "The agent ended with nothing to act on: the agent exited with status 1 without reporting an outcome.",
+    log: "20261204T145054Z-building.jsonl",
+  });
+});
+
+it("should leave a history entry without a log whole", () => {
+  const noted = entry("gate failed", "building", "building", "lint failed");
+
+  expect([historyLine(noted), historyLine(entry("created", "backlog", "backlog"))]).toEqual([
+    { text: historySentence(noted), log: undefined },
+    { text: "Task added to the backlog.", log: undefined },
+  ]);
 });
 
 it("should show as it is a history event it does not know", () => {
