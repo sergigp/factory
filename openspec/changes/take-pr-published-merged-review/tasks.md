@@ -16,7 +16,7 @@
 - [x] `it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered`: revise gate contents in `GateChecker`, `checks_for` Revise.
 - [x] `it_should_fail_work_pushed_if_the_head_is_not_on_the_pull_request`: `work pushed` check, `PullRequest.head`.
 - [x] `it_should_fail_comments_answered_while_a_comment_of_the_round_waits`: `comments answered` check.
-- [ ] `it_should_record_a_comment_outcome_and_post_its_reply`: `CommentRecorder::record`, reply stored as a factory comment, history.
+- [x] `it_should_record_a_comment_outcome_and_post_its_reply`: `CommentRecorder::record`, reply stored as a factory comment, history.
 - [ ] `it_should_accept_ids_of_each_kind` and `it_should_fail_if_the_id_is_malformed` (comment_id.rs).
 - [ ] `it_should_create_a_linked_backlog_task_for_a_follow_up`: follow-up task with `follow_up_of`, derived free slug.
 - [ ] `it_should_create_the_follow_up_once_if_its_outcome_is_recorded_again`.

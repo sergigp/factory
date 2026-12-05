@@ -344,7 +344,7 @@ impl Task {
         follow_up: Option<&TaskSlug>,
         now: DateTime<Utc>,
     ) -> Self {
-        self
+        self.recorded(&format!("comment {id} {outcome}"), Some(note), now)
     }
 
     /// A backlog task made from a comment of `parent`'s pull request.

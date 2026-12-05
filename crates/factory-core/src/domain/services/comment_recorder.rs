@@ -1,8 +1,13 @@
 use std::sync::Arc;
 
+use anyhow::anyhow;
+use chrono::{DateTime, Utc};
+
 use super::task_creator::TaskCreator;
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::review_comment::comment_author::CommentAuthor;
+use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::comment_outcome::CommentOutcome;
 use crate::domain::review_comment::comment_outcome_draft::CommentOutcomeDraft;
 use crate::domain::review_comment::errors::CommentError;
 use crate::domain::review_comment::review_comment::ReviewComment;
@@ -13,6 +18,9 @@ use crate::infrastructure::repositories::file_question_repository::QuestionRepos
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::shared::clock::Clock;
+
+/// Whom the replies the factory posts are stored as written by.
+const FACTORY_LOGIN: &str = "factory";
 
 pub struct CommentRecorder {
     finder: TaskFinder,
@@ -66,15 +74,60 @@ impl CommentRecorderApi for CommentRecorder {
         slug: &TaskSlug,
         draft: CommentOutcomeDraft,
     ) -> Result<ReviewComment, CommentError> {
-        self.finder.find(slug)?;
-        Ok(ReviewComment::posted_by_factory(
-            draft.comment,
+        let task = self.finder.find(slug)?;
+        let now = self.clock.now();
+        let comment = self
+            .comments
+            .list(slug)?
+            .into_iter()
+            .find(|comment| comment.id == draft.comment && !comment.from_factory)
+            .ok_or_else(|| CommentError::NotFound(draft.comment.clone()))?;
+        let reply = match &draft.reply {
+            Some(text) => Some(self.post_reply(slug, &comment, text, now)?),
+            None => None,
+        };
+        let outcome = CommentOutcome {
+            kind: draft.kind,
+            note: draft.note.clone(),
+            finding: draft.finding,
+            question: draft.question,
+            follow_up: None,
+            reply,
+            at: now,
+        };
+        let answered = comment.answered(outcome);
+        self.comments.save(slug, &answered)?;
+        let task = task.comment_answered(&draft.comment, draft.kind, draft.note, None, now);
+        self.tasks.save(&task)?;
+        Ok(answered)
+    }
+}
+
+impl CommentRecorder {
+    /// Posts the reply in the comment's thread and remembers it as the
+    /// factory's own, so it never waits for an outcome.
+    fn post_reply(
+        &self,
+        slug: &TaskSlug,
+        comment: &ReviewComment,
+        text: &str,
+        now: DateTime<Utc>,
+    ) -> Result<CommentId, CommentError> {
+        let pull_request = self
+            .pull_requests
+            .find(slug)?
+            .ok_or_else(|| anyhow!("no pull request for branch '{slug}'"))?;
+        let id = self.pull_requests.reply(&pull_request, comment, text)?;
+        let posted = ReviewComment::posted_by_factory(
+            id.clone(),
             CommentAuthor {
-                login: String::new(),
-                bot: false,
+                login: FACTORY_LOGIN.to_string(),
+                bot: true,
             },
-            draft.note,
-            self.clock.now(),
-        ))
+            text.to_string(),
+            now,
+        );
+        self.comments.insert(slug, &posted)?;
+        Ok(id)
     }
 }

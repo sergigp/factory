@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use super::Api;
 use super::command::{
-    Command, FindingDecision, FindingInput, QuestionAnswer, QuestionInput, RiskInput,
+    Command, CommentOutcomeInput, FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
+    RiskInput,
 };
 use super::error::ApiError;
 use super::project_selector::ProjectSelector;
@@ -80,6 +81,7 @@ use crate::test_support::{
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
+use crate::views::comment_view::CommentView;
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::gate_view::{GateCheckView, GateView};
@@ -1939,6 +1941,88 @@ fn revise_gate_view(pushed: GateCheckView, answered: GateCheckView) -> Reply {
             check("lint", "cargo clippy"),
         ],
     })
+}
+
+#[test]
+fn it_should_record_a_comment_outcome_and_post_its_reply() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        ..task_in(Phase::Revise)
+    };
+    let tasks = task_repository(&dir, &[revising.clone()]);
+    let waiting = ReviewComment {
+        outcome: None,
+        ..answered_comment("r12", 1)
+    };
+    let comments = FileCommentRepository::new(dir.paths());
+    comments.insert(&slug(), &waiting).unwrap();
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with(&slug(), open));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "r12".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "done".to_string(),
+            note: "renamed".to_string(),
+            reply: Some("Renamed in 3f2a1c0.".to_string()),
+            finding: None,
+            question: None,
+        },
+    };
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            reply: Some(CommentId::new("r901").unwrap()),
+            ..answered_comment("r12", 1).outcome.unwrap()
+        }),
+        ..waiting
+    };
+    let reply = ReviewComment::posted_by_factory(
+        CommentId::new("r901").unwrap(),
+        CommentAuthor {
+            login: "factory".to_string(),
+            bot: true,
+        },
+        "Renamed in 3f2a1c0.".to_string(),
+        now(),
+    );
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        pull_requests.replies(),
+        vec![(
+            CommentId::new("r12").unwrap(),
+            "Renamed in 3f2a1c0.".to_string()
+        )]
+    );
+    assert_eq!(comments.list(&slug()).unwrap(), vec![answered, reply]);
+    assert_eq!(
+        tasks.list().unwrap(),
+        vec![after(
+            revising,
+            "comment r12 done",
+            Phase::Revise,
+            Phase::Revise,
+            Some("renamed")
+        )]
+    );
 }
 
 #[test]
