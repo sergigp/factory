@@ -22,11 +22,14 @@ use crate::domain::attachment::attachment::Attachment;
 use crate::domain::attachment::attachment_name::AttachmentName;
 use crate::domain::attachment::image_bytes::ImageBytes;
 use crate::domain::attachment::media_type::MediaType;
+use crate::domain::config::auto_merge::AutoMerge;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_status::QuestionStatus;
@@ -81,8 +84,8 @@ use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, attachment_repository, clock, config_repository, finding, finding_repository,
     idle, initialise_project, now, playbook, playbook_repository, question, question_repository,
-    ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_log_repository,
-    task_repository, without_playbooks,
+    ready_for_agents, reported_in, reported_risk, slug, some_config, some_review, some_task,
+    task_in, task_log_repository, task_repository, without_playbooks,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
@@ -2322,29 +2325,23 @@ fn it_should_force_the_route_to_human() {
 #[test]
 fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
     let dir = TestFactoryDir::new();
-    config_repository(&dir, &some_config());
-    let forced = Route {
-        kind: RouteKind::Human,
-        reasons: vec![RouteReason::ForcedByPerson { reason: None }],
-        set_by_person: true,
-        basis: RouteBasis::default(),
-    };
+    config_repository(&dir, &merging_alone(AutoMerge::High, &[]));
     let reviewing = Task {
-        route: Some(forced),
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
         ..task_in(Phase::Review)
     };
     let tasks = task_repository(&dir, &[reviewing.clone()]);
-    let command = Command::Route {
-        task: task(),
-        route: "auto".to_string(),
-        reason: None,
-    };
+    let command = route_command("auto");
     let expected = Task {
         route: Some(Route {
             kind: RouteKind::Auto,
             reasons: vec![],
             set_by_person: true,
-            basis: RouteBasis::default(),
+            basis: RouteBasis {
+                head: String::new(),
+                reports: 1,
+            },
         }),
         ..after(
             reviewing,
@@ -2359,6 +2356,47 @@ fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
 
     assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
     assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &merging_alone(AutoMerge::High, &["migrations/**"]));
+    let forced = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, &[forced.clone()]);
+    let review = PullRequestReview {
+        files: vec![
+            "migrations/0042_due_dates.sql".to_string(),
+            "src/todo.rs".to_string(),
+        ],
+        ..some_review()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(&slug(), review));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), route_command("auto"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "human-route-required",
+            "the route stays human: touches migrations/0042_due_dates.sql (migrations/**)"
+        ))
+    );
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.labels()),
+        (vec![forced], vec![])
+    );
 }
 
 #[test]
@@ -4276,4 +4314,35 @@ fn session_ended(dir: &TestFactoryDir, seconds: i64, log: &str, ended: &str, ran
             },
         )
         .unwrap();
+}
+
+/// A route a person forced to human, with no reason given.
+fn forced_by_a_person() -> Route {
+    Route {
+        kind: RouteKind::Human,
+        reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+        set_by_person: true,
+        basis: RouteBasis::default(),
+    }
+}
+
+/// A config whose pull requests merge alone up to `limit`, unless they
+/// touch `human_paths`.
+fn merging_alone(limit: AutoMerge, human_paths: &[&str]) -> FactoryConfig {
+    FactoryConfig {
+        review: ReviewConfig {
+            auto_merge: limit,
+            human_paths: human_paths.iter().map(ToString::to_string).collect(),
+            ..ReviewConfig::default()
+        },
+        ..some_config()
+    }
+}
+
+fn route_command(route: &str) -> Command {
+    Command::Route {
+        task: task(),
+        route: route.to_string(),
+        reason: None,
+    }
 }

@@ -61,11 +61,14 @@ impl RouteDeciderApi for RouteDecider {
         task: &Task,
         review: Option<&PullRequestReview>,
     ) -> Result<Route, TaskError> {
+        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
+        let files = review.map(|review| review.files.as_slice()).unwrap_or(&[]);
         let evidence = RouteEvidence {
+            human_paths: config.review.touched_human_paths(files),
             basis: basis_of(task, review),
             ..RouteEvidence::default()
         };
-        Route::set_auto(&evidence, Default::default()).map_err(|reasons| {
+        Route::set_auto(&evidence, config.review.auto_merge).map_err(|reasons| {
             TaskError::HumanRouteRequired(
                 reasons
                     .iter()

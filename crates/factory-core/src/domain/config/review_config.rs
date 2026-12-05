@@ -1,3 +1,4 @@
+use glob::{MatchOptions, Pattern};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
@@ -7,6 +8,12 @@ use crate::domain::task::task_slug::TaskSlug;
 
 const DEFAULT_MAX_ROUNDS: u32 = 3;
 const DEFAULT_POLL_SECS: u64 = 60;
+/// `*` stays within a folder; only `**` crosses folders.
+const PATH_MATCH: MatchOptions = MatchOptions {
+    case_sensitive: true,
+    require_literal_separator: true,
+    require_literal_leading_dot: false,
+};
 
 /// How the factory watches a task's pull request and decides its route.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,7 +63,20 @@ impl ReviewConfig {
     /// The files that match a glob of `human_paths`, each with the first
     /// glob it matches: (file, glob).
     pub fn touched_human_paths(&self, files: &[String]) -> Vec<(String, String)> {
-        vec![]
+        let globs: Vec<(Pattern, &String)> = self
+            .human_paths
+            .iter()
+            .filter_map(|glob| Pattern::new(glob).ok().map(|pattern| (pattern, glob)))
+            .collect();
+        files
+            .iter()
+            .filter_map(|file| {
+                globs
+                    .iter()
+                    .find(|(pattern, _)| pattern.matches_with(file, PATH_MATCH))
+                    .map(|(_, glob)| (file.clone(), (*glob).clone()))
+            })
+            .collect()
     }
 }
 

@@ -28,7 +28,7 @@
 - [x] `it_should_list_the_comments_of_a_task_without_the_factory_s_replies`: `CommentFinder`, `CommentListView`.
 - [x] `it_should_force_the_route_to_human`: `RouteSetter`, `Route::forced_human`, label.
 - [x] `it_should_set_the_route_back_to_auto_if_no_rule_applies`: `RouteDecider::set_auto`.
-- [ ] `it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies`: `human-route-required`.
+- [x] `it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies`: `human-route-required`.
 - [ ] `it_should_refuse_auto_while_a_rule_applies` (route.rs).
 - [ ] `it_should_match_human_paths_across_folders_only_with_double_star` (review_config.rs, `glob` dependency).
 - [ ] `it_should_fail_to_set_the_route_to_auto_above_the_project_limit`: `AutoMerge::allows`.

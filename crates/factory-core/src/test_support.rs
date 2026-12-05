@@ -22,6 +22,11 @@ use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::finding::severity::Severity;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::playbook::playbook_name::PlaybookName;
+use crate::domain::pull_request::checks_state::ChecksState;
+use crate::domain::pull_request::mergeability::Mergeability;
+use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_review::PullRequestReview;
+use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_option::QuestionOption;
@@ -29,10 +34,13 @@ use crate::domain::question::question_status::QuestionStatus;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::task_lister::TaskLister;
+use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::report::Report;
+use crate::domain::task::reported_risk::ReportedRisk;
+use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
@@ -145,6 +153,43 @@ pub fn some_config() -> FactoryConfig {
         revise: PhaseConfig::default(),
         review: ReviewConfig::default(),
         merging: MergingConfig::default(),
+    }
+}
+
+/// The head commit of the task's pull request in `some_review`.
+pub const REVIEW_HEAD: &str = "3f2a1c0d9e8f";
+
+/// An open pull request whose checks passed, mergeable and up to date with
+/// its base, touching one file, with no label, approval or comment.
+pub fn some_review() -> PullRequestReview {
+    PullRequestReview {
+        pull_request: PullRequest {
+            url: "https://example.test/pr/1".to_string(),
+            state: PullRequestState::Open,
+            head: REVIEW_HEAD.to_string(),
+        },
+        head_committed_at: now(),
+        mergeability: Mergeability::Mergeable,
+        behind_base: 0,
+        checks: ChecksState::Passed,
+        files: vec!["src/todo.rs".to_string()],
+        labels: vec![],
+        approvals: vec![],
+        comments: vec![],
+    }
+}
+
+/// A risk reported in publishing with `complexity` and nothing else.
+pub fn reported_risk(complexity: Complexity) -> ReportedRisk {
+    ReportedRisk {
+        at: now(),
+        phase: Phase::Publishing,
+        risk: RiskReport {
+            complexity,
+            reason: "a one-line fix".to_string(),
+            deploy_steps: false,
+            manual_rollback: false,
+        },
     }
 }
 

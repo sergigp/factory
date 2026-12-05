@@ -54,15 +54,31 @@ impl Route {
 
     /// Err with the reasons that keep it human.
     pub fn set_auto(evidence: &RouteEvidence, limit: AutoMerge) -> Result<Route, Vec<RouteReason>> {
-        Ok(Route {
-            kind: RouteKind::Auto,
-            reasons: vec![],
-            set_by_person: true,
-            basis: evidence.basis.clone(),
-        })
+        let reasons = rules_applying(evidence, limit);
+        match reasons.is_empty() {
+            true => Ok(Route {
+                kind: RouteKind::Auto,
+                reasons: vec![],
+                set_by_person: true,
+                basis: evidence.basis.clone(),
+            }),
+            false => Err(reasons),
+        }
     }
 
     pub fn is_decided_on(&self, basis: &RouteBasis) -> bool {
         &self.basis == basis
     }
+}
+
+/// Every rule that keeps a route human on this evidence.
+fn rules_applying(evidence: &RouteEvidence, limit: AutoMerge) -> Vec<RouteReason> {
+    evidence
+        .human_paths
+        .iter()
+        .map(|(file, glob)| RouteReason::HumanPath {
+            file: file.clone(),
+            glob: glob.clone(),
+        })
+        .collect()
 }
