@@ -6,9 +6,8 @@ use anyhow::anyhow;
 use chrono::{DateTime, Utc};
 
 use super::phase_instructions::{PhaseInstructions, PhaseInstructionsApi};
+use super::pull_request_watcher::{PullRequestWatcher, PullRequestWatcherApi};
 use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi, missing_mcp_server};
-use super::pull_request_watcher::PullRequestWatcher;
-use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi};
 use super::task_advancer::{TaskAdvancer, TaskAdvancerApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::agent::agent_exit::AgentExit;
@@ -117,15 +116,32 @@ impl TaskRunnerApi for TaskRunner {
 }
 
 impl TaskRunner {
-    /// Runs the task's phases while the next move is an agent's.
+    /// Runs the task's phases while the next move is an agent's, and
+    /// watches its pull request while it waits on it: a watch that leaves
+    /// it waiting on its pull request ends the run.
     fn drive(&self, found: Task, observer: &dyn RunObserver) -> Result<TaskRun, TaskError> {
         let mut task = found;
         let mut phases = vec![];
+        let mut ready = false;
         if task.waits_on_agent() {
             self.readiness.ensure_ready()?;
+            ready = true;
         }
         observer.run_accepted(&task.slug);
-        while task.waits_on_agent() {
+        loop {
+            if task.waits_on_pull_request() {
+                task = self.watcher.watch(&task.slug)?;
+                if task.waits_on_pull_request() {
+                    break;
+                }
+            }
+            if !task.waits_on_agent() {
+                break;
+            }
+            if !ready {
+                self.readiness.ensure_ready()?;
+                ready = true;
+            }
             let Some(run) = self.run_phase(&task, observer)? else {
                 break;
             };
@@ -395,15 +411,28 @@ mod tests {
     use crate::domain::config::factory_config::FactoryConfig;
     use crate::domain::config::phase_agent_config::PhaseAgentConfig;
     use crate::domain::config::phase_config::PhaseConfig;
+    use crate::domain::pull_request::checks_state::ChecksState;
     use crate::domain::pull_request::pull_request::PullRequest;
+    use crate::domain::pull_request::pull_request_review::PullRequestReview;
     use crate::domain::pull_request::pull_request_state::PullRequestState;
+    use crate::domain::review_comment::comment_author::CommentAuthor;
+    use crate::domain::review_comment::comment_id::CommentId;
+    use crate::domain::review_comment::comment_outcome::CommentOutcome;
+    use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
+    use crate::domain::review_comment::review_comment::ReviewComment;
     use crate::domain::services::gate_checker::GateChecker;
     use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
     use crate::domain::services::playbook_finder::PlaybookFinder;
     use crate::domain::services::route_decider::RouteDecider;
     use crate::domain::services::task_advancer::{TaskAdvancer, TaskAdvancerApi};
     use crate::domain::services::task_closer::TaskCloser;
+    use crate::domain::task::complexity::Complexity;
     use crate::domain::task::outcome::Outcome;
+    use crate::domain::task::review_wait::ReviewWait;
+    use crate::domain::task::risk_report::RiskReport;
+    use crate::domain::task::route::{Route, RouteBasis};
+    use crate::domain::task::route_kind::RouteKind;
+    use crate::domain::task::route_reason::RouteReason;
     use crate::domain::worktree::worktree::Worktree;
     use crate::infrastructure::repositories::claude_agent_runner::{
         AgentScript, InMemoryAgentRunner,
@@ -414,7 +443,7 @@ mod tests {
         FileTaskRepository, TaskRepository,
     };
     use crate::infrastructure::repositories::git_worktree_repository::{
-        InMemoryWorktreeRepository, WorktreeRepository,
+        FAKE_HEAD, InMemoryWorktreeRepository, WorktreeRepository,
     };
     use crate::infrastructure::repositories::github_pull_request_repository::{
         FakePullRequestRepository, PullRequestRepository,
@@ -424,9 +453,10 @@ mod tests {
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
-        after, clock, config_repository, finding_repository, playbook, playbook_repository,
-        playbooks_for_every_phase, question_repository, readiness_checker, reported_in, slug,
-        some_config, task_in, task_log_repository, task_repository,
+        REVIEW_HEAD, after, clock, config_repository, finding_repository, playbook,
+        playbook_repository, playbooks_for_every_phase, question_repository, readiness_checker,
+        reported_in, slug, some_config, some_review, task_in, task_log_repository,
+        task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";
@@ -442,7 +472,21 @@ mod tests {
             reports(tasks.clone(), Outcome::Done, None),
             reports(tasks.clone(), Outcome::Done, None),
         ]));
-        let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
+        let reviews = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            PullRequestReview {
+                checks: ChecksState::Pending,
+                ..some_review()
+            },
+        ));
+        let runner = task_runner_watching(
+            &dir,
+            tasks.clone(),
+            advancer,
+            agents.clone(),
+            &declared(),
+            reviews.clone(),
+        );
         let built = passed(
             in_worktree(Phase::Building),
             Phase::Building,
@@ -452,6 +496,12 @@ mod tests {
         let published = Task {
             pull_request_url: Some(PULL_REQUEST.to_string()),
             ..passed(verified.clone(), Phase::Publishing, Phase::Review)
+        };
+        let watched = Task {
+            waiting_for: Some(ReviewWait::Checks),
+            ..published
+                .clone()
+                .with_route(never_merges_alone(), clock().now())
         };
 
         let response = run(&runner);
@@ -464,10 +514,16 @@ mod tests {
                     phase_run(&dir, Phase::Verification, AgentExit::Completed, &verified),
                     phase_run(&dir, Phase::Publishing, AgentExit::Completed, &published),
                 ],
-                task: published.clone(),
+                task: watched.clone(),
             })
         );
-        assert_eq!(tasks.list().unwrap(), vec![published]);
+        assert_eq!(
+            (tasks.list().unwrap(), reviews.labels()),
+            (
+                vec![watched],
+                vec![(some_review().pull_request, RouteKind::Human)]
+            )
+        );
         assert_eq!(
             started(&agents),
             vec![
@@ -475,6 +531,76 @@ mod tests {
                 session(&dir, Phase::Verification),
                 session(&dir, Phase::Publishing),
             ]
+        );
+    }
+
+    #[test]
+    fn it_should_watch_a_task_in_review_and_run_its_revise_agent() {
+        let dir = TestFactoryDir::new();
+        let reviewing = Task {
+            pull_request_url: Some(PULL_REQUEST.to_string()),
+            route: Some(Route {
+                kind: RouteKind::Auto,
+                reasons: vec![],
+                set_by_person: true,
+                basis: RouteBasis {
+                    head: REVIEW_HEAD.to_string(),
+                    reports: 0,
+                },
+            }),
+            ..in_worktree(Phase::Review)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let reviews = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            PullRequestReview {
+                comments: vec![comment("r12")],
+                ..some_review()
+            },
+        ));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![revises(
+            &dir,
+            tasks.clone(),
+            reviews.clone(),
+        )]));
+        let runner = task_runner_watching(
+            &dir,
+            tasks.clone(),
+            advancer,
+            agents.clone(),
+            &declared(),
+            reviews,
+        );
+
+        let response = run(&runner).map(|run| {
+            let phases: Vec<(Phase, Option<AgentExit>)> = run
+                .phases
+                .iter()
+                .map(|phase| (phase.phase, phase.exit.clone()))
+                .collect();
+            (phases, run.task.phase, events_since(&reviewing, &run.task))
+        });
+
+        assert_eq!(
+            response,
+            Ok((
+                vec![(Phase::Revise, Some(AgentExit::Completed))],
+                Phase::Closed,
+                [
+                    "revise",
+                    "agent started",
+                    "reported done",
+                    "done",
+                    "merged outside"
+                ]
+                .map(String::from)
+                .to_vec(),
+            ))
+        );
+        assert_eq!(
+            (tasks.list().unwrap()[0].phase, started(&agents)),
+            (Phase::Closed, vec![session(&dir, Phase::Revise)])
         );
     }
 
@@ -1507,6 +1633,19 @@ mod tests {
         agents: Arc<InMemoryAgentRunner>,
         config: &FactoryConfig,
     ) -> TaskRunner {
+        let reviews = Arc::new(FakePullRequestRepository::empty());
+        task_runner_watching(dir, tasks, advancer, agents, config, reviews)
+    }
+
+    /// A runner whose watches read the task's pull request from `reviews`.
+    fn task_runner_watching(
+        dir: &TestFactoryDir,
+        tasks: Arc<FileTaskRepository>,
+        advancer: TaskAdvancer,
+        agents: Arc<InMemoryAgentRunner>,
+        config: &FactoryConfig,
+        reviews: Arc<FakePullRequestRepository>,
+    ) -> TaskRunner {
         let configs = config_repository(dir, config);
         let playbooks = PlaybookFinder::new(
             configs.clone(),
@@ -1517,6 +1656,7 @@ mod tests {
                     playbook(dir, "rust-build", Phase::Building),
                     playbook(dir, "rust-audit", Phase::Verification),
                     playbook(dir, "pr-with-evidence", Phase::Publishing),
+                    playbook(dir, "pr-revise", Phase::Revise),
                 ],
             ),
         );
@@ -1530,9 +1670,12 @@ mod tests {
         );
         let comments: Arc<dyn CommentRepository> =
             Arc::new(FileCommentRepository::new(dir.paths()));
-        let pull_requests: Arc<dyn PullRequestRepository> =
-            Arc::new(FakePullRequestRepository::empty());
-        let worktrees: Arc<dyn WorktreeRepository> = Arc::new(InMemoryWorktreeRepository::empty());
+        let pull_requests: Arc<dyn PullRequestRepository> = reviews;
+        let worktrees: Arc<dyn WorktreeRepository> = Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        ));
         let watcher = PullRequestWatcher::new(
             tasks.clone(),
             configs.clone(),
@@ -1584,7 +1727,7 @@ mod tests {
             PullRequest {
                 url: PULL_REQUEST.to_string(),
                 state: PullRequestState::Open,
-                head: String::new(),
+                head: FAKE_HEAD.to_string(),
             },
         ));
         let gate_checker = GateChecker::new(
@@ -1617,6 +1760,7 @@ mod tests {
             verification: PhaseConfig::with_playbook("rust-audit"),
             publishing: PhaseConfig::with_playbook("pr-with-evidence")
                 .with_check("ci green", "gh pr checks {task}"),
+            revise: PhaseConfig::with_playbook("pr-revise"),
             ..some_config()
         }
     }
@@ -1653,6 +1797,92 @@ mod tests {
                 .unwrap();
             AgentExit::Completed
         })
+    }
+
+    /// A revise agent that records an outcome for every comment of its
+    /// round and reports done with a low risk; meanwhile its pull request
+    /// is merged on GitHub.
+    fn revises(
+        dir: &TestFactoryDir,
+        tasks: Arc<FileTaskRepository>,
+        reviews: Arc<FakePullRequestRepository>,
+    ) -> AgentScript {
+        let comments = FileCommentRepository::new(dir.paths());
+        Box::new(move |session| {
+            for comment in comments.list(&session.slug).unwrap() {
+                let answered = ReviewComment {
+                    outcome: Some(CommentOutcome {
+                        kind: CommentOutcomeKind::Done,
+                        note: "renamed".to_string(),
+                        finding: None,
+                        question: None,
+                        follow_up: None,
+                        reply: None,
+                        at: clock().now(),
+                    }),
+                    ..comment
+                };
+                comments.save(&session.slug, &answered).unwrap();
+            }
+            let risk = RiskReport {
+                complexity: Complexity::Low,
+                reason: "a rename".to_string(),
+                deploy_steps: false,
+                manual_rollback: false,
+            };
+            OutcomeReporter::new(tasks.clone(), clock())
+                .report(&session.slug, Outcome::Done, None, Some(risk))
+                .unwrap();
+            let merged = PullRequestReview {
+                pull_request: PullRequest {
+                    state: PullRequestState::Merged,
+                    ..some_review().pull_request
+                },
+                ..some_review()
+            };
+            reviews.change_review(&session.slug, merged);
+            AgentExit::Completed
+        })
+    }
+
+    /// A comment of alice on the pull request, waiting for an outcome.
+    fn comment(id: &str) -> ReviewComment {
+        ReviewComment {
+            id: CommentId::new(id).unwrap(),
+            author: CommentAuthor {
+                login: "alice".to_string(),
+                bot: false,
+            },
+            path: None,
+            line: None,
+            body: "rename this".to_string(),
+            created_at: clock().now(),
+            from_factory: false,
+            round: None,
+            outcome: None,
+        }
+    }
+
+    /// The route the factory decides for a pull request in a project whose
+    /// `auto_merge` is `never`, as the tests' is.
+    fn never_merges_alone() -> Route {
+        Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::AutoMergeNever],
+            set_by_person: false,
+            basis: RouteBasis {
+                head: REVIEW_HEAD.to_string(),
+                reports: 0,
+            },
+        }
+    }
+
+    /// The history events of `after` that `before` did not have.
+    fn events_since(before: &Task, after: &Task) -> Vec<String> {
+        after.history[before.history.len()..]
+            .iter()
+            .map(|entry| entry.event.clone())
+            .collect()
     }
 
     /// An agent that ends without telling the factory anything.

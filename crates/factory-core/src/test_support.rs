@@ -319,6 +319,7 @@ pub fn with_playbooks(config: FactoryConfig) -> FactoryConfig {
         building: PhaseConfig::with_playbook("rust-build"),
         verification: PhaseConfig::with_playbook("rust-audit"),
         publishing: PhaseConfig::with_playbook("pr-with-evidence"),
+        revise: PhaseConfig::with_playbook("pr-revise"),
         ..config
     }
 }
@@ -333,6 +334,7 @@ pub fn playbooks_for_every_phase(dir: &TestFactoryDir) -> Arc<FilePlaybookReposi
             playbook(dir, "rust-build", Phase::Building),
             playbook(dir, "rust-audit", Phase::Verification),
             playbook(dir, "pr-with-evidence", Phase::Publishing),
+            playbook(dir, "pr-revise", Phase::Revise),
         ],
     )
 }
@@ -408,12 +410,18 @@ pub fn ready() -> ReadinessView {
 pub fn without_playbooks() -> ReadinessView {
     ReadinessView {
         ready: false,
-        missing: ["planning", "building", "verification", "publishing"]
-            .map(|phase| {
-                format!(
-                    "no playbook declared for {phase}; set `playbook` under [{phase}] in the config"
-                )
-            })
-            .to_vec(),
+        missing: [
+            "planning",
+            "building",
+            "verification",
+            "publishing",
+            "revise",
+        ]
+        .map(|phase| {
+            format!(
+                "no playbook declared for {phase}; set `playbook` under [{phase}] in the config"
+            )
+        })
+        .to_vec(),
     }
 }

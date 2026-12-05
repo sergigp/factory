@@ -104,7 +104,11 @@ impl Phase {
     pub fn has_playbook(self) -> bool {
         matches!(
             self,
-            Phase::Planning | Phase::Building | Phase::Verification | Phase::Publishing
+            Phase::Planning
+                | Phase::Building
+                | Phase::Verification
+                | Phase::Publishing
+                | Phase::Revise
         )
     }
 

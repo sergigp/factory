@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const FAKES = join(dirname(fileURLToPath(import.meta.url)), '..', 'fakes')
 const PROJECT = 'todo-cli'
-const PHASES = ['planning', 'building', 'verification', 'publishing']
+const PHASES = ['planning', 'building', 'verification', 'publishing', 'revise']
 const READY_MS = 30_000
 const STOP_MS = 15_000
 
@@ -108,6 +108,8 @@ class Factory {
       'playbook = "verification"',
       '[publishing]',
       'playbook = "publishing"',
+      '[revise]',
+      'playbook = "revise"',
       '[commands]',
       'test = "test -f feature.txt"',
     ]

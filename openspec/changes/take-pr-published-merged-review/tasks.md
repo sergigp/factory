@@ -75,8 +75,8 @@
 - [x] `it_should_block_a_task_in_review_at_the_round_cap`: `max_rounds`.
 - [x] `it_should_start_a_round_again_once_a_capped_task_is_answered`.
 - [x] `it_should_fail_a_watch_and_change_nothing_if_gh_fails`.
-- [ ] `it_should_run_every_phase_until_the_pull_request_is_open` (task_runner.rs, changed to end in review after one watch).
-- [ ] `it_should_watch_a_task_in_review_and_run_its_revise_agent`: `drive` loop with `waits_on_pull_request`.
+- [x] `it_should_run_every_phase_until_the_pull_request_is_open` (task_runner.rs, changed to end in review after one watch).
+- [x] `it_should_watch_a_task_in_review_and_run_its_revise_agent`: `drive` loop with `waits_on_pull_request`.
 - [ ] `it_should_watch_a_task_in_review_when_its_watch_is_due` (scheduler/tests.rs).
 - [ ] `it_should_not_watch_a_task_watched_less_than_poll_secs_ago`.
 - [ ] `it_should_start_a_revise_agent_after_a_watch_sends_a_task_to_revise`.

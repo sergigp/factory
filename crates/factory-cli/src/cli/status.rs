@@ -313,6 +313,7 @@ mod tests {
             building: PhaseConfig::with_playbook("rust-build"),
             verification: PhaseConfig::with_playbook("rust-audit"),
             publishing: PhaseConfig::with_playbook("pr-with-evidence"),
+            revise: PhaseConfig::with_playbook("pr-revise"),
             ..some_config()
         };
         config_repository(&dir, &declared);
@@ -323,6 +324,7 @@ mod tests {
                 playbook(&dir, "rust-build", Phase::Building),
                 playbook(&dir, "rust-audit", Phase::Verification),
                 playbook(&dir, "pr-with-evidence", Phase::Publishing),
+                playbook(&dir, "pr-revise", Phase::Revise),
             ],
         );
 
@@ -349,7 +351,7 @@ mod tests {
                 path("rust-audit"),
                 path("pr-with-evidence"),
                 (None, None),
-                (None, None),
+                path("pr-revise"),
                 (None, None),
                 (None, None),
                 (None, None),

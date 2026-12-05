@@ -224,6 +224,8 @@ mod tests {
                 "no playbook declared for publishing; set `playbook` under [publishing] in the \
                  config"
                     .to_string(),
+                "no playbook declared for revise; set `playbook` under [revise] in the config"
+                    .to_string(),
             ]))
         );
     }

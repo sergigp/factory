@@ -286,6 +286,13 @@ impl FakePullRequestRepository {
         }
     }
 
+    /// What the next watches read of the task's pull request, as when
+    /// someone acts on it on GitHub.
+    pub fn change_review(&self, slug: &TaskSlug, review: PullRequestReview) {
+        self.reviews.lock().unwrap().retain(|(of, _)| of != slug);
+        self.reviews.lock().unwrap().push((slug.clone(), review));
+    }
+
     /// `merge` fails with `problem`.
     pub fn failing_merge(self, problem: &str) -> Self {
         Self {

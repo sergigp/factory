@@ -4001,7 +4001,8 @@ const NOT_READY: &str = "project 'repository' is not ready: no playbook declared
                          building; set `playbook` under [building] in the config; no playbook \
                          declared for verification; set `playbook` under [verification] in the \
                          config; no playbook declared for publishing; set `playbook` under \
-                         [publishing] in the config";
+                         [publishing] in the config; no playbook declared for revise; set \
+                         `playbook` under [revise] in the config";
 
 /// A line of a session log where the agent spoke.
 const ASSISTANT_LINE: &str = r#"{"type":"assistant","message":{"content":[]}}"#;
