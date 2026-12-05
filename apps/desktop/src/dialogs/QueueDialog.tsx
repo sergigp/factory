@@ -1,11 +1,45 @@
-import type { ProjectBoard } from "../api/factory";
+import type { ProjectBoard, SchedulerStatus } from "../api/factory";
+import { useScheduler } from "../app/useBoard";
+import { queuedTaskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
 
 /** The scheduler's runs and queue, across every project; queued rows reorder by drag and drop or buttons. */
-export function QueueDialog({ onClose }: { projects: ProjectBoard[]; onClose(): void }) {
+export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; onClose(): void }) {
+  const scheduler = useScheduler();
+
   return (
-    <Dialog title="Queue" onClose={onClose}>
-      {null}
+    <Dialog title="Queue" subtitle="Agents take these tasks in this order, across every project" onClose={onClose}>
+      {scheduler.status === "loaded" && <Queue status={scheduler.value} projects={projects} />}
     </Dialog>
+  );
+}
+
+function Queue({ status, projects }: { status: SchedulerStatus; projects: ProjectBoard[] }) {
+  const heading = (entry: { project: string; task: string }) =>
+    `${entry.project} · ${queuedTaskHeading(projects, entry.project, entry.task)}`;
+  return (
+    <>
+      {status.running.length > 0 && (
+        <section className="stack">
+          <h2>At work</h2>
+          <ul className="queue" aria-label="At work">
+            {status.running.map((entry) => (
+              <li key={`${entry.project}/${entry.task}`}>{heading(entry)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="stack">
+        <h2>Waiting</h2>
+        <ol className="queue" aria-label="Waiting">
+          {status.queue.map((entry, place) => (
+            <li key={`${entry.project}/${entry.task}`} className="queue-row">
+              <span className="queue-place">{place + 1}</span>
+              <span className="queue-task">{heading(entry)}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </>
   );
 }

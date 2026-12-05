@@ -115,8 +115,9 @@ export function queueLabel(status: SchedulerStatus | null): string {
 }
 
 /** The title of a task of the board, or its slug when the board does not know it. */
-export function queuedTaskHeading(_projects: readonly ProjectBoard[], _project: string, slug: string): string {
-  return slug;
+export function queuedTaskHeading(projects: readonly ProjectBoard[], project: string, slug: string): string {
+  const task = projects.find((candidate) => candidate.name === project)?.tasks.find((candidate) => candidate.slug === slug);
+  return task === undefined ? slug : taskHeading(task);
 }
 
 export function needOf(

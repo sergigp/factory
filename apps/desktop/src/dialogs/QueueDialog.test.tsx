@@ -1,0 +1,48 @@
+import { screen, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import type { ProjectBoard, SchedulerStatus } from "../api/factory";
+import { boardProject, theFake } from "../test-support/fake-board";
+import { renderInApp } from "../test-support/render-in-app";
+import { QueueDialog } from "./QueueDialog";
+
+it("should list the tasks at work and the queue in order, each with its project", async () => {
+  theFake().setScheduler({
+    running: [{ project: "todo-cli", task: "export-list-as-json" }],
+    queue: [queued("todo-cli", "add-due-dates"), queued("yarrtube", "retry-failed-downloads"), queued("api", "fix-login")],
+    usage_limit_resets_at: null,
+  });
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  const dialog = screen.getByRole("dialog", { name: "Queue" });
+  const waiting = await within(dialog).findByRole("list", { name: "Waiting" });
+  expect([
+    within(dialog).getByText("Agents take these tasks in this order, across every project").tagName,
+    within(within(dialog).getByRole("list", { name: "At work" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+    rows(waiting),
+  ]).toEqual([
+    "P",
+    ["todo-cli · A --json flag on the list command, for scripts."],
+    [
+      "1 todo-cli · Set a due date on a todo and see what is overdue.",
+      "2 yarrtube · Retry a failed download three times before giving up.",
+      "3 api · fix-login",
+    ],
+  ]);
+});
+
+function queued(project: string, task: string, more: Partial<SchedulerStatus["queue"][number]> = {}): SchedulerStatus["queue"][number] {
+  return { project, task, paused: false, problem: null, ...more };
+}
+
+async function allProjects(): Promise<ProjectBoard[]> {
+  return [await boardProject("todo-cli"), await boardProject("yarrtube"), await boardProject("dotfiles")];
+}
+
+/** Each queued row as "<place> <what it says>". */
+function rows(list: HTMLElement): string[] {
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => `${item.querySelector(".queue-place")?.textContent} ${item.querySelector(".queue-task")?.textContent}`);
+}
