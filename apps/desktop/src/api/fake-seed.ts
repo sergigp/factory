@@ -97,7 +97,7 @@ export function seedProjects(now: Date): FakeProject[] {
         sessions: [
           { at: ago(44), phase: "building", log: "logs/20261201T112100-building.jsonl", ended: "the agent ended", seconds: 1680, outcome: "done", usage: null },
           { at: ago(16), phase: "building", log: "logs/20261201T114900-building.jsonl", ended: "the agent ended", seconds: 540, outcome: "done", usage: null },
-          { at: ago(4), phase: "building", log: "logs/20261201T115800-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null, usage: null },
+          { at: ago(4), phase: "building", log: "20261201T115800Z-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null, usage: null },
         ],
         history: [
           entry(days(2), "created", "backlog", "backlog"),

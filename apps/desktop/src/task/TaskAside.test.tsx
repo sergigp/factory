@@ -66,6 +66,19 @@ it("should open the log of a history entry", async () => {
   ]);
 });
 
+it("should show the transcript of the log a history entry names", async () => {
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+  const stalled = within(history())
+    .getAllByRole("listitem")
+    .find((entry) => within(entry).queryByRole("button", { name: "Open log" }))!;
+
+  await user.click(within(stalled).getByRole("button", { name: "Open log" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Agent session" });
+  expect(await within(dialog).findByText("1m 15s · 3 turns · $0.42")).toBeInTheDocument();
+});
+
 it("should date a history entry from another day", async () => {
   vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
   onTestFinished(() => {
