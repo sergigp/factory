@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
+use crate::views::attachment_view::AttachmentView;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_progress_view::PlanProgressView;
 
@@ -28,6 +29,10 @@ pub struct TaskView {
     /// Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task_dir: Option<String>,
+    /// The task's images, in the order attached. Only `factory status`
+    /// fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<AttachmentView>>,
     /// The file with the instructions the phase's agent follows. Only
     /// `factory status` fills it in, for a phase where an agent works.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,6 +96,7 @@ impl From<Task> for TaskView {
             problem: None,
             branch: task.branch(),
             task_dir: None,
+            attachments: None,
             playbook: None,
             playbook_problem: None,
             plan: None,
@@ -189,6 +195,10 @@ impl fmt::Display for TaskView {
         if let Some(task_dir) = &self.task_dir {
             writeln!(f, "  task files:   {task_dir}")?;
         }
+        self.attachments
+            .iter()
+            .flatten()
+            .try_for_each(|attachment| writeln!(f, "  attachment:   {}", attachment.path))?;
         if let Some(plan) = &self.plan {
             writeln!(f, "  plan:         {plan}")?;
         }
@@ -387,6 +397,54 @@ mod tests {
              \x20 agent:        running\n\
              \x20 next:         factory answer add-due-dates \"<comment>\"\n\
              \x20 next:         factory cancel add-due-dates\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_an_attachment_line_per_image_after_the_task_files() {
+        let image = |name: &str| AttachmentView {
+            name: name.to_string(),
+            media_type: "image/png".to_string(),
+            bytes: 4,
+            path: format!("/home/me/.factory/todo-cli/tasks/add-due-dates/attachments/{name}"),
+        };
+        let views = [
+            Some(vec![image("01-bug.png"), image("02-mockup.png")]),
+            Some(vec![]),
+            None,
+        ]
+        .map(|attachments| {
+            TaskView {
+                branch: None,
+                round_cap: None,
+                next_steps: vec![],
+                task_dir: Some("/home/me/.factory/todo-cli/tasks/add-due-dates".to_string()),
+                plan: Some("openspec/changes/add-due-dates".to_string()),
+                attachments,
+                ..task()
+            }
+            .to_string()
+        });
+
+        let without = "add-due-dates  [building]\n\
+                       \x20 description:  Add due dates\n\
+                       \x20 task files:   /home/me/.factory/todo-cli/tasks/add-due-dates\n\
+                       \x20 plan:         openspec/changes/add-due-dates\n\
+                       \x20 waits on:     agent\n";
+        assert_eq!(
+            views,
+            [
+                "add-due-dates  [building]\n\
+                 \x20 description:  Add due dates\n\
+                 \x20 task files:   /home/me/.factory/todo-cli/tasks/add-due-dates\n\
+                 \x20 attachment:   /home/me/.factory/todo-cli/tasks/add-due-dates/attachments/01-bug.png\n\
+                 \x20 attachment:   /home/me/.factory/todo-cli/tasks/add-due-dates/attachments/02-mockup.png\n\
+                 \x20 plan:         openspec/changes/add-due-dates\n\
+                 \x20 waits on:     agent\n",
+                without,
+                without,
+            ]
+            .map(String::from)
         );
     }
 

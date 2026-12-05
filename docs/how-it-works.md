@@ -217,7 +217,7 @@ flowchart TD
     end
     session["claude -p, cwd = the worktree<br/>empty context, allowlisted tools"]
     subgraph reads["What the agent then reads by itself"]
-        status["factory status --json<br/>note, comment, failed checks"]
+        status["factory status --json<br/>note, comment, failed checks, attachments"]
         pb["The playbook file<br/>how this project does the phase"]
         questions["factory question list<br/>your answers"]
         work["The plan and the code<br/>in the worktree"]
@@ -283,6 +283,8 @@ The checks are all run by the binary, in the worktree, when an outcome of `done`
 
 After each of them except the last, the server starts the agents again by itself. `factory list --waiting` shows every task that waits on you, and `factory scheduler status` every task that waits on an agent.
 
+**Images.** A screenshot often says more than the description: `--image <path>` on `factory add`, `factory answer` and `factory feedback` (repeat it for more), or paste, drop or pick them in the board's New task dialog, in the comment of an answer and in the plan's feedback. PNG, JPEG, GIF and WebP, at most 10 MiB each. An image can be attached only while the task waits on you (in the backlog, ready-to-build, or blocked), never while an agent works: it is kept in the task's folder, under `attachments/`, and never in its worktree. `factory status <task>` lists them, one `attachment:` line each, and `--json` as `attachments`, each with its `name`, `media_type`, `bytes` and absolute `path`: the agents open each `path` and look at it with the description.
+
 ## Where things are
 
 ```
@@ -300,6 +302,7 @@ After each of them except the last, the server starts the agents again by itself
         questions.json                 what the task asked, and your answers
         findings.json                  what verification found
         exploration.md                 planning's notes
+        attachments/<NN>-<stem>.<ext>  the images you attached, numbered in the order attached (none: no folder)
         logs/factory.jsonl             what the factory did with the task: runs that failed, sessions' ends, gate rounds
         logs/agents/<time>-<phase>.jsonl  what each agent printed, one file per session
     worktrees/<slug>/                  the task's checkout, on branch <slug>

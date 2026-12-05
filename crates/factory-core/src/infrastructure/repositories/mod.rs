@@ -1,5 +1,6 @@
 pub mod claude_agent_runner;
 pub mod claude_app_agent;
+pub mod file_attachment_repository;
 pub mod file_finding_repository;
 pub mod file_plan_repository;
 pub mod file_playbook_repository;

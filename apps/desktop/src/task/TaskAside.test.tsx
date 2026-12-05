@@ -150,6 +150,74 @@ it("should send the plan back with feedback", async () => {
   expect([detail.task.phase, detail.history[detail.history.length - 1]?.note]).toEqual(["planning", "Accept words like tomorrow"]);
 });
 
+it("should send feedback with the images picked", async () => {
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+
+  await user.type(screen.getByLabelText("Or send it back"), "Like this mockup");
+  await user.upload(within(aside()).getByLabelText("Add images"), image("mockup.png"));
+  await user.click(screen.getByRole("button", { name: "Send feedback, plan again" }));
+
+  expect(await screen.findByText("Feedback sent. The task is back in Planning.")).toHaveRole("status");
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  expect([detail.task.phase, detail.attachments.map((attachment) => attachment.name)]).toEqual(["planning", ["01-mockup.png"]]);
+});
+
+it("should answer a blocked task with the images picked", async () => {
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.upload(within(aside()).getByLabelText("Add images"), image("error.png"));
+  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
+
+  expect(await screen.findByText("Answer sent. An agent resumed building.")).toHaveRole("status");
+  const detail = await theFake().task("todo-cli", "shell-completions");
+  expect([detail.task.blocked, detail.attachments.map((attachment) => attachment.name)]).toEqual([null, ["01-error.png"]]);
+});
+
+it("should keep the comment and the images if an image is refused", async () => {
+  theFake().refuse("attach", new Refusal("cannot attach images to a task in building"));
+  const user = await renderApp();
+  await openTask(user, COMPLETIONS);
+
+  await user.type(screen.getByLabelText("Comment for the agent (optional)"), "See the error");
+  await user.upload(within(aside()).getByLabelText("Add images"), image("error.png"));
+  await user.click(screen.getByRole("button", { name: "Answer and resume building" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("cannot attach images to a task in building");
+  expect([
+    screen.getByLabelText("Comment for the agent (optional)"),
+    within(aside()).getAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt")),
+    (await boardTask("shell-completions")).blocked,
+  ]).toEqual([expect.objectContaining({ value: "See the error" }), ["error.png"], expect.any(String)]);
+});
+
+it("should show the task's images beside it", async () => {
+  await theFake().attach("todo-cli", "add-due-dates", image("bug.png"));
+  await theFake().attach("todo-cli", "add-due-dates", new File([new Uint8Array([1, 2])], "mockup.jpg", { type: "image/jpeg" }));
+  const [withImages, without] = await Promise.all([theFake().task("todo-cli", "add-due-dates"), theFake().task("todo-cli", "archive-done-todos")]);
+  const first = renderInApp(<TaskAside detail={withImages} readiness={READY} onDone={() => {}} />);
+  const images = within(aside()).getByRole("list", { name: "Images" });
+  await waitFor(() => expect(within(images).getAllByRole("img").map((shown) => shown.getAttribute("src"))).toEqual([expect.stringMatching(/^blob:/), expect.stringMatching(/^blob:/)]));
+  const shown = within(images).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+  first.unmount();
+
+  renderInApp(<TaskAside detail={without} readiness={READY} onDone={() => {}} />);
+
+  expect([shown, within(aside()).queryByRole("list", { name: "Images" })]).toEqual([["Open 01-bug.png", "Open 02-mockup.jpg"], null]);
+});
+
+it("should open an image at full size", async () => {
+  await theFake().attach("todo-cli", "add-due-dates", image("bug.png"));
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+
+  await user.click(await within(aside()).findByRole("button", { name: "Open 01-bug.png" }));
+
+  const dialog = screen.getByRole("dialog", { name: "01-bug.png" });
+  await waitFor(() => expect(within(dialog).getByRole("img", { name: "01-bug.png" })).toHaveAttribute("src", expect.stringMatching(/^blob:/)));
+});
+
 it("should fail to approve the plan if the factory refuses, and stay on the task", async () => {
   theFake().refuse("build", new Refusal("the plan does not validate: openspec validate failed"));
   const user = await renderApp();
@@ -552,6 +620,10 @@ function usageCosts(): [string, string | null][] {
 /** The side's section headings, in order. */
 function headings(): string[] {
   return within(aside()).getAllByRole("heading").map((heading) => heading.textContent ?? "");
+}
+
+function image(name: string): File {
+  return new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
 }
 
 /** What the move section of the side says, line by line. */

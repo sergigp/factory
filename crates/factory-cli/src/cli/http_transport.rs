@@ -15,6 +15,7 @@ use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::shared::errors::INTERNAL;
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::config_view::ConfigView;
 use factory_core::views::finding_view::{FindingListView, FindingView};
 use factory_core::views::gate_view::GateView;
@@ -137,6 +138,16 @@ impl Transport for HttpTransport {
                 INVALID_INPUT,
                 "only the factory server titles tasks",
             )),
+            Command::Attach {
+                task,
+                name,
+                media_type,
+                content,
+            } => self.send_image(
+                on(&task, "/attachments").query("name", &name),
+                &media_type,
+                &content,
+            ),
         }
     }
 
@@ -199,6 +210,11 @@ impl Transport for HttpTransport {
             Query::Log { task, name } => {
                 self.send::<LogView>(on(&task, "/logs").query("name", &name), NO_BODY)
             }
+            // No verb reads an image: agents open its path, people the board.
+            Query::Attachment { .. } => Err(CliError::new(
+                INVALID_INPUT,
+                "the command line reads no image; open the path `factory status` gives",
+            )),
         }
     }
 
@@ -326,6 +342,22 @@ impl HttpTransport {
         Ok(self.call::<T>(request, body)?.into())
     }
 
+    /// Sends the bytes with their `Content-Type`; the answer is an
+    /// `AttachmentView`.
+    fn send_image(
+        &self,
+        request: ureq::Request,
+        media_type: &str,
+        content: &[u8],
+    ) -> Result<Reply, CliError> {
+        let answer = request.set("Content-Type", media_type).send_bytes(content);
+        let view = self
+            .answered(answer)?
+            .into_json::<AttachmentView>()
+            .map_err(|error| self.unreadable(error))?;
+        Ok(view.into())
+    }
+
     /// Sends a request and reads its answer: the view, or the refusal the
     /// server answered with.
     fn call<T: DeserializeOwned>(
@@ -445,8 +477,8 @@ mod tests {
     use crate::cli::in_process_transport::InProcessTransport;
     use crate::cli::server_address::AddressSource;
     use crate::cli::test_support::{
-        clock, initialise_project, ports, ready_for_agents, reported_in, some_task, task_in,
-        task_repository, without_playbooks,
+        SLUG, clock, config_repository, initialise_project, ports, ready_for_agents, reported_in,
+        slug, some_config, some_task, task_in, task_repository, without_playbooks,
     };
     use factory_core::api::Api;
     use factory_core::api::command::{
@@ -615,6 +647,36 @@ mod tests {
             configs.find().unwrap(),
             Some(FactoryConfig::initial(dir.paths().root()))
         );
+    }
+
+    #[test]
+    fn it_should_attach_an_image_through_a_server() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        task_repository(&dir, &[some_task()]);
+        let server = serve(api(&dir));
+        let attached = dir.paths().attachments_dir(&slug()).join("01-bug.png");
+
+        let response = transport(&server).execute(
+            &here(&dir),
+            Command::Attach {
+                task: SLUG.to_string(),
+                name: "bug.png".to_string(),
+                media_type: "image/png".to_string(),
+                content: vec![1, 2, 3],
+            },
+        );
+
+        assert_eq!(
+            response,
+            Ok(Reply::Attachment(AttachmentView {
+                name: "01-bug.png".to_string(),
+                media_type: "image/png".to_string(),
+                bytes: 3,
+                path: attached.display().to_string(),
+            }))
+        );
+        assert_eq!(std::fs::read(attached).unwrap(), vec![1, 2, 3]);
     }
 
     /// The same commands on two factories that start alike, one through a
@@ -862,6 +924,12 @@ mod tests {
             Command::FindingFixed {
                 task: task(),
                 ids: vec!["F1".to_string()],
+            },
+            Command::Attach {
+                task: task(),
+                name: "bug.png".to_string(),
+                media_type: "image/png".to_string(),
+                content: vec![1, 2, 3],
             },
         ]
     }

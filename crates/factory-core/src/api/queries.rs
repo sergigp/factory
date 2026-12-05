@@ -9,6 +9,7 @@ use super::reply::Reply;
 use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::project::project::Project;
+use crate::domain::services::attachment_finder::AttachmentFinderApi;
 use crate::domain::services::config_finder::ConfigFinderApi;
 use crate::domain::services::finding_finder::FindingFinderApi;
 use crate::domain::services::gate_checker::GateCheckerApi;
@@ -26,6 +27,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::infrastructure::shared::text_files;
+use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
 use crate::views::gate_view::GateView;
@@ -61,6 +63,7 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Timeline { task } => Ok(timeline(services, task)?.into()),
         Query::Logs { task } => Ok(logs(services, task)?.into()),
         Query::Log { task, name } => Ok(log(services, task, name)?.into()),
+        Query::Attachment { task, name } => Ok(attachment(services, task, name)?.into()),
     }
 }
 
@@ -121,8 +124,16 @@ fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
     let (playbook, playbook_problem) =
         shown_playbook(services.playbook_finder.find(summary.task.phase));
     let decide = decide_step(services, &summary.task)?;
+    let attachments_dir = services.paths.attachments_dir(&slug);
+    let attachments = services
+        .attachment_finder
+        .list(&slug)?
+        .into_iter()
+        .map(|attachment| AttachmentView::new(attachment, &attachments_dir))
+        .collect();
     let view = TaskView {
         task_dir: Some(services.paths.task_dir(&slug).display().to_string()),
+        attachments: Some(attachments),
         plan: plan_in_worktree(services, &summary.task),
         playbook,
         playbook_problem,
@@ -215,6 +226,22 @@ fn log(services: &Services, task: String, name: String) -> Result<LogView, ApiEr
     Ok(LogView {
         content: text_files::read(&dir.join(&name))?,
         name,
+    })
+}
+
+/// Only an image the task lists can be read, so a name never leads outside
+/// the task's attachments.
+fn attachment(
+    services: &Services,
+    task: String,
+    name: String,
+) -> Result<AttachmentContentView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    let (attachment, content) = services.attachment_finder.read(&slug, &name)?;
+    Ok(AttachmentContentView {
+        name: attachment.name.to_string(),
+        media_type: attachment.media_type().to_string(),
+        content,
     })
 }
 

@@ -1298,6 +1298,75 @@ textarea.input {
   transform: translateX(-50%);
 }
 
+/* Images attached to a task */
+
+.hidden {
+  display: none;
+}
+
+.image-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.image-drop .image-pick {
+  align-self: flex-start;
+}
+
+.image-problem {
+  color: var(--danger-text);
+}
+
+.thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.thumbnails li {
+  position: relative;
+}
+
+.thumbnail {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.thumbnails .remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.thumbnail-button {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.full-image {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  margin: 0 auto;
+}
+
 @media (max-width: 900px) {
   .split {
     flex-direction: column;

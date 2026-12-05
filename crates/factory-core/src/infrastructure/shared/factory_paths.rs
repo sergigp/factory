@@ -100,6 +100,11 @@ impl FactoryPaths {
         self.task_dir(slug).join("questions.json")
     }
 
+    /// The images attached to the task, next to its record.
+    pub fn attachments_dir(&self, slug: &TaskSlug) -> PathBuf {
+        self.task_dir(slug).join("attachments")
+    }
+
     /// The task's logs: the factory's and its agents'.
     pub fn logs_dir(&self, slug: &TaskSlug) -> PathBuf {
         self.task_dir(slug).join("logs")

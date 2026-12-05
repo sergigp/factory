@@ -86,6 +86,7 @@ export function createHttpFactory(
         history,
         plan_files: plan.files.map((file) => ({ path: file.path, markdown: file.content })),
         sessions: timeline.entries.flatMap(sessionOf),
+        attachments: task.attachments ?? [],
       };
     },
     add: (project, description, slug) => ask<Task>("POST", ofProject(project, "/tasks"), { description, slug }),
@@ -98,6 +99,24 @@ export function createHttpFactory(
     cancel: (project, slug, discardWork) => act(project, slug, "cancel", { force: discardWork }),
     remove: async (project, slug) => {
       await ask("DELETE", ofTask(project, slug));
+    },
+    attach: async (project, slug, image) => {
+      const route = ofTask(project, slug, "/attachments");
+      const response = await reachWith(address, send, { ...route, query: { ...route.query, name: image.name } }, {
+        method: "POST",
+        headers: { "content-type": image.type },
+        body: image,
+      });
+      if (!response.ok) {
+        throw await refusal(response);
+      }
+    },
+    attachment: async (project, slug, name) => {
+      const response = await reachWith(address, send, ofTask(project, slug, `/attachments/${encodeURIComponent(name)}`), { method: "GET" });
+      if (!response.ok) {
+        throw await refusal(response);
+      }
+      return response.blob();
     },
     run: (project, slug) => act(project, slug, "run"),
     gate: async (project, slug) => (await get<{ checks: GateCheck[] }>(ofTask(project, slug, "/gate"))).checks,
@@ -137,12 +156,17 @@ export function createHttpFactory(
 }
 
 async function reach(address: string, send: Fetch, method: string, route: Route, body: unknown): Promise<Response> {
+  return reachWith(address, send, route, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/** One request as it is given, or why the server could not be reached. */
+async function reachWith(address: string, send: Fetch, route: Route, init: RequestInit): Promise<Response> {
   try {
-    return await send(urlOf(address, route), {
-      method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    return await send(urlOf(address, route), init);
   } catch {
     throw new Error(`the factory server at ${address} does not answer. Is \`factory serve\` running there? Its address is in Settings.`);
   }

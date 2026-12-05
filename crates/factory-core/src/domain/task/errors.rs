@@ -45,6 +45,9 @@ pub enum TaskError {
     /// code `title-failed`
     #[error("no title could be made: {0}")]
     Untitled(anyhow::Error),
+    /// code `attachment-not-found`
+    #[error("attachment '{name}' not found for task '{slug}'")]
+    AttachmentNotFound { slug: TaskSlug, name: String },
     #[error(transparent)]
     Infrastructure(#[from] anyhow::Error),
 }
@@ -93,6 +96,7 @@ impl ErrorCode for TaskError {
             Self::AlreadyRunning(_) => "already-running",
             Self::NotInitialised => "not-initialised",
             Self::Untitled(_) => "title-failed",
+            Self::AttachmentNotFound { .. } => "attachment-not-found",
             Self::Infrastructure(_) => INTERNAL,
         }
     }
@@ -149,6 +153,10 @@ mod tests {
             TaskError::AlreadyRunning(slug()),
             TaskError::NotInitialised,
             TaskError::Untitled(anyhow::anyhow!("not logged in")),
+            TaskError::AttachmentNotFound {
+                slug: slug(),
+                name: "09-nothing.png".to_string(),
+            },
             TaskError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
@@ -173,6 +181,7 @@ mod tests {
                 "already-running",
                 "not-initialised",
                 "title-failed",
+                "attachment-not-found",
                 "internal",
             ]
         );

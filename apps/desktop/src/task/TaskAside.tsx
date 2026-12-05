@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { factory } from "../api/current-factory";
 import type { Readiness, Task, TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { ImageDrop } from "../app/ImageDrop";
 import { approvePlan, sendAnswer, sendFeedback, startPlanning } from "../app/moves";
 import { openInEditor } from "../app/open-outside";
 import { clock, timeInPhase, useNow } from "../app/time";
@@ -10,6 +11,7 @@ import { MissingItems } from "../board/ProjectNotReady";
 import { PublishedActions } from "../board/TaskCard";
 import { UsageSection } from "./UsageSection";
 import { agentStatus, historyLine, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import { TaskImages } from "./TaskImages";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
@@ -107,6 +109,8 @@ export function TaskAside({
           </div>
         )}
       </section>
+
+      <TaskImages slug={task.slug} attachments={detail.attachments} />
 
       <UsageSection sessions={detail.sessions} />
 
@@ -232,6 +236,7 @@ function Description({ task, text, setText }: { task: Task; text: string | null;
 function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
   const app = useApp();
   const [text, setText] = useState("");
+  const [images, setImages] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
   const move = async (work: () => Promise<void>, said: string) => {
@@ -253,19 +258,21 @@ function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
       <label htmlFor="verdict-feedback" className="strong">
         Or send it back
       </label>
-      <textarea
-        id="verdict-feedback"
-        className="input"
-        rows={3}
-        placeholder="What should change in the plan?"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
+      <ImageDrop images={images} onChange={setImages} disabled={busy}>
+        <textarea
+          id="verdict-feedback"
+          className="input"
+          rows={3}
+          placeholder="What should change in the plan?"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </ImageDrop>
       <button
         type="button"
         className="button"
         disabled={busy || text.trim() === ""}
-        onClick={() => move(() => sendFeedback(app.project, slug, text), "Feedback sent. The task is back in Planning.")}
+        onClick={() => move(() => sendFeedback(app.project, slug, text, images), "Feedback sent. The task is back in Planning.")}
       >
         Send feedback, plan again
       </button>
@@ -276,11 +283,12 @@ function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
 function Comment({ slug, phase, onDone }: { slug: string; phase: string; onDone(): void }) {
   const app = useApp();
   const [comment, setComment] = useState("");
+  const [images, setImages] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
   const send = async () => {
     setBusy(true);
-    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment }));
+    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment }, images));
     setBusy(false);
     if (went) {
       app.notify(`Answer sent. An agent resumed ${phase}.`);
@@ -295,7 +303,9 @@ function Comment({ slug, phase, onDone }: { slug: string; phase: string; onDone(
       <label htmlFor="blocked-comment" className="strong">
         Comment for the agent (optional)
       </label>
-      <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
+      <ImageDrop images={images} onChange={setImages} disabled={busy}>
+        <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
+      </ImageDrop>
       <button type="button" className="button primary" disabled={busy} onClick={send}>
         {busy ? "Sending…" : `Answer and resume ${phase}`}
       </button>

@@ -2,7 +2,7 @@
 //! directory. Every test seeds its own files and chooses its own fakes; the
 //! client only reads what is in the directory.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::client::Client;
@@ -19,6 +19,7 @@ use factory_core::domain::task::task::Task;
 use factory_core::infrastructure::repositories::claude_agent_runner::{
     AgentScript, InMemoryAgentRunner,
 };
+use factory_core::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
 use factory_core::infrastructure::repositories::file_task_repository::FileTaskRepository;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 pub use factory_core::test_support::*;
@@ -145,6 +146,30 @@ pub fn asks_a_human(tasks: &Arc<FileTaskRepository>) -> AgentScript {
             .unwrap();
         AgentExit::Completed
     })
+}
+
+/// A file named `name` holding `content`, outside the repository, as a
+/// human would pass to `--image`.
+pub fn image_file(dir: &TestFactoryDir, name: &str, content: &[u8]) -> PathBuf {
+    let images = dir.home().join("images");
+    std::fs::create_dir_all(&images).unwrap();
+    let path = images.join(name);
+    std::fs::write(&path, content).unwrap();
+    path
+}
+
+/// The name and bytes of each image attached to the task, in order.
+pub fn attachments_of(dir: &TestFactoryDir) -> Vec<(String, Vec<u8>)> {
+    let attachments = attachment_repository(dir);
+    attachments
+        .list(&slug())
+        .unwrap()
+        .into_iter()
+        .map(|attachment| {
+            let content = attachments.content(&slug(), &attachment.name).unwrap();
+            (attachment.name.to_string(), content)
+        })
+        .collect()
 }
 
 /// Fakes with nothing in them, to override the ones a test cares about.

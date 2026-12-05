@@ -1,21 +1,31 @@
+use std::path::PathBuf;
+
 use super::client::Client;
 use super::error::CliError;
+use super::image_file::ImageFile;
 use factory_core::api::command::Command;
 use factory_core::views::task_view::TaskView;
 
+/// Adds the task, then attaches its images in order. Every image is read
+/// and checked first, so a bad one adds nothing.
 pub fn run(
     client: &Client,
     description: String,
     slug: Option<String>,
+    images: Vec<PathBuf>,
 ) -> Result<TaskView, CliError> {
-    client.execute(Command::Add { description, slug })
+    let images = ImageFile::read_all(&images)?;
+    let view: TaskView = client.execute(Command::Add { description, slug })?;
+    ImageFile::attach_all(client, &view.slug, images)?;
+    Ok(view)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        client, config_repository, slug, some_config, some_task, task_repository,
+        attachments_of, client, config_repository, image_file, slug, some_config, some_task,
+        task_repository,
     };
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
@@ -29,7 +39,7 @@ mod tests {
         let tasks = task_repository(&dir, &[]);
         config_repository(&dir, &some_config());
 
-        let response = run(&client(&dir), "Add due dates".to_string(), None);
+        let response = run(&client(&dir), "Add due dates".to_string(), None, vec![]);
 
         assert_eq!(
             response,
@@ -46,6 +56,7 @@ mod tests {
                 worktree: None,
                 branch: None,
                 task_dir: None,
+                attachments: None,
                 playbook: None,
                 playbook_problem: None,
                 plan: None,
@@ -68,6 +79,89 @@ mod tests {
     }
 
     #[test]
+    fn it_should_add_a_task_with_its_images() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        config_repository(&dir, &some_config());
+        let images = [
+            image_file(&dir, "bug.png", &[1, 2, 3]),
+            image_file(&dir, "mockup.JPG", &[4, 5]),
+        ];
+
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            images.to_vec(),
+        );
+
+        assert_eq!(response, Ok(TaskView::from(some_task())));
+        assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+        assert_eq!(
+            attachments_of(&dir),
+            vec![
+                ("01-bug.png".to_string(), vec![1, 2, 3]),
+                ("02-mockup.jpg".to_string(), vec![4, 5]),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_add_if_an_image_is_not_png_jpeg_gif_or_webp() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        config_repository(&dir, &some_config());
+        let notes = image_file(&dir, "notes.txt", b"not an image");
+
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            vec![notes.clone()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "invalid-input",
+                format!(
+                    "'{}' is not a PNG, JPEG, GIF or WebP image",
+                    notes.display()
+                )
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![]);
+    }
+
+    #[test]
+    fn it_should_fail_to_add_if_an_image_cannot_be_read() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        config_repository(&dir, &some_config());
+        let missing = dir.home().join("missing.png");
+
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            vec![missing.clone()],
+        );
+
+        assert_eq!(
+            response,
+            Err(CliError::new(
+                "invalid-input",
+                format!(
+                    "could not read the image '{}': {}",
+                    missing.display(),
+                    std::fs::read(&missing).unwrap_err()
+                )
+            ))
+        );
+        assert_eq!(tasks.list().unwrap(), vec![]);
+    }
+
+    #[test]
     fn it_should_add_a_task_with_the_given_slug() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
@@ -81,6 +175,7 @@ mod tests {
             &client(&dir),
             "Add due dates".to_string(),
             Some("due-dates".to_string()),
+            vec![],
         );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
@@ -97,6 +192,7 @@ mod tests {
             &client(&dir),
             "Add due dates again".to_string(),
             Some(slug().to_string()),
+            vec![],
         );
 
         assert_eq!(
@@ -121,7 +217,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
 
-        let response = run(&client(&dir), "Add due dates".to_string(), None);
+        let response = run(&client(&dir), "Add due dates".to_string(), None, vec![]);
 
         assert_eq!(
             response,
@@ -138,7 +234,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         config_repository(&dir, &some_config());
 
-        let response = run(&client(&dir), "  ".to_string(), None);
+        let response = run(&client(&dir), "  ".to_string(), None, vec![]);
 
         assert_eq!(
             response,
@@ -158,6 +254,7 @@ mod tests {
             &client(&dir),
             "Add due dates".to_string(),
             Some("Due Dates".to_string()),
+            vec![],
         );
 
         assert_eq!(

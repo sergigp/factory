@@ -49,6 +49,7 @@ it("should show a task with its questions, findings, history, plan and sessions"
     history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }],
     plan_files: [{ path: "proposal.md", markdown: "## Why\n" }],
     sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null, usage: null }],
+    attachments: [],
   });
   expect(server.requests.map((request) => request.url)).toEqual([
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags",
@@ -179,6 +180,54 @@ it("should answer a blocked task", async () => {
       },
     },
   ]);
+});
+
+it("should attach an image as its bytes", async () => {
+  const server = stubServer([answer(200, { name: "01-bug.png", media_type: "image/png", bytes: 4, path: "/srv/01-bug.png" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+  const image = new File([new Uint8Array([137, 80, 78, 71])], "bug.png", { type: "image/png" });
+
+  await factory.attach("todo-cli", "add-due-dates", image);
+
+  expect([server.requests, server.headers]).toEqual([
+    [{ method: "POST", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-due-dates/attachments?name=bug.png", body: image }],
+    [{ "content-type": "image/png" }],
+  ]);
+});
+
+it("should read an attachment as a blob", async () => {
+  const server = stubServer([new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "content-type": "image/png" } })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const image = await factory.attachment("todo-cli", "add-due-dates", "01-bug.png");
+
+  expect([image.type, Array.from(new Uint8Array(await image.arrayBuffer())), server.requests]).toEqual([
+    "image/png",
+    [137, 80, 78, 71],
+    [{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-due-dates/attachments/01-bug.png", body: undefined }],
+  ]);
+});
+
+it("should give a task detail the attachments of its status", async () => {
+  const attachments = [
+    { name: "01-bug.png", media_type: "image/png", bytes: 4, path: "/srv/tasks/add-tags/attachments/01-bug.png" },
+    { name: "02-mockup.jpg", media_type: "image/jpeg", bytes: 7, path: "/srv/tasks/add-tags/attachments/02-mockup.jpg" },
+  ];
+  const parts = (status: Task) => [
+    answer(200, status),
+    answer(200, { slug: "add-tags", open: 0, questions: [] }),
+    answer(200, { slug: "add-tags", open: 0, findings: [] }),
+    answer(200, []),
+    answer(200, { slug: "add-tags", files: [] }),
+    answer(200, { slug: "add-tags", entries: [] }),
+  ];
+  const server = stubServer([...parts({ ...task("add-tags"), attachments }), ...parts(task("add-tags"))]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const withImages = await factory.task("todo-cli", "add-tags");
+  const without = await factory.task("todo-cli", "add-tags");
+
+  expect([withImages.attachments, without.attachments]).toEqual([attachments, []]);
 });
 
 it("should cancel and discard the work if told to", async () => {
@@ -354,20 +403,22 @@ function answer(status: number, body: unknown): Response {
 /** A `fetch` that gives these answers in order and keeps what it was sent. */
 function stubServer(answers: Response[]) {
   const requests: SentRequest[] = [];
+  const headers: unknown[] = [];
   const left = [...answers];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     requests.push({
       method: init?.method ?? "GET",
       url: String(input),
-      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : (init?.body ?? undefined),
     });
+    headers.push(init?.headers);
     const next = left.shift();
     if (!next) {
       throw new Error(`no answer left for ${String(input)}`);
     }
     return next;
   };
-  return { fetch, requests };
+  return { fetch, requests, headers };
 }
 
 function noEvents(): ServerEvents {

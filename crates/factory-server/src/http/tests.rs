@@ -25,6 +25,7 @@ use factory_core::infrastructure::repositories::claude_agent_runner::{
     AgentScript, InMemoryAgentRunner,
 };
 use factory_core::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
+use factory_core::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
 use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
 use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
@@ -32,10 +33,12 @@ use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, after, clock, config_repository, idle, initialise_project, ready_for_agents, reported_in,
-    slug, some_config, some_task, task_in, task_repository, without_playbooks,
+    SLUG, after, attachment_repository, clock, config_repository, idle, initialise_project,
+    ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,
+    without_playbooks,
 };
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::gate_view::{GateCheckView, GateView};
 use factory_core::views::log_view::{LogListView, LogSummaryView, LogView};
 use factory_core::views::plan_view::{PlanFileView, PlanView};
@@ -145,6 +148,7 @@ fn it_should_title_an_added_task_soon_after() {
             200,
             TaskView {
                 task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
                 ..TaskView::from(titled)
             }
         )
@@ -950,6 +954,149 @@ fn it_should_fail_if_the_body_is_too_large() {
             ApiError::new(
                 "invalid-input",
                 "invalid body: Failed to buffer the request body: length limit exceeded"
+            )
+        )
+    );
+}
+
+#[test]
+fn it_should_attach_an_image_sent_as_its_bytes() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+    let mut events = listen(&server);
+
+    let response = upload::<AttachmentView>(
+        &server,
+        &dir,
+        "screenshot.png",
+        Some("image/png"),
+        &image(4),
+    );
+
+    assert_eq!(response, (200, attached_view(&dir, "01-screenshot.png", 4)));
+    assert_eq!(stored_image(&dir, "01-screenshot.png"), image(4));
+    assert_eq!(next(&mut events, 1), vec![event(EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_attach_an_image_larger_than_a_json_body() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+    let three_mib = 3 * 1024 * 1024;
+
+    let response = upload::<AttachmentView>(
+        &server,
+        &dir,
+        "big.png",
+        Some("image/png"),
+        &image(three_mib),
+    );
+
+    assert_eq!(
+        response,
+        (200, attached_view(&dir, "01-big.png", three_mib as u64))
+    );
+    assert_eq!(stored_image(&dir, "01-big.png"), image(three_mib));
+}
+
+#[test]
+fn it_should_fail_to_attach_a_body_over_10_mib() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = upload::<ApiError>(
+        &server,
+        &dir,
+        "huge.png",
+        Some("image/png"),
+        &image(10 * 1024 * 1024 + 1),
+    );
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "invalid body: Failed to buffer the request body: length limit exceeded"
+            )
+        )
+    );
+    assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_fail_to_attach_a_body_without_a_media_type() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = upload::<ApiError>(&server, &dir, "screenshot.png", None, &image(4));
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                "invalid-input",
+                "an image must be PNG, JPEG, GIF or WebP, not ''"
+            )
+        )
+    );
+    assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_serve_an_attachment_with_its_media_type() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+    upload::<AttachmentView>(
+        &server,
+        &dir,
+        "screenshot.png",
+        Some("image/png"),
+        &image(4),
+    );
+
+    let found = response_of(
+        with(
+            ureq::get(&url(
+                &server,
+                "/projects/-/tasks/add-due-dates/attachments/01-screenshot.png",
+            )),
+            &here(&dir),
+        )
+        .call(),
+    );
+    let (status, content_type) = (found.status(), found.content_type().to_string());
+    let mut bytes = vec![];
+    found.into_reader().read_to_end(&mut bytes).unwrap();
+    let missing = get::<ApiError>(
+        &server,
+        "/projects/-/tasks/add-due-dates/attachments/09-nothing.png",
+        &here(&dir),
+    );
+
+    assert_eq!(
+        (status, content_type, bytes),
+        (200, "image/png".to_string(), image(4))
+    );
+    assert_eq!(
+        missing,
+        (
+            404,
+            ApiError::new(
+                "attachment-not-found",
+                "attachment '09-nothing.png' not found for task 'add-due-dates'"
             )
         )
     );
@@ -2379,6 +2526,52 @@ fn post<T: DeserializeOwned>(
     body: serde_json::Value,
 ) -> (u16, T) {
     answer(with(ureq::post(&url(server, path)), query).send_json(body))
+}
+
+/// Sends `content` to the task's upload route as its body, with its media
+/// type when there is one; the status and the view or refusal answered.
+fn upload<T: DeserializeOwned>(
+    server: &RunningServer,
+    dir: &TestFactoryDir,
+    name: &str,
+    media_type: Option<&str>,
+    content: &[u8],
+) -> (u16, T) {
+    let request = with(
+        ureq::post(&url(server, "/projects/-/tasks/add-due-dates/attachments")),
+        &here(dir),
+    )
+    .query("name", name);
+    answer(
+        media_type
+            .map_or(request.clone(), |media_type| {
+                request.set("Content-Type", media_type)
+            })
+            .send_bytes(content),
+    )
+}
+
+/// An image of `size` bytes.
+fn image(size: usize) -> Vec<u8> {
+    vec![0x89; size]
+}
+
+fn attached_view(dir: &TestFactoryDir, name: &str, bytes: u64) -> AttachmentView {
+    AttachmentView {
+        name: name.to_string(),
+        media_type: "image/png".to_string(),
+        bytes,
+        path: dir
+            .paths()
+            .attachments_dir(&slug())
+            .join(name)
+            .display()
+            .to_string(),
+    }
+}
+
+fn stored_image(dir: &TestFactoryDir, name: &str) -> Vec<u8> {
+    std::fs::read(dir.paths().attachments_dir(&slug()).join(name)).unwrap()
 }
 
 fn url(server: &RunningServer, path: &str) -> String {

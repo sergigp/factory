@@ -1,3 +1,4 @@
+pub mod attachment_finder;
 pub mod config_finder;
 pub mod factory_initialiser;
 pub mod finding_finder;
@@ -14,6 +15,7 @@ pub mod question_recorder;
 pub mod readiness_checker;
 pub mod task_advancer;
 pub mod task_answerer;
+pub mod task_attacher;
 pub mod task_canceller;
 pub mod task_closer;
 pub mod task_creator;

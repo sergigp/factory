@@ -296,6 +296,8 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
     history: [entry(task.updated_at, "created", "backlog", "backlog")],
     plan_files: [],
     sessions: [],
+    attachments: [],
+    images: {},
     run_failures: [],
     uncommitted_files: 0,
     pull_request_merged: false,

@@ -202,6 +202,15 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         fakeTask.ensureRemovable(find(project, slug));
         replaceTasks(project, (tasks) => tasks.filter((task) => task.task.slug !== slug));
       }),
+    attach: (project, slug, image) => answerLater("attach", () => change(project, slug, (task) => fakeTask.attach(task, image))),
+    attachment: (project, slug, name) =>
+      answerLater("attachment", () => {
+        const image = find(project, slug).images[name];
+        if (!image) {
+          throw new Refusal(`attachment '${name}' not found for task '${slug}'`);
+        }
+        return image;
+      }),
     run: (project, slug) =>
       answerLater("run", () => {
         if (find(project, slug).task.waits_on !== "agent") {

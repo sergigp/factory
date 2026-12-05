@@ -76,7 +76,11 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::List { all: true, waiting } => show(json, &list::run_all(&client, waiting)?),
         Commands::Init { repository } => show(json, &init::run(&client, repository)?),
         Commands::Config => show(json, &config::run(&client)?),
-        Commands::Add { description, slug } => show(json, &add::run(&client, description, slug)?),
+        Commands::Add {
+            description,
+            slug,
+            images,
+        } => show(json, &add::run(&client, description, slug, images)?),
         Commands::Edit { task, description } => show(json, &edit::run(&client, task, description)?),
         Commands::List { waiting, .. } => show(json, &list::run(&client, waiting)?),
         Commands::Status { task } => show(json, &status::run(&client, task)?),
@@ -85,7 +89,9 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Log { task } => show(json, &log::run(&client, task)?),
         Commands::Plan { task } => show(json, &plan::run(&client, task)?),
         Commands::Build { task } => show(json, &build::run(&client, task)?),
-        Commands::Feedback { task, text } => show(json, &feedback::run(&client, task, text)?),
+        Commands::Feedback { task, text, images } => {
+            show(json, &feedback::run(&client, task, text, images)?)
+        }
         Commands::Report {
             task,
             outcome,
@@ -97,7 +103,11 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
             Ok(success_or_failure(view.passed))
         }
         Commands::Advance { task } => show_advance(json, &advance::run(&client, task)?),
-        Commands::Answer { task, answers } => show(json, &answer::run(&client, task, answers)?),
+        Commands::Answer {
+            task,
+            answers,
+            images,
+        } => show(json, &answer::run(&client, task, answers, images)?),
         Commands::Question { command } => match command {
             QuestionCommands::Add { task, question } => {
                 show(json, &question_add::run(&client, task, question)?)

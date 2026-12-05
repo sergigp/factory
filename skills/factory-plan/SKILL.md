@@ -33,6 +33,8 @@ project's business: it is in the playbook, not here.
      assumption.
    - `comment` in the status: what the human wrote beyond their answers when they
      last resumed the task, if anything.
+   - `attachments`, if any: images the human attached; open each `path` and look at
+     it with the description.
    - `<task_dir>/exploration.md`, if it exists: the notes of the earlier rounds.
 4. Follow the playbook for one round. It ends in one of two ways.
 
