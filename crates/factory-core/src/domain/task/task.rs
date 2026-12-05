@@ -16,6 +16,7 @@ use super::review_wait::ReviewWait;
 use super::revise_reason::ReviseReason;
 use super::risk_report::RiskReport;
 use super::route::Route;
+use super::route_kind::RouteKind;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
@@ -291,7 +292,21 @@ impl Task {
 
     /// Records the route; history only when its kind or reasons change.
     pub fn with_route(self, route: Route, now: DateTime<Utc>) -> Self {
-        self
+        let changed = self.route.as_ref().is_none_or(|previous| {
+            previous.kind != route.kind || previous.reasons != route.reasons
+        });
+        let routed = match changed {
+            true => self.recorded(
+                &format!("route {}", route.kind.as_str()),
+                Some(route_note(&route)),
+                now,
+            ),
+            false => self,
+        };
+        Self {
+            route: Some(route),
+            ..routed
+        }
     }
 
     /// What the task waits for in review. Not a move: no history, no
@@ -732,6 +747,20 @@ impl Task {
 fn given(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty())
+}
+
+/// Why the route is what it is: its reasons, or, for a person's `auto`,
+/// that a person set it.
+fn route_note(route: &Route) -> String {
+    match (route.kind, route.set_by_person) {
+        (RouteKind::Auto, true) => "set by a person".to_string(),
+        _ => route
+            .reasons
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; "),
+    }
 }
 
 fn plan_gap_reason(note: Option<String>) -> String {

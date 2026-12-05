@@ -39,9 +39,14 @@ impl Route {
         reason: Option<String>,
         basis: RouteBasis,
     ) -> Route {
+        let kept = previous
+            .filter(|route| route.kind == RouteKind::Human)
+            .map(|route| route.reasons.clone())
+            .unwrap_or_default();
+        let forced = RouteReason::ForcedByPerson { reason };
         Route {
             kind: RouteKind::Human,
-            reasons: vec![],
+            reasons: [kept, vec![forced]].concat(),
             set_by_person: true,
             basis,
         }

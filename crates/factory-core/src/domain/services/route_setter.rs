@@ -3,6 +3,7 @@ use std::sync::Arc;
 use super::route_decider::RouteDecider;
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
+use crate::domain::task::route::{Route, RouteBasis};
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -57,6 +58,24 @@ impl RouteSetterApi for RouteSetter {
         kind: RouteKind,
         reason: Option<String>,
     ) -> Result<Task, TaskError> {
-        self.finder.find(slug)
+        let task = self.finder.find(slug)?;
+        let pull_request = self.pull_requests.find(slug)?;
+        let basis = RouteBasis {
+            head: pull_request
+                .as_ref()
+                .map(|pull_request| pull_request.head.clone())
+                .unwrap_or_default(),
+            reports: task.reported_risks.len(),
+        };
+        let route = match kind {
+            RouteKind::Human => Route::forced_human(task.route.as_ref(), reason, basis),
+            RouteKind::Auto => return Ok(task),
+        };
+        let routed = task.with_route(route.clone(), self.clock.now());
+        self.tasks.save(&routed)?;
+        if let Some(pull_request) = pull_request.filter(|pull_request| pull_request.is_open()) {
+            self.pull_requests.label(&pull_request, route.kind)?;
+        }
+        Ok(routed)
     }
 }

@@ -43,6 +43,9 @@ use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::reported_risk::ReportedRisk;
 use crate::domain::task::risk_report::RiskReport;
+use crate::domain::task::route::{Route, RouteBasis};
+use crate::domain::task::route_kind::RouteKind;
+use crate::domain::task::route_reason::RouteReason;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
@@ -2263,6 +2266,57 @@ fn it_should_list_the_comments_of_a_task_without_the_factory_s_replies() {
             ],
         }))
     );
+}
+
+#[test]
+fn it_should_force_the_route_to_human() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with(&slug(), open.clone()));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Route {
+        task: task(),
+        route: "human".to_string(),
+        reason: Some("touches billing".to_string()),
+    };
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::ForcedByPerson {
+                reason: Some("touches billing".to_string()),
+            }],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: FAKE_HEAD.to_string(),
+                reports: 0,
+            },
+        }),
+        ..after(
+            task_in(Phase::Review),
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("forced by a person: touches billing"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+    assert_eq!(pull_requests.labels(), vec![(open, RouteKind::Human)]);
 }
 
 #[test]
