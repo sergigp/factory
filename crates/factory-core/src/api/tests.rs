@@ -2400,6 +2400,29 @@ fn it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies() {
 }
 
 #[test]
+fn it_should_fail_to_set_the_route_to_auto_above_the_project_limit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &merging_alone(AutoMerge::Never, &[]));
+    let forced = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, &[forced.clone()]);
+
+    let response = api(&dir).execute(&here(&dir), route_command("auto"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "human-route-required",
+            "the route stays human: auto_merge is never"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![forced]);
+}
+
+#[test]
 fn it_should_fail_to_record_an_outcome_for_an_unknown_comment() {
     let dir = TestFactoryDir::new();
     revising_with_waiting(&dir, "c7");
