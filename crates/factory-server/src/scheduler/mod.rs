@@ -567,7 +567,9 @@ impl Scheduler {
             .filter_map(|log| text_files::tail(log, CLAUDE_USAGE_TAIL_BYTES).ok())
             .filter_map(|tail| ClaudeUsage::from_log_tail(&tail))
             .last();
-        self.state().claude_usage = said;
+        if said.is_some() {
+            self.state().claude_usage = said;
+        }
     }
 
     /// The usage kept, while it holds at `self.now()`.
@@ -839,11 +841,15 @@ impl Scheduler {
         self.inner.moved.notify_all();
     }
 
-    /// Whether a session was at work on the task; it no longer is.
+    /// Whether a session was at work on the task; it no longer is. The
+    /// usage its log last said is kept.
     fn session_ended(&self, key: &TaskKey) -> bool {
-        let ended = self.set_session(key, None).is_some();
+        let log = self.set_session(key, None);
+        if let Some(log) = &log {
+            self.note_claude_usage(std::slice::from_ref(log));
+        }
         self.inner.moved.notify_all();
-        ended
+        log.is_some()
     }
 
     fn set_session(&self, key: &TaskKey, log: Option<PathBuf>) -> Option<PathBuf> {
