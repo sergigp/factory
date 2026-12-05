@@ -1,23 +1,28 @@
+use std::sync::Arc;
+
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 
 const PLANNING: &str = include_str!("../../../../../skills/factory-plan/SKILL.md");
 const BUILDING: &str = include_str!("../../../../../skills/factory-build/SKILL.md");
 const VERIFICATION: &str = include_str!("../../../../../skills/factory-verify/SKILL.md");
 const PUBLISHING: &str = include_str!("../../../../../skills/factory-publish/SKILL.md");
+const REVISE_SKILL: &str = include_str!("../../../../../skills/factory-revise/SKILL.md");
 const FRONTMATTER: &str = "---";
 
 #[derive(Clone)]
 pub struct PhaseInstructions {
     finder: TaskFinder,
+    comments: Arc<dyn CommentRepository>,
 }
 
 impl PhaseInstructions {
-    pub fn new(finder: TaskFinder) -> Self {
-        Self { finder }
+    pub fn new(finder: TaskFinder, comments: Arc<dyn CommentRepository>) -> Self {
+        Self { finder, comments }
     }
 }
 

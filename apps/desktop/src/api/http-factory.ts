@@ -3,6 +3,7 @@ import {
   Refusal,
   type AgentSession,
   type Answer,
+  type Comment,
   type Factory,
   type Finding,
   type GateCheck,
@@ -154,6 +155,10 @@ export function createHttpFactory(
     moveInQueue: async (project, task, position) => {
       await ask("POST", { path: "/scheduler/queue/move", query: {} }, { project, task, position });
     },
+    comments: async (project, slug) =>
+      (await get<{ slug: string; waiting: number; comments: Comment[] }>(ofTask(project, slug, "/comments"))).comments,
+    setRoute: (project, slug, route) => ask<Task>("POST", ofTask(project, slug, "/route"), { route }),
+    approve: (project, slug) => ask<Task>("POST", ofTask(project, slug, "/approve")),
     onChange: (onChange) => events.subscribe({ onEvent: onChange, onConnect: onChange }),
   };
 }

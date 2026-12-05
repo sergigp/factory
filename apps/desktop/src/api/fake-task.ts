@@ -172,7 +172,7 @@ export function answer(fake: FakeTask, given: Answer, now: Date): FakeTask {
 }
 
 export function close(fake: FakeTask, now: Date): FakeTask {
-  requirePhase(fake, "close", ["published"]);
+  requirePhase(fake, "close", ["review"]);
   if (!fake.pull_request_merged) {
     const slug = fake.task.slug;
     throw new Refusal(
@@ -475,7 +475,7 @@ function published(fake: FakeTask, now: Date): FakeTask {
   const number = 10 + fake.task.slug.length;
   const url = `https://github.com/sample/repo/pull/${number}`;
   const open = { ...fake, task: { ...fake.task, pull_request_url: url } };
-  return session(record(open, "done", "published", "pull request open", now), "publishing", "done", now);
+  return session(record(open, "done", "review", "pull request open", now), "publishing", "done", now);
 }
 
 function answered(question: Question, given: Answer): Question {

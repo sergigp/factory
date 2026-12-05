@@ -8,6 +8,7 @@ use crate::views::attachment_view::AttachmentView;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
+use crate::views::route_view::RouteView;
 
 /// The narrowest the slug column of a task list gets.
 const SLUG_COLUMN: usize = 32;
@@ -85,6 +86,28 @@ pub struct TaskView {
     pub problem: Option<String>,
     pub next_steps: Vec<String>,
     pub updated_at: String,
+    /// Whether the pull request merges alone, and why not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteView>,
+    /// The highest complexity ever reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub complexity: Option<String>,
+    #[serde(default)]
+    pub revise_rounds: u32,
+    /// The revise rounds allowed before the task waits for a person; only
+    /// in review and revise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_round_cap: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revise_reasons: Vec<String>,
+    /// What a task in review waits for: checks, mergeability or approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<String>,
+    /// How many comments of the pull request wait for an outcome.
+    #[serde(default)]
+    pub comments_waiting: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up_of: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +154,14 @@ impl From<Task> for TaskView {
             note: task.note,
             comment: task.comment,
             updated_at: task.updated_at.to_rfc3339(),
+            route: None,
+            complexity: None,
+            revise_rounds: 0,
+            review_round_cap: None,
+            revise_reasons: vec![],
+            waiting_for: None,
+            comments_waiting: 0,
+            follow_up_of: None,
         }
     }
 }

@@ -6,7 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::Api;
-use super::command::{Command, FindingDecision, FindingInput, QuestionAnswer, QuestionInput};
+use super::command::{
+    Command, FindingDecision, FindingInput, QuestionAnswer, QuestionInput, RiskInput,
+};
 use super::error::ApiError;
 use super::project_selector::ProjectSelector;
 use super::query::Query;
@@ -473,6 +475,7 @@ fn it_should_close_a_task_whose_pull_request_is_merged() {
     let merged = PullRequest {
         url: "https://example.test/pr/1".to_string(),
         state: PullRequestState::Merged,
+        head: String::new(),
     };
     let api = api_over(
         &dir,
@@ -790,6 +793,7 @@ fn it_should_record_the_outcome_of_a_phase() {
         task: task(),
         outcome: "done".to_string(),
         reason: None,
+        risk: RiskInput::default(),
     };
     let expected = after(
         reported_in(Phase::Building, Outcome::Done, None),
@@ -3145,7 +3149,7 @@ fn reports(tasks: Arc<FileTaskRepository>, outcome: Outcome) -> AgentScript {
     Box::new(move |session| {
         writes_its_log(session);
         OutcomeReporter::new(tasks.clone(), an_hour_later())
-            .report(&session.slug, outcome, None)
+            .report(&session.slug, outcome, None, None)
             .unwrap();
         AgentExit::Completed
     })

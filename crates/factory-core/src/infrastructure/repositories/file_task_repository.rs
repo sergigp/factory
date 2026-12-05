@@ -111,6 +111,7 @@ mod tests {
             .report(
                 Outcome::NeedsHuman,
                 Some("which format?".to_string()),
+                None,
                 now(),
             )
             .unwrap()

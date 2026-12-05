@@ -1,6 +1,7 @@
 pub mod advance_view;
 pub mod attachment_view;
 pub mod claude_usage_view;
+pub mod comment_view;
 pub mod config_view;
 pub mod finding_view;
 pub mod gate_view;
@@ -18,6 +19,7 @@ pub mod project_view;
 pub mod question_view;
 pub mod readiness_view;
 pub mod remove_view;
+pub mod route_view;
 pub mod scheduler_view;
 pub mod task_view;
 pub mod timeline_view;

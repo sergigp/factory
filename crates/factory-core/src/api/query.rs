@@ -39,4 +39,6 @@ pub enum Query {
     Log { task: String, name: String },
     /// One image of a task, by its attachment name.
     Attachment { task: String, name: String },
+    /// The comments of a task's pull request, with their outcomes.
+    Comments { task: String },
 }

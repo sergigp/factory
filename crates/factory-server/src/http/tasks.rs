@@ -3,7 +3,9 @@ use axum::extract::State;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::{IntoResponse, Response};
-use factory_core::api::command::{Command, FindingInput, QuestionInput};
+use factory_core::api::command::{
+    Command, CommentOutcomeInput, FindingInput, QuestionInput, RiskInput,
+};
 use factory_core::api::error::{ApiError, LOG_NOT_FOUND};
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
@@ -14,8 +16,8 @@ use factory_core::views::task_view::TaskView;
 
 use super::blocking::run_blocking;
 use super::dto::{
-    AddRequest, AnswerRequest, CancelRequest, EditRequest, FeedbackRequest, FixedRequest,
-    ReportRequest, RequestQuery,
+    AddRequest, AnswerRequest, CancelRequest, CommentOutcomeRequest, EditRequest, FeedbackRequest,
+    FixedRequest, ReportRequest, RequestQuery, RouteRequest,
 };
 use super::error::HttpError;
 use super::extract::{Body, Params, RawBody, Segments, parse};
@@ -311,6 +313,40 @@ pub async fn fix_findings(
     change(factory, project, command).await
 }
 
+/// `GET …/comments`.
+pub async fn comments(
+    State(factory): State<Factory>,
+    Segments((project, task)): OnTask,
+    Params(query): Params<RequestQuery>,
+) -> Answer {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    ask(factory, project, Query::Comments { task }).await
+}
+
+/// `POST …/comments/{comment}`.
+pub async fn record_comment(
+    State(factory): State<Factory>,
+    Segments((project, task, comment)): Segments<(String, String, String)>,
+    Params(query): Params<RequestQuery>,
+    Body(request): Body<CommentOutcomeRequest>,
+) -> Answer {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    let command = Command::Comment {
+        task,
+        comment,
+        outcome: CommentOutcomeInput {
+            outcome: request.outcome,
+            note: request.note,
+            reply: request.reply,
+            finding: request.finding,
+            question: request.question,
+        },
+    };
+    change(factory, project, command).await
+}
+
 /// `POST …/{verb}`: build, feedback, answer, edit, close, report or advance
 /// (`run` and `cancel` have routes of their own). An `advance` that leaves the task where it was is still an
 /// answer: its view says so.
@@ -444,8 +480,24 @@ fn command(verb: &str, task: String, body: &[u8]) -> Result<Command, HttpError> 
                 task,
                 outcome: request.outcome,
                 reason: request.reason,
+                risk: RiskInput {
+                    complexity: request.complexity,
+                    complexity_reason: request.complexity_reason,
+                    deploy_steps: request.deploy_steps,
+                    manual_rollback: request.manual_rollback,
+                },
             }
         }
+        "route" => {
+            let request: RouteRequest = parse(body)?;
+            Command::Route {
+                task,
+                route: request.route,
+                reason: request.reason,
+            }
+        }
+        "approve" => Command::Approve { task },
+        "watch" => Command::Watch { task },
         other => return Err(HttpError::no_route(format_args!("verb '{other}'"))),
     })
 }

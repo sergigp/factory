@@ -1,3 +1,4 @@
+pub mod complexity;
 pub mod errors;
 pub mod history_entry;
 pub mod outcome;
@@ -7,6 +8,14 @@ pub mod plan_file;
 pub mod plan_gap;
 pub mod plan_progress;
 pub mod report;
+pub mod reported_risk;
+pub mod review_wait;
+pub mod revise_reason;
+pub mod risk_report;
+pub mod route;
+pub mod route_evidence;
+pub mod route_kind;
+pub mod route_reason;
 #[allow(clippy::module_inception)]
 pub mod task;
 pub mod task_description;

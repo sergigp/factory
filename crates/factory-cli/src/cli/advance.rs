@@ -786,6 +786,7 @@ mod tests {
         PullRequest {
             url: "https://example.test/pr/1".to_string(),
             state,
+            head: String::new(),
         }
     }
 

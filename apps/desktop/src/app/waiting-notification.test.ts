@@ -57,7 +57,7 @@ it("should say a task in the backlog waits to be started", () => {
 });
 
 it("should only say the task waits if nothing says why", () => {
-  expect(waitingNotification("todo-cli", "add-tags", waiting({ phase: "published" }))).toEqual({ title: "todo-cli: add-tags", body: "Waiting on you." });
+  expect(waitingNotification("todo-cli", "add-tags", waiting({ phase: "review" }))).toEqual({ title: "todo-cli: add-tags", body: "Waiting on you." });
 });
 
 it("should only say the task waits if the task could not be read", () => {

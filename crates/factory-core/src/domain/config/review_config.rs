@@ -1,0 +1,69 @@
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+
+use super::auto_merge::AutoMerge;
+use crate::domain::gate::check::Check;
+use crate::domain::task::task_slug::TaskSlug;
+
+const DEFAULT_MAX_ROUNDS: u32 = 3;
+const DEFAULT_POLL_SECS: u64 = 60;
+
+/// How the factory watches a task's pull request and decides its route.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewConfig {
+    /// The highest complexity that may merge alone.
+    #[serde(default)]
+    pub auto_merge: AutoMerge,
+    /// Globs of files that always need a person.
+    #[serde(default)]
+    pub human_paths: Vec<String>,
+    /// Commands that need a person when they exit non-zero.
+    #[serde(default)]
+    pub human_checks: IndexMap<String, String>,
+    /// Logins whose comments and approvals are a bot's.
+    #[serde(default)]
+    pub bots: Vec<String>,
+    /// Revise rounds before the task waits for a person.
+    #[serde(default = "default_max_rounds")]
+    pub max_rounds: u32,
+    /// Seconds between two watches of a task's pull request.
+    #[serde(default = "default_poll_secs")]
+    pub poll_secs: u64,
+}
+
+impl Default for ReviewConfig {
+    fn default() -> Self {
+        Self {
+            auto_merge: AutoMerge::default(),
+            human_paths: vec![],
+            human_checks: IndexMap::new(),
+            bots: vec![],
+            max_rounds: DEFAULT_MAX_ROUNDS,
+            poll_secs: DEFAULT_POLL_SECS,
+        }
+    }
+}
+
+impl ReviewConfig {
+    pub fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
+
+    pub fn human_checks_for(&self, slug: &TaskSlug) -> Vec<Check> {
+        vec![]
+    }
+
+    /// The files that match a glob of `human_paths`, each with the first
+    /// glob it matches: (file, glob).
+    pub fn touched_human_paths(&self, files: &[String]) -> Vec<(String, String)> {
+        vec![]
+    }
+}
+
+fn default_max_rounds() -> u32 {
+    DEFAULT_MAX_ROUNDS
+}
+
+fn default_poll_secs() -> u64 {
+    DEFAULT_POLL_SECS
+}

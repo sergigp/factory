@@ -224,7 +224,11 @@ async fn serve(listeners: Vec<TcpListener>, router: axum::Router) -> anyhow::Res
 async fn schedule(scheduler: Scheduler, interval: Duration) {
     loop {
         let pass = scheduler.clone();
-        match tokio::task::spawn_blocking(move || pass.schedule()).await {
+        let pass = move || {
+            pass.watch_pull_requests();
+            pass.schedule();
+        };
+        match tokio::task::spawn_blocking(pass).await {
             Ok(()) => {}
             Err(failure) if failure.is_panic() => {
                 eprintln!("factory server: a pass of the scheduler failed: {failure}");

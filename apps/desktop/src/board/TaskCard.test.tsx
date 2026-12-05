@@ -138,7 +138,7 @@ it("should show the stopped phase time of a task that waits on you", async () =>
   expect(screen.getByText("Waiting on you: 2 findings to decide · 40 min")).toBeInTheDocument();
 });
 
-it("should offer the pull request and closing a published task", async () => {
+it("should offer the pull request and closing a task in review", async () => {
   renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
 
   expect(buttonNames()).toEqual(["A --sort created option on the list command.", "Open pull request", "Close if merged"]);
@@ -171,7 +171,7 @@ it("should say not yet if the pull request is not merged", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
 
   await waitFor(() => expect(asked.notices).toEqual(["Not merged yet. Merge the pull request on GitHub, then close the task."]));
-  expect([asked.refusals, (await boardTask("sort-by-created-date")).phase]).toEqual([[], "published"]);
+  expect([asked.refusals, (await boardTask("sort-by-created-date")).phase]).toEqual([[], "review"]);
 });
 
 it("should fail to close if the factory refuses for another reason", async () => {

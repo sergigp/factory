@@ -1,24 +1,38 @@
 use super::client::Client;
 use super::error::CliError;
-use factory_core::api::command::Command;
+use factory_core::api::command::{Command, RiskInput};
 use factory_core::views::task_view::TaskView;
 
+/// Reports the outcome, with the risk an agent judged its pull request
+/// carries.
 pub fn run(
     client: &Client,
     task: String,
     outcome: String,
     reason: Option<String>,
+    risk: RiskInput,
 ) -> Result<TaskView, CliError> {
     client.execute(Command::Report {
         task,
         outcome,
         reason,
+        risk,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Reports without any risk flag, as every phase but publishing does.
+    fn run(
+        client: &Client,
+        task: String,
+        outcome: String,
+        reason: Option<String>,
+    ) -> Result<TaskView, CliError> {
+        super::run(client, task, outcome, reason, RiskInput::default())
+    }
     use crate::cli::test_support::{
         SLUG, after, client, idle, question, question_repository, reported_in, task_in,
         task_repository,

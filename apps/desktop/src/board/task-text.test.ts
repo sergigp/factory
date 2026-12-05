@@ -86,7 +86,7 @@ it("should say when a task the factory is done with ended", () => {
   expect([
     endedLabel(task({ phase: "closed", updated_at: at })),
     endedLabel(task({ phase: "cancelled", updated_at: at })),
-    endedLabel(task({ phase: "published", updated_at: at })),
+    endedLabel(task({ phase: "review", updated_at: at })),
   ]).toEqual(["Closed 28 Nov", "Cancelled 28 Nov", undefined]);
 });
 
@@ -264,7 +264,7 @@ it("should say a queued task in the neutral tone", () => {
 });
 
 it("should tone the side's box by whose move it is", () => {
-  const needs: Need[] = ["start", "plan", "blocked", "questions", "findings", "not-ready", "agent-idle", "merge", "agent", "queued", "paused", "limited", "nothing"];
+  const needs: Need[] = ["start", "plan", "blocked", "questions", "findings", "not-ready", "agent-idle", "review", "agent", "queued", "paused", "limited", "nothing"];
 
   expect(Object.fromEntries(needs.map((need) => [need, moveTone(need)]))).toEqual({
     start: "human",
@@ -274,7 +274,7 @@ it("should tone the side's box by whose move it is", () => {
     findings: "human",
     "not-ready": "human",
     "agent-idle": "human",
-    merge: "human",
+    review: "human",
     agent: "agent",
     queued: "neutral",
     paused: "neutral",
@@ -420,8 +420,8 @@ it("should say the problem of an idle task in its status line", () => {
   });
 });
 
-it("should ask to merge if the task is published", () => {
-  expect(needOf(task({ phase: "published" }), READY)).toEqual("merge");
+it("should ask to merge if the task is in review", () => {
+  expect(needOf(task({ phase: "review" }), READY)).toEqual("review");
 });
 
 it("should need nothing if the task is closed or cancelled", () => {
@@ -457,7 +457,7 @@ it("should say in words everything the factory records in a task's history", () 
     ),
     entry("plan-gap", "building", "planning", "no migration in the plan"),
     entry("decided", "verification", "verification", "F2=fix"),
-    entry("closed", "published", "closed"),
+    entry("closed", "review", "closed"),
     entry("cancelled", "building", "cancelled"),
   ];
 

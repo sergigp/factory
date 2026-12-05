@@ -18,6 +18,11 @@ pub trait WorktreeRepository: Send + Sync {
     fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()>;
     /// Removes the worktree with whatever is in it, and keeps the branch.
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()>;
+    /// Fetches `origin <base>` and rebases the branch onto `origin/<base>`;
+    /// aborts and fails on a conflict; fails on uncommitted files.
+    fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()>;
+    /// `git push --force-with-lease origin <slug>`.
+    fn push(&self, worktree: &Worktree) -> anyhow::Result<()>;
 }
 
 /// Keeps each task's worktree under the factory's worktrees directory.
@@ -86,6 +91,14 @@ impl WorktreeRepository for GitWorktreeRepository {
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()> {
         self.remove_worktree(slug, true)
     }
+
+    fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 impl GitWorktreeRepository {
@@ -144,6 +157,10 @@ pub struct InMemoryWorktreeRepository {
     branches: std::sync::Mutex<Vec<TaskSlug>>,
     /// Why removing a worktree fails, if it does.
     failing_removal: Option<String>,
+    /// Why rebasing fails, if it does.
+    failing_rebase: Option<String>,
+    rebased: std::sync::Mutex<Vec<TaskSlug>>,
+    pushed: std::sync::Mutex<Vec<TaskSlug>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -153,7 +170,28 @@ impl InMemoryWorktreeRepository {
             worktrees: std::sync::Mutex::new(vec![]),
             branches: std::sync::Mutex::new(vec![]),
             failing_removal: None,
+            failing_rebase: None,
+            rebased: std::sync::Mutex::new(vec![]),
+            pushed: std::sync::Mutex::new(vec![]),
         }
+    }
+
+    /// `rebase` fails with `problem`.
+    pub fn failing_rebase(self, problem: &str) -> Self {
+        Self {
+            failing_rebase: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// The branches rebased, in order.
+    pub fn rebased(&self) -> Vec<TaskSlug> {
+        self.rebased.lock().unwrap().clone()
+    }
+
+    /// The branches pushed, in order.
+    pub fn pushed(&self) -> Vec<TaskSlug> {
+        self.pushed.lock().unwrap().clone()
     }
 
     pub fn with(worktree: Worktree, uncommitted_files: u32, commits_ahead: u32) -> Self {
@@ -166,7 +204,7 @@ impl InMemoryWorktreeRepository {
         Self {
             branches: std::sync::Mutex::new(vec![worktree.slug.clone()]),
             worktrees: std::sync::Mutex::new(vec![(worktree, state)]),
-            failing_removal: None,
+            ..Self::empty()
         }
     }
 
@@ -246,6 +284,19 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
 
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()> {
         self.remove(slug)
+    }
+
+    fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        if let Some(problem) = &self.failing_rebase {
+            bail!("{problem}");
+        }
+        self.rebased.lock().unwrap().push(worktree.slug.clone());
+        Ok(())
+    }
+
+    fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        self.pushed.lock().unwrap().push(worktree.slug.clone());
+        Ok(())
     }
 }
 

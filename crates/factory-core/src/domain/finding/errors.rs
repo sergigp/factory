@@ -27,6 +27,8 @@ pub enum FindingError {
         id: FindingId,
         status: FindingStatus,
     },
+    #[error("a task in {0} cannot go back to planning; decide fix or leave, or record a follow-up")]
+    PlanNotAllowed(Phase),
     #[error(transparent)]
     Validation(#[from] ValidationError),
     #[error(transparent)]
@@ -44,6 +46,7 @@ impl ErrorCode for FindingError {
             Self::MissingAssessment => "missing-assessment",
             Self::NothingToDecide { .. } => "nothing-to-decide",
             Self::NotToFix { .. } => "not-to-fix",
+            Self::PlanNotAllowed(_) => "plan-not-allowed",
             Self::Validation(cause) => cause.code(),
             Self::Task(cause) => cause.code(),
             Self::Infrastructure(_) => INTERNAL,

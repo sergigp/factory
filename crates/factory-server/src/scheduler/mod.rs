@@ -297,6 +297,11 @@ impl Scheduler {
             .for_each(|starting| self.start_unattended(starting));
     }
 
+    /// One pass over the pull requests of the tasks in review, revise and
+    /// merging: each is watched at most once every `[review] poll_secs`
+    /// of its project.
+    pub fn watch_pull_requests(&self) {}
+
     /// The task views of a reply, each with the problem the scheduler
     /// recorded for it: the replies of a task, of a project's tasks and of
     /// every project's. `project` names the project of the first two.

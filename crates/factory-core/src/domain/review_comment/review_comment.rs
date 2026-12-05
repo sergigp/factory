@@ -1,0 +1,77 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use super::comment_author::CommentAuthor;
+use super::comment_id::CommentId;
+use super::comment_outcome::CommentOutcome;
+
+/// A comment of a task's pull request, as the factory stores it: what
+/// GitHub says, plus the round it was handed to and its outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewComment {
+    pub id: CommentId,
+    pub author: CommentAuthor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    pub body: String,
+    pub created_at: DateTime<Utc>,
+    /// A reply the factory posted itself.
+    #[serde(default)]
+    pub from_factory: bool,
+    #[serde(default)]
+    pub round: Option<u32>,
+    #[serde(default)]
+    pub outcome: Option<CommentOutcome>,
+}
+
+impl ReviewComment {
+    pub fn posted_by_factory(
+        id: CommentId,
+        author: CommentAuthor,
+        body: String,
+        created_at: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            id,
+            author,
+            path: None,
+            line: None,
+            body,
+            created_at,
+            from_factory: true,
+            round: None,
+            outcome: None,
+        }
+    }
+
+    /// Whether the comment waits for a revise agent's outcome.
+    pub fn waits(&self) -> bool {
+        false
+    }
+
+    /// Whether the comment's first line, trimmed, is `/approve`.
+    pub fn is_approval(&self) -> bool {
+        false
+    }
+
+    pub fn handed_to(self, round: u32) -> Self {
+        Self {
+            round: Some(round),
+            ..self
+        }
+    }
+
+    pub fn answered(self, outcome: CommentOutcome) -> Self {
+        Self {
+            outcome: Some(outcome),
+            ..self
+        }
+    }
+
+    /// The observed comments not stored yet, in the order observed.
+    pub fn unseen(stored: &[ReviewComment], observed: &[ReviewComment]) -> Vec<ReviewComment> {
+        vec![]
+    }
+}

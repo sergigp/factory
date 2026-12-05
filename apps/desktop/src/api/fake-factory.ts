@@ -1,5 +1,5 @@
 import { planFileName, taskListProgress } from "../task/plan-files";
-import { type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
+import { type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -135,7 +135,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         change(project, slug, (current) => fakeTask.startAgent(current, now()));
         drive(project, slug);
       }
-      if (after.phase === "published") {
+      if (after.phase === "review") {
         setTimeout(
           () => started === generation && exists(project, slug) && change(project, slug, fakeTask.mergePullRequest),
           MERGE_MS,
@@ -309,6 +309,13 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         queueOrder = [...others.slice(0, position), moved, ...others.slice(position)].map((entry) => ({ project: entry.project, task: entry.task }));
         changed();
       }),
+    comments: (project, slug) =>
+      answerLater("comments", (): readonly Comment[] => {
+        find(project, slug);
+        return [];
+      }),
+    setRoute: (project, slug) => answerLater("setRoute", () => find(project, slug).task),
+    approve: (project, slug) => answerLater("approve", () => find(project, slug).task),
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);

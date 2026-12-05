@@ -121,7 +121,8 @@ mod tests {
     "summary": "done flag not persisted on error",
     "status": "needs-decision",
     "risk": "changes the error path",
-    "recommendation": "fix"
+    "recommendation": "fix",
+    "asked_human": false
   }
 ]"#
         );
@@ -149,6 +150,7 @@ mod tests {
             status: FindingStatus::NeedsDecision,
             risk: Some("changes the error path".to_string()),
             recommendation: Some(Decision::Fix),
+            asked_human: false,
         }
     }
 }

@@ -61,7 +61,7 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
           Start planning
         </button>
       )}
-      {need === "merge" && <PublishedActions task={task} />}
+      {(need === "review" || need === "approve" || need === "merging") && <PublishedActions task={task} />}
     </article>
   );
 }

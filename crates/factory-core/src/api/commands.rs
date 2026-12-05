@@ -1,7 +1,10 @@
 //! What each command does: validate what was typed, take the lock, call the
 //! service and show the result.
 
-use super::command::{Command, FindingDecision, FindingInput, QuestionAnswer, QuestionInput};
+use super::command::{
+    Command, CommentOutcomeInput, FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
+    RiskInput,
+};
 use super::error::ApiError;
 use super::reply::Reply;
 use crate::domain::attachment::image_bytes::ImageBytes;
@@ -14,15 +17,22 @@ use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::finding::severity::Severity;
 use crate::domain::question::question_draft::QuestionDraft;
 use crate::domain::question::question_id::QuestionId;
+use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::comment_outcome_draft::CommentOutcomeDraft;
+use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
+use crate::domain::services::comment_recorder::CommentRecorderApi;
 use crate::domain::services::factory_initialiser::FactoryInitialiserApi;
 use crate::domain::services::finding_fixer::FindingFixerApi;
 use crate::domain::services::finding_recorder::FindingRecorderApi;
 use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::services::plan_reviewer::PlanReviewerApi;
+use crate::domain::services::pull_request_watcher::PullRequestWatcherApi;
 use crate::domain::services::question_recorder::QuestionRecorderApi;
 use crate::domain::services::readiness_checker::ReadinessCheckerApi;
+use crate::domain::services::route_setter::RouteSetterApi;
 use crate::domain::services::task_advancer::TaskAdvancerApi;
 use crate::domain::services::task_answerer::TaskAnswererApi;
+use crate::domain::services::task_approver::TaskApproverApi;
 use crate::domain::services::task_attacher::TaskAttacherApi;
 use crate::domain::services::task_canceller::TaskCancellerApi;
 use crate::domain::services::task_closer::TaskCloserApi;
@@ -35,11 +45,14 @@ use crate::domain::services::task_remover::TaskRemoverApi;
 use crate::domain::services::task_titler::TaskTitlerApi;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::outcome::Outcome;
+use crate::domain::task::risk_report::RiskReport;
+use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::views::advance_view::AdvanceView;
 use crate::views::attachment_view::AttachmentView;
+use crate::views::comment_view::CommentView;
 use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::init_view::InitView;
 use crate::views::question_view::QuestionView;
@@ -84,8 +97,27 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
             task,
             outcome,
             reason,
+            risk,
         } => on_task(services, task, |slug| {
-            report(services, slug, outcome, reason)
+            report(services, slug, outcome, reason, risk)
+        }),
+        Command::Watch { task } => watch(services, task),
+        Command::Comment {
+            task,
+            comment,
+            outcome,
+        } => on_task(services, task, |slug| {
+            record_comment(services, slug, comment, outcome)
+        }),
+        Command::Route {
+            task,
+            route,
+            reason,
+        } => on_task(services, task, |slug| {
+            set_route(services, slug, route, reason)
+        }),
+        Command::Approve { task } => on_task(services, task, |slug| {
+            shown(services, services.approver.approve(slug)?)
         }),
         Command::Advance { task } => on_task(services, task, |slug| {
             Ok(AdvanceView::from(services.advancer.advance(slug)?))
@@ -185,9 +217,56 @@ fn report(
     slug: &TaskSlug,
     outcome: String,
     reason: Option<String>,
+    risk: RiskInput,
 ) -> Result<TaskView, ApiError> {
     let outcome = Outcome::parse(&outcome)?;
-    shown(services, services.reporter.report(slug, outcome, reason)?)
+    let risk = RiskReport::from_flags(
+        risk.complexity,
+        risk.complexity_reason,
+        risk.deploy_steps,
+        risk.manual_rollback,
+    )?;
+    shown(
+        services,
+        services.reporter.report(slug, outcome, reason, risk)?,
+    )
+}
+
+/// The watch takes the task's lock itself, around what it reads and saves.
+fn watch(services: &Services, task: String) -> Result<Reply, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(shown(services, services.watcher.watch(&slug)?)?.into())
+}
+
+fn record_comment(
+    services: &Services,
+    slug: &TaskSlug,
+    comment: String,
+    outcome: CommentOutcomeInput,
+) -> Result<CommentView, ApiError> {
+    let draft = CommentOutcomeDraft {
+        comment: CommentId::new(comment)?,
+        kind: CommentOutcomeKind::parse(&outcome.outcome)?,
+        note: outcome.note,
+        reply: outcome.reply,
+        finding: outcome.finding.as_deref().map(FindingId::new).transpose()?,
+        question: outcome
+            .question
+            .as_deref()
+            .map(QuestionId::new)
+            .transpose()?,
+    };
+    Ok(services.comment_recorder.record(slug, draft)?.into())
+}
+
+fn set_route(
+    services: &Services,
+    slug: &TaskSlug,
+    route: String,
+    reason: Option<String>,
+) -> Result<TaskView, ApiError> {
+    let kind = RouteKind::parse(&route)?;
+    shown(services, services.route_setter.set(slug, kind, reason)?)
 }
 
 fn ask(

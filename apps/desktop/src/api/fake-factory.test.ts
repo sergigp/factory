@@ -38,7 +38,7 @@ it("should take a new task to an open pull request, stopping for the human on th
     "planning blocked questions=2",
     "ready-to-build",
     "verification blocked findings=1",
-    "published",
+    "review",
   ]);
 });
 

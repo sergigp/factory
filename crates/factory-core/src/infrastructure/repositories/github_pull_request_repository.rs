@@ -4,8 +4,13 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use serde::Deserialize;
 
+use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
+use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::review_comment::ReviewComment;
+use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::process;
@@ -26,6 +31,28 @@ pub trait PullRequestRepository: Send + Sync {
     /// The pull request of the task's branch.
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>>;
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()>;
+    /// `gh pr view --json …` + `gh api` for compare, reviews, pulls/comments,
+    /// issues/comments.
+    fn find_review(
+        &self,
+        slug: &TaskSlug,
+        bots: &[String],
+    ) -> anyhow::Result<Option<PullRequestReview>>;
+    /// The first merge method the repository allows, in `MergeMethod::PREFERRED` order.
+    fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>>;
+    /// `gh pr merge <url> --<method> --match-head-commit <head>`.
+    fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()>;
+    /// Creates the label if missing (`gh label create --force`), adds it,
+    /// removes the other route label.
+    fn label(&self, pull_request: &PullRequest, route: RouteKind) -> anyhow::Result<()>;
+    /// Posts `body` in `to`'s thread; returns the posted comment's id.
+    fn reply(
+        &self,
+        pull_request: &PullRequest,
+        to: &ReviewComment,
+        body: &str,
+    ) -> anyhow::Result<CommentId>;
+    fn comment(&self, pull_request: &PullRequest, body: &str) -> anyhow::Result<()>;
 }
 
 /// When `gh auth status` was last asked, and what it answered.
@@ -126,6 +153,39 @@ impl PullRequestRepository for GithubPullRequestRepository {
         }
         Ok(())
     }
+
+    fn find_review(
+        &self,
+        slug: &TaskSlug,
+        bots: &[String],
+    ) -> anyhow::Result<Option<PullRequestReview>> {
+        Ok(None)
+    }
+
+    fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>> {
+        Ok(None)
+    }
+
+    fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn label(&self, pull_request: &PullRequest, route: RouteKind) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn reply(
+        &self,
+        pull_request: &PullRequest,
+        to: &ReviewComment,
+        body: &str,
+    ) -> anyhow::Result<CommentId> {
+        Ok(to.id.clone())
+    }
+
+    fn comment(&self, pull_request: &PullRequest, body: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 impl GithubPullRequestRepository {
@@ -172,6 +232,7 @@ fn row_to_pull_request(json: &str) -> anyhow::Result<PullRequest> {
     Ok(PullRequest {
         url: row.url,
         state,
+        head: String::new(),
     })
 }
 
@@ -183,7 +244,16 @@ pub struct FakePullRequestRepository {
     failing_lookup: Option<String>,
     /// Why closing a pull request fails, if it does.
     failing_close: Option<String>,
+    /// Why merging fails, if it does.
+    failing_merge: Option<String>,
+    /// Why replying fails, if it does.
+    failing_reply: Option<String>,
     pull_requests: std::sync::Mutex<Vec<(TaskSlug, PullRequest)>>,
+    reviews: std::sync::Mutex<Vec<(TaskSlug, PullRequestReview)>>,
+    merges: std::sync::Mutex<Vec<(PullRequest, MergeMethod)>>,
+    labels: std::sync::Mutex<Vec<(PullRequest, RouteKind)>>,
+    replies: std::sync::Mutex<Vec<(CommentId, String)>>,
+    comments: std::sync::Mutex<Vec<String>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -193,8 +263,60 @@ impl FakePullRequestRepository {
             unreachable: None,
             failing_lookup: None,
             failing_close: None,
+            failing_merge: None,
+            failing_reply: None,
             pull_requests: std::sync::Mutex::new(vec![]),
+            reviews: std::sync::Mutex::new(vec![]),
+            merges: std::sync::Mutex::new(vec![]),
+            labels: std::sync::Mutex::new(vec![]),
+            replies: std::sync::Mutex::new(vec![]),
+            comments: std::sync::Mutex::new(vec![]),
         }
+    }
+
+    /// The task's pull request, and what a watch reads of it.
+    pub fn with_review(slug: &TaskSlug, review: PullRequestReview) -> Self {
+        Self {
+            pull_requests: std::sync::Mutex::new(vec![(slug.clone(), review.pull_request.clone())]),
+            reviews: std::sync::Mutex::new(vec![(slug.clone(), review)]),
+            ..Self::empty()
+        }
+    }
+
+    /// `merge` fails with `problem`.
+    pub fn failing_merge(self, problem: &str) -> Self {
+        Self {
+            failing_merge: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// `reply` fails with `problem`.
+    pub fn failing_reply(self, problem: &str) -> Self {
+        Self {
+            failing_reply: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// Every merge asked, in order.
+    pub fn merges(&self) -> Vec<(PullRequest, MergeMethod)> {
+        self.merges.lock().unwrap().clone()
+    }
+
+    /// Every route label set, in order.
+    pub fn labels(&self) -> Vec<(PullRequest, RouteKind)> {
+        self.labels.lock().unwrap().clone()
+    }
+
+    /// Every reply posted: the comment replied to and the body.
+    pub fn replies(&self) -> Vec<(CommentId, String)> {
+        self.replies.lock().unwrap().clone()
+    }
+
+    /// Every conversation comment posted.
+    pub fn comments(&self) -> Vec<String> {
+        self.comments.lock().unwrap().clone()
     }
 
     pub fn with(slug: &TaskSlug, pull_request: PullRequest) -> Self {
@@ -270,6 +392,66 @@ impl PullRequestRepository for FakePullRequestRepository {
             .iter_mut()
             .filter(|(_, stored)| stored.url == pull_request.url)
             .for_each(|(_, stored)| stored.state = PullRequestState::Closed);
+        Ok(())
+    }
+
+    fn find_review(
+        &self,
+        slug: &TaskSlug,
+        _bots: &[String],
+    ) -> anyhow::Result<Option<PullRequestReview>> {
+        if let Some(problem) = &self.failing_lookup {
+            bail!("{problem}");
+        }
+        Ok(self
+            .reviews
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(owner, _)| owner == slug)
+            .map(|(_, review)| review.clone()))
+    }
+
+    fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>> {
+        Ok(Some(MergeMethod::Squash))
+    }
+
+    fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()> {
+        self.merges
+            .lock()
+            .unwrap()
+            .push((pull_request.clone(), method));
+        if let Some(problem) = &self.failing_merge {
+            bail!("{problem}");
+        }
+        Ok(())
+    }
+
+    fn label(&self, pull_request: &PullRequest, route: RouteKind) -> anyhow::Result<()> {
+        self.labels
+            .lock()
+            .unwrap()
+            .push((pull_request.clone(), route));
+        Ok(())
+    }
+
+    fn reply(
+        &self,
+        _pull_request: &PullRequest,
+        to: &ReviewComment,
+        body: &str,
+    ) -> anyhow::Result<CommentId> {
+        if let Some(problem) = &self.failing_reply {
+            bail!("{problem}");
+        }
+        let mut replies = self.replies.lock().unwrap();
+        replies.push((to.id.clone(), body.to_string()));
+        CommentId::new(format!("{}{}", &to.id.as_str()[..1], 900 + replies.len()))
+            .map_err(anyhow::Error::from)
+    }
+
+    fn comment(&self, _pull_request: &PullRequest, body: &str) -> anyhow::Result<()> {
+        self.comments.lock().unwrap().push(body.to_string());
         Ok(())
     }
 }
@@ -458,6 +640,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
             Some(PullRequest {
                 url: "https://example.test/pr/1".to_string(),
                 state: PullRequestState::Open,
+                head: String::new(),
             })
         );
     }
@@ -595,6 +778,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
         PullRequest {
             url: "https://example.test/pr/1".to_string(),
             state: PullRequestState::Open,
+            head: String::new(),
         }
     }
 }

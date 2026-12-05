@@ -2293,6 +2293,7 @@ fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
     let opened = PullRequest {
         url: "https://example.test/pr/1".to_string(),
         state: PullRequestState::Open,
+        head: String::new(),
     };
     let ports = Ports {
         agents,

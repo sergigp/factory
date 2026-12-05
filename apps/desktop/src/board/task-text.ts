@@ -9,6 +9,7 @@ import type {
   ProjectBoard,
   Question,
   Readiness,
+  ReviewWait,
   SchedulerStatus,
   Task,
 } from "../api/factory";
@@ -24,7 +25,9 @@ export type Need =
   | "agent"
   | "not-ready"
   | "agent-idle"
-  | "merge"
+  | "review"
+  | "approve"
+  | "merging"
   | "queued"
   | "paused"
   | "limited"
@@ -47,7 +50,9 @@ const PHASE_LABELS: Record<Phase, string> = {
   building: "Building",
   verification: "Verification",
   publishing: "Publishing",
-  published: "Published",
+  review: "Review",
+  revise: "Revise",
+  merging: "Merging",
   closed: "Closed",
   cancelled: "Cancelled",
 };
@@ -146,8 +151,11 @@ export function needOf(
   if (task.phase === "ready-to-build") {
     return "plan";
   }
-  if (task.phase === "published") {
-    return "merge";
+  if (task.phase === "review") {
+    return "review";
+  }
+  if (task.phase === "merging") {
+    return "merging";
   }
   if (task.agent_running) {
     return "agent";
@@ -192,6 +200,12 @@ export function needWaitsOnYou(need: Need): boolean {
   ].includes(need);
 }
 
+/** What a task in review waits for, in words. */
+export function reviewStatus(wait: ReviewWait | undefined): string {
+  void wait;
+  return "";
+}
+
 /** "Agent is planning|building|verifying|opening the pull request", by phase. */
 export function agentStatus(task: Task): string {
   return `Agent is ${AGENT_WORK[task.phase]}`;
@@ -214,7 +228,9 @@ const MOVE_TONES: Record<Need, Tone> = {
   agent: "agent",
   "not-ready": "human",
   "agent-idle": "human",
-  merge: "human",
+  review: "human",
+  approve: "human",
+  merging: "human",
   queued: "neutral",
   paused: "neutral",
   limited: "neutral",
@@ -492,7 +508,9 @@ function needStatus(
         text: `Waiting on you: ${task.problem ?? "no agent is running"}`,
         tone: "human",
       };
-    case "merge":
+    case "review":
+    case "approve":
+    case "merging":
       return {
         text: "Pull request is open. Review and merge it on GitHub.",
         tone: "neutral",

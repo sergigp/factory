@@ -142,6 +142,7 @@ pub fn asks_a_human(tasks: &Arc<FileTaskRepository>) -> AgentScript {
                 &session.slug,
                 Outcome::NeedsHuman,
                 Some("a question".to_string()),
+                None,
             )
             .unwrap();
         AgentExit::Completed

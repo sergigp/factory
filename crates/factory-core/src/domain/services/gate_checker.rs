@@ -9,6 +9,7 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
+use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
@@ -20,6 +21,8 @@ const WORK_COMMITTED: &str = "work committed";
 const FINDINGS_SETTLED: &str = "findings settled";
 const QUESTIONS_ANSWERED: &str = "questions answered";
 const PULL_REQUEST_OPEN: &str = "pull request open";
+const WORK_PUSHED: &str = "work pushed";
+const COMMENTS_ANSWERED: &str = "comments answered";
 
 #[derive(Clone)]
 pub struct GateChecker {
@@ -29,6 +32,7 @@ pub struct GateChecker {
     check_runner: Arc<dyn CheckRunner>,
     findings: Arc<dyn FindingRepository>,
     questions: Arc<dyn QuestionRepository>,
+    comments: Arc<dyn CommentRepository>,
 }
 
 impl GateChecker {
@@ -39,6 +43,7 @@ impl GateChecker {
         check_runner: Arc<dyn CheckRunner>,
         findings: Arc<dyn FindingRepository>,
         questions: Arc<dyn QuestionRepository>,
+        comments: Arc<dyn CommentRepository>,
     ) -> Self {
         Self {
             configs,
@@ -47,6 +52,7 @@ impl GateChecker {
             check_runner,
             findings,
             questions,
+            comments,
         }
     }
 }

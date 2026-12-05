@@ -167,8 +167,8 @@ export function seedProjects(now: Date): FakeProject[] {
       },
     ),
     seeded(
-      { slug: "sort-by-created-date", description: "A --sort created option on the list command.", phase: "published", pull_request_url: "https://github.com/sample/todo-cli/pull/14", updated_at: ago(60) },
-      { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(60), "done", "publishing", "published", "pull request open")] },
+      { slug: "sort-by-created-date", description: "A --sort created option on the list command.", phase: "review", pull_request_url: "https://github.com/sample/todo-cli/pull/14", updated_at: ago(60) },
+      { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(60), "done", "publishing", "review", "pull request open")] },
     ),
     closed("add-done-command", "Add a done command.", days(3)),
     closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)),
@@ -192,7 +192,7 @@ export function seedProjects(now: Date): FakeProject[] {
       },
     ),
     seeded({ slug: "subtitle-language-picker", description: "Let the viewer pick the subtitle language.", phase: "publishing", agent_running: true, updated_at: ago(2) }, { asked: true, audited: true }),
-    seeded({ slug: "cache-channel-thumbnails", description: "Cache channel thumbnails on disk.", phase: "published", pull_request_url: "https://github.com/sample/yarrtube/pull/31", updated_at: ago(120) }, { asked: true, audited: true, pull_request_merged: true }),
+    seeded({ slug: "cache-channel-thumbnails", description: "Cache channel thumbnails on disk.", phase: "review", pull_request_url: "https://github.com/sample/yarrtube/pull/31", updated_at: ago(120) }, { asked: true, audited: true, pull_request_merged: true }),
     closed("log-rotation", "Rotate the server logs daily.", days(4)),
   ];
 
@@ -359,7 +359,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
 }
 
 function closed(slug: string, description: string, at: string): FakeTask {
-  return seeded({ slug, description, phase: "closed", updated_at: at }, { history: [entry(at, "closed", "published", "closed")] });
+  return seeded({ slug, description, phase: "closed", updated_at: at }, { history: [entry(at, "closed", "review", "closed")] });
 }
 
 function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {

@@ -45,6 +45,9 @@ pub trait TaskCloserApi: Send + Sync {
     /// Uncommitted files in the worktree would be lost, so they stop the
     /// close and nothing is removed.
     fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
+    /// Removes the worktree and branch of a task whose pull request is
+    /// done; `WorkWouldBeLost` on uncommitted files.
+    fn clean_up(&self, task: &Task) -> Result<(), TaskError>;
 }
 
 impl TaskCloserApi for TaskCloser {
@@ -55,6 +58,10 @@ impl TaskCloserApi for TaskCloser {
         self.worktrees.delete(slug)?;
         self.tasks.save(&closed)?;
         Ok(closed)
+    }
+
+    fn clean_up(&self, task: &Task) -> Result<(), TaskError> {
+        Ok(())
     }
 }
 

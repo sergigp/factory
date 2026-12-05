@@ -385,7 +385,7 @@ it("should show the problem beside an idle task", async () => {
   ]);
 });
 
-it("should offer the pull request of a published task", async () => {
+it("should offer the pull request of a task in review", async () => {
   const user = await renderApp();
 
   await openTask(user, "A --sort created option on the list command.");

@@ -15,7 +15,9 @@ it("should say who moves a task in each phase", () => {
     "BuildingAgent",
     "VerificationAgent",
     "PublishingAgent",
-    "PublishedYou merge the PR",
+    "ReviewYou merge the PR",
+    "ReviseAgent",
+    "MergingYou merge the PR",
     "ClosedDone",
   ]);
 });

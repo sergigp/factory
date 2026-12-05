@@ -34,7 +34,9 @@ it("should show a column per phase with its tasks, the latest first", async () =
     "Building · 4: Generate shell completions for bash, zsh and fish. / Undo the last command, as long as nothing else changed the todo file since / Import todos from a CSV file. / A --json flag on the list command, for scripts.",
     "Verification · 1: Give each todo a priority and sort by it.",
     "Publishing · 0: ",
-    "Published · 1: A --sort created option on the list command.",
+    "Review · 1: A --sort created option on the list command.",
+    "Revise · 0: ",
+    "Merging · 0: ",
     "Closed · 5: Add a done command. / Sync todos with a remote server. / Show a count of open todos for the shell prompt. / Fix a typo in the help text. / An interactive mode with arrow keys.",
   ]);
   expect(

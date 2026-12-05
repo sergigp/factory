@@ -16,6 +16,7 @@ use factory_core::api::reply::Reply;
 use factory_core::domain::shared::errors::INTERNAL;
 use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::attachment_view::AttachmentView;
+use factory_core::views::comment_view::{CommentListView, CommentView};
 use factory_core::views::config_view::ConfigView;
 use factory_core::views::finding_view::{FindingListView, FindingView};
 use factory_core::views::gate_view::GateView;
@@ -33,8 +34,8 @@ use factory_core::views::task_view::{TaskListView, TaskView};
 use factory_core::views::timeline_view::TimelineView;
 use factory_server::events::Event;
 use factory_server::http::dto::{
-    AddRequest, AnswerRequest, CancelRequest, EditRequest, FeedbackRequest, FixedRequest,
-    InitRequest, PauseRequest, ReportRequest, VersionView,
+    AddRequest, AnswerRequest, CancelRequest, CommentOutcomeRequest, EditRequest, FeedbackRequest,
+    FixedRequest, InitRequest, PauseRequest, ReportRequest, RouteRequest, VersionView,
 };
 use factory_server::{API_ROOT, API_VERSION, ELSEWHERE};
 
@@ -117,10 +118,39 @@ impl Transport for HttpTransport {
                 task,
                 outcome,
                 reason,
+                risk,
             } => self.send::<TaskView>(
                 on(&task, "/report"),
-                Some(&ReportRequest { outcome, reason }),
+                Some(&ReportRequest {
+                    outcome,
+                    reason,
+                    complexity: risk.complexity,
+                    complexity_reason: risk.complexity_reason,
+                    deploy_steps: risk.deploy_steps,
+                    manual_rollback: risk.manual_rollback,
+                }),
             ),
+            Command::Watch { task } => self.send::<TaskView>(on(&task, "/watch"), NO_BODY),
+            Command::Comment {
+                task,
+                comment,
+                outcome,
+            } => self.send::<CommentView>(
+                on(&task, &format!("/comments/{comment}")),
+                Some(&CommentOutcomeRequest {
+                    outcome: outcome.outcome,
+                    note: outcome.note,
+                    reply: outcome.reply,
+                    finding: outcome.finding,
+                    question: outcome.question,
+                }),
+            ),
+            Command::Route {
+                task,
+                route,
+                reason,
+            } => self.send::<TaskView>(on(&task, "/route"), Some(&RouteRequest { route, reason })),
+            Command::Approve { task } => self.send::<TaskView>(on(&task, "/approve"), NO_BODY),
             Command::Advance { task } => self.send::<AdvanceView>(on(&task, "/advance"), NO_BODY),
             Command::QuestionAdd { task, question } => {
                 self.send::<QuestionView>(on(&task, "/questions"), Some(&question))
@@ -215,6 +245,9 @@ impl Transport for HttpTransport {
                 INVALID_INPUT,
                 "the command line reads no image; open the path `factory status` gives",
             )),
+            Query::Comments { task } => {
+                self.send::<CommentListView>(on(&task, "/comments"), NO_BODY)
+            }
         }
     }
 
@@ -482,7 +515,7 @@ mod tests {
     };
     use factory_core::api::Api;
     use factory_core::api::command::{
-        FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
+        FindingDecision, FindingInput, QuestionAnswer, QuestionInput, RiskInput,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::task::outcome::Outcome;
@@ -901,6 +934,7 @@ mod tests {
                 task: task(),
                 outcome: "done".to_string(),
                 reason: None,
+                risk: RiskInput::default(),
             },
             Command::Advance { task: task() },
             Command::QuestionAdd {
@@ -1079,6 +1113,7 @@ mod tests {
                 task: task("b-planning"),
                 outcome: "needs-human".to_string(),
                 reason: Some("1 question".to_string()),
+                risk: RiskInput::default(),
             },
             Command::Advance {
                 task: task("g-planned"),

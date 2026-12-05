@@ -67,6 +67,35 @@ pub struct ReportRequest {
     pub outcome: String,
     #[serde(default)]
     pub reason: Option<String>,
+    #[serde(default)]
+    pub complexity: Option<String>,
+    #[serde(default)]
+    pub complexity_reason: Option<String>,
+    #[serde(default)]
+    pub deploy_steps: bool,
+    #[serde(default)]
+    pub manual_rollback: bool,
+}
+
+/// `POST …/route`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RouteRequest {
+    pub route: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// `POST …/comments/{comment}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentOutcomeRequest {
+    pub outcome: String,
+    pub note: String,
+    #[serde(default)]
+    pub reply: Option<String>,
+    #[serde(default)]
+    pub finding: Option<String>,
+    #[serde(default)]
+    pub question: Option<String>,
 }
 
 /// `POST …/findings/fixed`.

@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use crate::domain::project::project::Project;
 use crate::domain::services::attachment_finder::AttachmentFinder;
+use crate::domain::services::comment_finder::CommentFinder;
+use crate::domain::services::comment_recorder::CommentRecorder;
 use crate::domain::services::config_finder::ConfigFinder;
 use crate::domain::services::factory_initialiser::FactoryInitialiser;
 use crate::domain::services::finding_finder::FindingFinder;
@@ -17,11 +19,15 @@ use crate::domain::services::phase_instructions::PhaseInstructions;
 use crate::domain::services::plan_reviewer::PlanReviewer;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::project_finder::ProjectFinder;
+use crate::domain::services::pull_request_watcher::PullRequestWatcher;
 use crate::domain::services::question_finder::QuestionFinder;
 use crate::domain::services::question_recorder::QuestionRecorder;
 use crate::domain::services::readiness_checker::ReadinessChecker;
+use crate::domain::services::route_decider::RouteDecider;
+use crate::domain::services::route_setter::RouteSetter;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_answerer::TaskAnswerer;
+use crate::domain::services::task_approver::TaskApprover;
 use crate::domain::services::task_attacher::TaskAttacher;
 use crate::domain::services::task_canceller::TaskCanceller;
 use crate::domain::services::task_closer::TaskCloser;
@@ -42,6 +48,9 @@ use crate::infrastructure::repositories::claude_mcp_server_repository::{
 };
 use crate::infrastructure::repositories::file_attachment_repository::{
     AttachmentRepository, FileAttachmentRepository,
+};
+use crate::infrastructure::repositories::file_comment_repository::{
+    CommentRepository, FileCommentRepository,
 };
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
@@ -106,6 +115,11 @@ pub struct Services {
     pub editor: TaskEditor,
     pub attacher: TaskAttacher,
     pub attachment_finder: AttachmentFinder,
+    pub watcher: PullRequestWatcher,
+    pub comment_recorder: CommentRecorder,
+    pub comment_finder: CommentFinder,
+    pub route_setter: RouteSetter,
+    pub approver: TaskApprover,
     locks: TaskLocks,
 }
 
@@ -167,14 +181,35 @@ impl Services {
             Arc::new(FileTaskLogRepository::new(paths.clone()));
         let attachments: Arc<dyn AttachmentRepository> =
             Arc::new(FileAttachmentRepository::new(paths.clone()));
+        let comments: Arc<dyn CommentRepository> =
+            Arc::new(FileCommentRepository::new(paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
             worktrees.clone(),
-            checks,
+            checks.clone(),
             findings.clone(),
             questions.clone(),
+            comments.clone(),
         );
+        let decider = || {
+            RouteDecider::new(
+                configs.clone(),
+                findings.clone(),
+                comments.clone(),
+                checks.clone(),
+                paths.clone(),
+            )
+        };
+        let closer = || {
+            TaskCloser::new(
+                tasks.clone(),
+                configs.clone(),
+                pull_requests.clone(),
+                worktrees.clone(),
+                clock.clone(),
+            )
+        };
 
         let playbook_finder = PlaybookFinder::new(
             configs.clone(),
@@ -198,8 +233,40 @@ impl Services {
             clock.clone(),
         );
         let locks = TaskLocks::new(paths.clone());
+        let watcher = || {
+            PullRequestWatcher::new(
+                tasks.clone(),
+                configs.clone(),
+                pull_requests.clone(),
+                worktrees.clone(),
+                comments.clone(),
+                decider(),
+                closer(),
+                locks.clone(),
+                clock.clone(),
+            )
+        };
 
         Self {
+            watcher: watcher(),
+            comment_recorder: CommentRecorder::new(
+                tasks.clone(),
+                comments.clone(),
+                questions.clone(),
+                findings.clone(),
+                pull_requests.clone(),
+                TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
+                clock.clone(),
+            ),
+            comment_finder: CommentFinder::new(tasks.clone(), comments.clone()),
+            route_setter: RouteSetter::new(
+                tasks.clone(),
+                configs.clone(),
+                pull_requests.clone(),
+                decider(),
+                clock.clone(),
+            ),
+            approver: TaskApprover::new(tasks.clone(), pull_requests.clone()),
             initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
             config_finder: ConfigFinder::new(configs.clone()),
             playbook_finder: playbook_finder.clone(),
@@ -214,7 +281,7 @@ impl Services {
                 Arc::new(FilePlanRepository::new(configs.clone())),
                 locks.clone(),
             ),
-            instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone())),
+            instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone()), comments.clone()),
             planner: TaskPlanner::new(
                 tasks.clone(),
                 configs.clone(),
@@ -236,6 +303,8 @@ impl Services {
                 locks.clone(),
                 paths.clone(),
                 clock.clone(),
+                comments.clone(),
+                watcher(),
             ),
             gate_checker,
             answerer: TaskAnswerer::new(
@@ -249,13 +318,7 @@ impl Services {
             finding_recorder: FindingRecorder::new(tasks.clone(), findings.clone()),
             finding_finder: FindingFinder::new(tasks.clone(), findings.clone()),
             finding_fixer: FindingFixer::new(tasks.clone(), findings),
-            closer: TaskCloser::new(
-                tasks.clone(),
-                configs.clone(),
-                pull_requests.clone(),
-                worktrees.clone(),
-                clock.clone(),
-            ),
+            closer: closer(),
             canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
             timeline: TimelineFinder::new(TaskFinder::new(tasks.clone()), task_log, paths.clone()),
             titler: TaskTitler::new(tasks.clone(), app_agent),

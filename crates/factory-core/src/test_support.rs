@@ -11,7 +11,9 @@ use chrono::{DateTime, Utc};
 use crate::domain::config::agent_config::AgentConfig;
 use crate::domain::config::commands::Commands;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::config::merging_config::MergingConfig;
 use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::finding::category::Category;
 use crate::domain::finding::decision::Decision;
 use crate::domain::finding::finding::Finding;
@@ -97,6 +99,7 @@ pub fn reported_in(phase: Phase, outcome: Outcome, note: Option<&str>) -> Task {
         reported: Some(Report {
             outcome,
             note: note.map(String::from),
+            risk: None,
         }),
         ..task_in(phase)
     }
@@ -139,6 +142,9 @@ pub fn some_config() -> FactoryConfig {
             lint: Some("cargo clippy".to_string()),
         },
         agent: AgentConfig::default(),
+        revise: PhaseConfig::default(),
+        review: ReviewConfig::default(),
+        merging: MergingConfig::default(),
     }
 }
 
@@ -153,6 +159,7 @@ pub fn finding(id: &str, status: FindingStatus) -> Finding {
         status,
         risk: Some("changes the error path".to_string()),
         recommendation: Some(Decision::Fix),
+        asked_human: false,
     }
 }
 

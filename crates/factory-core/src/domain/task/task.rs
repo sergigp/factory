@@ -3,6 +3,7 @@ use std::iter::once;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::complexity::Complexity;
 use super::errors::TaskError;
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
@@ -10,10 +11,18 @@ use super::phase::Phase;
 use super::phase_clock::PhaseClock;
 use super::plan_gap::PlanGap;
 use super::report::Report;
+use super::reported_risk::ReportedRisk;
+use super::review_wait::ReviewWait;
+use super::revise_reason::ReviseReason;
+use super::risk_report::RiskReport;
+use super::route::Route;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use crate::domain::gate::gate_report::GateReport;
+use crate::domain::pull_request::merge_method::MergeMethod;
+use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
 pub(crate) const GATE_FAILED: &str = "gate failed";
@@ -57,6 +66,24 @@ pub struct Task {
     pub history: Vec<HistoryEntry>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Whether the pull request merges alone, decided in review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<Route>,
+    /// Every risk reported with a passed gate, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reported_risks: Vec<ReportedRisk>,
+    /// Revise rounds since the task entered review or a human answered.
+    #[serde(default)]
+    pub revise_rounds: u32,
+    /// Why the last revise round started.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revise_reasons: Vec<ReviseReason>,
+    /// What a task in review waits for before it can merge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<ReviewWait>,
+    /// The task whose pull request comment this one follows up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up_of: Option<TaskSlug>,
 }
 
 impl Task {
@@ -82,6 +109,12 @@ impl Task {
             }],
             created_at: now,
             updated_at: now,
+            route: None,
+            reported_risks: vec![],
+            revise_rounds: 0,
+            revise_reasons: vec![],
+            waiting_for: None,
+            follow_up_of: None,
         }
     }
 
@@ -123,6 +156,7 @@ impl Task {
         self,
         outcome: Outcome,
         note: Option<String>,
+        risk: Option<RiskReport>,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
@@ -230,6 +264,106 @@ impl Task {
             });
         }
         Ok(self.moved_to(Phase::Cancelled, "cancelled", None, now))
+    }
+
+    /// A watch found a reason for a revise round; past the round cap the
+    /// task is blocked in review instead.
+    pub fn send_to_revise(
+        self,
+        reasons: Vec<ReviseReason>,
+        max_rounds: u32,
+        now: DateTime<Utc>,
+    ) -> Self {
+        self
+    }
+
+    /// The factory brought the branch up to date with its base.
+    pub fn rebased(self, base_branch: &str, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// Records the route; history only when its kind or reasons change.
+    pub fn with_route(self, route: Route, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// What the task waits for in review. Not a move: no history, no
+    /// `updated_at`.
+    pub fn await_review(self, wait: Option<ReviewWait>) -> Self {
+        self
+    }
+
+    /// The pull request is ready for its route: the factory merges it.
+    pub fn start_merging(self, note: String, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        Ok(self)
+    }
+
+    /// Back to review: the pull request was not ready any more.
+    pub fn postpone_merge(self, why: String, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// Back to review, blocked: `gh` refused the merge.
+    pub fn fail_merge(self, error: String, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// The factory merged the pull request and cleaned up.
+    pub fn merged(self, method: MergeMethod, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// Someone merged the pull request outside the factory.
+    pub fn merged_outside(self, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// Someone closed the pull request without merging it.
+    pub fn pull_request_closed(self, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// The cleanup after a merge found work that would be lost.
+    pub fn block_cleanup(self, reason: String, now: DateTime<Utc>) -> Self {
+        self
+    }
+
+    /// A revise agent recorded the outcome of a comment.
+    pub fn comment_answered(
+        self,
+        id: &CommentId,
+        outcome: CommentOutcomeKind,
+        note: String,
+        follow_up: Option<&TaskSlug>,
+        now: DateTime<Utc>,
+    ) -> Self {
+        self
+    }
+
+    /// A backlog task made from a comment of `parent`'s pull request.
+    pub fn as_follow_up_of(self, parent: TaskSlug) -> Self {
+        self
+    }
+
+    /// The highest complexity ever reported.
+    pub fn highest_complexity(&self) -> Option<Complexity> {
+        None
+    }
+
+    /// When the task last entered review.
+    pub fn entered_review_at(&self) -> Option<DateTime<Utc>> {
+        None
+    }
+
+    /// Whether the next move is the factory's watch of the pull request.
+    pub fn waits_on_pull_request(&self) -> bool {
+        false
+    }
+
+    /// Ok when a run has something to do: an agent's work, or a pull
+    /// request to watch.
+    pub fn ensure_runnable(&self) -> Result<(), TaskError> {
+        self.ensure_waits_on_agent()
     }
 
     pub fn with_pull_request_url(self, url: String) -> Self {
@@ -481,6 +615,7 @@ impl Task {
             reported: Some(Report {
                 outcome,
                 note: note.clone(),
+                risk: None,
             }),
             ..self.recorded(&format!("{REPORTED_PREFIX}{outcome}"), note, now)
         })

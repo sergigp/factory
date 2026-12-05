@@ -4,6 +4,8 @@ use super::pull_request_state::PullRequestState;
 pub struct PullRequest {
     pub url: String,
     pub state: PullRequestState,
+    /// The pull request's head commit.
+    pub head: String,
 }
 
 impl PullRequest {

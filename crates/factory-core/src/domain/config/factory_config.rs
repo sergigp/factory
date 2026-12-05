@@ -8,7 +8,9 @@ use super::commands::Commands;
 use super::declared_mcp_server::DeclaredMcpServer;
 use super::declared_program::DeclaredProgram;
 use super::phase_agent_config::PhaseAgentConfig;
+use super::merging_config::MergingConfig;
 use super::phase_config::PhaseConfig;
+use super::review_config::ReviewConfig;
 use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task_slug::TaskSlug;
@@ -48,6 +50,12 @@ pub struct FactoryConfig {
     pub commands: Commands,
     #[serde(default)]
     pub agent: AgentConfig,
+    #[serde(default, skip_serializing_if = "PhaseConfig::is_empty")]
+    pub revise: PhaseConfig,
+    #[serde(default, skip_serializing_if = "ReviewConfig::is_default")]
+    pub review: ReviewConfig,
+    #[serde(default, skip_serializing_if = "MergingConfig::is_default")]
+    pub merging: MergingConfig,
 }
 
 impl FactoryConfig {
@@ -62,6 +70,9 @@ impl FactoryConfig {
             publishing: PhaseConfig::default(),
             commands: Commands::default(),
             agent: AgentConfig::default(),
+            revise: PhaseConfig::default(),
+            review: ReviewConfig::default(),
+            merging: MergingConfig::default(),
         }
     }
 

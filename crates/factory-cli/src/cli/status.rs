@@ -81,6 +81,14 @@ mod tests {
                     "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
                 ],
                 updated_at: "2026-01-01T00:00:00+00:00".to_string(),
+                route: None,
+                complexity: None,
+                revise_rounds: 0,
+                review_round_cap: None,
+                revise_reasons: vec![],
+                waiting_for: None,
+                comments_waiting: 0,
+                follow_up_of: None,
             })
         );
     }

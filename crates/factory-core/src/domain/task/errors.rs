@@ -48,6 +48,12 @@ pub enum TaskError {
     /// code `attachment-not-found`
     #[error("attachment '{name}' not found for task '{slug}'")]
     AttachmentNotFound { slug: TaskSlug, name: String },
+    /// code `risk-not-reportable`
+    #[error("complexity is reported only with done in publishing or revise; the task is in {0}")]
+    RiskNotReportable(Phase),
+    /// code `human-route-required`
+    #[error("the route stays human: {0}")]
+    HumanRouteRequired(String),
     #[error(transparent)]
     Infrastructure(#[from] anyhow::Error),
 }
@@ -97,6 +103,8 @@ impl ErrorCode for TaskError {
             Self::NotInitialised => "not-initialised",
             Self::Untitled(_) => "title-failed",
             Self::AttachmentNotFound { .. } => "attachment-not-found",
+            Self::RiskNotReportable(_) => "risk-not-reportable",
+            Self::HumanRouteRequired(_) => "human-route-required",
             Self::Infrastructure(_) => INTERNAL,
         }
     }

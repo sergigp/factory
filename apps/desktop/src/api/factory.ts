@@ -8,7 +8,9 @@ export const PHASES = [
   "building",
   "verification",
   "publishing",
-  "published",
+  "review",
+  "revise",
+  "merging",
   "closed",
 ] as const;
 
@@ -76,7 +78,45 @@ export interface Task {
   /** The images a human attached, in the order attached. Only the task's
    * status carries them. */
   attachments?: Attachment[];
+  /** Whether the task's pull request merges alone or needs a person; absent until decided. */
+  readonly route?: Route;
+  /** How complex the agent declared the work. */
+  readonly complexity?: string;
+  /** What a task in review waits for. */
+  readonly waiting_for?: ReviewWait;
+  /** How many review comments wait for an answer. */
+  readonly comments_waiting?: number;
+  /** The task this one follows up, by slug. */
+  readonly follow_up_of?: string;
 }
+
+/** Whether a task's pull request merges alone or needs a person, and why. */
+export type Route = { readonly kind: "auto" | "human"; readonly reasons: readonly string[]; readonly set_by_person: boolean };
+
+/** What a task in review waits for. */
+export type ReviewWait = "checks" | "mergeability" | "approval";
+
+/** What the revise agent did with a review comment. */
+export type CommentOutcome = {
+  readonly kind: "done" | "question" | "follow-up" | "finding";
+  readonly note: string;
+  readonly finding?: string;
+  readonly question?: string;
+  readonly follow_up?: string;
+};
+
+/** A review comment on a task's pull request. */
+export type Comment = {
+  readonly id: string;
+  readonly kind: "inline" | "conversation" | "review";
+  readonly author: string;
+  readonly bot: boolean;
+  readonly path?: string;
+  readonly line?: number;
+  readonly body: string;
+  readonly created_at: string;
+  readonly outcome?: CommentOutcome;
+};
 
 /** An image a human attached to a task. */
 export interface Attachment {
@@ -286,6 +326,12 @@ export interface Factory {
   scheduler(): Promise<SchedulerStatus>;
   /** Puts a queued task at `position` (0-based) of the scheduler's whole queue, or last. */
   moveInQueue(project: string, task: string, position: number): Promise<void>;
+  /** The review comments of the task's pull request. */
+  comments(project: string, slug: string): Promise<readonly Comment[]>;
+  /** Sets whether the task's pull request merges alone or needs a person. */
+  setRoute(project: string, slug: string, route: Route["kind"]): Promise<Task>;
+  /** Approves the task's pull request for merging. */
+  approve(project: string, slug: string): Promise<Task>;
   /** Calls `onChange` whenever something changed. Returns how to stop. */
   onChange(onChange: () => void): () => void;
 }

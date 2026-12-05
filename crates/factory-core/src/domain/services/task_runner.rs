@@ -7,6 +7,8 @@ use chrono::{DateTime, Utc};
 
 use super::phase_instructions::{PhaseInstructions, PhaseInstructionsApi};
 use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi, missing_mcp_server};
+use super::pull_request_watcher::PullRequestWatcher;
+use super::readiness_checker::{ReadinessChecker, ReadinessCheckerApi};
 use super::task_advancer::{TaskAdvancer, TaskAdvancerApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::agent::agent_exit::AgentExit;
@@ -24,6 +26,7 @@ use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::task_log::timeline::LOG_TIMESTAMP;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
+use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -46,6 +49,7 @@ pub struct TaskRunner {
     locks: TaskLocks,
     paths: FactoryPaths,
     clock: Arc<dyn Clock>,
+    watcher: PullRequestWatcher,
 }
 
 impl TaskRunner {
@@ -61,10 +65,13 @@ impl TaskRunner {
         locks: TaskLocks,
         paths: FactoryPaths,
         clock: Arc<dyn Clock>,
+        comments: Arc<dyn CommentRepository>,
+        watcher: PullRequestWatcher,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks.clone()),
-            instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone())),
+            instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone()), comments),
+            watcher,
             tasks,
             configs,
             advancer,
@@ -393,18 +400,25 @@ mod tests {
     use crate::domain::services::gate_checker::GateChecker;
     use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
     use crate::domain::services::playbook_finder::PlaybookFinder;
+    use crate::domain::services::route_decider::RouteDecider;
     use crate::domain::services::task_advancer::{TaskAdvancer, TaskAdvancerApi};
+    use crate::domain::services::task_closer::TaskCloser;
     use crate::domain::task::outcome::Outcome;
     use crate::domain::worktree::worktree::Worktree;
     use crate::infrastructure::repositories::claude_agent_runner::{
         AgentScript, InMemoryAgentRunner,
     };
     use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
+    use crate::infrastructure::repositories::file_comment_repository::FileCommentRepository;
     use crate::infrastructure::repositories::file_task_repository::{
         FileTaskRepository, TaskRepository,
     };
-    use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
-    use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+    use crate::infrastructure::repositories::git_worktree_repository::{
+        InMemoryWorktreeRepository, WorktreeRepository,
+    };
+    use crate::infrastructure::repositories::github_pull_request_repository::{
+        FakePullRequestRepository, PullRequestRepository,
+    };
     use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
     use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -811,7 +825,7 @@ mod tests {
             let tasks = tasks.clone();
             Box::new(move |session| {
                 OutcomeReporter::new(tasks.clone(), clock())
-                    .report(&session.slug, Outcome::Done, None)
+                    .report(&session.slug, Outcome::Done, None, None)
                     .unwrap();
                 AgentExit::UsageLimited(None)
             })
@@ -1514,6 +1528,34 @@ mod tests {
             Arc::new(FakePullRequestRepository::empty()),
             FakeProgramFinder::all(),
         );
+        let comments: Arc<dyn CommentRepository> =
+            Arc::new(FileCommentRepository::new(dir.paths()));
+        let pull_requests: Arc<dyn PullRequestRepository> =
+            Arc::new(FakePullRequestRepository::empty());
+        let worktrees: Arc<dyn WorktreeRepository> = Arc::new(InMemoryWorktreeRepository::empty());
+        let watcher = PullRequestWatcher::new(
+            tasks.clone(),
+            configs.clone(),
+            pull_requests.clone(),
+            worktrees.clone(),
+            comments.clone(),
+            RouteDecider::new(
+                configs.clone(),
+                finding_repository(dir, &[]),
+                comments.clone(),
+                Arc::new(FakeCheckRunner::passing()),
+                dir.paths(),
+            ),
+            TaskCloser::new(
+                tasks.clone(),
+                configs.clone(),
+                pull_requests,
+                worktrees,
+                clock(),
+            ),
+            TaskLocks::new(dir.paths()),
+            clock(),
+        );
         TaskRunner::new(
             tasks,
             configs,
@@ -1525,6 +1567,8 @@ mod tests {
             TaskLocks::new(dir.paths()),
             dir.paths(),
             clock(),
+            comments,
+            watcher,
         )
     }
 
@@ -1540,6 +1584,7 @@ mod tests {
             PullRequest {
                 url: PULL_REQUEST.to_string(),
                 state: PullRequestState::Open,
+                head: String::new(),
             },
         ));
         let gate_checker = GateChecker::new(
@@ -1553,6 +1598,7 @@ mod tests {
             Arc::new(check_runner),
             finding_repository(dir, &[]),
             question_repository(dir, &[]),
+            Arc::new(FileCommentRepository::new(dir.paths())),
         );
         TaskAdvancer::new(
             tasks,
@@ -1587,7 +1633,7 @@ mod tests {
     fn advances_by_hand(tasks: Arc<FileTaskRepository>, advancer: TaskAdvancer) -> AgentScript {
         Box::new(move |session| {
             OutcomeReporter::new(tasks.clone(), clock())
-                .report(&session.slug, Outcome::Done, None)
+                .report(&session.slug, Outcome::Done, None, None)
                 .unwrap();
             advancer.advance(&session.slug).unwrap();
             AgentExit::Completed
@@ -1603,7 +1649,7 @@ mod tests {
     ) -> AgentScript {
         Box::new(move |session| {
             OutcomeReporter::new(tasks.clone(), clock())
-                .report(&session.slug, outcome, reason.map(String::from))
+                .report(&session.slug, outcome, reason.map(String::from), None)
                 .unwrap();
             AgentExit::Completed
         })

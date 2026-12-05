@@ -94,7 +94,7 @@ export function TaskAside({
           <MissingItems readiness={readiness} />
         </Move>
       )}
-      {need === "merge" && (
+      {(need === "review" || need === "approve" || need === "merging") && (
         <Move tone={tone} title="Your move">
           <p>Review and merge the pull request on GitHub, then close the task.</p>
           <PublishedActions task={task} />
