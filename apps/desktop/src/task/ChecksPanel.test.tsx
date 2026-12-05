@@ -102,8 +102,8 @@ it("should read the newest session without an end as running while an agent runs
 
 it("should say a session that reported nothing failed", () => {
   const sessions: AgentSession[] = [
-    { at: "2026-12-04T14:50:54Z", phase: "building", log: "logs/a.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null },
-    { at: "2026-12-04T15:10:00Z", phase: "building", log: "logs/b.jsonl", ended: "the agent ended", seconds: 75, outcome: "done" },
+    { at: "2026-12-04T14:50:54Z", phase: "building", log: "logs/a.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null, usage: null },
+    { at: "2026-12-04T15:10:00Z", phase: "building", log: "logs/b.jsonl", ended: "the agent ended", seconds: 75, outcome: "done", usage: null },
   ];
 
   renderInApp(<Sessions slug="shell-completions" sessions={sessions} running={false} />);
