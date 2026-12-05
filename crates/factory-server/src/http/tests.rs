@@ -33,7 +33,7 @@ use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, after, attachment_repository, clock, config_repository, idle, initialise_project,
+    SLUG, after, attachment_repository, clock, config_repository, idle, initialise_project, now,
     ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,
     without_playbooks,
 };
@@ -44,7 +44,7 @@ use factory_core::views::log_view::{LogListView, LogSummaryView, LogView};
 use factory_core::views::plan_view::{PlanFileView, PlanView};
 use factory_core::views::project_board_view::ProjectBoardListView;
 use factory_core::views::project_view::{ProjectListView, ProjectView};
-use factory_core::views::scheduler_view::SchedulerView;
+use factory_core::views::scheduler_view::{QueuedTaskView, SchedulerView};
 use factory_core::views::task_view::{TaskListView, TaskView};
 use factory_core::views::timeline_view::{TimelineEntryView, TimelineView};
 use factory_core::wiring::{Ports, TestWiring};
@@ -1915,6 +1915,35 @@ fn it_should_fail_to_pause_a_project_that_does_not_exist() {
 }
 
 #[test]
+fn it_should_move_a_task_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let server = serve(api(&dir));
+
+    let response = post::<SchedulerView>(
+        &server,
+        "/scheduler/queue/move",
+        &[],
+        json!({ "project": "repository", "task": "b-second", "position": 0 }),
+    );
+
+    assert_eq!(
+        response,
+        (
+            200,
+            SchedulerView {
+                max_agents: 0,
+                paused: false,
+                paused_projects: vec![],
+                usage_limit_resets_at: None,
+                running: vec![],
+                queue: vec![queued("b-second", 2), queued("a-first", 3)],
+            }
+        )
+    );
+}
+
+#[test]
 fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task(), other_task()]);
@@ -2438,6 +2467,18 @@ fn serve_stoppable(
     .unwrap();
     let (agents, host) = hosted.unwrap();
     (server, agents, host)
+}
+
+/// The entry of a task of `repository` waiting in the queue, last changed
+/// `ago` seconds ago.
+fn queued(task: &str, ago: i64) -> QueuedTaskView {
+    QueuedTaskView {
+        project: "repository".to_string(),
+        task: task.to_string(),
+        waiting_since: (now() - chrono::Duration::seconds(ago)).to_rfc3339(),
+        paused: false,
+        problem: None,
+    }
 }
 
 /// A server whose scheduler starts no agent by itself.
