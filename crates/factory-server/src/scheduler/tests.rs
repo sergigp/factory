@@ -1810,6 +1810,66 @@ fn it_should_forget_the_place_of_a_task_that_no_longer_waits_on_an_agent() {
     );
 }
 
+#[test]
+fn it_should_forget_the_place_of_a_started_task_even_if_it_cannot_be_saved() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting("a-first", 3), nowhere("b-second", 2)]);
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 1);
+    scheduler
+        .move_in_queue(key(PROJECT, "b-second"), 0)
+        .unwrap();
+    std::fs::remove_file(dir.home().join("scheduler.json")).unwrap();
+    std::fs::create_dir_all(dir.home().join("scheduler.json")).unwrap();
+
+    scheduler.schedule();
+
+    assert!(scheduler.wait_idle(LONG));
+    assert_eq!(
+        scheduler.status(),
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                with_no_worktree(queued("b-second", 2))
+            ],
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        hold.then(asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+    scheduler.schedule();
+    hold.wait_for(1);
+
+    let response = scheduler.move_in_queue(key(PROJECT, "a-first"), 1);
+    let after = scheduler.status();
+    hold.release(1);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "not-found",
+            "task 'a-first' of 'repository' is not in the queue"
+        ))
+    );
+    assert_eq!(
+        after,
+        Ok(SchedulerView {
+            running: vec![running("a-first")],
+            queue: vec![queued("b-second", 2)],
+            ..idle(1)
+        })
+    );
+    assert!(scheduler.wait_idle(LONG));
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();

@@ -230,6 +230,9 @@ impl Scheduler {
         let queue: Vec<TaskKey> = (self.queue()?.iter())
             .map(|queued| self::key(&queued.project, &queued.task))
             .collect();
+        if !queue.contains(&key) {
+            return Err(not_in_queue(&key));
+        }
         let order = QueueOrder::moved(&queue, &key, position);
         self.change_pauses(|pauses| pauses.with_queue_order(order))?;
         self.publish(&key, EventKind::Changed);
@@ -941,6 +944,17 @@ fn not_ready_message(project: &str, readiness: &ReadinessView) -> Option<String>
         }
         .to_string()
     })
+}
+
+/// The refusal of a move of a task the queue does not hold.
+fn not_in_queue(key: &TaskKey) -> ApiError {
+    ApiError::new(
+        NOT_FOUND,
+        format!(
+            "task '{}' of '{}' is not in the queue",
+            key.task, key.project
+        ),
+    )
 }
 
 /// When a task last changed. One that does not say sorts first.
