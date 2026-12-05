@@ -33,7 +33,7 @@
 - [x] `it("should move a task down")`: "Move <task> down".
 - [x] `it("should not move the first task up nor the last down")`: those buttons are disabled.
 - [x] `it("should show the refusal and keep the order if a move is refused")`: a refusal goes to the refusal banner.
-- [ ] `it("should open the queue dialog from the board's top bar")`: the real app shows the dialog titled "Queue".
+- [x] `it("should open the queue dialog from the board's top bar")`: the real app shows the dialog titled "Queue".
 
 ## Adapters
 
