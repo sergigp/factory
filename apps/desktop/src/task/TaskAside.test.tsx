@@ -37,6 +37,14 @@ it("should show the slug once if the branch is named like it", async () => {
   expect(taskLines()[1]).toEqual("add-due-dates");
 });
 
+it("should show the branch if it is named otherwise", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "feature/due-dates" } }} readiness={READY} onDone={() => {}} />);
+
+  expect(taskLines()[1]).toEqual("add-due-dates · branch feature/due-dates");
+});
+
 it("should show the task's phase and how long it has been in it", async () => {
   const user = await renderApp();
 

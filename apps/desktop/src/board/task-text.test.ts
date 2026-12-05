@@ -20,6 +20,7 @@ import {
   queueEntry,
   schedulerLine,
   sessionSentence,
+  slugAndBranch,
   statusOf,
   taskHeading,
   type Need,
@@ -53,6 +54,14 @@ it("should find the next waiting task, wrapping to the first", () => {
 
 it("should find no next waiting task if no other task waits", () => {
   expect([nextWaiting([], "a"), nextWaiting([task({ slug: "a" })], "a")]).toEqual([undefined, undefined]);
+});
+
+it("should name the branch only if it differs from the slug", () => {
+  expect([slugAndBranch("add-due-dates", "add-due-dates"), slugAndBranch("add-due-dates", "feature/due-dates"), slugAndBranch("add-due-dates", null)]).toEqual([
+    "add-due-dates",
+    "add-due-dates · branch feature/due-dates",
+    "add-due-dates",
+  ]);
 });
 
 it("should say when a task the factory is done with ended", () => {
