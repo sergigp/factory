@@ -100,7 +100,7 @@ export function Sessions({ slug, sessions, running }: { slug: string; sessions: 
           return (
             <li key={session.log}>
               <When at={session.at} now={now} />
-              <span className="grow">{row.text}</span>
+              <span className={row.failed ? "grow tone-danger" : "grow"}>{row.text}</span>
               <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug, log: session.log })}>
                 Open log
               </button>

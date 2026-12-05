@@ -226,8 +226,28 @@ export interface SessionRow {
 }
 
 export function sessionRow(session: AgentSession, running: boolean, newest: boolean): SessionRow {
-  const said = running && newest && session.ended === null ? "running" : outcomeWords(session.outcome);
-  return { text: `${phaseLabel(session.phase)} · ${said}`, failed: false };
+  const phase = phaseLabel(session.phase);
+  if (running && newest && session.ended === null) {
+    return { text: `${phase} · running`, failed: false };
+  }
+  if (session.outcome !== null) {
+    return { text: `${phase} · ${outcomeWords(session.outcome)}`, failed: false };
+  }
+  if (session.ended?.startsWith(USAGE_LIMIT)) {
+    return { text: `${phase} · stopped at the Claude usage limit`, failed: false };
+  }
+  return { text: `${phase} · Failed: ${failure(session.ended)}`, failed: true };
+}
+
+/** How the factory says an agent stopped at the usage limit. */
+const USAGE_LIMIT = "the agent hit the Claude usage limit";
+
+/** Why a session that reported nothing failed: how it ended without "the agent ". */
+function failure(ended: string | null): string {
+  if (ended === null) {
+    return "no end recorded";
+  }
+  return ended === "the agent ended" ? "ended without reporting an outcome" : ended.replace(/^the agent /, "");
 }
 
 /** A history entry as its sentence without "; its log is <path>", and the

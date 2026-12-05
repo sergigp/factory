@@ -27,7 +27,7 @@
 - [x] `it("should split the log out of a history entry")` (`board/task-text.test.ts`).
 - [x] `it("should leave a history entry without a log whole")` (`board/task-text.test.ts`).
 - [x] `it("should date a history entry from another day")` (`task/TaskAside.test.tsx`): the time column (`.history .when`) no longer cuts "3 Dec 14:50".
-- [ ] `it("should say a session that reported nothing failed")` (`task/ChecksPanel.test.tsx`): `Sessions` renders `sessionRow`, `tone-danger` when failed; update the existing rows that read "reported nothing".
+- [x] `it("should say a session that reported nothing failed")` (`task/ChecksPanel.test.tsx`): `Sessions` renders `sessionRow`, `tone-danger` when failed; update the existing rows that read "reported nothing".
 - [ ] `it("should word a session that reported nothing as failed")` (`board/task-text.test.ts`).
 - [ ] `it("should word a session at the usage limit as stopped")` (`board/task-text.test.ts`).
 - [ ] `it("should word a session that reported or runs as before")` (`board/task-text.test.ts`).
