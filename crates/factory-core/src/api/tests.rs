@@ -26,6 +26,7 @@ use crate::domain::config::auto_merge::AutoMerge;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::config::review_config::ReviewConfig;
+use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::pull_request::pull_request::PullRequest;
@@ -1103,7 +1104,10 @@ fn it_should_record_a_finding() {
             recommendation: Some("fix".to_string()),
         },
     };
-    let expected = finding("F1", FindingStatus::NeedsDecision);
+    let expected = Finding {
+        asked_human: true,
+        ..finding("F1", FindingStatus::NeedsDecision)
+    };
 
     let response = api(&dir).execute(&here(&dir), command);
 
@@ -1112,6 +1116,44 @@ fn it_should_record_a_finding() {
         Ok(Reply::Finding(FindingView::from(expected.clone())))
     );
     assert_eq!(findings.list(&slug()).unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_record_a_finding_in_revise() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Revise)]);
+    let earlier = vec![
+        finding("F1", FindingStatus::Fixed),
+        finding("F2", FindingStatus::Left),
+    ];
+    let findings = finding_repository(&dir, &earlier);
+    let command = Command::FindingAdd {
+        task: task(),
+        finding: FindingInput {
+            severity: "high".to_string(),
+            category: "correctness".to_string(),
+            location: "src/todo.rs:42".to_string(),
+            summary: "done flag not persisted on error".to_string(),
+            status: "needs-decision".to_string(),
+            risk: Some("changes the error path".to_string()),
+            recommendation: Some("fix".to_string()),
+        },
+    };
+    let expected = Finding {
+        asked_human: true,
+        ..finding("F3", FindingStatus::NeedsDecision)
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Finding(FindingView::from(expected.clone())))
+    );
+    assert_eq!(
+        findings.list(&slug()).unwrap(),
+        [earlier, vec![expected]].concat()
+    );
 }
 
 #[test]

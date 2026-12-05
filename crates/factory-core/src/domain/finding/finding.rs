@@ -54,13 +54,13 @@ impl Finding {
             status: draft.status,
             risk,
             recommendation: draft.recommendation,
-            asked_human: false,
+            asked_human: draft.status == FindingStatus::NeedsDecision,
         })
     }
 
-    /// Findings exist only while a task is being verified.
+    /// Findings are recorded while a task is being verified or revised.
     pub fn ensure_phase(phase: Phase) -> Result<(), FindingError> {
-        if phase == Phase::Verification {
+        if matches!(phase, Phase::Verification | Phase::Revise) {
             Ok(())
         } else {
             Err(FindingError::NotInVerification(phase))
