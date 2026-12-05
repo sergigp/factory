@@ -125,13 +125,13 @@
 - [x] `it_should_rebase_a_branch_onto_its_fetched_base_and_push_it` (git_worktree_repository.rs, local bare `origin`).
 - [x] `it_should_abort_a_rebase_that_conflicts`.
 - [x] `it_should_refuse_to_rebase_a_worktree_with_uncommitted_files`.
-- [ ] `it_should_store_comments_and_read_them_back_oldest_first` (file_comment_repository.rs).
-- [ ] `it_should_read_no_comments_for_a_task_without_the_file`.
-- [ ] `it_should_read_a_task_stored_as_published_as_in_review` (file_task_repository.rs).
-- [ ] `it_should_read_a_finding_stored_before_asked_human_as_not_asked` (file_finding_repository.rs).
-- [ ] `it_should_read_the_review_and_merging_tables` (toml_config_repository.rs).
-- [ ] `it_should_refuse_an_unknown_auto_merge`.
-- [ ] `it_should_hint_revise_review_and_merging_in_a_fresh_config`: `[revise]`, `[review]`, `[merging]` init hints.
+- [x] `it_should_store_comments_and_read_them_back_oldest_first` (file_comment_repository.rs).
+- [x] `it_should_read_no_comments_for_a_task_without_the_file`.
+- [x] `it_should_read_a_task_stored_as_published_as_in_review` (file_task_repository.rs).
+- [x] `it_should_read_a_finding_stored_before_asked_human_as_not_asked` (file_finding_repository.rs).
+- [x] `it_should_read_the_review_and_merging_tables` (toml_config_repository.rs).
+- [x] `it_should_refuse_an_unknown_auto_merge`.
+- [x] `it_should_hint_revise_review_and_merging_in_a_fresh_config`: `[revise]`, `[review]`, `[merging]` init hints.
 
 ## End to end
 

@@ -7,7 +7,8 @@ use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::phase::Phase;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR};
 
-const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows, <name> for\n# ~/.factory/playbooks/<name>.md or <set>/<name> for\n# ~/.factory/playbooks/<set>/<name>.md (the project is not ready while any phase\n# has none), and\n# commands the factory runs itself, in the order written, before the task may leave\n# the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n";
+const PLAYBOOKS_HINT: &str = "\n# Per phase: the playbook its agent follows, <name> for\n# ~/.factory/playbooks/<name>.md or <set>/<name> for\n# ~/.factory/playbooks/<set>/<name>.md (the project is not ready while any phase\n# has none), and\n# commands the factory runs itself, in the order written, before the task may leave\n# the phase. {task} stands for the task's slug.\n# [planning]\n# playbook = \"...\"\n# checks = { \"plan validates\" = \"...\" }\n# [building]\n# playbook = \"...\"\n# [verification]\n# playbook = \"...\"\n# [publishing]\n# playbook = \"...\"\n# [revise]\n# playbook = \"...\"\n";
+const REVIEW_HINT: &str = "\n# How the factory watches a task's pull request, decides whether it merges alone\n# (auto_merge: never, low, medium or high, the highest complexity that may), and merges it.\n# [review]\n# auto_merge = \"never\"\n# human_paths = [\"migrations/**\"]\n# human_checks = { \"coverage kept\" = \"...\" }\n# bots = [\"coderabbit\"]\n# max_rounds = 3\n# poll_secs = 60\n# [merging]\n# method = \"squash\"\n";
 const COMMANDS_HINT: &str = "\n# Commands the factory runs itself to check a task's gates, in the task's worktree.\n# [commands]\n# build = \"cargo build\"\n# test = \"cargo test\"\n# lint = \"cargo clippy -- -D warnings\"\n";
 
 pub trait ConfigRepository: Send + Sync {
@@ -52,8 +53,10 @@ fn hints(config: &FactoryConfig) -> String {
     let playbooks = Phase::ALL
         .into_iter()
         .all(|phase| config.playbook_for(phase).is_none());
+    let review = config.review.is_default() && config.merging.is_default();
     [
         (playbooks, PLAYBOOKS_HINT),
+        (review, REVIEW_HINT),
         (config.commands.is_empty(), COMMANDS_HINT),
     ]
     .into_iter()
@@ -105,8 +108,12 @@ impl TomlConfigRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::config::auto_merge::AutoMerge;
     use crate::domain::config::commands::Commands;
+    use crate::domain::config::merging_config::MergingConfig;
     use crate::domain::config::phase_config::PhaseConfig;
+    use crate::domain::config::review_config::ReviewConfig;
+    use crate::domain::pull_request::merge_method::MergeMethod;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::test_support::commit_config;
 
@@ -185,7 +192,7 @@ mod tests {
                  timeout_minutes = 60\nallowed_tools = [\n    \"Read\",\n    \"Edit\",\n    \
                  \"Write\",\n    \"Glob\",\n    \"Grep\",\n    \"Bash(git *)\",\n    \
                  \"Bash(gh *)\",\n    \"Bash(factory *)\",\n    \"Bash(openspec *)\",\n]\n\
-                 {PLAYBOOKS_HINT}{COMMANDS_HINT}",
+                 {PLAYBOOKS_HINT}{REVIEW_HINT}{COMMANDS_HINT}",
                 dir.paths().root().display()
             )
         );
@@ -213,6 +220,88 @@ mod tests {
                 "# has none), and",
             ]
         );
+    }
+
+    #[test]
+    fn it_should_read_the_review_and_merging_tables() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        fs::create_dir_all(dir.paths().home()).unwrap();
+        fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n\
+             [revise]\nplaybook = \"pr-revise\"\n\
+             [review]\nauto_merge = \"medium\"\nhuman_paths = [\"migrations/**\"]\n\
+             human_checks = { coverage = \"scripts/coverage-kept\" }\nbots = [\"coderabbit\"]\n\
+             max_rounds = 5\npoll_secs = 30\n\
+             [merging]\nmethod = \"rebase\"\n",
+        )
+        .unwrap();
+
+        let config = repository.find().unwrap().unwrap();
+
+        assert_eq!(
+            (config.revise, config.review, config.merging),
+            (
+                PhaseConfig::with_playbook("pr-revise"),
+                ReviewConfig {
+                    auto_merge: AutoMerge::Medium,
+                    human_paths: vec!["migrations/**".to_string()],
+                    human_checks: [("coverage".to_string(), "scripts/coverage-kept".to_string())]
+                        .into_iter()
+                        .collect(),
+                    bots: vec!["coderabbit".to_string()],
+                    max_rounds: 5,
+                    poll_secs: 30,
+                },
+                MergingConfig {
+                    method: Some(MergeMethod::Rebase),
+                },
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_refuse_an_unknown_auto_merge() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        fs::create_dir_all(dir.paths().home()).unwrap();
+        fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n[review]\nauto_merge = \"sometimes\"\n",
+        )
+        .unwrap();
+
+        let refused = repository
+            .find()
+            .map_err(|problem| format!("{problem:#}"))
+            .map_err(|problem| problem.contains("unknown variant `sometimes`"));
+
+        assert_eq!(refused, Err(true));
+    }
+
+    #[test]
+    fn it_should_hint_revise_review_and_merging_in_a_fresh_config() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+
+        repository.save(&initial(&dir)).unwrap();
+
+        let saved = fs::read_to_string(dir.paths().config_file()).unwrap();
+        let hinted = [
+            "# [revise]",
+            "# [review]",
+            "# auto_merge = \"never\"",
+            "# human_paths = [\"migrations/**\"]",
+            "# human_checks = { \"coverage kept\" = \"...\" }",
+            "# bots = [\"coderabbit\"]",
+            "# max_rounds = 3",
+            "# poll_secs = 60",
+            "# [merging]",
+            "# method = \"squash\"",
+        ]
+        .map(|line| saved.lines().any(|written| written == line));
+        assert_eq!(hinted, [true; 10]);
     }
 
     #[test]
