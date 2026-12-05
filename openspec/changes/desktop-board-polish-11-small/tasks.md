@@ -39,7 +39,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/cancel.spec.js`: in "a task whose agent is at work is cancelled from its screen and shows in Closed", assert the Closed card shows the "Cancelled" tag beside "Add due dates". Passes with `scripts/run-tests.sh --e2e`.
+- [x] `e2e-tests/tests/cancel.spec.js`: in "a task whose agent is at work is cancelled from its screen and shows in Closed", assert the Closed card shows the "Cancelled" tag beside "Add due dates". Passes with `scripts/run-tests.sh --e2e`.
 
 ## Verification
 
