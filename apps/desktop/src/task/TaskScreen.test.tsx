@@ -13,8 +13,19 @@ it("should show the task and where it stands", async () => {
   await openTask(user, "Set a due date on a todo and see what is overdue.");
 
   expect(screen.getByTitle("Set a due date on a todo and see what is overdue.")).toBeInTheDocument();
-  expect(screen.getByText("Waiting on you", { selector: ".topbar span" })).toBeInTheDocument();
+  expect(screen.getByText("2 of 4 waiting on you")).toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
+});
+
+it("should not say where the task stands in the top bar", async () => {
+  const user = await renderApp();
+  await openTask(user, "Set a due date on a todo and see what is overdue.");
+  const waiting = screen.getByRole("banner").textContent;
+  await user.click(screen.getByRole("button", { name: "Board" }));
+  await openTask(user, "A --json flag on the list command, for scripts.");
+  const building = screen.getByRole("banner").textContent;
+
+  expect([waiting, building].map((text) => /Agent is building|Waiting on you|Waiting for an agent/.test(text ?? ""))).toEqual([false, false]);
 });
 
 it("should head the task with its title and keep the description as tooltip", async () => {
@@ -66,7 +77,6 @@ it("should show where a task stands while an agent works on it", async () => {
 
   expect(screen.getByRole("heading", { level: 1, name: "Agent is building" })).toBeInTheDocument();
   expect(screen.getByText("This page updates when the agent is done.")).toBeInTheDocument();
-  expect(screen.getByText("Agent is building", { selector: ".topbar span" })).toBeInTheDocument();
   const questions = screen.getByRole("heading", { name: "Questions · 1" }).closest("section");
   expect(questions).toHaveTextContent("Q1Which date formats should --due accept?ISO dates only (2026-12-24).");
   expect(screen.getByRole("tablist", { name: "Plan files" })).toBeInTheDocument();
