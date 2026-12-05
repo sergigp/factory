@@ -132,6 +132,24 @@ it("should show the Claude usage in the top bar", async () => {
   expect(usage).toEqual("Claude usage: 64% · resets 18:00");
 });
 
+it("should not show the Claude usage once it has reset", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 4, 18, 1));
+  theFake().setScheduler({
+    running: [],
+    queue: [],
+    usage_limit_resets_at: null,
+    claude_usage: { percent: 64, resets_at: new Date(2026, 11, 4, 18, 0).toISOString() },
+  });
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
+
+  await within(screen.getByRole("banner")).findByRole("button", { name: /^Queue · \d+$/ });
+  const usage = within(screen.getByRole("banner")).queryByText(/Claude usage/);
+  vi.useRealTimers();
+  expect(usage).toBeNull();
+});
+
 it("should show how many tasks wait in the queue on the queue button", async () => {
   theFake().setScheduler({
     running: [],

@@ -25,7 +25,7 @@
 - [x] `it("should show the agents first, then the usage, the queue, the project menu and the actions")` (Board.test.tsx): top bar order; replaces the status-first order test.
 - [x] `it("should show the Claude usage in the top bar")` (Board.test.tsx): `ClaudeUsageLabel` from `claudeUsageText`.
 - [x] `it("should say the Claude usage and when it resets")` (task-text.test.ts): today vs another day via `clock`.
-- [ ] `it("should not show the Claude usage once it has reset")` (Board.test.tsx).
+- [x] `it("should not show the Claude usage once it has reset")` (Board.test.tsx).
 - [ ] `it("should say nothing of the Claude usage when unknown or reset")` (task-text.test.ts): null, absent, past.
 - [ ] `it("should show a skeleton while the title is being made")` (TaskCard.test.tsx): `isTitlePending` → `TitlePendingCard` with spinner and "Naming the task…", CSS for the skeleton and spinner.
 - [ ] `it("should show the description if the title is not being made")` (TaskCard.test.tsx).
