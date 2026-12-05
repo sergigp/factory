@@ -1325,6 +1325,11 @@ textarea.input {
   overflow: auto;
 }
 
+/* A dialog that takes the focus itself on open shows no ring for it. */
+.dialog:focus {
+  outline: none;
+}
+
 .dialog::backdrop {
   background: rgba(29, 29, 31, 0.45);
 }

@@ -14,21 +14,25 @@ interface Props {
 }
 
 /** A modal over the app. Escape and a click outside close it. */
-export function Dialog({ title, subtitle, onClose, children, footer, wide = false }: Props) {
+export function Dialog({ title, subtitle, onClose, children, footer, wide = false, focusSelf = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) {
       element.showModal();
+      if (focusSelf) {
+        element.focus();
+      }
     }
-  }, []);
+  }, [focusSelf]);
 
   return (
     <dialog
       ref={dialog}
       className={wide ? "dialog wide" : "dialog"}
       aria-label={title}
+      tabIndex={focusSelf ? -1 : undefined}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
