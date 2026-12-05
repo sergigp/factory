@@ -311,7 +311,8 @@ impl TaskRunner {
         clock: Arc<dyn Clock>,
     ) -> Self;
 }
-// private: fn mcp_definitions(&self, names: Option<&[String]>) -> Result<Option<Vec<McpServer>>, TaskError>;
+// private: fn mcp_definitions(&self, names: Option<&[String]>, table: &str) -> Result<Option<Vec<McpServer>>, TaskError>;
+// `table` (the phase's own table when it names servers, else `agent`) only names the table in the error.
 ```
 
 ```rust
