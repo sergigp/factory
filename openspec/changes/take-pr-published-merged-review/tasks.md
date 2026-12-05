@@ -32,8 +32,8 @@
 - [x] `it_should_refuse_auto_while_a_rule_applies` (route.rs).
 - [x] `it_should_match_human_paths_across_folders_only_with_double_star` (review_config.rs, `glob` dependency).
 - [x] `it_should_fail_to_set_the_route_to_auto_above_the_project_limit`: `AutoMerge::allows`.
-- [ ] `it_should_post_an_approve_comment`: `TaskApprover`.
-- [ ] `it_should_fail_to_approve_a_task_outside_review`.
+- [x] `it_should_post_an_approve_comment`: `TaskApprover`.
+- [x] `it_should_fail_to_approve_a_task_outside_review`.
 - [ ] `it_should_record_a_finding_in_revise`: findings allowed in revise, `asked_human`.
 - [ ] `it_should_fail_to_decide_plan_on_a_finding_in_revise`: `plan-not-allowed`.
 - [ ] `it_should_ask_a_question_in_revise`.

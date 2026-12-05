@@ -2423,6 +2423,62 @@ fn it_should_fail_to_set_the_route_to_auto_above_the_project_limit() {
 }
 
 #[test]
+fn it_should_post_an_approve_comment() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let reviewing = task_in(Phase::Review);
+    let tasks = task_repository(&dir, &[reviewing.clone()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        some_review(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Approve { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(reviewing.clone()))));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.comments()),
+        (vec![reviewing], vec!["/approve".to_string()])
+    );
+}
+
+#[test]
+fn it_should_fail_to_approve_a_task_outside_review() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Revise)]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        some_review(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Approve { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot approve a task in revise"
+        ))
+    );
+    assert_eq!(pull_requests.comments(), Vec::<String>::new());
+}
+
+#[test]
 fn it_should_fail_to_record_an_outcome_for_an_unknown_comment() {
     let dir = TestFactoryDir::new();
     revising_with_waiting(&dir, "c7");
