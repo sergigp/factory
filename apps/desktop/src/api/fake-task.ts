@@ -10,6 +10,7 @@ import {
   type PlanFile,
   type PlanGap,
   type Question,
+  type Route,
   type Task,
   type TaskDetail,
   type TimelineEntry,
@@ -172,7 +173,7 @@ export function answer(fake: FakeTask, given: Answer, now: Date): FakeTask {
 }
 
 export function close(fake: FakeTask, now: Date): FakeTask {
-  requirePhase(fake, "close", ["review"]);
+  requirePhase(fake, "close", ["review", "merging"]);
   if (!fake.pull_request_merged) {
     const slug = fake.task.slug;
     throw new Refusal(
@@ -180,8 +181,23 @@ export function close(fake: FakeTask, now: Date): FakeTask {
       "pull-request-not-merged",
     );
   }
-  const closed = { ...fake, task: { ...fake.task, worktree: null, branch: null } };
+  const closed = { ...fake, task: { ...fake.task, worktree: null, branch: null, blocked: null } };
   return record(closed, "closed", "closed", null, now);
+}
+
+/** A person sets the route; a person's human route says so in its reasons. */
+export function setRoute(fake: FakeTask, kind: Route["kind"], now: Date): FakeTask {
+  requirePhase(fake, "route", ["review", "revise", "merging"]);
+  const reasons = kind === "human" ? [...(fake.task.route?.reasons ?? []), "forced by a person"] : [];
+  const routed = { ...fake, task: { ...fake.task, route: { kind, reasons, set_by_person: true } } };
+  return record(routed, `route ${kind}`, fake.task.phase, null, now);
+}
+
+/** A person approves the pull request: it waits for the factory to merge it. */
+export function approve(fake: FakeTask, now: Date): FakeTask {
+  requirePhase(fake, "approve", ["review"]);
+  const approved = { ...fake, task: { ...fake.task, waits_on: "pull-request" as const, waiting_for: undefined } };
+  return record(approved, "approved", "review", "pull request", now);
 }
 
 export function cancel(fake: FakeTask, discardWork: boolean, now: Date): FakeTask {

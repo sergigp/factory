@@ -17,7 +17,7 @@ export const PHASES = [
 export type Phase = (typeof PHASES)[number] | "cancelled";
 
 /** Who makes a task's next move. Decided by the factory. */
-export type WaitsOn = "human" | "agent" | "nobody";
+export type WaitsOn = "human" | "agent" | "pull-request" | "nobody";
 
 /** The time a task has spent in its phase while not blocked. */
 export interface PhaseClock {
@@ -266,7 +266,7 @@ export interface Answer {
 }
 
 /** The refusals the app says in its own words, or reacts to. */
-export const REFUSAL_CODES = ["work-would-be-lost", "pull-request-not-merged", "already-exists"] as const;
+export const REFUSAL_CODES = ["work-would-be-lost", "pull-request-not-merged", "already-exists", "human-route-required"] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 

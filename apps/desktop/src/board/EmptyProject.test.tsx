@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { renderInApp } from "../test-support/render-in-app";
 import { EmptyProject } from "./EmptyProject";
 
-it("should say who moves a task in each phase", () => {
+it("should list who moves a task in each phase", () => {
   renderInApp(<EmptyProject project="dotfiles" />, "dotfiles");
 
   expect(screen.getByRole("heading", { name: "No tasks in dotfiles yet" })).toBeInTheDocument();
@@ -15,9 +15,9 @@ it("should say who moves a task in each phase", () => {
     "BuildingAgent",
     "VerificationAgent",
     "PublishingAgent",
-    "ReviewYou merge the PR",
+    "ReviewThe factory watches; you approve when it needs a person",
     "ReviseAgent",
-    "MergingYou merge the PR",
+    "MergingThe factory",
     "ClosedDone",
   ]);
 });

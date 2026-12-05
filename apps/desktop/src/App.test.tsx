@@ -131,10 +131,12 @@ it("should open the queue dialog from the board's top bar", async () => {
 
 it("should say what happened in passing, for a few seconds", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  theFake().setTask("todo-cli", "sort-by-created-date", { phase: "merging", blocked: "merge failed: Head branch was modified", waits_on: "human" });
   const user = await renderApp(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+  await openTask(user, "A --sort created option on the list command.");
 
   await user.click(screen.getByRole("button", { name: "Close if merged" }));
-  const notice = await screen.findByRole("status");
+  const notice = (await screen.findByText("Not merged yet. Merge the pull request on GitHub, then close the task.")).closest('[role="status"]')!;
   // The notice's timer starts in an effect, which may still be pending.
   await act(async () => undefined);
   act(() => {

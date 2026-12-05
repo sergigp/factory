@@ -62,6 +62,7 @@ const AGENT_WORK: Partial<Record<Phase, string>> = {
   building: "building",
   verification: "verifying",
   publishing: "opening the pull request",
+  revise: "revising the pull request",
 };
 
 /** Readiness does not decide whether a task waits on the human: a task
@@ -152,7 +153,7 @@ export function needOf(
     return "plan";
   }
   if (task.phase === "review") {
-    return "review";
+    return task.waiting_for === "approval" ? "approve" : "review";
   }
   if (task.phase === "merging") {
     return "merging";
@@ -195,6 +196,7 @@ export function needWaitsOnYou(need: Need): boolean {
     "plan-gap",
     "blocked",
     "plan",
+    "approve",
     "not-ready",
     "agent-idle",
   ].includes(need);
@@ -202,8 +204,16 @@ export function needWaitsOnYou(need: Need): boolean {
 
 /** What a task in review waits for, in words. */
 export function reviewStatus(wait: ReviewWait | undefined): string {
-  void wait;
-  return "";
+  switch (wait) {
+    case "checks":
+      return "In review: waiting for CI";
+    case "mergeability":
+      return "In review: waiting for GitHub to check for conflicts";
+    case "approval":
+      return "Waiting on you: approve the pull request";
+    case undefined:
+      return "In review: the factory watches the pull request";
+  }
 }
 
 /** "Agent is planning|building|verifying|opening the pull request", by phase. */
@@ -228,9 +238,9 @@ const MOVE_TONES: Record<Need, Tone> = {
   agent: "agent",
   "not-ready": "human",
   "agent-idle": "human",
-  review: "human",
+  review: "neutral",
   approve: "human",
-  merging: "human",
+  merging: "neutral",
   queued: "neutral",
   paused: "neutral",
   limited: "neutral",
@@ -282,6 +292,8 @@ export function waitingSentence(task: Task, readiness: Readiness): string {
       return `Sent back from ${phaseLabel(task.plan_gap?.from ?? task.phase)}: the plan must change.`;
     case "plan":
       return "The plan is written and needs your approval before anything is built.";
+    case "approve":
+      return "The pull request is green and needs a person's approval before it merges.";
     case "not-ready":
       return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent starts until the project is ready.`;
     case "agent-idle":
@@ -383,9 +395,37 @@ export function historySentence(entry: HistoryEntry): string {
       return "You closed the task.";
     case "cancelled":
       return "You cancelled the task.";
+    case "revise":
+      return `Sent to revise${note}.`;
+    case "rebased":
+      return `The factory rebased the branch${note}.`;
+    case "round cap reached":
+      return `Too many revise rounds: stopped for you${note}.`;
+    case "route auto":
+      return `Route: merges alone${note}.`;
+    case "route human":
+      return `Route: needs a person${note}.`;
+    case "ready to merge":
+      return `Ready to merge${note}.`;
+    case "merge postponed":
+      return `Merge put off${note}.`;
+    case "merge failed":
+      return `The merge failed${note}.`;
+    case "merged":
+      return `Merged${note}.`;
+    case "merged outside":
+      return "Merged outside the factory.";
+    case "pull request closed":
+      return "The pull request was closed.";
     default:
-      return `${entry.event}${note}.`;
+      return commentSentence(entry.event, note) ?? `${entry.event}${note}.`;
   }
+}
+
+/** "Comment <id>: <outcome><note>." for a `comment <id> <outcome>` event; undefined for any other. */
+function commentSentence(event: string, note: string): string | undefined {
+  const comment = /^comment (\S+) (\S+)$/.exec(event);
+  return comment === null ? undefined : `Comment ${comment[1]}: ${comment[2]}${note}.`;
 }
 
 /** A session as "<Phase> agent: <how it ended>, <duration>, <reported
@@ -509,12 +549,11 @@ function needStatus(
         tone: "human",
       };
     case "review":
+      return { text: reviewStatus(task.waiting_for), tone: "neutral" };
     case "approve":
+      return { text: reviewStatus("approval"), tone: "human" };
     case "merging":
-      return {
-        text: "Pull request is open. Review and merge it on GitHub.",
-        tone: "neutral",
-      };
+      return { text: "Merging the pull request", tone: "neutral" };
     case "queued":
       return {
         text: `Waiting for an agent: ${queued ? `${queued.place} of ${queued.of} in the queue` : ""}`,

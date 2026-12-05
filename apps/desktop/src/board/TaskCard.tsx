@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { factory } from "../api/current-factory";
-import { Refusal, type PlanProgress, type Readiness, type Task } from "../api/factory";
+import { Refusal, type Phase, type PlanProgress, type Readiness, type Task } from "../api/factory";
+import { routeName } from "../task/route-text";
 import { useApp } from "../app/app-context";
 import { startPlanning } from "../app/moves";
 import { openOutside } from "../app/open-outside";
@@ -48,6 +49,7 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
             <p className={`small strong tone-${status.tone}`}>{status.text}</p>
           )}
           {task.phase === "building" && task.plan_progress && <BuildProgress progress={task.plan_progress} />}
+          {task.route && PULL_REQUEST_PHASES.includes(task.phase) && <p className="small muted">{routeName(task.route.kind)}</p>}
         </>
       )}
       {need === "start" && (
@@ -61,7 +63,7 @@ export function TaskCard({ task, readiness, queued = null }: { task: Task; readi
           Start planning
         </button>
       )}
-      {(need === "review" || need === "approve" || need === "merging") && <PublishedActions task={task} />}
+      {PULL_REQUEST_PHASES.includes(task.phase) && ended === undefined && <OpenPullRequest task={task} />}
     </article>
   );
 }
@@ -76,6 +78,9 @@ function TitlePendingCard() {
   );
 }
 
+/** The phases a task's pull request is open in. */
+const PULL_REQUEST_PHASES: readonly Phase[] = ["review", "revise", "merging"];
+
 /** "<done> of <total> tasks done" and a <progress> named "Build progress". */
 function BuildProgress({ progress }: { progress: PlanProgress }) {
   return (
@@ -86,6 +91,17 @@ function BuildProgress({ progress }: { progress: PlanProgress }) {
   );
 }
 
+/** "Open pull request", opening it outside the app. */
+export function OpenPullRequest({ task }: { task: Task }) {
+  const app = useApp();
+  return (
+    <button type="button" className="button compact" onClick={() => openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>
+      Open pull request
+    </button>
+  );
+}
+
+/** "Open pull request" and "Close if merged", for a task the factory could not close. */
 export function PublishedActions({ task }: { task: Task }) {
   const app = useApp();
   const [checking, setChecking] = useState(false);
@@ -110,9 +126,7 @@ export function PublishedActions({ task }: { task: Task }) {
 
   return (
     <>
-      <button type="button" className="button compact" onClick={() => openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>
-        Open pull request
-      </button>
+      <OpenPullRequest task={task} />
       <button type="button" className="button compact" disabled={checking} onClick={close}>
         {checking ? "Checking the pull request…" : "Close if merged"}
       </button>

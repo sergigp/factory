@@ -44,6 +44,26 @@ it("should show a column per phase with its tasks, the latest first", async () =
   ).toBeInTheDocument();
 });
 
+it("should show the review, revise and merging columns", async () => {
+  const todo = await boardProject("todo-cli");
+  const moved: Record<string, Phase> = { "sort-by-created-date": "review", "priority-levels": "revise", "add-due-dates": "merging" };
+  const project = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, blocked: null, phase: moved[task.slug] ?? task.phase })) };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  expect(
+    screen
+      .getAllByRole("region")
+      .filter((region) => region.classList.contains("column"))
+      .map(columnSummary)
+      .slice(5, 9),
+  ).toEqual([
+    "Publishing · 0: ",
+    "Review · 1: A --sort created option on the list command.",
+    "Revise · 1: Give each todo a priority and sort by it.",
+    "Merging · 1: Set a due date on a todo and see what is overdue.",
+  ]);
+});
+
 it("should show no task counts in the top bar", async () => {
   const projects = await allProjects();
   renderInApp(<Board projects={projects} project={projects[0]} onProject={() => undefined} />);
