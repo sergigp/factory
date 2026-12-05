@@ -28,6 +28,11 @@ use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::review_comment::comment_author::CommentAuthor;
+use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::comment_outcome::CommentOutcome;
+use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
+use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
 use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::complexity::Complexity;
@@ -47,13 +52,18 @@ use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
 use crate::infrastructure::repositories::file_attachment_repository::{
     AttachmentRepository, FileAttachmentRepository,
 };
+use crate::infrastructure::repositories::file_comment_repository::{
+    CommentRepository, FileCommentRepository,
+};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
-use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+use crate::infrastructure::repositories::git_worktree_repository::{
+    FAKE_HEAD, InMemoryWorktreeRepository,
+};
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
 use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::{
@@ -912,7 +922,7 @@ fn it_should_move_a_task_back_to_review_when_revise_is_done() {
         ..task_in(Phase::Revise)
     };
     let tasks = task_repository(&dir, &[revising.clone()]);
-    let api = api(&dir);
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
     let risk = risk_input(Some("high"), Some("reworked the scheduler"), false);
     let reported = after(
         revising,
@@ -1806,6 +1816,89 @@ fn it_should_check_the_gate_without_moving_the_task() {
         }))
     );
     assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
+}
+
+/// A comment of `revise_round` that a revise agent answered.
+fn answered_comment(id: &str, round: u32) -> ReviewComment {
+    ReviewComment {
+        id: CommentId::new(id).unwrap(),
+        author: CommentAuthor {
+            login: "octocat".to_string(),
+            bot: false,
+        },
+        path: None,
+        line: None,
+        body: "Rename this".to_string(),
+        created_at: now(),
+        from_factory: false,
+        round: Some(round),
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::Done,
+            note: "renamed".to_string(),
+            finding: None,
+            question: None,
+            follow_up: None,
+            reply: None,
+            at: now(),
+        }),
+    }
+}
+
+/// A factory whose task's worktree is clean at the pull request's head.
+fn pushed(dir: &TestFactoryDir, pull_request_head: &str) -> Ports {
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: pull_request_head.to_string(),
+    };
+    Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), open)),
+        ..ports(dir)
+    }
+}
+
+#[test]
+fn it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    comments
+        .insert(&slug(), &answered_comment("r12", 1))
+        .unwrap();
+    comments
+        .insert(&slug(), &answered_comment("c7", 1))
+        .unwrap();
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
+
+    let response = api.query(&here(&dir), Query::Gate { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Gate(GateView {
+            slug: "add-due-dates".to_string(),
+            phase: "revise".to_string(),
+            passed: true,
+            checks: vec![
+                check("questions answered", "no questions"),
+                check("work pushed", "0a1b2c3 pushed"),
+                check("comments answered", "2 comment(s) answered"),
+                check("findings settled", "no findings"),
+                check("build", "cargo build"),
+                check("test", "cargo test"),
+                check("lint", "cargo clippy"),
+            ],
+        }))
+    );
 }
 
 #[test]

@@ -71,6 +71,7 @@ impl GateCheckerApi for GateChecker {
             Phase::Building => self.building_checks(task)?,
             Phase::Verification => self.verification_checks(task)?,
             Phase::Publishing => self.publishing_checks(task)?,
+            Phase::Revise => self.revise_checks(task)?,
             _ => return Ok(GateReport::new(vec![])),
         };
         let answered = self.questions_answered(&task.slug)?;
@@ -107,6 +108,75 @@ impl GateChecker {
         let config = self.find_config()?;
         let open = self.pull_request_open(&task.slug)?;
         Ok([vec![open], self.run_checks(task, &config)?].concat())
+    }
+
+    fn revise_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
+        let config = self.find_config()?;
+        let pushed = self.work_pushed(&task.slug, &config)?;
+        let answered = self.comments_answered(task)?;
+        let settled = self.findings_settled(&task.slug)?;
+        Ok([
+            vec![pushed, answered, settled],
+            self.run_checks(task, &config)?,
+        ]
+        .concat())
+    }
+
+    /// A revise round is over only once its commits are on the pull
+    /// request: the reviewers see nothing else.
+    fn work_pushed(&self, slug: &TaskSlug, config: &FactoryConfig) -> Result<GateCheck, TaskError> {
+        let worktree = Worktree::for_task(slug, &config.base_branch);
+        let Some(state) = self.worktrees.find(&worktree)? else {
+            return Ok(GateCheck::fail(WORK_PUSHED, MISSING_WORKTREE));
+        };
+        if !state.is_clean() {
+            return Ok(GateCheck::fail(
+                WORK_PUSHED,
+                format!(
+                    "{} uncommitted file(s) in {}",
+                    state.uncommitted_files, state.path
+                ),
+            ));
+        }
+        Ok(match self.pull_requests.find(slug)? {
+            None => GateCheck::fail(WORK_PUSHED, missing_pull_request(slug)),
+            Some(pull_request) if pull_request.head == state.head => {
+                GateCheck::pass(WORK_PUSHED, format!("{} pushed", short(&state.head)))
+            }
+            Some(pull_request) => GateCheck::fail(
+                WORK_PUSHED,
+                format!(
+                    "{} is not pushed: the pull request is at {}",
+                    short(&state.head),
+                    short(&pull_request.head)
+                ),
+            ),
+        })
+    }
+
+    /// Every comment handed to the current revise round needs an outcome.
+    fn comments_answered(&self, task: &Task) -> Result<GateCheck, TaskError> {
+        let round: Vec<_> = self
+            .comments
+            .list(&task.slug)?
+            .into_iter()
+            .filter(|comment| comment.round == Some(task.revise_rounds))
+            .collect();
+        let unanswered: Vec<String> = round
+            .iter()
+            .filter(|comment| comment.outcome.is_none())
+            .map(|comment| comment.id.to_string())
+            .collect();
+        Ok(match (round.len(), unanswered.is_empty()) {
+            (0, _) => GateCheck::pass(COMMENTS_ANSWERED, "no comments this round"),
+            (answered, true) => {
+                GateCheck::pass(COMMENTS_ANSWERED, format!("{answered} comment(s) answered"))
+            }
+            (_, false) => GateCheck::fail(
+                COMMENTS_ANSWERED,
+                format!("unanswered: {}", unanswered.join(", ")),
+            ),
+        })
     }
 
     /// Ticked tasks and green commands prove nothing if the work only exists
@@ -199,6 +269,11 @@ impl GateChecker {
             None => GateCheck::fail(PULL_REQUEST_OPEN, missing_pull_request(slug)),
         })
     }
+}
+
+/// A commit as people read it: its first 7 characters.
+fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
 }
 
 fn asked(total: usize) -> String {

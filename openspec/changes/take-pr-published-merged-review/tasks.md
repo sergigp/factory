@@ -13,7 +13,7 @@
 - [x] `it_should_fail_to_report_risk_flags_without_a_complexity`.
 - [x] `it_should_move_a_task_back_to_review_when_revise_is_done`: revise + done → review in the transition table, risk appended.
 - [x] `it_should_allow_only_the_transitions_in_the_table` and `it_should_cap_rounds_only_where_an_agent_works` (phase.rs, changed for review/revise/merging).
-- [ ] `it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered`: revise gate contents in `GateChecker`, `checks_for` Revise.
+- [x] `it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered`: revise gate contents in `GateChecker`, `checks_for` Revise.
 - [ ] `it_should_fail_work_pushed_if_the_head_is_not_on_the_pull_request`: `work pushed` check, `PullRequest.head`.
 - [ ] `it_should_fail_comments_answered_while_a_comment_of_the_round_waits`: `comments answered` check.
 - [ ] `it_should_record_a_comment_outcome_and_post_its_reply`: `CommentRecorder::record`, reply stored as a factory comment, history.

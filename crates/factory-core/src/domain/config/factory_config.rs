@@ -92,7 +92,8 @@ impl FactoryConfig {
 
     /// The commands the factory runs before a task may leave the phase:
     /// the ones declared for the phase, then, where code may have changed
-    /// (building and verification), the build, the tests and the lint.
+    /// (building, verification and revise), the build, the tests and the
+    /// lint.
     pub fn checks_for(&self, phase: Phase, slug: &TaskSlug) -> Vec<Check> {
         let declared_for_phase = self
             .phase_config(phase)
@@ -100,7 +101,7 @@ impl FactoryConfig {
             .flat_map(|config| &config.checks)
             .map(|(name, command)| Check::new(name, command));
         let commands = match phase {
-            Phase::Building | Phase::Verification => self.command_checks(),
+            Phase::Building | Phase::Verification | Phase::Revise => self.command_checks(),
             _ => vec![],
         };
         declared_for_phase
@@ -234,6 +235,7 @@ impl FactoryConfig {
             Phase::Building => Some(&self.building),
             Phase::Verification => Some(&self.verification),
             Phase::Publishing => Some(&self.publishing),
+            Phase::Revise => Some(&self.revise),
             _ => None,
         }
     }
