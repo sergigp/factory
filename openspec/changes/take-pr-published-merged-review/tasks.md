@@ -9,7 +9,7 @@
 - [x] `it_should_store_the_risk_reported_with_done_once_the_gate_passes` (api/tests.rs): `factory report done --complexity …` in publishing moves the task to review with its `ReportedRisk`; drives `RiskReport::from_flags`, `Task::report` with risk and `advance` storing it.
 - [x] `it_should_fail_to_report_a_risk_outside_publishing_and_revise`: `risk-not-reportable` and `Phase::reports_risk`.
 - [x] `it_should_fail_to_report_a_complexity_without_its_reason`.
-- [ ] `it_should_parse_every_complexity` and `it_should_fail_if_complexity_is_unknown` (complexity.rs).
+- [x] `it_should_parse_every_complexity` and `it_should_fail_if_complexity_is_unknown` (complexity.rs).
 - [ ] `it_should_fail_to_report_risk_flags_without_a_complexity`.
 - [ ] `it_should_move_a_task_back_to_review_when_revise_is_done`: revise + done → review in the transition table, risk appended.
 - [ ] `it_should_allow_only_the_transitions_in_the_table` and `it_should_cap_rounds_only_where_an_agent_works` (phase.rs, changed for review/revise/merging).
