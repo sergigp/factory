@@ -1901,6 +1901,80 @@ fn it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered() {
     );
 }
 
+fn failing(name: &str, detail: &str) -> GateCheckView {
+    GateCheckView {
+        passed: false,
+        ..check(name, detail)
+    }
+}
+
+/// The revise gate of a task in its first round, with `round` its comments.
+fn revise_gate(pull_request_head: &str, round: &[ReviewComment]) -> Result<Reply, ApiError> {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    round
+        .iter()
+        .for_each(|comment| comments.insert(&slug(), comment).unwrap());
+    api_over(&dir, pushed(&dir, pull_request_head)).query(&here(&dir), Query::Gate { task: task() })
+}
+
+fn revise_gate_view(pushed: GateCheckView, answered: GateCheckView) -> Reply {
+    Reply::Gate(GateView {
+        slug: "add-due-dates".to_string(),
+        phase: "revise".to_string(),
+        passed: false,
+        checks: vec![
+            check("questions answered", "no questions"),
+            pushed,
+            answered,
+            check("findings settled", "no findings"),
+            check("build", "cargo build"),
+            check("test", "cargo test"),
+            check("lint", "cargo clippy"),
+        ],
+    })
+}
+
+#[test]
+fn it_should_fail_work_pushed_if_the_head_is_not_on_the_pull_request() {
+    let response = revise_gate("3f2a1c0d9e8f", &[]);
+
+    assert_eq!(
+        response,
+        Ok(revise_gate_view(
+            failing(
+                "work pushed",
+                "0a1b2c3 is not pushed: the pull request is at 3f2a1c0"
+            ),
+            check("comments answered", "no comments this round"),
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_comments_answered_while_a_comment_of_the_round_waits() {
+    let waiting = ReviewComment {
+        outcome: None,
+        ..answered_comment("c7", 1)
+    };
+
+    let response = revise_gate(FAKE_HEAD, &[answered_comment("r12", 1), waiting]);
+
+    assert_eq!(
+        response,
+        Ok(revise_gate_view(
+            check("work pushed", "0a1b2c3 pushed"),
+            failing("comments answered", "unanswered: c7"),
+        ))
+    );
+}
+
 #[test]
 fn it_should_show_the_instructions_of_the_phase() {
     let dir = TestFactoryDir::new();
