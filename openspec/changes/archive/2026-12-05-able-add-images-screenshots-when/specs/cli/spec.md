@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Task and project verbs
-The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>] [--image <PATH>]...`, `list [--waiting] [--all]`, `status|instructions|history|log|plan|build|gate|advance|close|remove <TASK>`, `feedback <TASK> <TEXT> [--image <PATH>]...`, `report <TASK> <OUTCOME> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]... [--image <PATH>]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
+The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>] [--image <PATH>]...`, `edit <TASK> <DESCRIPTION>`, `list [--waiting] [--all]`, `status|instructions|history|log|plan|build|gate|advance|close|remove <TASK>`, `feedback <TASK> <TEXT> [--image <PATH>]...`, `report <TASK> <OUTCOME> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]... [--image <PATH>]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
 
 #### Scenario: Help and version
 - **WHEN** the user runs `factory --help`, `factory <verb> --help` or `factory --version`
@@ -18,6 +18,14 @@ The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repos
 #### Scenario: Log of a task
 - **WHEN** the user runs `factory log add-due-dates`
 - **THEN** the task's timeline is printed in its text form (see `task-timeline`), or as its JSON view with `--json`
+
+#### Scenario: Edit needs a description
+- **WHEN** the user runs `factory edit add-due-dates`
+- **THEN** it fails as a usage error because `<DESCRIPTION>` is required
+
+#### Scenario: Edit prints the task
+- **WHEN** the user runs `factory edit add-due-dates "Add due dates and an overdue filter"` on a backlog task
+- **THEN** the task view is printed with the new description, or as JSON with `--json` (see `task-lifecycle`)
 
 ### Requirement: Task view text
 The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`, `answer`, `close`, `cancel`, `run`) SHALL be a line `<slug>  [<phase>]` followed by indented lines with labels padded to 14 characters, each only when it has a value, ending with `waits on:` and one `next:` line per legal command.

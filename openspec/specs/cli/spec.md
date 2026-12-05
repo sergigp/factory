@@ -6,7 +6,7 @@ The `factory` command line as its user (a human, a script or an agent) sees it: 
 ## Requirements
 
 ### Requirement: Task and project verbs
-The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>]`, `edit <TASK> <DESCRIPTION>`, `list [--waiting] [--all]`, `status|instructions|history|log|plan|build|gate|advance|close|remove <TASK>`, `feedback <TASK> <TEXT>`, `report <TASK> <OUTCOME> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
+The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>] [--image <PATH>]...`, `edit <TASK> <DESCRIPTION>`, `list [--waiting] [--all]`, `status|instructions|history|log|plan|build|gate|advance|close|remove <TASK>`, `feedback <TASK> <TEXT> [--image <PATH>]...`, `report <TASK> <OUTCOME> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]... [--image <PATH>]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
 
 #### Scenario: Help and version
 - **WHEN** the user runs `factory --help`, `factory <verb> --help` or `factory --version`
@@ -266,11 +266,15 @@ The human view of a task (`status`, `add`, `plan`, `build`, `feedback`, `report`
 
 #### Scenario: Optional lines in order
 - **WHEN** a task has values for them
-- **THEN** `title:` comes before `description:`, and after `description:` come `note:`, `comment:`, `blocked:`, `reported:`, `failed gates: <n> (a human is needed at <cap+1>)`, `failed on:`, `pull request:`, `worktree:`, `branch:`, `task files:`, `plan:`, `playbook:` (or `playbook:     none, the phase cannot run: <problem>`), `waits on:`, `agent:        running`, `problem:`, then the `next:` lines
+- **THEN** `title:` comes before `description:`, and after `description:` come `note:`, `comment:`, `blocked:`, `reported:`, `failed gates: <n> (a human is needed at <cap+1>)`, `failed on:`, `pull request:`, `worktree:`, `branch:`, `task files:`, one `attachment:` line per attachment, `plan:`, `playbook:` (or `playbook:     none, the phase cannot run: <problem>`), `waits on:`, `agent:        running`, `problem:`, then the `next:` lines
 
 #### Scenario: Titled task
 - **WHEN** the user runs `factory status add-due-dates-todos` on a task titled "Due dates for todos"
 - **THEN** the line after `add-due-dates-todos  [backlog]` is `  title:        Due dates for todos`, followed by `  description:  Add due dates to todos`
+
+#### Scenario: Attachments in the status
+- **WHEN** the user runs `factory status add-due-dates` on a task with `01-screenshot.png`
+- **THEN** after `  task files:   <task dir>` comes `  attachment:   <task dir>/attachments/01-screenshot.png`
 
 ### Requirement: List text
 `list` SHALL print one line per task: the slug padded to the longest slug and at least 32 characters, a space, the phase padded to 22, a space, then `agent running` and/or `blocked: <reason>` joined by `, `. `list --all` SHALL print a `<name>  (<repository>)` heading per project, blank-line separated, above its task lines.
@@ -363,3 +367,26 @@ In the task view text, the `agent:` line SHALL read `running since <agent_starte
 #### Scenario: Agent at work
 - **WHEN** an agent started on a task at 2026-12-03T18:02:00Z and still runs it
 - **THEN** `factory status <task>` shows `  agent:        running since 2026-12-03T18:02:00+00:00`
+
+### Requirement: Images on add, answer and feedback
+`--image <PATH>`, repeatable, SHALL attach each image to the task (see `task-attachments`), in the order given, its media type taken from the file's extension (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, any case) and its given name from the file name. Every image SHALL be read and checked before anything is sent, so a bad image changes nothing. `add` SHALL attach after adding the task; `answer` and `feedback` SHALL attach before their move. What is printed is the verb's usual task view.
+
+#### Scenario: Add with a screenshot
+- **WHEN** the user runs `factory add "Fix the overflowing list" --image ~/shots/bug.png`
+- **THEN** the task is added, `bug.png` is attached as `01-bug.png`, and the new task's view is printed
+
+#### Scenario: Answer and feedback with images
+- **WHEN** the user runs `factory answer add-due-dates Q1=b --image mockup.jpg` on a blocked task, or `factory feedback add-due-dates "match this" --image mockup.jpg` on a task in `ready-to-build`
+- **THEN** `mockup.jpg` is attached, then the task is answered or sent back, and its view is printed
+
+#### Scenario: Not an image
+- **WHEN** the user runs `factory add "Fix it" --image notes.txt`
+- **THEN** it fails with `invalid-input` "'notes.txt' is not a PNG, JPEG, GIF or WebP image" and no task is added
+
+#### Scenario: Image that cannot be read
+- **WHEN** the user runs `factory add "Fix it" --image missing.png` and there is no such file
+- **THEN** it fails with `invalid-input` "could not read the image 'missing.png': <reason>" and no task is added
+
+#### Scenario: Image too large
+- **WHEN** the user runs `factory feedback add-due-dates "see this" --image huge.png` and the file has more than 10 MiB
+- **THEN** it fails with `invalid-input` "an image must be at most 10 MiB, not <n> bytes" and the task stays in `ready-to-build`
