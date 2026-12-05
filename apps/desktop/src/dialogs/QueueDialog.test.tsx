@@ -91,6 +91,17 @@ it("should move a task up", async () => {
   );
 });
 
+it("should move a task down", async () => {
+  theFake().setScheduler(threeQueued());
+  renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Move a-first down" }));
+
+  await waitFor(() =>
+    expect(rows(screen.getByRole("list", { name: "Waiting" }))).toEqual(["1 todo-cli · b-second", "2 todo-cli · a-first", "3 todo-cli · c-third"]),
+  );
+});
+
 function threeQueued(): SchedulerStatus {
   return {
     running: [],

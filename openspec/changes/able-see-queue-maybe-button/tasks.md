@@ -30,7 +30,7 @@
 - [x] `it("should fail to show the queue if the scheduler cannot be read")`: "Could not read the queue: <message>".
 - [x] `it("should move a task where it is dropped")`: draggable rows, drop asks to move to the target's position.
 - [x] `it("should move a task up")`: "Move <task> up".
-- [ ] `it("should move a task down")`: "Move <task> down".
+- [x] `it("should move a task down")`: "Move <task> down".
 - [ ] `it("should not move the first task up nor the last down")`: those buttons are disabled.
 - [ ] `it("should show the refusal and keep the order if a move is refused")`: a refusal goes to the refusal banner.
 - [ ] `it("should open the queue dialog from the board's top bar")`: the real app shows the dialog titled "Queue".

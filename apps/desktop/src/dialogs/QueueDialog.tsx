@@ -80,6 +80,9 @@ function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): 
           <button type="button" className="button compact" aria-label={`Move ${entry.task} up`} onClick={() => move(entry, place - 1)}>
             ↑
           </button>
+          <button type="button" className="button compact" aria-label={`Move ${entry.task} down`} onClick={() => move(entry, place + 1)}>
+            ↓
+          </button>
         </li>
       ))}
     </ol>
