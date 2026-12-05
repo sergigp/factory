@@ -22,7 +22,7 @@
 - [x] `it("should leave out the elapsed time of an agent whose start is not known")` (task-text.test.ts).
 - [x] `it("should say no agent is at work")` (Board.test.tsx).
 - [x] `it("should show no task counts in the top bar")` (Board.test.tsx): drop the in-progress status and `inProgressSummary`; remove "should count the tasks in progress by phase and no cancelled tasks".
-- [ ] `it("should show the agents first, then the usage, the queue, the project menu and the actions")` (Board.test.tsx): top bar order; replaces the status-first order test.
+- [x] `it("should show the agents first, then the usage, the queue, the project menu and the actions")` (Board.test.tsx): top bar order; replaces the status-first order test.
 - [ ] `it("should show the Claude usage in the top bar")` (Board.test.tsx): `ClaudeUsageLabel` from `claudeUsageText`.
 - [ ] `it("should say the Claude usage and when it resets")` (task-text.test.ts): today vs another day via `clock`.
 - [ ] `it("should not show the Claude usage once it has reset")` (Board.test.tsx).

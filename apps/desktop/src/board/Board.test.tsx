@@ -54,7 +54,13 @@ it("should show no task counts in the top bar", async () => {
   ]).toEqual([null, null, null]);
 });
 
-it("should show the status first, then the queue, the project menu and the actions", async () => {
+it("should show the agents first, then the usage, the queue, the project menu and the actions", async () => {
+  theFake().setScheduler({
+    running: [],
+    queue: [],
+    usage_limit_resets_at: null,
+    claude_usage: { percent: 64, resets_at: new Date(Date.now() + 2 * 3_600_000).toISOString() },
+  });
   const projects = await allProjects();
   renderInApp(
     <Board
@@ -65,21 +71,21 @@ it("should show the status first, then the queue, the project menu and the actio
   );
 
   const topbar = screen.getByRole("banner");
+  const queue = await within(topbar).findByRole("button", { name: /^Queue · \d+$/ });
   const inOrder = [
     within(topbar).getByRole("list", { name: "Agents at work" }),
-    await within(topbar).findByRole("button", { name: /^Queue · \d+$/ }),
+    within(topbar).queryByText(/^Claude usage: 64% · resets /),
+    queue,
     within(topbar).getByRole("button", { name: "todo-cli" }),
     within(topbar).getByRole("button", { name: "Settings" }),
     within(topbar).getByRole("button", { name: "New task" }),
   ];
   expect(within(topbar).queryByText("Factory")).not.toBeInTheDocument();
   expect(
-    inOrder.every(
-      (element, i) =>
-        i === 0 ||
-        inOrder[i - 1].compareDocumentPosition(element) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-    ),
+    inOrder.every((element, i) => {
+      const before = inOrder[i - 1];
+      return element !== null && (i === 0 || (before !== null && before.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
+    }),
   ).toBe(true);
 });
 
