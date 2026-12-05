@@ -22,6 +22,7 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::task_log::timeline::LOG_TIMESTAMP;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -38,6 +39,7 @@ pub struct TaskRunner {
     instructions: PhaseInstructions,
     advancer: TaskAdvancer,
     agents: Arc<dyn AgentRunner>,
+    mcp_servers: Arc<dyn McpServerRepository>,
     task_log: Arc<dyn TaskLogRepository>,
     readiness: ReadinessChecker,
     locks: TaskLocks,
@@ -52,6 +54,7 @@ impl TaskRunner {
         configs: Arc<dyn ConfigRepository>,
         advancer: TaskAdvancer,
         agents: Arc<dyn AgentRunner>,
+        mcp_servers: Arc<dyn McpServerRepository>,
         task_log: Arc<dyn TaskLogRepository>,
         readiness: ReadinessChecker,
         locks: TaskLocks,
@@ -65,6 +68,7 @@ impl TaskRunner {
             configs,
             advancer,
             agents,
+            mcp_servers,
             task_log,
             readiness,
             locks,
@@ -224,6 +228,10 @@ impl TaskRunner {
             allowed_tools: config.allowed_tools(),
             timeout: timeout(&config),
             log: self.log_for(task),
+            model: config.agent.model.clone(),
+            effort: None,
+            tools: None,
+            mcp_servers: None,
         })
     }
 
@@ -346,6 +354,7 @@ mod tests {
     use crate::infrastructure::repositories::claude_agent_runner::{
         AgentScript, InMemoryAgentRunner,
     };
+    use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
     use crate::infrastructure::repositories::file_task_repository::{
         FileTaskRepository, TaskRepository,
     };
@@ -1250,6 +1259,7 @@ mod tests {
             configs,
             advancer,
             agents,
+            Arc::new(FakeMcpServerRepository::empty()),
             task_log_repository(dir),
             readiness,
             TaskLocks::new(dir.paths()),

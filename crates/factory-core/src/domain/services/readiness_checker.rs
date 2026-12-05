@@ -7,6 +7,7 @@ use crate::domain::project::readiness::Readiness;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::path_program_finder::ProgramFinder;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -22,6 +23,7 @@ pub struct ReadinessChecker {
     agents: Arc<dyn AgentRunner>,
     pull_requests: Arc<dyn PullRequestRepository>,
     programs: Arc<dyn ProgramFinder>,
+    mcp_servers: Arc<dyn McpServerRepository>,
 }
 
 impl ReadinessChecker {
@@ -34,6 +36,7 @@ impl ReadinessChecker {
         agents: Arc<dyn AgentRunner>,
         pull_requests: Arc<dyn PullRequestRepository>,
         programs: Arc<dyn ProgramFinder>,
+        mcp_servers: Arc<dyn McpServerRepository>,
     ) -> Self {
         Self {
             project,
@@ -43,6 +46,7 @@ impl ReadinessChecker {
             agents,
             pull_requests,
             programs,
+            mcp_servers,
         }
     }
 }
@@ -64,10 +68,10 @@ impl ReadinessCheckerApi for ReadinessChecker {
             self.missing_git(),
             problem(self.agents.check()),
             problem(self.pull_requests.check()),
-            problem(config.agent.check_timeout()),
         ]
         .into_iter()
         .flatten()
+        .chain(config.invalid_agent_values())
         .chain(self.missing_programs(&config))
         .chain(self.missing_playbooks())
         .collect();

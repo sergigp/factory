@@ -3,7 +3,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::agent_config::AgentConfig;
+use super::agent_settings::AgentSettings;
 use super::commands::Commands;
+use super::declared_mcp_server::DeclaredMcpServer;
 use super::declared_program::DeclaredProgram;
 use super::phase_config::PhaseConfig;
 use crate::domain::gate::check::Check;
@@ -118,6 +120,34 @@ impl FactoryConfig {
                 }
                 tools
             })
+    }
+
+    /// The agent settings of the phase: its `agent` table over `[agent]`.
+    /// A phase without a table of its own gets `[agent]`'s.
+    pub fn agent_settings(&self, _phase: Phase) -> AgentSettings {
+        AgentSettings {
+            model: self.agent.model.clone(),
+            effort: self.agent.effort.clone(),
+            timeout_minutes: self.agent.timeout_minutes,
+            allowed_tools: self.allowed_tools(),
+            tools: self.agent.tools.clone(),
+            mcp_servers: self.agent.mcp_servers.clone(),
+        }
+    }
+
+    /// "`timeout_minutes` under [<table>] must be at least 1" for each
+    /// zero timeout, `[agent]` first, then the phases in order.
+    pub fn invalid_agent_values(&self) -> Vec<String> {
+        (self.agent.timeout_minutes == 0)
+            .then(|| "`timeout_minutes` under [agent] must be at least 1".to_string())
+            .into_iter()
+            .collect()
+    }
+
+    /// Every name of every `mcp_servers`, `[agent]` first, then the phases
+    /// in order, each in the order written.
+    pub fn declared_mcp_servers(&self) -> Vec<DeclaredMcpServer> {
+        vec![]
     }
 
     /// The program each declared check and command runs first, once per

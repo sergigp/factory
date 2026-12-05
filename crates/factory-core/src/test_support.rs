@@ -36,6 +36,7 @@ use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
+use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
 use crate::infrastructure::repositories::file_attachment_repository::FileAttachmentRepository;
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
@@ -302,6 +303,7 @@ pub fn readiness_checker(
         agents,
         pull_requests,
         Arc::new(programs),
+        Arc::new(FakeMcpServerRepository::empty()),
     )
 }
 

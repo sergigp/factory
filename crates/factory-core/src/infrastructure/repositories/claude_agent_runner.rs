@@ -35,15 +35,13 @@ pub trait AgentRunner: Send + Sync {
 /// factory does not reach them behind its back.
 pub struct ClaudeAgentRunner {
     command: String,
-    model: Option<String>,
     host: AgentHost,
 }
 
 impl ClaudeAgentRunner {
-    pub fn new(command: impl Into<String>, model: Option<String>) -> Self {
+    pub fn new(command: impl Into<String>) -> Self {
         Self {
             command: command.into(),
-            model,
             host: AgentHost::default(),
         }
     }
@@ -130,7 +128,7 @@ impl ClaudeAgentRunner {
             "--add-dir".into(),
             session.task_dir.clone().into_os_string(),
         ];
-        let model = self
+        let model = session
             .model
             .iter()
             .flat_map(|model| ["--model".into(), OsString::from(model)]);
@@ -363,7 +361,7 @@ mod tests {
         let missing = dir.path().join("no-such-agent").display().to_string();
 
         let checks = [installed.as_str(), "sh", missing.as_str(), "no-such-agent"].map(|command| {
-            ClaudeAgentRunner::new(command, None)
+            ClaudeAgentRunner::new(command)
                 .check()
                 .map_err(|problem| problem.to_string())
         });
@@ -393,8 +391,11 @@ mod tests {
             dir.path(),
             "pwd; for argument in \"$@\"; do echo \"$argument\"; done",
         );
-        let session = session(dir.path(), Duration::from_secs(10));
-        let runner = ClaudeAgentRunner::new(agent, Some("opus".to_string()));
+        let session = AgentSession {
+            model: Some("opus".to_string()),
+            ..session(dir.path(), Duration::from_secs(10))
+        };
+        let runner = ClaudeAgentRunner::new(agent);
 
         let exit = runner.run(&session).unwrap();
 
@@ -416,7 +417,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "echo broken >&2; exit 3");
         let session = session(dir.path(), Duration::from_secs(10));
-        let runner = ClaudeAgentRunner::new(agent, None);
+        let runner = ClaudeAgentRunner::new(agent);
 
         let exit = runner.run(&session).unwrap();
 
@@ -434,7 +435,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(
             exit,
@@ -452,7 +453,7 @@ mod tests {
         let agent = prints(dir.path(), &[RATE_LIMIT_REJECTED, RESULT_LIMITED], 1);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(
             exit,
@@ -470,7 +471,7 @@ mod tests {
         let agent = prints(dir.path(), &["not json", RESULT_LIMITED], 1);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::UsageLimited(None));
     }
@@ -485,7 +486,7 @@ mod tests {
         let agent = prints(dir.path(), &[&overloaded], 1);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::Failed(Some(1)));
     }
@@ -496,7 +497,7 @@ mod tests {
         let agent = prints(dir.path(), &[RATE_LIMIT_ALLOWED, RESULT_SUCCESS], 0);
         let session = session(dir.path(), Duration::from_secs(10));
 
-        let exit = ClaudeAgentRunner::new(agent, None).run(&session).unwrap();
+        let exit = ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(exit, AgentExit::Completed);
     }
@@ -506,7 +507,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "sleep 30");
         let session = session(dir.path(), Duration::from_millis(50));
-        let runner = ClaudeAgentRunner::new(agent, None);
+        let runner = ClaudeAgentRunner::new(agent);
 
         let exit = runner.run(&session).unwrap();
 
@@ -522,7 +523,7 @@ mod tests {
             "FACTORY_SERVER".to_string(),
             "http://127.0.0.1:7777".to_string(),
         )]);
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host);
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host);
 
         let exit = runner.run(&session).unwrap();
 
@@ -539,7 +540,7 @@ mod tests {
         let agent = script(dir.path(), "echo started; sleep 30 & wait");
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let stopping = thread::spawn(move || {
@@ -570,7 +571,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let stopping = thread::spawn(move || {
@@ -616,7 +617,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let stopping = thread::spawn(move || {
@@ -643,7 +644,7 @@ mod tests {
         let agent = script(dir.path(), "echo started");
         let session = session(dir.path(), Duration::from_secs(10));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         host.stop();
 
         let error = runner.run(&session).unwrap_err();
@@ -664,7 +665,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let log = session.log.clone();
 
         let cancelling = thread::spawn(move || {
@@ -710,7 +711,7 @@ mod tests {
         );
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         let (log, other) = (session.log.clone(), dir.path().join("other.jsonl"));
 
         let cancelling = thread::spawn(move || {
@@ -735,7 +736,7 @@ mod tests {
         let agent = script(dir.path(), "echo started");
         let session = session(dir.path(), Duration::from_secs(10));
         let host = AgentHost::default();
-        let runner = ClaudeAgentRunner::new(agent, None).hosted_by(host.clone());
+        let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
         host.stop_session(&session.log);
 
         let ended = runner.run(&session).map_err(|error| error.to_string());
@@ -751,7 +752,7 @@ mod tests {
     fn it_should_fail_if_the_agent_cannot_be_started() {
         let dir = tempfile::tempdir().unwrap();
         let session = session(dir.path(), Duration::from_secs(10));
-        let runner = ClaudeAgentRunner::new("no-such-agent-program", None);
+        let runner = ClaudeAgentRunner::new("no-such-agent-program");
 
         let error = runner.run(&session).unwrap_err();
 
@@ -772,7 +773,7 @@ mod tests {
             worktree: dir.path().join("gone"),
             ..present.clone()
         };
-        let runner = ClaudeAgentRunner::new("true", None);
+        let runner = ClaudeAgentRunner::new("true");
 
         assert_eq!(
             [&present, &gone].map(|session| runner.finds_worktree(session)),
@@ -792,6 +793,10 @@ mod tests {
             allowed_tools: vec!["Read".to_string(), "Bash(git *)".to_string()],
             timeout,
             log: dir.join("task").join("logs").join("building.jsonl"),
+            model: None,
+            effort: None,
+            tools: None,
+            mcp_servers: None,
         }
     }
 

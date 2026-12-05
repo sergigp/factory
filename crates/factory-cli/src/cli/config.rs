@@ -73,6 +73,7 @@ mod tests {
                 ]
                 .map(String::from)
                 .to_vec(),
+                phase_agents: IndexMap::new(),
             })
         );
     }

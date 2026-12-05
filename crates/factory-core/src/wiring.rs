@@ -37,6 +37,9 @@ use crate::domain::services::timeline_finder::TimelineFinder;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentRunner, ClaudeAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::{AppAgent, ClaudeAppAgent};
+use crate::infrastructure::repositories::claude_mcp_server_repository::{
+    ClaudeMcpServerRepository, McpServerRepository,
+};
 use crate::infrastructure::repositories::file_attachment_repository::{
     AttachmentRepository, FileAttachmentRepository,
 };
@@ -152,6 +155,7 @@ impl Services {
             playbooks,
             programs,
             app_agent,
+            mcp_servers,
         } = ports;
         let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
@@ -184,6 +188,7 @@ impl Services {
             agents.clone(),
             pull_requests.clone(),
             programs,
+            mcp_servers.clone(),
         );
         let advancer = TaskAdvancer::new(
             tasks.clone(),
@@ -225,6 +230,7 @@ impl Services {
                 configs.clone(),
                 advancer,
                 agents,
+                mcp_servers,
                 task_log.clone(),
                 readiness.clone(),
                 locks.clone(),
@@ -276,6 +282,8 @@ pub struct Ports {
     pub programs: Arc<dyn ProgramFinder>,
     /// The agent the factory asks for itself, such as for a task's title.
     pub app_agent: Arc<dyn AppAgent>,
+    /// The MCP servers Claude Code defines, for the phases that name some.
+    pub mcp_servers: Arc<dyn McpServerRepository>,
 }
 
 /// What the services are built on: where the factory keeps its files, how a
@@ -332,11 +340,12 @@ impl Wiring for MachineWiring {
             ),
             checks: Arc::new(ShellCheckRunner::new(paths.clone())),
             app_agent: Arc::new(ClaudeAppAgent::new(agent.command.clone())),
-            agents: Arc::new(
-                ClaudeAgentRunner::new(agent.command, agent.model).hosted_by(self.agents.clone()),
-            ),
+            agents: Arc::new(ClaudeAgentRunner::new(agent.command).hosted_by(self.agents.clone())),
             playbooks: self.home().join(PLAYBOOKS_DIR),
             programs: Arc::new(PathProgramFinder),
+            mcp_servers: Arc::new(ClaudeMcpServerRepository::on_this_machine(
+                paths.root().to_path_buf(),
+            )),
         }
     }
 }
@@ -387,6 +396,7 @@ impl Ports {
     pub fn fake(clock: Arc<dyn Clock>, playbooks: impl Into<PathBuf>) -> Self {
         use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
         use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
+        use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
         use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
         use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
         use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
@@ -401,6 +411,7 @@ impl Ports {
             playbooks: playbooks.into(),
             programs: Arc::new(FakeProgramFinder::all()),
             app_agent: Arc::new(InMemoryAppAgent::failing("no title agent")),
+            mcp_servers: Arc::new(FakeMcpServerRepository::empty()),
         }
     }
 }

@@ -3,6 +3,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::phase_agent_view::PhaseAgentView;
 use crate::domain::config::factory_config::FactoryConfig;
 
 /// The configuration in effect, so an agent never has to know where it is
@@ -32,6 +33,8 @@ pub struct ConfigView {
     /// What a phase's agent may use without asking: the tools the project
     /// allows, and the programs of the commands it declared.
     pub agent_allowed_tools: Vec<String>,
+    /// Each agent phase's settings, by phase name, in phase order.
+    pub phase_agents: IndexMap<String, PhaseAgentView>,
 }
 
 impl From<FactoryConfig> for ConfigView {
@@ -39,6 +42,7 @@ impl From<FactoryConfig> for ConfigView {
         let agent_allowed_tools = config.allowed_tools();
         Self {
             agent_allowed_tools,
+            phase_agents: IndexMap::new(),
             agent_command: config.agent.command,
             agent_model: config.agent.model,
             agent_timeout_minutes: config.agent.timeout_minutes,
@@ -204,6 +208,7 @@ mod tests {
             agent_model: None,
             agent_timeout_minutes: 60,
             agent_allowed_tools: vec!["Read".to_string(), "Bash(cargo *)".to_string()],
+            phase_agents: IndexMap::new(),
         }
     }
 
