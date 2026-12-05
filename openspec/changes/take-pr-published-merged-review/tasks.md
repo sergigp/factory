@@ -111,17 +111,17 @@
 
 ## Adapters
 
-- [ ] `it_should_find_the_head_of_the_pull_request` (github_pull_request_repository.rs, script `gh`).
-- [ ] `it_should_read_the_review_of_a_pull_request` (recorded JSON fixtures of `pr view`, compare, reviews, pulls/comments, issues/comments).
-- [ ] `it_should_read_checks_as_failed_pending_or_passed`.
-- [ ] `it_should_read_bots_from_their_github_type_login_and_the_configured_list`.
-- [ ] `it_should_merge_pinned_to_the_head_commit`.
-- [ ] `it_should_find_the_first_merge_method_the_repository_allows`.
-- [ ] `it_should_create_the_route_label_and_swap_it`.
-- [ ] `it_should_reply_in_an_inline_thread_and_return_its_id`.
-- [ ] `it_should_reply_to_a_conversation_comment_quoting_it`.
-- [ ] `it_should_post_a_comment`.
-- [ ] `it_should_fail_to_merge_if_gh_refuses`.
+- [x] `it_should_find_the_head_of_the_pull_request` (github_pull_request_repository.rs, script `gh`).
+- [x] `it_should_read_the_review_of_a_pull_request` (recorded JSON fixtures of `pr view`, compare, reviews, pulls/comments, issues/comments).
+- [x] `it_should_read_checks_as_failed_pending_or_passed`.
+- [x] `it_should_read_bots_from_their_github_type_login_and_the_configured_list`.
+- [x] `it_should_merge_pinned_to_the_head_commit`.
+- [x] `it_should_find_the_first_merge_method_the_repository_allows`.
+- [x] `it_should_create_the_route_label_and_swap_it`.
+- [x] `it_should_reply_in_an_inline_thread_and_return_its_id`.
+- [x] `it_should_reply_to_a_conversation_comment_quoting_it`.
+- [x] `it_should_post_a_comment`.
+- [x] `it_should_fail_to_merge_if_gh_refuses`.
 - [ ] `it_should_rebase_a_branch_onto_its_fetched_base_and_push_it` (git_worktree_repository.rs, local bare `origin`).
 - [ ] `it_should_abort_a_rebase_that_conflicts`.
 - [ ] `it_should_refuse_to_rebase_a_worktree_with_uncommitted_files`.

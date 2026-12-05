@@ -2,13 +2,19 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
+use crate::domain::pull_request::approval::Approval;
+use crate::domain::pull_request::checks_state::ChecksState;
 use crate::domain::pull_request::merge_method::MergeMethod;
+use crate::domain::pull_request::mergeability::Mergeability;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
+use crate::domain::review_comment::comment_author::CommentAuthor;
 use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::comment_kind::CommentKind;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task_slug::TaskSlug;
@@ -82,9 +88,12 @@ pub struct GithubPullRequestRepository {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PullRequestRow {
     url: String,
     state: String,
+    #[serde(default)]
+    head_ref_oid: String,
 }
 
 impl GithubPullRequestRepository {
@@ -121,21 +130,10 @@ impl PullRequestRepository for GithubPullRequestRepository {
     }
 
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>> {
-        let output = process::run(
-            &self.gh,
-            &["pr", "view", slug.as_str(), "--json", "url,state"],
-            self.paths.root(),
-        )?;
-        if output.success {
-            return row_to_pull_request(&output.stdout).map(Some);
+        match self.view(slug, "url,state,headRefOid")? {
+            Some(json) => row_to_pull_request(&json).map(Some),
+            None => Ok(None),
         }
-        if NO_PULL_REQUEST
-            .iter()
-            .any(|reason| output.stderr.contains(reason))
-        {
-            return Ok(None);
-        }
-        bail!("`gh pr view {slug}` failed: {}", output.stderr.trim())
     }
 
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()> {
@@ -159,19 +157,151 @@ impl PullRequestRepository for GithubPullRequestRepository {
         slug: &TaskSlug,
         bots: &[String],
     ) -> anyhow::Result<Option<PullRequestReview>> {
-        Ok(None)
+        let Some(json) = self.view(slug, REVIEW_FIELDS)? else {
+            return Ok(None);
+        };
+        let view: ReviewRow = parse(&json, "gh pr view")?;
+        let pull_request = row_to_pull_request(&json)?;
+        let number = view.number;
+        let compare: CompareRow = parse(
+            &self.api(&format!(
+                "repos/{{owner}}/{{repo}}/compare/{}...{}",
+                view.base_ref_name, pull_request.head
+            ))?,
+            "gh api compare",
+        )?;
+        let reviews: Vec<ReviewSummaryRow> = parse(
+            &self.api(&format!(
+                "repos/{{owner}}/{{repo}}/pulls/{number}/reviews?per_page=100"
+            ))?,
+            "gh api reviews",
+        )?;
+        let inline: Vec<InlineCommentRow> = parse(
+            &self.api(&format!(
+                "repos/{{owner}}/{{repo}}/pulls/{number}/comments?per_page=100"
+            ))?,
+            "gh api pulls comments",
+        )?;
+        let conversation: Vec<ConversationCommentRow> = parse(
+            &self.api(&format!(
+                "repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100"
+            ))?,
+            "gh api issues comments",
+        )?;
+        let author = |user: &UserRow| CommentAuthor {
+            login: user.login.clone(),
+            bot: user.is_bot(bots),
+        };
+        let approvals = (reviews.iter())
+            .filter(|review| review.state == "APPROVED")
+            .map(|review| Approval {
+                author: author(&review.user),
+                commit: review.commit_id.clone(),
+                at: review.submitted_at,
+            })
+            .collect();
+        let summaries = (reviews.iter())
+            .filter(|review| !review.body.trim().is_empty() || review.state == "CHANGES_REQUESTED")
+            .map(|review| {
+                observed(
+                    format!("v{}", review.id),
+                    author(&review.user),
+                    None,
+                    None,
+                    &review.body,
+                    review.submitted_at,
+                )
+            });
+        let inline = inline.iter().map(|comment| {
+            observed(
+                format!("r{}", comment.id),
+                author(&comment.user),
+                Some(comment.path.clone()),
+                comment.line.or(comment.original_line),
+                &comment.body,
+                comment.created_at,
+            )
+        });
+        let conversation = conversation.iter().map(|comment| {
+            observed(
+                format!("c{}", comment.id),
+                author(&comment.user),
+                None,
+                None,
+                &comment.body,
+                comment.created_at,
+            )
+        });
+        let mut comments: Vec<ReviewComment> = summaries
+            .chain(inline)
+            .chain(conversation)
+            .collect::<anyhow::Result<_>>()?;
+        comments.sort_by_key(|comment| comment.created_at);
+        Ok(Some(PullRequestReview {
+            head_committed_at: (view.commits.last())
+                .map(|commit| commit.committed_date)
+                .unwrap_or_default(),
+            mergeability: match view.mergeable.as_str() {
+                "MERGEABLE" => Mergeability::Mergeable,
+                "CONFLICTING" => Mergeability::Conflicting,
+                _ => Mergeability::Unknown,
+            },
+            behind_base: compare.behind_by,
+            checks: checks_of(&view.status_check_rollup),
+            files: view.files.into_iter().map(|file| file.path).collect(),
+            labels: view.labels.into_iter().map(|label| label.name).collect(),
+            approvals,
+            comments,
+            pull_request,
+        }))
     }
 
     fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>> {
-        Ok(None)
+        let args = [
+            "repo",
+            "view",
+            "--json",
+            "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
+        ];
+        let allowed: MergeMethodsRow = parse(&self.gh(&args)?, "gh repo view")?;
+        Ok(MergeMethod::PREFERRED
+            .into_iter()
+            .find(|method| match method {
+                MergeMethod::Squash => allowed.squash_merge_allowed,
+                MergeMethod::Merge => allowed.merge_commit_allowed,
+                MergeMethod::Rebase => allowed.rebase_merge_allowed,
+            }))
     }
 
     fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()> {
-        Ok(())
+        let method = format!("--{}", method.as_str());
+        let args = [
+            "pr",
+            "merge",
+            &pull_request.url,
+            &method,
+            "--match-head-commit",
+            &pull_request.head,
+        ];
+        self.gh(&args).map(|_| ())
     }
 
     fn label(&self, pull_request: &PullRequest, route: RouteKind) -> anyhow::Result<()> {
-        Ok(())
+        let other = match route {
+            RouteKind::Auto => RouteKind::Human,
+            RouteKind::Human => RouteKind::Auto,
+        };
+        self.gh(&["label", "create", route.label(), "--force"])?;
+        let args = [
+            "pr",
+            "edit",
+            &pull_request.url,
+            "--add-label",
+            route.label(),
+            "--remove-label",
+            other.label(),
+        ];
+        self.gh(&args).map(|_| ())
     }
 
     fn reply(
@@ -180,12 +310,287 @@ impl PullRequestRepository for GithubPullRequestRepository {
         to: &ReviewComment,
         body: &str,
     ) -> anyhow::Result<CommentId> {
-        Ok(to.id.clone())
+        match to.id.kind() {
+            CommentKind::Inline => {
+                let path = format!(
+                    "repos/{{owner}}/{{repo}}/pulls/{}/comments/{}/replies",
+                    number_of(pull_request)?,
+                    to.id.number()
+                );
+                let body = format!("body={body}");
+                let posted: PostedRow = parse(
+                    &self.gh(&["api", "--method", "POST", &path, "-f", &body])?,
+                    "gh api replies",
+                )?;
+                Ok(CommentId::new(format!("r{}", posted.id))?)
+            }
+            CommentKind::Conversation | CommentKind::Review => {
+                let quoted = format!("{}\n\n{body}", quote(&to.body));
+                let url = self.gh(&["pr", "comment", &pull_request.url, "--body", &quoted])?;
+                comment_id_of_url(&url)
+            }
+        }
     }
 
     fn comment(&self, pull_request: &PullRequest, body: &str) -> anyhow::Result<()> {
-        Ok(())
+        self.gh(&["pr", "comment", &pull_request.url, "--body", body])
+            .map(|_| ())
     }
+}
+
+/// What a watch reads with `gh pr view`.
+const REVIEW_FIELDS: &str =
+    "url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits";
+
+/// What a check that is no failure and no success concludes.
+const FAILED_CONCLUSIONS: [&str; 6] = [
+    "FAILURE",
+    "ERROR",
+    "CANCELLED",
+    "TIMED_OUT",
+    "ACTION_REQUIRED",
+    "STARTUP_FAILURE",
+];
+
+impl GithubPullRequestRepository {
+    /// `gh pr view <slug> --json <fields>`, or None when the branch has no
+    /// pull request.
+    fn view(&self, slug: &TaskSlug, fields: &str) -> anyhow::Result<Option<String>> {
+        let output = process::run(
+            &self.gh,
+            &["pr", "view", slug.as_str(), "--json", fields],
+            self.paths.root(),
+        )?;
+        if output.success {
+            return Ok(Some(output.stdout));
+        }
+        if NO_PULL_REQUEST
+            .iter()
+            .any(|reason| output.stderr.contains(reason))
+        {
+            return Ok(None);
+        }
+        bail!("`gh pr view {slug}` failed: {}", output.stderr.trim())
+    }
+
+    /// `gh api <path>`'s output.
+    fn api(&self, path: &str) -> anyhow::Result<String> {
+        self.gh(&["api", path])
+    }
+
+    /// Runs `gh` in the repository; its output, or a failure naming the
+    /// command and what `gh` said.
+    fn gh(&self, args: &[&str]) -> anyhow::Result<String> {
+        let output = process::run(&self.gh, args, self.paths.root())?;
+        if !output.success {
+            bail!("`gh {}` failed: {}", shown_args(args), output.stderr.trim());
+        }
+        Ok(output.stdout)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewRow {
+    number: u64,
+    base_ref_name: String,
+    mergeable: String,
+    #[serde(default)]
+    files: Vec<FileRow>,
+    #[serde(default)]
+    labels: Vec<LabelRow>,
+    #[serde(default)]
+    status_check_rollup: Vec<CheckRow>,
+    #[serde(default)]
+    commits: Vec<CommitRow>,
+}
+
+#[derive(Deserialize)]
+struct FileRow {
+    path: String,
+}
+
+#[derive(Deserialize)]
+struct LabelRow {
+    name: String,
+}
+
+/// A check run (`name`, `status`, `conclusion`) or a commit status
+/// (`context`, `state`).
+#[derive(Deserialize)]
+struct CheckRow {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    context: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    conclusion: Option<String>,
+    #[serde(default)]
+    state: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitRow {
+    committed_date: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+struct CompareRow {
+    behind_by: u32,
+}
+
+#[derive(Deserialize)]
+struct UserRow {
+    login: String,
+    #[serde(rename = "type", default)]
+    kind: String,
+}
+
+impl UserRow {
+    /// GitHub says so, the login says so, or the project lists it.
+    fn is_bot(&self, bots: &[String]) -> bool {
+        self.kind == "Bot" || self.login.ends_with("[bot]") || bots.contains(&self.login)
+    }
+}
+
+#[derive(Deserialize)]
+struct ReviewSummaryRow {
+    id: u64,
+    user: UserRow,
+    #[serde(default)]
+    body: String,
+    state: String,
+    #[serde(default)]
+    commit_id: String,
+    submitted_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+struct InlineCommentRow {
+    id: u64,
+    user: UserRow,
+    path: String,
+    #[serde(default)]
+    line: Option<u32>,
+    #[serde(default)]
+    original_line: Option<u32>,
+    body: String,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+struct ConversationCommentRow {
+    id: u64,
+    user: UserRow,
+    body: String,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MergeMethodsRow {
+    squash_merge_allowed: bool,
+    merge_commit_allowed: bool,
+    rebase_merge_allowed: bool,
+}
+
+#[derive(Deserialize)]
+struct PostedRow {
+    id: u64,
+}
+
+fn parse<T: serde::de::DeserializeOwned>(json: &str, command: &str) -> anyhow::Result<T> {
+    serde_json::from_str(json).with_context(|| format!("could not parse the output of `{command}`"))
+}
+
+/// A comment as GitHub has it: no outcome, round, nor factory mark yet.
+fn observed(
+    id: String,
+    author: CommentAuthor,
+    path: Option<String>,
+    line: Option<u32>,
+    body: &str,
+    created_at: DateTime<Utc>,
+) -> anyhow::Result<ReviewComment> {
+    Ok(ReviewComment {
+        id: CommentId::new(id)?,
+        author,
+        path,
+        line,
+        body: body.to_string(),
+        created_at,
+        from_factory: false,
+        round: None,
+        outcome: None,
+    })
+}
+
+/// Failed when any check failed, pending while any has not concluded, and
+/// passed otherwise, no checks at all included.
+fn checks_of(rows: &[CheckRow]) -> ChecksState {
+    let failed: Vec<String> = (rows.iter())
+        .filter(|row| {
+            let said = row.conclusion.as_deref().or(row.state.as_deref());
+            said.is_some_and(|said| FAILED_CONCLUSIONS.contains(&said))
+        })
+        .map(|row| row.name.clone().or(row.context.clone()).unwrap_or_default())
+        .collect();
+    let pending = rows.iter().any(|row| match (&row.status, &row.state) {
+        (Some(status), _) => status != "COMPLETED",
+        (None, Some(state)) => state == "PENDING" || state == "EXPECTED",
+        (None, None) => false,
+    });
+    match (failed.is_empty(), pending) {
+        (false, _) => ChecksState::Failed(failed),
+        (true, true) => ChecksState::Pending,
+        (true, false) => ChecksState::Passed,
+    }
+}
+
+/// The number of a pull request, from its URL.
+fn number_of(pull_request: &PullRequest) -> anyhow::Result<u64> {
+    (pull_request.url.rsplit('/').next())
+        .and_then(|number| number.parse().ok())
+        .with_context(|| format!("no pull request number in '{}'", pull_request.url))
+}
+
+/// The id of the conversation comment at `url`, as `gh pr comment`
+/// prints it: `…#issuecomment-<n>`.
+fn comment_id_of_url(url: &str) -> anyhow::Result<CommentId> {
+    let number = (url.trim().rsplit_once("#issuecomment-"))
+        .map(|(_, number)| number)
+        .with_context(|| format!("`gh pr comment` printed no comment URL: '{}'", url.trim()))?;
+    Ok(CommentId::new(format!("c{number}"))?)
+}
+
+/// Every line of `body` quoted, as a reply quotes what it answers.
+fn quote(body: &str) -> String {
+    body.lines()
+        .map(|line| format!("> {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The arguments of a `gh` command, as a failure names it: a body is long,
+/// and only the command matters.
+fn shown_args(args: &[&str]) -> String {
+    let mut shown = vec![];
+    let mut skip = false;
+    for arg in args {
+        if skip {
+            skip = false;
+            continue;
+        }
+        shown.push(*arg);
+        if *arg == "--body" || *arg == "-f" {
+            shown.pop();
+            skip = true;
+        }
+    }
+    shown.join(" ")
 }
 
 impl GithubPullRequestRepository {
@@ -232,7 +637,7 @@ fn row_to_pull_request(json: &str) -> anyhow::Result<PullRequest> {
     Ok(PullRequest {
         url: row.url,
         state,
-        head: String::new(),
+        head: row.head_ref_oid,
     })
 }
 
@@ -645,12 +1050,12 @@ exit 0"#,
     }
 
     #[test]
-    fn it_should_find_the_pull_request_of_the_task_s_branch() {
+    fn it_should_find_the_head_of_the_pull_request() {
         let dir = TestFactoryDir::new();
         let repository = repository(
             &dir,
-            r#"[ "$*" = "pr view add-due-dates --json url,state" ] || exit 9
-echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
+            r#"[ "$*" = "pr view add-due-dates --json url,state,headRefOid" ] || exit 9
+echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}'"#,
         );
 
         assert_eq!(
@@ -658,9 +1063,327 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN"}'"#,
             Some(PullRequest {
                 url: "https://example.test/pr/1".to_string(),
                 state: PullRequestState::Open,
-                head: String::new(),
+                head: "3f2a1c0d".to_string(),
             })
         );
+    }
+
+    #[test]
+    fn it_should_read_the_review_of_a_pull_request() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, REVIEWED);
+
+        let review = repository.find_review(&slug(), &["coderabbit".to_string()]);
+
+        let at = |time: &str| DateTime::parse_from_rfc3339(time).unwrap().to_utc();
+        let alice = CommentAuthor {
+            login: "alice".to_string(),
+            bot: false,
+        };
+        assert_eq!(
+            review.map_err(|problem| problem.to_string()),
+            Ok(Some(PullRequestReview {
+                pull_request: PullRequest {
+                    url: "https://example.test/pr/1".to_string(),
+                    state: PullRequestState::Open,
+                    head: "3f2a1c0d".to_string(),
+                },
+                head_committed_at: at("2026-12-01T10:00:00Z"),
+                mergeability: Mergeability::Mergeable,
+                behind_base: 2,
+                checks: ChecksState::Passed,
+                files: vec!["src/todo.rs".to_string()],
+                labels: vec!["route:auto".to_string()],
+                approvals: vec![Approval {
+                    author: alice.clone(),
+                    commit: "3f2a1c0d".to_string(),
+                    at: at("2026-12-01T12:00:00Z"),
+                }],
+                comments: vec![
+                    ReviewComment {
+                        id: CommentId::new("v31").unwrap(),
+                        author: alice.clone(),
+                        path: None,
+                        line: None,
+                        body: "split this up".to_string(),
+                        created_at: at("2026-12-01T11:00:00Z"),
+                        from_factory: false,
+                        round: None,
+                        outcome: None,
+                    },
+                    ReviewComment {
+                        id: CommentId::new("r12").unwrap(),
+                        author: alice.clone(),
+                        path: Some("src/todo.rs".to_string()),
+                        line: Some(42),
+                        body: "rename this".to_string(),
+                        created_at: at("2026-12-01T11:30:00Z"),
+                        from_factory: false,
+                        round: None,
+                        outcome: None,
+                    },
+                    ReviewComment {
+                        id: CommentId::new("c7").unwrap(),
+                        author: CommentAuthor {
+                            login: "coderabbit".to_string(),
+                            bot: true,
+                        },
+                        path: None,
+                        line: None,
+                        body: "LGTM".to_string(),
+                        created_at: at("2026-12-01T11:45:00Z"),
+                        from_factory: false,
+                        round: None,
+                        outcome: None,
+                    },
+                ],
+            }))
+        );
+    }
+
+    #[test]
+    fn it_should_read_checks_as_failed_pending_or_passed() {
+        let rows = |json: &str| serde_json::from_str::<Vec<CheckRow>>(json).unwrap();
+
+        let checks = [
+            r#"[{"name":"lint","status":"COMPLETED","conclusion":"FAILURE"},
+                {"name":"test","status":"IN_PROGRESS","conclusion":""}]"#,
+            r#"[{"name":"test","status":"QUEUED","conclusion":""},
+                {"context":"ci/legacy","state":"SUCCESS"}]"#,
+            r#"[{"context":"ci/legacy","state":"PENDING"}]"#,
+            r#"[{"name":"test","status":"COMPLETED","conclusion":"SUCCESS"},
+                {"name":"docs","status":"COMPLETED","conclusion":"SKIPPED"}]"#,
+            "[]",
+            r#"[{"context":"deploy","state":"ERROR"},
+                {"name":"e2e","status":"COMPLETED","conclusion":"TIMED_OUT"}]"#,
+        ]
+        .map(|json| checks_of(&rows(json)));
+
+        assert_eq!(
+            checks,
+            [
+                ChecksState::Failed(vec!["lint".to_string()]),
+                ChecksState::Pending,
+                ChecksState::Pending,
+                ChecksState::Passed,
+                ChecksState::Passed,
+                ChecksState::Failed(vec!["deploy".to_string(), "e2e".to_string()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_read_bots_from_their_github_type_login_and_the_configured_list() {
+        let user = |login: &str, kind: &str| UserRow {
+            login: login.to_string(),
+            kind: kind.to_string(),
+        };
+        let bots = ["coderabbit".to_string()];
+
+        let read = [
+            user("coderabbit", "User"),
+            user("dependabot[bot]", "User"),
+            user("renovate", "Bot"),
+            user("alice", "User"),
+        ]
+        .map(|user| user.is_bot(&bots));
+
+        assert_eq!(read, [true, true, true, false]);
+    }
+
+    #[test]
+    fn it_should_merge_pinned_to_the_head_commit() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("calls");
+        let repository = repository(&dir, &recording(&calls, ""));
+
+        let merged = repository.merge(&headed(), MergeMethod::Squash);
+
+        assert_eq!(
+            (merged.is_ok(), std::fs::read_to_string(calls).unwrap()),
+            (
+                true,
+                "pr merge https://example.test/pr/1 --squash --match-head-commit 3f2a1c0d\n"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_find_the_first_merge_method_the_repository_allows() {
+        let dir = TestFactoryDir::new();
+        let allowing = |squash: bool, merge: bool| {
+            repository(
+                &dir,
+                &format!(
+                    r#"[ "$*" = "repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed" ] || exit 9
+echo '{{"squashMergeAllowed":{squash},"mergeCommitAllowed":{merge},"rebaseMergeAllowed":true}}'"#
+                ),
+            )
+            .find_merge_method()
+            .unwrap()
+        };
+
+        assert_eq!(
+            [
+                allowing(true, true),
+                allowing(false, true),
+                allowing(false, false)
+            ],
+            [
+                Some(MergeMethod::Squash),
+                Some(MergeMethod::Merge),
+                Some(MergeMethod::Rebase)
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_create_the_route_label_and_swap_it() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("calls");
+        let repository = repository(&dir, &recording(&calls, ""));
+
+        repository.label(&headed(), RouteKind::Human).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(calls).unwrap(),
+            "label create route:human --force\n\
+             pr edit https://example.test/pr/1 --add-label route:human --remove-label route:auto\n"
+        );
+    }
+
+    #[test]
+    fn it_should_reply_in_an_inline_thread_and_return_its_id() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("calls");
+        let repository = repository(&dir, &recording(&calls, r#"echo '{"id":13}'"#));
+
+        let reply = repository.reply(&headed(), &commented("r12", "rename this"), "Renamed.");
+
+        assert_eq!(
+            (
+                reply.map_err(|problem| problem.to_string()),
+                std::fs::read_to_string(calls).unwrap()
+            ),
+            (
+                Ok(CommentId::new("r13").unwrap()),
+                "api --method POST repos/{owner}/{repo}/pulls/1/comments/12/replies -f \
+                 body=Renamed.\n"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_reply_to_a_conversation_comment_quoting_it() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("calls");
+        let repository = repository(
+            &dir,
+            &recording(&calls, "echo 'https://example.test/pr/1#issuecomment-8'"),
+        );
+
+        let reply = repository.reply(
+            &headed(),
+            &commented("c7", "add a test\nfor overdue"),
+            "Added.",
+        );
+
+        assert_eq!(
+            (
+                reply.map_err(|problem| problem.to_string()),
+                std::fs::read_to_string(calls).unwrap()
+            ),
+            (
+                Ok(CommentId::new("c8").unwrap()),
+                "pr comment https://example.test/pr/1 --body > add a test\n> for overdue\n\nAdded.\n"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_post_a_comment() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("calls");
+        let repository = repository(&dir, &recording(&calls, ""));
+
+        repository.comment(&headed(), "/approve").unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(calls).unwrap(),
+            "pr comment https://example.test/pr/1 --body /approve\n"
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_merge_if_gh_refuses() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(
+            &dir,
+            "echo 'Head branch was modified. Review and try the merge again.' >&2; exit 1",
+        );
+
+        assert_eq!(
+            repository
+                .merge(&headed(), MergeMethod::Squash)
+                .map_err(|problem| problem.to_string()),
+            Err(
+                "`gh pr merge https://example.test/pr/1 --squash --match-head-commit 3f2a1c0d` \
+                 failed: Head branch was modified. Review and try the merge again."
+                    .to_string()
+            )
+        );
+    }
+
+    /// A `gh` that answers every read of a watch from recorded JSON.
+    const REVIEWED: &str = r#"case "$*" in
+"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits")
+  echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d","number":1,"baseRefName":"main","mergeable":"MERGEABLE","files":[{"path":"src/todo.rs","additions":3,"deletions":1}],"labels":[{"id":"L1","name":"route:auto","color":"ededed"}],"statusCheckRollup":[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}],"commits":[{"oid":"1a","committedDate":"2026-11-30T10:00:00Z"},{"oid":"3f2a1c0d","committedDate":"2026-12-01T10:00:00Z"}]}' ;;
+"api repos/{owner}/{repo}/compare/main...3f2a1c0d")
+  echo '{"status":"diverged","ahead_by":1,"behind_by":2}' ;;
+"api repos/{owner}/{repo}/pulls/1/reviews?per_page=100")
+  echo '[{"id":30,"user":{"login":"alice","type":"User"},"body":"","state":"APPROVED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"},{"id":31,"user":{"login":"alice","type":"User"},"body":"split this up","state":"CHANGES_REQUESTED","commit_id":"1a","submitted_at":"2026-12-01T11:00:00Z"},{"id":32,"user":{"login":"bob","type":"User"},"body":"","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:10:00Z"}]' ;;
+"api repos/{owner}/{repo}/pulls/1/comments?per_page=100")
+  echo '[{"id":12,"user":{"login":"alice","type":"User"},"path":"src/todo.rs","line":42,"original_line":40,"body":"rename this","created_at":"2026-12-01T11:30:00Z"}]' ;;
+"api repos/{owner}/{repo}/issues/1/comments?per_page=100")
+  echo '[{"id":7,"user":{"login":"coderabbit","type":"User"},"body":"LGTM","created_at":"2026-12-01T11:45:00Z"}]' ;;
+*) echo "unexpected: $*" >&2; exit 9 ;;
+esac"#;
+
+    /// A `gh` that writes each call's arguments to `calls`, then runs
+    /// `then`. The run that checks the script can start has none.
+    fn recording(calls: &std::path::Path, then: &str) -> String {
+        format!(
+            "[ $# -eq 0 ] && exit 0\necho \"$*\" >> '{}'\n{then}",
+            calls.display()
+        )
+    }
+
+    /// The task's open pull request at its head commit.
+    fn headed() -> PullRequest {
+        PullRequest {
+            head: "3f2a1c0d".to_string(),
+            ..open_pull_request()
+        }
+    }
+
+    fn commented(id: &str, body: &str) -> ReviewComment {
+        ReviewComment {
+            id: CommentId::new(id).unwrap(),
+            author: CommentAuthor {
+                login: "alice".to_string(),
+                bot: false,
+            },
+            path: None,
+            line: None,
+            body: body.to_string(),
+            created_at: crate::test_support::now(),
+            from_factory: false,
+            round: None,
+            outcome: None,
+        }
     }
 
     #[test]
