@@ -1,9 +1,17 @@
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use anyhow::Context;
 
 use crate::domain::agent::mcp_server::McpServer;
 
 const CLAUDE_CONFIG: &str = ".claude.json";
+/// The MCP servers a repository shares with whoever works in it.
+const PROJECT_MCP_CONFIG: &str = ".mcp.json";
+const PROJECTS: &str = "projects";
+const MCP_SERVERS: &str = "mcpServers";
 
 pub trait McpServerRepository: Send + Sync {
     /// The server Claude Code defines under `name`: local scope, then the
@@ -41,8 +49,30 @@ impl ClaudeMcpServerRepository {
 }
 
 impl McpServerRepository for ClaudeMcpServerRepository {
-    fn find(&self, _name: &str) -> anyhow::Result<Option<McpServer>> {
-        Ok(None)
+    fn find(&self, name: &str) -> anyhow::Result<Option<McpServer>> {
+        let claude_config = read_json(&self.claude_config)?;
+        let project_file = read_json(&self.repository.join(PROJECT_MCP_CONFIG))?;
+        let repository = self.repository.display().to_string();
+        let local = &claude_config[PROJECTS][&repository][MCP_SERVERS][name];
+        let project = &project_file[MCP_SERVERS][name];
+        let user = &claude_config[MCP_SERVERS][name];
+        Ok([local, project, user]
+            .into_iter()
+            .find(|definition| !definition.is_null())
+            .map(|definition| McpServer {
+                name: name.to_string(),
+                definition: definition.clone(),
+            }))
+    }
+}
+
+/// The JSON in the file, or `null` when there is no file.
+fn read_json(path: &Path) -> anyhow::Result<serde_json::Value> {
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text)
+            .with_context(|| format!("{} is not valid JSON", path.display())),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(serde_json::Value::Null),
+        Err(error) => Err(error).with_context(|| format!("could not read {}", path.display())),
     }
 }
 
@@ -92,5 +122,50 @@ impl McpServerRepository for FakeMcpServerRepository {
             .iter()
             .find(|server| server.name == name)
             .cloned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use serde_json::json;
+
+    use super::*;
+
+    const REPOSITORY: &str = "/code/todo-cli";
+
+    #[test]
+    fn it_should_find_a_server_of_the_local_scope_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude_config = write_json(
+            dir.path(),
+            CLAUDE_CONFIG,
+            &json!({
+                "mcpServers": {"playwright": {"command": "user"}},
+                "projects": {REPOSITORY: {"mcpServers": {"playwright": {"command": "local"}}}},
+            }),
+        );
+        let repository = ClaudeMcpServerRepository::new(claude_config, PathBuf::from(REPOSITORY));
+
+        assert_eq!(
+            repository.find("playwright").unwrap(),
+            Some(server("playwright", json!({"command": "local"})))
+        );
+    }
+
+    fn server(name: &str, definition: serde_json::Value) -> McpServer {
+        McpServer {
+            name: name.to_string(),
+            definition,
+        }
+    }
+
+    fn write_json(dir: &Path, name: &str, content: &serde_json::Value) -> PathBuf {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, content.to_string()).unwrap();
+        path
     }
 }
