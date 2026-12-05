@@ -266,28 +266,6 @@ function failure(ended: string | null): string {
   return ended === "the agent ended" ? "ended without reporting an outcome" : ended.replace(/^the agent /, "");
 }
 
-/** A history entry as its sentence without "; its log is <path>", and the
- * log's name (the path's last part) when its note names one. */
-export interface HistoryLine {
-  readonly text: string;
-  readonly log: string | undefined;
-}
-
-export function historyLine(entry: HistoryEntry): HistoryLine {
-  const at = entry.note?.lastIndexOf(LOG_IS) ?? -1;
-  if (entry.note === null || at < 0) {
-    return { text: historySentence(entry), log: undefined };
-  }
-  const path = entry.note.slice(at + LOG_IS.length);
-  return {
-    text: historySentence({ ...entry, note: entry.note.slice(0, at) }),
-    log: path.split("/").pop(),
-  };
-}
-
-/** How the factory ends a history note that names an agent's log. */
-const LOG_IS = "; its log is ";
-
 /** Where the task stands, in one sentence, ending with the task's phase time when it is known. */
 export function statusOf(
   task: Task,

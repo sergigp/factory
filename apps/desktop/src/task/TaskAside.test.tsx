@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
+import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
@@ -45,39 +45,6 @@ it("should show the branch if it is named otherwise", async () => {
   renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, branch: "feature/due-dates" } }} readiness={READY} onDone={() => {}} />);
 
   expect(taskLines()[1]).toEqual("add-due-dates · branch feature/due-dates");
-});
-
-it("should open the log of a history entry", async () => {
-  const detail = await theFake().task("todo-cli", "add-due-dates");
-  const stalled = {
-    at: new Date().toISOString(),
-    event: "agent stalled",
-    from: "building" as const,
-    to: "building" as const,
-    note: "the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/add-due-dates/logs/agents/20261204T145054Z-building.jsonl",
-  };
-  const { asked } = renderInApp(<TaskAside detail={{ ...detail, history: [...detail.history, stalled] }} readiness={READY} onDone={() => {}} />);
-  const entry = within(history()).getAllByRole("listitem")[0]!;
-
-  await userEvent.click(within(entry).getByRole("button", { name: "Open log" }));
-
-  expect([entry.lastElementChild?.textContent, asked.dialogs]).toEqual([
-    "The agent ended with nothing to act on: the agent exited with status 1 without reporting an outcome. Open log",
-    [{ name: "log", slug: "add-due-dates", log: "20261204T145054Z-building.jsonl" }],
-  ]);
-});
-
-it("should show the transcript of the log a history entry names", async () => {
-  const user = await renderApp();
-  await openTask(user, COMPLETIONS);
-  const stalled = within(history())
-    .getAllByRole("listitem")
-    .find((entry) => within(entry).queryByRole("button", { name: "Open log" }))!;
-
-  await user.click(within(stalled).getByRole("button", { name: "Open log" }));
-
-  const dialog = screen.getByRole("dialog", { name: "Agent session" });
-  expect(await within(dialog).findByText("1m 15s · 3 turns · $0.42")).toBeInTheDocument();
 });
 
 it("should date a history entry from another day", async () => {
@@ -348,7 +315,7 @@ it("should open the log of the session an agent started from the history", async
   await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
   await openTask(user, "Retry a failed download three times before giving up.");
   await user.click(within(aside()).getByRole("button", { name: "Start agent" }));
-  await screen.findByRole("heading", { level: 1, name: "Agent is planning" });
+  await within(aside()).findByRole("heading", { name: "Agent is planning" });
 
   await clickInEntry(user, "An agent started planning.", "Open log");
 

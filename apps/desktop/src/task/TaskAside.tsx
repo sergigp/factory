@@ -42,7 +42,11 @@ export function TaskAside({
     <aside className="split-aside">
       <PhaseSection detail={detail} readiness={readiness} queued={queued} />
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
-      {need === "plan-gap" && <PlanGapDecision slug={task.slug} onDone={onDone} />}
+      {need === "plan-gap" && (
+        <Move tone={tone} title="Your decision">
+          <PlanGapDecision slug={task.slug} onDone={onDone} />
+        </Move>
+      )}
       {need === "blocked" && <Comment slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />}
       {need === "start" && (
         <Move tone={tone} title="Your move">

@@ -19,8 +19,7 @@ export function PlanGapDecision({ slug, onDone }: { slug: string; onDone(): void
   };
 
   return (
-    <section className="move">
-      <h2>Your decision</h2>
+    <>
       <p>Say how the plan changes. The planner revises it from your decision.</p>
       <label htmlFor="plan-gap-decision" className="strong">
         Your decision for the planner
@@ -29,6 +28,6 @@ export function PlanGapDecision({ slug, onDone }: { slug: string; onDone(): void
       <button type="button" className="button primary" disabled={busy || decision.trim() === ""} onClick={send}>
         {busy ? "Sending…" : "Send decision, plan again"}
       </button>
-    </section>
+    </>
   );
 }
