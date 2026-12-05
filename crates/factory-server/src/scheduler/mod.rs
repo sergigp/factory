@@ -46,6 +46,7 @@ use crate::events::{Event, EventBus, EventKind};
 use file_pause_repository::PauseRepository;
 pub use halt::Halt;
 use pauses::Pauses;
+use queue_order::QueueOrder;
 use run_events::RunEvents;
 
 const AGENT: &str = "agent";
@@ -226,6 +227,11 @@ impl Scheduler {
     /// saved before it takes effect. Publishes `changed` for the task and answers with
     /// the status. `not-found` if the task is not in the queue.
     pub fn move_in_queue(&self, key: TaskKey, position: usize) -> Result<SchedulerView, ApiError> {
+        let queue: Vec<TaskKey> = (self.queue()?.iter())
+            .map(|queued| self::key(&queued.project, &queued.task))
+            .collect();
+        let order = QueueOrder::moved(&queue, &key, position);
+        self.change_pauses(|pauses| pauses.with_queue_order(order))?;
         self.status()
     }
 

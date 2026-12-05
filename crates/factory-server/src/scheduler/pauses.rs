@@ -28,7 +28,10 @@ pub struct Pauses {
 
 impl Pauses {
     pub fn with_queue_order(self, queue_order: QueueOrder) -> Self {
-        self
+        Self {
+            queue_order,
+            ..self
+        }
     }
 
     /// Waits until `resets_at`, or `USAGE_LIMIT_RETRY_MINUTES` from `now` when it is

@@ -1601,6 +1601,27 @@ fn it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused() {
     );
 }
 
+#[test]
+fn it_should_move_a_task_to_a_place_in_the_queue() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &three_waiting());
+    let scheduler = scheduler(&dir, EventBus::new(), no_agents(), 3);
+
+    let moved = scheduler.move_in_queue(key(PROJECT, "c-third"), 1);
+
+    assert_eq!(
+        moved,
+        Ok(SchedulerView {
+            queue: vec![
+                queued("a-first", 3),
+                queued("c-third", 1),
+                queued("b-second", 2)
+            ],
+            ..idle(3)
+        })
+    );
+}
+
 #[tokio::test]
 async fn it_should_make_a_pass_only_once_one_is_asked_for() {
     let dir = TestFactoryDir::new();
@@ -1673,6 +1694,19 @@ fn save_usage_limit_wait(dir: &TestFactoryDir, resets_at: &str) {
         ),
     )
     .unwrap();
+}
+
+/// `a-first`, `b-second` and `c-third`, waiting on an agent in this order.
+fn three_waiting() -> [Task; 3] {
+    [
+        waiting("a-first", 3),
+        waiting("b-second", 2),
+        waiting("c-third", 1),
+    ]
+}
+
+fn no_agents() -> Arc<InMemoryAgentRunner> {
+    Arc::new(InMemoryAgentRunner::with(vec![]))
 }
 
 /// Waits until the scheduler waits for the usage limit; `false` if it does

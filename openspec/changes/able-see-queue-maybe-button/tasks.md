@@ -4,7 +4,7 @@
 
 ## Behaviour
 
-- [ ] `it_should_move_a_task_to_a_place_in_the_queue`: `move_in_queue` keeps the moved order in `queue_order` and `queue()` arranges by it.
+- [x] `it_should_move_a_task_to_a_place_in_the_queue`: `move_in_queue` keeps the moved order in `queue_order` and `queue()` arranges by it.
 - [ ] `it_should_start_the_task_moved_first`: passes start tasks in the moved order.
 - [ ] `it_should_put_a_task_moved_past_the_end_last`: a position past the end puts the task last.
 - [ ] `it_should_move_a_paused_task`: paused tasks move like the others.
