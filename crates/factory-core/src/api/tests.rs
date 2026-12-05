@@ -46,6 +46,7 @@ use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::reported_risk::ReportedRisk;
+use crate::domain::task::review_wait::ReviewWait;
 use crate::domain::task::revise_reason::ReviseReason;
 use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::route::{Route, RouteBasis};
@@ -107,6 +108,7 @@ use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
+use crate::views::route_view::RouteView;
 use crate::views::task_view::{TaskListView, TaskView};
 use crate::views::timeline_view::{SessionUsageView, TimelineEntryView, TimelineView};
 use crate::wiring::{Ports, TestWiring};
@@ -1440,6 +1442,100 @@ fn it_should_show_a_task() {
             playbook: Some(rust_build.path.display().to_string()),
             ..TaskView::from(task_in(Phase::Building))
         }))
+    );
+}
+
+#[test]
+fn it_should_show_the_route_and_next_steps_of_a_task_in_review() {
+    let human_dir = TestFactoryDir::new();
+    config_repository(&human_dir, &some_config());
+    let waiting_for_approval = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::HumanPath {
+                file: "migrations/0003_due.sql".to_string(),
+                glob: "migrations/**".to_string(),
+            }],
+            set_by_person: false,
+            basis: RouteBasis::default(),
+        }),
+        reported_risks: vec![reported_risk(Complexity::Medium)],
+        revise_rounds: 1,
+        revise_reasons: vec![ReviseReason::Comments],
+        waiting_for: Some(ReviewWait::Approval),
+        ..task_in(Phase::Review)
+    };
+    task_repository(&human_dir, std::slice::from_ref(&waiting_for_approval));
+    FileCommentRepository::new(human_dir.paths())
+        .insert(
+            &slug(),
+            &ReviewComment {
+                round: None,
+                ..waiting_comment("c7")
+            },
+        )
+        .unwrap();
+    let auto_dir = TestFactoryDir::new();
+    config_repository(&auto_dir, &some_config());
+    let waiting_for_checks = Task {
+        route: Some(Route {
+            kind: RouteKind::Auto,
+            reasons: vec![],
+            set_by_person: false,
+            basis: RouteBasis::default(),
+        }),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        waiting_for: Some(ReviewWait::Checks),
+        ..task_in(Phase::Review)
+    };
+    task_repository(&auto_dir, std::slice::from_ref(&waiting_for_checks));
+
+    let responses = [&human_dir, &auto_dir]
+        .map(|dir| api(dir).query(&here(dir), Query::Status { task: task() }));
+
+    assert_eq!(
+        responses,
+        [
+            Ok(Reply::Task(TaskView {
+                task_dir: Some(human_dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                waits_on: "human".to_string(),
+                next_steps: vec![
+                    "factory approve add-due-dates".to_string(),
+                    "factory route add-due-dates auto".to_string(),
+                ],
+                route: Some(RouteView {
+                    kind: "human".to_string(),
+                    reasons: vec!["touches migrations/0003_due.sql (migrations/**)".to_string()],
+                    set_by_person: false,
+                }),
+                complexity: Some("medium".to_string()),
+                revise_rounds: 1,
+                review_round_cap: Some(3),
+                revise_reasons: vec!["comments".to_string()],
+                waiting_for: Some("approval".to_string()),
+                comments_waiting: 1,
+                ..TaskView::from(waiting_for_approval)
+            })),
+            Ok(Reply::Task(TaskView {
+                task_dir: Some(auto_dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                waits_on: "pull-request".to_string(),
+                next_steps: vec!["factory route add-due-dates human".to_string()],
+                route: Some(RouteView {
+                    kind: "auto".to_string(),
+                    reasons: vec![],
+                    set_by_person: false,
+                }),
+                complexity: Some("low".to_string()),
+                revise_rounds: 0,
+                review_round_cap: Some(3),
+                revise_reasons: vec![],
+                waiting_for: Some("checks".to_string()),
+                comments_waiting: 0,
+                ..TaskView::from(waiting_for_checks)
+            })),
+        ]
     );
 }
 

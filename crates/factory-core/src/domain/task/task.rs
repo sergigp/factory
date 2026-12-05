@@ -389,7 +389,7 @@ impl Task {
 
     /// Whether the next move is the factory's watch of the pull request.
     pub fn waits_on_pull_request(&self) -> bool {
-        false
+        self.waits_on() == "pull-request"
     }
 
     /// Ok when a run has something to do: an agent's work, or a pull
@@ -420,19 +420,22 @@ impl Task {
         }
     }
 
-    /// Whether the next move is a human's: a decision, or an answer.
+    /// Whether the next move is a human's: a decision, an answer, or the
+    /// approval of a pull request on a human route.
     pub fn waits_on_human(&self) -> bool {
-        self.blocked.is_some() || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
+        self.blocked.is_some()
+            || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
+            || (self.phase == Phase::Review && self.waiting_for == Some(ReviewWait::Approval))
     }
 
     /// Who makes the next move: a human answering or deciding, an agent
-    /// doing the phase's work, or nobody: the factory's part ends with the
-    /// pull request.
+    /// doing the phase's work, the factory watching the pull request, or
+    /// nobody once the task is over.
     pub fn waits_on(&self) -> &'static str {
         match self.phase {
             phase if phase.is_terminal() => "nobody",
             _ if self.waits_on_human() => "human",
-            Phase::Review | Phase::Merging => "nobody",
+            Phase::Review | Phase::Merging => "pull-request",
             _ => "agent",
         }
     }
@@ -553,7 +556,8 @@ impl Task {
             (_, phase, _) if phase.is_terminal() => vec![],
             (Some(_), _, _) => vec![format!("factory answer {slug}")],
             (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
-            (None, Phase::Review, _) => vec![format!("factory close {slug}")],
+            (None, Phase::Review, _) => self.review_steps(),
+            (None, Phase::Merging, _) => vec![],
             (None, Phase::ReadyToBuild, _) => vec![
                 format!("factory build {slug}"),
                 format!("factory feedback {slug} \"<text>\""),
@@ -563,6 +567,18 @@ impl Task {
                 .into_iter()
                 .map(|outcome| report_command(slug, outcome))
                 .collect(),
+        }
+    }
+
+    /// In review a person approves a human route, or changes the route.
+    fn review_steps(&self) -> Vec<String> {
+        let slug = &self.slug;
+        match self.route.as_ref().map(|route| route.kind) {
+            Some(RouteKind::Human) => vec![
+                format!("factory approve {slug}"),
+                format!("factory route {slug} auto"),
+            ],
+            Some(RouteKind::Auto) | None => vec![format!("factory route {slug} human")],
         }
     }
 

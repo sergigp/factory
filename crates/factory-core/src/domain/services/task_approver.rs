@@ -3,15 +3,13 @@ use std::sync::Arc;
 use anyhow::anyhow;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
+use crate::domain::review_comment::review_comment::APPROVE;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
-
-/// The comment that approves a pull request on a human route.
-const APPROVE: &str = "/approve";
 
 pub struct TaskApprover {
     finder: TaskFinder,

@@ -38,7 +38,7 @@
 - [x] `it_should_fail_to_decide_plan_on_a_finding_in_revise`: `plan-not-allowed`.
 - [x] `it_should_ask_a_question_in_revise`.
 - [x] `it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions`: `PhaseInstructions` for revise; write the full `skills/factory-revise/SKILL.md` (outcome table, `factory comment … --reply`, report with complexity; never merge, approve or dismiss).
-- [ ] `it_should_show_the_route_and_next_steps_of_a_task_in_review`: `TaskView` review fields, `waits_on` `pull-request`/`human`, next steps.
+- [x] `it_should_show_the_route_and_next_steps_of_a_task_in_review`: `TaskView` review fields, `waits_on` `pull-request`/`human`, next steps.
 - [ ] `it_should_close_a_task_in_review_whose_pull_request_is_merged`: `Task::close` from review/merging, `TaskCloser::clean_up`.
 - [ ] `it_should_leave_a_task_unchanged_while_ci_runs` (pull_request_watcher.rs): watch skeleton, `ReviewVerdict::of` waiting on checks.
 - [ ] `it_should_send_a_task_to_revise_for_a_comment_waiting_for_an_outcome`: unseen comments stored, `send_to_revise`.

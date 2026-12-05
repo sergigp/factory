@@ -142,12 +142,24 @@ fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
         .into_iter()
         .map(|attachment| AttachmentView::new(attachment, &attachments_dir))
         .collect();
+    let review_round_cap = match summary.task.phase {
+        Phase::Review | Phase::Revise => Some(services.config_finder.find()?.review.max_rounds),
+        _ => None,
+    };
+    let comments_waiting = services
+        .comment_finder
+        .list(&slug)?
+        .iter()
+        .filter(|comment| comment.waits())
+        .count();
     let view = TaskView {
         task_dir: Some(services.paths.task_dir(&slug).display().to_string()),
         attachments: Some(attachments),
         plan: plan_in_worktree(services, &summary.task),
         playbook,
         playbook_problem,
+        review_round_cap,
+        comments_waiting,
         ..summary.into()
     };
     Ok(match decide {

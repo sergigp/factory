@@ -150,7 +150,7 @@ mod tests {
                 ],
                 vec!["factory advance add-due-dates".to_string(),],
                 vec!["factory answer add-due-dates".to_string()],
-                vec!["factory close add-due-dates".to_string()],
+                vec!["factory route add-due-dates human".to_string()],
                 vec![],
                 vec![],
             ]
@@ -185,7 +185,13 @@ mod tests {
         assert_eq!(
             waits_on,
             [
-                "human", "agent", "human", "human", "nobody", "nobody", "nobody"
+                "human",
+                "agent",
+                "human",
+                "human",
+                "pull-request",
+                "nobody",
+                "nobody"
             ]
             .map(String::from)
         );
