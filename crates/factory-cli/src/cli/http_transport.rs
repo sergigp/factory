@@ -510,18 +510,25 @@ mod tests {
     use crate::cli::in_process_transport::InProcessTransport;
     use crate::cli::server_address::AddressSource;
     use crate::cli::test_support::{
-        SLUG, clock, config_repository, initialise_project, ports, ready_for_agents, reported_in,
-        slug, some_config, some_task, task_in, task_repository, without_playbooks,
+        SLUG, clock, config_repository, initialise_project, now, ports, ready_for_agents,
+        reported_in, slug, some_config, some_task, task_in, task_repository, without_playbooks,
     };
     use factory_core::api::Api;
     use factory_core::api::command::{
-        FindingDecision, FindingInput, QuestionAnswer, QuestionInput, RiskInput,
+        CommentOutcomeInput, FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
+        RiskInput,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::review_comment::comment_author::CommentAuthor;
+    use factory_core::domain::review_comment::comment_id::CommentId;
+    use factory_core::domain::review_comment::review_comment::ReviewComment;
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
+    use factory_core::infrastructure::repositories::file_comment_repository::{
+        CommentRepository, FileCommentRepository,
+    };
     use factory_core::infrastructure::repositories::toml_config_repository::{
         ConfigRepository, TomlConfigRepository,
     };
@@ -737,7 +744,10 @@ mod tests {
         assert_eq!(over_http, title_pending_at(in_process, &[0, 1]));
         assert_eq!(
             refusals(&over_http),
-            vec![(12, "pull-request-not-merged".to_string())]
+            vec![
+                (15, "internal".to_string()),
+                (16, "pull-request-not-merged".to_string())
+            ]
         );
     }
 
@@ -1029,8 +1039,30 @@ mod tests {
                     "g-planned",
                     reported_in(Phase::Planning, Outcome::Done, None),
                 ),
+                named("h-publishing", task_in(Phase::Publishing)),
+                Task {
+                    revise_rounds: 1,
+                    ..named("i-revising", task_in(Phase::Revise))
+                },
             ],
         );
+        let handed = ReviewComment {
+            id: CommentId::new("r12").unwrap(),
+            author: CommentAuthor {
+                login: "alice".to_string(),
+                bot: false,
+            },
+            path: Some("src/todo.rs".to_string()),
+            line: Some(42),
+            body: "rename this".to_string(),
+            created_at: now(),
+            from_factory: false,
+            round: Some(1),
+            outcome: None,
+        };
+        FileCommentRepository::new(dir.paths())
+            .insert(&slug_of("i-revising"), &handed)
+            .unwrap();
         dir
     }
 
@@ -1159,6 +1191,36 @@ mod tests {
                 task: task("d-verifying"),
                 ids: vec!["F1".to_string()],
             },
+            Command::Report {
+                task: task("h-publishing"),
+                outcome: "done".to_string(),
+                reason: None,
+                risk: RiskInput {
+                    complexity: Some("low".to_string()),
+                    complexity_reason: Some("a one-line fix".to_string()),
+                    deploy_steps: false,
+                    manual_rollback: false,
+                },
+            },
+            Command::Comment {
+                task: task("i-revising"),
+                comment: "r12".to_string(),
+                outcome: CommentOutcomeInput {
+                    outcome: "done".to_string(),
+                    note: "renamed".to_string(),
+                    reply: None,
+                    finding: None,
+                    question: None,
+                },
+            },
+            Command::Route {
+                task: task("e-published"),
+                route: "human".to_string(),
+                reason: Some("touches billing".to_string()),
+            },
+            Command::Approve {
+                task: task("e-published"),
+            },
             Command::Close {
                 task: task("e-published"),
             },
@@ -1208,6 +1270,9 @@ mod tests {
             },
             Query::Status {
                 task: "Not A Slug".to_string(),
+            },
+            Query::Comments {
+                task: "i-revising".to_string(),
             },
         ]
     }
