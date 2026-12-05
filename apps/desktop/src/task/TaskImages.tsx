@@ -27,21 +27,21 @@ export function TaskImages({ slug, attachments }: { slug: string; attachments: A
 
 /** One image of the task, read from the factory: a thumbnail that opens it. */
 function TaskImage({ slug, name }: { slug: string; name: string }) {
-  const app = useApp();
+  const { project, notify } = useApp();
   const [blob, setBlob] = useState<Blob>();
   const [open, setOpen] = useState(false);
   const url = useObjectUrl(blob);
 
   useEffect(() => {
     let live = true;
-    factory.attachment(app.project, slug, name).then(
+    factory.attachment(project, slug, name).then(
       (read) => live && setBlob(read),
-      (error: unknown) => live && app.notify(messageOf(error)),
+      (error: unknown) => live && notify(messageOf(error)),
     );
     return () => {
       live = false;
     };
-  }, [app, slug, name]);
+  }, [project, notify, slug, name]);
 
   return (
     <>
