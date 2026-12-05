@@ -241,6 +241,46 @@ fn it_should_answer_an_add_with_the_title_pending() {
 }
 
 #[test]
+fn it_should_clear_the_title_pending_once_the_title_is_stored() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let agent = Arc::new(InMemoryAppAgent::holding("Due dates for todos"));
+    let server = serve(api_over(
+        &dir,
+        Ports {
+            app_agent: agent.clone(),
+            ..ports(&dir)
+        },
+    ));
+    let titled = Task {
+        title: Some(TaskTitle::new("Due dates for todos").unwrap()),
+        ..some_task()
+    };
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    agent.release();
+    stored(tasks.as_ref(), std::slice::from_ref(&titled));
+
+    assert_eq!(
+        get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir)),
+        (
+            200,
+            TaskView {
+                task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                ..TaskView::from(titled)
+            }
+        )
+    );
+}
+
+#[test]
 fn it_should_title_an_edited_task_again() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
