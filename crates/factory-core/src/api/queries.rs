@@ -10,6 +10,7 @@ use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::project::project::Project;
 use crate::domain::services::activity_finder::ActivityFinderApi;
+use crate::domain::services::archive_finder::ArchiveFinderApi;
 use crate::domain::services::attachment_finder::AttachmentFinderApi;
 use crate::domain::services::branch_changes_finder::BranchChangesFinderApi;
 use crate::domain::services::comment_finder::CommentFinderApi;
@@ -24,6 +25,7 @@ use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::{TaskLister, TaskListerApi};
 use crate::domain::services::timeline_finder::TimelineFinderApi;
 use crate::domain::shared::errors::ValidationError;
+use crate::domain::task::archive_page::ArchivePage;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
@@ -32,6 +34,7 @@ use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task_log::activity_page::ActivityPage;
 use crate::infrastructure::shared::text_files;
 use crate::views::activity_view::ActivityView;
+use crate::views::archive_view::ArchiveView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::comment_view::CommentListView;
@@ -73,6 +76,12 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Attachment { task, name } => Ok(attachment(services, task, name)?.into()),
         Query::Comments { task } => Ok(comments(services, task)?.into()),
         Query::Activity { before, limit } => Ok(activity(services, before, limit)?.into()),
+        Query::Archive {
+            search,
+            outcome,
+            offset,
+            limit,
+        } => Ok(archive(services, search, outcome, offset, limit)?.into()),
     }
 }
 
@@ -83,6 +92,20 @@ fn activity(
 ) -> Result<ActivityView, ApiError> {
     let page = ActivityPage::new(before.as_deref(), limit)?;
     Ok(services.activity.find(&page)?.into())
+}
+
+fn archive(
+    services: &Services,
+    search: Option<String>,
+    outcome: Option<String>,
+    offset: Option<u32>,
+    limit: Option<u32>,
+) -> Result<ArchiveView, ApiError> {
+    let page = ArchivePage::new(search.as_deref(), outcome.as_deref(), offset, limit)?;
+    Ok(ArchiveView::new(
+        services.archive.find(&page)?,
+        page.offset(),
+    ))
 }
 
 fn comments(services: &Services, task: String) -> Result<CommentListView, ApiError> {

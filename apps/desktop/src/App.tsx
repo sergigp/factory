@@ -6,6 +6,7 @@ import { refusalNotice } from "./app/refusal-notice";
 import { Messages } from "./app/Messages";
 import type { ProjectBoard } from "./api/factory";
 import { useBoard, type Loaded } from "./app/useBoard";
+import { ArchiveScreen } from "./archive/ArchiveScreen";
 import { Board } from "./board/Board";
 import { CancelDialog } from "./dialogs/CancelDialog";
 import { LogDialog } from "./dialogs/LogDialog";
@@ -107,11 +108,13 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
         <>
           {dialog === null && <Messages />}
           {route.name === "task" ? (
-            <TaskScreen key={route.slug} slug={route.slug} project={project} />
+            <TaskScreen key={route.slug} slug={route.slug} project={project} from={route.from} />
+          ) : route.name === "archive" ? (
+            <ArchiveScreen />
           ) : (
             <Board projects={projects} project={project} onProject={selectProject} />
           )}
-          {dialog?.name === "new-task" && <NewTaskDialog onClose={closeDialog} />}
+          {dialog?.name === "new-task" && <NewTaskDialog copy={dialog.copy} onClose={closeDialog} />}
           {dialog?.name === "cancel" && dialogTask && <CancelDialog task={dialogTask} onClose={closeDialog} />}
           {dialog?.name === "log" && <LogDialog slug={dialog.slug} log={dialog.log} onClose={closeDialog} />}
           {dialog?.name === "queue" && <QueueDialog projects={projects} onClose={closeDialog} />}

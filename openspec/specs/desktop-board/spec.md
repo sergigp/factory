@@ -24,7 +24,7 @@ In place of the board the app SHALL show "Loading…" while loading, "Could not 
 - **THEN** the app tells the user to run `factory init` in a repository, with a Settings button
 
 ### Requirement: Top bar
-The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold, then the agents at work (see "Agents at work in the top bar"); on the right the project menu, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, an Archive link, a count or a link for cancelled tasks, nor the Claude usage (the sidebar shows it, see `desktop-claude-usage`). The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
+The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold, then the agents at work (see "Agents at work in the top bar"); on the right the project menu, an "Archive" link, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, a count or a link for cancelled tasks, nor the Claude usage (the sidebar shows it, see `desktop-claude-usage`). The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
 
 #### Scenario: Project menu on a narrow screen
 - **WHEN** the user opens the project menu on a screen 600px wide or narrower
@@ -40,15 +40,15 @@ The board's top bar SHALL show, on the left, "<n> need you · <n> agents running
 
 #### Scenario: Layout
 - **WHEN** the board of a project is shown, an agent is at work and the Claude usage is known
-- **THEN** the top bar has no "Factory" brand, no Queue button and no "Claude usage", starts with the counts and the agents at work, and ends with the project menu, "Settings" and "+ New task", in that order
+- **THEN** the top bar has no "Factory" brand, no Queue button and no "Claude usage", starts with the counts and the agents at work, and ends with the project menu, "Archive", "Settings" and "+ New task", in that order
 
 #### Scenario: Queue button
 - **WHEN** three tasks of two projects wait in the scheduler's queue, one of them of the project on screen
 - **THEN** the top bar shows no Queue button and reads "1 queued"
 
 #### Scenario: Top bar actions
-- **WHEN** the user clicks "Settings" or "+ New task"
-- **THEN** the settings dialog or the new task dialog opens
+- **WHEN** the user clicks "Archive", "Settings" or "+ New task"
+- **THEN** the Archive screen (see `desktop-archive`), the settings dialog or the new task dialog opens
 
 ### Requirement: Project could not be read
 When the factory reports an error for the project on screen, the board SHALL show "Could not read this project: <error>" above its content.

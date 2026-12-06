@@ -26,11 +26,13 @@ interface Props {
   /** The task's project: its tasks, to walk through the ones that wait on
    * the human, and its readiness. */
   project: ProjectBoard;
+  /** Where the back button goes: the board, or the Archive. */
+  from?: "archive";
 }
 
 /** One task: its views in the middle (what it needs, its plan, its
  * questions, its activity, its logs), the task itself on the side. */
-export function TaskScreen({ slug, project }: Props) {
+export function TaskScreen({ slug, project, from }: Props) {
   const app = useApp();
   const detail = useTaskDetail(app.project, slug);
   const { readiness } = project;
@@ -41,6 +43,7 @@ export function TaskScreen({ slug, project }: Props) {
   const position = waiting.findIndex((task) => task.slug === slug);
   const next = nextWaiting(waiting, slug);
   const toBoard = () => app.go({ name: "board" });
+  const back = () => app.go(from === "archive" ? { name: "archive" } : { name: "board" });
   /** After a move here the human is back on the board, where they see it
    * land. "Next waiting" is the way to go through what waits without the board. */
   const onDone = toBoard;
@@ -56,11 +59,11 @@ export function TaskScreen({ slug, project }: Props) {
   return (
     <div className="screen">
       <header className="topbar">
-        <button type="button" className="button" onClick={toBoard}>
+        <button type="button" className="button" onClick={back}>
           <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6">
             <path d="M6.5 2l-3 3 3 3" />
           </svg>
-          Board
+          {from === "archive" ? "Archive" : "Board"}
         </button>
         <span className="muted">{app.project}</span>
         {detail.status === "loaded" && <TaskTitle task={detail.value.task} />}

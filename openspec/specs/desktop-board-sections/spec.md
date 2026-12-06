@@ -213,3 +213,14 @@ Every pull request reference on the board and the task screen ("PR #<n> ↗") SH
 #### Scenario: Open from Done today
 - **WHEN** the user clicks "PR #53 ↗" in Done today
 - **THEN** the app asks to open the task's `pull_request_url` outside the app
+
+### Requirement: Done today points to the archive
+Done today's header SHALL read "Done today" with the hint "older tasks are in the archive". The board SHALL never show an archived task: the factory leaves them out of the board (see `task-lifecycle`).
+
+#### Scenario: Header
+- **WHEN** a task was closed today
+- **THEN** Done today's header reads "Done today" and "older tasks are in the archive"
+
+#### Scenario: Cancelled last week
+- **WHEN** a task was cancelled last week
+- **THEN** no section of the board shows it

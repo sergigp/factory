@@ -1,5 +1,5 @@
 import { factory } from "../api/current-factory";
-import type { Answer, Task } from "../api/factory";
+import type { Answer, Task, TaskDetail } from "../api/factory";
 
 /** The human's moves. Each one changes the task; when that leaves the next
  * move to an agent, the factory starts it by itself. */
@@ -33,4 +33,18 @@ export async function sendFeedback(project: string, slug: string, text: string, 
 export async function sendAnswer(project: string, slug: string, answer: Answer, images: File[] = []): Promise<void> {
   await attachImages(project, slug, images);
   await factory.answer(project, slug, answer);
+}
+
+/** The description and the images of a task that could be read, and whether any could not: an image gone is left out. */
+export async function copyOfTask(project: string, detail: TaskDetail): Promise<{ description: string; images: File[]; missed: boolean }> {
+  const read = await Promise.all(
+    detail.attachments.map((attachment) =>
+      factory.attachment(project, detail.task.slug, attachment.name).then(
+        (blob) => new File([blob], attachment.name, { type: attachment.media_type }),
+        () => null,
+      ),
+    ),
+  );
+  const images = read.filter((image): image is File => image !== null);
+  return { description: detail.task.description, images, missed: images.length < read.length };
 }

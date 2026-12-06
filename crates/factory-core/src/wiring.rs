@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::domain::project::project::Project;
 use crate::domain::services::activity_finder::ActivityFinder;
+use crate::domain::services::archive_finder::ArchiveFinder;
 use crate::domain::services::attachment_finder::AttachmentFinder;
 use crate::domain::services::branch_changes_finder::BranchChangesFinder;
 use crate::domain::services::comment_finder::CommentFinder;
@@ -97,6 +98,7 @@ pub struct Services {
     pub creator: TaskCreator,
     pub finder: TaskFinder,
     pub lister: TaskLister,
+    pub archive: ArchiveFinder,
     pub instructions: PhaseInstructions,
     pub planner: TaskPlanner,
     pub reviewer: PlanReviewer,
@@ -285,7 +287,9 @@ impl Services {
                 findings.clone(),
                 Arc::new(FilePlanRepository::new(configs.clone())),
                 locks.clone(),
+                clock.clone(),
             ),
+            archive: ArchiveFinder::new(tasks.clone(), clock.clone()),
             instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone()), comments.clone()),
             planner: TaskPlanner::new(
                 tasks.clone(),
@@ -528,7 +532,7 @@ pub fn task_finder(project: &Project) -> TaskFinder {
 }
 
 /// Reads one project's tasks with what a board shows next to each.
-pub fn task_lister(paths: FactoryPaths) -> TaskLister {
+pub fn task_lister(paths: FactoryPaths, clock: Arc<dyn Clock>) -> TaskLister {
     TaskLister::new(
         Arc::new(FileTaskRepository::new(paths.clone())),
         Arc::new(FileQuestionRepository::new(paths.clone())),
@@ -537,6 +541,7 @@ pub fn task_lister(paths: FactoryPaths) -> TaskLister {
             TomlConfigRepository::new(paths.clone()),
         ))),
         TaskLocks::new(paths),
+        clock,
     )
 }
 

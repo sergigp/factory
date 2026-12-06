@@ -19,4 +19,6 @@ pub struct TaskSummary {
     pub findings_awaiting_decision: usize,
     /// The checklist of the plan's `tasks.md`; only for a task in building.
     pub plan_progress: Option<PlanProgress>,
+    /// Closed or cancelled before today.
+    pub archived: bool,
 }

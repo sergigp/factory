@@ -102,6 +102,25 @@ pub fn task_in(phase: Phase) -> Task {
     }
 }
 
+/// A task named `slug` that went into `phase` (closed or cancelled) with
+/// `event`, `days` days before `now()`.
+pub fn ended(slug: &str, phase: Phase, event: &str, days: i64) -> Task {
+    let at = now() - chrono::Duration::days(days);
+    let mut task = Task {
+        slug: TaskSlug::new(slug).unwrap(),
+        phase,
+        ..some_task()
+    };
+    task.history.push(HistoryEntry {
+        at,
+        event: event.to_string(),
+        from: Phase::Review,
+        to: phase,
+        note: None,
+    });
+    task
+}
+
 pub fn reported_in(phase: Phase, outcome: Outcome, note: Option<&str>) -> Task {
     Task {
         reported: Some(Report {
@@ -373,6 +392,7 @@ pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
             TomlConfigRepository::new(dir.paths()),
         ))),
         TaskLocks::new(dir.paths()),
+        clock(),
     )
 }
 
@@ -395,6 +415,7 @@ pub fn idle(task: Task) -> TaskSummary {
         open_questions: 0,
         findings_awaiting_decision: 0,
         plan_progress: None,
+        archived: false,
     }
 }
 

@@ -240,7 +240,7 @@ The side SHALL say, under the phase, what the task waits for in a box, amber onl
 - **THEN** the factory is asked to run the task
 
 ### Requirement: Cancel and remove
-The side SHALL offer "Cancel task" for any task not closed or cancelled, and "Remove record" only for tasks in backlog, closed or cancelled. Removing SHALL need no confirmation, go back to the board on success and stay on the task with the refusal otherwise.
+The side SHALL offer "Cancel task" for any task not closed or cancelled, and "Remove record" only for tasks in backlog, closed or cancelled that are not archived. Removing SHALL need no confirmation, go back to the board on success and stay on the task with the refusal otherwise.
 
 #### Scenario: Task in progress
 - **WHEN** a building task is opened
@@ -249,6 +249,10 @@ The side SHALL offer "Cancel task" for any task not closed or cancelled, and "Re
 #### Scenario: Closed task
 - **WHEN** a closed task is opened
 - **THEN** only "Remove record" is offered
+
+#### Scenario: Archived task
+- **WHEN** a task cancelled last week is opened
+- **THEN** neither "Cancel task" nor "Remove record" is offered
 
 ### Requirement: Cancel dialog
 "Cancel task" SHALL open a confirmation dialog "Cancel this task?" (subtitle "<title, or description while it has none> · in <Phase>") saying what happens to the agent at work, the worktree, branch and pull request, offering "Open worktree" when there is one, "Keep the task" and "Cancel task". While an agent is at work on the task, the dialog SHALL first say "The agent at work on it is stopped.". On success it SHALL close, go to the board and say "Cancelled. The branch <branch> is kept." when the task had a branch, or just "Cancelled." when it had none. A refusal other than `work-would-be-lost` SHALL close the dialog and show in the banner over the task screen.
@@ -687,3 +691,36 @@ The comments of a task's pull request (`GET …/comments`) SHALL be listed oldes
 #### Scenario: Comments with outcomes
 - **WHEN** a task has `r12` by alice on `src/todo.rs:42` done with note "renamed", `c7` by `coderabbit` (bot) as follow-up `export-todos-csv`, and `c8` by bob with no outcome
 - **THEN** the panel lists "alice", "src/todo.rs:42", the text and "Done: renamed"; "coderabbit" with a "bot" tag and "Follow-up export-todos-csv" linking to that task; "bob" and "Waiting for the agent"
+
+### Requirement: Archived task is read-only
+A task whose view says `archived` SHALL open in the normal task screen with every tab and detail, and without any control that moves or changes it: no move box, no "Cancel task", no "Remove record", no route switch, no description edit, no image attach. Links that only open something (the pull request, a log, a diagram) SHALL stay.
+
+#### Scenario: Merged last week
+- **WHEN** a task merged last week with a human route is opened from the Archive
+- **THEN** its Overview, Plan, Activity and Logs tabs and its "PR #<n> ↗" link are shown, and no button switches its route or removes it
+
+#### Scenario: Closed today
+- **WHEN** a task closed today is opened from Done today
+- **THEN** "Remove record" is offered as before
+
+### Requirement: Back to the Archive
+A task opened from the Archive SHALL have "‹ Archive" in place of "‹ Board" in its top bar, going back to the Archive.
+
+#### Scenario: Back
+- **WHEN** the user opens an archived task from the Archive and clicks "‹ Archive"
+- **THEN** the Archive screen is shown again
+
+### Requirement: Copy a cancelled task
+The side of a cancelled task, archived or not, SHALL offer "Copy into a new task". It SHALL open the New task dialog with "What do you want?" filled with the task's description and the task's images picked; the dialog then works as for any new task. An image that cannot be read SHALL be left out, with the notice "Not every image could be copied.".
+
+#### Scenario: Copy with images
+- **WHEN** the user clicks "Copy into a new task" on a cancelled task described "Sync todos with a remote server." with one image `sketch.png`
+- **THEN** the New task dialog opens with that description and `sketch.png` picked, and "Add to backlog" adds a new task with both
+
+#### Scenario: Image gone
+- **WHEN** one of the task's images cannot be read
+- **THEN** the dialog opens with the description and the other images, and "Not every image could be copied." is shown
+
+#### Scenario: Not offered elsewhere
+- **WHEN** a closed or a building task is opened
+- **THEN** "Copy into a new task" is not offered

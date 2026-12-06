@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::complexity::Complexity;
+use super::ending::Ending;
 use super::errors::TaskError;
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
@@ -36,6 +37,7 @@ pub(crate) const AGENT_STALLED: &str = "agent stalled";
 pub(crate) const WORKTREE_MISSING: &str = "worktree missing";
 pub(crate) const ANSWERED: &str = "answered";
 pub(crate) const EDITED: &str = "edited";
+const PULL_REQUEST_CLOSED: &str = "pull request closed";
 const ROUND_CAP_REACHED: &str = "round cap reached";
 const PLAN_REVISED: &str = "plan revised after: ";
 
@@ -135,6 +137,27 @@ impl Task {
             follow_up_of: None,
             pull_request_status: None,
         }
+    }
+
+    /// The time of the latest history entry moving it into closed or
+    /// cancelled; None unless the task is in one of them.
+    pub fn ended_at(&self) -> Option<DateTime<Utc>> {
+        self.closing_entry().map(|entry| entry.at)
+    }
+
+    /// Cancelled; PullRequestClosed when the closing entry is `pull request
+    /// closed`; Merged for any other close. None if not ended.
+    pub fn ending(&self) -> Option<Ending> {
+        self.closing_entry().map(|entry| match entry.to {
+            Phase::Cancelled => Ending::Cancelled,
+            _ if entry.event == PULL_REQUEST_CLOSED => Ending::PullRequestClosed,
+            _ => Ending::Merged,
+        })
+    }
+
+    /// Ended before `start_of_today`.
+    pub fn is_archived(&self, start_of_today: DateTime<Utc>) -> bool {
+        self.ended_at().is_some_and(|ended| ended < start_of_today)
     }
 
     /// Not a move: no history, no `updated_at`.
@@ -429,7 +452,7 @@ impl Task {
 
     /// Someone closed the pull request without merging it.
     pub fn pull_request_closed(self, now: DateTime<Utc>) -> Self {
-        self.moved_to(Phase::Closed, "pull request closed", None, now)
+        self.moved_to(Phase::Closed, PULL_REQUEST_CLOSED, None, now)
     }
 
     /// The cleanup after a merge found work that would be lost: the task
@@ -833,6 +856,17 @@ impl Task {
         [self.reported_risks.clone(), reported.into_iter().collect()].concat()
     }
 
+    /// The latest move into a terminal phase, if the task is in one.
+    fn closing_entry(&self) -> Option<&HistoryEntry> {
+        if !self.phase.is_terminal() {
+            return None;
+        }
+        self.history
+            .iter()
+            .filter(|entry| entry.from != entry.to && entry.to.is_terminal())
+            .max_by_key(|entry| entry.at)
+    }
+
     /// Moves to another phase, which starts with a clean slate.
     fn moved_to(self, to: Phase, event: &str, note: Option<String>, now: DateTime<Utc>) -> Self {
         let from = self.phase;
@@ -922,4 +956,87 @@ fn report_command(slug: &TaskSlug, phase: Phase, outcome: Outcome) -> String {
         _ => "",
     };
     format!("factory report {slug} {outcome}{flags}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{now, task_in};
+
+    #[test]
+    fn it_should_end_at_the_latest_move_into_closed_or_cancelled() {
+        let earlier = now() - chrono::Duration::days(3);
+        let later = now() - chrono::Duration::days(1);
+        let mut task = ended("closed", Phase::Closed, later);
+        task.history.insert(
+            0,
+            HistoryEntry {
+                at: earlier,
+                event: "cancelled".to_string(),
+                from: Phase::Review,
+                to: Phase::Cancelled,
+                note: None,
+            },
+        );
+
+        let endings: Vec<Option<Ending>> = [
+            ended("cancelled", Phase::Cancelled, earlier),
+            ended("pull request closed", Phase::Closed, earlier),
+            ended("merged outside", Phase::Closed, earlier),
+            task.clone(),
+        ]
+        .iter()
+        .map(Task::ending)
+        .collect();
+
+        assert_eq!(
+            (task.ended_at(), endings),
+            (
+                Some(later),
+                vec![
+                    Some(Ending::Cancelled),
+                    Some(Ending::PullRequestClosed),
+                    Some(Ending::Merged),
+                    Some(Ending::Merged),
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_not_end_a_task_in_flight() {
+        let task = task_in(Phase::Review);
+
+        assert_eq!(
+            (task.ended_at(), task.ending(), task.is_archived(now())),
+            (None, None, false)
+        );
+    }
+
+    #[test]
+    fn it_should_archive_a_task_ended_before_today_only() {
+        let start = now();
+        let archived = |at| ended("closed", Phase::Closed, at).is_archived(start);
+
+        assert_eq!(
+            [
+                archived(start - chrono::Duration::seconds(1)),
+                archived(start),
+                archived(start + chrono::Duration::hours(3)),
+            ],
+            [true, false, false]
+        );
+    }
+
+    fn ended(event: &str, to: Phase, at: DateTime<Utc>) -> Task {
+        let mut task = task_in(to);
+        task.history.push(HistoryEntry {
+            at,
+            event: event.to_string(),
+            from: Phase::Review,
+            to,
+            note: None,
+        });
+        task
+    }
 }

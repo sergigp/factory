@@ -13,7 +13,7 @@ export function DoneTodaySection({ tasks }: { tasks: readonly Task[] }) {
   }
   return (
     <section aria-label="Done today">
-      <SectionHeader title="Done today" hint="closed today" />
+      <SectionHeader title="Done today" hint="older tasks are in the archive" />
       <ul className="card rows">
         {tasks.map((task) => (
           <li key={task.slug} className="row">

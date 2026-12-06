@@ -49,6 +49,8 @@ One developer, running the factory on several repositories on an always-on machi
 | S17 | Number every task in its project, like a pull request: the board and the task screen say "#53 Board redesign" (the number comes from the server's `number`; a task not yet numbered shows its title alone), and every task title in every list, and every Activity row, opens the task. |
 | S18 | Show, in the board's sidebar above Activity, the Claude usage widget: "5-hour window" and "Weekly" with their percent, a bar and "resets <time> · in <duration>", headed "as of <time>" (the reading's `written_at`). A window at 80% or more is amber; one at its limit is red and the widget says which window paused the agents, until when and how many tasks wait; a window past its reset shows "—" until the next agent run says it. The last known values stay while no agent runs (the server saves them in `claude-usage.json`). |
 
+| S19 | Show the Archive from the board's top bar ("Archive", "‹ Board" back): the tasks closed or cancelled before today, which the board no longer lists (its "Done today" says "older tasks are in the archive"). It has a search over titles and requests, chips All / Merged / Cancelled with counts, the sort "Newest first", rows grouped by This week, Last week and month with their counts, "Load older tasks", and a "How it works" note. A row opens the task screen read-only: no move, no "Cancel task", no "Remove record", no route switch, "‹ Archive" back. |
+
 ### Act
 
 | # | Requirement |
@@ -61,6 +63,7 @@ One developer, running the factory on several repositories on an always-on machi
 | A5 | Cancel a task, with the same protection against losing uncommitted work as the command line. |
 | A6 | Remove the record of a backlog, cancelled or closed task. |
 | A7 | Refuse what the core refuses, and show the core's message as it is. |
+| A8 | Copy a cancelled task into a new one: "Copy into a new task" on its side opens New task with its description and images; an image that cannot be read is left out ("Not every image could be copied."). |
 
 ### Tell
 

@@ -74,7 +74,15 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
             SchedulerCommands::Resume => show_resumed(json, &client, &scheduler::resume(&client)?),
         },
         Commands::Projects => show(json, &projects::run(&client)?),
-        Commands::List { all: true, waiting } => show(json, &list::run_all(&client, waiting)?),
+        Commands::List {
+            archived: true,
+            offset,
+            limit,
+            ..
+        } => show(json, &list::run_archived(&client, offset, limit)?),
+        Commands::List {
+            all: true, waiting, ..
+        } => show(json, &list::run_all(&client, waiting)?),
         Commands::Init { repository } => show(json, &init::run(&client, repository)?),
         Commands::Config => show(json, &config::run(&client)?),
         Commands::Add {

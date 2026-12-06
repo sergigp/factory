@@ -94,6 +94,7 @@ pub fn router(
         .route("/tasks", get(projects::board))
         .route("/projects/{project}/config", get(projects::config))
         .route("/projects/{project}/activity", get(projects::activity))
+        .route("/projects/{project}/archive", get(projects::archive))
         .route(
             "/projects/{project}/tasks",
             get(tasks::list).post(tasks::add),

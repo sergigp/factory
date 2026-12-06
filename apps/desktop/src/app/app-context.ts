@@ -1,9 +1,9 @@
 import { createContext, useContext } from "react";
 
-export type Route = { name: "board" } | { name: "task"; slug: string };
+export type Route = { name: "board" } | { name: "archive" } | { name: "task"; slug: string; from?: "archive" };
 
 export type DialogRequest =
-  | { name: "new-task" }
+  | { name: "new-task"; copy?: { description: string; images: File[] } }
   | { name: "cancel"; slug: string }
   | { name: "settings" }
   | { name: "log"; slug: string; log: string }

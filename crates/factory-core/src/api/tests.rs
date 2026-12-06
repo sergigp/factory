@@ -93,13 +93,14 @@ use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
-    SLUG, after, attachment_repository, clock, config_repository, finding, finding_repository,
-    idle, initialise_project, now, playbook, playbook_repository, question, question_repository,
-    ready_for_agents, reported_in, reported_risk, slug, some_config, some_review, some_task,
-    task_in, task_log_repository, task_repository, without_playbooks,
+    SLUG, after, attachment_repository, clock, config_repository, ended, finding,
+    finding_repository, idle, initialise_project, now, playbook, playbook_repository, question,
+    question_repository, ready_for_agents, reported_in, reported_risk, slug, some_config,
+    some_review, some_task, task_in, task_log_repository, task_repository, without_playbooks,
 };
 use crate::views::activity_view::{ActivityEntryView, ActivityView};
 use crate::views::advance_view::AdvanceView;
+use crate::views::archive_view::{ArchiveCountsView, ArchiveView, ArchivedTaskView};
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::comment_view::{CommentListView, CommentView};
@@ -4930,6 +4931,310 @@ fn it_should_show_the_pull_request_status_of_a_watched_task() {
             ],
         })
     );
+}
+
+#[test]
+fn it_should_list_the_archived_tasks_newest_first() {
+    let dir = TestFactoryDir::new();
+    let merged = Task {
+        number: Some(TaskNumber::new(12).unwrap()),
+        title: Some(TaskTitle::new("Pin todos").unwrap()),
+        pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
+        ..ended("pin-todos", Phase::Closed, "merged", 2)
+    };
+    task_repository(
+        &dir,
+        &[
+            ended("remote-sync", Phase::Cancelled, "cancelled", 3),
+            merged,
+            some_task(),
+            ended("today-done", Phase::Closed, "closed", 0),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), archive(None, None, None, None));
+
+    assert_eq!(
+        response,
+        Ok(Reply::Archive(ArchiveView {
+            tasks: vec![
+                ArchivedTaskView {
+                    slug: "pin-todos".to_string(),
+                    number: Some(12),
+                    title: Some("Pin todos".to_string()),
+                    description: "Add due dates".to_string(),
+                    outcome: "merged".to_string(),
+                    pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
+                    closed_at: "2025-12-30T00:00:00+00:00".to_string(),
+                },
+                ArchivedTaskView {
+                    slug: "remote-sync".to_string(),
+                    number: None,
+                    title: None,
+                    description: "Add due dates".to_string(),
+                    outcome: "cancelled".to_string(),
+                    pull_request_url: None,
+                    closed_at: "2025-12-29T00:00:00+00:00".to_string(),
+                },
+            ],
+            counts: ArchiveCountsView {
+                all: 2,
+                merged: 1,
+                closed: 0,
+                cancelled: 1
+            },
+            more: false,
+            offset: 0,
+        }))
+    );
+}
+
+#[test]
+fn it_should_list_a_task_whose_pull_request_was_closed_as_closed() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[ended("dropped", Phase::Closed, "pull request closed", 2)],
+    );
+
+    let view = ArchiveView::try_from(
+        api(&dir)
+            .query(&here(&dir), archive(None, None, None, None))
+            .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        (
+            view.tasks[0].outcome.as_str(),
+            view.counts.closed,
+            view.counts.merged
+        ),
+        ("closed", 1, 0)
+    );
+}
+
+#[test]
+fn it_should_keep_an_archived_task_ended_as_it_was_if_its_route_changes() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[ended(SLUG, Phase::Closed, "pull request closed", 2)],
+    );
+    let api = api(&dir);
+    api.execute(
+        &here(&dir),
+        Command::Route {
+            task: task(),
+            route: "human".to_string(),
+            reason: None,
+        },
+    )
+    .unwrap();
+
+    let view = ArchiveView::try_from(
+        api.query(&here(&dir), archive(None, None, None, None))
+            .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        (
+            view.tasks[0].outcome.as_str(),
+            view.tasks[0].closed_at.as_str()
+        ),
+        ("closed", "2025-12-30T00:00:00+00:00")
+    );
+}
+
+#[test]
+fn it_should_list_only_the_archived_tasks_that_match_the_search() {
+    let dir = TestFactoryDir::new();
+    let titled_due = Task {
+        title: Some(TaskTitle::new("Due dates").unwrap()),
+        description: TaskDescription::new("Something else").unwrap(),
+        ..ended("by-title", Phase::Closed, "closed", 3)
+    };
+    let unrelated = Task {
+        description: TaskDescription::new("Remote sync").unwrap(),
+        ..ended("unrelated", Phase::Cancelled, "cancelled", 3)
+    };
+    task_repository(
+        &dir,
+        &[
+            ended("by-description", Phase::Cancelled, "cancelled", 2),
+            titled_due,
+            unrelated,
+        ],
+    );
+
+    let view = ArchiveView::try_from(
+        api(&dir)
+            .query(&here(&dir), archive(Some(" DUE "), None, None, None))
+            .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        (
+            view.tasks
+                .iter()
+                .map(|task| task.slug.as_str())
+                .collect::<Vec<_>>(),
+            view.counts.all,
+            view.counts.cancelled
+        ),
+        (vec!["by-description", "by-title"], 2, 1)
+    );
+}
+
+#[test]
+fn it_should_list_only_the_archived_tasks_of_an_outcome() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            ended("one", Phase::Cancelled, "cancelled", 2),
+            ended("two", Phase::Closed, "closed", 2),
+            ended("three", Phase::Closed, "closed", 3),
+        ],
+    );
+
+    let view = ArchiveView::try_from(
+        api(&dir)
+            .query(&here(&dir), archive(None, Some("cancelled"), None, None))
+            .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        (
+            view.tasks
+                .iter()
+                .map(|task| task.slug.as_str())
+                .collect::<Vec<_>>(),
+            view.counts
+        ),
+        (
+            vec!["one"],
+            ArchiveCountsView {
+                all: 3,
+                merged: 2,
+                closed: 0,
+                cancelled: 1
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_page_the_archived_tasks() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            ended("newest", Phase::Closed, "closed", 1),
+            ended("middle", Phase::Closed, "closed", 2),
+            ended("oldest", Phase::Closed, "closed", 3),
+        ],
+    );
+    let page = |offset| {
+        let view = ArchiveView::try_from(
+            api(&dir)
+                .query(&here(&dir), archive(None, None, Some(offset), Some(1)))
+                .unwrap(),
+        )
+        .unwrap();
+        (view.tasks[0].slug.clone(), view.more)
+    };
+
+    assert_eq!(
+        [page(1), page(2)],
+        [("middle".to_string(), true), ("oldest".to_string(), false)]
+    );
+}
+
+#[test]
+fn it_should_fail_to_list_the_archive_if_limit_is_out_of_range() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[]);
+
+    let response = api(&dir).query(&here(&dir), archive(None, None, None, Some(0)));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "limit must be between 1 and 200, not 0"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_to_list_the_archive_if_outcome_is_unknown() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[]);
+
+    let response = api(&dir).query(&here(&dir), archive(None, Some("lost"), None, None));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "unknown outcome 'lost'; expected one of: merged, closed, cancelled"
+        ))
+    );
+}
+
+#[test]
+fn it_should_leave_archived_tasks_out_of_the_list() {
+    let dir = TestFactoryDir::new();
+    let today = ended("today-done", Phase::Closed, "closed", 0);
+    task_repository(
+        &dir,
+        &[
+            ended("yesterday-cancel", Phase::Cancelled, "cancelled", 1),
+            today.clone(),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::List { waiting: false });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView::all(vec![idle(today)])))
+    );
+}
+
+#[test]
+fn it_should_show_an_archived_task_with_its_status() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[ended(SLUG, Phase::Cancelled, "cancelled", 7)]);
+
+    let view = TaskView::try_from(
+        api(&dir)
+            .query(&here(&dir), Query::Status { task: task() })
+            .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!((view.archived, view.phase.as_str()), (true, "cancelled"));
+}
+
+fn archive(
+    search: Option<&str>,
+    outcome: Option<&str>,
+    offset: Option<u32>,
+    limit: Option<u32>,
+) -> Query {
+    Query::Archive {
+        search: search.map(String::from),
+        outcome: outcome.map(String::from),
+        offset,
+        limit,
+    }
 }
 
 fn activity(before: Option<&str>, limit: Option<u32>) -> Query {

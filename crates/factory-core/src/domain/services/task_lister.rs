@@ -11,6 +11,7 @@ use crate::infrastructure::repositories::file_finding_repository::FindingReposit
 use crate::infrastructure::repositories::file_plan_repository::PlanRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::shared::clock::Clock;
 use crate::infrastructure::shared::task_lock::TaskLocks;
 
 /// The plan file whose checklist is a build's progress.
@@ -27,6 +28,7 @@ pub struct TaskLister {
     findings: Arc<dyn FindingRepository>,
     plans: Arc<dyn PlanRepository>,
     locks: TaskLocks,
+    clock: Arc<dyn Clock>,
 }
 
 impl TaskLister {
@@ -36,6 +38,7 @@ impl TaskLister {
         findings: Arc<dyn FindingRepository>,
         plans: Arc<dyn PlanRepository>,
         locks: TaskLocks,
+        clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks),
@@ -43,12 +46,13 @@ impl TaskLister {
             findings,
             plans,
             locks,
+            clock,
         }
     }
 }
 
 pub trait TaskListerApi: Send + Sync {
-    /// Every task, oldest first.
+    /// Every task that is not archived, oldest first.
     fn list(&self) -> Result<Vec<TaskSummary>, TaskError>;
     /// The tasks whose next move is a human's, oldest first.
     fn list_waiting_on_human(&self) -> Result<Vec<TaskSummary>, TaskError>;
@@ -61,7 +65,11 @@ pub trait TaskListerApi: Send + Sync {
 
 impl TaskListerApi for TaskLister {
     fn list(&self) -> Result<Vec<TaskSummary>, TaskError> {
-        self.summarise_all(self.finder.list()?)
+        Ok(self
+            .summarise_all(self.finder.list()?)?
+            .into_iter()
+            .filter(|summary| !summary.archived)
+            .collect())
     }
 
     fn list_waiting_on_human(&self) -> Result<Vec<TaskSummary>, TaskError> {
@@ -89,6 +97,7 @@ impl TaskListerApi for TaskLister {
             open_questions: self.count_open_questions(&task.slug)?,
             findings_awaiting_decision: self.count_findings_awaiting_decision(&task.slug)?,
             plan_progress: self.plan_progress(&task),
+            archived: task.is_archived(self.clock.start_of_today()),
             task,
         })
     }

@@ -14,7 +14,7 @@ it("should show the tasks closed or cancelled today and how they ended", async (
     ["Closed", "Pin a todo to the top of the list."],
     ["Cancelled", "Remind me of what is due."],
   ]);
-  expect(screen.getByRole("region", { name: "Done today" })).toHaveTextContent("closed today");
+  expect(screen.getByRole("region", { name: "Done today" })).toHaveTextContent("older tasks are in the archive");
   expect(within(rows[0]!).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
 });
 
@@ -56,5 +56,5 @@ it("should leave out tasks closed before today", async () => {
   const sections = boardSections(project.tasks, "todo-cli", null, new Date());
 
   expect(sections.doneToday.map((task) => task.slug).sort()).toEqual(["pin-todos", "todo-reminders"]);
-  expect(project.tasks.filter((task) => task.phase === "closed" || task.phase === "cancelled")).toHaveLength(7);
+  expect(project.tasks.filter((task) => task.phase === "closed" || task.phase === "cancelled")).toHaveLength(2);
 });
