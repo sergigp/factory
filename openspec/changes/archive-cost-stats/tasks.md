@@ -27,7 +27,7 @@
 
 ## Documentation
 
-- [ ] `docs/server.md`: `usage` in `task.json` and its backfill at start, `sort` and the new fields on the archive route, `GET …/archive/stats`; `docs/desktop-app.md`: Took, Cost, group totals, sorts, the "Last 30 days" aside; `factory list --help` text for `--sort`.
+- [x] `docs/server.md`: `usage` in `task.json` and its backfill at start, `sort` and the new fields on the archive route, `GET …/archive/stats`; `docs/desktop-app.md`: Took, Cost, group totals, sorts, the "Last 30 days" aside; `factory list --help` text for `--sort`.
 
 ## Verification
 
