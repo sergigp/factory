@@ -863,7 +863,7 @@ impl Task {
         }
         self.history
             .iter()
-            .filter(|entry| entry.to.is_terminal())
+            .filter(|entry| entry.from != entry.to && entry.to.is_terminal())
             .max_by_key(|entry| entry.at)
     }
 

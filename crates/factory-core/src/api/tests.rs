@@ -5015,6 +5015,40 @@ fn it_should_list_a_task_whose_pull_request_was_closed_as_closed() {
 }
 
 #[test]
+fn it_should_keep_an_archived_task_ended_as_it_was_if_its_route_changes() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[ended(SLUG, Phase::Closed, "pull request closed", 2)],
+    );
+    let api = api(&dir);
+    api.execute(
+        &here(&dir),
+        Command::Route {
+            task: task(),
+            route: "human".to_string(),
+            reason: None,
+        },
+    )
+    .unwrap();
+
+    let view = ArchiveView::try_from(
+        api.query(&here(&dir), archive(None, None, None, None))
+            .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        (
+            view.tasks[0].outcome.as_str(),
+            view.tasks[0].closed_at.as_str()
+        ),
+        ("closed", "2025-12-30T00:00:00+00:00")
+    );
+}
+
+#[test]
 fn it_should_list_only_the_archived_tasks_that_match_the_search() {
     let dir = TestFactoryDir::new();
     let titled_due = Task {
