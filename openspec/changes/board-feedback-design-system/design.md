@@ -12,6 +12,7 @@
 - Tokens: colours, type sizes, weights, radii, shadows and padding/margin/gap > 2 px use tokens (closest one when none matches; listed in `token-map.md` for the PR); layout sizes (widths, heights, 1–2 px hairlines) stay; a test guards it. Pills (`999px`) become `--radius-m`; the queue drop line uses `--link`, not `--phase-building-text`.
 - New/changed types: `TextLink`, `PhaseMove`, `ActivityWhat`, `ActivityRow`, `NeedsYouCard`, `NeedsYouAction`; removed `agentsAtWork`, `endedText`. No storage, API or CLI change. Out of scope: the CLI's and server's own time formats, Archive layout, new tokens.
 - Assumptions: backlog tasks are the design's "drafts"; the task screen's details show the PR as a `PullRequestLink` (its spec already said so) while its move-box "Open pull request" buttons stay buttons. Risks: only a real browser proves colours and link looks (headless checks below); spacing may shift by a few px where no token matches.
+- Decided while building: the task screen's "Phase" label is a `PhaseBadge` in its phase's colours (as the brief, proposal and tasks say), not the tone pill; the standing `desktop-task-screen` requirement "Phase beside the task" still says "coloured by the tone" and this change has no delta for it.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Types & Signatures

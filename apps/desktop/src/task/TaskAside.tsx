@@ -10,11 +10,12 @@ import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
 import { ApproveButton, OpenPullRequest, PublishedActions } from "./PullRequestActions";
 import { UsageSection } from "./UsageSection";
-import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, reviewStatus, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import { agentStatus, moveTone, needOf, phaseEnteredAt, reviewStatus, slugAndBranch, type QueueEntry, type Tone } from "../board/task-text";
 import { isFailed, shortText, type ActivityItem } from "./activity";
 import { RouteSection } from "./RouteSection";
 import { PhasePath } from "./PhasePath";
 import { TaskImages } from "./TaskImages";
+import { PhaseBadge } from "../ui/PhaseBadge";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
@@ -45,7 +46,7 @@ export function TaskAside({
 
   return (
     <aside className="split-aside">
-      <PhaseSection detail={detail} readiness={readiness} queued={queued} />
+      <PhaseSection detail={detail} />
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
       {need === "blocked" && task.phase === "merging" && (
         <Move tone={tone} title="Your move">
@@ -241,14 +242,13 @@ function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
 }
 
 /** The task's phase as a label, and how long it has been in it. */
-function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null }) {
+function PhaseSection({ detail }: { detail: TaskDetail }) {
   const now = useNow();
   const { task } = detail;
-  const tone = statusOf(task, readiness, now, queued).tone;
   const enteredAt = phaseEnteredAt(detail.history, task.phase);
   return (
     <section className="field" aria-label="Phase">
-      <span className={`pill phase-label tone-${tone}`}>{phaseLabel(task.phase)}</span>
+      <PhaseBadge phase={task.phase} />
       {enteredAt !== undefined && <span className="small muted">In this phase: {timeInPhase(enteredAt, now)}</span>}
       <PhasePath history={detail.history} />
     </section>

@@ -1203,24 +1203,9 @@ textarea.input {
 
 /* Task screen */
 
-/* The task's phase, first in the side: a pill in the tone of where it stands. */
-.phase-label {
-  display: inline-block;
+/* The task's phase, first in the side. */
+.split-aside .field > .badge-phase {
   align-self: flex-start;
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--font-size-m);
-}
-
-.phase-label.tone-agent {
-  color: var(--phase-building-text);
-  background: var(--phase-building-ground);
-  border-color: var(--phase-building-ground);
-}
-
-.phase-label.tone-neutral {
-  color: var(--phase-backlog-text);
-  background: var(--phase-backlog-ground);
-  border-color: var(--phase-backlog-ground);
 }
 
 .split {
