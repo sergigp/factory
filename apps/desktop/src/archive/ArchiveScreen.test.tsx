@@ -178,6 +178,29 @@ it("should say the archive is empty", async () => {
   expect(await screen.findByText("No archived tasks yet. Tasks closed or cancelled before today show here.")).toBeInTheDocument();
 });
 
+it("should say no archived task ended the way the chip asks", async () => {
+  const merged: ArchivedTask = {
+    slug: "pin-todos",
+    number: 1,
+    title: "Pin todos",
+    description: "d",
+    outcome: "merged",
+    pull_request_url: null,
+    closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
+  };
+  vi.spyOn(theFake(), "archive").mockImplementation(async (_project, query) => ({
+    tasks: query?.outcome === "cancelled" ? [] : [merged],
+    counts: { all: 1, merged: 1, closed: 0, cancelled: 0 },
+    more: false,
+  }));
+  const user = await openArchive();
+  await screen.findByRole("button", { name: titled("Pin todos") });
+
+  await user.click(within(screen.getByRole("group", { name: "Filter the archive" })).getByRole("button", { name: /^Cancelled/ }));
+
+  expect(await screen.findByText("No archived task ended this way.")).toBeInTheDocument();
+});
+
 it("should say the archive could not be read", async () => {
   vi.spyOn(theFake(), "archive").mockRejectedValue(new Refusal("boom"));
 
