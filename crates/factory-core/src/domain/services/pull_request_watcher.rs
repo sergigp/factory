@@ -15,6 +15,7 @@ use crate::domain::task::revise_reason::ReviseReason;
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::rebase_stopped::RebaseStopped;
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -199,7 +200,8 @@ impl PullRequestWatcher {
     }
 
     /// Rebases the branch onto its base and pushes it; a rebase or a push
-    /// that fails is a revise round's work.
+    /// that could not be done is a revise round's work, any other failure
+    /// fails the watch.
     fn bring_up_to_date(&self, task: Task, config: &FactoryConfig) -> Result<Task, TaskError> {
         let worktree = Worktree::for_task(&task.slug, &config.base_branch);
         let rebased = self
@@ -208,7 +210,10 @@ impl PullRequestWatcher {
             .and_then(|_| self.worktrees.push(&worktree));
         match rebased {
             Ok(()) => Ok(task.rebased(&config.base_branch, self.clock.now())),
-            Err(_) => self.send_to_revise(task, vec![ReviseReason::Rebase], config),
+            Err(stopped) if stopped.is::<RebaseStopped>() => {
+                self.send_to_revise(task, vec![ReviseReason::Rebase], config)
+            }
+            Err(failed) => Err(failed.into()),
         }
     }
 
@@ -551,6 +556,37 @@ mod tests {
             (
                 Ok(revised(reviewing(), "rebase", vec![ReviseReason::Rebase])),
                 vec![]
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_fail_the_watch_if_the_base_of_a_behind_task_cannot_be_fetched() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[reviewing()]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                behind_base: 2,
+                ..auto_review()
+            }
+            .into(),
+        ));
+        let worktrees = Arc::new(
+            InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
+                .failing_fetch("`git fetch origin main` failed: Could not resolve host"),
+        );
+
+        let response = watch(&dir, pull_requests, worktrees, &[]);
+
+        assert_eq!(
+            (response, tasks.list().unwrap()),
+            (
+                Err(ApiError::new(
+                    "internal",
+                    "`git fetch origin main` failed: Could not resolve host"
+                )),
+                vec![reviewing()]
             )
         );
     }

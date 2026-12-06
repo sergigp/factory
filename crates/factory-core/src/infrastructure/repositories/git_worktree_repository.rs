@@ -3,6 +3,7 @@ use std::path::Path;
 use anyhow::{Context, bail};
 
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::rebase_stopped::RebaseStopped;
 use crate::domain::worktree::worktree::Worktree;
 use crate::domain::worktree::worktree_state::WorktreeState;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -97,10 +98,11 @@ impl WorktreeRepository for GitWorktreeRepository {
         let status = git_in(&path, &["status", "--porcelain"])?;
         let uncommitted = status.lines().filter(|line| !line.is_empty()).count();
         if uncommitted > 0 {
-            bail!(
+            return Err(RebaseStopped(format!(
                 "cannot rebase '{}': its worktree has {uncommitted} uncommitted file(s)",
                 worktree.slug
-            );
+            ))
+            .into());
         }
         let base = worktree.base_branch.as_str();
         git_in(&path, &["fetch", "origin", base])?;
@@ -108,14 +110,14 @@ impl WorktreeRepository for GitWorktreeRepository {
         if let Err(stopped) = git_in(&path, &["rebase", &onto]) {
             git_in(&path, &["rebase", "--abort"])
                 .context("could not abort the rebase that stopped")?;
-            return Err(stopped);
+            return Err(RebaseStopped(format!("{stopped:#}")).into());
         }
         Ok(())
     }
 
     fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
         let path = self.paths.worktree(&worktree.slug);
-        git_in(
+        let pushed = git_in(
             &path,
             &[
                 "push",
@@ -123,8 +125,14 @@ impl WorktreeRepository for GitWorktreeRepository {
                 "origin",
                 worktree.slug.as_str(),
             ],
-        )
-        .map(|_| ())
+        );
+        match pushed {
+            Ok(_) => Ok(()),
+            Err(refused) if refused.to_string().contains("[rejected]") => {
+                Err(RebaseStopped(format!("{refused:#}")).into())
+            }
+            Err(failed) => Err(failed),
+        }
     }
 }
 
@@ -184,8 +192,10 @@ pub struct InMemoryWorktreeRepository {
     branches: std::sync::Mutex<Vec<TaskSlug>>,
     /// Why removing a worktree fails, if it does.
     failing_removal: Option<String>,
-    /// Why rebasing fails, if it does.
+    /// Why rebasing stops, if it does.
     failing_rebase: Option<String>,
+    /// Why fetching the base fails, if it does.
+    failing_fetch: Option<String>,
     rebased: std::sync::Mutex<Vec<TaskSlug>>,
     pushed: std::sync::Mutex<Vec<TaskSlug>>,
 }
@@ -198,15 +208,25 @@ impl InMemoryWorktreeRepository {
             branches: std::sync::Mutex::new(vec![]),
             failing_removal: None,
             failing_rebase: None,
+            failing_fetch: None,
             rebased: std::sync::Mutex::new(vec![]),
             pushed: std::sync::Mutex::new(vec![]),
         }
     }
 
-    /// `rebase` fails with `problem`.
+    /// `rebase` stops with `problem`, as on a conflict.
     pub fn failing_rebase(self, problem: &str) -> Self {
         Self {
             failing_rebase: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// `rebase` fails with `problem` before it starts, as when the base
+    /// cannot be fetched.
+    pub fn failing_fetch(self, problem: &str) -> Self {
+        Self {
+            failing_fetch: Some(problem.to_string()),
             ..self
         }
     }
@@ -314,8 +334,11 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
     }
 
     fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
-        if let Some(problem) = &self.failing_rebase {
+        if let Some(problem) = &self.failing_fetch {
             bail!("{problem}");
+        }
+        if let Some(problem) = &self.failing_rebase {
+            return Err(RebaseStopped(problem.clone()).into());
         }
         self.rebased.lock().unwrap().push(worktree.slug.clone());
         Ok(())
@@ -553,6 +576,47 @@ mod tests {
                 "cannot rebase 'add-due-dates': its worktree has 1 uncommitted file(s)".to_string()
             )
         );
+    }
+
+    #[test]
+    fn it_should_tell_a_stopped_rebase_from_a_failed_fetch() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "README.md", "the task's line\n");
+        advance_origin_main(&dir, &[("README.md", "main's line\n")]);
+        let conflicting = repository.rebase(&worktree());
+        std::fs::write(path.join("draft.txt"), "wip\n").unwrap();
+        let uncommitted = repository.rebase(&worktree());
+        std::fs::remove_file(path.join("draft.txt")).unwrap();
+        std::fs::remove_dir_all(&origin).unwrap();
+        let unfetched = repository.rebase(&worktree());
+
+        let stopped = |result: anyhow::Result<()>| result.map_err(|e| e.is::<RebaseStopped>());
+        assert_eq!(
+            [conflicting, uncommitted, unfetched].map(stopped),
+            [Err(true), Err(true), Err(false)]
+        );
+    }
+
+    #[test]
+    fn it_should_say_a_push_refused_by_its_lease_stopped() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+        let other = dir.home().join("other");
+        let other_path = other.to_string_lossy().into_owned();
+        let origin_path = origin.to_string_lossy().into_owned();
+        git_in(&dir.home(), &["clone", "--quiet", &origin_path, &other_path]).unwrap();
+        git_in(&other, &["checkout", "--quiet", "add-due-dates"]).unwrap();
+        std::fs::write(other.join("theirs.txt"), "theirs\n").unwrap();
+        commit_all(&other);
+        git_in(&other, &["push", "--quiet", "origin", "add-due-dates"]).unwrap();
+        std::fs::write(path.join("ours.txt"), "ours\n").unwrap();
+        commit_all(&path);
+
+        let pushed = repository.push(&worktree());
+
+        assert_eq!(pushed.map_err(|e| e.is::<RebaseStopped>()), Err(true));
     }
 
     /// A repository whose `origin` is a bare repository next to it, with
