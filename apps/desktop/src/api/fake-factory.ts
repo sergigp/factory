@@ -226,7 +226,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     task: (project, slug) =>
       answerLater("task", () => {
         const fake = find(project, slug);
-        return { ...fake, task: { ...fake.task, archived: fakeTask.isArchived(fake, now()) } };
+        return { ...fake, task: { ...fake.task, plan_progress: buildProgress(fake), archived: fakeTask.isArchived(fake, now()) } };
       }),
     add: (project, description, slug) =>
       answerLater("add", () => {

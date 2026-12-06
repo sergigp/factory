@@ -14,9 +14,24 @@ type Checks =
   | { status: "done"; checks: GateCheck[] };
 
 /** Why a task stopped without a question: what failed last, the checks
- * themselves when asked for, and the human's answer to it. Running the
- * checks is a full build, so it never happens by itself. */
+ * themselves when asked for, and the human's answer to it. */
 export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
+  return (
+    <div className="form">
+      <div>
+        <h1>
+          {phaseLabel(task.phase)} stopped: {task.blocked}
+        </h1>
+        {task.failed_checks && <p className="muted">The last attempt failed: {task.failed_checks}.</p>}
+      </div>
+      <RunChecks task={task} />
+      <YourAnswer slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />
+    </div>
+  );
+}
+
+/** The checks of the phase, run only when asked: a full build never starts by itself. */
+export function RunChecks({ task }: { task: Task }) {
   const app = useApp();
   const [checks, setChecks] = useState<Checks>({ status: "not-run" });
 
@@ -29,32 +44,23 @@ export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
   };
 
   return (
-    <div className="form">
-      <div>
-        <h1>
-          {phaseLabel(task.phase)} stopped: {task.blocked}
-        </h1>
-        {task.failed_checks && <p className="muted">The last attempt failed: {task.failed_checks}.</p>}
+    <section className="field">
+      <div className="actions center">
+        <h2 className="grow">Checks</h2>
+        <span className="muted" role="status">
+          {checks.status === "running" && "Running the checks in the worktree…"}
+          {checks.status === "done" && "Run just now in the worktree"}
+        </span>
+        <button type="button" className="button compact" disabled={checks.status === "running"} onClick={run}>
+          {checks.status === "not-run" ? "Run the checks now" : "Run checks again"}
+        </button>
       </div>
-      <section className="field">
-        <div className="actions center">
-          <h2 className="grow">Checks</h2>
-          <span className="muted" role="status">
-            {checks.status === "running" && "Running the checks in the worktree…"}
-            {checks.status === "done" && "Run just now in the worktree"}
-          </span>
-          <button type="button" className="button compact" disabled={checks.status === "running"} onClick={run}>
-            {checks.status === "not-run" ? "Run the checks now" : "Run checks again"}
-          </button>
-        </div>
-        {checks.status === "not-run" && (
-          <p className="muted">Runs the build, the tests and the lint in the worktree to show what fails and why. It can take a while.</p>
-        )}
-        {checks.status === "failed" && <p className="notice danger">{checks.message}</p>}
-        {checks.status === "done" && <CheckList checks={checks.checks} />}
-      </section>
-      <YourAnswer slug={task.slug} phase={phaseLabel(task.phase).toLowerCase()} onDone={onDone} />
-    </div>
+      {checks.status === "not-run" && (
+        <p className="muted">Runs the build, the tests and the lint in the worktree to show what fails and why. It can take a while.</p>
+      )}
+      {checks.status === "failed" && <p className="notice danger">{checks.message}</p>}
+      {checks.status === "done" && <CheckList checks={checks.checks} />}
+    </section>
   );
 }
 

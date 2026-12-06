@@ -1,0 +1,97 @@
+import type { TaskDetail, TimelineEntry } from "../api/factory";
+import { useApp } from "../app/app-context";
+import type { Loaded } from "../app/useBoard";
+import type { Autosave } from "../app/useAutosave";
+import type { ActivityItem } from "./activity";
+import { ActivityList } from "./ActivityList";
+import { ChangesDocument } from "./ChangesDocument";
+import { ChecksDocument } from "./ChecksDocument";
+import { FindingsTable } from "./FindingsPanel";
+import { PlanDocument } from "./PlanDocument";
+import { planFileName } from "./plan-files";
+import { PullRequestDocument } from "./PullRequestDocument";
+import { QuestionsDocument } from "./QuestionsDocument";
+import { RequestDocument } from "./RequestDocument";
+import { SessionsDocument } from "./SessionsDocument";
+import { specFiles, type TaskDocument } from "./task-documents";
+import { TasksDocument } from "./TasksDocument";
+import { UsageSection } from "./UsageSection";
+
+const LABELS: Record<TaskDocument, string> = {
+  request: "Your request",
+  proposal: "Proposal",
+  design: "Design",
+  specs: "Specs",
+  tasks: "Tasks",
+  questions: "Questions",
+  findings: "Findings",
+  checks: "Checks",
+  changes: "Changes",
+  "pull-request": "Pull request",
+  usage: "Cost and tokens",
+  sessions: "Sessions and logs",
+  activity: "Activity",
+};
+
+/** The selected document's card. */
+export function TaskDocumentView({
+  document,
+  detail,
+  activity,
+  timeline,
+  request,
+  specFile,
+  onChooseSpecFile,
+}: {
+  document: TaskDocument;
+  detail: TaskDetail;
+  activity: readonly ActivityItem[];
+  timeline: Loaded<TimelineEntry[]>;
+  request: Autosave | undefined;
+  specFile: string | undefined;
+  onChooseSpecFile(path: string): void;
+}) {
+  const app = useApp();
+  const { task, plan_files: files } = detail;
+  const named = (name: string) => files.filter((file) => planFileName(file.path, task.plan) === name);
+  const body = () => {
+    switch (document) {
+      case "request":
+        return <RequestDocument detail={detail} request={request} />;
+      case "proposal":
+        return <PlanDocument task={task} files={named("proposal.md")} />;
+      case "design":
+        return <PlanDocument task={task} files={named("design.md")} />;
+      case "specs":
+        return <PlanDocument task={task} files={specFiles(files, task.plan)} chosen={specFile} onChoose={onChooseSpecFile} />;
+      case "tasks":
+        return <TasksDocument task={task} file={named("tasks.md")[0]} />;
+      case "questions":
+        return <QuestionsDocument questions={detail.questions} />;
+      case "findings":
+        return <FindingsTable findings={detail.findings} title="Findings of verification" />;
+      case "checks":
+        return <ChecksDocument task={task} timeline={timeline} />;
+      case "changes":
+        return <ChangesDocument task={task} />;
+      case "pull-request":
+        return <PullRequestDocument task={task} />;
+      case "usage":
+        return <UsageSection sessions={detail.sessions} />;
+      case "sessions":
+        return <SessionsDocument task={task} timeline={timeline} />;
+      case "activity":
+        return (
+          <>
+            <h2>Activity</h2>
+            <ActivityList items={activity} onOpenLog={(log) => app.show({ name: "log", slug: task.slug, log })} />
+          </>
+        );
+    }
+  };
+  return (
+    <article className="card task-document" aria-label={LABELS[document]}>
+      {body()}
+    </article>
+  );
+}

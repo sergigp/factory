@@ -11,22 +11,13 @@ it("should ask the open questions, with the recommendations chosen", async () =>
 
   await openTask(user, CONFIG);
 
-  expect(screen.getByRole("heading", { level: 1, name: "The agent has 3 questions" })).toBeInTheDocument();
+  expect(screen.getAllByRole("group", { name: /^Q\d ·/ })).toHaveLength(3);
   expect(screen.getAllByRole("radio", { checked: true }).map((radio) => radio.closest("label")?.textContent)).toEqual([
-    "a) TOML. No new dependency. · recommended",
-    "a) The flag. The config only sets defaults. · recommended",
+    "TOML. No new dependency. · recommended",
+    "The flag. The config only sets defaults. · recommended",
   ]);
   expect(screen.getByLabelText("Q4, your answer")).toHaveValue("Only the default sort order and the storage path.");
   expect(screen.getByRole("button", { name: "Send answers, resume planning" })).toBeEnabled();
-});
-
-it("should show the questions answered earlier", async () => {
-  const user = await renderApp();
-
-  await openTask(user, CONFIG);
-
-  const earlier = screen.getByRole("heading", { name: "Answered earlier · 1" }).closest("section");
-  expect(earlier).toHaveTextContent("Q1Where should the file live?In ~/.config/todo/, following XDG.");
 });
 
 it("should send the answers chosen and resume planning", async () => {
@@ -37,6 +28,7 @@ it("should send the answers chosen and resume planning", async () => {
   await user.type(screen.getByLabelText("Q3, own answer"), "The flag, and warn");
   await user.clear(screen.getByLabelText("Q4, your answer"));
   await user.type(screen.getByLabelText("Q4, your answer"), "Only the sort order");
+  await user.click(screen.getByRole("button", { name: "Add a note or image" }));
   await user.type(screen.getByLabelText("Anything else for the agent? (optional)"), "Keep it small");
   await user.click(screen.getByRole("button", { name: "Send answers, resume planning" }));
 
@@ -56,6 +48,7 @@ it("should send answers with the images picked", async () => {
   const user = await renderApp();
   await openTask(user, CONFIG);
 
+  await user.click(screen.getByRole("button", { name: "Add a note or image" }));
   await user.upload(screen.getByLabelText("Add images"), new File([new Uint8Array([137, 80, 78, 71])], "layout.png", { type: "image/png" }));
   await user.click(screen.getByRole("button", { name: "Send answers, resume planning" }));
 

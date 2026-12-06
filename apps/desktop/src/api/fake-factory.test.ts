@@ -363,9 +363,13 @@ it("should remove an image of a fake backlog task", async () => {
 it("should refuse to remove an image of a fake task past the backlog", async () => {
   const factory = createFakeFactory(() => NOW);
 
-  const refused = settled(factory.detach("todo-cli", "add-due-dates", "01-sketch.png"));
+  const refused = factory.detach("todo-cli", "add-due-dates", "01-sketch.png").then(
+    () => "removed",
+    (error: Error) => error.message,
+  );
+  await vi.advanceTimersByTimeAsync(A_PHASE);
 
-  await expect(refused).rejects.toThrow("cannot remove images from a task in ready-to-build");
+  expect(await refused).toEqual("cannot remove images from a task in ready-to-build");
 });
 
 it("should seed a task in each state of the task screen", async () => {

@@ -3,7 +3,7 @@ import { lasted } from "../app/time";
 import { phaseLabel } from "../board/task-text";
 import { dollars, phaseUsage, tokenCount, type PhaseUsage } from "./usage";
 
-/** What the task's agents used, per phase and in total; nothing without sessions. */
+/** The document "Cost and tokens": what the task's agents used, per phase and in total; nothing without sessions. */
 export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
   const rows = phaseUsage(sessions);
   if (rows.length === 0) {
@@ -11,7 +11,7 @@ export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
   }
   return (
     <section className="field">
-      <h2 className="label">Usage</h2>
+      <h2>Cost and tokens</h2>
       <ol className="usage">
         {rows.map((row) => (
           <li key={row.phase}>

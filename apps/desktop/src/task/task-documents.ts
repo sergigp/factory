@@ -2,7 +2,7 @@ import type { PlanFile, TaskDetail, TimelineEntry } from "../api/factory";
 import { count, needWaitsOnYou, type Need } from "../board/task-text";
 import type { ActivityItem } from "./activity";
 import { planFileName, planFilesInOrder, taskListProgress } from "./plan-files";
-import { pullRequestNumber } from "./pull-request-facts";
+import { numberOf } from "./pull-request-facts";
 import { dollars, phaseUsage } from "./usage";
 
 export type TaskDocument =
@@ -88,7 +88,7 @@ export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[
     findings.length > 0 && findingsRow(),
     task.worktree !== null && checksRow(),
     task.changes && row("changes", "Proof", "Changes", count(task.changes.files, "file")),
-    task.pull_request_url !== null && row("pull-request", "Proof", "Pull request", pullRequestNumber(task.pull_request_url)),
+    task.pull_request_url !== null && row("pull-request", "Proof", "Pull request", numberOf(task.pull_request_url)),
     usageRow(),
     row("sessions", "Agents", "Sessions and logs", String(sessions.length)),
     activity.length > 0 && row("activity", "Agents", "Activity"),

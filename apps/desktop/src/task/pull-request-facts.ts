@@ -1,3 +1,4 @@
+import { pullRequestNumber } from "../board/needs-you";
 import type { CheckResult, PullRequestStatus, Task } from "../api/factory";
 
 export interface PullRequestFacts {
@@ -22,7 +23,7 @@ export function pullRequestFacts(task: Task): PullRequestFacts | undefined {
   }
   const status = task.pull_request_status;
   return {
-    number: pullRequestNumber(task.pull_request_url),
+    number: numberOf(task.pull_request_url),
     state: status ? STATES[status.state] : undefined,
     checks: status?.checks.map((check) => `${MARKS[check.result]} ${check.name}`) ?? [],
     review: status ? REVIEWS[status.review] : undefined,
@@ -30,8 +31,8 @@ export function pullRequestFacts(task: Task): PullRequestFacts | undefined {
   };
 }
 
-/** "#48" from the pull request's URL; undefined when it ends in no number. */
-export function pullRequestNumber(url: string): string | undefined {
-  const number = /\/(\d+)\/?$/.exec(url)?.[1];
+/** "#48" from the pull request's URL; undefined when it names no number. */
+export function numberOf(url: string): string | undefined {
+  const number = pullRequestNumber(url);
   return number === undefined ? undefined : `#${number}`;
 }

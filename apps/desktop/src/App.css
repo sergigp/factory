@@ -1193,11 +1193,6 @@ textarea.input {
 
 /* Task screen */
 
-/* The task's phase, first in the side. */
-.split-aside .field > .badge-phase {
-  align-self: flex-start;
-}
-
 .split {
   flex: 1;
   min-height: 0;
@@ -1206,14 +1201,18 @@ textarea.input {
 
 .split-main {
   flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
   min-width: 0;
+  padding: var(--space-5);
   overflow-y: auto;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
 }
 
 .split-aside {
-  flex: 0 0 360px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  flex: 0 0 340px;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -1221,9 +1220,173 @@ textarea.input {
   overflow-y: auto;
 }
 
-.aside-foot {
+/* The task screen: the state card, the documents, the fact side */
+.split-main > * {
+  flex: none;
+}
+
+.state-card.needs-you {
+  background: var(--needs-ground);
+  border-color: var(--needs-border);
+}
+
+.state-card.running-state {
+  border-top: 4px solid var(--phase-edge);
+}
+
+.state-card.not-started {
+  border-top: 4px solid var(--border-strong);
+}
+
+.state-head {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.live-state::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-2);
+  content: "";
+  background: var(--running);
+  border-radius: 50%;
+}
+
+.task-documents {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-4);
+}
+
+.task-documents.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.document-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.document-list ul,
+.checklist,
+.phases,
+.pull-request-card ul {
+  padding: 0;
+  list-style: none;
+}
+
+.document-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-m);
+}
+
+.document-row:hover,
+.document-row[aria-current="true"] {
+  background: var(--surface);
+}
+
+.document-row[aria-current="true"] {
+  font-weight: var(--weight-bold);
+}
+
+.document-count {
+  font-weight: var(--weight-regular);
+}
+
+.tone-running {
+  color: var(--running);
+}
+
+.tone-failure {
+  color: var(--failure);
+}
+
+.tone-muted {
+  color: var(--text-muted);
+}
+
+.task-document {
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.document-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.request-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.task-progress {
+  width: 100%;
+  accent-color: var(--running);
+}
+
+.checklist li.done {
+  color: var(--running);
+}
+
+.aside-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.phases li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.phase-dot {
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.phases .phase-current {
+  font-weight: var(--weight-bold);
+}
+
+.phase-current .phase-dot {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+.phases .phase-upcoming {
+  color: var(--text-muted);
+}
+
+.phase-upcoming .phase-dot {
+  opacity: 0.35;
+}
+
+.aside-actions {
+  gap: var(--space-3);
   margin-top: auto;
 }
 
@@ -2091,8 +2254,11 @@ textarea.input {
   .split-main {
     flex: none;
     overflow: visible;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
+  }
+
+  .task-documents,
+  .request-editor {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .split-aside {
