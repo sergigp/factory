@@ -60,17 +60,6 @@ impl ArchivePage {
     }
 }
 
-impl Default for ArchivePage {
-    fn default() -> Self {
-        Self {
-            search: None,
-            ending: None,
-            offset: 0,
-            limit: DEFAULT_ARCHIVE_LIMIT,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

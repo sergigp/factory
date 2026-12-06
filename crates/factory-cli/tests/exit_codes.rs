@@ -173,7 +173,6 @@ fn it_should_print_a_refusal_as_json_with_its_code() {
     );
 }
 
-/// The exit status, what was printed and what was printed as an error.
 #[test]
 fn it_should_fail_to_list_archived_with_all_as_a_usage_error() {
     let temp = tempfile::tempdir().unwrap();
@@ -195,6 +194,7 @@ fn it_should_fail_to_list_archived_with_all_as_a_usage_error() {
     );
 }
 
+/// The exit status, what was printed and what was printed as an error.
 fn printed(output: Output) -> (Option<i32>, String, String) {
     (
         output.status.code(),

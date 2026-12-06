@@ -10,6 +10,8 @@
 - API: new `GET /projects/{p}/archive`, `archived` in task views, lists without archived tasks; CLI `list --archived [--offset] [--limit]`; stored files: none. Out of scope: costs, durations, their sorts and stats (`archive-cost-stats`), live refresh of the Archive screen (read on open, search, chip and page).
 - Assumed: weeks start Monday; group counts are the rows listed, not the group's total; CLI dates are UTC; an archived task needs no "Next waiting".
 - Risks: tasks finished just before midnight vanish from an open board only at its next reload; offset paging can skip or repeat a row if a task is archived between two pages (at midnight).
+- Decided in verification: `ListAll` takes each project's clock from `wiring.ports(&paths).clock`, not a `Wiring.clock` field, which does not exist.
+- Decided in verification: `RouteSection`'s `readOnly` is optional (default false), not required, so its other uses need not pass it.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -458,7 +460,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
 
 ```tsx
 // apps/desktop/src/task/RouteSection.tsx
-export function RouteSection({ task, onSetRoute, busy, readOnly }: { task: Task; onSetRoute(kind: Route["kind"]): void; busy: boolean; readOnly: boolean }): JSX.Element | null;
+export function RouteSection({ task, onSetRoute, busy, readOnly }: { task: Task; onSetRoute(kind: Route["kind"]): void; busy: boolean; readOnly?: boolean }): JSX.Element | null;
 ```
 
 ```tsx
@@ -488,7 +490,7 @@ Archived list:
 
 Lists without archived tasks:
 - `factory list` / `GET /projects/{p}/tasks` → `queries::list(&services.lister, waiting)` → `TaskLister::list` → `summarise_all(finder.list()?)` then keep `!summary.archived`.
-- `factory list --all` / `GET /tasks` → `Api::query(ListAll)` → `queries::list_all(…, |project| wiring::task_lister(paths, self.wiring.clock.clone()), …)` → same.
+- `factory list --all` / `GET /tasks` → `Api::query(ListAll)` → `queries::list_all(…, |project| wiring::task_lister(paths, self.wiring.ports(&paths).clock), …)` → same.
 - `TaskLister::summarise(task)` → `archived: task.is_archived(clock.start_of_today())` → `TaskView.archived` (status, lists, command replies).
 
 Archive screen:

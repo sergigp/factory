@@ -856,7 +856,7 @@ impl Task {
         [self.reported_risks.clone(), reported.into_iter().collect()].concat()
     }
 
-    /// Moves to another phase, which starts with a clean slate.
+    /// The latest move into a terminal phase, if the task is in one.
     fn closing_entry(&self) -> Option<&HistoryEntry> {
         if !self.phase.is_terminal() {
             return None;
@@ -867,6 +867,7 @@ impl Task {
             .max_by_key(|entry| entry.at)
     }
 
+    /// Moves to another phase, which starts with a clean slate.
     fn moved_to(self, to: Phase, event: &str, note: Option<String>, now: DateTime<Utc>) -> Self {
         let from = self.phase;
         Self {
