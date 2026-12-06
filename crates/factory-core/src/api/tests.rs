@@ -6052,7 +6052,9 @@ fn it_should_fail_to_detach_if_the_task_is_past_the_backlog() {
 fn it_should_fail_to_detach_an_image_the_task_does_not_list() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
-    task_repository(&dir, &[some_task()]);
+    let tasks = task_repository(&dir, &[some_task()]);
+    let attachments = attachment_repository(&dir);
+    attached(&attachments, "a.png", MediaType::Png);
 
     let response = api(&dir).execute(&here(&dir), detach("../task.json"));
 
@@ -6063,6 +6065,11 @@ fn it_should_fail_to_detach_an_image_the_task_does_not_list() {
             "attachment '../task.json' not found for task 'add-due-dates'"
         ))
     );
+    assert_eq!(
+        attachments.list(&slug()).unwrap(),
+        vec![attachment(1, "a.png", MediaType::Png)]
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
 }
 
 #[test]
