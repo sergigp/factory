@@ -55,7 +55,7 @@ it("should search the archive", async () => {
   await user.type(screen.getByRole("searchbox", { name: "Search the archive" }), "sync");
 
   await waitFor(() => expect(screen.getAllByRole("region").map((group) => group.getAttribute("aria-label"))).toEqual(["Last week"]));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: "sync", outcome: undefined, offset: 0, limit: 50 });
+  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: "sync", outcome: undefined, sort: "newest", offset: 0, limit: 50 });
   expect(screen.getByRole("button", { name: titled("Sync todos with a remote server.") })).toBeInTheDocument();
 
   await user.clear(screen.getByRole("searchbox", { name: "Search the archive" }));
@@ -79,7 +79,7 @@ it("should filter the archive by outcome", async () => {
   await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
 
   await waitFor(() => expect(screen.getAllByRole("listitem").map((row) => within(row).getByText(/^(merged|cancelled|PR closed)$/).textContent)).toEqual(Array(5).fill("cancelled")));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: "cancelled", offset: 0, limit: 50 });
+  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: "cancelled", sort: "newest", offset: 0, limit: 50 });
   expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 13", "Merged 7", "Cancelled 5"]);
   expect(chips.getByRole("button", { name: /^Cancelled/ })).toHaveAttribute("aria-pressed", "true");
 });
@@ -102,6 +102,8 @@ it("should load older tasks", async () => {
     outcome: "merged",
     pull_request_url: null,
     closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
+    cost_usd: 0,
+    agent_seconds: 0,
   });
   const page = (from: number, count: number, more: boolean): Archive => ({
     tasks: Array.from({ length: count }, (_, index) => row(from + index)),
@@ -115,7 +117,7 @@ it("should load older tasks", async () => {
   await user.click(screen.getByRole("button", { name: "Load older tasks" }));
 
   await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(60));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, offset: 50, limit: 50 });
+  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "newest", offset: 50, limit: 50 });
   expect(screen.queryByRole("button", { name: "Load older tasks" })).toBeNull();
 });
 
@@ -129,6 +131,8 @@ it("should load older tasks again after a filter changed while they were read", 
     outcome: "merged",
     pull_request_url: null,
     closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
+    cost_usd: 0,
+    agent_seconds: 0,
   });
   const page = (from: number, count: number, more: boolean): Archive => ({
     tasks: Array.from({ length: count }, (_, index) => row(from + index)),
@@ -187,6 +191,8 @@ it("should say no archived task ended the way the chip asks", async () => {
     outcome: "merged",
     pull_request_url: null,
     closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
+    cost_usd: 0,
+    agent_seconds: 0,
   };
   vi.spyOn(theFake(), "archive").mockImplementation(async (_project, query) => ({
     tasks: query?.outcome === "cancelled" ? [] : [merged],

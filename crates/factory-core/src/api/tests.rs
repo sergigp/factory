@@ -4966,6 +4966,8 @@ fn it_should_list_the_archived_tasks_newest_first() {
                     outcome: "merged".to_string(),
                     pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
                     closed_at: "2025-12-30T00:00:00+00:00".to_string(),
+                    cost_usd: 0,
+                    agent_seconds: 0,
                 },
                 ArchivedTaskView {
                     slug: "remote-sync".to_string(),
@@ -4975,6 +4977,8 @@ fn it_should_list_the_archived_tasks_newest_first() {
                     outcome: "cancelled".to_string(),
                     pull_request_url: None,
                     closed_at: "2025-12-29T00:00:00+00:00".to_string(),
+                    cost_usd: 0,
+                    agent_seconds: 0,
                 },
             ],
             counts: ArchiveCountsView {
@@ -4985,6 +4989,7 @@ fn it_should_list_the_archived_tasks_newest_first() {
             },
             more: false,
             offset: 0,
+            sort: "newest".to_string(),
         }))
     );
 }
@@ -5232,6 +5237,7 @@ fn archive(
     Query::Archive {
         search: search.map(String::from),
         outcome: outcome.map(String::from),
+        sort: None,
         offset,
         limit,
     }

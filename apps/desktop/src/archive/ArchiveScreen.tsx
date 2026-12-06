@@ -1,10 +1,11 @@
 import { useState } from "react";
-import type { Archive, ArchiveOutcome } from "../api/factory";
+import type { Archive, ArchiveOutcome, ProjectBoard } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useArchive } from "../app/useArchive";
 import { PullRequestLink } from "../board/PullRequestLink";
 import { SectionHeader } from "../ui/SectionHeader";
+import { ArchiveAside } from "./ArchiveAside";
 import { archiveGroups, archivedHeading, closedDate, outcomeText } from "./archive-groups";
 
 const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count(archive: Archive["counts"]): number }[] = [
@@ -14,12 +15,12 @@ const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count
 ];
 
 /** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
-export function ArchiveScreen() {
+export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; onProject(name: string): void }) {
   const app = useApp();
   const now = useNow();
   const [search, setSearch] = useState("");
   const [outcome, setOutcome] = useState<ArchiveOutcome | undefined>(undefined);
-  const { loaded, loadingMore, loadMore } = useArchive(app.project, search, outcome);
+  const { loaded, loadingMore, loadMore } = useArchive(app.project, search, outcome, "newest");
   /** The counts last read: the chips keep them while the next read is awaited. */
   const [counts, setCounts] = useState<Archive["counts"] | null>(null);
   if (loaded.status === "loaded" && loaded.value.counts !== counts) {
@@ -98,12 +99,7 @@ export function ArchiveScreen() {
             </>
           )}
         </main>
-        <aside className="archive-aside" aria-label="How it works">
-          <h2 className="label">How it works</h2>
-          <p className="small muted">
-            Tasks closed or cancelled before today move here by themselves. Nothing is deleted: open a task to read its plan, activity and logs. A cancelled task can be copied into a new one.
-          </p>
-        </aside>
+        <ArchiveAside project={app.project} />
       </div>
     </div>
   );

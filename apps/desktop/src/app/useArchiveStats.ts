@@ -1,0 +1,22 @@
+import { useEffect, useState } from "react";
+import { factory } from "../api/current-factory";
+import type { ArchiveStats } from "../api/factory";
+import { messageOf, type Loaded } from "./useBoard";
+
+/** Reads the project's archive stats once per project. */
+export function useArchiveStats(project: string): Loaded<ArchiveStats> {
+  const [read, setRead] = useState<{ project: string; loaded: Loaded<ArchiveStats> }>({ project, loaded: { status: "loading" } });
+
+  useEffect(() => {
+    let current = true;
+    factory
+      .archiveStats(project)
+      .then((stats) => current && setRead({ project, loaded: { status: "loaded", value: stats } }))
+      .catch((error: unknown) => current && setRead({ project, loaded: { status: "failed", message: messageOf(error) } }));
+    return () => {
+      current = false;
+    };
+  }, [project]);
+
+  return read.project === project ? read.loaded : { status: "loading" };
+}

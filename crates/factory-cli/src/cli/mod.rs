@@ -110,6 +110,10 @@ pub enum Commands {
         /// page at a time.
         #[arg(long, conflicts_with_all = ["waiting", "all"])]
         archived: bool,
+        /// With `--archived`: the order, newest (the default), cost (most
+        /// expensive first) or longest (most agent time first).
+        #[arg(long, requires = "archived")]
+        sort: Option<String>,
         /// With `--archived`: how many tasks to skip.
         #[arg(long, requires = "archived")]
         offset: Option<u32>,

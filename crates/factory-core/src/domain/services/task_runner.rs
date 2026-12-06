@@ -196,7 +196,8 @@ impl TaskRunner {
         observer.agent_started(slug, phase, &session.log);
         let started_at = self.clock.now();
         let exit = self.agents.run(&session)?;
-        self.log_session_end(&started, &session.log, exit, started_at)?;
+        let seconds = self.log_session_end(&started, &session.log, exit, started_at)?;
+        self.record_usage(&started, &session.log, seconds)?;
         Ok(Some(PhaseRun {
             phase,
             exit: Some(exit),
@@ -318,8 +319,9 @@ impl TaskRunner {
         log: &Path,
         exit: AgentExit,
         started_at: DateTime<Utc>,
-    ) -> Result<(), TaskError> {
+    ) -> Result<u64, TaskError> {
         let now = self.clock.now();
+        let seconds = u64::try_from((now - started_at).num_seconds()).unwrap_or(0);
         let entry = TaskLogEntry {
             at: now,
             phase: started.phase,
@@ -329,10 +331,17 @@ impl TaskRunner {
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default(),
                 ended: exit.to_string(),
-                seconds: u64::try_from((now - started_at).num_seconds()).unwrap_or(0),
+                seconds,
             },
         };
-        Ok(self.task_log.append(&started.slug, &entry)?)
+        self.task_log.append(&started.slug, &entry)?;
+        Ok(seconds)
+    }
+
+    /// Under the task's lock, adds the ended session to the task's usage:
+    /// its log's result cost (none = 0) and `seconds`, in `started.phase`.
+    fn record_usage(&self, started: &Task, log: &Path, seconds: u64) -> Result<(), TaskError> {
+        Ok(())
     }
 
     /// Acts on what the agent left on the task. The agent's word is only

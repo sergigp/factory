@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::gate_view::GateCheckView;
+use super::micro_dollars;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::session_usage::SessionUsage;
 use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
@@ -213,22 +214,6 @@ fn write_check(f: &mut fmt::Formatter<'_>, check: &GateCheckView) -> fmt::Result
         .detail
         .lines()
         .try_for_each(|line| writeln!(f, "{DETAIL_INDENT}{line}"))
-}
-
-/// Micro-dollars written and read as a number of dollars.
-mod micro_dollars {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    const MICROS_PER_DOLLAR: f64 = 1_000_000.0;
-
-    pub fn serialize<S: Serializer>(micros: &u64, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_f64(*micros as f64 / MICROS_PER_DOLLAR)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
-        let dollars = f64::deserialize(deserializer)?;
-        Ok((dollars * MICROS_PER_DOLLAR).round() as u64)
-    }
 }
 
 /// An RFC 3339 time as `YYYY-MM-DD HH:MM:SS`; one shorter is shown as it is.

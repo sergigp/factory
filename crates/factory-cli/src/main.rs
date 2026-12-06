@@ -76,10 +76,11 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Projects => show(json, &projects::run(&client)?),
         Commands::List {
             archived: true,
+            sort,
             offset,
             limit,
             ..
-        } => show(json, &list::run_archived(&client, offset, limit)?),
+        } => show(json, &list::run_archived(&client, sort, offset, limit)?),
         Commands::List {
             all: true, waiting, ..
         } => show(json, &list::run_all(&client, waiting)?),

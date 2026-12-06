@@ -44,6 +44,7 @@ use crate::domain::services::task_numberer::TaskNumbererApi;
 use crate::domain::services::task_planner::TaskPlannerApi;
 use crate::domain::services::task_remover::TaskRemoverApi;
 use crate::domain::services::task_titler::TaskTitlerApi;
+use crate::domain::services::task_usage_recorder::TaskUsageRecorderApi;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::risk_report::RiskReport;
@@ -131,6 +132,7 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
             on_task(services, task, |slug| mark_fixed(services, slug, ids))
         }
         Command::NumberTasks => number_tasks(services),
+        Command::BackfillUsage => backfill_usage(services),
         Command::Title { task } => title(services, task),
         Command::Edit { task, description } => {
             on_task(services, task, |slug| edit(services, slug, description))
@@ -179,6 +181,15 @@ fn number_unnumbered(services: &Services) -> Result<(), ApiError> {
 fn number_tasks(services: &Services) -> Result<Reply, ApiError> {
     let _lock = services.lock_creation()?;
     number_unnumbered(services)?;
+    Ok(TaskListView::all(services.lister.list()?).into())
+}
+
+/// Backfills each unrecorded task under its own lock; answers the task list.
+fn backfill_usage(services: &Services) -> Result<Reply, ApiError> {
+    for slug in services.usage_recorder.unrecorded()? {
+        let _lock = services.lock(&slug)?;
+        services.usage_recorder.backfill(&slug)?;
+    }
     Ok(TaskListView::all(services.lister.list()?).into())
 }
 

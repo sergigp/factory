@@ -6,6 +6,8 @@ import {
   type Archive,
   type ArchiveOutcome,
   type ArchiveQuery,
+  type ArchiveStats,
+  type CostByPhase,
   type ArchivedTask,
   type Attachment,
   type Finding,
@@ -614,7 +616,17 @@ export function isArchived(fake: FakeTask, now: Date): boolean {
   return ended !== undefined && Date.parse(ended.at) < startOfToday;
 }
 
-/** The archived list of `tasks` as the factory answers it. */
+/** Cost and agent seconds by bucket, summed from the fake's sessions; revise counts as review. */
+export function usageOf(fake: FakeTask): { costUsd: number; agentSeconds: number; byPhase: CostByPhase } {
+  return { costUsd: 0, agentSeconds: 0, byPhase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 } };
+}
+
+/** The stats of the tasks ended in the 30 local days up to `now`. */
+export function archiveStatsOf(tasks: readonly FakeTask[], now: Date): ArchiveStats {
+  return { tasks_merged: 0, spent_usd: 0, median_agent_seconds: null, median_cost_usd: null, cost_by_phase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 } };
+}
+
+/** The archived list of `tasks` as the factory answers it, sorted by `query.sort`. */
 export function archiveOf(tasks: readonly FakeTask[], query: ArchiveQuery, now: Date): Archive {
   const search = query.search?.trim().toLowerCase() ?? "";
   const matching = tasks
@@ -637,5 +649,5 @@ function archived(fake: FakeTask): ArchivedTask {
   const ended = endedEntry(fake);
   const outcome: ArchiveOutcome = fake.task.phase === "cancelled" ? "cancelled" : ended?.event === "pull request closed" ? "closed" : "merged";
   const { slug, number, title, description, pull_request_url } = fake.task;
-  return { slug, number, title, description, outcome, pull_request_url, closed_at: ended?.at ?? fake.task.updated_at };
+  return { slug, number, title, description, outcome, pull_request_url, closed_at: ended?.at ?? fake.task.updated_at, cost_usd: 0, agent_seconds: 0 };
 }

@@ -125,6 +125,9 @@ pub struct MoveRequest {
 /// The query of a request. Every route reads the parts it has a use for.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct RequestQuery {
+    /// `GET …/archive`: newest, cost or longest.
+    #[serde(default)]
+    pub sort: Option<String>,
     /// Where the caller works, an absolute path on the server's machine.
     /// It selects the project when nothing names one.
     #[serde(default)]

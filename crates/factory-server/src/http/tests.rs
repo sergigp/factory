@@ -1620,6 +1620,8 @@ fn it_should_answer_the_archive_of_a_project() {
                     outcome: "cancelled".to_string(),
                     pull_request_url: None,
                     closed_at: "2025-12-29T00:00:00+00:00".to_string(),
+                    cost_usd: 0,
+                    agent_seconds: 0,
                 }],
                 counts: ArchiveCountsView {
                     all: 3,
@@ -1629,6 +1631,7 @@ fn it_should_answer_the_archive_of_a_project() {
                 },
                 more: true,
                 offset: 0,
+                sort: String::new(),
             }
         )
     );

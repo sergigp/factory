@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { factory } from "../api/current-factory";
-import type { Archive, ArchiveOutcome } from "../api/factory";
+import type { Archive, ArchiveOutcome, ArchiveSort } from "../api/factory";
 import { messageOf, type Loaded } from "./useBoard";
 
 export const ARCHIVE_PAGE = 50;
@@ -17,9 +17,9 @@ interface Read {
   loaded: Loaded<Archive>;
 }
 
-/** Reads the first page whenever `search` or `outcome` change; `loadMore` adds the next. */
-export function useArchive(project: string, search: string, outcome: ArchiveOutcome | undefined): ArchiveList {
-  const key = JSON.stringify([project, search, outcome ?? null]);
+/** Reads the first page whenever `search`, `outcome` or `sort` change; `loadMore` adds the next. */
+export function useArchive(project: string, search: string, outcome: ArchiveOutcome | undefined, sort: ArchiveSort): ArchiveList {
+  const key = JSON.stringify([project, search, outcome ?? null, sort]);
   const [read, setRead] = useState<Read>({ key, loaded: { status: "loading" } });
   /** The question whose next page is being read, if any. */
   const [readingMoreOf, setReadingMoreOf] = useState<string | null>(null);
@@ -31,13 +31,13 @@ export function useArchive(project: string, search: string, outcome: ArchiveOutc
     asking.current = key;
     let current = true;
     factory
-      .archive(project, { search: search.trim() === "" ? undefined : search, outcome, offset: 0, limit: ARCHIVE_PAGE })
+      .archive(project, { search: search.trim() === "" ? undefined : search, outcome, sort, offset: 0, limit: ARCHIVE_PAGE })
       .then((first) => current && setRead({ key, loaded: { status: "loaded", value: first } }))
       .catch((error: unknown) => current && setRead({ key, loaded: { status: "failed", message: messageOf(error) } }));
     return () => {
       current = false;
     };
-  }, [project, search, outcome, key]);
+  }, [project, search, outcome, sort, key]);
 
   const loadMore = useCallback(() => {
     if (read.key !== key || read.loaded.status !== "loaded" || loadingMore) {
@@ -46,7 +46,7 @@ export function useArchive(project: string, search: string, outcome: ArchiveOutc
     const shown = read.loaded.value;
     setReadingMoreOf(key);
     factory
-      .archive(project, { search: search.trim() === "" ? undefined : search, outcome, offset: shown.tasks.length, limit: ARCHIVE_PAGE })
+      .archive(project, { search: search.trim() === "" ? undefined : search, outcome, sort, offset: shown.tasks.length, limit: ARCHIVE_PAGE })
       .then((next) => {
         if (asking.current === key) {
           setRead({ key, loaded: { status: "loaded", value: { tasks: [...shown.tasks, ...next.tasks], counts: next.counts, more: next.more } } });
@@ -58,7 +58,7 @@ export function useArchive(project: string, search: string, outcome: ArchiveOutc
         }
       })
       .finally(() => setReadingMoreOf((of) => (of === key ? null : of)));
-  }, [project, search, outcome, key, read, loadingMore]);
+  }, [project, search, outcome, sort, key, read, loadingMore]);
 
   return { loaded: read.key === key ? read.loaded : { status: "loading" }, loadingMore, loadMore };
 }

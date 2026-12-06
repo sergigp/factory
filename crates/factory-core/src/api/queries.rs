@@ -34,6 +34,7 @@ use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task_log::activity_page::ActivityPage;
 use crate::infrastructure::shared::text_files;
 use crate::views::activity_view::ActivityView;
+use crate::views::archive_stats_view::ArchiveStatsView;
 use crate::views::archive_view::ArchiveView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::branch_changes_view::BranchChangesView;
@@ -79,9 +80,11 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Archive {
             search,
             outcome,
+            sort,
             offset,
             limit,
-        } => Ok(archive(services, search, outcome, offset, limit)?.into()),
+        } => Ok(archive(services, search, outcome, sort, offset, limit)?.into()),
+        Query::ArchiveStats => Ok(archive_stats(services)?.into()),
     }
 }
 
@@ -98,14 +101,26 @@ fn archive(
     services: &Services,
     search: Option<String>,
     outcome: Option<String>,
+    sort: Option<String>,
     offset: Option<u32>,
     limit: Option<u32>,
 ) -> Result<ArchiveView, ApiError> {
-    let page = ArchivePage::new(search.as_deref(), outcome.as_deref(), offset, limit)?;
+    let page = ArchivePage::new(
+        search.as_deref(),
+        outcome.as_deref(),
+        sort.as_deref(),
+        offset,
+        limit,
+    )?;
     Ok(ArchiveView::new(
         services.archive.find(&page)?,
         page.offset(),
+        page.sort(),
     ))
+}
+
+fn archive_stats(services: &Services) -> Result<ArchiveStatsView, ApiError> {
+    Ok(services.archive.stats()?.into())
 }
 
 fn comments(services: &Services, task: String) -> Result<CommentListView, ApiError> {

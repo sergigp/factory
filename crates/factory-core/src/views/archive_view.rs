@@ -2,6 +2,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::micro_dollars;
+use crate::domain::task::archive_sort::ArchiveSort;
+
 use crate::domain::task::archive::{Archive, ArchiveCounts};
 use crate::domain::task::task::Task;
 
@@ -14,6 +17,9 @@ pub struct ArchiveView {
     /// The offset asked for, to say the next one in the text. Not sent.
     #[serde(skip)]
     pub offset: usize,
+    /// The sort asked for, to say it in the `more:` line. Not sent.
+    #[serde(skip)]
+    pub sort: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +33,9 @@ pub struct ArchivedTaskView {
     pub pull_request_url: Option<String>,
     /// RFC 3339.
     pub closed_at: String,
+    #[serde(with = "micro_dollars")]
+    pub cost_usd: u64,
+    pub agent_seconds: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +47,7 @@ pub struct ArchiveCountsView {
 }
 
 impl ArchiveView {
-    pub fn new(archive: Archive, offset: usize) -> Self {
+    pub fn new(archive: Archive, offset: usize, sort: ArchiveSort) -> Self {
         Self {
             tasks: archive
                 .tasks
@@ -48,6 +57,7 @@ impl ArchiveView {
             counts: archive.counts.into(),
             more: archive.more,
             offset,
+            sort: sort.as_str().to_string(),
         }
     }
 }
@@ -63,6 +73,8 @@ impl ArchivedTaskView {
             outcome: ending.as_str().to_string(),
             pull_request_url: task.pull_request_url,
             closed_at: ended_at.to_rfc3339(),
+            cost_usd: 0,
+            agent_seconds: 0,
         })
     }
 
@@ -74,6 +86,11 @@ impl ArchivedTaskView {
             .and_then(|number| number.parse::<u32>().ok())
             .map_or_else(|| "-".to_string(), |number| format!("PR #{number}"))
     }
+}
+
+/// Agent time as the list says it.
+pub fn took_text(seconds: u64) -> String {
+    "-".to_string()
 }
 
 impl From<ArchiveCounts> for ArchiveCountsView {
@@ -160,6 +177,8 @@ mod tests {
             outcome: outcome.to_string(),
             pull_request_url: url.map(str::to_string),
             closed_at: "2026-12-01T10:00:00+00:00".to_string(),
+            cost_usd: 0,
+            agent_seconds: 0,
         }
     }
 
@@ -174,6 +193,7 @@ mod tests {
             },
             more,
             offset: 50,
+            sort: "newest".to_string(),
         }
     }
 }

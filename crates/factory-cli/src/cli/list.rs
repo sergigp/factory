@@ -17,12 +17,14 @@ pub fn run_all(client: &Client, waiting: bool) -> Result<ProjectBoardListView, C
 /// The project's archived tasks, a page at a time.
 pub fn run_archived(
     client: &Client,
+    sort: Option<String>,
     offset: Option<u32>,
     limit: Option<u32>,
 ) -> Result<ArchiveView, CliError> {
     client.query(Query::Archive {
         search: None,
         outcome: None,
+        sort,
         offset,
         limit,
     })
@@ -92,7 +94,7 @@ mod tests {
             ],
         );
 
-        let response = run_archived(&client(&dir), None, None);
+        let response = run_archived(&client(&dir), None, None, None);
 
         assert_eq!(
             response.unwrap().to_string(),
@@ -113,7 +115,7 @@ mod tests {
             ],
         );
 
-        let response = run_archived(&client(&dir), None, Some(2));
+        let response = run_archived(&client(&dir), None, None, Some(2));
 
         assert_eq!(
             response.unwrap().to_string(),
@@ -128,7 +130,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[some_task()]);
 
-        let response = run_archived(&client(&dir), None, None);
+        let response = run_archived(&client(&dir), None, None, None);
 
         assert_eq!(response.unwrap().to_string(), "no archived tasks\n");
     }

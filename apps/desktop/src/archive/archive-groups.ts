@@ -3,6 +3,8 @@ import type { ArchiveOutcome, ArchivedTask } from "../api/factory";
 export interface ArchiveGroup {
   readonly heading: string;
   readonly tasks: readonly ArchivedTask[];
+  /** The summed cost of the tasks listed. */
+  readonly costUsd: number;
 }
 
 /** "This week" (since Monday), "Last week", then "<Month> <year>", by local `closed_at`, newest first, empty ones left out. */
@@ -15,7 +17,12 @@ export function archiveGroups(tasks: readonly ArchivedTask[], now: Date): readon
     const heading = headingOf(closed, thisWeek, lastWeek);
     groups.set(heading, [...(groups.get(heading) ?? []), task]);
   }
-  return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped }));
+  return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped, costUsd: 0 }));
+}
+
+/** "This week · 6 tasks · $164". */
+export function groupHeading(group: ArchiveGroup): string {
+  return group.heading;
 }
 
 /** "merged" | "cancelled" | "PR closed". */

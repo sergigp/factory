@@ -114,6 +114,25 @@ impl Factory {
         }
     }
 
+    /// Backfills the usage of every project's tasks stored without one.
+    /// Failures are said on the error stream. Blocks until done.
+    pub fn backfill_usage(&self) {
+        let everywhere = ProjectSelector::directory(PathBuf::new());
+        let Ok(Reply::Board(board)) = self.query(&everywhere, Query::ListAll { waiting: false })
+        else {
+            return;
+        };
+        for project in board.projects {
+            let selector = everywhere.clone().named(project.name.clone());
+            if let Err(error) = self.execute(&selector, Command::BackfillUsage) {
+                eprintln!(
+                    "factory server: could not backfill the usage of {}: {}",
+                    project.name, error.message
+                );
+            }
+        }
+    }
+
     pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
         self.api.query(project, query)
     }

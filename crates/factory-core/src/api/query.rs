@@ -50,7 +50,10 @@ pub enum Query {
     Archive {
         search: Option<String>,
         outcome: Option<String>,
+        sort: Option<String>,
         offset: Option<u32>,
         limit: Option<u32>,
     },
+    /// The project's archive stats over the last 30 days.
+    ArchiveStats,
 }

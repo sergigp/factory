@@ -22,6 +22,7 @@ use super::task_description::TaskDescription;
 use super::task_number::TaskNumber;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
+use super::task_usage::TaskUsage;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -102,6 +103,10 @@ pub struct Task {
     /// The pull request as the last watch read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_request_status: Option<PullRequestStatus>,
+    /// What agents spent on it. None in records stored before usage, until
+    /// the start-up backfill fills it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<TaskUsage>,
 }
 
 impl Task {
@@ -136,6 +141,7 @@ impl Task {
             waiting_for: None,
             follow_up_of: None,
             pull_request_status: None,
+            usage: Some(TaskUsage::default()),
         }
     }
 
@@ -158,6 +164,17 @@ impl Task {
     /// Ended before `start_of_today`.
     pub fn is_archived(&self, start_of_today: DateTime<Utc>) -> bool {
         self.ended_at().is_some_and(|ended| ended < start_of_today)
+    }
+
+    /// Not a move. Adds a session to its phase; a task with no usage yet
+    /// is left to the backfill.
+    pub fn with_session_usage(self, phase: Phase, cost_micros: u64, seconds: u64) -> Self {
+        self
+    }
+
+    /// Not a move.
+    pub fn with_usage(self, usage: TaskUsage) -> Self {
+        self
     }
 
     /// Not a move: no history, no `updated_at`.

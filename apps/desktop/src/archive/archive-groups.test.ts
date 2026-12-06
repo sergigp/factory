@@ -14,6 +14,8 @@ function closedOn(slug: string, year: number, month: number, day: number): Archi
     outcome: "merged",
     pull_request_url: null,
     closed_at: new Date(year, month - 1, day, 10, 0).toISOString(),
+    cost_usd: 0,
+    agent_seconds: 0,
   };
 }
 
