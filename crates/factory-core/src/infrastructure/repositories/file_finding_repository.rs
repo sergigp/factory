@@ -121,10 +121,29 @@ mod tests {
     "summary": "done flag not persisted on error",
     "status": "needs-decision",
     "risk": "changes the error path",
-    "recommendation": "fix"
+    "recommendation": "fix",
+    "asked_human": false
   }
 ]"#
         );
+    }
+
+    #[test]
+    fn it_should_read_a_finding_stored_before_asked_human_as_not_asked() {
+        let dir = TestFactoryDir::new();
+        let repository = FileFindingRepository::new(dir.paths());
+        let asked = Finding {
+            asked_human: true,
+            ..finding("F2")
+        };
+        repository.save(&slug(), &asked).unwrap();
+        let file = dir.paths().findings_file(&slug());
+        let before = fs::read_to_string(&file)
+            .unwrap()
+            .replace(",\n    \"asked_human\": true", "");
+        fs::write(&file, before).unwrap();
+
+        assert_eq!(repository.list(&slug()).unwrap(), vec![finding("F2")]);
     }
 
     #[test]
@@ -149,6 +168,7 @@ mod tests {
             status: FindingStatus::NeedsDecision,
             risk: Some("changes the error path".to_string()),
             recommendation: Some(Decision::Fix),
+            asked_human: false,
         }
     }
 }

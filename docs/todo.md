@@ -41,10 +41,9 @@ The factory moves a task through phases ([phases.md](phases.md)). The `factory` 
 
 ## Commands
 
-- **`factory feedback` only works in `ready-to-build`.** It should work in every phase, published included: the moment a human has something to say is most often when reading the pull request, and then the only moves are `close` and `cancel`. To decide before building it:
+- **`factory feedback` only works in `ready-to-build`.** It should work in every phase before the pull request exists; once a task is in review, a person's feedback is a review comment, which sends the task to revise. To decide before building it:
   - Where the task goes. Feedback on the plan goes back to planning; feedback on the code only needs building. Either the human says which, or planning always runs and decides that the plan stands.
   - What happens to an agent that is running the task: refuse while the run lock is held, or stop it.
-  - A task that returns after `published` already has an open pull request, and the publishing gate passes without a push (see Publishing).
   - Whether verification audits the whole branch again or only what came after.
 - **A task the scheduler cannot start waits until something asks again.** A task whose project was not ready starts by itself once it is. Any other failure is shown in `factory scheduler status` and tried again only when the task changes, on `factory scheduler resume`, or on `factory run <task>`.
 - **`factory cancel` says nothing about the worktree it removed or the branch it kept.** It prints the task.

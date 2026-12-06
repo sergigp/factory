@@ -28,6 +28,18 @@ it("should list what waits on you, each with its next move", async () => {
   ]);
 });
 
+it("should ask to review a pull request that waits for approval", async () => {
+  const approving = { ...(await boardTask("sort-by-created-date")), waits_on: "human" as const, waiting_for: "approval" as const };
+  const { asked } = renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[approving]} elsewhere={[]} onProject={() => undefined} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Review pull request" }));
+
+  expect([cards(), asked.routes]).toEqual([
+    ["A --sort created option on the list command. | The pull request is green and needs a person's approval before it merges. | Review pull request"],
+    [{ name: "task", slug: "sort-by-created-date" }],
+  ]);
+});
+
 it("should show the title of a waiting task", async () => {
   const waiting = { ...(await boardTask("add-due-dates")), title: "Due dates and overdue filter" };
   renderInApp(<WaitingStrip project="todo-cli" scheduler={null} readiness={READY} tasks={[waiting]} elsewhere={[]} onProject={() => undefined} />);

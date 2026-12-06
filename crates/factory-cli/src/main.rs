@@ -12,10 +12,11 @@ use cli::http_transport::HttpTransport;
 use cli::server_address::ServerAddress;
 use cli::{
     Cli, Commands, FindingCommands, QuestionCommands, SchedulerCommands, add, advance, answer,
-    build, cancel, close, config, edit, feedback, finding_add, finding_fixed, finding_list, gate,
-    history, init, instructions, list, log, plan, projects, question_add, question_list, remove,
-    report, run, scheduler, serve, status,
+    approve, build, cancel, close, comment, comments, config, edit, feedback, finding_add,
+    finding_fixed, finding_list, gate, history, init, instructions, list, log, plan, projects,
+    question_add, question_list, remove, report, route, run, scheduler, serve, status,
 };
+use factory_core::api::command::{CommentOutcomeInput, RiskInput};
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::scheduler_view::SchedulerView;
@@ -96,7 +97,44 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
             task,
             outcome,
             reason,
-        } => show(json, &report::run(&client, task, outcome, reason)?),
+            complexity,
+            complexity_reason,
+            deploy_steps,
+            manual_rollback,
+        } => {
+            let risk = RiskInput {
+                complexity,
+                complexity_reason,
+                deploy_steps,
+                manual_rollback,
+            };
+            show(json, &report::run(&client, task, outcome, reason, risk)?)
+        }
+        Commands::Comment {
+            task,
+            comment_id,
+            outcome,
+            note,
+            reply,
+            finding,
+            question,
+        } => {
+            let outcome = CommentOutcomeInput {
+                outcome,
+                note,
+                reply,
+                finding,
+                question,
+            };
+            show(json, &comment::run(&client, task, comment_id, outcome)?)
+        }
+        Commands::Comments { task } => show(json, &comments::run(&client, task)?),
+        Commands::Route {
+            task,
+            route,
+            reason,
+        } => show(json, &route::run(&client, task, route, reason)?),
+        Commands::Approve { task } => show(json, &approve::run(&client, task)?),
         Commands::Gate { task } => {
             let view = gate::run(&client, task)?;
             print_view(json, &view)?;

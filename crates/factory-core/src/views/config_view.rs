@@ -36,6 +36,17 @@ pub struct ConfigView {
     pub agent_allowed_tools: Vec<String>,
     /// Each agent phase's settings, by phase name, in phase order.
     pub phase_agents: IndexMap<String, PhaseAgentView>,
+    pub revise_playbook: Option<String>,
+    pub revise_checks: IndexMap<String, String>,
+    /// The highest complexity that merges alone, or `never`.
+    pub auto_merge: String,
+    pub human_paths: Vec<String>,
+    pub human_checks: IndexMap<String, String>,
+    pub bots: Vec<String>,
+    pub max_rounds: u32,
+    pub poll_secs: u64,
+    /// None: the first method the repository allows.
+    pub merge_method: Option<String>,
 }
 
 impl From<FactoryConfig> for ConfigView {
@@ -50,6 +61,23 @@ impl From<FactoryConfig> for ConfigView {
             })
             .collect();
         Self {
+            revise_playbook: config.revise.playbook,
+            revise_checks: config.revise.checks,
+            auto_merge: config.review.auto_merge.as_str().to_string(),
+            human_paths: config
+                .review
+                .human_paths
+                .iter()
+                .map(|path| path.as_str().to_string())
+                .collect(),
+            human_checks: config.review.human_checks,
+            bots: config.review.bots,
+            max_rounds: config.review.max_rounds,
+            poll_secs: config.review.poll_secs,
+            merge_method: config
+                .merging
+                .method
+                .map(|method| method.as_str().to_string()),
             agent_allowed_tools,
             phase_agents,
             agent_command: config.agent.command,
@@ -97,11 +125,17 @@ impl fmt::Display for ConfigView {
             "publishing playbook:   {}",
             declared(&self.publishing_playbook)
         )?;
+        writeln!(
+            f,
+            "revise playbook:       {}",
+            declared(&self.revise_playbook)
+        )?;
         [
             ("planning", &self.planning_checks),
             ("building", &self.building_checks),
             ("verification", &self.verification_checks),
             ("publishing", &self.publishing_checks),
+            ("revise", &self.revise_checks),
         ]
         .into_iter()
         .flat_map(|(phase, checks)| checks.iter().map(move |check| (phase, check)))
@@ -111,6 +145,25 @@ impl fmt::Display for ConfigView {
         writeln!(f, "build:                 {}", declared(&self.build))?;
         writeln!(f, "test:                  {}", declared(&self.test))?;
         writeln!(f, "lint:                  {}", declared(&self.lint))?;
+        writeln!(f, "auto merge:            {}", self.auto_merge)?;
+        if !self.human_paths.is_empty() {
+            writeln!(f, "human paths:           {}", self.human_paths.join(", "))?;
+        }
+        self.human_checks
+            .iter()
+            .try_for_each(|(name, command)| writeln!(f, "human check:  {name}: {command}"))?;
+        if !self.bots.is_empty() {
+            writeln!(f, "bots:                  {}", self.bots.join(", "))?;
+        }
+        writeln!(f, "max rounds:            {}", self.max_rounds)?;
+        writeln!(f, "poll:                  {} seconds", self.poll_secs)?;
+        writeln!(
+            f,
+            "merge method:          {}",
+            self.merge_method
+                .clone()
+                .unwrap_or("(the repository's first)".into())
+        )?;
         writeln!(f, "agent command:         {}", self.agent_command)?;
         if let Some(model) = &self.agent_model {
             writeln!(f, "agent model:           {model}")?;
@@ -157,6 +210,15 @@ mod tests {
             test: Some("cargo test".to_string()),
             lint: Some("cargo clippy".to_string()),
             agent_model: Some("opus".to_string()),
+            revise_playbook: Some("revise".to_string()),
+            revise_checks: checks(&[("ci green", "gh pr checks {task}")]),
+            auto_merge: "low".to_string(),
+            human_paths: vec!["migrations/**".to_string(), "infra/**".to_string()],
+            human_checks: checks(&[("coverage", "scripts/coverage-kept")]),
+            bots: vec!["renovate".to_string()],
+            max_rounds: 5,
+            poll_secs: 30,
+            merge_method: Some("squash".to_string()),
             ..undeclared()
         };
 
@@ -168,14 +230,23 @@ mod tests {
              building playbook:     building\n\
              verification playbook: verification\n\
              publishing playbook:   publishing\n\
+             revise playbook:       revise\n\
              planning check:  plan validates: openspec validate {task}\n\
              building check:  tasks done: scripts/tasks-done {task}\n\
              verification check:  no todos: ! grep -r TODO src\n\
              publishing check:  ci green: gh pr checks {task}\n\
              publishing check:  a: true\n\
+             revise check:  ci green: gh pr checks {task}\n\
              build:                 cargo build\n\
              test:                  cargo test\n\
              lint:                  cargo clippy\n\
+             auto merge:            low\n\
+             human paths:           migrations/**, infra/**\n\
+             human check:  coverage: scripts/coverage-kept\n\
+             bots:                  renovate\n\
+             max rounds:            5\n\
+             poll:                  30 seconds\n\
+             merge method:          squash\n\
              agent command:         claude\n\
              agent model:           opus\n\
              agent timeout:         60 minutes\n\
@@ -233,9 +304,14 @@ mod tests {
              building playbook:     (not declared)\n\
              verification playbook: (not declared)\n\
              publishing playbook:   (not declared)\n\
+             revise playbook:       (not declared)\n\
              build:                 (not declared)\n\
              test:                  (not declared)\n\
              lint:                  (not declared)\n\
+             auto merge:            never\n\
+             max rounds:            3\n\
+             poll:                  60 seconds\n\
+             merge method:          (the repository's first)\n\
              agent command:         claude\n\
              agent timeout:         60 minutes\n\
              agent may use:         Read\n\
@@ -271,9 +347,14 @@ mod tests {
              building playbook:     (not declared)\n\
              verification playbook: (not declared)\n\
              publishing playbook:   (not declared)\n\
+             revise playbook:       (not declared)\n\
              build:                 (not declared)\n\
              test:                  (not declared)\n\
              lint:                  (not declared)\n\
+             auto merge:            never\n\
+             max rounds:            3\n\
+             poll:                  60 seconds\n\
+             merge method:          (the repository's first)\n\
              agent command:         claude\n\
              agent timeout:         60 minutes\n\
              agent may use:         \n\
@@ -308,6 +389,15 @@ mod tests {
             agent_timeout_minutes: 60,
             agent_allowed_tools: vec!["Read".to_string(), "Bash(cargo *)".to_string()],
             phase_agents: every_phase(default_agent()),
+            revise_playbook: None,
+            revise_checks: IndexMap::new(),
+            auto_merge: "never".to_string(),
+            human_paths: vec![],
+            human_checks: IndexMap::new(),
+            bots: vec![],
+            max_rounds: 3,
+            poll_secs: 60,
+            merge_method: None,
         }
     }
 

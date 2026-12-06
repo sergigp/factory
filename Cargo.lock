@@ -1101,6 +1101,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "deunicode",
+ "glob",
  "indexmap 2.14.2",
  "libc",
  "serde",

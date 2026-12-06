@@ -40,7 +40,26 @@ pub enum Command {
         /// done, plan-gap or needs-human.
         outcome: String,
         reason: Option<String>,
+        /// The pull request's risk, with done in publishing or revise.
+        #[serde(default)]
+        risk: RiskInput,
     },
+    /// Read the pull request of a task in review or merging and act on it.
+    Watch { task: String },
+    /// Record what a revise agent did with a comment of the pull request.
+    Comment {
+        task: String,
+        comment: String,
+        outcome: CommentOutcomeInput,
+    },
+    /// Set the merge route of a task: auto or human.
+    Route {
+        task: String,
+        route: String,
+        reason: Option<String>,
+    },
+    /// Approve the pull request of a task in review with an `/approve` comment.
+    Approve { task: String },
     /// Act on the reported outcome: check the gate and move the task.
     Advance { task: String },
     /// Ask a human something.
@@ -86,9 +105,33 @@ impl Command {
             | Self::FindingFixed { task, .. }
             | Self::Title { task }
             | Self::Edit { task, .. }
-            | Self::Attach { task, .. } => Some(task),
+            | Self::Attach { task, .. }
+            | Self::Watch { task }
+            | Self::Comment { task, .. }
+            | Self::Route { task, .. }
+            | Self::Approve { task } => Some(task),
         }
     }
+}
+
+/// The risk flags of `factory report`, as typed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RiskInput {
+    pub complexity: Option<String>,
+    pub complexity_reason: Option<String>,
+    pub deploy_steps: bool,
+    pub manual_rollback: bool,
+}
+
+/// The outcome of a comment as a revise agent records it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentOutcomeInput {
+    /// done, question, follow-up or finding.
+    pub outcome: String,
+    pub note: String,
+    pub reply: Option<String>,
+    pub finding: Option<String>,
+    pub question: Option<String>,
 }
 
 /// The answer to one question, by the question's id (`Q1`).
@@ -130,4 +173,44 @@ pub struct FindingInput {
     pub risk: Option<String>,
     /// fix, leave or plan.
     pub recommendation: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_name_the_task_of_a_command_only_if_it_has_one() {
+        let commands = [
+            Command::Init,
+            Command::Add {
+                description: "Add due dates".to_string(),
+                slug: None,
+            },
+            Command::Watch {
+                task: "add-due-dates".to_string(),
+            },
+            Command::Route {
+                task: "add-due-dates".to_string(),
+                route: "human".to_string(),
+                reason: None,
+            },
+            Command::Approve {
+                task: "add-due-dates".to_string(),
+            },
+        ];
+
+        let named = commands.each_ref().map(Command::task);
+
+        assert_eq!(
+            named,
+            [
+                None,
+                None,
+                Some("add-due-dates"),
+                Some("add-due-dates"),
+                Some("add-due-dates")
+            ]
+        );
+    }
 }

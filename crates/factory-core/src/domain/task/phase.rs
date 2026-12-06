@@ -16,7 +16,11 @@ pub enum Phase {
     Building,
     Verification,
     Publishing,
-    Published,
+    /// Tasks saved before review existed say `published`.
+    #[serde(alias = "published")]
+    Review,
+    Revise,
+    Merging,
     Closed,
     Cancelled,
 }
@@ -24,14 +28,16 @@ pub enum Phase {
 impl Phase {
     /// Every phase in the order a task goes through them, with cancelled,
     /// which is outside the sequence, last.
-    pub const ALL: [Phase; 9] = [
+    pub const ALL: [Phase; 11] = [
         Phase::Backlog,
         Phase::Planning,
         Phase::ReadyToBuild,
         Phase::Building,
         Phase::Verification,
         Phase::Publishing,
-        Phase::Published,
+        Phase::Review,
+        Phase::Revise,
+        Phase::Merging,
         Phase::Closed,
         Phase::Cancelled,
     ];
@@ -44,7 +50,9 @@ impl Phase {
             Phase::Building => "building",
             Phase::Verification => "verification",
             Phase::Publishing => "publishing",
-            Phase::Published => "published",
+            Phase::Review => "review",
+            Phase::Revise => "revise",
+            Phase::Merging => "merging",
             Phase::Closed => "closed",
             Phase::Cancelled => "cancelled",
         }
@@ -64,7 +72,8 @@ impl Phase {
             (Phase::Building, Outcome::PlanGap) => Some(Phase::Planning),
             (Phase::Verification, Outcome::Done) => Some(Phase::Publishing),
             (Phase::Verification, Outcome::PlanGap) => Some(Phase::Planning),
-            (Phase::Publishing, Outcome::Done) => Some(Phase::Published),
+            (Phase::Publishing, Outcome::Done) => Some(Phase::Review),
+            (Phase::Revise, Outcome::Done) => Some(Phase::Review),
             _ => None,
         }
     }
@@ -73,7 +82,7 @@ impl Phase {
     /// without an outcome, before the task is blocked.
     pub fn round_cap(self) -> Option<u32> {
         match self {
-            Phase::Planning | Phase::Building | Phase::Verification => Some(2),
+            Phase::Planning | Phase::Building | Phase::Verification | Phase::Revise => Some(2),
             Phase::Publishing => Some(1),
             _ => None,
         }
@@ -82,7 +91,11 @@ impl Phase {
     pub fn accepts_needs_human(self) -> bool {
         matches!(
             self,
-            Phase::Planning | Phase::Building | Phase::Verification | Phase::Publishing
+            Phase::Planning
+                | Phase::Building
+                | Phase::Verification
+                | Phase::Publishing
+                | Phase::Revise
         )
     }
 
@@ -91,8 +104,22 @@ impl Phase {
     pub fn has_playbook(self) -> bool {
         matches!(
             self,
-            Phase::Planning | Phase::Building | Phase::Verification | Phase::Publishing
+            Phase::Planning
+                | Phase::Building
+                | Phase::Verification
+                | Phase::Publishing
+                | Phase::Revise
         )
+    }
+
+    /// Whether an agent reports the pull request's risk with `done`.
+    pub fn reports_risk(self) -> bool {
+        matches!(self, Phase::Publishing | Phase::Revise)
+    }
+
+    /// Whether the factory watches the task's pull request.
+    pub fn watches_pull_request(self) -> bool {
+        matches!(self, Phase::Review | Phase::Merging)
     }
 
     pub fn is_terminal(self) -> bool {
@@ -115,21 +142,9 @@ impl fmt::Display for Phase {
 mod tests {
     use super::*;
 
-    const PHASES: [Phase; 9] = [
-        Phase::Backlog,
-        Phase::Planning,
-        Phase::ReadyToBuild,
-        Phase::Building,
-        Phase::Verification,
-        Phase::Publishing,
-        Phase::Published,
-        Phase::Closed,
-        Phase::Cancelled,
-    ];
-
     #[test]
     fn it_should_allow_only_the_transitions_in_the_table() {
-        let transitions: Vec<(Phase, Outcome, Phase)> = PHASES
+        let transitions: Vec<(Phase, Outcome, Phase)> = Phase::ALL
             .iter()
             .flat_map(|phase| {
                 Outcome::ALL
@@ -146,14 +161,15 @@ mod tests {
                 (Phase::Building, Outcome::PlanGap, Phase::Planning),
                 (Phase::Verification, Outcome::Done, Phase::Publishing),
                 (Phase::Verification, Outcome::PlanGap, Phase::Planning),
-                (Phase::Publishing, Outcome::Done, Phase::Published),
+                (Phase::Publishing, Outcome::Done, Phase::Review),
+                (Phase::Revise, Outcome::Done, Phase::Review),
             ]
         );
     }
 
     #[test]
     fn it_should_cap_rounds_only_where_an_agent_works() {
-        let caps: Vec<(Phase, u32)> = PHASES
+        let caps: Vec<(Phase, u32)> = Phase::ALL
             .iter()
             .filter_map(|phase| phase.round_cap().map(|cap| (*phase, cap)))
             .collect();
@@ -164,7 +180,8 @@ mod tests {
                 (Phase::Planning, 2),
                 (Phase::Building, 2),
                 (Phase::Verification, 2),
-                (Phase::Publishing, 1)
+                (Phase::Publishing, 1),
+                (Phase::Revise, 2)
             ]
         );
     }

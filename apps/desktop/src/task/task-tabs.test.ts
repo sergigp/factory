@@ -49,7 +49,7 @@ it("should open on the overview if anything else waits on you", () => {
 });
 
 it("should open on the overview if nothing waits on you", () => {
-  const needs: Need[] = ["start", "agent", "merge", "queued", "paused", "limited", "nothing"];
+  const needs: Need[] = ["start", "agent", "review", "approve", "merging", "queued", "paused", "limited", "nothing"];
 
   expect(needs.map((need) => openingTab(need, ALL))).toEqual(needs.map(() => "overview"));
 });

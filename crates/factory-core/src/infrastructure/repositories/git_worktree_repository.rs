@@ -3,6 +3,7 @@ use std::path::Path;
 use anyhow::{Context, bail};
 
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::rebase_stopped::RebaseStopped;
 use crate::domain::worktree::worktree::Worktree;
 use crate::domain::worktree::worktree_state::WorktreeState;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -18,6 +19,11 @@ pub trait WorktreeRepository: Send + Sync {
     fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()>;
     /// Removes the worktree with whatever is in it, and keeps the branch.
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()>;
+    /// Fetches `origin <base>` and rebases the branch onto `origin/<base>`;
+    /// aborts and fails on a conflict; fails on uncommitted files.
+    fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()>;
+    /// `git push --force-with-lease origin <slug>`.
+    fn push(&self, worktree: &Worktree) -> anyhow::Result<()>;
 }
 
 /// Keeps each task's worktree under the factory's worktrees directory.
@@ -86,6 +92,48 @@ impl WorktreeRepository for GitWorktreeRepository {
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()> {
         self.remove_worktree(slug, true)
     }
+
+    fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        let path = self.paths.worktree(&worktree.slug);
+        let status = git_in(&path, &["status", "--porcelain"])?;
+        let uncommitted = status.lines().filter(|line| !line.is_empty()).count();
+        if uncommitted > 0 {
+            return Err(RebaseStopped(format!(
+                "cannot rebase '{}': its worktree has {uncommitted} uncommitted file(s)",
+                worktree.slug
+            ))
+            .into());
+        }
+        let base = worktree.base_branch.as_str();
+        git_in(&path, &["fetch", "origin", base])?;
+        let onto = format!("origin/{base}");
+        if let Err(stopped) = git_in(&path, &["rebase", &onto]) {
+            git_in(&path, &["rebase", "--abort"])
+                .context("could not abort the rebase that stopped")?;
+            return Err(RebaseStopped(format!("{stopped:#}")).into());
+        }
+        Ok(())
+    }
+
+    fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        let path = self.paths.worktree(&worktree.slug);
+        let pushed = git_in(
+            &path,
+            &[
+                "push",
+                "--force-with-lease",
+                "origin",
+                worktree.slug.as_str(),
+            ],
+        );
+        match pushed {
+            Ok(_) => Ok(()),
+            Err(refused) if refused.to_string().contains("[rejected]") => {
+                Err(RebaseStopped(format!("{refused:#}")).into())
+            }
+            Err(failed) => Err(failed),
+        }
+    }
 }
 
 impl GitWorktreeRepository {
@@ -144,6 +192,12 @@ pub struct InMemoryWorktreeRepository {
     branches: std::sync::Mutex<Vec<TaskSlug>>,
     /// Why removing a worktree fails, if it does.
     failing_removal: Option<String>,
+    /// Why rebasing stops, if it does.
+    failing_rebase: Option<String>,
+    /// Why fetching the base fails, if it does.
+    failing_fetch: Option<String>,
+    rebased: std::sync::Mutex<Vec<TaskSlug>>,
+    pushed: std::sync::Mutex<Vec<TaskSlug>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -153,7 +207,38 @@ impl InMemoryWorktreeRepository {
             worktrees: std::sync::Mutex::new(vec![]),
             branches: std::sync::Mutex::new(vec![]),
             failing_removal: None,
+            failing_rebase: None,
+            failing_fetch: None,
+            rebased: std::sync::Mutex::new(vec![]),
+            pushed: std::sync::Mutex::new(vec![]),
         }
+    }
+
+    /// `rebase` stops with `problem`, as on a conflict.
+    pub fn failing_rebase(self, problem: &str) -> Self {
+        Self {
+            failing_rebase: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// `rebase` fails with `problem` before it starts, as when the base
+    /// cannot be fetched.
+    pub fn failing_fetch(self, problem: &str) -> Self {
+        Self {
+            failing_fetch: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// The branches rebased, in order.
+    pub fn rebased(&self) -> Vec<TaskSlug> {
+        self.rebased.lock().unwrap().clone()
+    }
+
+    /// The branches pushed, in order.
+    pub fn pushed(&self) -> Vec<TaskSlug> {
+        self.pushed.lock().unwrap().clone()
     }
 
     pub fn with(worktree: Worktree, uncommitted_files: u32, commits_ahead: u32) -> Self {
@@ -166,7 +251,24 @@ impl InMemoryWorktreeRepository {
         Self {
             branches: std::sync::Mutex::new(vec![worktree.slug.clone()]),
             worktrees: std::sync::Mutex::new(vec![(worktree, state)]),
-            failing_removal: None,
+            ..Self::empty()
+        }
+    }
+
+    /// Every worktree held has its branch at `head`.
+    pub fn at_head(self, head: &str) -> Self {
+        let worktrees = (self.worktrees.into_inner().unwrap().into_iter())
+            .map(|(worktree, state)| {
+                let state = WorktreeState {
+                    head: head.to_string(),
+                    ..state
+                };
+                (worktree, state)
+            })
+            .collect();
+        Self {
+            worktrees: std::sync::Mutex::new(worktrees),
+            ..self
         }
     }
 
@@ -246,6 +348,22 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
 
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()> {
         self.remove(slug)
+    }
+
+    fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        if let Some(problem) = &self.failing_fetch {
+            bail!("{problem}");
+        }
+        if let Some(problem) = &self.failing_rebase {
+            return Err(RebaseStopped(problem.clone()).into());
+        }
+        self.rebased.lock().unwrap().push(worktree.slug.clone());
+        Ok(())
+    }
+
+    fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        self.pushed.lock().unwrap().push(worktree.slug.clone());
+        Ok(())
     }
 }
 
@@ -410,6 +528,162 @@ mod tests {
             ),
             (false, true)
         );
+    }
+
+    #[test]
+    fn it_should_rebase_a_branch_onto_its_fetched_base_and_push_it() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+        advance_origin_main(&dir, &[("one.txt", "1\n"), ("two.txt", "2\n")]);
+
+        repository.rebase(&worktree()).unwrap();
+        repository.push(&worktree()).unwrap();
+
+        let on_top = git_in(&path, &["log", "--format=%s", "origin/main..HEAD"]).unwrap();
+        let pushed = git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap();
+        assert_eq!(
+            (
+                on_top,
+                git_in(
+                    &path,
+                    &["merge-base", "--is-ancestor", "origin/main", "HEAD"]
+                )
+                .is_ok(),
+                pushed.trim().to_string()
+            ),
+            ("change\n".to_string(), true, head_of(&path))
+        );
+    }
+
+    #[test]
+    fn it_should_abort_a_rebase_that_conflicts() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "README.md", "the task's line\n");
+        let before = head_of(&path);
+        let pushed_before = git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap();
+        advance_origin_main(&dir, &[("README.md", "main's line\n")]);
+
+        let rebased = repository.rebase(&worktree());
+
+        assert_eq!(
+            (
+                rebased.is_err(),
+                head_of(&path),
+                git_in(&path, &["status", "--porcelain"]).unwrap(),
+                git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap()
+            ),
+            (true, before, String::new(), pushed_before)
+        );
+    }
+
+    #[test]
+    fn it_should_refuse_to_rebase_a_worktree_with_uncommitted_files() {
+        let (dir, _origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+        std::fs::write(path.join("draft.txt"), "wip\n").unwrap();
+
+        assert_eq!(
+            repository
+                .rebase(&worktree())
+                .map_err(|problem| problem.to_string()),
+            Err(
+                "cannot rebase 'add-due-dates': its worktree has 1 uncommitted file(s)".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_tell_a_stopped_rebase_from_a_failed_fetch() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "README.md", "the task's line\n");
+        advance_origin_main(&dir, &[("README.md", "main's line\n")]);
+        let conflicting = repository.rebase(&worktree());
+        std::fs::write(path.join("draft.txt"), "wip\n").unwrap();
+        let uncommitted = repository.rebase(&worktree());
+        std::fs::remove_file(path.join("draft.txt")).unwrap();
+        std::fs::remove_dir_all(&origin).unwrap();
+        let unfetched = repository.rebase(&worktree());
+
+        let stopped = |result: anyhow::Result<()>| result.map_err(|e| e.is::<RebaseStopped>());
+        assert_eq!(
+            [conflicting, uncommitted, unfetched].map(stopped),
+            [Err(true), Err(true), Err(false)]
+        );
+    }
+
+    #[test]
+    fn it_should_tell_a_push_refused_by_its_lease_from_one_that_failed() {
+        let (dir, origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+        let other = dir.home().join("other");
+        let other_path = other.to_string_lossy().into_owned();
+        let origin_path = origin.to_string_lossy().into_owned();
+        git_in(
+            &dir.home(),
+            &["clone", "--quiet", &origin_path, &other_path],
+        )
+        .unwrap();
+        git_in(&other, &["checkout", "--quiet", "add-due-dates"]).unwrap();
+        std::fs::write(other.join("theirs.txt"), "theirs\n").unwrap();
+        commit_all(&other);
+        git_in(&other, &["push", "--quiet", "origin", "add-due-dates"]).unwrap();
+        std::fs::write(path.join("ours.txt"), "ours\n").unwrap();
+        commit_all(&path);
+
+        let pushed = repository.push(&worktree());
+        std::fs::remove_dir_all(&origin).unwrap();
+        let unreachable = repository.push(&worktree());
+
+        let stopped = |result: anyhow::Result<()>| result.map_err(|e| e.is::<RebaseStopped>());
+        assert_eq!([pushed, unreachable].map(stopped), [Err(true), Err(false)]);
+    }
+
+    /// A repository whose `origin` is a bare repository next to it, with
+    /// `main` pushed, and an identity for the commits a rebase makes.
+    fn with_origin() -> (TestFactoryDir, std::path::PathBuf) {
+        let dir = repository_dir();
+        let root = dir.paths().root().to_path_buf();
+        let origin = dir.home().join("origin.git");
+        std::fs::create_dir_all(dir.home()).unwrap();
+        let origin_path = origin.to_string_lossy().into_owned();
+        git_in(&root, &["init", "--quiet", "--bare", &origin_path]).unwrap();
+        git_in(&root, &["config", "user.name", "test"]).unwrap();
+        git_in(&root, &["config", "user.email", "test@example.test"]).unwrap();
+        git_in(&root, &["config", "commit.gpgsign", "false"]).unwrap();
+        git_in(&root, &["remote", "add", "origin", &origin_path]).unwrap();
+        git_in(&root, &["push", "--quiet", "origin", "main"]).unwrap();
+        (dir, origin)
+    }
+
+    /// The task's worktree with one commit writing `file`, pushed to
+    /// `origin`.
+    fn task_committed(
+        repository: &GitWorktreeRepository,
+        dir: &TestFactoryDir,
+        file: &str,
+        content: &str,
+    ) -> std::path::PathBuf {
+        repository.create(&worktree()).unwrap();
+        let path = dir.paths().worktree(&slug());
+        std::fs::write(path.join(file), content).unwrap();
+        commit_all(&path);
+        git_in(&path, &["push", "--quiet", "origin", "add-due-dates"]).unwrap();
+        path
+    }
+
+    /// Commits `files` on `main` and pushes it, as others merging would.
+    fn advance_origin_main(dir: &TestFactoryDir, files: &[(&str, &str)]) {
+        let root = dir.paths().root().to_path_buf();
+        for (file, content) in files {
+            std::fs::write(root.join(file), content).unwrap();
+            commit_all(&root);
+        }
+        git_in(&root, &["push", "--quiet", "origin", "main"]).unwrap();
     }
 
     fn slug() -> TaskSlug {

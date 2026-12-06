@@ -3,6 +3,7 @@ use std::sync::Arc;
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::outcome::Outcome;
+use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -32,6 +33,7 @@ pub trait OutcomeReporterApi: Send + Sync {
         slug: &TaskSlug,
         outcome: Outcome,
         note: Option<String>,
+        risk: Option<RiskReport>,
     ) -> Result<Task, TaskError>;
 }
 
@@ -41,11 +43,12 @@ impl OutcomeReporterApi for OutcomeReporter {
         slug: &TaskSlug,
         outcome: Outcome,
         note: Option<String>,
+        risk: Option<RiskReport>,
     ) -> Result<Task, TaskError> {
         let reported = self
             .finder
             .find(slug)?
-            .report(outcome, note, self.clock.now())?;
+            .report(outcome, note, risk, self.clock.now())?;
         self.tasks.save(&reported)?;
         Ok(reported)
     }

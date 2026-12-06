@@ -35,7 +35,10 @@ mod tests {
         task_repository(&dir, &[task_in(Phase::Verification)]);
         let existing = finding("F1", FindingStatus::Fixed);
         let findings = finding_repository(&dir, std::slice::from_ref(&existing));
-        let expected = finding("F2", FindingStatus::NeedsDecision);
+        let expected = Finding {
+            asked_human: true,
+            ..finding("F2", FindingStatus::NeedsDecision)
+        };
 
         let response = run(&client(&dir), SLUG.to_string(), needing_a_decision());
 

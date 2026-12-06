@@ -8,6 +8,7 @@ use crate::views::attachment_view::AttachmentView;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
+use crate::views::route_view::RouteView;
 
 /// The narrowest the slug column of a task list gets.
 const SLUG_COLUMN: usize = 32;
@@ -85,6 +86,28 @@ pub struct TaskView {
     pub problem: Option<String>,
     pub next_steps: Vec<String>,
     pub updated_at: String,
+    /// Whether the pull request merges alone, and why not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteView>,
+    /// The highest complexity ever reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub complexity: Option<String>,
+    #[serde(default)]
+    pub revise_rounds: u32,
+    /// The revise rounds allowed before the task waits for a person; only
+    /// in review and revise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_round_cap: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revise_reasons: Vec<String>,
+    /// What a task in review waits for: checks, mergeability or approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<String>,
+    /// How many comments of the pull request wait for an outcome.
+    #[serde(default)]
+    pub comments_waiting: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up_of: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,7 +122,22 @@ pub struct TaskListView {
 
 impl From<Task> for TaskView {
     fn from(task: Task) -> Self {
+        let complexity = task
+            .highest_complexity()
+            .map(|complexity| complexity.as_str().to_string());
         Self {
+            route: task.route.clone().map(RouteView::from),
+            complexity,
+            revise_rounds: task.revise_rounds,
+            review_round_cap: None,
+            revise_reasons: task
+                .revise_reasons
+                .iter()
+                .map(|reason| reason.as_str().to_string())
+                .collect(),
+            waiting_for: task.waiting_for.map(|wait| wait.as_str().to_string()),
+            comments_waiting: 0,
+            follow_up_of: task.follow_up_of.as_ref().map(ToString::to_string),
             next_steps: task.next_steps(),
             failed_checks: task.failed_checks(),
             problem: None,
@@ -219,6 +257,20 @@ impl fmt::Display for TaskView {
         if let Some(problem) = &self.playbook_problem {
             writeln!(f, "  playbook:     none, the phase cannot run: {problem}")?;
         }
+        if let Some(route) = &self.route {
+            match route.reasons.is_empty() {
+                true => writeln!(f, "  route:        {}", route.kind)?,
+                false => writeln!(
+                    f,
+                    "  route:        {} ({})",
+                    route.kind,
+                    route.reasons.join("; ")
+                )?,
+            }
+        }
+        if let Some(wait) = &self.waiting_for {
+            writeln!(f, "  waiting for:  {wait}")?;
+        }
         writeln!(f, "  waits on:     {}", self.waits_on)?;
         match (self.agent_running, &self.agent_started_at) {
             (true, Some(at)) => writeln!(f, "  agent:        running since {at}")?,
@@ -287,6 +339,33 @@ mod tests {
             "add-due-dates  [building]\n\
              \x20 description:  Add due dates\n\
              \x20 waits on:     agent\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_route_and_what_review_waits_for() {
+        let view = TaskView {
+            phase: "review".to_string(),
+            branch: None,
+            round_cap: None,
+            next_steps: vec![],
+            waits_on: "human".to_string(),
+            route: Some(RouteView {
+                kind: "human".to_string(),
+                reasons: vec!["touches migrations/0003_due.sql (migrations/**)".to_string()],
+                set_by_person: false,
+            }),
+            waiting_for: Some("approval".to_string()),
+            ..task()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  [review]\n\
+             \x20 description:  Add due dates\n\
+             \x20 route:        human (touches migrations/0003_due.sql (migrations/**))\n\
+             \x20 waiting for:  approval\n\
+             \x20 waits on:     human\n"
         );
     }
 

@@ -1,14 +1,29 @@
 #!/usr/bin/env node
 // `gh` for the factory and its agents: logged in, and keeping the pull
 // requests in `$E2E_STATE/pulls/<branch>.json` instead of on GitHub. A test
-// merges one by changing its state there (`merge` in helpers/factory.js).
+// merges one, comments on it or approves it by changing it there (see
+// helpers/factory.js). The head of a pull request is its branch's, read
+// from the repository `gh` runs in. Every call is logged to
+// `$E2E_STATE/gh.log`, one JSON array of arguments per line.
 //
 //   gh auth status
 //   gh pr create --head <branch> --title <title> [--body <body>]
-//   gh pr view <branch> --json url,state
+//   gh pr view <branch> --json <fields>
 //   gh pr close <url>
+//   gh pr merge <url> --squash|--merge|--rebase --match-head-commit <sha>
+//   gh pr edit <url> --add-label <label> --remove-label <label>
+//   gh pr comment <url> --body <body>
+//   gh label create <label> --force
+//   gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed
+//   gh api repos/{owner}/{repo}/compare/<base>...<head>
+//   gh api repos/{owner}/{repo}/pulls/<n>/reviews?per_page=100 --paginate --jq .[]
+//   gh api repos/{owner}/{repo}/pulls/<n>/comments?per_page=100 --paginate --jq .[]
+//   gh api repos/{owner}/{repo}/issues/<n>/comments?per_page=100 --paginate --jq .[]
+//   gh api repos/{owner}/{repo}/pulls/<n>/files?per_page=100 --paginate --jq .[]
+//   gh api --method POST repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body=<body>
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const STATE = process.env.E2E_STATE
@@ -17,38 +32,181 @@ if (!STATE) {
   process.exit(2)
 }
 const PULLS = join(STATE, 'pulls')
-const [command, sub, ...rest] = process.argv.slice(2)
+/** Who `gh` is logged in as: the factory's own comments are by them. */
+const LOGIN = 'e2e'
+const args = process.argv.slice(2)
+const [command, sub, ...rest] = args
+appendFileSync(join(STATE, 'gh.log'), `${JSON.stringify(args)}\n`)
 
 if (command === 'auth' && sub === 'status') {
-  console.log('Logged in to github.com as e2e')
+  console.log(`Logged in to github.com as ${LOGIN}`)
 } else if (command === 'pr' && sub === 'create') {
   const branch = flag(rest, '--head')
   mkdirSync(PULLS, { recursive: true })
   const number = readdirSync(PULLS).length + 1
-  const pull = { url: `https://github.com/example/todo-cli/pull/${number}`, state: 'OPEN', title: flag(rest, '--title') }
-  writeFileSync(join(PULLS, `${branch}.json`), JSON.stringify(pull))
+  const pull = { url: `https://github.com/example/todo-cli/pull/${number}`, number, state: 'OPEN', title: flag(rest, '--title') }
+  // A test that holds CI gets the pull request with its CI running.
+  const ci = existsSync(join(STATE, 'ci-running')) ? { checks: [{ name: 'ci', status: 'IN_PROGRESS' }] } : {}
+  save(branch, { ...pull, ...ci })
   console.log(pull.url)
 } else if (command === 'pr' && sub === 'view') {
-  const file = join(PULLS, `${rest[0]}.json`)
-  if (!existsSync(file)) {
-    console.error(`no pull requests found for branch "${rest[0]}"`)
+  const branch = rest[0]
+  if (!existsSync(fileOf(branch))) {
+    console.error(`no pull requests found for branch "${branch}"`)
     process.exit(1)
   }
-  const { url, state } = JSON.parse(readFileSync(file, 'utf8'))
-  console.log(JSON.stringify({ url, state }))
+  console.log(JSON.stringify(view(branch, load(branch))))
 } else if (command === 'pr' && sub === 'close') {
-  for (const name of existsSync(PULLS) ? readdirSync(PULLS) : []) {
-    const pull = JSON.parse(readFileSync(join(PULLS, name), 'utf8'))
-    if (pull.url === rest[0]) {
-      writeFileSync(join(PULLS, name), JSON.stringify({ ...pull, state: 'CLOSED' }))
+  change(byUrl(rest[0]), (pull) => ({ ...pull, state: 'CLOSED' }))
+} else if (command === 'pr' && sub === 'merge') {
+  const branch = byUrl(rest[0])
+  const head = headOf(branch, load(branch))
+  const expected = flag(rest, '--match-head-commit')
+  if (expected && expected !== head) {
+    console.error(`Head branch was modified. Review and try the merge again.`)
+    process.exit(1)
+  }
+  const method = rest.find((arg) => ['--squash', '--merge', '--rebase'].includes(arg))
+  change(branch, (pull) => ({ ...pull, state: 'MERGED', head, merged_with: method?.slice(2) }))
+} else if (command === 'pr' && sub === 'edit') {
+  const add = flag(rest, '--add-label')
+  const remove = flag(rest, '--remove-label')
+  change(byUrl(rest[0]), (pull) => ({ ...pull, labels: [...(pull.labels ?? []).filter((label) => label !== remove && label !== add), add] }))
+} else if (command === 'pr' && sub === 'comment') {
+  const branch = byUrl(rest[0])
+  const id = nextId(branch)
+  const comment = { id, user: { login: LOGIN, type: 'User' }, body: flag(rest, '--body'), created_at: new Date().toISOString() }
+  change(branch, (pull) => ({ ...pull, conversation: [...(pull.conversation ?? []), comment] }))
+  console.log(`${rest[0]}#issuecomment-${id}`)
+} else if (command === 'label' && sub === 'create') {
+  // Labels exist as soon as a pull request carries them.
+} else if (command === 'repo' && sub === 'view') {
+  console.log(JSON.stringify({ squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true }))
+} else if (command === 'api' && sub === '--method') {
+  // A reply in an inline thread: POST …/pulls/<n>/comments/<id>/replies -f body=<body>
+  const path = rest[1]
+  const found = /pulls\/(\d+)\/comments\/(\d+)\/replies$/.exec(path)
+  if (!found) {
+    unknown()
+  }
+  const branch = byNumber(Number(found[1]))
+  const parent = (load(branch).inline ?? []).find((comment) => comment.id === Number(found[2]))
+  const id = nextId(branch)
+  const body = flag(rest, '-f').replace(/^body=/, '')
+  const reply = { id, user: { login: LOGIN, type: 'User' }, path: parent?.path ?? '', line: parent?.line, body, created_at: new Date().toISOString() }
+  change(branch, (pull) => ({ ...pull, inline: [...(pull.inline ?? []), reply] }))
+  console.log(JSON.stringify({ id }))
+} else if (command === 'api') {
+  const path = sub
+  const compare = /compare\/[^.]+\.\.\.(\S+)$/.exec(path)
+  const listed = /(pulls|issues)\/(\d+)\/(reviews|comments|files)/.exec(path)
+  if (compare) {
+    console.log(JSON.stringify({ behind_by: 0 }))
+  } else if (listed) {
+    const branch = byNumber(Number(listed[2]))
+    const pull = load(branch)
+    const key = listed[3] === 'reviews' ? 'reviews' : listed[1] === 'pulls' ? 'inline' : 'conversation'
+    const items = listed[3] === 'files' ? filesOf(branch).map((filename) => ({ filename })) : (pull[key] ?? [])
+    // `--jq .[]` prints each item of every page on a line of its own.
+    if (flag(rest, '--jq') === '.[]') {
+      items.forEach((item) => console.log(JSON.stringify(item)))
+    } else {
+      console.log(JSON.stringify(items))
     }
+  } else {
+    unknown()
   }
 } else {
-  console.error(`the fake gh does not know: gh ${process.argv.slice(2).join(' ')}`)
+  unknown()
+}
+
+/** What `gh pr view --json` says of a pull request, every field it may be asked. */
+function view(branch, pull) {
+  return {
+    url: pull.url,
+    state: pull.state,
+    headRefOid: headOf(branch, pull),
+    number: pull.number,
+    baseRefName: 'main',
+    mergeable: pull.mergeable ?? 'MERGEABLE',
+    labels: (pull.labels ?? []).map((name) => ({ name })),
+    statusCheckRollup: pull.checks ?? [],
+    commits: [{ committedDate: committedAt(branch) }],
+  }
+}
+
+/** The branch's head commit, or the one it had when it was merged and deleted. */
+function headOf(branch, pull) {
+  return git('rev-parse', `refs/heads/${branch}`) ?? pull.head ?? ''
+}
+
+function committedAt(branch) {
+  return git('log', '-1', '--format=%cI', `refs/heads/${branch}`) ?? new Date(0).toISOString()
+}
+
+function filesOf(branch) {
+  const files = git('diff', '--name-only', `main...refs/heads/${branch}`)
+  return files ? files.split('\n').filter(Boolean) : []
+}
+
+function git(...gitArgs) {
+  try {
+    return execFileSync('git', gitArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return null
+  }
+}
+
+/** The next id of a comment on the pull request, as GitHub numbers them. */
+function nextId(branch) {
+  const pull = load(branch)
+  const id = pull.next_id ?? 1000
+  save(branch, { ...pull, next_id: id + 1 })
+  return id
+}
+
+function fileOf(branch) {
+  return join(PULLS, `${branch}.json`)
+}
+
+function load(branch) {
+  return JSON.parse(readFileSync(fileOf(branch), 'utf8'))
+}
+
+function save(branch, pull) {
+  writeFileSync(fileOf(branch), JSON.stringify(pull))
+}
+
+function change(branch, transition) {
+  save(branch, transition(load(branch)))
+}
+
+/** The branch of the pull request with `match`. */
+function branchWhere(match, what) {
+  for (const name of existsSync(PULLS) ? readdirSync(PULLS) : []) {
+    const pull = JSON.parse(readFileSync(join(PULLS, name), 'utf8'))
+    if (match(pull)) {
+      return name.replace(/\.json$/, '')
+    }
+  }
+  console.error(`no pull request ${what}`)
   process.exit(1)
 }
 
-function flag(args, name) {
-  const at = args.indexOf(name)
-  return at >= 0 ? args[at + 1] : undefined
+function byUrl(url) {
+  return branchWhere((pull) => pull.url === url, url)
+}
+
+function byNumber(number) {
+  return branchWhere((pull) => pull.number === number, `#${number}`)
+}
+
+function flag(list, name) {
+  const at = list.indexOf(name)
+  return at >= 0 ? list[at + 1] : undefined
+}
+
+function unknown() {
+  console.error(`the fake gh does not know: gh ${args.join(' ')}`)
+  process.exit(1)
 }

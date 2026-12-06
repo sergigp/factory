@@ -7,8 +7,10 @@ use super::agent_settings::AgentSettings;
 use super::commands::Commands;
 use super::declared_mcp_server::DeclaredMcpServer;
 use super::declared_program::DeclaredProgram;
+use super::merging_config::MergingConfig;
 use super::phase_agent_config::PhaseAgentConfig;
 use super::phase_config::PhaseConfig;
+use super::review_config::ReviewConfig;
 use crate::domain::gate::check::Check;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task_slug::TaskSlug;
@@ -48,6 +50,12 @@ pub struct FactoryConfig {
     pub commands: Commands,
     #[serde(default)]
     pub agent: AgentConfig,
+    #[serde(default, skip_serializing_if = "PhaseConfig::is_empty")]
+    pub revise: PhaseConfig,
+    #[serde(default, skip_serializing_if = "ReviewConfig::is_default")]
+    pub review: ReviewConfig,
+    #[serde(default, skip_serializing_if = "MergingConfig::is_default")]
+    pub merging: MergingConfig,
 }
 
 impl FactoryConfig {
@@ -62,6 +70,9 @@ impl FactoryConfig {
             publishing: PhaseConfig::default(),
             commands: Commands::default(),
             agent: AgentConfig::default(),
+            revise: PhaseConfig::default(),
+            review: ReviewConfig::default(),
+            merging: MergingConfig::default(),
         }
     }
 
@@ -81,7 +92,8 @@ impl FactoryConfig {
 
     /// The commands the factory runs before a task may leave the phase:
     /// the ones declared for the phase, then, where code may have changed
-    /// (building and verification), the build, the tests and the lint.
+    /// (building, verification and revise), the build, the tests and the
+    /// lint.
     pub fn checks_for(&self, phase: Phase, slug: &TaskSlug) -> Vec<Check> {
         let declared_for_phase = self
             .phase_config(phase)
@@ -89,7 +101,7 @@ impl FactoryConfig {
             .flat_map(|config| &config.checks)
             .map(|(name, command)| Check::new(name, command));
         let commands = match phase {
-            Phase::Building | Phase::Verification => self.command_checks(),
+            Phase::Building | Phase::Verification | Phase::Revise => self.command_checks(),
             _ => vec![],
         };
         declared_for_phase
@@ -223,6 +235,7 @@ impl FactoryConfig {
             Phase::Building => Some(&self.building),
             Phase::Verification => Some(&self.verification),
             Phase::Publishing => Some(&self.publishing),
+            Phase::Revise => Some(&self.revise),
             _ => None,
         }
     }

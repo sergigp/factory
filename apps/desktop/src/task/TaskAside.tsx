@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { factory } from "../api/current-factory";
-import type { Readiness, Task, TaskDetail } from "../api/factory";
+import { Refusal, type Readiness, type Route, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { approvePlan, sendFeedback, startPlanning } from "../app/moves";
@@ -8,10 +8,11 @@ import { openInEditor } from "../app/open-outside";
 import { clock, fullTime, timeInPhase, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
-import { PublishedActions } from "../board/TaskCard";
+import { OpenPullRequest, PublishedActions } from "../board/TaskCard";
 import { UsageSection } from "./UsageSection";
-import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, reviewStatus, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
 import { isFailed, shortText, type ActivityItem } from "./activity";
+import { RouteSection } from "./RouteSection";
 import { PhasePath } from "./PhasePath";
 import { TaskImages } from "./TaskImages";
 
@@ -45,6 +46,12 @@ export function TaskAside({
     <aside className="split-aside">
       <PhaseSection detail={detail} readiness={readiness} queued={queued} />
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
+      {need === "blocked" && task.phase === "merging" && (
+        <Move tone={tone} title="Your move">
+          <p>{task.blocked}</p>
+          <PublishedActions task={task} />
+        </Move>
+      )}
       {need === "start" && (
         <Move tone={tone} title="Your move">
           <button
@@ -94,12 +101,30 @@ export function TaskAside({
           <MissingItems readiness={readiness} />
         </Move>
       )}
-      {need === "merge" && (
-        <Move tone={tone} title="Your move">
-          <p>Review and merge the pull request on GitHub, then close the task.</p>
-          <PublishedActions task={task} />
+      {need === "review" && (
+        <Move tone={tone} title="In review">
+          <p>{reviewStatus(task.waiting_for)}</p>
+          <OpenPullRequest task={task} />
+          <button type="button" className="button" onClick={() => app.act(() => factory.run(app.project, task.slug))}>
+            Check now
+          </button>
         </Move>
       )}
+      {need === "approve" && (
+        <Move tone={tone} title="Your move">
+          <p>The pull request is green and needs a person's approval.</p>
+          <button type="button" className="button primary" onClick={() => app.act(() => factory.approve(app.project, task.slug))}>
+            Approve
+          </button>
+          <OpenPullRequest task={task} />
+        </Move>
+      )}
+      {need === "merging" && (
+        <Move tone={tone} title="Merging">
+          <OpenPullRequest task={task} />
+        </Move>
+      )}
+      <Routing task={task} />
 
       <section className="field">
         <h2 className="label">Task</h2>
@@ -173,6 +198,30 @@ function Move({ tone, title, children }: { tone: Tone; title: string; children?:
       {children}
     </section>
   );
+}
+
+/** The route of the task, and the move that switches it. A route the
+ * factory keeps human is an answer, said in passing, not an error. */
+function Routing({ task }: { task: Task }) {
+  const app = useApp();
+  const [busy, setBusy] = useState(false);
+
+  const setRoute = async (kind: Route["kind"]) => {
+    setBusy(true);
+    try {
+      await factory.setRoute(app.project, task.slug, kind);
+    } catch (error) {
+      if (error instanceof Refusal && error.code === "human-route-required") {
+        app.notify(error.message);
+      } else {
+        await app.act(() => Promise.reject(error));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <RouteSection task={task} onSetRoute={setRoute} busy={busy} />;
 }
 
 /** The task's phase as a label, and how long it has been in it. */

@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_ask_in_a_phase_where_no_agent_works() {
         let dir = TestFactoryDir::new();
-        task_repository(&dir, &[task_in(Phase::Published)]);
+        task_repository(&dir, &[task_in(Phase::Review)]);
         let questions = question_repository(&dir, &[]);
 
         let response = run(&client(&dir), SLUG.to_string(), with_options());
@@ -182,7 +182,7 @@ mod tests {
             response,
             Err(CliError::new(
                 "not-askable",
-                "a task in published cannot ask a human: no agent works in that phase"
+                "a task in review cannot ask a human: no agent works in that phase"
             ))
         );
         assert_eq!(questions.list(&slug()).unwrap(), vec![]);

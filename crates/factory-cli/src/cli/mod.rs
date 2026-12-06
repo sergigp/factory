@@ -6,10 +6,13 @@ use clap::{Args, Parser, Subcommand};
 pub mod add;
 pub mod advance;
 pub mod answer;
+pub mod approve;
 pub mod build;
 pub mod cancel;
 pub mod client;
 pub mod close;
+pub mod comment;
+pub mod comments;
 pub mod config;
 pub mod edit;
 pub mod error;
@@ -33,6 +36,7 @@ pub mod question_add;
 pub mod question_list;
 pub mod remove;
 pub mod report;
+pub mod route;
 pub mod run;
 pub mod scheduler;
 pub mod serve;
@@ -136,7 +140,53 @@ pub enum Commands {
         /// Why. Required for needs-human and plan-gap.
         #[arg(long)]
         reason: Option<String>,
+        /// With done in publishing or revise: how hard the pull request is
+        /// to judge, low, medium or high.
+        #[arg(long)]
+        complexity: Option<String>,
+        /// Why the pull request has that complexity. Required with
+        /// --complexity.
+        #[arg(long = "complexity-reason")]
+        complexity_reason: Option<String>,
+        /// The change needs steps when it is deployed.
+        #[arg(long = "deploy-steps")]
+        deploy_steps: bool,
+        /// Undoing the change needs a manual rollback.
+        #[arg(long = "manual-rollback")]
+        manual_rollback: bool,
     },
+    /// Record what you did with a comment of the pull request, in a revise
+    /// round: done, question, follow-up or finding.
+    Comment {
+        task: String,
+        comment_id: String,
+        outcome: String,
+        /// One line on what was done.
+        #[arg(long)]
+        note: String,
+        /// A reply the factory posts in the comment's thread.
+        #[arg(long)]
+        reply: Option<String>,
+        /// The finding a `finding` outcome points at.
+        #[arg(long)]
+        finding: Option<String>,
+        /// The question a `question` outcome points at.
+        #[arg(long)]
+        question: Option<String>,
+    },
+    /// The comments of a task's pull request, with their outcomes.
+    Comments { task: String },
+    /// Set the merge route of a task: auto merges alone, human waits for a
+    /// person's approval.
+    Route {
+        task: String,
+        route: String,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// Approve the pull request of a task in review, with an `/approve`
+    /// comment.
+    Approve { task: String },
     /// Ask the server to start a task's agent now, ahead of the tasks that
     /// wait for one and even if the scheduler is paused. The server drives
     /// the task for as long as the next move is an agent's; this prints
@@ -189,7 +239,7 @@ pub enum Commands {
         #[command(subcommand)]
         command: FindingCommands,
     },
-    /// Close a published task once its pull request is merged: remove its
+    /// Close a task in review once its pull request is merged: remove its
     /// worktree and branch.
     Close { task: String },
     /// Cancel a task: close its pull request and remove its worktree. The

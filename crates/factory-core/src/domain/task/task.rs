@@ -3,6 +3,7 @@ use std::iter::once;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::complexity::Complexity;
 use super::errors::TaskError;
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
@@ -10,10 +11,19 @@ use super::phase::Phase;
 use super::phase_clock::PhaseClock;
 use super::plan_gap::PlanGap;
 use super::report::Report;
+use super::reported_risk::ReportedRisk;
+use super::review_wait::ReviewWait;
+use super::revise_reason::ReviseReason;
+use super::risk_report::RiskReport;
+use super::route::Route;
+use super::route_kind::RouteKind;
 use super::task_description::TaskDescription;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use crate::domain::gate::gate_report::GateReport;
+use crate::domain::pull_request::merge_method::MergeMethod;
+use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
 pub(crate) const GATE_FAILED: &str = "gate failed";
@@ -23,6 +33,7 @@ pub(crate) const AGENT_STALLED: &str = "agent stalled";
 pub(crate) const WORKTREE_MISSING: &str = "worktree missing";
 pub(crate) const ANSWERED: &str = "answered";
 pub(crate) const EDITED: &str = "edited";
+const ROUND_CAP_REACHED: &str = "round cap reached";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -57,6 +68,28 @@ pub struct Task {
     pub history: Vec<HistoryEntry>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Whether the pull request merges alone, decided in review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<Route>,
+    /// Every risk reported with a passed gate, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reported_risks: Vec<ReportedRisk>,
+    /// Revise rounds since the task entered review or a human answered.
+    #[serde(default)]
+    pub revise_rounds: u32,
+    /// The number of the last revise round; never reset, so each round of a
+    /// task has its own number.
+    #[serde(default)]
+    pub revise_round: u32,
+    /// Why the last revise round started.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revise_reasons: Vec<ReviseReason>,
+    /// What a task in review waits for before it can merge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<ReviewWait>,
+    /// The task whose pull request comment this one follows up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up_of: Option<TaskSlug>,
 }
 
 impl Task {
@@ -82,6 +115,13 @@ impl Task {
             }],
             created_at: now,
             updated_at: now,
+            route: None,
+            reported_risks: vec![],
+            revise_rounds: 0,
+            revise_round: 0,
+            revise_reasons: vec![],
+            waiting_for: None,
+            follow_up_of: None,
         }
     }
 
@@ -123,12 +163,16 @@ impl Task {
         self,
         outcome: Outcome,
         note: Option<String>,
+        risk: Option<RiskReport>,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
+        if risk.is_some() && !self.phase.reports_risk() {
+            return Err(TaskError::RiskNotReportable(self.phase));
+        }
         match outcome {
             Outcome::NeedsHuman => self.block(note, now),
-            _ => self.record_report(outcome, note, now),
+            _ => self.record_report(outcome, note, risk, now),
         }
     }
 
@@ -146,7 +190,11 @@ impl Task {
         }
 
         let note = report.note.clone().or_else(|| self.revised_plan_note(to));
-        let moved = self.moved_to(to, report.outcome.as_str(), note, now);
+        let reported_risks = self.reported_risks_with(report.risk.clone(), now);
+        let moved = Self {
+            reported_risks,
+            ..self.moved_to(to, report.outcome.as_str(), note, now)
+        };
         Ok(match report.outcome {
             Outcome::PlanGap => Self {
                 blocked: Some(plan_gap_reason(report.note)),
@@ -166,9 +214,14 @@ impl Task {
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.ensure_blocked()?;
+        let revise_rounds = match self.phase {
+            Phase::Review => 0,
+            _ => self.revise_rounds,
+        };
         Ok(Self {
             blocked: None,
             failed_gates: 0,
+            revise_rounds,
             comment: given(comment).or_else(|| self.comment.clone()),
             ..self.recorded(ANSWERED, answer, now)
         })
@@ -218,7 +271,12 @@ impl Task {
 
     /// The pull request was merged: the task has nothing left to do.
     pub fn close(self, now: DateTime<Utc>) -> Result<Self, TaskError> {
-        self.ensure_phase(Phase::Published, "close")?;
+        if !self.phase.watches_pull_request() {
+            return Err(TaskError::IllegalMove {
+                action: "close",
+                phase: self.phase,
+            });
+        }
         Ok(self.moved_to(Phase::Closed, "closed", None, now))
     }
 
@@ -230,6 +288,180 @@ impl Task {
             });
         }
         Ok(self.moved_to(Phase::Cancelled, "cancelled", None, now))
+    }
+
+    /// A watch found a reason for a revise round; past the round cap the
+    /// task is blocked in review instead.
+    pub fn send_to_revise(
+        self,
+        reasons: Vec<ReviseReason>,
+        max_rounds: u32,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let said = reasons
+            .iter()
+            .map(|reason| reason.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if self.revise_rounds >= max_rounds {
+            let blocked = format!(
+                "round cap reached in review: {} revise round(s); {said}",
+                self.revise_rounds
+            );
+            return Self {
+                waiting_for: None,
+                ..self
+                    .recorded(ROUND_CAP_REACHED, Some(said), now)
+                    .blocked_by(Some(blocked))
+            };
+        }
+        let revise_rounds = self.revise_rounds + 1;
+        let revise_round = self.revise_round + 1;
+        Self {
+            revise_rounds,
+            revise_round,
+            revise_reasons: reasons,
+            waiting_for: None,
+            ..self.moved_to(Phase::Revise, "revise", Some(said), now)
+        }
+    }
+
+    /// The factory brought the branch up to date with its base.
+    pub fn rebased(self, base_branch: &str, now: DateTime<Utc>) -> Self {
+        self.recorded("rebased", Some(format!("onto {base_branch}")), now)
+    }
+
+    /// Records the route; history only when its kind or reasons change.
+    pub fn with_route(self, route: Route, now: DateTime<Utc>) -> Self {
+        let changed = self.route.as_ref().is_none_or(|previous| {
+            previous.kind != route.kind || previous.reasons != route.reasons
+        });
+        let routed = match changed {
+            true => self.recorded(
+                &format!("route {}", route.kind.as_str()),
+                Some(route_note(&route)),
+                now,
+            ),
+            false => self,
+        };
+        Self {
+            route: Some(route),
+            ..routed
+        }
+    }
+
+    /// What the task waits for in review. Not a move: no history, no
+    /// `updated_at`.
+    pub fn await_review(self, wait: Option<ReviewWait>) -> Self {
+        Self {
+            waiting_for: wait,
+            ..self
+        }
+    }
+
+    /// The pull request is ready for its route: the factory merges it.
+    pub fn start_merging(self, note: String, now: DateTime<Utc>) -> Result<Self, TaskError> {
+        self.ensure_phase(Phase::Review, "merge")?;
+        Ok(Self {
+            waiting_for: None,
+            ..self.moved_to(Phase::Merging, "ready to merge", Some(note), now)
+        })
+    }
+
+    /// Back to review: the pull request was not ready any more.
+    pub fn postpone_merge(self, why: String, now: DateTime<Utc>) -> Self {
+        self.moved_to(Phase::Review, "merge postponed", Some(why), now)
+    }
+
+    /// Back to review, blocked: `gh` refused the merge.
+    pub fn fail_merge(self, error: String, now: DateTime<Utc>) -> Self {
+        let blocked = format!("merge failed: {error}");
+        self.moved_to(Phase::Review, "merge failed", Some(error), now)
+            .blocked_by(Some(blocked))
+    }
+
+    /// The factory merged the pull request and cleaned up.
+    pub fn merged(self, method: MergeMethod, now: DateTime<Utc>) -> Self {
+        self.moved_to(
+            Phase::Closed,
+            "merged",
+            Some(method.as_str().to_string()),
+            now,
+        )
+    }
+
+    /// Someone merged the pull request outside the factory.
+    pub fn merged_outside(self, now: DateTime<Utc>) -> Self {
+        self.moved_to(Phase::Closed, "merged outside", None, now)
+    }
+
+    /// Someone closed the pull request without merging it.
+    pub fn pull_request_closed(self, now: DateTime<Utc>) -> Self {
+        self.moved_to(Phase::Closed, "pull request closed", None, now)
+    }
+
+    /// The cleanup after a merge found work that would be lost: the task
+    /// stays in its phase for a person to clean up and close it.
+    pub fn block_cleanup(self, reason: String, now: DateTime<Utc>) -> Self {
+        Self {
+            updated_at: now,
+            ..self.blocked_by(Some(reason))
+        }
+    }
+
+    /// A revise agent recorded the outcome of a comment.
+    pub fn comment_answered(
+        self,
+        id: &CommentId,
+        outcome: CommentOutcomeKind,
+        note: String,
+        follow_up: Option<&TaskSlug>,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let note = match follow_up {
+            Some(follow_up) => format!("{note} (follow-up {follow_up})"),
+            None => note,
+        };
+        self.recorded(&format!("comment {id} {outcome}"), Some(note), now)
+    }
+
+    /// A backlog task made from a comment of `parent`'s pull request.
+    pub fn as_follow_up_of(self, parent: TaskSlug) -> Self {
+        Self {
+            follow_up_of: Some(parent),
+            ..self
+        }
+    }
+
+    /// The highest complexity ever reported.
+    pub fn highest_complexity(&self) -> Option<Complexity> {
+        self.reported_risks
+            .iter()
+            .map(|reported| reported.risk.complexity)
+            .max()
+    }
+
+    /// When the task last entered review.
+    pub fn entered_review_at(&self) -> Option<DateTime<Utc>> {
+        self.history
+            .iter()
+            .rev()
+            .find(|entry| entry.to == Phase::Review && entry.from != Phase::Review)
+            .map(|entry| entry.at)
+    }
+
+    /// Whether the next move is the factory's watch of the pull request.
+    pub fn waits_on_pull_request(&self) -> bool {
+        self.waits_on() == "pull-request"
+    }
+
+    /// Ok when a run has something to do: an agent's work, or a pull
+    /// request to watch.
+    pub fn ensure_runnable(&self) -> Result<(), TaskError> {
+        match self.waits_on_pull_request() {
+            true => Ok(()),
+            false => self.ensure_waits_on_agent(),
+        }
     }
 
     pub fn with_pull_request_url(self, url: String) -> Self {
@@ -254,19 +486,22 @@ impl Task {
         }
     }
 
-    /// Whether the next move is a human's: a decision, or an answer.
+    /// Whether the next move is a human's: a decision, an answer, or the
+    /// approval of a pull request on a human route.
     pub fn waits_on_human(&self) -> bool {
-        self.blocked.is_some() || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
+        self.blocked.is_some()
+            || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
+            || (self.phase == Phase::Review && self.waiting_for == Some(ReviewWait::Approval))
     }
 
     /// Who makes the next move: a human answering or deciding, an agent
-    /// doing the phase's work, or nobody: the factory's part ends with the
-    /// pull request.
+    /// doing the phase's work, the factory watching the pull request, or
+    /// nobody once the task is over.
     pub fn waits_on(&self) -> &'static str {
         match self.phase {
             phase if phase.is_terminal() => "nobody",
             _ if self.waits_on_human() => "human",
-            Phase::Published => "nobody",
+            Phase::Review | Phase::Merging => "pull-request",
             _ => "agent",
         }
     }
@@ -387,16 +622,37 @@ impl Task {
             (_, phase, _) if phase.is_terminal() => vec![],
             (Some(_), _, _) => vec![format!("factory answer {slug}")],
             (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
-            (None, Phase::Published, _) => vec![format!("factory close {slug}")],
+            (None, Phase::Review, _) => self.review_steps(),
+            (None, Phase::Merging, _) => vec![],
             (None, Phase::ReadyToBuild, _) => vec![
                 format!("factory build {slug}"),
                 format!("factory feedback {slug} \"<text>\""),
             ],
             (None, _, Some(_)) => vec![format!("factory advance {slug}")],
-            (None, phase, None) => reportable_outcomes(phase)
-                .into_iter()
-                .map(|outcome| report_command(slug, outcome))
-                .collect(),
+            (None, phase, None) => {
+                let comment = (phase == Phase::Revise).then(|| {
+                    format!(
+                        "factory comment {slug} <comment-id> \
+                         <done|question|follow-up|finding> --note \"<one line>\""
+                    )
+                });
+                let reports = reportable_outcomes(phase)
+                    .into_iter()
+                    .map(|outcome| report_command(slug, phase, outcome));
+                comment.into_iter().chain(reports).collect()
+            }
+        }
+    }
+
+    /// In review a person approves a human route, or changes the route.
+    fn review_steps(&self) -> Vec<String> {
+        let slug = &self.slug;
+        match self.route.as_ref().map(|route| route.kind) {
+            Some(RouteKind::Human) => vec![
+                format!("factory approve {slug}"),
+                format!("factory route {slug} auto"),
+            ],
+            Some(RouteKind::Auto) | None => vec![format!("factory route {slug} human")],
         }
     }
 
@@ -470,6 +726,7 @@ impl Task {
         self,
         outcome: Outcome,
         note: Option<String>,
+        risk: Option<RiskReport>,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.next_phase(outcome)?;
@@ -481,6 +738,7 @@ impl Task {
             reported: Some(Report {
                 outcome,
                 note: note.clone(),
+                risk,
             }),
             ..self.recorded(&format!("{REPORTED_PREFIX}{outcome}"), note, now)
         })
@@ -517,6 +775,22 @@ impl Task {
                 ..self
             },
         }
+    }
+
+    /// The risks reported so far, with the one of this round once its gate
+    /// passed.
+    fn reported_risks_with(
+        &self,
+        risk: Option<RiskReport>,
+        now: DateTime<Utc>,
+    ) -> Vec<ReportedRisk> {
+        let phase = self.phase;
+        let reported = risk.map(|risk| ReportedRisk {
+            at: now,
+            phase,
+            risk,
+        });
+        [self.reported_risks.clone(), reported.into_iter().collect()].concat()
     }
 
     /// Moves to another phase, which starts with a clean slate.
@@ -568,6 +842,20 @@ fn given(text: Option<String>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
+/// Why the route is what it is: its reasons, or, for a person's `auto`,
+/// that a person set it.
+fn route_note(route: &Route) -> String {
+    match (route.kind, route.set_by_person) {
+        (RouteKind::Auto, true) => "set by a person".to_string(),
+        _ => route
+            .reasons
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; "),
+    }
+}
+
 fn plan_gap_reason(note: Option<String>) -> String {
     note.map(|note| format!("plan gap: {note}"))
         .unwrap_or_else(|| "plan gap".to_string())
@@ -583,12 +871,15 @@ fn reportable_outcomes(phase: Phase) -> Vec<Outcome> {
         .collect()
 }
 
-/// The whole command an agent types to report an outcome.
-fn report_command(slug: &TaskSlug, outcome: Outcome) -> String {
-    let reason = if outcome.requires_reason() {
-        " --reason \"<why>\""
-    } else {
-        ""
+/// The whole command an agent types to report an outcome: a phase that
+/// reports risk asks for the complexity with its `done`.
+fn report_command(slug: &TaskSlug, phase: Phase, outcome: Outcome) -> String {
+    let flags = match outcome {
+        _ if outcome.requires_reason() => " --reason \"<why>\"",
+        Outcome::Done if phase.reports_risk() => {
+            " --complexity <low|medium|high> --complexity-reason \"<why>\""
+        }
+        _ => "",
     };
-    format!("factory report {slug} {outcome}{reason}")
+    format!("factory report {slug} {outcome}{flags}")
 }

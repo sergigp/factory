@@ -21,6 +21,10 @@ pub trait RunObserver {
 
     fn phase_ended(&self, run: &PhaseRun);
 
+    /// The run watched the task's pull request: the task is as `task`
+    /// says now.
+    fn watched(&self, _task: &Task) {}
+
     /// Whether the run goes on with the task's phase. It is asked before
     /// each phase, the first one too, while the next move is an agent's:
     /// right before an agent's start is recorded on the task, which

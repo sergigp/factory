@@ -51,7 +51,7 @@ The API SHALL have these routes, each answering the JSON of the view named in it
 - **AND** a task that is not queued answers 404 `not-found`, and a body without one of the fields, or with a negative `position`, answers 400 `invalid-input`
 
 ### Requirement: Task query routes
-The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: the task itself, `/history`, `/gate`, `/instructions`, `/plan`, `/logs`, `/timeline`, `/questions`, `/findings` and `/events`, all `GET`.
+The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: the task itself, `/history`, `/gate`, `/instructions`, `/plan`, `/logs`, `/timeline`, `/questions`, `/findings`, `/comments` and `/events`, all `GET`.
 
 #### Scenario: Task views
 - **WHEN** a client reads the task, `/history`, `/gate`, `/instructions` or `/plan`
@@ -66,6 +66,10 @@ The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p
 - **WHEN** a client sends `GET …/questions` (optionally `open=true`) or `GET …/findings`
 - **THEN** the answer is `{slug, open, questions}` or `{slug, open, findings}`
 
+#### Scenario: Comments
+- **WHEN** a client sends `GET …/comments`
+- **THEN** the answer is `{slug, waiting, comments}`, `waiting` counting the comments that wait for an outcome and `comments` as `factory comments` lists them (see `pull-request-review`)
+
 #### Scenario: Failing gate is not an error
 - **WHEN** a client reads `…/gate` and the `lint` check fails
 - **THEN** the answer is 200 with `passed: false` and the check `{"name": "lint", "passed": false, "detail": "`cargo clippy` failed"}`
@@ -76,15 +80,15 @@ The API SHALL have these read routes on a task, relative to `/api/v1/projects/{p
 - **AND** for a task that does not exist it is 404 `not-found`
 
 ### Requirement: Task command routes
-The API SHALL have these command routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: `DELETE` on the task (`remove`), `POST /plan`, `POST /run`, `POST /questions`, `POST /findings`, `POST /findings/fixed`, and `POST /{verb}` for `build`, `close`, `advance`, `feedback`, `answer`, `cancel`, `report` and `edit`. An `advance` that did not move the task SHALL still be 200.
+The API SHALL have these command routes on a task, relative to `/api/v1/projects/{p}/tasks/{t}`: `DELETE` on the task (`remove`), `POST /plan`, `POST /run`, `POST /questions`, `POST /findings`, `POST /findings/fixed`, `POST /comments/{id}`, and `POST /{verb}` for `build`, `close`, `advance`, `feedback`, `answer`, `cancel`, `report`, `edit`, `route` and `approve`. An `advance` that did not move the task SHALL still be 200.
 
 #### Scenario: Verb bodies
 - **WHEN** a client posts a verb
-- **THEN** `build`, `close`, `advance`, `plan` and `run` need no body (one sent to `run` is ignored), `feedback` takes `{text}`, `answer` `{answers?: [{question, answer}], decisions?: [{finding, decision}], comment?}`, `cancel` `{force?}` (default false), `report` `{outcome, reason?}`, `edit` `{description}`, `questions` `{question, context?, options, recommendation}`, `findings` `{severity, category, location, summary, status, risk?, recommendation?}`, `findings/fixed` `{ids}`
+- **THEN** `build`, `close`, `advance`, `plan`, `approve` and `run` need no body (one sent to `run` is ignored), `feedback` takes `{text}`, `answer` `{answers?: [{question, answer}], decisions?: [{finding, decision}], comment?}`, `cancel` `{force?}` (default false), `report` `{outcome, reason?, complexity?, complexity_reason?, deploy_steps?, manual_rollback?}` (the flags default to false), `edit` `{description}`, `route` `{route, reason?}`, `questions` `{question, context?, options, recommendation}`, `findings` `{severity, category, location, summary, status, risk?, recommendation?}`, `findings/fixed` `{ids}`, `comments/{id}` `{outcome, note, reply?, finding?, question?}`
 
 #### Scenario: Verb answers
 - **WHEN** a command succeeds
-- **THEN** `DELETE` answers `{slug, phase}`, `advance` answers `{slug, from, to, moved, blocked, waits_on, checks, next_steps}`, `questions` the question, `findings` the finding, and the others the task
+- **THEN** `DELETE` answers `{slug, phase}`, `advance` answers `{slug, from, to, moved, blocked, waits_on, checks, next_steps}`, `questions` the question, `findings` the finding, `comments/{id}` the comment, and the others the task
 
 #### Scenario: Advance that does not move
 - **WHEN** a client posts `…/advance` and the gate fails
@@ -93,6 +97,10 @@ The API SHALL have these command routes on a task, relative to `/api/v1/projects
 #### Scenario: Edit a backlog task
 - **WHEN** a client posts `…/edit` with `{"description": "Add due dates and an overdue filter"}` on a backlog task
 - **THEN** the answer is 200 with the task, its new description and `"title": null`, and a `changed` event names the task
+
+#### Scenario: Route refused
+- **WHEN** a client posts `…/route` with `{"route": "auto"}` and a hard rule applies
+- **THEN** the answer is 409 with code `human-route-required`
 
 ### Requirement: Project and task selection
 A route's `{p}` SHALL name the project unless it is `-`; then the `project` query SHALL name it or, without one, the project SHALL be the one whose repository contains the `directory` query, which SHALL be an absolute path on the server's machine. A `{t}` of `-` SHALL be replaced by the `task` query when given. Names given this way SHALL be passed on as typed and refused as the core refuses them.

@@ -1,35 +1,81 @@
 use super::client::Client;
 use super::error::CliError;
-use factory_core::api::command::Command;
+use factory_core::api::command::{Command, RiskInput};
 use factory_core::views::task_view::TaskView;
 
+/// Reports the outcome, with the risk an agent judged its pull request
+/// carries.
 pub fn run(
     client: &Client,
     task: String,
     outcome: String,
     reason: Option<String>,
+    risk: RiskInput,
 ) -> Result<TaskView, CliError> {
     client.execute(Command::Report {
         task,
         outcome,
         reason,
+        risk,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Reports without any risk flag, as every phase but publishing does.
+    fn run(
+        client: &Client,
+        task: String,
+        outcome: String,
+        reason: Option<String>,
+    ) -> Result<TaskView, CliError> {
+        super::run(client, task, outcome, reason, RiskInput::default())
+    }
     use crate::cli::test_support::{
-        SLUG, after, client, idle, question, question_repository, reported_in, task_in,
-        task_repository,
+        SLUG, after, client, idle, question, question_repository, reported_in, reported_risk,
+        task_in, task_repository,
     };
     use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::task::complexity::Complexity;
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_summary::TaskSummary;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+
+    #[test]
+    fn it_should_send_the_risk_of_a_pull_request() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+
+        let response = super::run(
+            &client(&dir),
+            SLUG.to_string(),
+            "done".to_string(),
+            None,
+            RiskInput {
+                complexity: Some("low".to_string()),
+                complexity_reason: Some("a one-line fix".to_string()),
+                deploy_steps: false,
+                manual_rollback: false,
+            },
+        );
+
+        let stored = tasks.list().unwrap()[0].reported.clone();
+        assert_eq!(
+            (
+                response.map(|task| task.phase),
+                stored.and_then(|report| report.risk)
+            ),
+            (
+                Ok("publishing".to_string()),
+                Some(reported_risk(Complexity::Low).risk)
+            )
+        );
+    }
 
     #[test]
     fn it_should_record_the_outcome_of_a_phase() {
@@ -248,7 +294,7 @@ mod tests {
     #[test]
     fn it_should_fail_to_report_needs_human_if_no_agent_works_in_the_phase() {
         let dir = TestFactoryDir::new();
-        task_repository(&dir, &[task_in(Phase::Published)]);
+        task_repository(&dir, &[task_in(Phase::Review)]);
 
         let response = run(
             &client(&dir),
@@ -261,7 +307,7 @@ mod tests {
             response,
             Err(CliError::new(
                 "invalid-outcome",
-                "outcome 'needs-human' is not valid in published"
+                "outcome 'needs-human' is not valid in review"
             ))
         );
     }

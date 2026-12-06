@@ -81,6 +81,14 @@ mod tests {
                     "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
                 ],
                 updated_at: "2026-01-01T00:00:00+00:00".to_string(),
+                route: None,
+                complexity: None,
+                revise_rounds: 0,
+                review_round_cap: None,
+                revise_reasons: vec![],
+                waiting_for: None,
+                comments_waiting: 0,
+                follow_up_of: None,
             })
         );
     }
@@ -115,7 +123,7 @@ mod tests {
                 blocked: Some("which format?".to_string()),
                 ..task_in(Phase::Verification)
             },
-            task_in(Phase::Published),
+            task_in(Phase::Review),
             task_in(Phase::Closed),
             task_in(Phase::Cancelled),
         ];
@@ -142,9 +150,42 @@ mod tests {
                 ],
                 vec!["factory advance add-due-dates".to_string(),],
                 vec!["factory answer add-due-dates".to_string()],
-                vec!["factory close add-due-dates".to_string()],
+                vec!["factory route add-due-dates human".to_string()],
                 vec![],
                 vec![],
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_ask_for_the_complexity_when_publishing_or_revising() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+
+        let next_steps: Vec<Vec<String>> = [Phase::Publishing, Phase::Revise]
+            .into_iter()
+            .map(|phase| {
+                task_repository(&dir, &[task_in(phase)]);
+                run(&client(&dir), SLUG.to_string()).unwrap().next_steps
+            })
+            .collect();
+
+        let done = "factory report add-due-dates done --complexity <low|medium|high> \
+                    --complexity-reason \"<why>\"";
+        assert_eq!(
+            next_steps,
+            vec![
+                vec![
+                    done.to_string(),
+                    "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+                ],
+                vec![
+                    "factory comment add-due-dates <comment-id> \
+                     <done|question|follow-up|finding> --note \"<one line>\""
+                        .to_string(),
+                    done.to_string(),
+                    "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+                ],
             ]
         );
     }
@@ -161,7 +202,7 @@ mod tests {
                 blocked: Some("which format?".to_string()),
                 ..task_in(Phase::Verification)
             },
-            task_in(Phase::Published),
+            task_in(Phase::Review),
             task_in(Phase::Closed),
             task_in(Phase::Cancelled),
         ];
@@ -177,7 +218,13 @@ mod tests {
         assert_eq!(
             waits_on,
             [
-                "human", "agent", "human", "human", "nobody", "nobody", "nobody"
+                "human",
+                "agent",
+                "human",
+                "human",
+                "pull-request",
+                "nobody",
+                "nobody"
             ]
             .map(String::from)
         );
@@ -299,6 +346,7 @@ mod tests {
             building: PhaseConfig::with_playbook("rust-build"),
             verification: PhaseConfig::with_playbook("rust-audit"),
             publishing: PhaseConfig::with_playbook("pr-with-evidence"),
+            revise: PhaseConfig::with_playbook("pr-revise"),
             ..some_config()
         };
         config_repository(&dir, &declared);
@@ -309,6 +357,7 @@ mod tests {
                 playbook(&dir, "rust-build", Phase::Building),
                 playbook(&dir, "rust-audit", Phase::Verification),
                 playbook(&dir, "pr-with-evidence", Phase::Publishing),
+                playbook(&dir, "pr-revise", Phase::Revise),
             ],
         );
 
@@ -334,6 +383,8 @@ mod tests {
                 path("rust-build"),
                 path("rust-audit"),
                 path("pr-with-evidence"),
+                (None, None),
+                path("pr-revise"),
                 (None, None),
                 (None, None),
                 (None, None),

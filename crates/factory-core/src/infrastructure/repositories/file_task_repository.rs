@@ -111,6 +111,7 @@ mod tests {
             .report(
                 Outcome::NeedsHuman,
                 Some("which format?".to_string()),
+                None,
                 now(),
             )
             .unwrap()
@@ -196,6 +197,24 @@ mod tests {
             .unwrap()
             .replace("\"blocked\"", "\"needs_human\"")
             .replace("ready-to-build", "ready-for-development");
+        fs::write(&file, before).unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![saved]);
+    }
+
+    #[test]
+    fn it_should_read_a_task_stored_as_published_as_in_review() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let saved = Task {
+            phase: Phase::Review,
+            ..task("add-due-dates", now())
+        };
+        repository.save(&saved).unwrap();
+        let file = dir.paths().task_file(&saved.slug);
+        let before = fs::read_to_string(&file)
+            .unwrap()
+            .replace("\"review\"", "\"published\"");
         fs::write(&file, before).unwrap();
 
         assert_eq!(repository.list().unwrap(), vec![saved]);

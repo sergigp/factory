@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Phase, type SessionUsage } from "../api/factory";
 import { saveSettings } from "../api/settings";
@@ -14,6 +15,9 @@ const COMPLETIONS = "Generate shell completions for bash, zsh and fish.";
 const ARCHIVE = "Move finished todos out of the main list into an archive file.";
 const EDITED_ARCHIVE = "Move finished todos into an archive file, one per month.";
 const PRIORITY = "Give each todo a priority and sort by it.";
+const SORT = "sort-by-created-date";
+const SORT_DESCRIPTION = "A --sort created option on the list command.";
+const MIGRATIONS = "touches migrations/0003_due.sql (migrations/**)";
 
 it("should show the task's details and its latest activity", async () => {
   const user = await renderApp();
@@ -385,15 +389,88 @@ it("should show the problem beside an idle task", async () => {
   ]);
 });
 
-it("should offer the pull request of a published task", async () => {
+it("should show the route with its reasons and complexity", async () => {
+  theFake().setTask("todo-cli", SORT, { route: { kind: "human", reasons: [MIGRATIONS], set_by_person: false }, complexity: "medium" });
+  const routed = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+  const lines = routeLines();
+  routed.unmount();
+
+  renderInApp(<TaskAside detail={await theFake().task("todo-cli", "export-list-as-json")} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+
+  expect([lines, screen.queryByRole("region", { name: "Route" })]).toEqual([["Route", "Needs a person", MIGRATIONS, "Complexity: medium", "Can merge alone"], null]);
+});
+
+it("should force a person on an auto route", async () => {
+  theFake().setTask("todo-cli", SORT, { route: { kind: "auto", reasons: [], set_by_person: false } });
+  const setRoute = vi.spyOn(theFake(), "setRoute");
+  onTestFinished(() => setRoute.mockRestore());
   const user = await renderApp();
+  await openTask(user, SORT_DESCRIPTION);
 
-  await openTask(user, "A --sort created option on the list command.");
+  await user.click(within(route()).getByRole("button", { name: "Needs a person" }));
 
-  expect(aside()).toHaveTextContent("Review and merge the pull request on GitHub, then close the task.");
-  expect(aside()).toHaveTextContent("https://github.com/sample/todo-cli/pull/14");
-  expect(within(aside()).getByRole("button", { name: "Open pull request" })).toBeInTheDocument();
-  expect(within(aside()).getByRole("button", { name: "Close if merged" })).toBeInTheDocument();
+  await waitFor(() => expect(routeLines()[1]).toEqual("Needs a person (set by you)"));
+  expect(setRoute.mock.calls).toEqual([["todo-cli", SORT, "human"]]);
+});
+
+it("should show a refused auto route as a notice", async () => {
+  const refusal = `the route stays human: ${MIGRATIONS}`;
+  theFake().setTask("todo-cli", SORT, { route: { kind: "human", reasons: [MIGRATIONS], set_by_person: false } });
+  theFake().refuse("setRoute", new Refusal(refusal, "human-route-required"));
+  const { asked } = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+
+  await userEvent.click(within(route()).getByRole("button", { name: "Can merge alone" }));
+
+  await waitFor(() => expect(asked.notices).toEqual([refusal]));
+  expect([asked.refusals, within(route()).getByRole("button", { name: "Can merge alone" })]).toEqual([[], expect.anything()]);
+});
+
+it("should approve a pull request waiting for approval", async () => {
+  theFake().setTask("todo-cli", SORT, { waits_on: "human", waiting_for: "approval" });
+  const approve = vi.spyOn(theFake(), "approve");
+  onTestFinished(() => approve.mockRestore());
+  const user = await renderApp();
+  await openTask(user, SORT_DESCRIPTION);
+  const lines = moveLines();
+
+  await user.click(within(aside()).getByRole("button", { name: "Approve" }));
+
+  await waitFor(() => expect(moveLines()[0]).toEqual("In review"));
+  expect(approve.mock.calls).toEqual([["todo-cli", SORT]]);
+  expect(lines).toEqual(["Your move", "The pull request is green and needs a person's approval.", "Approve", "Open pull request"]);
+});
+
+it("should check a task in review now", async () => {
+  theFake().setTask("todo-cli", SORT, { waits_on: "pull-request", waiting_for: "checks" });
+  const run = vi.spyOn(theFake(), "run");
+  onTestFinished(() => run.mockRestore());
+  renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+  const lines = moveLines();
+
+  await userEvent.click(within(aside()).getByRole("button", { name: "Check now" }));
+
+  await waitFor(() => expect(run.mock.calls).toEqual([["todo-cli", SORT]]));
+  expect([lines, document.querySelector(".split-aside .move")?.className]).toEqual([
+    ["In review", "In review: waiting for CI", "Open pull request", "Check now"],
+    "move move-neutral",
+  ]);
+});
+
+it("should close a task blocked in merging if merged", async () => {
+  theFake().setTask("yarrtube", "cache-channel-thumbnails", { phase: "merging", blocked: "merge failed: Head branch was modified", waits_on: "human" });
+  const { asked } = renderInApp(
+    <TaskAside detail={await theFake().task("yarrtube", "cache-channel-thumbnails")} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />,
+    "yarrtube",
+  );
+  const lines = moveLines();
+
+  await userEvent.click(within(aside()).getByRole("button", { name: "Close if merged" }));
+
+  await waitFor(() => expect(asked.notices).toEqual(["Pull request merged. Task closed."]));
+  expect([lines, (await boardTask("cache-channel-thumbnails", "yarrtube")).phase]).toEqual([
+    ["Your move", "merge failed: Head branch was modified", "Open pull request", "Close if merged"],
+    "closed",
+  ]);
 });
 
 it("should open the worktree in VS Code", async () => {
@@ -597,6 +674,16 @@ function phaseLines(): string[] {
   return Array.from(screen.getByRole("region", { name: "Phase" }).children)
     .filter((line) => line.getAttribute("aria-label") !== "Phase path")
     .map((line) => line.textContent ?? "");
+}
+
+/** The side's "Route" section. */
+function route(): HTMLElement {
+  return screen.getByRole("region", { name: "Route" });
+}
+
+/** What the side's "Route" section says, line by line. */
+function routeLines(): string[] {
+  return Array.from(route().children).map((line) => line.textContent ?? "");
 }
 
 function aside(): HTMLElement {

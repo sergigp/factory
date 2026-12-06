@@ -1,8 +1,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { Refusal, type AgentSession, type ProjectBoard } from "../api/factory";
-import { READY, boardTask, theFake } from "../test-support/fake-board";
+import { Refusal, type AgentSession, type Comment, type ProjectBoard } from "../api/factory";
+import { READY, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
@@ -163,6 +163,29 @@ it("should show the findings of a task verified", async () => {
 
   const findings = within(panel("Overview")).getByRole("heading", { name: "Findings of verification · 5" }).closest("section");
   expect(within(findings!).getAllByRole("row").map((row) => row.lastElementChild?.textContent)).toEqual(["Status", "Fixed", "To fix", "Fixed", "Left", "Left"]);
+});
+
+it("should list the comments of the pull request with their outcomes", async () => {
+  theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
+  const user = await renderApp();
+
+  await openTask(user, "A --sort created option on the list command.");
+
+  const comments = (await screen.findByRole("heading", { name: "Comments on the pull request · 3" })).closest("section")!;
+  expect(within(comments).getAllByRole("listitem").map((comment) => Array.from(comment.children).map((line) => line.textContent))).toEqual([
+    ["alice · src/todo.rs:42", "Call it created_at.", "Done: renamed"],
+    ["coderabbit bot", "Export as CSV too?", "Follow-up export-todos-csv: split later"],
+    ["bob", "Looks good, one nit.", "Waiting for the agent"],
+  ]);
+});
+
+it("should open the follow-up task of a comment", async () => {
+  theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
+  const { asked } = renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Follow-up export-todos-csv: split later" }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "export-todos-csv" }]);
 });
 
 it("should show the plan of a task at work in its tab", async () => {
@@ -574,6 +597,31 @@ it("should go back to the board", async () => {
 });
 
 const CODE_KEPT = "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.";
+
+/** An inline comment done, a bot's comment made a follow-up, and one waiting. */
+const REVIEW_COMMENTS: readonly Comment[] = [
+  {
+    id: "r12",
+    kind: "inline",
+    author: "alice",
+    bot: false,
+    path: "src/todo.rs",
+    line: 42,
+    body: "Call it created_at.",
+    created_at: "2026-12-04T10:00:00Z",
+    outcome: { kind: "done", note: "renamed" },
+  },
+  {
+    id: "c7",
+    kind: "conversation",
+    author: "coderabbit",
+    bot: true,
+    body: "Export as CSV too?",
+    created_at: "2026-12-04T10:05:00Z",
+    outcome: { kind: "follow-up", note: "split later", follow_up: "export-todos-csv" },
+  },
+  { id: "c8", kind: "conversation", author: "bob", bot: false, body: "Looks good, one nit.", created_at: "2026-12-04T10:10:00Z" },
+];
 
 const REASON = "the plan must answer: The flag is --priority, the plan says --prio";
 

@@ -7,6 +7,7 @@ pub mod playbook;
 pub mod project;
 pub mod pull_request;
 pub mod question;
+pub mod review_comment;
 pub mod services;
 pub mod shared;
 pub mod task;

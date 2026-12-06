@@ -12,6 +12,7 @@ test-support = ["dep:tempfile"]
 anyhow.workspace = true
 chrono.workspace = true
 deunicode = "1.6.2"
+glob = "0.3"
 indexmap.workspace = true
 libc = "0.2"
 serde.workspace = true

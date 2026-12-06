@@ -11,19 +11,24 @@ happens to a reported outcome is `phase-gates`; phases and transitions are
 ## Requirements
 
 ### Requirement: Phases with an agent
-An agent SHALL work only in `planning`, `building`, `verification` and `publishing`.
+An agent SHALL work only in `planning`, `building`, `verification`, `publishing` and `revise`.
 No other phase SHALL have instructions or a playbook.
 
 #### Scenario: Instructions in a phase without an agent
 - **WHEN** the instructions of a task in `ready-to-build` are asked for
 - **THEN** it fails with code `no-agent-works` and message "no agent works in ready-to-build: there is nothing to run"
 
+#### Scenario: Instructions in review
+- **WHEN** the instructions of a task in `review` are asked for
+- **THEN** it fails with code `no-agent-works` and message "no agent works in review: there is nothing to run"
+
 ### Requirement: Phase instructions
 The `instructions` query SHALL return a brief naming the task and its worktree, a blank
-line, then the factory's built-in skill for the task's current phase (`factory-plan`,
-`factory-build`, `factory-verify` or `factory-publish`) without its frontmatter. It SHALL
-NOT depend on whether the task is blocked and SHALL NOT include the playbook's text. The
-text form SHALL end in exactly one newline.
+line, then, in `revise`, the round's reasons and comments (see `pull-request-review`),
+then the factory's built-in skill for the task's current phase (`factory-plan`,
+`factory-build`, `factory-verify`, `factory-publish` or `factory-revise`) without its
+frontmatter. It SHALL NOT depend on whether the task is blocked and SHALL NOT include the
+playbook's text. The text form SHALL end in exactly one newline.
 
 #### Scenario: Brief
 - **WHEN** the instructions of `add-due-dates` in `building` with worktree `/worktrees/add-due-dates` are asked for
@@ -33,6 +38,10 @@ text form SHALL end in exactly one newline.
 #### Scenario: Task without a worktree
 - **WHEN** the task has no worktree
 - **THEN** the brief says "Worktree: (none)"
+
+#### Scenario: Revise skill
+- **WHEN** the instructions of a task in `revise` are asked for
+- **THEN** they hold the round's reasons and comments, then "# Factory: revise", the skill that tells the agent to answer each comment with `factory comment … --reply`, never to merge, approve or dismiss a review, and to end with `factory report <task> done --complexity …` or `needs-human`
 
 ### Requirement: Playbook resolution
 For an agent phase the system SHALL resolve the playbook declared under the phase's table
@@ -112,14 +121,21 @@ failure message instead; a playbook problem SHALL NOT make the status query fail
 
 ### Requirement: Running a task
 Running a task SHALL, while the task's next move is an agent's, start a fresh agent for
-its current phase, wait for it, act on what it left, and continue with the next phase. It
-SHALL stop without error when the task waits on a human or on nobody, or before a phase
-when its caller declines to continue, and SHALL return each phase run (phase, session
-end, log path) and the final task.
+its current phase, wait for it, act on what it left, and continue with the next phase.
+While the task waits on its pull request (`review`, `merging`), it SHALL watch the pull
+request once (see `pull-request-review`) and go on only if that moved the task to a phase
+where an agent works. It SHALL stop without error when the task waits on a human or on
+nobody, when a watch leaves it waiting on its pull request, or before a phase when its
+caller declines to continue, and SHALL return each phase run (phase, session end, log
+path) and the final task.
 
 #### Scenario: Drive to the pull request
-- **WHEN** a task in `building` is run and each agent reports done and each gate passes
-- **THEN** agents run for `building`, `verification` and `publishing` in order and the run ends with the task in `published`
+- **WHEN** a task in `building` is run, each agent reports done, each gate passes, and the first watch finds CI still running
+- **THEN** agents run for `building`, `verification` and `publishing` in order and the run ends with the task in `review`, waiting on `pull-request`
+
+#### Scenario: Review sends it to revise
+- **WHEN** a task in `review` is run and its pull request has a comment waiting for an outcome
+- **THEN** the task moves to `revise`, a revise agent runs, and after it reports done the task is back in `review`
 
 #### Scenario: Stop where a human decides
 - **WHEN** a task in `planning` is run and its agent reports done
@@ -256,7 +272,7 @@ otherwise record `agent stalled`, which counts as a round (see `phase-gates`).
 
 #### Scenario: Leftover report
 - **WHEN** a task in `publishing` has a reported `done` outcome nobody acted on and is run
-- **THEN** it advances to `published` with no agent started, and that phase run has no session end and no log
+- **THEN** it advances to `review` with no agent started, and that phase run has no session end and no log
 
 #### Scenario: Agent hits the usage limit without reporting
 - **WHEN** a planning agent of a task with `failed_gates` 2 and round cap 2 ends having hit the usage limit without reporting

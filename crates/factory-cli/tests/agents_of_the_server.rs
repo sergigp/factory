@@ -91,7 +91,8 @@ impl Factory {
             format!(
                 "repository = \"{}\"\nbase_branch = \"main\"\n\n[planning]\nplaybook = \"planning\"\n\n\
                  [building]\nplaybook = \"building\"\n\n[verification]\nplaybook = \"verification\"\n\n\
-                 [publishing]\nplaybook = \"publishing\"\n\n[agent]\ncommand = \"{}\"\n",
+                 [publishing]\nplaybook = \"publishing\"\n\n[revise]\nplaybook = \"revise\"\n\n\
+                 [agent]\ncommand = \"{}\"\n",
                 repository.display(),
                 factory.bin().join("agent").display()
             ),
@@ -99,7 +100,13 @@ impl Factory {
         .unwrap();
         let playbooks = factory.home().join("playbooks");
         std::fs::create_dir_all(&playbooks).unwrap();
-        for phase in ["planning", "building", "verification", "publishing"] {
+        for phase in [
+            "planning",
+            "building",
+            "verification",
+            "publishing",
+            "revise",
+        ] {
             std::fs::write(
                 playbooks.join(format!("{phase}.md")),
                 format!("---\nname: {phase}\nphase: {phase}\n---\n\n# {phase}\n"),

@@ -6,7 +6,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::Api;
-use super::command::{Command, FindingDecision, FindingInput, QuestionAnswer, QuestionInput};
+use super::command::{
+    Command, CommentOutcomeInput, FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
+    RiskInput,
+};
 use super::error::ApiError;
 use super::project_selector::ProjectSelector;
 use super::query::Query;
@@ -19,20 +22,41 @@ use crate::domain::attachment::attachment::Attachment;
 use crate::domain::attachment::attachment_name::AttachmentName;
 use crate::domain::attachment::image_bytes::ImageBytes;
 use crate::domain::attachment::media_type::MediaType;
+use crate::domain::config::auto_merge::AutoMerge;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::config::human_path::HumanPath;
 use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::config::review_config::ReviewConfig;
+use crate::domain::finding::finding::Finding;
+use crate::domain::finding::finding_id::FindingId;
 use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
+use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::review_comment::comment_author::CommentAuthor;
+use crate::domain::review_comment::comment_id::CommentId;
+use crate::domain::review_comment::comment_outcome::CommentOutcome;
+use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
+use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
 use crate::domain::services::task_runner::TaskRunnerApi;
+use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
+use crate::domain::task::reported_risk::ReportedRisk;
+use crate::domain::task::review_wait::ReviewWait;
+use crate::domain::task::revise_reason::ReviseReason;
+use crate::domain::task::risk_report::RiskReport;
+use crate::domain::task::route::{Route, RouteBasis};
+use crate::domain::task::route_kind::RouteKind;
+use crate::domain::task::route_reason::RouteReason;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
+use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
@@ -42,13 +66,18 @@ use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
 use crate::infrastructure::repositories::file_attachment_repository::{
     AttachmentRepository, FileAttachmentRepository,
 };
+use crate::infrastructure::repositories::file_comment_repository::{
+    CommentRepository, FileCommentRepository,
+};
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
-use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+use crate::infrastructure::repositories::git_worktree_repository::{
+    FAKE_HEAD, InMemoryWorktreeRepository,
+};
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
 use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::{
@@ -60,11 +89,12 @@ use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, attachment_repository, clock, config_repository, finding, finding_repository,
     idle, initialise_project, now, playbook, playbook_repository, question, question_repository,
-    ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_log_repository,
-    task_repository, without_playbooks,
+    ready_for_agents, reported_in, reported_risk, slug, some_config, some_review, some_task,
+    task_in, task_log_repository, task_repository, without_playbooks,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
+use crate::views::comment_view::{CommentListView, CommentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::gate_view::{GateCheckView, GateView};
@@ -80,6 +110,7 @@ use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
+use crate::views::route_view::RouteView;
 use crate::views::task_view::{TaskListView, TaskView};
 use crate::views::timeline_view::{SessionUsageView, TimelineEntryView, TimelineView};
 use crate::wiring::{Ports, TestWiring};
@@ -413,6 +444,44 @@ fn it_should_fail_to_answer_with_an_unknown_decision() {
 }
 
 #[test]
+fn it_should_fail_to_decide_plan_on_a_finding_in_revise() {
+    let dir = TestFactoryDir::new();
+    let waiting = Task {
+        blocked: Some("1 finding needs a decision".to_string()),
+        ..task_in(Phase::Revise)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+    let needing = Finding {
+        asked_human: true,
+        ..finding("F3", FindingStatus::NeedsDecision)
+    };
+    let findings = finding_repository(&dir, std::slice::from_ref(&needing));
+    let command = Command::Answer {
+        task: task(),
+        answers: vec![],
+        decisions: vec![FindingDecision {
+            finding: "F3".to_string(),
+            decision: "plan".to_string(),
+        }],
+        comment: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "plan-not-allowed",
+            "a task in revise cannot go back to planning; decide fix or leave, or record a follow-up"
+        ))
+    );
+    assert_eq!(
+        (tasks.list().unwrap(), findings.list(&slug()).unwrap()),
+        (vec![waiting], vec![needing])
+    );
+}
+
+#[test]
 fn it_should_refuse_an_unknown_decision_word_before_checking_the_task_is_blocked() {
     let dir = TestFactoryDir::new();
     let working = task_in(Phase::Verification);
@@ -466,36 +535,55 @@ fn it_should_refuse_an_empty_answer_with_decisions_pending_while_findings_wait()
 }
 
 #[test]
-fn it_should_close_a_task_whose_pull_request_is_merged() {
-    let dir = TestFactoryDir::new();
-    config_repository(&dir, &some_config());
-    let tasks = task_repository(&dir, &[task_in(Phase::Published)]);
-    let merged = PullRequest {
-        url: "https://example.test/pr/1".to_string(),
-        state: PullRequestState::Merged,
+fn it_should_close_a_task_in_review_whose_pull_request_is_merged() {
+    let blocked_cleanup = Task {
+        blocked: Some("the worktree has 1 uncommitted file(s)".to_string()),
+        ..task_in(Phase::Merging)
     };
-    let api = api_over(
-        &dir,
-        Ports {
-            pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), merged)),
-            ..ports(&dir)
-        },
-    );
-    let expected = Task {
-        phase: Phase::Closed,
-        ..after(
-            task_in(Phase::Published),
-            "closed",
-            Phase::Published,
-            Phase::Closed,
-            None,
-        )
-    };
+    let closings = [task_in(Phase::Review), blocked_cleanup].map(|closing| {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        let tasks = task_repository(&dir, std::slice::from_ref(&closing));
+        let merged = PullRequest {
+            url: "https://example.test/pr/1".to_string(),
+            state: PullRequestState::Merged,
+            head: String::new(),
+        };
+        let api = api_over(
+            &dir,
+            Ports {
+                pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), merged)),
+                ..ports(&dir)
+            },
+        );
+        let expected = Task {
+            phase: Phase::Closed,
+            blocked: None,
+            ..after(
+                closing.clone(),
+                "closed",
+                closing.phase,
+                Phase::Closed,
+                None,
+            )
+        };
 
-    let response = api.execute(&here(&dir), Command::Close { task: task() });
+        let response = api.execute(&here(&dir), Command::Close { task: task() });
 
-    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
-    assert_eq!(tasks.list().unwrap(), vec![expected]);
+        (response, tasks.list().unwrap(), expected)
+    });
+
+    closings
+        .into_iter()
+        .for_each(|(response, stored, expected)| {
+            assert_eq!(
+                (response, stored),
+                (
+                    Ok(Reply::Task(TaskView::from(expected.clone()))),
+                    vec![expected]
+                )
+            );
+        });
 }
 
 #[test]
@@ -790,6 +878,7 @@ fn it_should_record_the_outcome_of_a_phase() {
         task: task(),
         outcome: "done".to_string(),
         reason: None,
+        risk: RiskInput::default(),
     };
     let expected = after(
         reported_in(Phase::Building, Outcome::Done, None),
@@ -803,6 +892,199 @@ fn it_should_record_the_outcome_of_a_phase() {
 
     assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
     assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_store_the_risk_reported_with_done_once_the_gate_passes() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: String::new(),
+    };
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), open)),
+            ..ports(&dir)
+        },
+    );
+    let report = Command::Report {
+        task: task(),
+        outcome: "done".to_string(),
+        reason: None,
+        risk: RiskInput {
+            complexity: Some("medium".to_string()),
+            complexity_reason: Some("touches the scheduler".to_string()),
+            deploy_steps: true,
+            manual_rollback: false,
+        },
+    };
+    let risk = RiskReport {
+        complexity: Complexity::Medium,
+        reason: "touches the scheduler".to_string(),
+        deploy_steps: true,
+        manual_rollback: false,
+    };
+    let reported = after(
+        task_in(Phase::Publishing),
+        "reported done",
+        Phase::Publishing,
+        Phase::Publishing,
+        None,
+    );
+    let expected = Task {
+        phase: Phase::Review,
+        reported_risks: vec![ReportedRisk {
+            at: now(),
+            phase: Phase::Publishing,
+            risk,
+        }],
+        pull_request_url: Some("https://example.test/pr/1".to_string()),
+        ..after(reported, "done", Phase::Publishing, Phase::Review, None)
+    };
+
+    api.execute(&here(&dir), report).unwrap();
+    let response = api.execute(&here(&dir), Command::Advance { task: task() });
+
+    assert!(matches!(
+        response,
+        Ok(Reply::Advance(AdvanceView { moved: true, .. }))
+    ));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+fn risk_input(complexity: Option<&str>, reason: Option<&str>, deploy_steps: bool) -> RiskInput {
+    RiskInput {
+        complexity: complexity.map(String::from),
+        complexity_reason: reason.map(String::from),
+        deploy_steps,
+        manual_rollback: false,
+    }
+}
+
+fn report_done(risk: RiskInput) -> Command {
+    Command::Report {
+        task: task(),
+        outcome: "done".to_string(),
+        reason: None,
+        risk,
+    }
+}
+
+#[test]
+fn it_should_move_a_task_back_to_review_when_revise_is_done() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let earlier = ReportedRisk {
+        at: now(),
+        phase: Phase::Publishing,
+        risk: RiskReport {
+            complexity: Complexity::Low,
+            reason: "a one-line fix".to_string(),
+            deploy_steps: false,
+            manual_rollback: false,
+        },
+    };
+    let revising = Task {
+        revise_rounds: 1,
+        revise_round: 1,
+        reported_risks: vec![earlier.clone()],
+        ..task_in(Phase::Revise)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&revising));
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
+    let risk = risk_input(Some("high"), Some("reworked the scheduler"), false);
+    let reported = after(
+        revising,
+        "reported done",
+        Phase::Revise,
+        Phase::Revise,
+        None,
+    );
+    let expected = Task {
+        phase: Phase::Review,
+        reported_risks: vec![
+            earlier,
+            ReportedRisk {
+                at: now(),
+                phase: Phase::Revise,
+                risk: RiskReport {
+                    complexity: Complexity::High,
+                    reason: "reworked the scheduler".to_string(),
+                    deploy_steps: false,
+                    manual_rollback: false,
+                },
+            },
+        ],
+        ..after(reported, "done", Phase::Revise, Phase::Review, None)
+    };
+
+    let reporting = api.execute(&here(&dir), report_done(risk));
+    let response = api.execute(&here(&dir), Command::Advance { task: task() });
+
+    assert!(reporting.is_ok(), "{reporting:?}");
+    assert!(matches!(
+        response,
+        Ok(Reply::Advance(AdvanceView { moved: true, .. }))
+    ));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_fail_to_report_a_risk_outside_publishing_and_revise() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+    let risk = risk_input(Some("low"), Some("a one-line fix"), false);
+
+    let response = api(&dir).execute(&here(&dir), report_done(risk));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "risk-not-reportable",
+            "complexity is reported only with done in publishing or revise; the task is in building"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
+}
+
+#[test]
+fn it_should_fail_to_report_a_complexity_without_its_reason() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+    let risk = risk_input(Some("low"), Some("  "), false);
+
+    let response = api(&dir).execute(&here(&dir), report_done(risk));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "--complexity needs --complexity-reason"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Publishing)]);
+}
+
+#[test]
+fn it_should_fail_to_report_risk_flags_without_a_complexity() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Publishing)]);
+    let risk = risk_input(None, None, true);
+
+    let response = api(&dir).execute(&here(&dir), report_done(risk));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "--complexity-reason, --deploy-steps and --manual-rollback go with --complexity"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Publishing)]);
 }
 
 #[test]
@@ -868,6 +1150,34 @@ fn it_should_ask_a_question() {
 }
 
 #[test]
+fn it_should_ask_a_question_in_revise() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Revise)]);
+    let questions = question_repository(&dir, &[]);
+    let command = Command::QuestionAdd {
+        task: task(),
+        question: QuestionInput {
+            question: "What happens to a todo that is already done?".to_string(),
+            context: Some("It decides the exit code scripts rely on.".to_string()),
+            options: vec!["no-op, exit 0".to_string(), "error, exit 1".to_string()],
+            recommendation: "a".to_string(),
+        },
+    };
+    let expected = Question {
+        phase: Phase::Revise,
+        ..question("Q1", QuestionStatus::Open)
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Question(QuestionView::from(expected.clone())))
+    );
+    assert_eq!(questions.list(&slug()).unwrap(), vec![expected]);
+}
+
+#[test]
 fn it_should_record_a_finding() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Verification)]);
@@ -884,7 +1194,10 @@ fn it_should_record_a_finding() {
             recommendation: Some("fix".to_string()),
         },
     };
-    let expected = finding("F1", FindingStatus::NeedsDecision);
+    let expected = Finding {
+        asked_human: true,
+        ..finding("F1", FindingStatus::NeedsDecision)
+    };
 
     let response = api(&dir).execute(&here(&dir), command);
 
@@ -893,6 +1206,44 @@ fn it_should_record_a_finding() {
         Ok(Reply::Finding(FindingView::from(expected.clone())))
     );
     assert_eq!(findings.list(&slug()).unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_record_a_finding_in_revise() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Revise)]);
+    let earlier = vec![
+        finding("F1", FindingStatus::Fixed),
+        finding("F2", FindingStatus::Left),
+    ];
+    let findings = finding_repository(&dir, &earlier);
+    let command = Command::FindingAdd {
+        task: task(),
+        finding: FindingInput {
+            severity: "high".to_string(),
+            category: "correctness".to_string(),
+            location: "src/todo.rs:42".to_string(),
+            summary: "done flag not persisted on error".to_string(),
+            status: "needs-decision".to_string(),
+            risk: Some("changes the error path".to_string()),
+            recommendation: Some("fix".to_string()),
+        },
+    };
+    let expected = Finding {
+        asked_human: true,
+        ..finding("F3", FindingStatus::NeedsDecision)
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Finding(FindingView::from(expected.clone())))
+    );
+    assert_eq!(
+        findings.list(&slug()).unwrap(),
+        [earlier, vec![expected]].concat()
+    );
 }
 
 #[test]
@@ -1112,6 +1463,139 @@ fn it_should_show_a_task() {
             playbook: Some(rust_build.path.display().to_string()),
             ..TaskView::from(task_in(Phase::Building))
         }))
+    );
+}
+
+#[test]
+fn it_should_list_the_report_commands_of_an_agent_phase_with_the_risk_flags_where_asked() {
+    let building_dir = TestFactoryDir::new();
+    config_repository(&building_dir, &some_config());
+    task_repository(&building_dir, &[task_in(Phase::Building)]);
+    let revise_dir = TestFactoryDir::new();
+    config_repository(&revise_dir, &some_config());
+    task_repository(&revise_dir, &[task_in(Phase::Revise)]);
+
+    let responses = [&building_dir, &revise_dir].map(|dir| {
+        api(dir)
+            .query(&here(dir), Query::Status { task: task() })
+            .map(|reply| match reply {
+                Reply::Task(view) => view.next_steps,
+                other => panic!("not a task: {other:?}"),
+            })
+    });
+
+    assert_eq!(
+        responses,
+        [
+            Ok(vec![
+                "factory report add-due-dates done".to_string(),
+                "factory report add-due-dates plan-gap --reason \"<why>\"".to_string(),
+                "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+            ]),
+            Ok(vec![
+                "factory comment add-due-dates <comment-id> \
+                 <done|question|follow-up|finding> --note \"<one line>\""
+                    .to_string(),
+                "factory report add-due-dates done --complexity <low|medium|high> \
+                 --complexity-reason \"<why>\""
+                    .to_string(),
+                "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+            ]),
+        ]
+    );
+}
+
+#[test]
+fn it_should_show_the_route_and_next_steps_of_a_task_in_review() {
+    let human_dir = TestFactoryDir::new();
+    config_repository(&human_dir, &some_config());
+    let waiting_for_approval = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::HumanPath {
+                file: "migrations/0003_due.sql".to_string(),
+                glob: "migrations/**".to_string(),
+            }],
+            set_by_person: false,
+            basis: RouteBasis::default(),
+        }),
+        reported_risks: vec![reported_risk(Complexity::Medium)],
+        revise_rounds: 1,
+        revise_reasons: vec![ReviseReason::Comments],
+        waiting_for: Some(ReviewWait::Approval),
+        ..task_in(Phase::Review)
+    };
+    task_repository(&human_dir, std::slice::from_ref(&waiting_for_approval));
+    FileCommentRepository::new(human_dir.paths())
+        .insert(
+            &slug(),
+            &ReviewComment {
+                round: None,
+                ..waiting_comment("c7")
+            },
+        )
+        .unwrap();
+    let auto_dir = TestFactoryDir::new();
+    config_repository(&auto_dir, &some_config());
+    let waiting_for_checks = Task {
+        route: Some(Route {
+            kind: RouteKind::Auto,
+            reasons: vec![],
+            set_by_person: false,
+            basis: RouteBasis::default(),
+        }),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        waiting_for: Some(ReviewWait::Checks),
+        ..task_in(Phase::Review)
+    };
+    task_repository(&auto_dir, std::slice::from_ref(&waiting_for_checks));
+
+    let responses = [&human_dir, &auto_dir]
+        .map(|dir| api(dir).query(&here(dir), Query::Status { task: task() }));
+
+    assert_eq!(
+        responses,
+        [
+            Ok(Reply::Task(TaskView {
+                task_dir: Some(human_dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                waits_on: "human".to_string(),
+                next_steps: vec![
+                    "factory approve add-due-dates".to_string(),
+                    "factory route add-due-dates auto".to_string(),
+                ],
+                route: Some(RouteView {
+                    kind: "human".to_string(),
+                    reasons: vec!["touches migrations/0003_due.sql (migrations/**)".to_string()],
+                    set_by_person: false,
+                }),
+                complexity: Some("medium".to_string()),
+                revise_rounds: 1,
+                review_round_cap: Some(3),
+                revise_reasons: vec!["comments".to_string()],
+                waiting_for: Some("approval".to_string()),
+                comments_waiting: 1,
+                ..TaskView::from(waiting_for_approval)
+            })),
+            Ok(Reply::Task(TaskView {
+                task_dir: Some(auto_dir.paths().task_dir(&slug()).display().to_string()),
+                attachments: Some(vec![]),
+                waits_on: "pull-request".to_string(),
+                next_steps: vec!["factory route add-due-dates human".to_string()],
+                route: Some(RouteView {
+                    kind: "auto".to_string(),
+                    reasons: vec![],
+                    set_by_person: false,
+                }),
+                complexity: Some("low".to_string()),
+                revise_rounds: 0,
+                review_round_cap: Some(3),
+                revise_reasons: vec![],
+                waiting_for: Some("checks".to_string()),
+                comments_waiting: 0,
+                ..TaskView::from(waiting_for_checks)
+            })),
+        ]
     );
 }
 
@@ -1609,6 +2093,1191 @@ fn it_should_check_the_gate_without_moving_the_task() {
     assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Planning)]);
 }
 
+/// A comment of `revise_round` that a revise agent answered.
+fn answered_comment(id: &str, round: u32) -> ReviewComment {
+    ReviewComment {
+        id: CommentId::new(id).unwrap(),
+        author: CommentAuthor {
+            login: "octocat".to_string(),
+            bot: false,
+        },
+        path: None,
+        line: None,
+        body: "Rename this".to_string(),
+        created_at: now(),
+        from_factory: false,
+        round: Some(round),
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::Done,
+            note: "renamed".to_string(),
+            finding: None,
+            question: None,
+            follow_up: None,
+            reply: None,
+            at: now(),
+        }),
+    }
+}
+
+/// A factory whose task's worktree is clean at the pull request's head.
+fn pushed(dir: &TestFactoryDir, pull_request_head: &str) -> Ports {
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: pull_request_head.to_string(),
+    };
+    Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        pull_requests: Arc::new(FakePullRequestRepository::with(&slug(), open)),
+        ..ports(dir)
+    }
+}
+
+#[test]
+fn it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        revise_round: 1,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    comments
+        .insert(&slug(), &answered_comment("r12", 1))
+        .unwrap();
+    comments
+        .insert(&slug(), &answered_comment("c7", 1))
+        .unwrap();
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
+
+    let response = api.query(&here(&dir), Query::Gate { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Gate(GateView {
+            slug: "add-due-dates".to_string(),
+            phase: "revise".to_string(),
+            passed: true,
+            checks: vec![
+                check("questions answered", "no questions"),
+                check("work pushed", "0a1b2c3 pushed"),
+                check("comments answered", "2 comment(s) answered"),
+                check("findings settled", "no findings"),
+                check("build", "cargo build"),
+                check("test", "cargo test"),
+                check("lint", "cargo clippy"),
+            ],
+        }))
+    );
+}
+
+/// The `comments answered` check of the gate of a task in revise round 4
+/// that went through the review cap once (`revise_rounds` is 1), whose
+/// comment `r12` was answered in round 1 and `c20` was handed to round 4
+/// and is answered when `c20_answered`.
+fn comments_answered_in_round_four(c20_answered: bool) -> GateCheckView {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        revise_round: 4,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    comments
+        .insert(&slug(), &answered_comment("r12", 1))
+        .unwrap();
+    let c20 = match c20_answered {
+        true => answered_comment("c20", 4),
+        false => ReviewComment {
+            outcome: None,
+            ..answered_comment("c20", 4)
+        },
+    };
+    comments.insert(&slug(), &c20).unwrap();
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
+
+    let Ok(Reply::Gate(gate)) = api.query(&here(&dir), Query::Gate { task: task() }) else {
+        panic!("the gate should reply");
+    };
+    gate.checks
+        .into_iter()
+        .find(|check| check.name == "comments answered")
+        .expect("a comments answered check")
+}
+
+#[test]
+fn it_should_check_only_the_current_round_s_comments_in_the_revise_gate() {
+    let checks = [true, false].map(comments_answered_in_round_four);
+
+    assert_eq!(
+        checks,
+        [
+            check("comments answered", "1 comment(s) answered"),
+            failing("comments answered", "unanswered: c20"),
+        ]
+    );
+}
+
+#[test]
+fn it_should_give_only_the_new_round_s_comments_after_a_capped_task_is_answered() {
+    let dir = TestFactoryDir::new();
+    let revising = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        revise_rounds: 1,
+        revise_round: 4,
+        revise_reasons: vec![ReviseReason::Comments],
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    let new_comment = ReviewComment {
+        body: "add a test".to_string(),
+        round: Some(4),
+        ..waiting_comment("c20")
+    };
+    [answered_comment("r12", 1), new_comment]
+        .iter()
+        .for_each(|comment| comments.insert(&slug(), comment).unwrap());
+
+    let response = api(&dir).query(&here(&dir), Query::Instructions { task: task() });
+
+    let said = response
+        .and_then(InstructionsView::try_from)
+        .map(|view| view.instructions);
+    assert_eq!(
+        said.as_ref().map(|text| (
+            text.contains("Revise round 4: comments"),
+            text.contains("c20 · "),
+            text.contains("r12 · "),
+        )),
+        Ok((true, true, false))
+    );
+}
+
+fn failing(name: &str, detail: &str) -> GateCheckView {
+    GateCheckView {
+        passed: false,
+        ..check(name, detail)
+    }
+}
+
+/// The revise gate of a task in its first round, with `round` its comments.
+fn revise_gate(pull_request_head: &str, round: &[ReviewComment]) -> Result<Reply, ApiError> {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        revise_round: 1,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    round
+        .iter()
+        .for_each(|comment| comments.insert(&slug(), comment).unwrap());
+    api_over(&dir, pushed(&dir, pull_request_head)).query(&here(&dir), Query::Gate { task: task() })
+}
+
+fn revise_gate_view(pushed: GateCheckView, answered: GateCheckView) -> Reply {
+    Reply::Gate(GateView {
+        slug: "add-due-dates".to_string(),
+        phase: "revise".to_string(),
+        passed: false,
+        checks: vec![
+            check("questions answered", "no questions"),
+            pushed,
+            answered,
+            check("findings settled", "no findings"),
+            check("build", "cargo build"),
+            check("test", "cargo test"),
+            check("lint", "cargo clippy"),
+        ],
+    })
+}
+
+#[test]
+fn it_should_record_a_comment_outcome_and_post_its_reply() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        revise_round: 1,
+        ..task_in(Phase::Revise)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&revising));
+    let waiting = ReviewComment {
+        outcome: None,
+        ..answered_comment("r12", 1)
+    };
+    let comments = FileCommentRepository::new(dir.paths());
+    comments.insert(&slug(), &waiting).unwrap();
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with(&slug(), open));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "r12".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "done".to_string(),
+            note: "renamed".to_string(),
+            reply: Some("Renamed in 3f2a1c0.".to_string()),
+            finding: None,
+            question: None,
+        },
+    };
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            reply: Some(CommentId::new("r901").unwrap()),
+            ..answered_comment("r12", 1).outcome.unwrap()
+        }),
+        ..waiting
+    };
+    let reply = ReviewComment::posted_by_factory(
+        CommentId::new("r901").unwrap(),
+        CommentAuthor {
+            login: "factory".to_string(),
+            bot: true,
+        },
+        "Renamed in 3f2a1c0.".to_string(),
+        now(),
+    );
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        pull_requests.replies(),
+        vec![(
+            CommentId::new("r12").unwrap(),
+            "Renamed in 3f2a1c0.".to_string()
+        )]
+    );
+    assert_eq!(comments.list(&slug()).unwrap(), vec![answered, reply]);
+    assert_eq!(
+        tasks.list().unwrap(),
+        vec![after(
+            revising,
+            "comment r12 done",
+            Phase::Revise,
+            Phase::Revise,
+            Some("renamed")
+        )]
+    );
+}
+
+/// A task in its first revise round whose comment `id` waits for an
+/// outcome.
+fn revising_with_waiting(dir: &TestFactoryDir, id: &str) -> Task {
+    config_repository(dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        revise_round: 1,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(dir, std::slice::from_ref(&revising));
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &waiting_comment(id))
+        .unwrap();
+    revising
+}
+
+fn waiting_comment(id: &str) -> ReviewComment {
+    ReviewComment {
+        outcome: None,
+        ..answered_comment(id, 1)
+    }
+}
+
+fn comment_command(id: &str, outcome: &str, note: &str) -> Command {
+    Command::Comment {
+        task: task(),
+        comment: id.to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: outcome.to_string(),
+            note: note.to_string(),
+            reply: None,
+            finding: None,
+            question: None,
+        },
+    }
+}
+
+#[test]
+fn it_should_create_a_linked_backlog_task_for_a_follow_up() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "c7");
+    let tasks = FileTaskRepository::new(dir.paths());
+    let follow_up = TaskSlug::new("export-todos-as-csv").unwrap();
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::FollowUp,
+            note: "Export todos as CSV".to_string(),
+            finding: None,
+            question: None,
+            follow_up: Some(follow_up.clone()),
+            reply: None,
+            at: now(),
+        }),
+        ..waiting_comment("c7")
+    };
+    let child = Task {
+        follow_up_of: Some(slug()),
+        ..Task::create(
+            follow_up.clone(),
+            TaskDescription::new("Export todos as CSV").unwrap(),
+            now(),
+        )
+    };
+    let parent = after(
+        revising,
+        "comment c7 follow-up",
+        Phase::Revise,
+        Phase::Revise,
+        Some("Export todos as CSV (follow-up export-todos-as-csv)"),
+    );
+
+    let response = api(&dir).execute(
+        &here(&dir),
+        comment_command("c7", "follow-up", "Export todos as CSV"),
+    );
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        (
+            tasks.find(&slug()).unwrap(),
+            tasks.find(&follow_up).unwrap()
+        ),
+        (Some(parent), Some(child))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![answered]
+    );
+}
+
+#[test]
+fn it_should_create_the_follow_up_once_if_its_outcome_is_recorded_again() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+    let tasks = FileTaskRepository::new(dir.paths());
+    let api = api(&dir);
+    let follow_up = TaskSlug::new("export-todos-as-csv").unwrap();
+
+    let first = api.execute(
+        &here(&dir),
+        comment_command("c7", "follow-up", "Export todos as CSV"),
+    );
+    let again = api.execute(
+        &here(&dir),
+        comment_command("c7", "follow-up", "Export todos as CSV files"),
+    );
+
+    let follow_ups = |reply: Result<Reply, ApiError>| match reply {
+        Ok(Reply::Comment(view)) => view.outcome.and_then(|outcome| outcome.follow_up),
+        _ => None,
+    };
+    assert_eq!(
+        (follow_ups(first), follow_ups(again)),
+        (
+            Some("export-todos-as-csv".to_string()),
+            Some("export-todos-as-csv".to_string())
+        )
+    );
+    assert_eq!(
+        tasks
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|task| (task.slug, task.follow_up_of))
+            .collect::<Vec<_>>(),
+        vec![(slug(), None), (follow_up, Some(slug()))]
+    );
+}
+
+#[test]
+fn it_should_record_a_finding_outcome_naming_its_finding() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "r15");
+    finding_repository(&dir, &[finding("F3", FindingStatus::Left)]);
+    let command = Command::Comment {
+        task: task(),
+        comment: "r15".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "finding".to_string(),
+            note: "behaviour change, left to a person".to_string(),
+            reply: None,
+            finding: Some("F3".to_string()),
+            question: None,
+        },
+    };
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::Finding,
+            note: "behaviour change, left to a person".to_string(),
+            finding: Some(FindingId::new("F3").unwrap()),
+            question: None,
+            follow_up: None,
+            reply: None,
+            at: now(),
+        }),
+        ..waiting_comment("r15")
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![answered]
+    );
+}
+
+#[test]
+fn it_should_fail_to_record_a_question_outcome_without_its_question() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "c7");
+
+    let response = api(&dir).execute(
+        &here(&dir),
+        comment_command("c7", "question", "which format?"),
+    );
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "a question outcome needs --question <id>"
+        ))
+    );
+    assert_eq!(
+        (
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (vec![revising], vec![waiting_comment("c7")])
+    );
+}
+
+#[test]
+fn it_should_list_the_comments_of_a_task_without_the_factory_s_replies() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+    let comments = FileCommentRepository::new(dir.paths());
+    let reply = ReviewComment::posted_by_factory(
+        CommentId::new("r901").unwrap(),
+        CommentAuthor {
+            login: "factory".to_string(),
+            bot: true,
+        },
+        "Renamed.".to_string(),
+        now(),
+    );
+    comments
+        .insert(&slug(), &answered_comment("r12", 1))
+        .unwrap();
+    comments.insert(&slug(), &reply).unwrap();
+
+    let response = api(&dir).query(&here(&dir), Query::Comments { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comments(CommentListView {
+            slug: "add-due-dates".to_string(),
+            waiting: 1,
+            comments: vec![
+                CommentView::from(waiting_comment("c7")),
+                CommentView::from(answered_comment("r12", 1)),
+            ],
+        }))
+    );
+}
+
+#[test]
+fn it_should_force_the_route_to_human() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with(&slug(), open.clone()));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Route {
+        task: task(),
+        route: "human".to_string(),
+        reason: Some("touches billing".to_string()),
+    };
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::ForcedByPerson {
+                reason: Some("touches billing".to_string()),
+            }],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: FAKE_HEAD.to_string(),
+                reports: 0,
+                ..RouteBasis::default()
+            },
+        }),
+        ..after(
+            task_in(Phase::Review),
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("forced by a person: touches billing"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+    assert_eq!(pull_requests.labels(), vec![(open, RouteKind::Human)]);
+}
+
+#[test]
+fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &merging_alone(AutoMerge::High, &[]));
+    let reviewing = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
+    let command = route_command("auto");
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Auto,
+            reasons: vec![],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: String::new(),
+                reports: 1,
+                ..RouteBasis::default()
+            },
+        }),
+        ..after(
+            reviewing,
+            "route auto",
+            Phase::Review,
+            Phase::Review,
+            Some("set by a person"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_read_the_pull_request_with_the_project_s_bots_to_set_the_route_back_to_auto() {
+    let dir = TestFactoryDir::new();
+    let mut config = merging_alone(AutoMerge::High, &[]);
+    config.review.bots = vec!["coderabbit".to_string()];
+    config_repository(&dir, &config);
+    let reviewing = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    task_repository(&dir, &[reviewing]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        some_review(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    api.execute(&here(&dir), route_command("auto")).unwrap();
+
+    assert_eq!(
+        pull_requests.review_bots(),
+        vec![vec!["coderabbit".to_string()]]
+    );
+}
+
+#[test]
+fn it_should_force_the_route_to_human_on_the_risks_reported_so_far() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let reviewing = Task {
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: String::new(),
+                reports: 1,
+                ..RouteBasis::default()
+            },
+        }),
+        ..after(
+            reviewing,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("forced by a person"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), route_command("human"));
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &merging_alone(AutoMerge::High, &["migrations/**"]));
+    let forced = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&forced));
+    let review = PullRequestReview {
+        files: vec![
+            "migrations/0042_due_dates.sql".to_string(),
+            "src/todo.rs".to_string(),
+        ],
+        ..some_review()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(&slug(), review));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), route_command("auto"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "human-route-required",
+            "the route stays human: touches migrations/0042_due_dates.sql (migrations/**)"
+        ))
+    );
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.labels()),
+        (vec![forced], vec![])
+    );
+}
+
+#[test]
+fn it_should_fail_to_set_the_route_to_auto_above_the_project_limit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &merging_alone(AutoMerge::Never, &[]));
+    let forced = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&forced));
+
+    let response = api(&dir).execute(&here(&dir), route_command("auto"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "human-route-required",
+            "the route stays human: auto_merge is never"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![forced]);
+}
+
+#[test]
+fn it_should_fail_to_set_the_route_to_auto_for_a_complexity_above_the_limit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &merging_alone(AutoMerge::Low, &[]));
+    let forced = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Medium)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&forced));
+
+    let response = api(&dir).execute(&here(&dir), route_command("auto"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "human-route-required",
+            "the route stays human: complexity medium is above auto_merge = low"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![forced]);
+}
+
+#[test]
+fn it_should_keep_the_reasons_of_a_human_route_a_person_forces() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let checked = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::HumanCheckFailed {
+                check: "coverage".to_string(),
+            }],
+            set_by_person: false,
+            basis: RouteBasis::default(),
+        }),
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&checked));
+    let command = Command::Route {
+        task: task(),
+        route: "human".to_string(),
+        reason: Some("touches billing".to_string()),
+    };
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![
+                RouteReason::HumanCheckFailed {
+                    check: "coverage".to_string(),
+                },
+                RouteReason::ForcedByPerson {
+                    reason: Some("touches billing".to_string()),
+                },
+            ],
+            set_by_person: true,
+            basis: RouteBasis::default(),
+        }),
+        ..after(
+            checked,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("human check 'coverage' failed; forced by a person: touches billing"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_fail_to_report_needs_human_in_review() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
+    let command = Command::Report {
+        task: task(),
+        outcome: "needs-human".to_string(),
+        reason: Some("which format?".to_string()),
+        risk: RiskInput::default(),
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-outcome",
+            "outcome 'needs-human' is not valid in review"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
+}
+
+#[test]
+fn it_should_record_a_question_outcome_naming_its_question() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+    question_repository(
+        &dir,
+        &[Question {
+            phase: Phase::Revise,
+            ..question("Q1", QuestionStatus::Open)
+        }],
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "c7".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "question".to_string(),
+            note: "asked which format".to_string(),
+            reply: None,
+            finding: None,
+            question: Some("Q1".to_string()),
+        },
+    };
+    let answered = ReviewComment {
+        outcome: Some(CommentOutcome {
+            kind: CommentOutcomeKind::Question,
+            note: "asked which format".to_string(),
+            finding: None,
+            question: Some(QuestionId::new("Q1").unwrap()),
+            follow_up: None,
+            reply: None,
+            at: now(),
+        }),
+        ..waiting_comment("c7")
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Comment(CommentView::from(answered.clone())))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![answered]
+    );
+}
+
+#[test]
+fn it_should_fail_to_record_a_finding_outcome_naming_an_unknown_finding() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "r15");
+    finding_repository(&dir, &[finding("F3", FindingStatus::Left)]);
+    let command = Command::Comment {
+        task: task(),
+        comment: "r15".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "finding".to_string(),
+            note: "behaviour change, left to a person".to_string(),
+            reply: None,
+            finding: Some("F9".to_string()),
+            question: None,
+        },
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("finding-not-found", "finding 'F9' not found"))
+    );
+    assert_eq!(
+        (
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (vec![revising], vec![waiting_comment("r15")])
+    );
+}
+
+#[test]
+fn it_should_post_an_approve_comment() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let reviewing = task_in(Phase::Review);
+    let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        some_review(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Approve { task: task() });
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(reviewing.clone()))));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.comments()),
+        (vec![reviewing], vec!["/approve".to_string()])
+    );
+}
+
+#[test]
+fn it_should_fail_to_approve_a_task_outside_review() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Revise)]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        some_review(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Approve { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot approve a task in revise"
+        ))
+    );
+    assert_eq!(pull_requests.comments(), Vec::<String>::new());
+}
+
+#[test]
+fn it_should_fail_to_record_an_outcome_for_an_unknown_comment() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+
+    let response = api(&dir).execute(&here(&dir), comment_command("r99", "done", "renamed"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "comment-not-found",
+            "comment 'r99' not found"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_to_record_a_comment_outcome_outside_revise() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Review)]);
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &waiting_comment("c7"))
+        .unwrap();
+
+    let response = api(&dir).execute(&here(&dir), comment_command("c7", "done", "renamed"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot comment a task in review"
+        ))
+    );
+    assert_eq!(
+        FileCommentRepository::new(dir.paths())
+            .list(&slug())
+            .unwrap(),
+        vec![waiting_comment("c7")]
+    );
+}
+
+#[test]
+fn it_should_record_nothing_if_the_reply_cannot_be_posted() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "r12");
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: Arc::new(
+                FakePullRequestRepository::with(&slug(), open).failing_reply("gh is down"),
+            ),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "r12".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "done".to_string(),
+            note: "renamed".to_string(),
+            reply: Some("Renamed.".to_string()),
+            finding: None,
+            question: None,
+        },
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Err(ApiError::new("internal", "gh is down")));
+    assert_eq!(
+        (
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (vec![revising], vec![waiting_comment("r12")])
+    );
+}
+
+#[test]
+fn it_should_post_no_reply_if_the_follow_up_cannot_be_named_after_the_note() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "r12");
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with(&slug(), open));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "r12".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "follow-up".to_string(),
+            note: "2FA for login".to_string(),
+            reply: Some("Left for later.".to_string()),
+            finding: None,
+            question: None,
+        },
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(
+        (
+            response,
+            pull_requests.replies(),
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (
+            Err(ApiError::new(
+                "invalid-input",
+                "cannot derive a slug from '2FA for login'; pass --slug"
+            )),
+            vec![],
+            vec![revising],
+            vec![waiting_comment("r12")]
+        )
+    );
+}
+
+#[test]
+fn it_should_refuse_a_comment_outcome_with_a_blank_note() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "c7");
+
+    let response = api(&dir).execute(&here(&dir), comment_command("c7", "done", "  "));
+
+    assert_eq!(
+        (
+            response,
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (
+            Err(ApiError::new(
+                "invalid-input",
+                "a comment outcome needs a note that is not blank"
+            )),
+            vec![revising],
+            vec![waiting_comment("c7")]
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_work_pushed_if_the_head_is_not_on_the_pull_request() {
+    let response = revise_gate("3f2a1c0d9e8f", &[]);
+
+    assert_eq!(
+        response,
+        Ok(revise_gate_view(
+            failing(
+                "work pushed",
+                "0a1b2c3 is not pushed: the pull request is at 3f2a1c0"
+            ),
+            check("comments answered", "no comments this round"),
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_comments_answered_while_a_comment_of_the_round_waits() {
+    let waiting = ReviewComment {
+        outcome: None,
+        ..answered_comment("c7", 1)
+    };
+
+    let response = revise_gate(FAKE_HEAD, &[answered_comment("r12", 1), waiting]);
+
+    assert_eq!(
+        response,
+        Ok(revise_gate_view(
+            check("work pushed", "0a1b2c3 pushed"),
+            failing("comments answered", "unanswered: c7"),
+        ))
+    );
+}
+
 #[test]
 fn it_should_show_the_instructions_of_the_phase() {
     let dir = TestFactoryDir::new();
@@ -1634,6 +3303,71 @@ fn it_should_show_the_instructions_of_the_phase() {
             "Task: add-due-dates\nWorktree: /worktrees/add-due-dates\n\n# Factory: building"
                 .to_string()
         )
+    );
+}
+
+#[test]
+fn it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions() {
+    let dir = TestFactoryDir::new();
+    let revising = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        revise_rounds: 2,
+        revise_round: 2,
+        revise_reasons: vec![ReviseReason::Ci, ReviseReason::Comments],
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    let of_this_round = ReviewComment {
+        author: CommentAuthor {
+            login: "alice".to_string(),
+            bot: false,
+        },
+        path: Some("src/todo.rs".to_string()),
+        line: Some(42),
+        body: "rename this".to_string(),
+        ..waiting_comment("r12")
+    };
+    let factory_reply = ReviewComment {
+        from_factory: true,
+        round: Some(2),
+        ..answered_comment("r13", 2)
+    };
+    [
+        answered_comment("c7", 1),
+        ReviewComment {
+            round: Some(2),
+            ..of_this_round
+        },
+        factory_reply,
+    ]
+    .iter()
+    .for_each(|comment| comments.insert(&slug(), comment).unwrap());
+
+    let response = api(&dir).query(&here(&dir), Query::Instructions { task: task() });
+
+    assert_eq!(
+        response
+            .and_then(InstructionsView::try_from)
+            .map(|view| view
+                .instructions
+                .lines()
+                .skip(2)
+                .take(9)
+                .collect::<Vec<_>>()
+                .join("\n")),
+        Ok([
+            "Task: add-due-dates",
+            "Worktree: /worktrees/add-due-dates",
+            "",
+            "Revise round 2: ci, comments",
+            "",
+            "r12 · alice (person) · src/todo.rs:42",
+            "rename this",
+            "",
+            "# Factory: revise",
+        ]
+        .join("\n"))
     );
 }
 
@@ -2725,7 +4459,8 @@ const NOT_READY: &str = "project 'repository' is not ready: no playbook declared
                          building; set `playbook` under [building] in the config; no playbook \
                          declared for verification; set `playbook` under [verification] in the \
                          config; no playbook declared for publishing; set `playbook` under \
-                         [publishing] in the config";
+                         [publishing] in the config; no playbook declared for revise; set \
+                         `playbook` under [revise] in the config";
 
 /// A line of a session log where the agent spoke.
 const ASSISTANT_LINE: &str = r#"{"type":"assistant","message":{"content":[]}}"#;
@@ -3145,7 +4880,7 @@ fn reports(tasks: Arc<FileTaskRepository>, outcome: Outcome) -> AgentScript {
     Box::new(move |session| {
         writes_its_log(session);
         OutcomeReporter::new(tasks.clone(), an_hour_later())
-            .report(&session.slug, outcome, None)
+            .report(&session.slug, outcome, None, None)
             .unwrap();
         AgentExit::Completed
     })
@@ -3404,4 +5139,38 @@ fn session_ended(dir: &TestFactoryDir, seconds: i64, log: &str, ended: &str, ran
             },
         )
         .unwrap();
+}
+
+/// A route a person forced to human, with no reason given.
+fn forced_by_a_person() -> Route {
+    Route {
+        kind: RouteKind::Human,
+        reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+        set_by_person: true,
+        basis: RouteBasis::default(),
+    }
+}
+
+/// A config whose pull requests merge alone up to `limit`, unless they
+/// touch `human_paths`.
+fn merging_alone(limit: AutoMerge, human_paths: &[&str]) -> FactoryConfig {
+    FactoryConfig {
+        review: ReviewConfig {
+            auto_merge: limit,
+            human_paths: human_paths
+                .iter()
+                .map(|glob| HumanPath::new(*glob).unwrap())
+                .collect(),
+            ..ReviewConfig::default()
+        },
+        ..some_config()
+    }
+}
+
+fn route_command(route: &str) -> Command {
+    Command::Route {
+        task: task(),
+        route: route.to_string(),
+        reason: None,
+    }
 }

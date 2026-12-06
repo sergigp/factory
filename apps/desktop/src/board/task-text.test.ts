@@ -86,7 +86,7 @@ it("should say when a task the factory is done with ended", () => {
   expect([
     endedLabel(task({ phase: "closed", updated_at: at })),
     endedLabel(task({ phase: "cancelled", updated_at: at })),
-    endedLabel(task({ phase: "published", updated_at: at })),
+    endedLabel(task({ phase: "review", updated_at: at })),
   ]).toEqual(["Closed 28 Nov", "Cancelled 28 Nov", undefined]);
 });
 
@@ -264,7 +264,7 @@ it("should say a queued task in the neutral tone", () => {
 });
 
 it("should tone the side's box by whose move it is", () => {
-  const needs: Need[] = ["start", "plan", "blocked", "questions", "findings", "not-ready", "agent-idle", "merge", "agent", "queued", "paused", "limited", "nothing"];
+  const needs: Need[] = ["start", "plan", "blocked", "questions", "findings", "not-ready", "agent-idle", "review", "agent", "queued", "paused", "limited", "nothing"];
 
   expect(Object.fromEntries(needs.map((need) => [need, moveTone(need)]))).toEqual({
     start: "human",
@@ -274,7 +274,7 @@ it("should tone the side's box by whose move it is", () => {
     findings: "human",
     "not-ready": "human",
     "agent-idle": "human",
-    merge: "human",
+    review: "neutral",
     agent: "agent",
     queued: "neutral",
     paused: "neutral",
@@ -420,8 +420,76 @@ it("should say the problem of an idle task in its status line", () => {
   });
 });
 
-it("should ask to merge if the task is published", () => {
-  expect(needOf(task({ phase: "published" }), READY)).toEqual("merge");
+it("should derive the needs of review, revise and merging tasks", () => {
+  const tasks = [
+    task({ phase: "review", waits_on: "pull-request", waiting_for: "checks" }),
+    task({ phase: "review", waits_on: "human", waiting_for: "approval" }),
+    task({ phase: "review", waits_on: "pull-request" }),
+    task({ phase: "revise", waits_on: "agent", agent_running: true }),
+    task({ phase: "merging", waits_on: "pull-request" }),
+    task({ phase: "merging", waits_on: "human", blocked: "merge failed: Head branch was modified" }),
+  ];
+
+  expect(tasks.map((each) => [needOf(each, READY), needWaitsOnYou(needOf(each, READY))])).toEqual([
+    ["review", false],
+    ["approve", true],
+    ["review", false],
+    ["agent", false],
+    ["merging", false],
+    ["blocked", true],
+  ]);
+});
+
+it("should say the status of review needs", () => {
+  const tasks = [
+    task({ phase: "review", waiting_for: "checks" }),
+    task({ phase: "review", waiting_for: "mergeability" }),
+    task({ phase: "review" }),
+    task({ phase: "review", waiting_for: "approval" }),
+    task({ phase: "merging" }),
+    task({ phase: "revise", agent_running: true }),
+  ];
+
+  expect(tasks.map((each) => statusOf(each, READY, NOW))).toEqual([
+    { text: "In review: waiting for CI", tone: "neutral" },
+    { text: "In review: waiting for GitHub to check for conflicts", tone: "neutral" },
+    { text: "In review: the factory watches the pull request", tone: "neutral" },
+    { text: "Waiting on you: approve the pull request", tone: "human" },
+    { text: "Merging the pull request", tone: "neutral" },
+    { text: "Agent is revising the pull request", tone: "agent" },
+  ]);
+});
+
+it("should say the review history events", () => {
+  const history = [
+    entry("revise", "review", "revise", "comments"),
+    entry("rebased", "review", "review"),
+    entry("round cap reached", "review", "review", "comments"),
+    entry("route auto", "review", "review", "low"),
+    entry("route human", "review", "review", "touches billing"),
+    entry("comment r12 done", "revise", "revise", "renamed"),
+    entry("ready to merge", "review", "merging", "route auto"),
+    entry("merge postponed", "merging", "review", "comments"),
+    entry("merge failed", "merging", "merging", "Head branch was modified"),
+    entry("merged", "merging", "closed", "squash"),
+    entry("merged outside", "review", "closed"),
+    entry("pull request closed", "review", "review"),
+  ];
+
+  expect(history.map(historySentence)).toEqual([
+    "Sent to revise: comments.",
+    "The factory rebased the branch.",
+    "Too many revise rounds: stopped for you: comments.",
+    "Route: merges alone: low.",
+    "Route: needs a person: touches billing.",
+    "Comment r12: done: renamed.",
+    "Ready to merge: route auto.",
+    "Merge put off: comments.",
+    "The merge failed: Head branch was modified.",
+    "Merged: squash.",
+    "Merged outside the factory.",
+    "The pull request was closed.",
+  ]);
 });
 
 it("should need nothing if the task is closed or cancelled", () => {
@@ -457,7 +525,7 @@ it("should say in words everything the factory records in a task's history", () 
     ),
     entry("plan-gap", "building", "planning", "no migration in the plan"),
     entry("decided", "verification", "verification", "F2=fix"),
-    entry("closed", "published", "closed"),
+    entry("closed", "review", "closed"),
     entry("cancelled", "building", "cancelled"),
   ];
 

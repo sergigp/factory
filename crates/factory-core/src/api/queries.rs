@@ -10,6 +10,7 @@ use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::project::project::Project;
 use crate::domain::services::attachment_finder::AttachmentFinderApi;
+use crate::domain::services::comment_finder::CommentFinderApi;
 use crate::domain::services::config_finder::ConfigFinderApi;
 use crate::domain::services::finding_finder::FindingFinderApi;
 use crate::domain::services::gate_checker::GateCheckerApi;
@@ -28,6 +29,7 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::infrastructure::shared::text_files;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
+use crate::views::comment_view::CommentListView;
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
 use crate::views::gate_view::GateView;
@@ -64,7 +66,16 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Logs { task } => Ok(logs(services, task)?.into()),
         Query::Log { task, name } => Ok(log(services, task, name)?.into()),
         Query::Attachment { task, name } => Ok(attachment(services, task, name)?.into()),
+        Query::Comments { task } => Ok(comments(services, task)?.into()),
     }
+}
+
+fn comments(services: &Services, task: String) -> Result<CommentListView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(CommentListView::new(
+        &slug,
+        services.comment_finder.list(&slug)?,
+    ))
 }
 
 /// Every project, with its readiness.
@@ -131,12 +142,24 @@ fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
         .into_iter()
         .map(|attachment| AttachmentView::new(attachment, &attachments_dir))
         .collect();
+    let review_round_cap = match summary.task.phase {
+        Phase::Review | Phase::Revise => Some(services.config_finder.find()?.review.max_rounds),
+        _ => None,
+    };
+    let comments_waiting = services
+        .comment_finder
+        .list(&slug)?
+        .iter()
+        .filter(|comment| comment.waits())
+        .count();
     let view = TaskView {
         task_dir: Some(services.paths.task_dir(&slug).display().to_string()),
         attachments: Some(attachments),
         plan: plan_in_worktree(services, &summary.task),
         playbook,
         playbook_problem,
+        review_round_cap,
+        comments_waiting,
         ..summary.into()
     };
     Ok(match decide {

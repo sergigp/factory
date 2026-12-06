@@ -11,7 +11,9 @@ use chrono::{DateTime, Utc};
 use crate::domain::config::agent_config::AgentConfig;
 use crate::domain::config::commands::Commands;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::config::merging_config::MergingConfig;
 use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::finding::category::Category;
 use crate::domain::finding::decision::Decision;
 use crate::domain::finding::finding::Finding;
@@ -20,6 +22,11 @@ use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::finding::severity::Severity;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::playbook::playbook_name::PlaybookName;
+use crate::domain::pull_request::checks_state::ChecksState;
+use crate::domain::pull_request::mergeability::Mergeability;
+use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_review::PullRequestReview;
+use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_option::QuestionOption;
@@ -27,10 +34,13 @@ use crate::domain::question::question_status::QuestionStatus;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::task_lister::TaskLister;
+use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::report::Report;
+use crate::domain::task::reported_risk::ReportedRisk;
+use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
@@ -97,6 +107,7 @@ pub fn reported_in(phase: Phase, outcome: Outcome, note: Option<&str>) -> Task {
         reported: Some(Report {
             outcome,
             note: note.map(String::from),
+            risk: None,
         }),
         ..task_in(phase)
     }
@@ -139,6 +150,46 @@ pub fn some_config() -> FactoryConfig {
             lint: Some("cargo clippy".to_string()),
         },
         agent: AgentConfig::default(),
+        revise: PhaseConfig::default(),
+        review: ReviewConfig::default(),
+        merging: MergingConfig::default(),
+    }
+}
+
+/// The head commit of the task's pull request in `some_review`.
+pub const REVIEW_HEAD: &str = "3f2a1c0d9e8f";
+
+/// An open pull request whose checks passed, mergeable and up to date with
+/// its base, touching one file, with no label, approval or comment.
+pub fn some_review() -> PullRequestReview {
+    PullRequestReview {
+        pull_request: PullRequest {
+            url: "https://example.test/pr/1".to_string(),
+            state: PullRequestState::Open,
+            head: REVIEW_HEAD.to_string(),
+        },
+        head_committed_at: now(),
+        mergeability: Mergeability::Mergeable,
+        behind_base: 0,
+        checks: ChecksState::Passed,
+        files: vec!["src/todo.rs".to_string()],
+        labels: vec![],
+        decisions: vec![],
+        comments: vec![],
+    }
+}
+
+/// A risk reported in publishing with `complexity` and nothing else.
+pub fn reported_risk(complexity: Complexity) -> ReportedRisk {
+    ReportedRisk {
+        at: now(),
+        phase: Phase::Publishing,
+        risk: RiskReport {
+            complexity,
+            reason: "a one-line fix".to_string(),
+            deploy_steps: false,
+            manual_rollback: false,
+        },
     }
 }
 
@@ -153,6 +204,7 @@ pub fn finding(id: &str, status: FindingStatus) -> Finding {
         status,
         risk: Some("changes the error path".to_string()),
         recommendation: Some(Decision::Fix),
+        asked_human: false,
     }
 }
 
@@ -267,6 +319,7 @@ pub fn with_playbooks(config: FactoryConfig) -> FactoryConfig {
         building: PhaseConfig::with_playbook("rust-build"),
         verification: PhaseConfig::with_playbook("rust-audit"),
         publishing: PhaseConfig::with_playbook("pr-with-evidence"),
+        revise: PhaseConfig::with_playbook("pr-revise"),
         ..config
     }
 }
@@ -281,6 +334,7 @@ pub fn playbooks_for_every_phase(dir: &TestFactoryDir) -> Arc<FilePlaybookReposi
             playbook(dir, "rust-build", Phase::Building),
             playbook(dir, "rust-audit", Phase::Verification),
             playbook(dir, "pr-with-evidence", Phase::Publishing),
+            playbook(dir, "pr-revise", Phase::Revise),
         ],
     )
 }
@@ -356,12 +410,18 @@ pub fn ready() -> ReadinessView {
 pub fn without_playbooks() -> ReadinessView {
     ReadinessView {
         ready: false,
-        missing: ["planning", "building", "verification", "publishing"]
-            .map(|phase| {
-                format!(
-                    "no playbook declared for {phase}; set `playbook` under [{phase}] in the config"
-                )
-            })
-            .to_vec(),
+        missing: [
+            "planning",
+            "building",
+            "verification",
+            "publishing",
+            "revise",
+        ]
+        .map(|phase| {
+            format!(
+                "no playbook declared for {phase}; set `playbook` under [{phase}] in the config"
+            )
+        })
+        .to_vec(),
     }
 }

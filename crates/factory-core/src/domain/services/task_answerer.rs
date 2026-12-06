@@ -112,7 +112,10 @@ impl TaskAnswerer {
         let findings = self.findings.list(&task.slug)?;
         Ok(decisions
             .iter()
-            .map(|(id, decision)| Finding::find_in(&findings, *id)?.decide(*decision))
+            .map(|(id, decision)| {
+                Finding::ensure_decidable(*decision, task.phase)?;
+                Finding::find_in(&findings, *id)?.decide(*decision)
+            })
             .collect::<Result<Vec<Finding>, _>>()?)
     }
 

@@ -6,6 +6,7 @@ use crate::domain::finding::errors::FindingError;
 use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::project::errors::ProjectError;
 use crate::domain::question::errors::QuestionError;
+use crate::domain::review_comment::errors::CommentError;
 use crate::domain::shared::errors::{ErrorCode, INTERNAL, ValidationError};
 use crate::domain::task::errors::{AnswerError, TaskError};
 
@@ -103,6 +104,19 @@ impl From<AnswerError> for ApiError {
             AnswerError::Finding(cause) => cause.into(),
             AnswerError::Task(cause) => cause.into(),
             AnswerError::Infrastructure(cause) => cause.into(),
+            other => Self::new(code, other.to_string()),
+        }
+    }
+}
+
+impl From<CommentError> for ApiError {
+    fn from(error: CommentError) -> Self {
+        let code = error.code();
+        match error {
+            CommentError::Question(cause) => cause.into(),
+            CommentError::Finding(cause) => cause.into(),
+            CommentError::Task(cause) => cause.into(),
+            CommentError::Infrastructure(cause) => cause.into(),
             other => Self::new(code, other.to_string()),
         }
     }

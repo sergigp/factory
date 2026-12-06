@@ -143,7 +143,7 @@ mod tests {
             .map(|waits_on| {
                 AdvanceView {
                     next_steps: vec![],
-                    ..advance("publishing", "published", waits_on)
+                    ..advance("publishing", "review", waits_on)
                 }
                 .to_string()
             })
@@ -159,8 +159,8 @@ mod tests {
                 "nobody's",
             ]
             .map(|whose| format!(
-                "add-due-dates  [publishing] -> [published]\n\
-                 \x20 now:          in published, the next move is {whose}\n"
+                "add-due-dates  [publishing] -> [review]\n\
+                 \x20 now:          in review, the next move is {whose}\n"
             ))
         );
     }

@@ -32,13 +32,15 @@ The verbs as they are today. [openspec/specs/cli](../openspec/specs/cli/spec.md)
 | `factory instructions <task>` | Prints what the agent of the task's current phase is told. |
 | `factory plan <task>` | Backlog to Planning: creates the task's worktree and branch. |
 | `factory build <task>`, `factory feedback <task> "<text>"` | The human verdict on a plan: start the build, or send it back. |
-| `factory report <task> <outcome> [--reason]` | Records the outcome an agent reports for the current phase, the last thing it does. `needs-human` blocks the task at once; `done` and `plan-gap` wait for whoever started the agent to act on them. `plan-gap` and `needs-human` need a reason. |
+| `factory report <task> <outcome> [--reason] [--complexity <low\|medium\|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]]` | Records the outcome an agent reports for the current phase, the last thing it does. `needs-human` blocks the task at once; `done` and `plan-gap` wait for whoever started the agent to act on them. `plan-gap` and `needs-human` need a reason. The risk flags go with `done` in publishing and revise, and decide the merge route. |
 | `factory gate <task>` | Runs the current phase's gate without moving the task. Exits non-zero if it fails. |
 | `factory advance <task>` | Acts on the reported outcome: checks the gate itself, then moves the task, or counts a failed round. |
 | `factory answer <task> [Q1=<answer>…] ["<text>"]` | Records the answers to the task's questions and the decisions on its findings (`F2=fix`), unblocks the task and resets the rounds. While a question is open or a finding still waits for a decision, the task stays blocked. |
 | `factory question add\|list <task>` | The agent asks a question; anyone lists what the task asked, with the answers. See [playbooks.md](playbooks.md#questions). |
 | `factory finding add\|list\|fixed <task>` | The agent records what verification found, lists it (`--markdown` renders the verification report), and marks a decided fix as done. See [playbooks.md](playbooks.md#findings). |
-| `factory close <task>` | Published to Closed, once the pull request is merged: removes the worktree and the branch. |
+| `factory comment <task> <comment-id> <done\|question\|follow-up\|finding> --note "<line>" [--reply "<text>"]` | The revise agent records what it did with a comment of the pull request; with `--reply` the factory posts the answer in the comment's thread. `factory comments <task>` lists them with their outcomes. |
+| `factory route <task> <human\|auto>`, `factory approve <task>` | A person forces or relaxes the merge route, and approves a `human` route (an `/approve` comment on the pull request). |
+| `factory close <task>` | Review or Merging to Closed, once the pull request is merged: removes the worktree and the branch. The factory closes the tasks it merged, or saw merged on GitHub, by itself; this is for one it left, such as a task blocked in Merging by uncommitted files. |
 | `factory cancel <task> [--force]` | Closes the open pull request and removes the worktree. The branch is kept, so committed work can be recovered. Uncommitted files stop the cancel unless `--force`. |
 | `factory remove <task>` | Deletes the record of a backlog, cancelled or closed task, which frees its slug. |
 | `factory serve` | Starts the factory server, which every other verb is a client of, and which runs the agents. |
@@ -55,6 +57,9 @@ Gates the binary checks today:
 | Building | The work is committed (nothing uncommitted in the worktree, and commits ahead of the base branch); the checks declared for building (for example, that every task of the plan is ticked); the build, test and lint commands pass. |
 | Verification | The work is committed; no finding waits for a human's decision or for a decided fix; the checks declared for verification; the build, test and lint commands pass again, since verification may edit code. |
 | Publishing | The branch has an open pull request; the checks declared for publishing (for example, that CI is green). |
+| Revise | The work is pushed; every comment of the round has an outcome; findings settled; the checks declared for revise; the build, test and lint commands pass. |
+
+Review and Merging have no gate: the server's scheduler watches the task's pull request every `[review] poll_secs` and makes their moves itself (see [how-it-works.md](how-it-works.md#watching-pull-requests)).
 
 ### Drivers
 
@@ -115,15 +120,15 @@ Consequences:
 The factory writes nothing inside a repository, so a team is not made to see it. Each repository is a project in the factory's home, `~/.factory/<project>/`, named after the repository's directory. `FACTORY_HOME` replaces `~/.factory`.
 
 - `config.toml`: the repository's absolute path, its build, test and lint commands, the playbook of each phase, its base branch and optionally its worktrees directory. The path is the project's identity: a second repository with the same directory name is refused.
-- `tasks/<slug>/task.json`: the description, phase, why it is blocked, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.json` (what the task asked and the answers), `exploration.md` (planning's notes) and `logs/` sit next to it.
+- `tasks/<slug>/task.json`: the description, phase, why it is blocked, failed gates, reported outcome, pull request link, worktree path, the note the task entered its phase with, and the full history. `findings.json` (what verification found, see [playbooks.md](playbooks.md)), `questions.json` (what the task asked and the answers), `comments.json` (its pull request's comments and their outcomes), `exploration.md` (planning's notes) and `logs/` sit next to it.
 - `worktrees/<slug>/`: the task's worktree, outside the repository so its tools never see a second copy of the code. `worktrees_dir` in the config changes the place.
 - One slug names the task, its worktree, its branch and its OpenSpec change.
 
-In this repository, the phase skills live under `skills/` in the root, where they can be reviewed. The four phase skills are compiled into the binary, which sends the current phase's skill as the agent's prompt (`factory instructions <task>` prints it). Linking them into `~/.claude/skills/` is only for driving a task by hand from an agent session.
+In this repository, the phase skills live under `skills/` in the root, where they can be reviewed. The five phase skills are compiled into the binary, which sends the current phase's skill as the agent's prompt (`factory instructions <task>` prints it). Linking them into `~/.claude/skills/` is only for driving a task by hand from an agent session.
 
 ### Skills, not commands
 
-Phase instructions are skills, one per phase and named after it: `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, plus `factory-next`, the driver for a session run by hand. OpenSpec made the same move, from per-tool command files to skills, because skills are read by many agents while commands need a different format and location per tool. A narrow description ("use when a factory task is in `building`") keeps a skill from starting on its own.
+Phase instructions are skills, one per phase and named after it: `factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-revise`, plus `factory-next`, the driver for a session run by hand. OpenSpec made the same move, from per-tool command files to skills, because skills are read by many agents while commands need a different format and location per tool. A narrow description ("use when a factory task is in `building`") keeps a skill from starting on its own.
 
 ## What happens per phase
 

@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
 use factory_core::api::Api;
+use factory_core::api::command::Command;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
@@ -38,6 +39,7 @@ use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::Clock;
 use factory_core::infrastructure::shared::text_files;
 use factory_core::views::claude_usage_view::ClaudeUsageView;
+use factory_core::views::config_view::ConfigView;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
@@ -53,6 +55,9 @@ use queue_order::QueueOrder;
 use run_events::RunEvents;
 
 const AGENT: &str = "agent";
+const HUMAN: &str = "human";
+/// The phases whose pull request the scheduler watches.
+const WATCHED_PHASES: [&str; 2] = ["review", "merging"];
 const ALREADY_RUNNING: &str = "already-running";
 const NOT_FOUND: &str = "not-found";
 const PROJECT_NOT_READY: &str = "project-not-ready";
@@ -138,6 +143,8 @@ struct State {
     halted: HashSet<TaskKey>,
     /// The usage the agents' logs last said.
     claude_usage: Option<ClaudeUsage>,
+    /// When each task's pull request was last watched by this server.
+    watched: HashMap<TaskKey, DateTime<Utc>>,
 }
 
 struct Inner {
@@ -297,6 +304,40 @@ impl Scheduler {
             .for_each(|starting| self.start_unattended(starting));
     }
 
+    /// One pass over the pull requests of the tasks in review and merging,
+    /// blocked or not, that no run holds: each is watched at most once
+    /// every `[review] poll_secs` of its project, one at a time, whatever
+    /// the scheduler is paused for. A watch that sends a task to revise
+    /// asks for another pass, so its agent starts.
+    pub fn watch_pull_requests(&self) {
+        let Ok(board) = self
+            .inner
+            .api
+            .query(&nowhere(), Query::ListAll { waiting: false })
+            .and_then(ProjectBoardListView::try_from)
+        else {
+            return;
+        };
+        for project in board.projects {
+            let watched: Vec<TaskView> = (project.tasks.into_iter())
+                .filter(|task| WATCHED_PHASES.contains(&task.phase.as_str()) && !task.agent_running)
+                .collect();
+            if watched.is_empty() {
+                continue;
+            }
+            let selector = nowhere().named(&project.name);
+            let Some(poll) = self.poll_of(&selector) else {
+                continue;
+            };
+            for task in watched {
+                let key = key(&project.name, &task.slug);
+                if self.due(&key, poll) {
+                    self.watch(&selector, &key, &task);
+                }
+            }
+        }
+    }
+
     /// The task views of a reply, each with the problem the scheduler
     /// recorded for it: the replies of a task, of a project's tasks and of
     /// every project's. `project` names the project of the first two.
@@ -410,6 +451,13 @@ impl Scheduler {
             .filter(|project| !project.readiness.ready)
             .map(|project| (project.name.clone(), project.readiness.clone()))
             .collect();
+        let watched: Vec<(TaskKey, String)> = (board.projects.iter())
+            .flat_map(|project| {
+                (project.tasks.iter())
+                    .filter(|task| WATCHED_PHASES.contains(&task.phase.as_str()))
+                    .map(|task| (key(&project.name, &task.slug), task.updated_at.clone()))
+            })
+            .collect();
         let mut waiting: Vec<(TaskKey, String)> = board
             .projects
             .into_iter()
@@ -427,7 +475,7 @@ impl Scheduler {
         });
         let mut state = self.state();
         state.problems.retain(|task, problem| {
-            let read = waiting.iter().find(|(waits, _)| waits == task);
+            let read = (waiting.iter().chain(&watched)).find(|(waits, _)| waits == task);
             problem.recorded > read_after || read.is_some_and(|(_, since)| problem.holds(since))
         });
         let queued: Vec<TaskKey> = (waiting.iter())
@@ -783,7 +831,7 @@ impl Scheduler {
     ) -> Result<(), ApiError> {
         let services = self.inner.api.open(&starting.project)?;
         if starting.requested {
-            services.finder.find(slug)?.ensure_waits_on_agent()?;
+            services.finder.find(slug)?.ensure_runnable()?;
         }
         services.runner.run(slug, events)?;
         Ok(())
@@ -835,6 +883,61 @@ impl Scheduler {
 
     fn forget_problem(&self, key: &TaskKey) {
         self.state().problems.remove(key);
+    }
+
+    /// How long a project's pull requests are left between two watches;
+    /// None if its config cannot be read.
+    fn poll_of(&self, project: &ProjectSelector) -> Option<chrono::Duration> {
+        let config = self.inner.api.query(project, Query::Config).ok()?;
+        let config = ConfigView::try_from(config).ok()?;
+        Some(chrono::Duration::seconds(
+            i64::try_from(config.poll_secs).unwrap_or(i64::MAX),
+        ))
+    }
+
+    /// Whether a task's pull request is due for a watch, no run holding
+    /// it; if it is, it counts as watched now.
+    fn due(&self, key: &TaskKey, poll: chrono::Duration) -> bool {
+        let now = self.now();
+        let mut state = self.state();
+        let due = !state.has_run(key)
+            && !state.halted.contains(key)
+            && (state.watched.get(key)).is_none_or(|last| now - *last >= poll);
+        if due {
+            state.watched.insert(key.clone(), now);
+        }
+        due
+    }
+
+    /// Watches a task's pull request and says what became of it: a
+    /// failure is the task's problem, as a failed run's is.
+    fn watch(&self, project: &ProjectSelector, key: &TaskKey, before: &TaskView) {
+        let command = Command::Watch {
+            task: key.task.clone(),
+        };
+        let watched = (self.inner.api.execute(project, command)).and_then(TaskView::try_from);
+        match watched {
+            Ok(task) => {
+                self.forget_problem(key);
+                // Waiting for approval moves no `updated_at`, but it hands
+                // the task to a person.
+                let unchanged = task.updated_at == before.updated_at
+                    && task.phase == before.phase
+                    && task.waits_on == before.waits_on;
+                if unchanged {
+                    return;
+                }
+                self.publish(key, EventKind::Changed);
+                self.publish_wait(key, task.waits_on == HUMAN);
+                if task.waits_on == AGENT {
+                    self.wake();
+                }
+            }
+            Err(error) => {
+                self.record_problem(project, key, error.message);
+                self.publish(key, EventKind::Changed);
+            }
+        }
     }
 
     /// Notes the log of the session that started for a task: the run is

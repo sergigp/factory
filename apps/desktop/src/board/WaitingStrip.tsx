@@ -68,6 +68,11 @@ function WaitingCard({ task, readiness }: { task: Task; readiness: Readiness }) 
             Review plan
           </button>
         )}
+        {need === "approve" && (
+          <button type="button" className="button primary" onClick={open}>
+            Review pull request
+          </button>
+        )}
         {need === "questions" && (
           <button type="button" className="button primary" onClick={open}>
             Answer {count(task.open_questions, "question")}

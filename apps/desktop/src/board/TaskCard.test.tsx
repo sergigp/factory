@@ -138,11 +138,20 @@ it("should show the stopped phase time of a task that waits on you", async () =>
   expect(screen.getByText("Waiting on you: 2 findings to decide · 40 min")).toBeInTheDocument();
 });
 
-it("should offer the pull request and closing a published task", async () => {
-  renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
+it("should show the route and offer only the pull request on a review card", async () => {
+  const reviewing = {
+    ...(await boardTask("sort-by-created-date")),
+    waits_on: "pull-request" as const,
+    waiting_for: "checks" as const,
+    route: { kind: "human" as const, reasons: ["touches migrations/0003_due.sql (migrations/**)"], set_by_person: false },
+  };
+  renderInApp(<TaskCard task={reviewing} readiness={READY} />);
 
-  expect(buttonNames()).toEqual(["A --sort created option on the list command.", "Open pull request", "Close if merged"]);
-  expect(screen.getByText("Pull request is open. Review and merge it on GitHub.")).toBeInTheDocument();
+  const card = screen.getByRole("article");
+  expect([buttonNames(), Array.from(card.querySelectorAll("p")).map((line) => line.textContent)]).toEqual([
+    ["A --sort created option on the list command.", "Open pull request"],
+    ["In review: waiting for CI", "Needs a person"],
+  ]);
 });
 
 it("should open the pull request outside the app", async () => {
@@ -152,36 +161,6 @@ it("should open the pull request outside the app", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Open pull request" }));
 
   await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/14"]));
-});
-
-it("should close a task whose pull request is merged", async () => {
-  const { asked } = renderInApp(<TaskCard task={await boardTask("cache-channel-thumbnails", "yarrtube")} readiness={READY} />, "yarrtube");
-
-  await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
-
-  expect(screen.getByRole("button", { name: "Checking the pull request…" })).toBeDisabled();
-  await waitFor(() => expect(asked.notices).toEqual(["Pull request merged. Task closed."]));
-  expect((await boardTask("cache-channel-thumbnails", "yarrtube")).phase).toEqual("closed");
-  expect(screen.getByRole("button", { name: "Close if merged" })).toBeEnabled();
-});
-
-it("should say not yet if the pull request is not merged", async () => {
-  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
-
-  await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
-
-  await waitFor(() => expect(asked.notices).toEqual(["Not merged yet. Merge the pull request on GitHub, then close the task."]));
-  expect([asked.refusals, (await boardTask("sort-by-created-date")).phase]).toEqual([[], "published"]);
-});
-
-it("should fail to close if the factory refuses for another reason", async () => {
-  theFake().refuse("close", new Refusal("gh is not logged in"));
-  const { asked } = renderInApp(<TaskCard task={await boardTask("sort-by-created-date")} readiness={READY} />);
-
-  await userEvent.click(screen.getByRole("button", { name: "Close if merged" }));
-
-  await waitFor(() => expect(asked.refusals).toEqual([{ title: "The factory refused", detail: "gh is not logged in" }]));
-  expect(asked.notices).toEqual([]);
 });
 
 it("should show a closed task quietly, with when it closed", async () => {

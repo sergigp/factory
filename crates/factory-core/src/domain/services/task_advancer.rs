@@ -104,7 +104,7 @@ impl TaskAdvancer {
 
     /// Publishing ends with an open pull request; the task remembers it.
     fn attach_pull_request(&self, from: Phase, task: Task) -> Result<Task, TaskError> {
-        if from != Phase::Publishing || task.phase != Phase::Published {
+        if from != Phase::Publishing || task.phase != Phase::Review {
             return Ok(task);
         }
         Ok(match self.pull_requests.find(&task.slug)? {

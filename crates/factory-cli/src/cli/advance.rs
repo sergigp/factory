@@ -568,13 +568,13 @@ mod tests {
             FakeCheckRunner::passing(),
         );
         let expected = Task {
-            phase: Phase::Published,
+            phase: Phase::Review,
             pull_request_url: Some("https://example.test/pr/1".to_string()),
             ..after(
                 task_in(Phase::Publishing),
                 "done",
                 Phase::Publishing,
-                Phase::Published,
+                Phase::Review,
                 None,
             )
         };
@@ -786,6 +786,7 @@ mod tests {
         PullRequest {
             url: "https://example.test/pr/1".to_string(),
             state,
+            head: String::new(),
         }
     }
 

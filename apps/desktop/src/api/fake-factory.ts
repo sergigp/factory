@@ -1,5 +1,5 @@
 import { planFileName, taskListProgress } from "../task/plan-files";
-import { type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus } from "./factory";
+import { type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -34,6 +34,10 @@ export interface FakeFactory extends Factory {
   setProblem(project: string, slug: string, problem: string): void;
   /** The task carries `title`, as when the server's title agent made it. */
   setTitle(project: string, slug: string, title: string): void;
+  /** The task carries `task`'s fields, as when the server moved it on by itself. */
+  setTask(project: string, slug: string, task: Partial<Task>): void;
+  /** The task's pull request has `comments`, as the server reads them. */
+  setComments(project: string, slug: string, comments: readonly Comment[]): void;
   /** The scheduler says `status` from now on, whatever the tasks are, as
    * when it queues or pauses tasks the fake would have started. */
   setScheduler(status: SchedulerStatus): void;
@@ -69,6 +73,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
    * and who follows each log, by `logKey`. */
   const written = new Map<string, string[]>();
   const followers = new Map<string, Set<LogListener>>();
+  /** The review comments a test gave a task's pull request, by `[project, slug]`. */
+  const comments = new Map<string, readonly Comment[]>();
 
   const changed = () => listeners.forEach((listener) => listener());
 
@@ -135,7 +141,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         change(project, slug, (current) => fakeTask.startAgent(current, now()));
         drive(project, slug);
       }
-      if (after.phase === "published") {
+      if (after.phase === "review") {
         setTimeout(
           () => started === generation && exists(project, slug) && change(project, slug, fakeTask.mergePullRequest),
           MERGE_MS,
@@ -181,6 +187,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     queueOrder = [];
     written.clear();
     followers.clear();
+    comments.clear();
     refusals.clear();
     readiness.clear();
     projects = seedProjects(now());
@@ -309,6 +316,21 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         queueOrder = [...others.slice(0, position), moved, ...others.slice(position)].map((entry) => ({ project: entry.project, task: entry.task }));
         changed();
       }),
+    comments: (project, slug) =>
+      answerLater("comments", (): readonly Comment[] => {
+        find(project, slug);
+        return comments.get(JSON.stringify([project, slug])) ?? [];
+      }),
+    setRoute: (project, slug, route) =>
+      answerLater("setRoute", () => {
+        change(project, slug, (current) => fakeTask.setRoute(current, route, now()));
+        return find(project, slug).task;
+      }),
+    approve: (project, slug) =>
+      answerLater("approve", () => {
+        change(project, slug, (current) => fakeTask.approve(current, now()));
+        return find(project, slug).task;
+      }),
     onChange: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
@@ -324,6 +346,13 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     },
     setTitle: (project, slug, title) => {
       change(project, slug, (task) => ({ ...task, task: { ...task.task, title } }));
+    },
+    setTask: (project, slug, task) => {
+      change(project, slug, (current) => ({ ...current, task: { ...current.task, ...task } }));
+    },
+    setComments: (project, slug, said) => {
+      comments.set(JSON.stringify([project, slug]), said);
+      changed();
     },
     setScheduler: (status) => {
       scheduled = status;

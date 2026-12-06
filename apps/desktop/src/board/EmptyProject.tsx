@@ -9,7 +9,9 @@ const WHO: Record<(typeof PHASES)[number], { text: string; tone: Tone }> = {
   building: { text: "Agent", tone: "agent" },
   verification: { text: "Agent", tone: "agent" },
   publishing: { text: "Agent", tone: "agent" },
-  published: { text: "You merge the PR", tone: "human" },
+  review: { text: "The factory watches; you approve when it needs a person", tone: "neutral" },
+  revise: { text: "Agent", tone: "agent" },
+  merging: { text: "The factory", tone: "neutral" },
   closed: { text: "Done", tone: "neutral" },
 };
 

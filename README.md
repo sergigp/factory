@@ -1,6 +1,6 @@
 # factory
 
-A CLI that moves tasks through the phases of a software factory: from an idea in the backlog, through planning, building, verification and publishing, to an open pull request.
+A CLI that moves tasks through the phases of a software factory: from an idea in the backlog, through planning, building, verification and publishing, to a pull request it watches through review and merges.
 
 The binary owns the rules: task state, legal moves, gates and round caps. Agents do the work of a phase and report its outcome; the factory checks the gate itself and decides whether the task may move. Nothing an agent says is trusted without the gate.
 
@@ -13,7 +13,7 @@ The factory runs as a server, `factory serve`, and every other verb is its clien
 - `git`: every task gets its own worktree and branch.
 - [`openspec`](https://github.com/Fission-AI/OpenSpec): for the OpenSpec playbooks, whose plans are OpenSpec changes, validated by a check the project declares. The factory itself knows no plan format.
 - [`claude`](https://claude.com/claude-code) (Claude Code): the agent of each phase is a `claude -p` process. Another program can be declared in the config.
-- [`gh`](https://cli.github.com/), authenticated: pull requests are opened, found and closed through it.
+- [`gh`](https://cli.github.com/), authenticated: pull requests are opened, watched, answered, merged and closed through it.
 
 ## Install
 
@@ -54,7 +54,7 @@ factory add "Add rate limiting to the API"     # capture a task in the backlog
 factory plan add-rate-limiting-to-the-api      # worktree + branch; an agent plans, until the task waits on you
 factory answer add-rate-limiting-to-the-api Q1=a   # if it asked: answer, and planning goes on
 factory build add-rate-limiting-to-the-api     # the plan is good: agents build, verify and open the pull request
-factory close add-rate-limiting-to-the-api     # once you merged it: remove worktree + branch
+factory approve add-rate-limiting-to-the-api   # only if its route is human: then the factory merges it and removes worktree + branch
 ```
 
 Every command but `serve` is a request to the server: `FACTORY_SERVER`, else `server` in `~/.config/factory/client.toml`, else `http://127.0.0.1:7777`. Nothing starts the server for you: without one a command fails with `server-unreachable`. The agents use the command line too: the server tells each one its own address in `FACTORY_SERVER`.
@@ -103,8 +103,10 @@ allowed_hosts = ["lab", "lab.example.ts.net"]
 | `ready-to-build` | human | Plan waits for a verdict. | — (`build` / `feedback`) |
 | `building` | agent | Change implemented. | Work committed, declared checks and `build`/`test`/`lint` pass |
 | `verification` | agent (fresh) | Implementation audited and fixed. | Work committed, findings settled, declared checks and `build`/`test`/`lint` pass |
-| `publishing` | agent | Branch pushed, PR opened. | PR open |
-| `published` | — | The factory's part is done. You review and merge the PR on GitHub. | — (`close`, once the PR is merged) |
+| `publishing` | agent | Branch pushed, PR opened, its complexity reported. | PR open |
+| `review` | the factory, watching the PR | The server polls the PR with `gh`: rebases it when it is only behind, sends it to `revise` for comments, conflicts or red CI, to `merging` once it is ready for its route (`auto`, or `human` and approved). | — (the factory's own move; `approve`, `route`) |
+| `revise` | agent | Comments answered (`factory comment`), conflicts resolved, CI fixed, work pushed. | Work pushed, comments answered, findings settled, declared checks and `build`/`test`/`lint` pass |
+| `merging` | the factory | `gh pr merge`, then worktree and branch removed. | — (the factory's own move) |
 | `closed` | — | Terminal. Worktree and branch removed on entry. | — |
 | `cancelled` | — | Terminal, reachable from any non-terminal phase. | — |
 
@@ -118,10 +120,17 @@ An agent ends a phase with `factory report <task> <outcome>` and stops. The repo
 | building | `done` | verification |
 | building, verification | `plan-gap` | planning, blocked until `factory answer` |
 | verification | `done` | publishing |
-| publishing | `done` | published |
-| planning, building, verification, publishing | `needs-human` | stays, blocked until `factory answer` |
+| publishing | `done` | review |
+| revise | `done` | review |
+| planning, building, verification, publishing, revise | `needs-human` | stays, blocked until `factory answer` |
 
-`plan-gap` and `needs-human` require `--reason`.
+`plan-gap` and `needs-human` require `--reason`. With `done` in publishing and revise the agent also says how hard the pull request is to judge: `--complexity <low|medium|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]`.
+
+The moves of `review` and `merging` are the factory's own: no agent works there. A pull request only behind its base branch is rebased and force-pushed (with lease) by the factory; comments, conflicts or red CI start a revise round; a pull request merged or closed on GitHub closes the task.
+
+### Merge route
+
+Each task's pull request has a route: `auto`, the factory merges it once green, or `human`, it waits for a person's approval after the last push (an `APPROVED` review of the head commit, or a `/approve` comment, which `factory approve` posts). It is `human` when no complexity was reported, the complexity is above `[review] auto_merge`, the PR touches a `human_paths` glob, the last report has deploy steps or a manual rollback, a finding ever needed a decision, a revise finding is above `low`, a `human_checks` command fails, or a person forced it with `factory route`. A `human` route stays `human` until a person sets `auto`, refused while a rule applies. The pull request carries a `route:auto` or `route:human` label.
 
 ### Gates and round caps
 
@@ -133,6 +142,9 @@ An agent ends a phase with `factory report <task> <outcome>` and stops. The repo
 | building | 2 |
 | verification | 2 |
 | publishing | 1 |
+| revise | 2 |
+
+The review ⇄ revise loop has its own cap, `[review] max_rounds` revise rounds (3 by default): reached, the task is blocked in review until a person answers.
 
 An agent that ends without reporting anything (it crashed, ran out of time, or just stopped) counts as a failed round too. `factory answer` unblocks the task and resets the count.
 
@@ -153,11 +165,11 @@ Every command acts on the repository you are in, which the server finds from you
 | `config` | Show the configuration in effect. |
 | `projects` | List every project the factory is set up for, from any directory. |
 | `add <description> [--slug <slug>] [--image <path>]…` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). `--image`, repeated, attaches images for the agents (PNG, JPEG, GIF or WebP, at most 10 MiB each, the type from the extension): every one is read and checked before the task is added, then attached in order. |
-| `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, or blocked. `--all` lists the tasks of every project, from any directory. |
+| `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, blocked, or a pull request waiting for your approval. `--all` lists the tasks of every project, from any directory. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
 | `log <task>` | Show the task's timeline, oldest first: its history, its agent sessions with how each ended and what it reported, the runs that failed and each gate round with its checks. |
-| `run [<task>] [--follow]` | Ask the server to start the task's agent now: ahead of the tasks that wait for one, past `max_agents`, and even if the scheduler is paused. Its run takes one of the `max_agents` places: it jumps the queue, it does not add a place. The server then drives the task for as long as the next move is an agent's: a fresh agent for its phase, the gate, the next phase. Prints the task and returns once the run holds it; with `--follow`, stays and prints what happens to the task (on the error stream) until its next move is not an agent's, then prints the task. Refused unless the next move is an agent's and the project is ready (`project-not-ready`, see [Configuration](#configuration)): every agent phase needs a usable playbook, not only the task's phase and the ones after it. Without a task, resumes the scheduler (as `scheduler resume`: with `--project`, that project only) and prints its state. |
+| `run [<task>] [--follow]` | Ask the server to start the task's agent now: ahead of the tasks that wait for one, past `max_agents`, and even if the scheduler is paused. Its run takes one of the `max_agents` places: it jumps the queue, it does not add a place. The server then drives the task for as long as the next move is an agent's: a fresh agent for its phase, the gate, the next phase. Prints the task and returns once the run holds it; with `--follow`, stays and prints what happens to the task (on the error stream) until its next move is not an agent's, then prints the task. Refused unless the next move is an agent's and the project is ready (`project-not-ready`, see [Configuration](#configuration)): every agent phase needs a usable playbook, not only the task's phase and the ones after it. For a task in review or merging, watches its pull request now instead, whatever `poll_secs` says; `--follow` then follows it through review, revise and merging until the factory merges or closes it. Without a task, resumes the scheduler (as `scheduler resume`: with `--project`, that project only) and prints its state. |
 | `scheduler status` | Show whether the scheduler is paused, the agents at work and the tasks that wait for one, in the order they will be started. A task whose agent could not be started, or whose run ended in an error, is shown with why: the scheduler leaves it until the task changes, or until `run` or `scheduler resume` asks again. With `--project`, only that project's tasks and pause by name (whether everything is paused is still shown). |
 | `scheduler pause` | Stop starting agents: for every project, or with `--project` for that one. The agents at work finish their phase; nothing is cancelled. The pause survives a restart of the server. |
 | `scheduler resume` | Start agents again: for every project, also the ones paused by name, or with `--project` for that one. A project resumed by name stays paused while every project is: the command says so on the error stream. |
@@ -165,7 +177,7 @@ Every command acts on the repository you are in, which the server finds from you
 | `plan <task>` | Backlog → planning; create the task's worktree and branch from the base branch. |
 | `build <task>` | Ready-to-build → building: you approve the plan. |
 | `feedback <task> <text> [--image <path>]…` | Ready-to-build → planning, with feedback on the plan. `--image` attaches images first, as with `add`. |
-| `report <task> <outcome> [--reason <text>]` | An agent says how the current phase ended: `done`, `plan-gap` or `needs-human`. The last thing it does. |
+| `report <task> <outcome> [--reason <text>] [--complexity <low\|medium\|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]]` | An agent says how the current phase ended: `done`, `plan-gap` or `needs-human`. The last thing it does. The risk flags go with `done` in publishing and revise, and decide the merge route. |
 | `gate <task>` | Check the current phase's gate without moving the task. |
 | `advance <task>` | Act on the reported outcome: check the gate and move the task. The server does this itself after each agent; the command is for driving a task by hand. |
 | `answer <task> [Q1=<answer>…] [F2=fix\|leave\|plan…] [comment] [--image <path>]…` | Answer a blocked task so it resumes in its phase. `--image` attaches images first, as with `add`. Questions by id, with an option's letter or your own words; the task stays blocked while a question is still open, and a comment alone is refused with `questions-pending` until every question has an answer. Findings of verification by id: `fix`, `leave`, or `plan` when the code is right and the plan must change; the task stays blocked while one still waits for a decision. |
@@ -174,7 +186,11 @@ Every command acts on the repository you are in, which the server finds from you
 | `finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]` | Record something verification found. |
 | `finding list <task> [--markdown]` | List a task's findings, the worst first. `--markdown` prints the verification report for the pull request. |
 | `finding fixed <task> <id>…` | Mark findings as fixed: the ones a human decided to fix, and the `plan-gap` ones once the plan covers them. |
-| `close <task>` | Published → closed, once its pull request is merged: remove the task's worktree and branch. |
+| `comment <task> <comment-id> <done\|question\|follow-up\|finding> --note "<line>" [--reply "<text>"] [--finding <id>] [--question <id>]` | An agent records what it did with a comment of the pull request, in revise. With `--reply` the factory posts the answer in the comment's thread; `follow-up` creates a backlog task linked to this one. |
+| `comments <task>` | List the comments of a task's pull request, with their outcomes. |
+| `route <task> <human\|auto> [--reason <text>]` | Set the merge route: `human` always, `auto` only when no rule forces `human`. |
+| `approve <task>` | Approve the pull request of a task in review with route `human`: posts an `/approve` comment, and the factory merges it at its next watch. |
+| `close <task>` | Review or merging → closed, once its pull request is merged: remove the task's worktree and branch. The factory closes merged tasks itself; this is for one it left, such as a task blocked in merging by uncommitted files. |
 | `cancel <task> [--force]` | Close the task's open PR and remove its worktree; the branch is kept. Refuses if there are uncommitted files, unless `--force`. |
 | `remove <task>` | Delete the record of a backlog, cancelled or closed task, freeing its slug. |
 
@@ -194,6 +210,9 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `missing-reason` | A `plan-gap` or `needs-human` report without `--reason`. |
 | `work-would-be-lost` | `cancel` would lose uncommitted files in the worktree (pass `--force`), or `close` would (commit or delete them first). |
 | `pull-request-not-merged` | `close` while the task's pull request is not merged. |
+| `risk-not-reportable` | `--complexity` reported other than with `done` in publishing or revise. |
+| `human-route-required` | `route auto` while a rule keeps the route `human`; the message lists them. |
+| `comment-not-found` | The comment does not exist. |
 | `no-agent-works` | No agent works in the task's phase: nothing to run or instruct. |
 | `project-not-ready` | `plan`, `build` or `run` in a project that is not ready (see [Configuration](#configuration)); the message lists everything it misses. |
 | `already-running` | An agent is already running the task. |
@@ -251,8 +270,21 @@ playbook = "typescript/build"
 playbook = "typescript/audit"
 [publishing]
 playbook = "shared/publish"
+[revise]
+playbook = "shared/revise-round"
 
-# Commands added to the gates of building and verification, where code may have changed.
+# How the factory watches a task's pull request, and whether it merges it alone.
+[review]
+auto_merge = "low"                 # never (the default), low, medium or high: the highest complexity that merges alone
+human_paths = ["migrations/**"]    # files that always need a person
+# human_checks = { "coverage kept" = "..." }   # a person is needed when one exits non-zero
+# bots = ["coderabbit"]            # logins whose comments and approvals are a bot's
+max_rounds = 3                     # revise rounds before a person is needed
+poll_secs = 60                     # seconds between two watches of a pull request
+[merging]
+# method = "squash"                # squash, merge or rebase; default: the first the repository allows
+
+# Commands added to the gates of building, verification and revise, where code may have changed.
 [commands]
 build = "cargo build"
 test = "cargo test"
@@ -318,7 +350,7 @@ An agent may also run the program of every command the project declared (`Bash(c
 
 Undeclared commands are simply not checked. That includes a phase's `checks`: the factory knows no plan format, so whether a plan validates or its tasks are done is checked only if the project declares a command for it. [playbooks/README.md](playbooks/README.md) has the checks for the OpenSpec set.
 
-**A project is ready** when the server's machine has everything its agents need: `git`, the agent's command, `gh` logged in to GitHub, a `timeout_minutes` of at least 1 in `[agent]` and in each phase's agent table, every MCP server an `mcp_servers` names defined in Claude Code's MCP config, the program each phase check and each command runs (looked up in the server's `PATH`, or from the repository for a path such as `./check.sh`), and a usable playbook for each of the four agent phases. `factory init` and `factory projects` list what a project misses, and so does the app above its board. While a project is not ready, `plan`, `build` and `run` are refused with `project-not-ready` and the scheduler starts nothing in it; once it is ready, the scheduler starts its waiting tasks by itself. Adding a task, answering and everything else still work.
+**A project is ready** when the server's machine has everything its agents need: `git`, the agent's command, `gh` logged in to GitHub, a `timeout_minutes` of at least 1 in `[agent]` and in each phase's agent table, every MCP server an `mcp_servers` names defined in Claude Code's MCP config, the program each phase check and each command runs (looked up in the server's `PATH`, or from the repository for a path such as `./check.sh`), and a usable playbook for each of the five agent phases. `factory init` and `factory projects` list what a project misses, and so does the app above its board. While a project is not ready, `plan`, `build` and `run` are refused with `project-not-ready` and the scheduler starts nothing in it; once it is ready, the scheduler starts its waiting tasks by itself. Adding a task, answering and everything else still work.
 
 A playbook is a markdown file of instructions, shared by every project: `<name>` is `~/.factory/playbooks/<name>.md` and `<set>/<name>` is `~/.factory/playbooks/<set>/<name>.md`, a set being a folder of the library. `factory status <task>` shows the file for the task's phase, or why the phase has none it can use. See [docs/playbooks.md](docs/playbooks.md).
 
@@ -329,12 +361,12 @@ Nothing is written inside the repository. Each repository is a project under `~/
 - `~/.factory/playbooks/`: the playbooks library, shared by every project: `<name>.md`, or `<set>/<name>.md` in a set's folder, with the files the playbooks reference (`<set>/references/`). Usually a symlink to a library kept in its own repository.
 - `~/.factory/server.toml`: the server's config, and next to it `~/.factory/scheduler.json`: what the scheduler is paused for.
 - `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused, and so is one named `playbooks`.
-- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `exploration.md` (planning's notes), `logs/factory.jsonl` (what the factory did with the task: runs that failed, sessions' ends, gate rounds) and `logs/agents/` (what each agent printed, one file per session, `<time>-<phase>.jsonl`, with `-2`, `-3`… for sessions started in the same second) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
+- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `comments.json` (its pull request's comments and their outcomes), `exploration.md` (planning's notes), `logs/factory.jsonl` (what the factory did with the task: runs that failed, sessions' ends, gate rounds) and `logs/agents/` (what each agent printed, one file per session, `<time>-<phase>.jsonl`, with `-2`, `-3`… for sessions started in the same second) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
 - `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
 
 ## Agent skills
 
-The `skills/` directory holds the instructions of each phase (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`): the protocol an agent follows around the project's playbook. They are compiled into the binary, which sends the phase's skill as the prompt of the agent it starts, so nothing has to be installed. They are also Claude Code skills, with `factory-next` as a driver, for running a phase by hand in a conversation: pause the scheduler for the project first (`factory --project <name> scheduler pause`), or the server starts its own agent for the task. See [skills/README.md](skills/README.md).
+The `skills/` directory holds the instructions of each phase (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-revise`): the protocol an agent follows around the project's playbook. They are compiled into the binary, which sends the phase's skill as the prompt of the agent it starts, so nothing has to be installed. They are also Claude Code skills, with `factory-next` as a driver, for running a phase by hand in a conversation: pause the scheduler for the project first (`factory --project <name> scheduler pause`), or the server starts its own agent for the task. See [skills/README.md](skills/README.md).
 
 ## Further reading
 

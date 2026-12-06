@@ -27,6 +27,9 @@ pub struct Finding {
     /// What the agent would do. Present when a human must decide.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recommendation: Option<Decision>,
+    /// Whether the finding ever waited for a human's decision.
+    #[serde(default)]
+    pub asked_human: bool,
 }
 
 impl Finding {
@@ -51,15 +54,27 @@ impl Finding {
             status: draft.status,
             risk,
             recommendation: draft.recommendation,
+            asked_human: draft.status == FindingStatus::NeedsDecision,
         })
     }
 
-    /// Findings exist only while a task is being verified.
+    /// Findings are recorded while a task is being verified or revised.
     pub fn ensure_phase(phase: Phase) -> Result<(), FindingError> {
-        if phase == Phase::Verification {
+        if matches!(phase, Phase::Verification | Phase::Revise) {
             Ok(())
         } else {
             Err(FindingError::NotInVerification(phase))
+        }
+    }
+
+    /// Whether the decision may be taken on a finding of a task in `phase`.
+    /// Once a pull request exists, a task never goes back to planning.
+    pub fn ensure_decidable(decision: Decision, phase: Phase) -> Result<(), FindingError> {
+        match (decision, phase) {
+            (Decision::Plan, Phase::Review | Phase::Revise) => {
+                Err(FindingError::PlanNotAllowed(phase))
+            }
+            _ => Ok(()),
         }
     }
 

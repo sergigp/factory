@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const FAKES = join(dirname(fileURLToPath(import.meta.url)), '..', 'fakes')
 const PROJECT = 'todo-cli'
-const PHASES = ['planning', 'building', 'verification', 'publishing']
+const PHASES = ['planning', 'building', 'verification', 'publishing', 'revise']
 const READY_MS = 30_000
 const STOP_MS = 15_000
 
@@ -108,6 +108,11 @@ class Factory {
       'playbook = "verification"',
       '[publishing]',
       'playbook = "publishing"',
+      '[revise]',
+      'playbook = "revise"',
+      '[review]',
+      'auto_merge = "low"',
+      'poll_secs = 1',
       '[commands]',
       'test = "test -f feature.txt"',
     ]
@@ -216,6 +221,51 @@ class Factory {
   pullRequest(slug) {
     const file = join(this.paths.state, 'pulls', `${slug}.json`)
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+  }
+
+  /**
+   * A person comments on the task's pull request "on GitHub": inline on
+   * `path` and `line` when given, else in its conversation. Returns the
+   * comment's id as the factory names it (`r<n>` or `c<n>`).
+   */
+  comment(slug, { author, body, path, line }) {
+    const pull = this.pullRequest(slug)
+    const id = pull.next_id ?? 1000
+    const comment = { id, user: { login: author, type: 'User' }, body, created_at: new Date().toISOString() }
+    const changed = path
+      ? { ...pull, inline: [...(pull.inline ?? []), { ...comment, path, line }] }
+      : { ...pull, conversation: [...(pull.conversation ?? []), comment] }
+    this.savePullRequest(slug, { ...changed, next_id: id + 1 })
+    return `${path ? 'r' : 'c'}${id}`
+  }
+
+  /** A person approves the task's pull request "on GitHub", at its head. */
+  approve(slug, login) {
+    const pull = this.pullRequest(slug)
+    const head = execFileSync('git', ['rev-parse', `refs/heads/${slug}`], { cwd: this.paths.repository, encoding: 'utf8' }).trim()
+    const id = pull.next_id ?? 1000
+    const review = { id, user: { login, type: 'User' }, body: '', state: 'APPROVED', commit_id: head, submitted_at: new Date().toISOString() }
+    this.savePullRequest(slug, { ...pull, reviews: [...(pull.reviews ?? []), review], next_id: id + 1 })
+  }
+
+  /** Pull requests opened from now on have their CI running, until `passCi`. */
+  holdCi() {
+    writeFileSync(join(this.paths.state, 'ci-running'), '')
+  }
+
+  /** The CI of the task's pull request passes. */
+  passCi(slug) {
+    this.savePullRequest(slug, { ...this.pullRequest(slug), checks: [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }] })
+  }
+
+  /** The calls the fake `gh` got, each as its list of arguments, in order. */
+  ghCalls() {
+    const file = join(this.paths.state, 'gh.log')
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []
+  }
+
+  savePullRequest(slug, pull) {
+    writeFileSync(join(this.paths.state, 'pulls', `${slug}.json`), JSON.stringify(pull))
   }
 
   /** What the server and the agents said, for a failed test's report. */

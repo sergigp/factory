@@ -90,11 +90,15 @@ Readiness SHALL NOT look up a first word that opens a subshell or group (starts 
 - **THEN** nothing is missing for it
 
 ### Requirement: Every phase needs a playbook
-Readiness SHALL require a playbook that resolves for every agent phase (planning, building, verification, publishing), whatever phase the project's tasks are in.
+Readiness SHALL require a playbook that resolves for every agent phase (planning, building, verification, publishing, revise), whatever phase the project's tasks are in.
 
 #### Scenario: Only publishing lacks a playbook
-- **WHEN** planning, building and verification declare playbooks that exist and publishing declares none
+- **WHEN** planning, building, verification and revise declare playbooks that exist and publishing declares none
 - **THEN** the project is not ready, also for a task in planning, and `missing` is "no playbook declared for publishing; set `playbook` under [publishing] in the config"
+
+#### Scenario: A project from before revise
+- **WHEN** a project declares playbooks for planning, building, verification and publishing only
+- **THEN** the project is not ready and `missing` is "no playbook declared for revise; set `playbook` under [revise] in the config"
 
 ### Requirement: When readiness is checked
 Readiness SHALL be checked afresh whenever it is asked for: by a command it can refuse, on a scheduler pass, or by a read that reports it. The only exception is the `gh` login, which SHALL be checked at most once every 60 seconds for the whole server and reused by every project in between.
