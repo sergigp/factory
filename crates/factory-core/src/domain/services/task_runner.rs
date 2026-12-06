@@ -1673,11 +1673,10 @@ mod tests {
         let comments: Arc<dyn CommentRepository> =
             Arc::new(FileCommentRepository::new(dir.paths()));
         let pull_requests: Arc<dyn PullRequestRepository> = reviews;
-        let worktrees: Arc<dyn WorktreeRepository> = Arc::new(InMemoryWorktreeRepository::with(
-            Worktree::for_task(&slug(), "main"),
-            0,
-            1,
-        ));
+        let worktrees: Arc<dyn WorktreeRepository> = Arc::new(
+            InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
+                .at_head(REVIEW_HEAD),
+        );
         let watcher = PullRequestWatcher::new(
             tasks.clone(),
             configs.clone(),

@@ -255,6 +255,23 @@ impl InMemoryWorktreeRepository {
         }
     }
 
+    /// Every worktree held has its branch at `head`.
+    pub fn at_head(self, head: &str) -> Self {
+        let worktrees = (self.worktrees.into_inner().unwrap().into_iter())
+            .map(|(worktree, state)| {
+                let state = WorktreeState {
+                    head: head.to_string(),
+                    ..state
+                };
+                (worktree, state)
+            })
+            .collect();
+        Self {
+            worktrees: std::sync::Mutex::new(worktrees),
+            ..self
+        }
+    }
+
     /// `delete` and `detach` fail with `problem` and change nothing.
     pub fn failing_removal(self, problem: &str) -> Self {
         Self {

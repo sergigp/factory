@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use super::gate_checker::short;
 use super::route_decider::{RouteDecider, RouteDeciderApi};
 use super::task_closer::{TaskCloser, TaskCloserApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
@@ -101,10 +102,10 @@ impl PullRequestWatcher {
         config: &FactoryConfig,
     ) -> Result<Task, TaskError> {
         match review.pull_request.state {
-            PullRequestState::Merged => return self.merged_elsewhere(task, config),
+            PullRequestState::Merged => return self.merged_elsewhere(task, review, config),
             PullRequestState::Closed => {
                 let now = self.clock.now();
-                return self.cleaned_up(task, |task| task.pull_request_closed(now));
+                return self.cleaned_up(task, review, config, |task| task.pull_request_closed(now));
             }
             PullRequestState::Open => {}
         }
@@ -236,26 +237,53 @@ impl PullRequestWatcher {
         let method = self.merge_method(config)?;
         match self.pull_requests.merge(&review.pull_request, method) {
             Err(error) => Ok(task.fail_merge(format!("{error:#}"), now)),
-            Ok(()) => self.cleaned_up(task, |task| task.merged(method, now)),
+            Ok(()) => self.cleaned_up(task, &review, config, |task| task.merged(method, now)),
         }
     }
 
     /// A pull request merged by someone else: closed as merged outside, or
     /// as merged by the factory when it was merging it.
-    fn merged_elsewhere(&self, task: Task, config: &FactoryConfig) -> Result<Task, TaskError> {
+    fn merged_elsewhere(
+        &self,
+        task: Task,
+        review: &PullRequestReview,
+        config: &FactoryConfig,
+    ) -> Result<Task, TaskError> {
         let now = self.clock.now();
         match task.phase {
             Phase::Merging => {
                 let method = self.merge_method(config)?;
-                self.cleaned_up(task, |task| task.merged(method, now))
+                self.cleaned_up(task, review, config, |task| task.merged(method, now))
             }
-            _ => self.cleaned_up(task, |task| task.merged_outside(now)),
+            _ => self.cleaned_up(task, review, config, |task| task.merged_outside(now)),
         }
     }
 
     /// Removes the worktree and branch, then closes the task as `close`
-    /// says; work that would be lost blocks it instead.
-    fn cleaned_up(&self, task: Task, close: impl FnOnce(Task) -> Task) -> Result<Task, TaskError> {
+    /// says; work that would be lost blocks it instead: uncommitted files,
+    /// or a branch not at the pull request's head, which may hold commits
+    /// made after it.
+    fn cleaned_up(
+        &self,
+        task: Task,
+        review: &PullRequestReview,
+        config: &FactoryConfig,
+        close: impl FnOnce(Task) -> Task,
+    ) -> Result<Task, TaskError> {
+        let worktree = Worktree::for_task(&task.slug, &config.base_branch);
+        let pull_request_head = &review.pull_request.head;
+        match self.worktrees.find(&worktree)? {
+            Some(state) if state.is_clean() && &state.head != pull_request_head => {
+                let reason = format!(
+                    "the task's branch is at {} but its pull request at {}: commits on it \
+                     would be lost; push or drop them, then close again",
+                    short(&state.head),
+                    short(pull_request_head)
+                );
+                return Ok(task.block_cleanup(reason, self.clock.now()));
+            }
+            _ => {}
+        }
         match self.closer.clean_up(&task) {
             Ok(()) => Ok(close(task)),
             Err(error @ TaskError::WorkWouldBeLost { .. }) => {
@@ -1837,6 +1865,45 @@ mod tests {
     }
 
     #[test]
+    fn it_should_block_a_task_merged_outside_whose_branch_has_moved_past_the_pull_request() {
+        let dir = TestFactoryDir::new();
+        let earlier = Task {
+            updated_at: now() - Duration::hours(1),
+            ..reviewing()
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&earlier));
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                state: PullRequestState::Merged,
+                ..auto_review()
+            }
+            .into(),
+        ));
+        let worktrees = Arc::new(
+            InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 2)
+                .at_head("9e8d7c6b5a4f"),
+        );
+
+        let response = watch(&dir, pull_requests, worktrees.clone(), &[]);
+
+        let expected = Task {
+            blocked: Some(
+                "the task's branch is at 9e8d7c6 but its pull request at 3f2a1c0: commits on \
+                 it would be lost; push or drop them, then close again"
+                    .to_string(),
+            ),
+            updated_at: now(),
+            ..earlier
+        };
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(
+            (tasks.list().unwrap(), worktrees.branches()),
+            (vec![expected], vec![slug()])
+        );
+    }
+
+    #[test]
     fn it_should_leave_a_task_outside_review_and_merging_unwatched() {
         let dir = TestFactoryDir::new();
         let revising = Task {
@@ -1970,12 +2037,12 @@ mod tests {
         }
     }
 
+    /// The task's clean worktree, its branch at the pull request's head.
     fn worktree() -> Arc<InMemoryWorktreeRepository> {
-        Arc::new(InMemoryWorktreeRepository::with(
-            Worktree::for_task(&slug(), "main"),
-            0,
-            1,
-        ))
+        Arc::new(
+            InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
+                .at_head(REVIEW_HEAD),
+        )
     }
 
     fn watch(

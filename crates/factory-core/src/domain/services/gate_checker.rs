@@ -272,7 +272,7 @@ impl GateChecker {
 }
 
 /// A commit as people read it: its first 7 characters.
-fn short(commit: &str) -> &str {
+pub(crate) fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
 
