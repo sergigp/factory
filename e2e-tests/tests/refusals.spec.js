@@ -30,7 +30,7 @@ test('a gate that keeps failing stops the task, and the board shows what failed'
   await page.getByRole('button', { name: 'Answer and resume planning' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Answer sent. An agent resumed planning.' })).toBeVisible()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByText('Write the plan file this time.')).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Proposal' }).getByText('Write the plan file this time.')).toBeVisible()
 })
 
 test('a project that is not set up says what it misses, starts nothing, and starts once it is set up', async ({ page, factory }) => {

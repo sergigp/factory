@@ -29,11 +29,12 @@ test('a review comment sends the pull request to revise and it merges after', as
   await expect(closed.getByRole('button', { name: 'Add due dates' })).toBeVisible({ timeout: 30_000 })
   expect(factory.pullRequest('add-due-dates')).toMatchObject({ state: 'MERGED' })
   await closed.getByRole('button', { name: 'Add due dates' }).click()
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Pull request/ }).click()
   const comments = page.getByRole('heading', { name: 'Comments on the pull request · 1' }).locator('..')
   await expect(comments.getByText('alice')).toBeVisible()
   await expect(comments.getByText(`Done: answered ${id}`)).toBeVisible()
-  await page.getByRole('button', { name: 'See all activity' }).click()
-  const history = page.getByRole('tabpanel', { name: 'Activity' })
+  await page.getByRole('button', { name: 'All activity ▸' }).click()
+  const history = page.getByRole('article', { name: 'Activity' })
   await expect(history.getByText('Sent to revise: comments.')).toBeVisible()
   await expect(history.getByText(`Comment ${id}: done: answered ${id}.`)).toBeVisible()
   await expect(history.getByText('Merged: squash.')).toBeVisible()
@@ -54,7 +55,7 @@ test('a pull request that needs a person merges once approved from the task scre
   await expect(route.getByText('Needs a person', { exact: true })).toBeVisible()
   await expect(route.getByText('Complexity: medium')).toBeVisible()
   const approved = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/approve'))
-  await page.getByRole('button', { name: 'Approve' }).click()
+  await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await approved
 
   // The next watch sees the approval and merges.
