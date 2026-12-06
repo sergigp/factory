@@ -7,11 +7,11 @@ import { Dialog } from "./Dialog";
 
 /** Captures a task: what is wanted, and optionally its short name. A task
  * added whose planning is refused stays here, added, to start planning it. */
-export function NewTaskDialog({ onClose }: { onClose(): void }) {
+export function NewTaskDialog({ copy, onClose }: { copy?: { description: string; images: File[] }; onClose(): void }) {
   const app = useApp();
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(copy?.description ?? "");
   const [slug, setSlug] = useState("");
-  const [images, setImages] = useState<File[]>([]);
+  const [images, setImages] = useState<File[]>(copy?.images ?? []);
   const [busy, setBusy] = useState(false);
   /** The task added whose images or planning were refused; null until then. */
   const [added, setAdded] = useState<{ task: Task; missed: "planning" | "images" } | null>(null);

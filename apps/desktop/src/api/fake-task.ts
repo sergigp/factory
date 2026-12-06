@@ -3,6 +3,10 @@ import {
   type ActivityEntry,
   type AgentSession,
   type Answer,
+  type Archive,
+  type ArchiveOutcome,
+  type ArchiveQuery,
+  type ArchivedTask,
   type Attachment,
   type Finding,
   type HistoryEntry,
@@ -591,4 +595,47 @@ function toolAnswers(id: string, text: string, failed = false) {
 
 function capitalised(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** When the task was closed or cancelled: its latest move into either; undefined while it is in neither. */
+function endedEntry(fake: FakeTask): HistoryEntry | undefined {
+  if (fake.task.phase !== "closed" && fake.task.phase !== "cancelled") {
+    return undefined;
+  }
+  return fake.history
+    .filter((entry) => entry.to === "closed" || entry.to === "cancelled")
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+}
+
+/** Closed or cancelled before the local day of `now` began. */
+export function isArchived(fake: FakeTask, now: Date): boolean {
+  const ended = endedEntry(fake);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return ended !== undefined && Date.parse(ended.at) < startOfToday;
+}
+
+/** The archived list of `tasks` as the factory answers it. */
+export function archiveOf(tasks: readonly FakeTask[], query: ArchiveQuery, now: Date): Archive {
+  const search = query.search?.trim().toLowerCase() ?? "";
+  const matching = tasks
+    .filter((fake) => isArchived(fake, now))
+    .filter(({ task }) => search === "" || task.description.toLowerCase().includes(search) || (task.title ?? "").toLowerCase().includes(search))
+    .map((fake) => archived(fake))
+    .sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at) || a.slug.localeCompare(b.slug));
+  const counting = (outcome: ArchiveOutcome) => matching.filter((task) => task.outcome === outcome).length;
+  const wanted = matching.filter((task) => query.outcome === undefined || task.outcome === query.outcome);
+  const offset = query.offset ?? 0;
+  const limit = query.limit ?? 50;
+  return {
+    tasks: wanted.slice(offset, offset + limit),
+    counts: { all: matching.length, merged: counting("merged"), closed: counting("closed"), cancelled: counting("cancelled") },
+    more: wanted.length > offset + limit,
+  };
+}
+
+function archived(fake: FakeTask): ArchivedTask {
+  const ended = endedEntry(fake);
+  const outcome: ArchiveOutcome = fake.task.phase === "cancelled" ? "cancelled" : ended?.event === "pull request closed" ? "closed" : "merged";
+  const { slug, number, title, description, pull_request_url } = fake.task;
+  return { slug, number, title, description, outcome, pull_request_url, closed_at: ended?.at ?? fake.task.updated_at };
 }

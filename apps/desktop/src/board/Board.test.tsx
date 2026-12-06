@@ -19,7 +19,7 @@ it("should show the sections in order with their hints", async () => {
     "the factory watches CI and reviews · no agent slot used",
     "waiting for a free agent slot · drag to change the order",
     "backlog",
-    "closed today",
+    "older tasks are in the archive",
   ]);
 });
 
@@ -223,9 +223,23 @@ it("should offer the project menu, Settings and New task and no Queue button", a
 
   const bar = screen.getByRole("banner");
   const buttons = within(bar).getAllByRole("button");
-  expect(buttons.map((button) => button.textContent)).toEqual(["todo-cli", "Settings", "New task"]);
+  expect(buttons.map((button) => button.textContent)).toEqual(["todo-cli", "Archive", "Settings", "New task"]);
   expect(within(bar).queryByRole("button", { name: /^Queue/ })).toBeNull();
-  expect(within(bar).queryByRole("button", { name: "Archive" })).toBeNull();
+});
+
+it("should open the archive from the top bar", async () => {
+  const { asked } = await renderBoard();
+
+  await userEvent.click(screen.getByRole("button", { name: "Archive" }));
+
+  expect(asked.routes).toEqual([{ name: "archive" }]);
+});
+
+it("should say older tasks are in the archive", async () => {
+  await renderBoard();
+  await sectionsShown();
+
+  expect(within(screen.getByRole("region", { name: "Done today" })).getByText("older tasks are in the archive")).toBeInTheDocument();
 });
 
 it("should open the settings and new task dialogs from the top bar", async () => {

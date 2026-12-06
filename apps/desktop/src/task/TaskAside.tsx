@@ -3,7 +3,7 @@ import { factory } from "../api/current-factory";
 import { Refusal, type Readiness, type Route, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { ImageDrop } from "../app/ImageDrop";
-import { approvePlan, sendFeedback, startPlanning } from "../app/moves";
+import { approvePlan, copyOfTask, sendFeedback, startPlanning } from "../app/moves";
 import { openInEditor } from "../app/open-outside";
 import { clock, fullTime, timeInPhase, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
@@ -38,8 +38,9 @@ export function TaskAside({
   const { task } = detail;
   const need = needOf(task, readiness, queued);
   const tone = moveTone(need);
-  const removable = ["backlog", "closed", "cancelled"].includes(task.phase);
-  const cancellable = task.phase !== "closed" && task.phase !== "cancelled";
+  const readOnly = task.archived === true;
+  const removable = !readOnly && ["backlog", "closed", "cancelled"].includes(task.phase);
+  const cancellable = !readOnly && task.phase !== "closed" && task.phase !== "cancelled";
   const [draft, setDraft] = useState<string | null>(null);
 
   return (
@@ -124,7 +125,7 @@ export function TaskAside({
           <OpenPullRequest task={task} />
         </Move>
       )}
-      <Routing task={task} />
+      <Routing task={task} readOnly={readOnly} />
 
       <section className="field">
         <h2 className="label">Task</h2>
@@ -135,6 +136,23 @@ export function TaskAside({
           <div className="actions">
             <button type="button" className="button tiny" onClick={() => openInEditor(task.worktree ?? "").catch((error) => app.notify(messageOf(error)))}>
               Open worktree in VS Code
+            </button>
+          </div>
+        )}
+        {task.phase === "cancelled" && (
+          <div className="actions">
+            <button
+              type="button"
+              className="button tiny"
+              onClick={async () => {
+                const copy = await copyOfTask(app.project, detail);
+                if (copy.missed) {
+                  app.notify("Not every image could be copied.");
+                }
+                app.show({ name: "new-task", copy: { description: copy.description, images: copy.images } });
+              }}
+            >
+              Copy into a new task
             </button>
           </div>
         )}
@@ -202,7 +220,7 @@ function Move({ tone, title, children }: { tone: Tone; title: string; children?:
 
 /** The route of the task, and the move that switches it. A route the
  * factory keeps human is an answer, said in passing, not an error. */
-function Routing({ task }: { task: Task }) {
+function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
   const app = useApp();
   const [busy, setBusy] = useState(false);
 
@@ -221,7 +239,7 @@ function Routing({ task }: { task: Task }) {
     }
   };
 
-  return <RouteSection task={task} onSetRoute={setRoute} busy={busy} />;
+  return <RouteSection task={task} onSetRoute={setRoute} busy={busy} readOnly={readOnly} />;
 }
 
 /** The task's phase as a label, and how long it has been in it. */

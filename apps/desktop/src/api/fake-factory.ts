@@ -216,11 +216,17 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           name: project.name,
           repository: project.repository,
           readiness: readiness.get(project.name) ?? { ready: true, missing: [] },
-          tasks: project.tasks.map((task) => ({ ...task.task, plan_progress: buildProgress(task) })),
+          tasks: project.tasks
+            .filter((task) => !fakeTask.isArchived(task, now()))
+            .map((task) => ({ ...task.task, plan_progress: buildProgress(task), archived: false })),
           error: null,
         })),
       ),
-    task: (project, slug) => answerLater("task", () => find(project, slug)),
+    task: (project, slug) =>
+      answerLater("task", () => {
+        const fake = find(project, slug);
+        return { ...fake, task: { ...fake.task, archived: fakeTask.isArchived(fake, now()) } };
+      }),
     add: (project, description, slug) =>
       answerLater("add", () => {
         const existing = projects.find((candidate) => candidate.name === project)?.tasks ?? [];
@@ -319,6 +325,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         followers.get(key)?.delete(listener);
       };
     },
+    archive: (project, query) =>
+      answerLater("archive", () => fakeTask.archiveOf(projects.find((candidate) => candidate.name === project)?.tasks ?? [], query ?? {}, now())),
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
     activity: (project, page) =>
       answerLater("activity", () => {

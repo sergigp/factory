@@ -411,6 +411,21 @@ it("should ask for the activity before a time and up to a limit", async () => {
   ]);
 });
 
+it("should read the archive of a project", async () => {
+  const archive = { tasks: [], counts: { all: 0, merged: 0, closed: 0, cancelled: 0 }, more: false };
+  const server = stubServer([answer(200, archive), answer(200, archive)]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const first = await factory.archive("todo-cli");
+  await factory.archive("todo-cli", { search: "sync up", outcome: "cancelled", offset: 50, limit: 50 });
+
+  expect(first).toEqual(archive);
+  expect(server.requests.map((request) => request.url)).toEqual([
+    "http://lab:7777/api/v1/projects/todo-cli/archive",
+    "http://lab:7777/api/v1/projects/todo-cli/archive?search=sync+up&outcome=cancelled&offset=50&limit=50",
+  ]);
+});
+
 it("should fail and close when the log stream errors", async () => {
   const logs = fakeLogStream();
   const server = stubServer([answer(404, { error: "log 'gone.jsonl' not found for task 'add-tags'", code: "log-not-found" })]);

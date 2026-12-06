@@ -13,7 +13,7 @@ interface Props {
   onProject(name: string): void;
 }
 
-/** The counts and the agents at work on the left; the project menu, Settings and New task on the right. */
+/** The counts and the agents at work on the left; the project menu, Archive, Settings and New task on the right. */
 export function TopBar({ projects, project, counts, scheduler, onProject }: Props) {
   const app = useApp();
   const [lead, rest] = countsText(counts);
@@ -26,6 +26,9 @@ export function TopBar({ projects, project, counts, scheduler, onProject }: Prop
       <AgentsAtWork projects={projects} current={project.name} />
       <span className="grow" />
       <ProjectMenu projects={projects} current={project.name} scheduler={scheduler} onSelect={onProject} />
+      <button type="button" className="link muted" onClick={() => app.go({ name: "archive" })}>
+        Archive
+      </button>
       <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>
         Settings
       </button>

@@ -212,6 +212,65 @@ it("should fail to move a task that is not in the queue", async () => {
   expect(refused).toEqual(new Refusal("task 'shell-completions' of 'todo-cli' is not in the queue"));
 });
 
+it("should leave archived fake tasks out of the board", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const board = await settled(factory.board());
+
+  const slugs = board.find((project) => project.name === "todo-cli")!.tasks.map((task) => task.slug);
+  expect([slugs.includes("pin-todos"), slugs.includes("todo-reminders"), slugs.includes("add-done-command"), slugs.includes("remote-sync")]).toEqual([true, true, false, false]);
+});
+
+it("should list the fake archive newest first with counts", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const archive = await settled(factory.archive("todo-cli"));
+
+  expect(archive.tasks.map((task) => [task.slug, task.outcome])).toEqual([
+    ["export-to-markdown", "merged"],
+    ["sync-with-calendar", "cancelled"],
+    ["add-done-command", "merged"],
+    ["remote-sync", "cancelled"],
+    ["show-count-in-prompt", "merged"],
+    ["fix-typo-help-text", "merged"],
+    ["interactive-mode", "cancelled"],
+    ["sort-by-priority", "merged"],
+    ["web-dashboard", "cancelled"],
+    ["shell-completions", "merged"],
+    ["rewrite-in-go", "closed"],
+    ["encrypted-storage", "cancelled"],
+    ["first-release", "merged"],
+  ]);
+  expect([archive.counts, archive.more, archive.tasks[0]!.pull_request_url]).toEqual([
+    { all: 13, merged: 7, closed: 1, cancelled: 5 },
+    false,
+    "https://github.com/sample/todo-cli/pull/38",
+  ]);
+});
+
+it("should search, filter and page the fake archive", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const found = await settled(factory.archive("todo-cli", { search: " SYNC " }));
+  const cancelled = await settled(factory.archive("todo-cli", { outcome: "cancelled", limit: 2 }));
+  const second = await settled(factory.archive("todo-cli", { outcome: "cancelled", offset: 2, limit: 2 }));
+
+  expect([found.tasks.map((task) => task.slug), found.counts]).toEqual([
+    ["remote-sync"],
+    { all: 1, merged: 0, closed: 0, cancelled: 1 },
+  ]);
+  expect([cancelled.tasks.map((task) => task.slug), cancelled.more, cancelled.counts.all]).toEqual([["sync-with-calendar", "remote-sync"], true, 13]);
+  expect([second.tasks.map((task) => task.slug), second.more]).toEqual([["interactive-mode", "web-dashboard"], true]);
+});
+
+it("should mark an archived fake task in its view", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const [archived, today] = await Promise.all([settled(factory.task("todo-cli", "remote-sync")), settled(factory.task("todo-cli", "pin-todos"))]);
+
+  expect([archived.task.archived, today.task.archived]).toEqual([true, false]);
+});
+
 async function settled<T>(work: Promise<T>): Promise<T> {
   await vi.advanceTimersByTimeAsync(200);
   return work;

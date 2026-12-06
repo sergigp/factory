@@ -3,6 +3,7 @@ import {
   Refusal,
   type ActivityEntry,
   type AgentSession,
+  type Archive,
   type Answer,
   type Comment,
   type Factory,
@@ -167,6 +168,17 @@ export function createHttpFactory(
         ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
       };
       return (await get<{ entries: ActivityEntry[] }>({ ...route, query })).entries;
+    },
+    archive: (project, page) => {
+      const route = ofProject(project, "/archive");
+      const query = {
+        ...route.query,
+        ...(page?.search === undefined ? {} : { search: page.search }),
+        ...(page?.outcome === undefined ? {} : { outcome: page.outcome }),
+        ...(page?.offset === undefined ? {} : { offset: String(page.offset) }),
+        ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
+      };
+      return get<Archive>({ ...route, query });
     },
     timeline: async (project, slug) =>
       (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,

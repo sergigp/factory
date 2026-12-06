@@ -1,0 +1,62 @@
+import { expect, it } from "vitest";
+import type { ArchivedTask } from "../api/factory";
+import { archiveGroups, archivedHeading, closedDate, outcomeText } from "./archive-groups";
+
+/** Wednesday 9 December 2026, noon. */
+const NOW = new Date(2026, 11, 9, 12, 0);
+
+function closedOn(slug: string, year: number, month: number, day: number): ArchivedTask {
+  return {
+    slug,
+    number: null,
+    title: null,
+    description: slug,
+    outcome: "merged",
+    pull_request_url: null,
+    closed_at: new Date(year, month - 1, day, 10, 0).toISOString(),
+  };
+}
+
+it("should group by this week, last week and month", () => {
+  const tasks = [closedOn("a", 2026, 12, 8), closedOn("b", 2026, 12, 2), closedOn("c", 2026, 10, 20), closedOn("d", 2026, 10, 3)];
+
+  const groups = archiveGroups(tasks, NOW);
+
+  expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
+    ["This week", ["a"]],
+    ["Last week", ["b"]],
+    ["October 2026", ["c", "d"]],
+  ]);
+});
+
+it("should start the week on monday", () => {
+  const tasks = [closedOn("monday", 2026, 12, 7), closedOn("sunday", 2026, 12, 6), closedOn("last-monday", 2026, 11, 30), closedOn("before", 2026, 11, 29)];
+
+  const groups = archiveGroups(tasks, NOW);
+
+  expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
+    ["This week", ["monday"]],
+    ["Last week", ["sunday", "last-monday"]],
+    ["November 2026", ["before"]],
+  ]);
+});
+
+it("should name a month of another year with its year", () => {
+  const groups = archiveGroups([closedOn("old", 2025, 3, 14)], NOW);
+
+  expect(groups.map((group) => group.heading)).toEqual(["March 2025"]);
+});
+
+it("should say how a task ended", () => {
+  expect([outcomeText("merged"), outcomeText("cancelled"), outcomeText("closed")]).toEqual(["merged", "cancelled", "PR closed"]);
+});
+
+it("should head a row with its number and title, or its request", () => {
+  const task = closedOn("pin", 2026, 12, 8);
+
+  expect([archivedHeading({ ...task, number: 12, title: "Pin todos" }), archivedHeading({ ...task, description: "Pin it, " })]).toEqual(["#12 Pin todos", "Pin it"]);
+});
+
+it("should date a task with its year only when it is not this year's", () => {
+  expect([closedDate(closedOn("a", 2026, 11, 28).closed_at, NOW), closedDate(closedOn("b", 2025, 11, 4).closed_at, NOW)]).toEqual(["28 Nov", "4 Nov 2025"]);
+});

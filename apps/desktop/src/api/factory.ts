@@ -39,6 +39,37 @@ export interface PlanGap {
   reason: string | null;
 }
 
+/** How an archived task ended: merged, its pull request closed without a merge, or cancelled. */
+export type ArchiveOutcome = "merged" | "closed" | "cancelled";
+
+/** A task closed or cancelled before today, as the Archive lists it. */
+export interface ArchivedTask {
+  slug: string;
+  number: number | null;
+  title: string | null;
+  description: string;
+  outcome: ArchiveOutcome;
+  pull_request_url: string | null;
+  /** When it was closed or cancelled, as RFC 3339. */
+  closed_at: string;
+}
+
+/** A page of the archive, newest closed first. `counts` cover every task matching the search. */
+export interface Archive {
+  tasks: ArchivedTask[];
+  counts: { all: number; merged: number; closed: number; cancelled: number };
+  /** Whether older tasks are left after this page. */
+  more: boolean;
+}
+
+/** What to read of the archive: tasks matching `search`, of one outcome, from `offset`, `limit` at most. */
+export interface ArchiveQuery {
+  search?: string;
+  outcome?: ArchiveOutcome;
+  offset?: number;
+  limit?: number;
+}
+
 /** A task as `factory list` shows it. */
 export interface Task {
   slug: string;
@@ -96,6 +127,8 @@ export interface Task {
   changes?: BranchChanges | null;
   /** The name of the log of the session at work on the task; null when none. */
   current_log?: string | null;
+  /** Closed or cancelled before today; absent from older servers. */
+  archived?: boolean;
 }
 
 /** Whether a task's pull request merges alone or needs a person, and why. */
@@ -372,6 +405,8 @@ export interface Factory {
   /** The project's activity, newest first: only entries before a time,
    * at most `limit` of them. */
   activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityEntry[]>;
+  /** The project's archived tasks, newest closed first, a page at a time. */
+  archive(project: string, query?: ArchiveQuery): Promise<Archive>;
   /** What happened to a task and what the factory did with it, oldest
    * first. */
   timeline(project: string, slug: string): Promise<TimelineEntry[]>;

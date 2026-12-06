@@ -266,6 +266,15 @@ export function seedProjects(now: Date): FakeProject[] {
     closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)),
     seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }),
     seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }),
+    // Older tasks, which only the Archive lists: this week, last week and earlier months.
+    merged("export-to-markdown", "Export the todos as a markdown checklist.", "https://github.com/sample/todo-cli/pull/38", days(1)),
+    cancelledAt("sync-with-calendar", "Show due todos in the system calendar.", days(2)),
+    merged("sort-by-priority", "Sort the list by priority.", "https://github.com/sample/todo-cli/pull/35", days(9)),
+    cancelledAt("web-dashboard", "A web dashboard for the todos.", days(11)),
+    merged("shell-completions", "Complete commands and todo names in the shell.", "https://github.com/sample/todo-cli/pull/30", days(40)),
+    pullRequestClosed("rewrite-in-go", "Rewrite the tool in Go.", "https://github.com/sample/todo-cli/pull/27", days(45)),
+    cancelledAt("encrypted-storage", "Keep the todo file encrypted.", days(75)),
+    merged("first-release", "Prepare the first release.", "https://github.com/sample/todo-cli/pull/12", days(400)),
   ];
 
   const yarrtube: FakeTask[] = [
@@ -454,6 +463,27 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
 
 function closed(slug: string, description: string, at: string): FakeTask {
   return seeded({ slug, description, phase: "closed", updated_at: at }, { history: [entry(at, "closed", "review", "closed")] });
+}
+
+/** A task whose pull request was merged at `at`. */
+function merged(slug: string, description: string, pullRequest: string, at: string): FakeTask {
+  return seeded(
+    { slug, description, phase: "closed", pull_request_url: pullRequest, pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, updated_at: at },
+    { history: [entry(at, "closed", "review", "closed")] },
+  );
+}
+
+/** A task whose pull request was closed without a merge at `at`. */
+function pullRequestClosed(slug: string, description: string, pullRequest: string, at: string): FakeTask {
+  return seeded(
+    { slug, description, phase: "closed", pull_request_url: pullRequest, pull_request_status: { state: "closed", review: "none", up_to_date: true, checks: [] }, updated_at: at },
+    { history: [entry(at, "pull request closed", "review", "closed")] },
+  );
+}
+
+/** A task cancelled at `at`. */
+function cancelledAt(slug: string, description: string, at: string): FakeTask {
+  return seeded({ slug, description, phase: "cancelled", updated_at: at }, { history: [entry(at, "cancelled", "planning", "cancelled")] });
 }
 
 function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {

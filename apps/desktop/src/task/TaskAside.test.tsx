@@ -545,6 +545,72 @@ it("should offer only to remove the record of a closed task", async () => {
   expect(activityLines()).toEqual(["You closed the task."]);
 });
 
+it("should show an archived task without any move", async () => {
+  const detail = await theFake().task("todo-cli", "add-done-command");
+  const human = { kind: "human" as const, reasons: ["touches migrations"], set_by_person: false };
+  const archived = { ...detail, task: { ...detail.task, archived: true, route: human, pull_request_url: "https://github.com/sample/todo-cli/pull/9" } };
+
+  renderInApp(<TaskAside detail={archived} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+
+  expect(within(aside()).queryAllByRole("button")).toEqual([]);
+  expect(within(route()).getByText("Needs a person")).toBeInTheDocument();
+  expect(within(aside()).getByText("https://github.com/sample/todo-cli/pull/9")).toBeInTheDocument();
+});
+
+it("should still offer remove record on a task closed today", async () => {
+  const detail = await theFake().task("todo-cli", "pin-todos");
+
+  renderInApp(<TaskAside detail={detail} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+
+  expect(within(aside()).getByRole("button", { name: "Remove record" })).toBeInTheDocument();
+});
+
+it("should copy a cancelled task into a new task", async () => {
+  await theFake().attach("todo-cli", "archive-done-todos", image("sketch.png"));
+  await theFake().cancel("todo-cli", "archive-done-todos", false);
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "New task" });
+  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(ARCHIVE);
+  expect(within(dialog).getByRole("button", { name: "Remove 01-sketch.png" })).toBeInTheDocument();
+  await user.type(within(dialog).getByRole("textbox", { name: /Short name/ }), "archive-copy");
+  await user.click(within(dialog).getByRole("button", { name: "Add to backlog" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
+  const copy = await theFake().task("todo-cli", "archive-copy");
+  expect([copy.task.description, copy.attachments.map((attachment) => attachment.media_type)]).toEqual([ARCHIVE, ["image/png"]]);
+});
+
+it("should copy a cancelled task without the images it cannot read", async () => {
+  await theFake().attach("todo-cli", "archive-done-todos", image("one.png"));
+  await theFake().attach("todo-cli", "archive-done-todos", image("two.png"));
+  await theFake().cancel("todo-cli", "archive-done-todos", false);
+  const read = theFake().attachment.bind(theFake());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  vi.spyOn(theFake(), "attachment").mockImplementation((project, slug, name) => (name.includes("one") ? Promise.reject(new Refusal("gone")) : read(project, slug, name)));
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "New task" });
+  expect(within(dialog).getByText("Not every image could be copied.")).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Remove 01-one.png" })).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Remove 02-two.png" })).toBeInTheDocument();
+});
+
+it("should not offer copy on a task that is not cancelled", async () => {
+  const user = await renderApp();
+
+  await openTask(user, "Pin a todo to the top of the list.");
+
+  expect(within(aside()).queryByRole("button", { name: "Copy into a new task" })).toBeNull();
+});
+
 it("should show the usage of each phase above the activity, with a total", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const sessions = [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73)];
