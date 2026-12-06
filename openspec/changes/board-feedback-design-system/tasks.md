@@ -27,7 +27,7 @@ Section 2: alignment with the design system.
 
 ## Documentation
 
-- [ ] `docs/desktop-app.md`: the top bar without agents at work, Activity rows (number, phase, what happened, moves as "From → To"), Needs you's one primary button, Done today's "Merged" label, the time formats, and the rule that `App.css` uses tokens only (guarded by `design-tokens.test.ts`). Commit.
+- [x] `docs/desktop-app.md`: the top bar without agents at work, Activity rows (number, phase, what happened, moves as "From → To"), Needs you's one primary button, Done today's "Merged" label, the time formats, and the rule that `App.css` uses tokens only (guarded by `design-tokens.test.ts`). Commit.
 
 ## Verification
 
