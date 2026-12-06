@@ -51,3 +51,43 @@ impl fmt::Display for ActivityView {
             .try_for_each(|entry| write!(f, "{}  {}", entry.task, entry.entry))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_print_each_activity_entry_after_its_task() {
+        let entry = |task: &str, at: &str, event: &str| ActivityEntryView {
+            task: task.to_string(),
+            title: None,
+            entry: TimelineEntryView::History {
+                at: at.to_string(),
+                phase: "backlog".to_string(),
+                event: event.to_string(),
+                from: "backlog".to_string(),
+                to: "planning".to_string(),
+                note: None,
+            },
+        };
+        let view = ActivityView {
+            entries: vec![
+                entry("add-due-dates", "2026-12-02T12:00:00+00:00", "started"),
+                entry("fix-login", "2026-12-02T11:00:00+00:00", "started"),
+            ],
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "add-due-dates  2026-12-02 12:00:00  [backlog] -> [planning]  started\n\
+             fix-login  2026-12-02 11:00:00  [backlog] -> [planning]  started\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_nothing_happened_without_activity() {
+        let view = ActivityView { entries: vec![] };
+
+        assert_eq!(view.to_string(), "nothing happened yet\n");
+    }
+}

@@ -97,7 +97,7 @@ use crate::test_support::{
     ready_for_agents, reported_in, reported_risk, slug, some_config, some_review, some_task,
     task_in, task_log_repository, task_repository, without_playbooks,
 };
-use crate::views::activity_view::ActivityView;
+use crate::views::activity_view::{ActivityEntryView, ActivityView};
 use crate::views::advance_view::AdvanceView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::branch_changes_view::BranchChangesView;
@@ -4477,6 +4477,93 @@ fn it_should_list_the_activity_of_every_task_newest_first() {
             title.map(String::from),
             at.to_string()
         ))
+    );
+}
+
+#[test]
+fn it_should_merge_gates_and_failed_runs_into_the_activity() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            titled(created_at("add-due-dates", 10), "Add due dates"),
+            created_at("json-output", 11),
+        ],
+    );
+    let logs = task_log_repository(&dir);
+    let log = |task: &str, hour: i64, event: TaskLogEvent| {
+        logs.append(
+            &TaskSlug::new(task).unwrap(),
+            &TaskLogEntry {
+                at: now() + chrono::Duration::hours(hour),
+                phase: Phase::Backlog,
+                event,
+            },
+        )
+        .unwrap()
+    };
+    log(
+        "add-due-dates",
+        12,
+        TaskLogEvent::RunFailed {
+            message: "cannot run 'add-due-dates'".to_string(),
+        },
+    );
+    log(
+        "json-output",
+        13,
+        TaskLogEvent::Gate {
+            passed: true,
+            checks: vec![],
+        },
+    );
+
+    let response = api(&dir).query(&here(&dir), activity(None, None));
+
+    let entry = |task: &str, title: Option<&str>, entry: TimelineEntryView| ActivityEntryView {
+        task: task.to_string(),
+        title: title.map(String::from),
+        entry,
+    };
+    let created = |at: &str| TimelineEntryView::History {
+        at: at.to_string(),
+        phase: "backlog".to_string(),
+        event: "created".to_string(),
+        from: "backlog".to_string(),
+        to: "backlog".to_string(),
+        note: None,
+    };
+    assert_eq!(
+        response,
+        Ok(Reply::Activity(ActivityView {
+            entries: vec![
+                entry(
+                    "json-output",
+                    None,
+                    TimelineEntryView::Gate {
+                        at: "2026-01-01T13:00:00+00:00".to_string(),
+                        phase: "backlog".to_string(),
+                        passed: true,
+                        checks: vec![],
+                    }
+                ),
+                entry(
+                    "add-due-dates",
+                    Some("Add due dates"),
+                    TimelineEntryView::RunFailed {
+                        at: "2026-01-01T12:00:00+00:00".to_string(),
+                        phase: "backlog".to_string(),
+                        message: "cannot run 'add-due-dates'".to_string(),
+                    }
+                ),
+                entry("json-output", None, created("2026-01-01T11:00:00+00:00")),
+                entry(
+                    "add-due-dates",
+                    Some("Add due dates"),
+                    created("2026-01-01T10:00:00+00:00")
+                ),
+            ],
+        }))
     );
 }
 

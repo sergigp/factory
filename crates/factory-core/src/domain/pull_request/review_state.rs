@@ -47,3 +47,50 @@ impl ReviewState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeZone, Utc};
+
+    use super::*;
+    use crate::domain::review_comment::comment_author::CommentAuthor;
+
+    #[test]
+    fn it_should_be_none_without_decisions() {
+        assert_eq!(ReviewState::of(&[]), ReviewState::None);
+    }
+
+    #[test]
+    fn it_should_be_approved_if_every_latest_decision_approves() {
+        let decisions = [
+            decision("alice", ReviewDecisionKind::ChangesRequested),
+            decision("bob", ReviewDecisionKind::Approved),
+            decision("alice", ReviewDecisionKind::Approved),
+        ];
+
+        assert_eq!(ReviewState::of(&decisions), ReviewState::Approved);
+    }
+
+    #[test]
+    fn it_should_request_changes_if_any_latest_decision_requests_them() {
+        let decisions = [
+            decision("alice", ReviewDecisionKind::Approved),
+            decision("bob", ReviewDecisionKind::Approved),
+            decision("bob", ReviewDecisionKind::ChangesRequested),
+        ];
+
+        assert_eq!(ReviewState::of(&decisions), ReviewState::ChangesRequested);
+    }
+
+    fn decision(login: &str, kind: ReviewDecisionKind) -> ReviewDecision {
+        ReviewDecision {
+            author: CommentAuthor {
+                login: login.to_string(),
+                bot: false,
+            },
+            kind,
+            commit: "3f2a1c0d".to_string(),
+            at: Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap(),
+        }
+    }
+}
