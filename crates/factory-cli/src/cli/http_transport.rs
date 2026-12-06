@@ -572,14 +572,19 @@ mod tests {
     use crate::cli::in_process_transport::InProcessTransport;
     use crate::cli::server_address::AddressSource;
     use crate::cli::test_support::{
-        SLUG, clock, config_repository, initialise_project, now, ports, ready_for_agents,
-        reported_in, slug, some_config, some_task, task_in, task_repository, without_playbooks,
+        SLUG, attachment_repository, clock, config_repository, initialise_project, now, ports,
+        ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,
+        without_playbooks,
     };
     use factory_core::api::Api;
     use factory_core::api::command::{
         CommentOutcomeInput, FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
         RiskInput,
     };
+    use factory_core::domain::attachment::attachment::Attachment;
+    use factory_core::domain::attachment::attachment_name::AttachmentName;
+    use factory_core::domain::attachment::image_bytes::ImageBytes;
+    use factory_core::domain::attachment::media_type::MediaType;
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::review_comment::comment_author::CommentAuthor;
     use factory_core::domain::review_comment::comment_id::CommentId;
@@ -588,6 +593,7 @@ mod tests {
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
+    use factory_core::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
     use factory_core::infrastructure::repositories::file_comment_repository::{
         CommentRepository, FileCommentRepository,
     };
@@ -757,18 +763,17 @@ mod tests {
         let dir = TestFactoryDir::new();
         config_repository(&dir, &some_config());
         task_repository(&dir, &[some_task()]);
-        let server = serve(api(&dir));
-        transport(&server)
-            .execute(
-                &here(&dir),
-                Command::Attach {
-                    task: SLUG.to_string(),
-                    name: "a.png".to_string(),
-                    media_type: "image/png".to_string(),
-                    content: vec![1, 2, 3],
+        attachment_repository(&dir)
+            .insert(
+                &slug(),
+                &Attachment {
+                    name: AttachmentName::numbered(1, "a.png", MediaType::Png),
+                    bytes: 3,
                 },
+                &ImageBytes::new(vec![1, 2, 3]).unwrap(),
             )
             .unwrap();
+        let server = serve(api(&dir));
         let attached = dir.paths().attachments_dir(&slug()).join("01-a.png");
 
         let response = transport(&server).execute(

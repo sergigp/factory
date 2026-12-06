@@ -14,6 +14,7 @@
 - Decided while building: the fake's task detail carries `plan_progress` like the factory's, so the running card shows progress on the fake board.
 - Decided while building: in the backlog, "All activity ▸" and "Detail ▸" replace the request with that document, as the specs say both select it and there is no list; leaving and reopening the task shows the request again.
 - Decided while building: the sample board gains `archive-by-month` (publishing, one open question, cost, changed files), as no seeded question task showed "Send answer", Cost or "<n> files"; "<n> answered" was checked on it after sending the answer, since one list cannot show it beside "<k> open · <n>".
+- Decided in verification: the `asideStatus` signature and call in ## Types & Signatures and ## Call Stack now carry `readiness` and `queued`, as the code does (not the four-argument form).
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -254,7 +255,7 @@ export function runningLine(task: Task, now: Date): string;
 /** The "You'll be asked …" sentence by phase, with " So far: <n> finding(s)." in verification. */
 export function askedWhen(task: Task, findings: readonly Finding[]): string;
 /** The side's status under the title, and its tone. */
-export function asideStatus(task: Task, need: Need, created: string | undefined, now: Date): { text: string; tone: "human" | "running" | "muted" };
+export function asideStatus(task: Task, need: Need, created: string | undefined, now: Date, readiness?: Readiness, queued?: QueueEntry | null): { text: string; tone: "human" | "running" | "muted" };
 ```
 
 ```ts
@@ -347,7 +348,7 @@ Follow the agent:
 - `AgentRunningCard` → `runningLine(task, now)` → `LogBox` + `LiveTail key={current_log}` → `useLiveTail(project, slug, log)` → `factory.followLog(..., LIVE_TAIL_FROM)`; unmount stops it → `askedWhen(task, findings)`; "Full log" → `app.show({ name: "log", slug, log })`.
 
 Side:
-- `TaskAside` → `numberedHeading(task)`, `slugAndBranch` → `PhaseBadge` + `asideStatus(task, need, created, now)` → `PullRequestCard(pullRequestFacts(task))` → `PhasesSection(phaseTimes(history, phase, now))` → Cost (`phaseUsage(sessions)` total, "Detail ▸" → `onShowDocument("usage")`) → Activity (4 × `shortText`, "All activity ▸" → `onShowDocument("activity")`) → Actions (`Routing`, worktree, copy, cancel / delete / remove).
+- `TaskAside` → `numberedHeading(task)`, `slugAndBranch` → `PhaseBadge` + `asideStatus(task, need, created, now, readiness, queued)` → `PullRequestCard(pullRequestFacts(task))` → `PhasesSection(phaseTimes(history, phase, now))` → Cost (`phaseUsage(sessions)` total, "Detail ▸" → `onShowDocument("usage")`) → Activity (4 × `shortText`, "All activity ▸" → `onShowDocument("activity")`) → Actions (`Routing`, worktree, copy, cancel / delete / remove).
 
 ## Test Plan
 

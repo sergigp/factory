@@ -15,6 +15,10 @@ use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
+use factory_core::domain::attachment::attachment::Attachment;
+use factory_core::domain::attachment::attachment_name::AttachmentName;
+use factory_core::domain::attachment::image_bytes::ImageBytes;
+use factory_core::domain::attachment::media_type::MediaType;
 use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
 use factory_core::domain::task::outcome::Outcome;
@@ -1254,14 +1258,17 @@ fn it_should_detach_an_image_by_its_name() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     task_repository(&dir, &[some_task()]);
+    attachment_repository(&dir)
+        .insert(
+            &slug(),
+            &Attachment {
+                name: AttachmentName::numbered(1, "screenshot.png", MediaType::Png),
+                bytes: 4,
+            },
+            &ImageBytes::new(image(4)).unwrap(),
+        )
+        .unwrap();
     let server = serve(api(&dir));
-    let _: (u16, AttachmentView) = upload(
-        &server,
-        &dir,
-        "screenshot.png",
-        Some("image/png"),
-        &image(4),
-    );
     let mut events = listen(&server);
 
     let response = remove_image(&server, &dir, "01-screenshot.png");

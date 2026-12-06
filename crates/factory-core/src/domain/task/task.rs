@@ -682,14 +682,7 @@ impl Task {
     /// Ok in the backlog; else `IllegalMove { action: "remove images
     /// from", phase }`.
     pub fn ensure_detachable(&self) -> Result<(), TaskError> {
-        if self.phase == Phase::Backlog {
-            Ok(())
-        } else {
-            Err(TaskError::IllegalMove {
-                action: "remove images from",
-                phase: self.phase,
-            })
-        }
+        self.ensure_phase(Phase::Backlog, "remove images from")
     }
 
     /// Ok while the task waits on a human; else `IllegalMove { action:
