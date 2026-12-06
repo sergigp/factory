@@ -341,16 +341,14 @@ impl TaskRunner {
     }
 
     /// Under the task's lock, adds the ended session to the task's usage:
-    /// its log's result cost (none = 0) and `seconds`, in `started.phase`.
+    /// its log's result cost (none, no log or an unreadable one = 0) and
+    /// `seconds`, in `started.phase`.
     fn record_usage(&self, started: &Task, log: &Path, seconds: u64) -> Result<(), TaskError> {
         let _lock = self.locks.acquire(&started.slug)?;
         let task = self.finder.find(&started.slug)?;
-        // An agent that left no log cost nothing; its time still counts.
-        let tail = if log.exists() {
-            text_files::tail(log, USAGE_TAIL_BYTES)?
-        } else {
-            String::new()
-        };
+        // An agent that left no log, or one that cannot be read, cost
+        // nothing; its time still counts and the run goes on to settle.
+        let tail = text_files::tail(log, USAGE_TAIL_BYTES).unwrap_or_default();
         let cost_micros = SessionUsage::from_log_tail(&tail).map_or(0, |usage| usage.cost_micros);
         let task = task.with_session_usage(started.phase, cost_micros, seconds);
         Ok(self.tasks.save(&task)?)

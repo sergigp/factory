@@ -4188,6 +4188,39 @@ fn it_should_record_time_without_cost_if_the_log_has_no_result() {
 }
 
 #[test]
+fn it_should_record_time_without_cost_if_the_log_cannot_be_read() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(60));
+        std::fs::create_dir_all(&session.log).unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            building: spent(0, 60),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
 fn it_should_leave_usage_to_the_backfill_if_the_task_has_none() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
