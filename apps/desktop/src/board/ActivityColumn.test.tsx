@@ -21,6 +21,22 @@ it("should list the project's activity newest first", async () => {
   expect(within(feed()[0]!).getAllByText(/./).length).toBeGreaterThan(1);
 });
 
+it("should list the activity newest first whatever order it is read in", async () => {
+  const entry = (task: string, at: string): ActivityEntry => ({
+    task,
+    title: task,
+    entry: { kind: "run-failed", at, phase: "planning", message: "no playbook" },
+  });
+  const read = [entry("middle", "2026-12-04T10:00:00Z"), entry("newest", "2026-12-04T11:00:00Z"), entry("oldest", "2026-12-04T09:00:00Z")];
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => (page?.before === undefined ? read : []));
+  onTestFinished(() => spy.mockRestore());
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(feed().map((item) => within(item).getByRole("strong").textContent)).toEqual(["newest", "middle", "oldest"]);
+});
+
 it("should show a new entry when the factory changes", async () => {
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("list", { name: "Activity feed" });
