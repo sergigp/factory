@@ -1492,17 +1492,15 @@ mod tests {
             Arc::new(FakeProgramFinder::all()),
             mcp_servers.clone(),
         );
-        let runner = TaskRunner::new(
+        let runner = task_runner_over(
+            &dir,
             tasks,
-            configs,
             advancer,
             agents.clone(),
             mcp_servers,
-            task_log_repository(&dir),
+            configs,
             readiness,
-            TaskLocks::new(dir.paths()),
-            dir.paths(),
-            clock(),
+            Arc::new(FakePullRequestRepository::empty()),
         );
 
         run(&runner).unwrap();
@@ -1541,17 +1539,15 @@ mod tests {
             Arc::new(FakeProgramFinder::all()),
             Arc::new(FakeMcpServerRepository::with(vec![mcp_server("gone")])),
         );
-        let runner = TaskRunner::new(
+        let runner = task_runner_over(
+            &dir,
             tasks.clone(),
-            configs,
             advancer,
             agents.clone(),
             Arc::new(FakeMcpServerRepository::empty()),
-            task_log_repository(&dir),
+            configs,
             readiness,
-            TaskLocks::new(dir.paths()),
-            dir.paths(),
-            clock(),
+            Arc::new(FakePullRequestRepository::empty()),
         );
 
         let response = run(&runner);
@@ -1722,6 +1718,33 @@ mod tests {
             Arc::new(FakePullRequestRepository::empty()),
             FakeProgramFinder::all(),
         );
+        task_runner_over(
+            dir,
+            tasks,
+            advancer,
+            agents,
+            Arc::new(FakeMcpServerRepository::empty()),
+            configs,
+            readiness,
+            reviews,
+        )
+    }
+
+    /// A runner over the given readiness check and MCP servers, whose watches
+    /// read the task's pull request from `reviews`.
+    #[allow(clippy::too_many_arguments)]
+    fn task_runner_over(
+        dir: &TestFactoryDir,
+        tasks: Arc<FileTaskRepository>,
+        advancer: TaskAdvancer,
+        agents: Arc<InMemoryAgentRunner>,
+        mcp_servers: Arc<FakeMcpServerRepository>,
+        configs: Arc<
+            crate::infrastructure::repositories::toml_config_repository::TomlConfigRepository,
+        >,
+        readiness: ReadinessChecker,
+        reviews: Arc<FakePullRequestRepository>,
+    ) -> TaskRunner {
         let comments: Arc<dyn CommentRepository> =
             Arc::new(FileCommentRepository::new(dir.paths()));
         let pull_requests: Arc<dyn PullRequestRepository> = reviews;
@@ -1756,7 +1779,7 @@ mod tests {
             configs,
             advancer,
             agents,
-            Arc::new(FakeMcpServerRepository::empty()),
+            mcp_servers,
             task_log_repository(dir),
             readiness,
             TaskLocks::new(dir.paths()),

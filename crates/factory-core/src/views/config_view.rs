@@ -347,9 +347,14 @@ mod tests {
              building playbook:     (not declared)\n\
              verification playbook: (not declared)\n\
              publishing playbook:   (not declared)\n\
+             revise playbook:       (not declared)\n\
              build:                 (not declared)\n\
              test:                  (not declared)\n\
              lint:                  (not declared)\n\
+             auto merge:            never\n\
+             max rounds:            3\n\
+             poll:                  60 seconds\n\
+             merge method:          (the repository's first)\n\
              agent command:         claude\n\
              agent timeout:         60 minutes\n\
              agent may use:         \n\

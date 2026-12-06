@@ -17,7 +17,6 @@ mod tests {
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::human_path::HumanPath;
     use factory_core::domain::config::merging_config::MergingConfig;
-    use factory_core::domain::config::merging_config::MergingConfig;
     use factory_core::domain::config::phase_agent_config::PhaseAgentConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::config::review_config::ReviewConfig;
@@ -80,6 +79,15 @@ mod tests {
                 agent_model: None,
                 agent_timeout_minutes: 60,
                 agent_allowed_tools: allowed_tools.clone(),
+                revise_playbook: None,
+                revise_checks: IndexMap::new(),
+                auto_merge: "never".to_string(),
+                human_paths: vec![],
+                human_checks: IndexMap::new(),
+                bots: vec![],
+                max_rounds: 3,
+                poll_secs: 60,
+                merge_method: None,
                 phase_agents: every_phase(PhaseAgentView {
                     model: None,
                     effort: None,
@@ -142,6 +150,15 @@ mod tests {
                 agent_model: Some("opus".to_string()),
                 agent_timeout_minutes: 60,
                 agent_allowed_tools: default_tools_with_cargo(),
+                revise_playbook: None,
+                revise_checks: IndexMap::new(),
+                auto_merge: "never".to_string(),
+                human_paths: vec![],
+                human_checks: IndexMap::new(),
+                bots: vec![],
+                max_rounds: 3,
+                poll_secs: 60,
+                merge_method: None,
                 phase_agents: IndexMap::from([
                     ("planning".to_string(), shared.clone()),
                     (
@@ -156,7 +173,8 @@ mod tests {
                         }
                     ),
                     ("verification".to_string(), shared.clone()),
-                    ("publishing".to_string(), shared),
+                    ("publishing".to_string(), shared.clone()),
+                    ("revise".to_string(), shared),
                 ]),
             })
         );
@@ -186,7 +204,8 @@ mod tests {
                 ("planning".to_string(), None, playwright.clone()),
                 ("building".to_string(), Some(vec![]), Some(vec![])),
                 ("verification".to_string(), None, playwright.clone()),
-                ("publishing".to_string(), None, playwright),
+                ("publishing".to_string(), None, playwright.clone()),
+                ("revise".to_string(), None, playwright),
             ])
         );
     }
@@ -229,7 +248,8 @@ mod tests {
                     tools_of(&["Read", "Bash(npm *)", "Bash(cargo *)"])
                 ),
                 ("verification".to_string(), shared.clone()),
-                ("publishing".to_string(), shared),
+                ("publishing".to_string(), shared.clone()),
+                ("revise".to_string(), shared),
             ])
         );
     }
@@ -502,10 +522,16 @@ mod tests {
 
     /// The same agent settings for each agent phase, in phase order.
     fn every_phase(settings: PhaseAgentView) -> IndexMap<String, PhaseAgentView> {
-        ["planning", "building", "verification", "publishing"]
-            .map(|phase| (phase.to_string(), settings.clone()))
-            .into_iter()
-            .collect()
+        [
+            "planning",
+            "building",
+            "verification",
+            "publishing",
+            "revise",
+        ]
+        .map(|phase| (phase.to_string(), settings.clone()))
+        .into_iter()
+        .collect()
     }
 
     /// The default allowed tools, plus the program of `some_config`'s
