@@ -1,15 +1,15 @@
 ## Review
 
-- The New task dialog becomes a markdown editor whose images live inline: paste a screenshot into "See the board:" and the text gains `![image](image.png)` there; on "Add" the task is stored with `![image](01-image.png)` and `01-image.png` attached.
+- The New task dialog becomes a markdown editor whose images live inline: paste a screenshot into "See the board:" and the text gains `![image](image.png)` there; on "Add" the task is named `see-board`, stored with `![image](01-image.png)` and `01-image.png` attached.
 - Decided (Q1): a taken derived name is retried by the dialog as `<slug>-2` … `<slug>-20` (slug read from the factory's `already-exists` refusal), not shown as a refusal and not a Short name field that reappears.
-- References are rewritten after attaching with the existing `edit` move, not by naming images up front: only the factory knows the stored `NN-` name.
+- Decided (Q2): the task is added with the description minus its image references (whole description when nothing else is left), so the name comes from its words; the follow-up `edit` writes the references back pointing at the stored `NN-` names. Not names with image words in them. So a copy is named from its words (plus `-2`… when taken), not `<cancelled name>-2`.
 - Images are renamed file-safe on entry (`My Mockup (v2).JPEG` → `my-mockup-v2.jpg`), not kept as given: a name with spaces or parentheses breaks the markdown link.
 - The dialog keeps every image it took; the text decides which are shown and attached (first reference order), so retyping a deleted reference brings its image back.
 - `ImageDrop` hands taken files to `onAdd` and removals to `onRemove` instead of `onChange(list)`, so the dialog can write references; the other three forms keep their behaviour.
 - Changed public types: `Factory.attach` returns `Attachment`; `attachImages` returns `Attachment[]`; `PlanMarkdown` takes `images`. New: `MarkdownEditor`, `EditedText`, `MarkdownFormat`.
 - Storage, server API, CLI: none. The desktop app now reads the `POST …/attachments` reply it ignored.
 - Out of scope: the task page's description, autosave, drafts, renaming a task, removing images after the add.
-- Assumed: label stays "What do you want?" (tests and e2e rely on it), not the artboard's "…to build?"; alt text is the stem; each reference on its own line; a refused image skips the edit (the description keeps dialog names); with no image attached there is no edit; copied tasks get a reference line appended per unreferenced image; toolbar edits go through React state (native undo may not cover them); macOS is told by `navigator.platform`/`userAgent` containing "Mac"; a preview reference to an unknown name shows its alt text.
+- Assumed: label stays "What do you want?" (tests and e2e rely on it), not the artboard's "…to build?"; alt text is the stem; each reference on its own line; a refused image skips the edit (the stored description keeps no image reference); with no image attached there is no edit; copied tasks get a reference line appended per unreferenced image; toolbar edits go through React state (native undo may not cover them); macOS is told by `navigator.platform`/`userAgent` containing "Mac"; a preview reference to an unknown name shows its alt text.
 - Risks: the title agent runs twice on an add with images (add, then edit); a taken-name retry depends on the refusal message `task '<slug>' already exists`.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
@@ -83,6 +83,8 @@ export function withoutReferences(text: string, name: string): string;
 export function withStoredNames(text: string, stored: ReadonlyMap<string, string>): string;
 /** The text with a reference line appended for each name it does not reference. */
 export function withMissingReferences(text: string, names: readonly string[]): string;
+/** The text to add a task with: no reference to `names`, nor the lines that leaves blank; the whole text when nothing else is left. */
+export function textForNaming(text: string, names: readonly string[]): string;
 ```
 
 ```tsx
@@ -135,8 +137,8 @@ Toolbar: button → `formatSelection(edited, format)` → `onChange(text, images
 Preview: `PlanMarkdown({ markdown: value, images })` → `img` override: name in `images` → `<img src={useObjectUrl(file)} alt>`.
 
 Add (`add(start)` in `NewTaskDialog`):
-1. `addTask(project, description)` → `factory.add(project, description, null)`; on `takenSlug(error)` = `s`: `factory.add(project, description, slugWithSuffix(s, n))` for n = 2…`MAX_SUFFIX`, again only while refused as taken
-2. `attachImages(project, task.slug, referencedImages(description, images))` → `factory.attach` per image → `Attachment[]`; refused → added state `images`
+1. `referenced = referencedImages(description, images)`; `addTask(project, textForNaming(description, referenced names))` → `factory.add(project, text, null)`; on `takenSlug(error)` = `s`: `factory.add(project, text, slugWithSuffix(s, n))` for n = 2…`MAX_SUFFIX`, again only while refused as taken
+2. `attachImages(project, task.slug, referenced)` → `factory.attach` per image → `Attachment[]`; refused → added state `images`
 3. when any attached: `editDescription(project, task.slug, withStoredNames(description, Map(dialog name → attachment.name)))` → `factory.edit`; refused → added state `references`
 4. `start` → `startPlanning(project, task.slug)`; refused → added state `planning`
 
@@ -167,7 +169,9 @@ Adding with images (`NewTaskDialog.test.tsx`)
 - `it("should add a task to the backlog")` (kept, no short name): added as derived slug, no attachment, description as typed (no edit recorded).
 - `it("should add a task and start planning it")` (replaces "…under its short name…").
 - `it("should attach images in the order the description references them and point the description at them")`: `mockup.png` referenced before `bug.png` → attachments `01-mockup.png`, `02-bug.png`; stored description references `(01-mockup.png)` then `(02-bug.png)`; dialog closed.
-- `it("should keep the task added and not plan it if an image is refused")` (kept): description not edited.
+- `it("should name the task from its words, not its images")`: "See the board:\n" + pasted `image.png`, "Add to backlog" → task `see-board`; its description "See the board:\n![image](01-image.png)".
+- `it("should name the task from its images if the description has nothing else")`: only a pasted `image.png` → task `imageimagepng` (the fake's derivation of `![image](image.png)`), `01-image.png` attached, description `![image](01-image.png)`.
+- `it("should keep the task added and not plan it if an image is refused")` (kept): description not edited, stored without image references.
 - `it("should keep the task added and not plan it if its description cannot be edited")`: fake refuses `edit` → alert, "Added to the backlog as <slug>. Its description does not point at its images.", "Start planning" offered, task in backlog with its images.
 - `it("should keep the dialog busy while the task is added")` (kept).
 
@@ -183,7 +187,8 @@ Keyboard (`NewTaskDialog.test.tsx`)
 - Kept unchanged: offer to add only once there is a description; planning refused after add; only start planning the task added when asked again; stay added if refused again; close and keep the task after planning was refused; keep the dialog busy while planning the task added starts; close without adding; close on Escape; close on a click outside.
 
 Copying a cancelled task (`apps/desktop/src/task/TaskAside.test.tsx`)
-- `it("should copy a cancelled task into a new task with its images")` (changed): dialog value is the description, a blank line and `![01-sketch](01-sketch.png)`; "Add to backlog" with no short name → task `<cancelled slug>-2` with one `image/png` attachment and description referencing its stored name.
+- `it("should copy a cancelled task into a new task with its images")` (changed): `archive-done-todos` (described `ARCHIVE`) with `01-sketch.png`; dialog value is `ARCHIVE`, a blank line and `![01-sketch](01-sketch.png)`; "Add to backlog" unchanged → task `move-finished-todos-out-main-list` (its words, not `archive-done-todos-2`) with one `image/png` attachment and description `ARCHIVE\n\n![01-sketch](01-sketch.png)`.
+- `it("should copy a cancelled task under the next free name if its words name a task that exists")`: a task already named `move-finished-todos-out-main-list` → copy added as `move-finished-todos-out-main-list-2`.
 - `it("should copy a cancelled task without appending references it already has")`.
 - `it("should copy a cancelled task without the images it cannot read")` (kept).
 
@@ -202,6 +207,7 @@ HTTP factory (`apps/desktop/src/api/http-factory.test.ts`)
 - `it("should remove every reference to an image and the lines left blank")`.
 - `it("should point references at stored names and keep their alt text")`.
 - `it("should append a reference for each image not referenced")`.
+- `it("should leave image references out of the text a task is named from")`: references and their blank lines removed, other text and non-dialog images (`![x](https://…)`) kept; only references → whole text.
 
 `apps/desktop/src/dialogs/markdown-format.test.ts` (supports Writing markdown)
 - `it("should wrap the selection in bold, italic or code markers")`.
@@ -221,7 +227,7 @@ HTTP factory (`apps/desktop/src/api/http-factory.test.ts`)
 
 ### 4. End to end
 
-- `e2e-tests/tests/attachments.spec.js` (changed): no Short name; "Add images" `screenshot.png` writes `![screenshot](screenshot.png)` into the description; after adding, `factory.status(<derived slug>).description` references `01-screenshot.png`; rest of the flow unchanged.
+- `e2e-tests/tests/attachments.spec.js` (changed): no Short name; "Add due dates to tasks" + "Add images" `screenshot.png` writes `![screenshot](screenshot.png)` into the description; after adding, the task is `add-due-dates-tasks` (no image words, real derivation) and its description references `01-screenshot.png`; rest of the flow unchanged.
 - `e2e-tests/tests/refusals.spec.js` (changed step): adding "Add due dates" while `add-due-dates` exists closes the dialog and shows the new task, stored as `add-due-dates-2`.
-- `e2e-tests/tests/archive.spec.js` (changed step): copy and "Add to backlog" with no Short name → new task `<cancelled slug>-2`.
+- `e2e-tests/tests/archive.spec.js` (changed step): copy of `remote-sync` ("Sync todos with a remote server", named with `--slug`) and "Add to backlog" with no Short name → new task `sync-todos-remote-server` in Not started.
 - `happy-path.spec.js`, `titles.spec.js` (changed): drop the Short name fill; use the slug the description derives.
