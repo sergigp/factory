@@ -527,13 +527,6 @@ mod tests {
         );
     }
 
-    fn ci_check(name: &str, result: CheckResult) -> CiCheck {
-        CiCheck {
-            name: name.to_string(),
-            result,
-        }
-    }
-
     #[test]
     fn it_should_leave_a_task_unchanged_while_ci_runs() {
         let dir = TestFactoryDir::new();
@@ -2216,12 +2209,17 @@ mod tests {
         }
     }
 
-    /// A task in review, in its worktree, reported low, on route auto
-    /// decided on the pull request every test reads.
     /// What a watch reads of `auto_review`: open, no decision, up to date, no
     /// check runs.
     fn open_status() -> PullRequestStatus {
         PullRequestStatus::of(&auto_review().into())
+    }
+
+    fn ci_check(name: &str, result: CheckResult) -> CiCheck {
+        CiCheck {
+            name: name.to_string(),
+            result,
+        }
     }
 
     /// The task as a watch that read `pr` leaves its status.
@@ -2253,6 +2251,8 @@ mod tests {
         }
     }
 
+    /// A task in review, in its worktree, reported low, on route auto
+    /// decided on the pull request every test reads.
     fn reviewing() -> Task {
         Task {
             worktree_path: Some("/worktrees/add-due-dates".to_string()),

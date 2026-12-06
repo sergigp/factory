@@ -67,9 +67,8 @@ impl TimelineFinder {
     /// not one.
     fn sessions(&self, slug: &TaskSlug) -> Result<Vec<SessionStart>, TaskError> {
         let dir = self.paths.agent_logs_dir(slug);
-        text_files::list(&dir)?
+        self.session_starts(slug)?
             .into_iter()
-            .filter_map(|(name, _)| SessionStart::from_log_name(&name))
             .map(|start| {
                 let tail = text_files::tail(&dir.join(&start.log), USAGE_TAIL_BYTES)?;
                 Ok(start.with_usage(SessionUsage::from_log_tail(&tail)))

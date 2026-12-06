@@ -339,8 +339,9 @@ impl Scheduler {
     }
 
     /// The task views of a reply, each with the problem the scheduler
-    /// recorded for it and the name of the log of its session at work: the replies of a task, of a project's tasks and of
-    /// every project's. `project` names the project of the first two.
+    /// recorded for it and the name of the log of its session at work: the
+    /// replies of a task, of a project's tasks and of every project's.
+    /// `project` names the project of the first two.
     pub fn with_problems(&self, project: &str, reply: Reply) -> Reply {
         match reply {
             Reply::Task(task) => Reply::Task(self.with_problem(project, task)),

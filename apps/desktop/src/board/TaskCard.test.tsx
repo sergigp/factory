@@ -219,10 +219,6 @@ it("should show the description if the title is not being made", async () => {
   ]);
 });
 
-function buttonNames(): string[] {
-  return screen.getAllByRole("button").map((button) => button.textContent ?? "");
-}
-
 it("should show the last tool calls and messages of a running agent", async () => {
   const task = await boardTask("export-list-as-json");
   const { container } = renderInApp(<TaskCard task={task} readiness={READY} />);
@@ -278,6 +274,10 @@ it("should show no live tail if the log cannot be followed", async () => {
 
   expect([screen.queryByRole("list", { name: "Live tail" }), asked.notices, asked.refusals]).toEqual([null, [], []]);
 });
+
+function buttonNames(): string[] {
+  return screen.getAllByRole("button").map((button) => button.textContent ?? "");
+}
 
 /** The lines of the live tail on the card. */
 function liveTail(): string[] {

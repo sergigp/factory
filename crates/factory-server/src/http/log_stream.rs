@@ -96,12 +96,9 @@ async fn follow(
 }
 
 /// The last `tail` of `lines`, or all of them without a tail.
-fn last(lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
+fn last(mut lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
     match tail {
-        Some(tail) => {
-            let skipped = lines.len().saturating_sub(tail);
-            lines.into_iter().skip(skipped).collect()
-        }
+        Some(tail) => lines.split_off(lines.len().saturating_sub(tail)),
         None => lines,
     }
 }

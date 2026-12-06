@@ -575,10 +575,11 @@ fn check_runs_of(rows: &[CheckRow]) -> Vec<CiCheck> {
         .map(|row| CiCheck {
             name: row
                 .name
-                .clone()
+                .as_deref()
                 .filter(|name| !name.is_empty())
-                .or(row.context.clone())
-                .unwrap_or_default(),
+                .or(row.context.as_deref())
+                .unwrap_or_default()
+                .to_string(),
             result: result_of(row),
         })
         .collect()

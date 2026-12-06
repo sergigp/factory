@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::review_decision::ReviewDecision;
@@ -17,19 +19,14 @@ impl ReviewState {
     /// else `Approved` if any approved, else `None`. `decisions` are oldest
     /// first.
     pub fn of(decisions: &[ReviewDecision]) -> Self {
-        let mut latest: Vec<&ReviewDecision> = vec![];
-        for decision in decisions {
-            match latest
-                .iter()
-                .position(|kept| kept.author.login == decision.author.login)
-            {
-                Some(index) => latest[index] = decision,
-                None => latest.push(decision),
-            }
-        }
-        if latest
+        // A later decision of the same reviewer replaces the earlier one.
+        let latest: HashMap<&str, ReviewDecisionKind> = decisions
             .iter()
-            .any(|decision| decision.kind == ReviewDecisionKind::ChangesRequested)
+            .map(|decision| (decision.author.login.as_str(), decision.kind))
+            .collect();
+        if latest
+            .values()
+            .any(|kind| *kind == ReviewDecisionKind::ChangesRequested)
         {
             Self::ChangesRequested
         } else if latest.is_empty() {
