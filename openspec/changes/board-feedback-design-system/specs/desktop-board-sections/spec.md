@@ -51,15 +51,23 @@ Needs you SHALL show one card per task, in the order the factory lists them, wit
 - **THEN** the refusal banner shows the factory's message
 
 ### Requirement: Failed runs in Needs you
-A Needs you card whose task is blocked without questions, findings or a plan gap SHALL be styled as a failure (red edge and red text) and read "Agent stuck: <why>[ (<failed checks>)] · gave up <ago>", where <why> is "<n> failed builds" for a building task with n failed gates, "<n> failed rounds" for a task in another phase with n failed gates, and the blocked reason when it has no failed gate. It SHALL offer "Retry" as its primary button, which resumes the task with nothing answered so the factory runs its agent again, and "See what failed" as a link, which opens the task screen.
+A Needs you card whose task is blocked without questions, findings or a plan gap SHALL be styled as a failure (red edge and red text) and read "Agent stuck: <why>[ (<failed checks>)] · gave up <ago>", where <why> and the failed checks depend on why the task is blocked. When the block came from the round cap (its blocked reason starts with "round cap reached") and the task has n failed gates, <why> is "<n> failed builds" for a building task and "<n> failed rounds" in another phase, followed by its failed checks when it has any. Any other block (an agent asking for help, a lost worktree, a round cap with no failed gate) SHALL show the blocked reason as <why> and no failed checks, whatever its failed gates. It SHALL offer "Retry" as its primary button, which resumes the task with nothing answered so the factory runs its agent again, and "See what failed" as a link, which opens the task screen.
 
 #### Scenario: Stuck build
-- **WHEN** a building task is blocked "building failed its checks 3 times", has 3 failed gates, its failed checks are "lint" and it was last updated 20 minutes ago
+- **WHEN** a building task is blocked "round cap reached in building; gate failed: lint", has 3 failed gates, its failed checks are "lint" and it was last updated 20 minutes ago
 - **THEN** its card, styled as a failure, reads "Agent stuck: 3 failed builds (lint) · gave up 20 m ago" and offers the primary button "Retry" and the link "See what failed"
 
 #### Scenario: Stuck without a failed gate
 - **WHEN** a building task is blocked "building stopped after 3 failed runs", has no failed gate and no failed checks, and was last updated 10 minutes ago
 - **THEN** its card reads "Agent stuck: building stopped after 3 failed runs · gave up 10 m ago"
+
+#### Scenario: Blocked for another reason after a failed gate
+- **WHEN** a building task has 1 failed gate and failed checks "lint", its agent then reports that it needs a human with the reason "need an API token", and it was last updated 5 minutes ago
+- **THEN** its card reads "Agent stuck: need an API token · gave up 5 m ago", with no failed build count and no failed checks
+
+#### Scenario: Lost worktree after a failed gate
+- **WHEN** a building task has 2 failed gates and its worktree goes missing, so it is blocked "the task's worktree is missing", and it was last updated 3 minutes ago
+- **THEN** its card reads "Agent stuck: the task's worktree is missing · gave up 3 m ago", not "2 failed builds"
 
 #### Scenario: Retry
 - **WHEN** the user clicks "Retry" on that card

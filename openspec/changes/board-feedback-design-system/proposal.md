@@ -40,7 +40,7 @@ None.
 
 ## Evidence
 
-Before/after screenshots of the board from the running app over the fake factory (`npm run dev:fake`), at 1440 px: the phase labels of every section, the PR links (Pull requests, Done today), the Activity column (a phase move and a needs-you row), a Needs you card of a stuck agent, and the top bar. The list of `App.css` values that had no exact token and what each became. A note of what changed against the "Factory board" canvas (Done today's "Merged" label and PR link with the GitHub mark) so the canvas can be updated.
+Before/after screenshots of the board from the running app over the fake factory (`npm run dev:fake`), at 1440 px: the phase labels of every section, the PR links (Pull requests, Done today), the Activity column (a phase move and a needs-you row), a Needs you card of a stuck agent, and the top bar. The list of `App.css` values that had no exact token and what each became. A note of what changed against the "Factory board" canvas (Done today's "Merged" label and PR link with the GitHub mark) so the canvas can be updated. A "Decided for you" note in the PR description: a stuck card counts failed builds/rounds only when the round cap blocked the task; any other block (an agent asking for help, a lost worktree) shows its own reason, even after failed gates (verification finding F1, left to the agent by the human).
 
 ## Manual checks for the reviewer
 

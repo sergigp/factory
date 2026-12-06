@@ -5,7 +5,7 @@
 - Grey chips: the generic `.badge` rule (finding severities, `App.css` after the phase rules, same specificity) sets the backlog pair on every badge; fix it at the cause by making the generic rule neutral and scoping it to findings (`.badge.severity-*`), not by raising the phase rules' specificity.
 - One `.link` style and a `TextLink` primitive (a `<button>`) for in-app links; `PullRequestLink` stays an `<a>` with the same class; `.link-button`, `.pr-link` and the per-place `.link` overrides are removed.
 - Activity: `from`/`to` are already on history entries, so no API change; the badge stays the phase moved to (assumption), a move reads "<From> → <To>" in phase text colours, the title moves to the row's tooltip.
-- Needs you: main move = primary button, secondary = text link; a stuck agent's primary is "Retry" and its line "Agent stuck: 3 failed builds (lint) · gave up 20 m ago" (n failed gates; "rounds" outside building; the blocked reason with no failed gate).
+- Needs you: main move = primary button, secondary = text link; a stuck agent's primary is "Retry" and its line "Agent stuck: 3 failed builds (lint) · gave up 20 m ago" (n failed gates and the failed checks only when `blocked` starts with "round cap reached"; "rounds" outside building; any other block, or a round cap with no failed gate, shows the blocked reason without checks, so a needs-human or lost-worktree block after a failed gate is not read as a failed build — keying on the core's "round cap reached" prefix, not on `failed_gates > 0`, as `waiting-notification.ts` already does).
 - Done today (answer Q3): neutral "Merged" label + `PullRequestLink` with the GitHub mark (on every PR link, its accessible name unchanged "PR #n ↗"); nothing beside a cancelled task, the badge says it. The PR also lists the canvas change, since an agent cannot edit the claude.ai artifact.
 - Top bar (answer Q4): "Agents at work" removed; the Archive link already shipped with #55 (the branch was fast-forwarded onto it), so it works instead of being a broken link. Claude usage widget stays above Activity (answer Q2).
 - Times (answer Q5): the shared formatters change, board and task screen alike: "<1 m", "23 m", "1 h 5 m", "12 m ago", "4 h 0 m", "3 d 8 h", "In this phase: 1 h 5 m"; the seconds durations ("1m 15s") of sessions, transcript and notifications stay (assumption: the design rule names minutes and hours only).
@@ -14,6 +14,7 @@
 - Assumptions: backlog tasks are the design's "drafts"; the task screen's details show the PR as a `PullRequestLink` (its spec already said so) while its move-box "Open pull request" buttons stay buttons. Risks: only a real browser proves colours and link looks (headless checks below); spacing may shift by a few px where no token matches.
 - Decided while building: the task screen's "Phase" label is a `PhaseBadge` in its phase's colours (as the brief, proposal and tasks say), not the tone pill; the standing `desktop-task-screen` requirement "Phase beside the task" still says "coloured by the tone" and this change has no delta for it.
 - Decided in verification: Done today's "Merged" label shows only for a closed task (`phase === "closed" && wasMerged`) in its own `.merged-label` class, not on `wasMerged` alone with `.label`, so a cancelled task stays badge-only as its spec says.
+- Revised after verification (F1, human: "make your decision"): the failed-gate count shows only for a round-cap block, not whenever `failed_gates > 0`; the fake seed's stuck build carries the core's real round-cap reason.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Types & Signatures
@@ -86,7 +87,8 @@ Activity row:
 
 Needs you card:
 1. `NeedsYouSection` → `needsYouCard(task, readiness, now)` → `{ line, primary, secondary }`
-   - blocked: `Agent stuck: ${stuckWhy(task)}${checks} · gave up ${ago(task.updated_at, now)}`, primary `retry`, secondary `see-what-failed`
+   - blocked: `Agent stuck: ${stuckWhy(task)} · gave up ${ago(task.updated_at, now)}`, primary `retry`, secondary `see-what-failed`
+   - `stuckWhy(task)`: `isRoundCap(task.blocked) && task.failed_gates > 0` → `count(failed_gates, "failed build" | "failed round")` + ` (${failed_checks})` when set; otherwise `task.blocked ?? ""`
 2. render `<PhaseBadge>`, title, line, `<button className="button primary">` for `primary`, `<TextLink>` for `secondary` → `makeMove(app, task, move)`
 
 Done today row:
@@ -140,7 +142,8 @@ Times in the design's format (section 2)
 - `board/activity-rows.test.ts` `it("should say closed and cancelled moves as moves")` (replaces "should badge closed…"): merging → closed is a move with badge `closed`; closed → closed reads "Closed". Supports: Activity rows.
 - `board/activity-rows.test.ts` existing text tests (updated to `what`): questions, findings, stopped, long note, plan gap. Supports: Activity rows.
 - `board/needs-you.test.ts` `it("should say why and since when a task needs you, by need")` (updated to `primary`/`secondary` and "m"). Supports: Needs you.
-- `board/needs-you.test.ts` `it("should say why an agent is stuck")`: building with 3 failed gates and checks "lint" → "Agent stuck: 3 failed builds (lint) · gave up 20 m ago"; verification with 2 → "2 failed rounds"; no failed gate → the blocked reason. Supports: Needs you.
+- `board/needs-you.test.ts` `it("should say why an agent is stuck")`: blocked "round cap reached in building; gate failed: lint" with 3 failed gates and checks "lint" → "Agent stuck: 3 failed builds (lint) · gave up 20 m ago"; a round cap in verification with 2 → "2 failed rounds"; no failed gate → the blocked reason. Supports: Needs you.
+- `board/needs-you.test.ts` `it("should show the blocked reason when the block is not the round cap")`: building, 1 failed gate, checks "lint", blocked "need an API token" → "Agent stuck: need an API token · gave up 20 m ago"; 2 failed gates, blocked "the task's worktree is missing" → "Agent stuck: the task's worktree is missing · gave up 20 m ago"; neither holds "failed build" or "(lint)". Supports: Needs you.
 - `app/time.test.ts` updated: `it("should say elapsed times under a minute, in minutes and in hours")` → "<1 m", "23 m", "1 h 5 m"; `it("should say minutes for less than an hour ago")` → "12 m ago"; `it("should say the time in a phase in days, hours and minutes, leaving out zero parts")` → "1 m", "1 h 5 m", "2 d 3 h"; `it("should say how long until a reset")` → "42 m", "4 h 0 m", "3 d 8 h". Supports: Times.
 - `board/claude-usage-widget.test.ts` updated lines ("in 4 h 0 m"). Supports: Times.
 - `board/task-text.test.ts`: agents-at-work tests removed; status-line tests updated ("1 h 5 m", "40 m"). Supports: Top bar, Times.
