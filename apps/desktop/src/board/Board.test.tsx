@@ -50,6 +50,7 @@ it("should put each task in the section that takes it", async () => {
       "Give each todo a priority and sort by it.",
       "Start a todo from a saved template.",
       "Repeat a todo every day, week or month.",
+      "Group the archived todos by month.",
     ],
     Running: ["Search the todos by text.", "A --json flag on the list command, for scripts."],
     "Pull requests": ["Show statistics about the todos.", "Tag a todo and list by tag.", "A --sort created option on the list command."],
@@ -94,10 +95,10 @@ it("should put an agent's task with no agent and no queue entry in Needs you", a
 it("should show the counts in the top bar", async () => {
   await renderBoard();
 
-  await waitFor(() => expect(within(screen.getByRole("banner")).getByText("7 need you")).toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByRole("banner")).getByText("8 need you")).toBeInTheDocument());
   const bar = screen.getByRole("banner");
-  expect(within(bar).getByText("7 need you").tagName).toEqual("STRONG");
-  expect(bar).toHaveTextContent("7 need you· 2 agents running · 4 pull requests open · 2 queued · 2 done today");
+  expect(within(bar).getByText("8 need you").tagName).toEqual("STRONG");
+  expect(bar).toHaveTextContent("8 need you· 2 agents running · 4 pull requests open · 2 queued · 2 done today");
 });
 
 it("should not list the agents at work in the top bar", async () => {

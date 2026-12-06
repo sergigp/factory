@@ -16,7 +16,7 @@ it("should show the first project's board once loaded", async () => {
   expect(screen.getByText("Loading…")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "todo-cli" })).toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Needs you" })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByText(/need you$/)).toHaveTextContent("7 need you"));
+  await waitFor(() => expect(screen.getByText(/need you$/)).toHaveTextContent("8 need you"));
 });
 
 it("should fail to show the board if the factory cannot be reached, with the settings at hand", async () => {

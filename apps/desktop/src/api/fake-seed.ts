@@ -323,6 +323,43 @@ export function seedProjects(now: Date): FakeProject[] {
         ["publishing", 480, 1.9],
       ),
     },
+    worked(
+      seeded(
+        {
+          slug: "archive-by-month",
+          description: "Group the archived todos by month.",
+          phase: "publishing",
+          blocked: "publishing has a question",
+          plan: "openspec/changes/archive-by-month",
+          changes: { files: 3, insertions: 48, deletions: 5 },
+          updated_at: ago(18),
+        },
+        {
+          asked: true,
+          audited: true,
+          plan_files: planOf("archive-by-month", "Old todos are found by when they were done.", [["Month heading", true]]),
+          history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(60), "done", "verification", "publishing"), entry(ago(18), "needs-human", "publishing", "publishing", "publishing has a question")],
+          questions: [
+            { id: "Q1", phase: "planning", question: "Which date groups a todo?", context: null, options: [{ key: "a", text: "The day it was done." }], recommendation: "a", status: "answered", answer: "a" },
+            {
+              id: "Q2",
+              phase: "publishing",
+              question: "CI fails because the change is not archived. How do we finish?",
+              context: "Publishing may not archive the change itself.",
+              options: [
+                { key: "a", text: "You archive it by hand." },
+                { key: "b", text: "Publishing runs again." },
+              ],
+              recommendation: "a",
+              status: "open",
+              answer: null,
+            },
+          ],
+        },
+      ),
+      ["planning", 600, 2.1],
+      ["building", 1800, 7.4],
+    ),
   ];
 
   const yarrtube: FakeTask[] = [

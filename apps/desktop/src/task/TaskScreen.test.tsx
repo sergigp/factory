@@ -45,13 +45,13 @@ it("should walk through what waits on you", async () => {
   await openTask(user, CONFIG);
   const steps = [screen.getByText(/waiting on you$/, { selector: "header span" }).textContent];
 
-  for (let step = 0; step < 7; step += 1) {
+  for (let step = 0; step < 8; step += 1) {
     await user.click(screen.getByRole("button", { name: "Next ›" }));
     await screen.findByRole("heading", { name: "Activity" });
     steps.push(screen.getByText(/waiting on you$/, { selector: "header span" }).textContent);
   }
 
-  expect(steps).toEqual([1, 2, 3, 4, 5, 6, 7, 1].map((place) => `${place} of 7 waiting on you`));
+  expect(steps).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 1].map((place) => `${place} of 8 waiting on you`));
 });
 
 it("should offer the next task from one that does not wait", async () => {
