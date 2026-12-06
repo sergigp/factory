@@ -48,7 +48,7 @@ a positive decimal number without a leading zero or sign.
 The system SHALL reject an invalid question and record nothing: blank text,
 recommendation or option; exactly one option; more than 26 options; a recommendation that
 is not one of the option letters when options are given; or a task in a phase where no
-agent works (any phase but `planning`, `building`, `verification`, `publishing`).
+agent works (any phase but `planning`, `building`, `verification`, `publishing`, `revise`).
 
 #### Scenario: Blank fields
 - **WHEN** the question, the recommendation or one option is blank
@@ -71,9 +71,13 @@ agent works (any phase but `planning`, `building`, `verification`, `publishing`)
 - **THEN** it fails with code `unknown-recommendation` and message `the recommendation must be one of the options' letters (a, b): 'c'`
 - **AND** no question is recorded
 
+#### Scenario: Asking in revise
+- **WHEN** a revise agent asks a question on its task
+- **THEN** the question is recorded
+
 #### Scenario: Asking in a phase without an agent
-- **WHEN** an agent asks on a task in `published`
-- **THEN** it fails with code `not-askable` and message `a task in published cannot ask a human: no agent works in that phase`
+- **WHEN** an agent asks on a task in `review`
+- **THEN** it fails with code `not-askable` and message `a task in review cannot ask a human: no agent works in that phase`
 
 ### Requirement: Option labels
 The system SHALL label options with lowercase letters `a`, `b`, `c`, … in the order they

@@ -1,11 +1,15 @@
 ## MODIFIED Requirements
 
 ### Requirement: Overview
-The overview SHALL show the agent sessions, the answered questions ("Questions · <n>", each with the chosen option's text or the answer as written), the findings table "Findings of verification · <n>" and, for a task that has comments, "Comments on the pull request · <n>" (see "Comments panel"); the change follows it as below every panel. It SHALL NOT repeat the task's status line as a heading.
+For a task with no form in the Overview, it SHALL say where the task stands in one sentence, as the board's status line says it (see `desktop-board`), in a paragraph and not as a heading; then its latest 5 activity entries (see `desktop-task-activity`); then the findings table "Findings of verification · <n>" when the task has findings; then, for a task that has a pull request, "Comments on the pull request · <n>" (see "Comments panel"). It SHALL NOT show the plan or the questions, which have their tabs.
 
 #### Scenario: Agent running
 - **WHEN** an agent is building the task
-- **THEN** the overview has no "Agent is building" heading, and the side's box says it
+- **THEN** the overview has no "Agent is building" heading; it says "Agent is building · <time>" and lists the latest activity, and the side's box says "Agent is building"
+
+#### Scenario: Closed task
+- **WHEN** a closed task is opened
+- **THEN** the Overview's sentence starts with "Closed" and the latest activity starts with "You closed the task."
 
 #### Scenario: Task with comments
 - **WHEN** a task in revise has 2 comments

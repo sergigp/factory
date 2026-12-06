@@ -98,7 +98,7 @@ The app SHALL say where a task stands in one line according to its need. When th
 - **THEN** its status reads "Waiting on you: 2 findings to decide · 40 min", whatever the time
 
 ### Requirement: Task cards
-Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen, clamped to 2 lines, without a trailing ",", ":" or ";", and with the full description as its tooltip. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A cancelled card SHALL be shown quieter still, with a muted "Cancelled" tag next to its title and "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line as their only time, with no time since the last update. Waiting cards SHALL be highlighted. A card of a task in review, revise or merging SHALL show its route, "Merges alone" or "Needs a person". Only cards of tasks in review, revise or merging ("Open pull request") and backlog cards SHALL offer actions.
+Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen, clamped to 2 lines, without a trailing ",", ":" or ";", and with the full description as its tooltip. A card whose task has no title and whose `title_pending` is true SHALL instead be a skeleton: a spinner and "Naming the task…", with no description, no status line and no action; a task without `title_pending` (as from a server older than the field) SHALL be read as not pending. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A cancelled card SHALL be shown quieter still, with a muted "Cancelled" tag next to its title and "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line as their only time, with no time since the last update. Waiting cards SHALL be highlighted. A card of a task in review, revise or merging SHALL show its route, "Merges alone" or "Needs a person". Only cards of tasks in review, revise or merging ("Open pull request") and backlog cards SHALL offer actions.
 
 #### Scenario: Agent at work
 - **WHEN** an agent has been building a task for 1 hour and 5 minutes
@@ -113,7 +113,7 @@ Each card SHALL show the task's title, or its description while it has none, as 
 - **THEN** its card in Closed is quieter than a closed card, shows a "Cancelled" tag next to its title, reads "Cancelled 28 Nov" and offers no button
 
 #### Scenario: Title with trailing punctuation
-- **WHEN** a task with no title is described "Add a --due flag to the add command, and:"
+- **WHEN** a task with no title and no title pending is described "Add a --due flag to the add command, and:"
 - **THEN** its card's button reads "Add a --due flag to the add command, and" with the whole description as tooltip
 
 #### Scenario: Long title
@@ -133,9 +133,17 @@ Each card SHALL show the task's title, or its description while it has none, as 
 - **WHEN** a task described in ten lines has the title "Due dates and overdue filter for todos"
 - **THEN** its card's button reads "Due dates and overdue filter for todos"
 
+#### Scenario: Title being made
+- **WHEN** a task was just added, has no title and its `title_pending` is true
+- **THEN** its card shows a spinner and "Naming the task…", not its description, and offers no "Start planning"
+
 #### Scenario: Title arrives
-- **WHEN** a task was just added and has no title yet
-- **THEN** its card's button reads its description, and reads its title once the factory gave it one and the board updates
+- **WHEN** a card shows "Naming the task…" and the factory gives the task its title and the board updates
+- **THEN** the card's button reads the title
+
+#### Scenario: Title fails
+- **WHEN** a card shows "Naming the task…" and the title agent fails, so the task has no title and `title_pending` false when the board updates
+- **THEN** the card's button reads the task's description, as for a task without a title
 
 ### Requirement: Waiting card sentences and moves
 Each waiting card SHALL say why it waits and offer the move for its need. "Start agent" SHALL ask the factory to run the task's agent now, a refusal going to the banner; "Open worktree" SHALL open the worktree in VS Code (see `desktop-shell`), a failure shown as a passing notice; every other move SHALL open the task screen.

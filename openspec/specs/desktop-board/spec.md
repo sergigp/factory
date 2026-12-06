@@ -58,7 +58,7 @@ When the factory reports an error for the project on screen, the board SHALL sho
 - **THEN** a danger notice "Could not read this project: <error>" is shown
 
 ### Requirement: Phase columns
-The board SHALL show one column per phase in the order Backlog, Planning, Ready to build, Building, Verification, Publishing, Published, Closed, each headed "<Phase> · <count>". Cancelled tasks SHALL appear in the Closed column, together with the closed ones, and count in its heading. Within a column, cards SHALL be ordered by last update, latest first. A column with no tasks SHALL be folded into a narrow rail labelled "<Phase>, no tasks".
+The board SHALL show one column per phase in the order Backlog, Planning, Ready to build, Building, Verification, Publishing, Review, Revise, Merging, Closed, each headed "<Phase> · <count>". Cancelled tasks SHALL appear in the Closed column, together with the closed ones, and count in its heading. Within a column, cards SHALL be ordered by last update, latest first. A column with no tasks SHALL be folded into a narrow rail labelled "<Phase>, no tasks".
 
 #### Scenario: Ordering
 - **WHEN** two tasks are in Building
@@ -72,8 +72,12 @@ The board SHALL show one column per phase in the order Backlog, Planning, Ready 
 - **WHEN** a project has 3 closed tasks and 2 cancelled tasks
 - **THEN** the Closed column is headed "Closed · 5" and holds the five cards, latest update first
 
+#### Scenario: Review loop columns
+- **WHEN** one task is in review, one in revise and one in merging
+- **THEN** they are in the Review, Revise and Merging columns, between Publishing and Closed
+
 ### Requirement: What a task waits for
-The app SHALL derive each task's need, first match wins: closed or cancelled → nothing; blocked with open questions → questions; blocked with findings awaiting decision → findings; blocked with a `plan_gap` → plan-gap; other blocked → blocked; backlog → start; ready-to-build → plan; published → merge; else agent if an agent is running, not-ready if its project is not ready, and otherwise from the scheduler's queue entry for the task (see `scheduler`): agent-idle if it has a problem, paused if it is paused, limited if the scheduler's `usage_limit_resets_at` is set, queued if it is there, agent-idle if it is not there or the scheduler's status cannot be read. A task SHALL count as waiting on the human when its need is questions, findings, plan-gap, blocked, plan, not-ready or agent-idle. A task without `plan_gap` (as from a server older than the field) SHALL be read as having none.
+The app SHALL derive each task's need, first match wins: closed or cancelled → nothing; blocked with open questions → questions; blocked with findings awaiting decision → findings; blocked with a `plan_gap` → plan-gap; other blocked → blocked; backlog → start; ready-to-build → plan; review waiting for `approval` → approve; review → review; merging → merging; else agent if an agent is running, not-ready if its project is not ready, and otherwise from the scheduler's queue entry for the task (see `scheduler`): agent-idle if it has a problem, paused if it is paused, limited if the scheduler's `usage_limit_resets_at` is set, queued if it is there, agent-idle if it is not there or the scheduler's status cannot be read. A task SHALL count as waiting on the human when its need is questions, findings, plan-gap, blocked, plan, approve, not-ready or agent-idle. A task without `plan_gap` (as from a server older than the field) SHALL be read as having none, and one without `waiting_for` as waiting for nothing.
 
 #### Scenario: Blocked with questions
 - **WHEN** a task is blocked and has 2 open questions and findings to decide
@@ -107,12 +111,28 @@ The app SHALL derive each task's need, first match wins: closed or cancelled →
 - **WHEN** a building task is in the scheduler's queue with no problem, not paused, and the scheduler's `usage_limit_resets_at` is set
 - **THEN** its need is limited and it does not wait on the human
 
+#### Scenario: In review
+- **WHEN** a task in review waits for `checks`
+- **THEN** its need is review and it does not wait on the human
+
+#### Scenario: Waiting for an approval
+- **WHEN** a task in review waits for `approval`
+- **THEN** its need is approve and it waits on the human
+
+#### Scenario: Revise agent at work
+- **WHEN** an agent runs a task in revise
+- **THEN** its need is agent
+
 ### Requirement: Task status line
 The app SHALL say where a task stands in one line according to its need. When the task's phase time is known, the line SHALL end with " · <phase time>", the phase time being the task's `phase_clock` `seconds` plus, while its `since` is set, the time since `since`. A task blocked on a human therefore shows a time that does not move until a human answers. The line SHALL be in the human's tone for a need that waits on the human, in the agent's tone (blue) only for an agent at work, and in the neutral tone otherwise, a queued task included.
 
 #### Scenario: Status lines
-- **WHEN** a task's need is questions, findings, plan-gap, blocked, plan, agent, not-ready, agent-idle, queued, paused, merge or start, and its phase time is not known
-- **THEN** its status reads respectively "Waiting on you: <n> question(s)", "Waiting on you: <n> finding(s) to decide", "Waiting on you: decide how the plan changes", "Waiting on you: <blocked reason>", "Waiting on you: approve the plan", "Agent is planning|building|verifying|opening the pull request" (by phase), "Waiting on you: the project is not ready", "Waiting on you: no agent is running", "Waiting for an agent: <i> of <n> in the queue", "Waiting: the scheduler is paused", "Pull request is open. Review and merge it on GitHub.", "Not started"
+- **WHEN** a task's need is questions, findings, plan-gap, blocked, plan, agent, not-ready, agent-idle, queued, paused, approve, merging or start, and its phase time is not known
+- **THEN** its status reads respectively "Waiting on you: <n> question(s)", "Waiting on you: <n> finding(s) to decide", "Waiting on you: decide how the plan changes", "Waiting on you: <blocked reason>", "Waiting on you: approve the plan", "Agent is planning|building|verifying|opening the pull request|revising the pull request" (by phase), "Waiting on you: the project is not ready", "Waiting on you: no agent is running", "Waiting for an agent: <i> of <n> in the queue", "Waiting: the scheduler is paused", "Waiting on you: approve the pull request", "Merging the pull request", "Not started"
+
+#### Scenario: Review status lines
+- **WHEN** a task's need is review and it waits for `checks`, for `mergeability`, or for nothing named
+- **THEN** its status reads "In review: waiting for CI", "In review: waiting for GitHub to check for conflicts" or "In review: the factory watches the pull request", in the neutral tone
 
 #### Scenario: Queued in the neutral tone
 - **WHEN** a building task is second of two in the scheduler's queue and no agent runs for it
@@ -135,11 +155,15 @@ The app SHALL say where a task stands in one line according to its need. When th
 - **THEN** its status reads "Waiting on you: 2 findings to decide · 40 min", whatever the time
 
 ### Requirement: Task cards
-Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen, clamped to 2 lines, without a trailing ",", ":" or ";", and with the full description as its tooltip. A card whose task has no title and whose `title_pending` is true SHALL instead be a skeleton: a spinner and "Naming the task…", with no description, no status line and no action; a task without `title_pending` (as from a server older than the field) SHALL be read as not pending. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A cancelled card SHALL be shown quieter still, with a muted "Cancelled" tag next to its title and "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line as their only time, with no time since the last update. Waiting cards SHALL be highlighted. Only published cards ("Open pull request", "Close if merged") and backlog cards SHALL offer actions.
+Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen, clamped to 2 lines, without a trailing ",", ":" or ";", and with the full description as its tooltip. A card whose task has no title and whose `title_pending` is true SHALL instead be a skeleton: a spinner and "Naming the task…", with no description, no status line and no action; a task without `title_pending` (as from a server older than the field) SHALL be read as not pending. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A cancelled card SHALL be shown quieter still, with a muted "Cancelled" tag next to its title and "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line as their only time, with no time since the last update. Waiting cards SHALL be highlighted. A card of a task in review, revise or merging SHALL show its route, "Merges alone" or "Needs a person". Only cards of tasks in review, revise or merging ("Open pull request") and backlog cards SHALL offer actions.
 
 #### Scenario: Agent at work
 - **WHEN** an agent has been building a task for 1 hour and 5 minutes
 - **THEN** its card shows "Agent is building · 1 h 05 min", no "<n> min ago" line, and offers no button
+
+#### Scenario: Review card
+- **WHEN** a task in review has route `human` and waits for CI
+- **THEN** its card reads "In review: waiting for CI" and "Needs a person", and offers "Open pull request" only
 
 #### Scenario: Cancelled card
 - **WHEN** a task was cancelled on 28 November
@@ -189,21 +213,6 @@ The app SHALL say a past time as "just now" under a minute, "<n> min ago" under 
 - **WHEN** a backlog task was added two days ago on 28 November
 - **THEN** its card says "Added 28 Nov"
 
-### Requirement: Closing a published task
-"Close if merged" SHALL ask the factory to close the task, reading "Checking the pull request…" (disabled) while it waits. A refusal coded `pull-request-not-merged` SHALL be shown as a passing notice, not as a refusal; any other refusal SHALL go to the refusal banner. "Open pull request" SHALL open the task's pull request URL outside the app (see `desktop-shell`), saying any failure as a passing notice.
-
-#### Scenario: Merged
-- **WHEN** the user clicks "Close if merged" and the pull request is merged
-- **THEN** the notice "Pull request merged. Task closed." is shown
-
-#### Scenario: Not merged yet
-- **WHEN** the pull request is not merged
-- **THEN** the notice "Not merged yet. Merge the pull request on GitHub, then close the task." is shown and no refusal banner appears
-
-#### Scenario: Other refusal
-- **WHEN** closing is refused for another reason
-- **THEN** the refusal banner shows it
-
 ### Requirement: Waiting on you strip
 Above the columns the board SHALL show a "Waiting on you · <n>" strip with a card per waiting task of the project, in the order the factory lists them, each at most 420px wide, with its title, or its description while it has none (opening the task), a sentence saying why and its next move. For each other project with waiting tasks it SHALL show a pill "<n> waiting in <project>" that switches to that project. When no task of the project waits, the strip SHALL show only those pills, with no heading; when no project has a waiting task, the board SHALL show no strip at all.
 
@@ -246,6 +255,10 @@ Each waiting card SHALL say why it waits and offer the move for its need. "Start
 - **WHEN** a task's plan waits for approval
 - **THEN** its card says "The plan is written and needs your approval before anything is built." and offers "Review plan"
 
+#### Scenario: Pull request to approve
+- **WHEN** a task's need is approve
+- **THEN** its card says "The pull request is green and needs a person's approval before it merges." and offers "Review pull request"
+
 #### Scenario: Idle agent
 - **WHEN** a building task has no agent running and no problem
 - **THEN** its card says "It is ready for building, and no agent is running." and offers "Start agent"
@@ -278,7 +291,7 @@ A project with no task at all SHALL show "No tasks in <project> yet", a short ex
 
 #### Scenario: Who moves
 - **WHEN** an empty project is shown
-- **THEN** it lists Backlog "You", Planning "Agent, asks you", Ready to build "You approve", Building, Verification and Publishing "Agent", Published "You merge the PR", Closed "Done"
+- **THEN** it lists Backlog "You", Planning "Agent, asks you", Ready to build "You approve", Building, Verification, Publishing and Revise "Agent", Review "The factory watches; you approve when it needs a person", Merging "The factory", Closed "Done"
 
 #### Scenario: First task
 - **WHEN** the user clicks "Add the first task"
