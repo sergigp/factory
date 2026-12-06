@@ -19,11 +19,15 @@ test('a task goes from the board to a pull request the factory merges, and is cl
 
   const notStarted = page.getByRole('region', { name: 'Not started' })
   await expect(notStarted.getByRole('button', { name: '#1 Add due dates to tasks' })).toBeVisible()
+  // Each phase label has its own phase's ground.
+  await expect(notStarted.getByText('Backlog', { exact: true })).toHaveCSS('background-color', 'rgb(226, 233, 242)')
   await notStarted.getByRole('button', { name: 'Plan', exact: true }).click()
 
   // The Activity column lists the task's moves; a row opens its task.
   const activityRows = page.getByRole('region', { name: 'Activity' }).getByRole('listitem')
-  await expect(activityRows.filter({ hasText: 'Moved here' }).first()).toBeVisible()
+  const planned = activityRows.filter({ hasText: 'Backlog → Planning' }).first()
+  await expect(planned).toBeVisible()
+  await expect(planned.getByText('Planning', { exact: true }).first()).toHaveCSS('background-color', 'rgb(236, 227, 250)')
   await activityRows.first().getByRole('button', { name: /#1 / }).click()
   await expect(page.getByRole('region', { name: 'Not started' })).toBeHidden()
   await page.getByRole('button', { name: 'Board' }).click()
@@ -52,7 +56,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   // request is low, so it merges alone once the factory sees it green.
   const closed = page.getByRole('region', { name: 'Done today' })
   await expect(closed.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
-  await expect(closed.getByRole('listitem')).toContainText(/merged · PR #\d+ ↗/)
+  await expect(closed.getByRole('listitem').getByText('Merged', { exact: true })).toBeVisible()
   await expect(closed.getByRole('link', { name: /^PR #\d+ ↗$/ })).toBeVisible()
   await expect(waiting).toBeHidden()
   const pull = factory.pullRequest('add-due-dates')
@@ -73,7 +77,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
 
   // The task's page shows the way it came, through review and merging.
   await closed.getByRole('button', { name: 'Add due dates to tasks' }).click()
-  await expect(page.getByText(pull.url)).toBeVisible()
+  await expect(page.getByRole('link', { name: /^PR #\d+ ↗$/ })).toHaveAttribute('href', pull.url)
   await page.getByRole('button', { name: 'See all activity' }).click()
   const history = page.getByRole('tabpanel', { name: 'Activity' })
   await expect(history.getByText('You approved the plan.')).toBeVisible()

@@ -21,9 +21,9 @@ Section 2: alignment with the design system.
 
 ## End to end
 
-- [ ] `e2e-tests/tests/happy-path.spec.js`: assert the board's "Planning" badge has the planning ground and a ground different from a "Backlog" badge (computed `background-color`); filter the activity rows by "Backlog → Planning" in place of "Moved here"; Done today shows "Merged" and the link "PR #<n> ↗". Commit.
-- [ ] `e2e-tests/tests/build-progress.spec.js`: assert the Running card ("agent running" and the task's title) in place of the top bar's "Agents at work" list. Commit.
-- [ ] `e2e-tests/tests/live-updates.spec.js`: the Running card reads "<1 m". Commit.
+- [x] `e2e-tests/tests/happy-path.spec.js`: assert the board's "Planning" badge has the planning ground and a ground different from a "Backlog" badge (computed `background-color`); filter the activity rows by "Backlog → Planning" in place of "Moved here"; Done today shows "Merged" and the link "PR #<n> ↗". Commit.
+- [x] `e2e-tests/tests/build-progress.spec.js`: assert the Running card ("agent running" and the task's title) in place of the top bar's "Agents at work" list. Commit.
+- [x] `e2e-tests/tests/live-updates.spec.js`: the Running card reads "<1 m". Commit.
 
 ## Documentation
 

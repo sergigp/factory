@@ -13,7 +13,7 @@ test('a gate that keeps failing stops the task, and the board shows what failed'
   await page.goto('/')
 
   const waiting = page.getByRole('region', { name: 'Needs you' })
-  await expect(waiting.getByText(/\(failed check: plan written\)/)).toBeVisible()
+  await expect(waiting.getByText(/^Agent stuck: \d+ failed rounds \(plan written\) · gave up /)).toBeVisible()
   await expect(waiting.getByRole('button', { name: 'Retry' })).toBeVisible()
   await waiting.getByRole('button', { name: 'See what failed' }).click()
   await expect(page.getByRole('heading', { name: /^Planning stopped: / })).toBeVisible()
