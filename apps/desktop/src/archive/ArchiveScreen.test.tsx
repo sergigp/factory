@@ -175,6 +175,22 @@ it("should show the archive header like the board's", async () => {
   expect(screen.getByRole("heading", { name: "Archive" })).toBeInTheDocument();
 });
 
+it("should not show the counts of the previous project while the next one's archive is read", async () => {
+  onWednesday();
+  const user = await openArchive();
+  await screen.findByRole("table");
+  const read = theFake().archive.bind(theFake());
+  vi.spyOn(theFake(), "archive").mockImplementation((project, query) => (project === "yarrtube" ? new Promise(() => {}) : read(project, query)));
+
+  const header = within(screen.getByRole("banner"));
+  await user.click(header.getByRole("button", { name: "todo-cli" }));
+  await user.click(screen.getByRole("menuitemradio", { name: /^yarrtube/ }));
+
+  await screen.findByText("Loading…");
+  const chips = within(screen.getByRole("group", { name: "Filter the archive" }));
+  expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All", "Merged", "Cancelled"]);
+});
+
 it("should search the archive", async () => {
   onWednesday();
   const asked = vi.spyOn(theFake(), "archive");

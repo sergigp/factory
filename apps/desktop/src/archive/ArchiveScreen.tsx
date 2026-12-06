@@ -45,11 +45,12 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
   const [outcome, setOutcome] = useState<ArchiveOutcome | undefined>(undefined);
   const [sort, setSort] = useState<ArchiveSort>("newest");
   const { loaded, loadingMore, loadMore } = useArchive(app.project, search, outcome, sort);
-  /** The counts last read: the chips keep them while the next read is awaited. */
-  const [counts, setCounts] = useState<Archive["counts"] | null>(null);
-  if (loaded.status === "loaded" && loaded.value.counts !== counts) {
-    setCounts(loaded.value.counts);
+  /** The counts last read and their project: the chips keep them while the project's next read is awaited. */
+  const [lastCounts, setLastCounts] = useState<{ project: string; counts: Archive["counts"] } | null>(null);
+  if (loaded.status === "loaded" && (lastCounts?.counts !== loaded.value.counts || lastCounts.project !== app.project)) {
+    setLastCounts({ project: app.project, counts: loaded.value.counts });
   }
+  const counts = lastCounts?.project === app.project ? lastCounts.counts : null;
 
   const row = (task: ArchivedTask) => ({
     key: task.slug,
