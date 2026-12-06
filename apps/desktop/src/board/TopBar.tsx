@@ -4,6 +4,7 @@ import { useNow } from "../app/time";
 import { countsText, type BoardCounts } from "./board-sections";
 import { ProjectMenu } from "./ProjectMenu";
 import { agentsAtWork } from "./task-text";
+import { TextLink } from "../ui/TextLink";
 
 interface Props {
   projects: ProjectBoard[];
@@ -26,12 +27,12 @@ export function TopBar({ projects, project, counts, scheduler, onProject }: Prop
       <AgentsAtWork projects={projects} current={project.name} />
       <span className="grow" />
       <ProjectMenu projects={projects} current={project.name} scheduler={scheduler} onSelect={onProject} />
-      <button type="button" className="link muted" onClick={() => app.go({ name: "archive" })}>
+      <TextLink onClick={() => app.go({ name: "archive" })}>
         Archive
-      </button>
-      <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>
+      </TextLink>
+      <TextLink onClick={() => app.show({ name: "settings" })}>
         Settings
-      </button>
+      </TextLink>
       <button type="button" className="button primary" onClick={() => app.show({ name: "new-task" })}>
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="M5 1v8M1 5h8" />

@@ -8,6 +8,7 @@ import {
   type Surroundings,
 } from "../api/settings";
 import { Dialog } from "./Dialog";
+import { TextLink } from "../ui/TextLink";
 
 /** What the app keeps on this machine: where the factory server is, and
  * how to reach its machine over SSH. Saving starts the app again, on the
@@ -38,9 +39,9 @@ export function SettingsDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="link" onClick={onClose}>
+          <TextLink onClick={onClose}>
             Cancel
-          </button>
+          </TextLink>
           <span className="grow" />
           <button type="submit" form="settings" className="button primary">
             Save and reload

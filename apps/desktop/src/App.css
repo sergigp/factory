@@ -269,21 +269,40 @@ code,
   padding: 0 var(--space-4);
 }
 
+/* Every text link looks like this one, a button or an anchor. */
 .link {
+  display: inline-block;
   padding: var(--space-1) 0;
+  font-size: var(--font-size-s);
+  font-weight: var(--weight-regular);
+  color: var(--link);
+  text-align: left;
+  text-decoration: none;
+  text-underline-offset: 2px;
   background: none;
   border: 0;
+}
+
+.link:hover:not(:disabled) {
   text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .link.danger {
   color: var(--failure);
-  text-decoration: none;
 }
 
-.link.danger:hover {
-  text-decoration: underline;
+a.link {
+  white-space: nowrap;
+}
+
+.link svg {
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+}
+
+/* In a column, a link is as wide as its text. */
+.field > .link {
+  align-self: flex-start;
 }
 
 .pill {
@@ -807,16 +826,6 @@ textarea.input {
   gap: var(--space-3);
 }
 
-.link-button {
-  padding: 0;
-  font-size: var(--font-size-s);
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  background: none;
-  border: 0;
-}
-
 .checks-passed {
   font-weight: var(--weight-medium);
   color: var(--running);
@@ -962,11 +971,6 @@ textarea.input {
   text-align: left;
   background: none;
   border: 0;
-}
-
-.feed-row:hover .feed-title {
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .feed-head,
@@ -1125,11 +1129,6 @@ textarea.input {
   background: var(--failure-ground);
   border: 1px solid var(--failure-border);
   border-radius: 6px;
-}
-
-.pr-link {
-  font-size: var(--font-size-s);
-  white-space: nowrap;
 }
 
 /* Below about 1100 px the Activity column goes under the sections. */
@@ -1307,11 +1306,6 @@ textarea.input {
   white-space: nowrap;
 }
 
-.history .link {
-  padding: 0;
-  font-size: inherit;
-}
-
 /* Activity: a heading per day, an entry per line. Agent entries read
    stronger than the moves of the human and the factory. */
 .activity {
@@ -1358,12 +1352,6 @@ textarea.input {
 
 .activity-item .actor-agent {
   color: var(--phase-building-text);
-}
-
-.activity-item .link {
-  margin-left: var(--space-2);
-  padding: 0;
-  font-size: inherit;
 }
 
 .activity-attempts {

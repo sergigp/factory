@@ -4,6 +4,7 @@ import { timeOfDay } from "../app/time";
 import { useActivity } from "../app/useActivity";
 import { ACTIVITY_FILTERS, activityRow, matchesFilter, type ActivityFilter } from "./activity-rows";
 import { PhaseBadge } from "../ui/PhaseBadge";
+import { TextLink } from "../ui/TextLink";
 
 /** The project's activity, newest first, with its filters and "Earlier activity ▸". */
 export function ActivityColumn({ project }: { project: string }) {
@@ -56,9 +57,9 @@ export function ActivityColumn({ project }: { project: string }) {
         </ol>
       )}
       {feed.hasEarlier && (
-        <button type="button" className="link-button" onClick={feed.loadEarlier}>
+        <TextLink onClick={feed.loadEarlier}>
           Earlier activity ▸
-        </button>
+        </TextLink>
       )}
     </section>
   );

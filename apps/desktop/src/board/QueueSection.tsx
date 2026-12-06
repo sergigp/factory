@@ -9,6 +9,7 @@ import { waited } from "./needs-you";
 import { dropLineSide, moveDownPosition, moveUpPosition } from "./queue-moves";
 import { taskHeading } from "./task-text";
 import { TaskTitle } from "./TaskTitle";
+import { TextLink } from "../ui/TextLink";
 
 /** This project's queued tasks in the scheduler's order, numbered by their place in the whole queue and reordered by drag and drop or buttons. */
 export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
@@ -27,9 +28,9 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
   return (
     <section aria-label="Queue">
       <SectionHeader title="Queue" hint="waiting for a free agent slot · drag to change the order">
-        <button type="button" className="link-button" onClick={() => app.show({ name: "queue" })}>
+        <TextLink onClick={() => app.show({ name: "queue" })}>
           Whole queue
-        </button>
+        </TextLink>
       </SectionHeader>
       <ol className="card rows queue-rows" aria-label="Queued tasks">
         {rows.map((row, index) => {

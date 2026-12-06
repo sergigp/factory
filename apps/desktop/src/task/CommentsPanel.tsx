@@ -1,5 +1,6 @@
 import type { Comment } from "../api/factory";
 import { commentOutcomeText } from "./comment-text";
+import { TextLink } from "../ui/TextLink";
 
 /** The review comments of the task's pull request, oldest first, and what
  * the revise agent did with each; a follow-up opens its backlog task. */
@@ -39,9 +40,9 @@ function CommentOutcomeLine({ comment, onOpenTask }: { comment: Comment; onOpenT
     <p className={`small ${comment.outcome === undefined ? "tone-human" : "muted"}`}>{text}</p>
   ) : (
     <p className="small">
-      <button type="button" className="link" onClick={() => onOpenTask(followUp)}>
+      <TextLink onClick={() => onOpenTask(followUp)}>
         {text}
-      </button>
+      </TextLink>
     </p>
   );
 }
