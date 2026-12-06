@@ -1,10 +1,92 @@
 import { expect, it, vi } from "vitest";
 import { Refusal, type ProjectBoard, type Task } from "./factory";
-import { createHttpFactory, type LogStream } from "./http-factory";
+import { READ_DEADLINE_MS, createHttpFactory, type LogStream } from "./http-factory";
 import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
 import { READY } from "../test-support/fake-board";
 
 const SERVER = "http://lab:7777";
+
+it("should fail a read the server does not answer in 20 seconds", async () => {
+  vi.useFakeTimers();
+  const server = stubServer(["hangs"]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = factory.board().then(
+    () => "answered",
+    (error: Error) => error.message,
+  );
+  await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS - 1);
+  const early = await Promise.race([failed, "still waiting"]);
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect([early, await failed]).toEqual([
+    "still waiting",
+    "the factory server at http://lab:7777 did not answer in 20 seconds",
+  ]);
+  vi.useRealTimers();
+});
+
+it("should send the next read after one timed out", async () => {
+  vi.useFakeTimers();
+  const server = stubServer(["hangs", answer(200, [board([task("add-tags")])])]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const first = factory.board().catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
+  await first;
+  const second = await factory.board();
+
+  expect(second).toEqual([board([task("add-tags")])]);
+  expect(server.requests.map((request) => request.url)).toEqual([
+    "http://lab:7777/api/v1/tasks",
+    "http://lab:7777/api/v1/tasks",
+  ]);
+  vi.useRealTimers();
+});
+
+it("should fail a read whose answer stops halfway in 20 seconds", async () => {
+  vi.useFakeTimers();
+  const server = stubServer(["stalls"]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = factory.board().then(
+    () => "answered",
+    (error: Error) => error.message,
+  );
+  await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
+
+  expect(await failed).toEqual("the factory server at http://lab:7777 did not answer in 20 seconds");
+  vi.useRealTimers();
+});
+
+it("should fail an attachment the server does not send in 20 seconds", async () => {
+  vi.useFakeTimers();
+  const server = stubServer(["hangs"]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = factory.attachment("todo-cli", "add-due-dates", "01-bug.png").then(
+    () => "sent",
+    (error: Error) => error.message,
+  );
+  await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
+
+  expect(await failed).toEqual("the factory server at http://lab:7777 did not answer in 20 seconds");
+  vi.useRealTimers();
+});
+
+it("should wait for a write however long it takes", async () => {
+  vi.useFakeTimers();
+  const slow = () => new Promise<Response>((resolve) => setTimeout(() => resolve(answer(200, task("add-tags"))), 60_000));
+  const server = stubServer([slow]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const planned = factory.plan("todo-cli", "add-tags");
+  await vi.advanceTimersByTimeAsync(60_000);
+  await planned;
+
+  expect(server.signals).toEqual([undefined]);
+  vi.useRealTimers();
+});
 
 it("should list every project with its tasks", async () => {
   const server = stubServer([answer(200, [board([task("add-tags")])])]);
@@ -416,9 +498,10 @@ function answer(status: number, body: unknown): Response {
 }
 
 /** A `fetch` that gives these answers in order and keeps what it was sent. */
-function stubServer(answers: Response[]) {
+function stubServer(answers: Answer[]) {
   const requests: SentRequest[] = [];
   const headers: unknown[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
   const left = [...answers];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     requests.push({
@@ -427,13 +510,41 @@ function stubServer(answers: Response[]) {
       body: typeof init?.body === "string" ? JSON.parse(init.body) : (init?.body ?? undefined),
     });
     headers.push(init?.headers);
+    signals.push(init?.signal);
     const next = left.shift();
     if (!next) {
       throw new Error(`no answer left for ${String(input)}`);
     }
-    return next;
+    if (next === "hangs") {
+      return hangsUntilAborted(init?.signal);
+    }
+    if (next === "stalls") {
+      return stallsUntilAborted(init?.signal);
+    }
+    return typeof next === "function" ? next() : next;
   };
-  return { fetch, requests, headers };
+  return { fetch, requests, headers, signals };
+}
+
+/** What a stub server gives: an answer, none ever (until the request is
+ * abandoned), headers and a body that never ends (until then), or an
+ * answer once the test lets it. */
+type Answer = Response | "hangs" | "stalls" | (() => Promise<Response>);
+
+function stallsUntilAborted(signal: AbortSignal | null | undefined): Promise<Response> {
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      controller.enqueue(new TextEncoder().encode('[{"name": "todo-cli"'));
+      signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+    },
+  });
+  return Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "application/json" } }));
+}
+
+function hangsUntilAborted(signal: AbortSignal | null | undefined): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+  });
 }
 
 function noEvents(): ServerEvents {
@@ -452,6 +563,7 @@ function fakeStream() {
         onopen: null,
         onerror: null,
         readyState: 1,
+        addEventListener: () => undefined,
         close: () => {
           state.closed += 1;
         },

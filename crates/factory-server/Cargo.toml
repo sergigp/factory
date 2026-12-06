@@ -24,4 +24,5 @@ toml = "0.8"
 [dev-dependencies]
 factory-core = { path = "../factory-core", features = ["test-support"] }
 tempfile.workspace = true
+tokio = { version = "1", features = ["test-util", "macros", "rt"] }
 ureq.workspace = true

@@ -48,3 +48,52 @@ test('the board follows an agent and another client without a reload', async ({ 
 
   expect(await page.evaluate(() => window.loadedOnce)).toBe(true)
 })
+
+// A laptop that sleeps or loses its network misses events: the board
+// connects again and reads what it missed.
+
+/** Opens the board on an event stream that never answers, as one left
+ * dead by sleep: the browser neither errors nor reconnects by itself, so
+ * only the app can notice it and open another. Returns how to let the
+ * streams opened from then on through; the dead one stays dead. */
+async function openBoardOnDeadStream(page) {
+  let dead = true
+  await page.route('**/api/v1/events', (route) => (dead ? undefined : route.continue()))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'No tasks in todo-cli yet' })).toBeVisible()
+  // Gone if the page is loaded again.
+  await page.evaluate(() => {
+    window.loadedOnce = true
+  })
+  return () => {
+    dead = false
+  }
+}
+
+test('the board catches up when the network comes back', async ({ page, context, factory }) => {
+  const revive = await openBoardOnDeadStream(page)
+
+  await context.setOffline(true)
+  factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
+  revive()
+  await context.setOffline(false)
+
+  // Well before the stream would be taken for dead: the wake did it.
+  await expect(page.getByRole('region', { name: 'Backlog' }).getByRole('button', { name: 'Add due dates' })).toBeVisible({
+    timeout: 10_000,
+  })
+  expect(await page.evaluate(() => window.loadedOnce)).toBe(true)
+})
+
+test('the board replaces an event stream that went silent', async ({ page, factory }) => {
+  const revive = await openBoardOnDeadStream(page)
+
+  factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
+  revive()
+
+  // The stream is taken for dead after 30 seconds of silence.
+  await expect(page.getByRole('region', { name: 'Backlog' }).getByRole('button', { name: 'Add due dates' })).toBeVisible({
+    timeout: 40_000,
+  })
+  expect(await page.evaluate(() => window.loadedOnce)).toBe(true)
+})

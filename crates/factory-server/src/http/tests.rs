@@ -9,6 +9,8 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 
+use axum::extract::State;
+use axum::response::IntoResponse;
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::domain::agent::agent_exit::AgentExit;
@@ -50,9 +52,12 @@ use factory_core::views::timeline_view::{TimelineEntryView, TimelineView};
 use factory_core::wiring::{Ports, TestWiring};
 use serde::de::DeserializeOwned;
 use serde_json::json;
+use tokio::time::Instant;
+use tokio_stream::StreamExt;
 
 use super::dto::VersionView;
-use crate::events::{Event, EventKind};
+use super::events;
+use crate::events::{Event, EventBus, EventKind};
 use crate::listen_addresses::ListenAddresses;
 use crate::server::{self, RunningServer};
 use crate::server_config::ServerConfig;
@@ -558,12 +563,15 @@ fn it_should_list_the_tasks_of_a_project_by_its_name() {
     let dir = TestFactoryDir::new();
     let repository = dir.paths().root().display().to_string();
     initialise_project(&dir.home(), "repository", &repository);
-    task_repository(&dir, &[some_task()]);
+    task_repository(&dir, &[titled(some_task())]);
     let server = serve(api(&dir));
 
     let response = get::<TaskListView>(&server, "/projects/repository/tasks", &[]);
 
-    assert_eq!(response, (200, TaskListView::all(vec![idle(some_task())])));
+    assert_eq!(
+        response,
+        (200, TaskListView::all(vec![idle(titled(some_task()))]))
+    );
 }
 
 #[test]
@@ -2249,6 +2257,21 @@ fn it_should_fail_to_move_to_a_negative_position() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn it_should_send_a_keep_alive_after_15_seconds_of_silence() {
+    let bus = EventBus::new();
+    let response = events::stream(State(bus.clone())).await;
+    let mut body = response.into_response().into_body().into_data_stream();
+    let started = Instant::now();
+
+    let first = body.next().await.unwrap().unwrap();
+
+    assert_eq!(
+        (first.as_ref(), started.elapsed() >= Duration::from_secs(15)),
+        (&b"event: keep-alive\ndata: keep-alive\n\n"[..], true)
+    );
+}
+
 #[test]
 fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
     let dir = TestFactoryDir::new();
@@ -3094,6 +3117,7 @@ fn heard(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> V
     events
         .lines()
         .map_while(Result::ok)
+        .filter(|line| line != "data: keep-alive")
         .filter_map(|line| line.strip_prefix("data: ").map(String::from))
         .take(count)
         .map(|data| serde_json::from_str(&data).unwrap())
@@ -3146,6 +3170,7 @@ fn next_data(
     events
         .lines()
         .map(Result::unwrap)
+        .filter(|line| line != "data: keep-alive")
         .filter_map(|line| line.strip_prefix("data: ").map(String::from))
         .take(count)
         .map(|data| serde_json::from_str(&data).unwrap())

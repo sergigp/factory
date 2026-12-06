@@ -1,5 +1,6 @@
 use std::convert::Infallible;
 use std::pin::Pin;
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::response::sse::{Event as SseEvent, KeepAlive, KeepAliveStream, Sse};
@@ -15,6 +16,9 @@ use super::extract::{Params, Segments};
 use super::{selector, task_named};
 use crate::events::{Event, EventBus};
 use crate::factory::Factory;
+
+/// How long a stream stays silent before it says it is alive.
+const KEEP_ALIVE_EVERY: Duration = Duration::from_secs(15);
 
 type EventStream =
     Sse<KeepAliveStream<Pin<Box<dyn Stream<Item = Result<SseEvent, Infallible>> + Send>>>>;
@@ -73,5 +77,12 @@ fn sent_from(
         .filter(move |event| wanted(event))
         .filter_map(|event| SseEvent::default().json_data(event).ok())
         .map(Ok);
-    Sse::new(Box::pin(events) as _).keep_alive(KeepAlive::default())
+    Sse::new(Box::pin(events) as _).keep_alive(keep_alive())
+}
+
+/// A message named `keep-alive`, data `keep-alive`, after `KEEP_ALIVE_EVERY` of silence.
+fn keep_alive() -> KeepAlive {
+    KeepAlive::new()
+        .interval(KEEP_ALIVE_EVERY)
+        .event(SseEvent::default().event("keep-alive").data("keep-alive"))
 }
