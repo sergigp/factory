@@ -42,3 +42,12 @@ it("should open the pull request from its link", async () => {
 
   await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/14"]));
 });
+
+it("should show the pull request link with the GitHub mark", async () => {
+  renderInApp(<PullRequestsSection tasks={[{ ...(await boardTask("sort-by-created-date")), pull_request_url: "https://github.com/sample/todo-cli/pull/48" }]} />);
+
+  const link = screen.getByRole("link", { name: "PR #48 ↗" });
+
+  expect(link).toHaveClass("link");
+  expect([link.firstElementChild?.tagName, link.firstElementChild?.getAttribute("aria-hidden")]).toEqual(["svg", "true"]);
+});

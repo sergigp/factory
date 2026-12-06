@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fullTime, timeOfDay, useNow } from "../app/time";
 import { actorOf, byDay, isFailed, itemText, type Actor, type ActivityItem, type FailedGroup, type HistoryItem, type SessionEntry } from "./activity";
+import { TextLink } from "../ui/TextLink";
 
 const ACTOR_LABELS: Record<Actor, string> = {
   you: "You",
@@ -55,9 +56,9 @@ function HistoryText({ item, onOpenLog }: { item: HistoryItem; onOpenLog(log: st
     <>
       <span className="activity-text">{whole && full !== undefined ? full : item.sentence}</span>
       {full !== undefined && (
-        <button type="button" className="link" onClick={() => setWhole(!whole)}>
+        <TextLink onClick={() => setWhole(!whole)}>
           {whole ? "less" : "more"}
-        </button>
+        </TextLink>
       )}
       {log !== undefined && <OpenLog log={log} onOpenLog={onOpenLog} />}
     </>
@@ -79,9 +80,9 @@ function GroupText({ group, now, onOpenLog }: { group: FailedGroup; now: Date; o
   return (
     <>
       <span className="activity-text">{itemText(group, now)}</span>
-      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <TextLink aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Hide attempts" : "Show attempts"}
-      </button>
+      </TextLink>
       {open && (
         <ol className="activity-list activity-attempts" aria-label="Attempts">
           {group.sessions.map((session) => (
@@ -95,8 +96,8 @@ function GroupText({ group, now, onOpenLog }: { group: FailedGroup; now: Date; o
 
 function OpenLog({ log, onOpenLog }: { log: string; onOpenLog(log: string): void }) {
   return (
-    <button type="button" className="link" onClick={() => onOpenLog(log)}>
+    <TextLink onClick={() => onOpenLog(log)}>
       Open log
-    </button>
+    </TextLink>
   );
 }

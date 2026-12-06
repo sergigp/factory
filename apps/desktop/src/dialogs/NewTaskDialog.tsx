@@ -4,6 +4,7 @@ import { useApp } from "../app/app-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { addTask, attachImages, startPlanning } from "../app/moves";
 import { Dialog } from "./Dialog";
+import { TextLink } from "../ui/TextLink";
 
 /** Captures a task: what is wanted, and optionally its short name. A task
  * added whose planning is refused stays here, added, to start planning it. */
@@ -55,9 +56,9 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="link" onClick={onClose}>
+          <TextLink onClick={onClose}>
             {added ? "Close" : "Cancel"}
-          </button>
+          </TextLink>
           <span className="grow" />
           {added ? (
             <button type="submit" form="new-task" className="button primary" disabled={busy}>

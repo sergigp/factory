@@ -29,7 +29,7 @@ Each agent session SHALL be one entry, at the session's start, saying the phase,
 
 #### Scenario: Agent at work
 - **WHEN** the newest session has no end recorded, started 5 minutes ago, and an agent runs the task
-- **THEN** its entry reads "Building agent · running for 5 min"
+- **THEN** its entry reads "Building agent · running for 5 m"
 
 #### Scenario: History without its session
 - **WHEN** the history has `agent started` in building and the task has no session

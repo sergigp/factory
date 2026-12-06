@@ -6,6 +6,7 @@ import { useScheduler, useTimeline } from "../app/useBoard";
 import { historySentence, schedulerLine, sessionSentence } from "../board/task-text";
 import { CheckList } from "./ChecksPanel";
 import { When } from "./When";
+import { TextLink } from "../ui/TextLink";
 
 /** What happened to the task and what the factory did with it, latest
  * first, under a line on where it stands with the scheduler. A scheduler
@@ -63,9 +64,9 @@ function GateRound({ round, now }: { round: Extract<TimelineEntry, { kind: "gate
       <li>
         <When at={round.at} now={now} />
         <span className="grow">
-          <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <TextLink aria-expanded={open} onClick={() => setOpen(!open)}>
             {sentence(round, false, now)}
-          </button>
+          </TextLink>
         </span>
       </li>
       {open && (

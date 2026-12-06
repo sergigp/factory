@@ -3,14 +3,12 @@ import type {
   AgentSession,
   HistoryEntry,
   Phase,
-  ProjectBoard,
   Question,
   SchedulerStatus,
   Task,
 } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
-  agentsAtWork,
   answerText,
   historySentence,
   isWaitingOnYou,
@@ -167,7 +165,7 @@ it("should add the phase time to an agent's status line", () => {
   expect([
     statusOf(started, READY, NOW).text,
     statusOf(unknown, READY, NOW).text,
-  ]).toEqual(["Agent is building · 23 min", "Agent is building"]);
+  ]).toEqual(["Agent is building · 23 m", "Agent is building"]);
 });
 
 it("should leave the times out if they are not valid times", () => {
@@ -572,7 +570,7 @@ it("should say how a session ended and what it reported", () => {
     "Planning agent: the agent ended, 10m 0s, reported done",
     "Building agent: the agent ended, 0m 59s, reported a gap in the plan",
     "Verification agent: the agent ended, 1m 1s, stopped for you",
-    "Building agent: running for 48 h 10 min",
+    "Building agent: running for 48 h 10 m",
     "Building agent: no end recorded, reported nothing",
   ]);
 });
@@ -580,7 +578,7 @@ it("should say how a session ended and what it reported", () => {
 it("should say a running session is running for its elapsed time", () => {
   expect(
     sessionSentence(session({ at: "2026-12-04T11:55:00+00:00" }), true, NOW),
-  ).toEqual("Building agent: running for 5 min");
+  ).toEqual("Building agent: running for 5 m");
 });
 
 it("should say why no agent started from the scheduler", () => {
@@ -733,33 +731,6 @@ it("should say no answer while a question is open or has none", () => {
   ]).toEqual([undefined, undefined, undefined]);
 });
 
-it("should list the agents at work oldest first, naming other projects", () => {
-  const working = (slug: string, title: string, phase: Phase, started: string) =>
-    task({ slug, title, phase, waits_on: "agent", agent_running: true, agent_started_at: started });
-  const projects = [
-    project("todo-cli", [
-      working("queue-fix", "Queue fix", "building", "2026-12-04T11:48:00Z"),
-      task({ slug: "idle", title: "Idle", phase: "planning", waits_on: "agent" }),
-      working("json-output", "JSON output", "verification", "2026-12-04T11:30:00Z"),
-    ]),
-    project("yarrtube", [working("fix-dates", "Fix dates", "publishing", "2026-12-04T11:57:00Z")]),
-    project("api", [working("login", "Login", "planning", "2026-12-04T11:00:00Z")]),
-  ];
-
-  expect(agentsAtWork(projects, "todo-cli", NOW)).toEqual([
-    "api: Login · planning · 1 h 00 min",
-    "JSON output · verifying · 30 min",
-    "Queue fix · building · 12 min",
-    "yarrtube: Fix dates · publishing · 3 min",
-  ]);
-});
-
-it("should leave out the elapsed time of an agent whose start is not known", () => {
-  const verifying = task({ title: "Queue fix", phase: "verification", waits_on: "agent", agent_running: true, agent_started_at: null });
-
-  expect(agentsAtWork([project("todo-cli", [verifying])], "todo-cli", NOW)).toEqual(["Queue fix · verifying"]);
-});
-
 it("should put the number before the heading", () => {
   expect([
     numberedHeading(task({ number: 53, title: "Board redesign" })),
@@ -767,10 +738,6 @@ it("should put the number before the heading", () => {
     numberedHeading(task({ number: null, title: "Board redesign" })),
   ]).toEqual(["#53 Board redesign", "#7 Add a --due flag to the add command, and", "Board redesign"]);
 });
-
-function project(name: string, tasks: Task[]): ProjectBoard {
-  return { name, repository: `~/code/${name}`, readiness: READY, tasks, error: null };
-}
 
 function task(overrides: Partial<Task>): Task {
   return {

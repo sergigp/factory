@@ -15,8 +15,8 @@ it("should show a window under 80% as normal", () => {
   expect(widget).toEqual({
     asOf: "13:56",
     rows: [
-      { label: "5-hour window", percent: "26%", fill: 26, state: "normal", line: "resets 18:00 · in 4h 0m" },
-      { label: "Weekly", percent: "45%", fill: 45, state: "normal", line: "resets Wed 22:00 · in 3d 8h" },
+      { label: "5-hour window", percent: "26%", fill: 26, state: "normal", line: "resets 18:00 · in 4 h 0 m" },
+      { label: "Weekly", percent: "45%", fill: 45, state: "normal", line: "resets Wed 22:00 · in 3 d 8 h" },
     ],
     paused: undefined,
   });
@@ -46,7 +46,7 @@ it("should show a window past its reset as reset", () => {
 
   expect(widget.rows).toEqual([
     { label: "5-hour window", percent: "—", fill: 0, state: "reset", line: "reset at 13:00 · known after the next agent run" },
-    { label: "Weekly", percent: "45%", fill: 45, state: "normal", line: "resets Wed 22:00 · in 3d 8h" },
+    { label: "Weekly", percent: "45%", fill: 45, state: "normal", line: "resets Wed 22:00 · in 3 d 8 h" },
   ]);
 });
 

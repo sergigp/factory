@@ -14,23 +14,32 @@ export type NeedsYouMove =
   | "retry"
   | "start-agent";
 
+export interface NeedsYouAction {
+  readonly move: NeedsYouMove;
+  readonly label: string;
+}
+
 export interface NeedsYouCard {
-  /** "<why> · waiting <t>" or, for a failure, "<reason>[ (failed check: C)] · gave up <ago>". */
+  /** "<why> · waiting <t>" or "Agent stuck: <why>[ (<checks>)] · gave up <ago>". */
   readonly line: string;
   readonly failure: boolean;
   readonly longWait: boolean;
-  /** The main move first, then at most one secondary, each with its button's label. */
-  readonly moves: readonly { readonly move: NeedsYouMove; readonly label: string }[];
+  /** The card's one primary button. */
+  readonly primary: NeedsYouAction | undefined;
+  /** A text link. */
+  readonly secondary: NeedsYouAction | undefined;
 }
 
 /** How long a task usually waits on a person in a phase, in hours; a longer wait is a warning. */
 export const USUAL_WAIT_HOURS: Partial<Record<Phase, number>> = { planning: 4, "ready-to-build": 24, review: 24 };
 const OTHER_USUAL_WAIT_HOURS = 8;
+/** What the factory writes first in `blocked` when a phase used up its rounds. */
+const ROUND_CAP_REACHED = "round cap reached";
 
 export function needsYouCard(task: Task, readiness: Readiness, now: Date): NeedsYouCard {
   const waiting = `waiting ${elapsed(task.updated_at, now)}`;
   const longWait = isLongWait(task, now);
-  const card = (line: string, moves: NeedsYouCard["moves"], failure = false): NeedsYouCard => ({ line, failure, longWait, moves });
+  const card = (line: string, [primary, secondary]: readonly NeedsYouAction[], failure = false): NeedsYouCard => ({ line, failure, longWait, primary, secondary });
   const number = pullRequestNumber(task.pull_request_url);
 
   switch (needOf(task, readiness, null)) {
@@ -49,12 +58,11 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
         { move: "decide-plan-gap", label: "Decide" },
       ]);
     case "blocked": {
-      const check = task.failed_checks ? ` (failed check: ${task.failed_checks})` : "";
       return card(
-        `${task.blocked}${check} · gave up ${ago(task.updated_at, now)}`,
+        `Agent stuck: ${stuckWhy(task)} · gave up ${ago(task.updated_at, now)}`,
         [
-          { move: "see-what-failed", label: "See what failed" },
           { move: "retry", label: "Retry" },
+          { move: "see-what-failed", label: "See what failed" },
         ],
         true,
       );
@@ -79,6 +87,17 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
     default:
       return card(`Waiting for you · ${waiting}`, []);
   }
+}
+
+/** "3 failed builds (lint)" or "2 failed rounds" by phase when the round cap
+ * blocked the task; otherwise the blocked reason, so another block after a
+ * failed gate is not read as a failed build. */
+function stuckWhy(task: Task): string {
+  if (task.failed_gates === 0 || !task.blocked?.startsWith(ROUND_CAP_REACHED)) {
+    return `${task.blocked}`;
+  }
+  const rounds = count(task.failed_gates, task.phase === "building" ? "failed build" : "failed round");
+  return task.failed_checks ? `${rounds} (${task.failed_checks})` : rounds;
 }
 
 /** Whether the task has waited longer than is usual in its phase. */

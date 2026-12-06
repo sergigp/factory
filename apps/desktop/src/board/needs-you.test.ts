@@ -29,84 +29,105 @@ it("should say why and since when a task needs you, by need", () => {
 
   expect(cards).toEqual({
     questions: {
-      line: "5 questions from the planner · waiting 5 min",
+      line: "5 questions from the planner · waiting 5 m",
       failure: false,
       longWait: false,
-      moves: [{ move: "answer", label: "Answer 5 questions" }],
+      primary: { move: "answer", label: "Answer 5 questions" },
+      secondary: undefined,
     },
     "a single question in building": {
-      line: "1 question from the agent · waiting 1 min",
+      line: "1 question from the agent · waiting 1 m",
       failure: false,
       longWait: false,
-      moves: [{ move: "answer", label: "Answer 1 question" }],
+      primary: { move: "answer", label: "Answer 1 question" },
+      secondary: undefined,
     },
     findings: {
-      line: "2 findings to decide · waiting 9 min",
+      line: "2 findings to decide · waiting 9 m",
       failure: false,
       longWait: false,
-      moves: [{ move: "decide-findings", label: "Decide 2 findings" }],
+      primary: { move: "decide-findings", label: "Decide 2 findings" },
+      secondary: undefined,
     },
     "plan gap": {
-      line: "Sent back from Building: the plan must change · waiting 30 min",
+      line: "Sent back from Building: the plan must change · waiting 30 m",
       failure: false,
       longWait: false,
-      moves: [{ move: "decide-plan-gap", label: "Decide" }],
+      primary: { move: "decide-plan-gap", label: "Decide" },
+      secondary: undefined,
     },
     plan: {
-      line: "The plan waits for your approval · waiting 1 h 30 min",
+      line: "The plan waits for your approval · waiting 1 h 30 m",
       failure: false,
       longWait: false,
-      moves: [
-        { move: "build", label: "Build" },
-        { move: "review-plan", label: "Review plan" },
-      ],
+      primary: { move: "build", label: "Build" },
+      secondary: { move: "review-plan", label: "Review plan" },
     },
     failed: {
-      line: "building failed its checks 3 times (failed check: lint) · gave up 20 min ago",
+      line: "Agent stuck: building failed its checks 3 times · gave up 20 m ago",
       failure: true,
       longWait: false,
-      moves: [
-        { move: "see-what-failed", label: "See what failed" },
-        { move: "retry", label: "Retry" },
-      ],
+      primary: { move: "retry", label: "Retry" },
+      secondary: { move: "see-what-failed", label: "See what failed" },
     },
     "failed without a check": {
-      line: "building stopped after 3 failed runs · gave up 10 min ago",
+      line: "Agent stuck: building stopped after 3 failed runs · gave up 10 m ago",
       failure: true,
       longWait: false,
-      moves: [
-        { move: "see-what-failed", label: "See what failed" },
-        { move: "retry", label: "Retry" },
-      ],
+      primary: { move: "retry", label: "Retry" },
+      secondary: { move: "see-what-failed", label: "See what failed" },
     },
     approval: {
-      line: "Pull request #42 waits for your approval · waiting 1 h 00 min",
+      line: "Pull request #42 waits for your approval · waiting 1 h 0 m",
       failure: false,
       longWait: false,
-      moves: [
-        { move: "approve", label: "Approve and merge" },
-        { move: "open-pull-request", label: "Open PR #42 ↗" },
-      ],
+      primary: { move: "approve", label: "Approve and merge" },
+      secondary: { move: "open-pull-request", label: "Open PR #42 ↗" },
     },
     "approval without a link": {
-      line: "Pull request waits for your approval · waiting 1 h 00 min",
+      line: "Pull request waits for your approval · waiting 1 h 0 m",
       failure: false,
       longWait: false,
-      moves: [{ move: "approve", label: "Approve and merge" }],
+      primary: { move: "approve", label: "Approve and merge" },
+      secondary: undefined,
     },
     idle: {
-      line: "No agent is running: no playbook · waiting 3 min",
+      line: "No agent is running: no playbook · waiting 3 m",
       failure: false,
       longWait: false,
-      moves: [{ move: "start-agent", label: "Start agent" }],
+      primary: { move: "start-agent", label: "Start agent" },
+      secondary: undefined,
     },
     "idle in a project not ready": {
-      line: "No agent starts until the project is ready · waiting 3 min",
+      line: "No agent starts until the project is ready · waiting 3 m",
       failure: false,
       longWait: false,
-      moves: [],
+      primary: undefined,
+      secondary: undefined,
     },
   });
+});
+
+it("should say why an agent is stuck", () => {
+  const stuck = (phase: "building" | "verification", failed_gates: number, failed_checks: string | null) =>
+    needsYouCard(aTask({ phase, blocked: `round cap reached in ${phase}; gate failed: lint`, failed_gates, failed_checks, updated_at: minutesAgo(20) }), READY, NOW).line;
+
+  expect([stuck("building", 3, "lint"), stuck("verification", 2, null), stuck("building", 1, null), stuck("building", 0, null)]).toEqual([
+    "Agent stuck: 3 failed builds (lint) · gave up 20 m ago",
+    "Agent stuck: 2 failed rounds · gave up 20 m ago",
+    "Agent stuck: 1 failed build · gave up 20 m ago",
+    "Agent stuck: round cap reached in building; gate failed: lint · gave up 20 m ago",
+  ]);
+});
+
+it("should show the blocked reason when the block is not the round cap", () => {
+  const stuck = (blocked: string, failed_gates: number) =>
+    needsYouCard(aTask({ phase: "building", blocked, failed_gates, failed_checks: "lint", updated_at: minutesAgo(20) }), READY, NOW).line;
+
+  expect([stuck("need an API token", 1), stuck("the task's worktree is missing", 2)]).toEqual([
+    "Agent stuck: need an API token · gave up 20 m ago",
+    "Agent stuck: the task's worktree is missing · gave up 20 m ago",
+  ]);
 });
 
 it("should find a long wait by phase", () => {

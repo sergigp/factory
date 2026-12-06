@@ -8,6 +8,7 @@ import { ActivityColumn } from "./ActivityColumn";
 
 const feed = () => within(screen.getByRole("list", { name: "Activity feed" })).getAllByRole("listitem");
 const texts = () => feed().map((item) => item.textContent ?? "");
+const tooltips = () => feed().map((item) => within(item).getByRole("button").getAttribute("title"));
 
 it("should list the project's activity newest first", async () => {
   renderInApp(<ActivityColumn project="todo-cli" />);
@@ -36,7 +37,7 @@ it("should list the activity newest first whatever order it is read in", async (
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(feed().map((item) => item.querySelector(".feed-title")?.textContent)).toEqual(["newest", "middle", "oldest"]);
+  expect(tooltips()).toEqual(["newest", "middle", "oldest"]);
 });
 
 it("should show a new entry when the factory changes", async () => {
@@ -49,8 +50,39 @@ it("should show a new entry when the factory changes", async () => {
   });
 
   await waitFor(() => expect(texts().length).toBeGreaterThan(before));
-  expect(texts()[0]).toMatch(/^\d\d:\d\d\s*#\d+\s*archive-done-todos/);
-  expect(texts().some((text) => /archive-done-todos.*Planning Moved here/.test(text))).toBe(true);
+  expect(texts().some((text) => /#\d+ Planning Backlog → Planning$/.test(text))).toBe(true);
+});
+
+it("should show the number, phase and what happened without the title", async () => {
+  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]);
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Building Run failed: exit 1$/);
+  expect(texts()[0]).not.toContain("Attachments");
+});
+
+it("should show the task's title as the row's tooltip", async () => {
+  const entry = (task: string, title: string | null, at: string): ActivityEntry => ({ task, number: null, title, entry: { kind: "run-failed", at, phase: "planning", message: "x" } });
+  theActivity([entry("attachments", "Attachments", "2026-12-04T12:41:00Z"), entry("dark-theme", null, "2026-12-04T12:00:00Z")]);
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(tooltips()).toEqual(["Attachments", "dark-theme"]);
+});
+
+it("should show a phase move in each phase's colour", async () => {
+  theActivity([{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:20:00Z", phase: "ready-to-build", event: "approved", from: "ready-to-build", to: "building", note: null } }]);
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  const row = within(feed()[0]!);
+  expect(texts()[0]).toContain("Ready to build → Building");
+  expect(row.getByText("Ready to build")).toHaveClass("phase-text-ready-to-build");
+  expect(row.getByText("Building", { selector: ".phase-text-building" })).toBeInTheDocument();
 });
 
 it("should say there is no activity", async () => {
@@ -86,7 +118,7 @@ it("should show only what left a task waiting on you if filtered by needs you", 
   await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
 
   expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /Stopped for you|questions? for you|findings? needs? your decision|Ready to build Moved here|gap in the plan|Too many rounds/.test(text))).toBe(true);
+  expect(texts().every((text) => /Stopped for you|questions? for you|findings? needs? your decision|Planning → Ready to build|gap in the plan|Too many rounds/.test(text))).toBe(true);
 });
 
 it("should show only history entries if filtered by phase moves", async () => {
@@ -145,7 +177,7 @@ it("should not lose the entries that share the oldest time when loading earlier 
 
   await waitFor(() => expect(feed()).toHaveLength(40));
   expect(spy).toHaveBeenLastCalledWith("todo-cli", { before: new Date(base - 29 * 60_000 + 1).toISOString(), limit: 30 });
-  expect(new Set(feed().map((item) => item.textContent)).size).toBe(40);
+  expect(new Set(tooltips()).size).toBe(40);
   expect(screen.queryByRole("button", { name: "Earlier activity ▸" })).not.toBeInTheDocument();
 });
 
@@ -161,15 +193,15 @@ it("should show an entry once when it changes after it was shown", async () => {
   const spy = vi.spyOn(theFake(), "activity").mockImplementation(async () => read);
   onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
-  await screen.findByText("archive-done-todos");
+  await screen.findByRole("button", { description: "archive-done-todos" });
 
   read = [ended];
   await act(async () => {
     await theFake().plan("todo-cli", "archive-done-todos");
   });
 
-  await screen.findByText("Archive done todos");
-  expect(feed().map((item) => item.querySelector(".feed-title")?.textContent)).toEqual(["Archive done todos"]);
+  await screen.findByRole("button", { description: "Archive done todos" });
+  expect(tooltips()).toEqual(["Archive done todos"]);
 });
 
 it("should offer earlier activity again after a reload that failed", async () => {
@@ -216,7 +248,7 @@ it("should open the task of an activity row", async () => {
   onTestFinished(() => spy.mockRestore());
   const { asked } = renderInApp(<ActivityColumn project="todo-cli" />);
 
-  await userEvent.click(await screen.findByRole("button", { name: /#14 Attachments/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /#14 Building/ }));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "attachments" }]);
 });
@@ -236,3 +268,9 @@ it("should not show a long note in an activity row", async () => {
   expect(texts()[0]).toMatch(/Verification Found a gap in the plan$/);
   expect(texts()[0]).not.toContain("retry rules");
 });
+
+/** The factory's activity is `entries`, with nothing earlier. */
+function theActivity(entries: ActivityEntry[]): void {
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => (page?.before === undefined ? entries : []));
+  onTestFinished(() => spy.mockRestore());
+}

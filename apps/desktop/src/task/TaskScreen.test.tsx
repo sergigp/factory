@@ -135,7 +135,7 @@ it("should show where a task stands while an agent works on it", async () => {
     within(overview).queryByRole("tablist", { name: "Plan files" }),
     within(overview).queryByText("Which date formats should --due accept?"),
     within(aside()).getByRole("heading", { level: 2, name: "Agent is building" }).closest("section")?.textContent,
-  ]).toEqual([expect.stringMatching(/^Agent is building/), ["Building agent · running for <1 min", "You approved the plan."], null, null, "Agent is buildingThis page updates when the agent is done."]);
+  ]).toEqual([expect.stringMatching(/^Agent is building/), ["Building agent · running for <1 m", "You approved the plan."], null, null, "Agent is buildingThis page updates when the agent is done."]);
 });
 
 it("should not head the overview with the status line", async () => {
@@ -255,7 +255,7 @@ it("should list the activity of a task by day", async () => {
     [
       "Today",
       [
-        ["12:00", "Agent", "Building agent · running for <1 min"],
+        ["12:00", "Agent", "Building agent · running for <1 m"],
         ["12:00", "You", "You approved the plan."],
         ["11:35", "Factory", "Moved to Ready to build: checks passed."],
         ["11:11", "You", "You answered: Q1."],

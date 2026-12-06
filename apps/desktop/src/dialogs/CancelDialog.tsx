@@ -6,6 +6,7 @@ import { openInEditor } from "../app/open-outside";
 import { messageOf } from "../app/useBoard";
 import { phaseLabel, taskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
+import { TextLink } from "../ui/TextLink";
 
 /** Cancels a task, stopping the agent at work on it first. If the factory refuses to protect uncommitted work, it
  * says so here and asks before discarding it. */
@@ -51,9 +52,9 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
             </button>
           )}
           <span className="grow" />
-          <button type="button" className="link" onClick={onClose}>
+          <TextLink onClick={onClose}>
             Keep the task
-          </button>
+          </TextLink>
           <button type="button" className="button danger" disabled={busy || (workAtRisk && !discard)} onClick={cancel}>
             Cancel task
           </button>

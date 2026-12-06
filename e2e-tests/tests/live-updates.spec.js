@@ -22,7 +22,7 @@ test('the board follows an agent and another client without a reload', async ({ 
   const running = page.getByRole('region', { name: 'Running' })
   await expect(running.getByText('agent running')).toBeVisible()
   // With the time the agent has run, from the server's clock.
-  await expect(running.getByText('<1 min', { exact: true })).toBeVisible()
+  await expect(running.getByText('<1 m', { exact: true })).toBeVisible()
   await expect(notStarted).toHaveCount(0)
 
   // Its page waits for the agent too.

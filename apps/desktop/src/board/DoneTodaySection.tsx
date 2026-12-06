@@ -2,7 +2,7 @@ import type { Task } from "../api/factory";
 import { timeOfDay } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
-import { endedText } from "./ended-text";
+import { wasMerged } from "./ended-text";
 import { PullRequestLink } from "./PullRequestLink";
 import { TaskTitle } from "./TaskTitle";
 
@@ -21,7 +21,7 @@ export function DoneTodaySection({ tasks }: { tasks: readonly Task[] }) {
             <div className="row-main">
               <TaskTitle task={task} />
             </div>
-            {endedText(task) !== undefined && <span className="ended merged">{endedText(task)} ·</span>}{" "}
+            {task.phase === "closed" && wasMerged(task) && <span className="merged-label">Merged</span>}
             <PullRequestLink url={task.pull_request_url} />
             <span className="row-time">{timeOfDay(task.updated_at)}</span>
           </li>

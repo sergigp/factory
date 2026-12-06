@@ -126,7 +126,7 @@ export function byDay(items: readonly ActivityItem[], now: Date): ActivityDay[] 
   }, []);
 }
 
-/** "running for 5 min", "reported done", "stopped at the Claude usage limit", "exited with status 1",
+/** "running for 5 m", "reported done", "stopped at the Claude usage limit", "exited with status 1",
  * "ended without reporting an outcome", "no end recorded". */
 export function sessionEnding(session: AgentSession, running: boolean, now: Date): string {
   return running ? `running for ${elapsed(session.at, now)}` : endedWords(session);

@@ -8,13 +8,16 @@ import { openInEditor } from "../app/open-outside";
 import { clock, fullTime, timeInPhase, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
+import { PullRequestLink } from "../board/PullRequestLink";
 import { ApproveButton, OpenPullRequest, PublishedActions } from "./PullRequestActions";
 import { UsageSection } from "./UsageSection";
-import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, reviewStatus, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
+import { agentStatus, moveTone, needOf, phaseEnteredAt, reviewStatus, slugAndBranch, type QueueEntry, type Tone } from "../board/task-text";
 import { isFailed, shortText, type ActivityItem } from "./activity";
 import { RouteSection } from "./RouteSection";
 import { PhasePath } from "./PhasePath";
 import { TaskImages } from "./TaskImages";
+import { PhaseBadge } from "../ui/PhaseBadge";
+import { TextLink } from "../ui/TextLink";
 
 /** Beside a task: the human's move if there is one here, the task's
  * details, and what happened to it. */
@@ -45,7 +48,7 @@ export function TaskAside({
 
   return (
     <aside className="split-aside">
-      <PhaseSection detail={detail} readiness={readiness} queued={queued} />
+      <PhaseSection detail={detail} />
       {need === "plan" && <Verdict slug={task.slug} onDone={onDone} />}
       {need === "blocked" && task.phase === "merging" && (
         <Move tone={tone} title="Your move">
@@ -129,7 +132,7 @@ export function TaskAside({
         <h2 className="label">Task</h2>
         <Description task={task} text={draft} setText={setDraft} />
         <p className="mono small muted">{slugAndBranch(task.slug, task.branch)}</p>
-        {task.pull_request_url && <p className="mono small muted">{task.pull_request_url}</p>}
+        <PullRequestLink url={task.pull_request_url} />
         {task.worktree && (
           <div className="actions">
             <button type="button" className="button tiny" onClick={() => openInEditor(task.worktree ?? "").catch((error) => app.notify(messageOf(error)))}>
@@ -174,23 +177,22 @@ export function TaskAside({
             ))}
           </ol>
           <div className="actions">
-            <button type="button" className="link" onClick={onSeeActivity}>
+            <TextLink onClick={onSeeActivity}>
               See all activity
-            </button>
+            </TextLink>
           </div>
         </section>
       )}
 
       <div className="aside-foot">
         {cancellable && (
-          <button type="button" className="link danger" onClick={() => app.show({ name: "cancel", slug: task.slug })}>
+          <TextLink tone="danger" onClick={() => app.show({ name: "cancel", slug: task.slug })}>
             Cancel task
-          </button>
+          </TextLink>
         )}
         {removable && (
-          <button
-            type="button"
-            className="link danger"
+          <TextLink
+            tone="danger"
             onClick={async () => {
               if (await app.act(() => factory.remove(app.project, task.slug))) {
                 app.go({ name: "board" });
@@ -198,7 +200,7 @@ export function TaskAside({
             }}
           >
             Remove record
-          </button>
+          </TextLink>
         )}
       </div>
     </aside>
@@ -241,14 +243,13 @@ function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
 }
 
 /** The task's phase as a label, and how long it has been in it. */
-function PhaseSection({ detail, readiness, queued }: { detail: TaskDetail; readiness: Readiness; queued: QueueEntry | null }) {
+function PhaseSection({ detail }: { detail: TaskDetail }) {
   const now = useNow();
   const { task } = detail;
-  const tone = statusOf(task, readiness, now, queued).tone;
   const enteredAt = phaseEnteredAt(detail.history, task.phase);
   return (
     <section className="field" aria-label="Phase">
-      <span className={`pill phase-label tone-${tone}`}>{phaseLabel(task.phase)}</span>
+      <PhaseBadge phase={task.phase} />
       {enteredAt !== undefined && <span className="small muted">In this phase: {timeInPhase(enteredAt, now)}</span>}
       <PhasePath history={detail.history} />
     </section>

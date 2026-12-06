@@ -15,8 +15,9 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   const running = page.getByRole('region', { name: 'Running' })
   await expect(running.getByText('plan task 2 of 3')).toBeVisible()
 
-  // The top bar names the agent at work; the sidebar shows the Claude usage it printed, both windows.
-  await expect(page.getByRole('list', { name: 'Agents at work' })).toContainText('Add due dates · building')
+  // The card names the agent at work; the sidebar shows the Claude usage it printed, both windows.
+  await expect(running.getByText('agent running')).toBeVisible()
+  await expect(running.getByRole('button', { name: 'Add due dates' })).toBeVisible()
   const usage = page.getByRole('region', { name: 'Claude usage' })
   await expect(usage).toContainText('5-hour window')
   await expect(usage).toContainText('64%')

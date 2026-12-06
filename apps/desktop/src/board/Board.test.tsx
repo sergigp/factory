@@ -99,21 +99,15 @@ it("should show the counts in the top bar", async () => {
   expect(bar).toHaveTextContent("6 need you· 2 agents running · 3 pull requests open · 2 queued · 2 done today");
 });
 
-it("should show the agents at work in the top bar", async () => {
+it("should not list the agents at work in the top bar", async () => {
   const todo = await boardProject("todo-cli");
-  const project: ProjectBoard = {
-    ...todo,
-    tasks: [await atWork(todo, "Queue fix", "building", 12)],
-  };
-  const yarrtube: ProjectBoard = { ...(await boardProject("yarrtube")), tasks: [await atWork(todo, "Fix dates", "planning", 3)] };
-  renderInApp(<Board projects={[project, yarrtube]} project={project} onProject={() => undefined} />);
+  const project: ProjectBoard = { ...todo, tasks: [await atWork(todo, "Queue fix", "building", 12)] };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const bar = screen.getByRole("banner");
 
-  expect(within(within(bar).getByRole("list", { name: "Agents at work" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-    "Queue fix · building · 12 min",
-    "yarrtube: Fix dates · planning · 3 min",
-  ]);
+  expect([within(bar).queryByRole("list", { name: "Agents at work" }), within(bar).queryByText("No agent at work"), within(bar).queryByText(/Queue fix/)]).toEqual([null, null, null]);
+  expect(within(screen.getByRole("region", { name: "Running" })).getByRole("button", { name: /Queue fix$/ })).toBeInTheDocument();
 });
 
 it("should not show the claude usage in the top bar", async () => {
@@ -151,8 +145,8 @@ it("should show both claude usage windows above the activity", async () => {
   vi.useRealTimers();
 
   expect(usage).toHaveTextContent("as of 13:56");
-  expect(usage).toHaveTextContent("5-hour window26%resets 18:00 · in 4h 0m");
-  expect(usage).toHaveTextContent("Weekly45%resets Wed 22:00 · in 3d 8h");
+  expect(usage).toHaveTextContent("5-hour window26%resets 18:00 · in 4 h 0 m");
+  expect(usage).toHaveTextContent("Weekly45%resets Wed 22:00 · in 3 d 8 h");
   expect(within(usage).getAllByRole("meter").map((meter) => meter.getAttribute("value"))).toEqual(["26", "45"]);
   const activity = screen.getByRole("region", { name: "Activity" });
   expect(usage.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -208,14 +202,6 @@ it("should show the bare title of a task that has no number", async () => {
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   expect(await screen.findByRole("button", { name: archive.description.replace(/[\s,:;]+$/, "") })).toBeVisible();
-});
-
-it("should say no agent is at work", async () => {
-  const todo = await boardProject("todo-cli");
-  const idle: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, agent_running: false, agent_started_at: null })) };
-  renderInApp(<Board projects={[idle]} project={idle} onProject={() => undefined} />);
-
-  expect(within(screen.getByRole("banner")).getByRole("list", { name: "Agents at work" })).toHaveTextContent("No agent at work");
 });
 
 it("should offer the project menu, Settings and New task and no Queue button", async () => {

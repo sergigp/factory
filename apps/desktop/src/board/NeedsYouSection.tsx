@@ -7,7 +7,8 @@ import { useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
-import { needsYouCard, type NeedsYouMove } from "./needs-you";
+import { TextLink } from "../ui/TextLink";
+import { needsYouCard, type NeedsYouAction, type NeedsYouMove } from "./needs-you";
 import { TaskTitle } from "./TaskTitle";
 import { ApproveButton } from "../task/PullRequestActions";
 
@@ -58,7 +59,6 @@ function ElsewherePill({ project, onProject }: { project: { name: string; waitin
 }
 
 function NeedsYouCardView({ task, readiness, now }: { task: Task; readiness: Readiness; now: Date }) {
-  const app = useApp();
   const card = needsYouCard(task, readiness, now);
   return (
     <article className={`card needs${card.failure ? " failure" : ""}${card.longWait ? " long-wait" : ""}`}>
@@ -69,18 +69,28 @@ function NeedsYouCardView({ task, readiness, now }: { task: Task; readiness: Rea
         {card.longWait && <p className="long-wait-warning">Waiting longer than usual</p>}
       </div>
       <div className="actions">
-        {card.moves.map(({ move, label }, index) =>
-          move === "approve" ? (
-            <ApproveButton key={move} task={task} label={label} primary={index === 0} />
-          ) : (
-            <button key={move} type="button" className={`button${index === 0 ? " primary" : ""}`} onClick={() => makeMove(app, task, move)}>
-              {label}
-            </button>
-          ),
-        )}
+        {card.primary && <PrimaryMove task={task} action={card.primary} />}
+        {card.secondary && <SecondaryMove task={task} action={card.secondary} />}
       </div>
     </article>
   );
+}
+
+function PrimaryMove({ task, action }: { task: Task; action: NeedsYouAction }) {
+  const app = useApp();
+  if (action.move === "approve") {
+    return <ApproveButton task={task} label={action.label} primary />;
+  }
+  return (
+    <button type="button" className="button primary" onClick={() => makeMove(app, task, action.move)}>
+      {action.label}
+    </button>
+  );
+}
+
+function SecondaryMove({ task, action }: { task: Task; action: NeedsYouAction }) {
+  const app = useApp();
+  return <TextLink onClick={() => makeMove(app, task, action.move)}>{action.label}</TextLink>;
 }
 
 function makeMove(app: AppActions, task: Task, move: NeedsYouMove): void {

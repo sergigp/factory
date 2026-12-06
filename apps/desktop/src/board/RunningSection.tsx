@@ -9,6 +9,7 @@ import { LiveTail } from "./LiveTail";
 import { runningProgress } from "./running-progress";
 import { taskHeading } from "./task-text";
 import { TaskTitle } from "./TaskTitle";
+import { TextLink } from "../ui/TextLink";
 
 /** A card per task with an agent running, two to a row, each with the live tail of its log. */
 export function RunningSection({ tasks, scheduler }: { tasks: readonly Task[]; scheduler: SchedulerStatus | null }) {
@@ -45,13 +46,13 @@ function RunningCard({ task }: { task: Task }) {
       <TaskTitle task={task} />
       <LogBox label={`Log of ${taskHeading(task)}`}>{log && <LiveTail key={log} project={app.project} slug={task.slug} log={log} />}</LogBox>
       <div className="card-links">
-        <button type="button" className="link-button" onClick={() => app.go({ name: "task", slug: task.slug })}>
+        <TextLink onClick={() => app.go({ name: "task", slug: task.slug })}>
           Open task
-        </button>
+        </TextLink>
         {log && (
-          <button type="button" className="link-button" onClick={() => app.show({ name: "log", slug: task.slug, log })}>
+          <TextLink onClick={() => app.show({ name: "log", slug: task.slug, log })}>
             Full log
-          </button>
+          </TextLink>
         )}
       </div>
     </article>

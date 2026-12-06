@@ -12,7 +12,7 @@ const CHECKS = { timeout: 5000 };
 it("should say why the task stopped, without running the checks", async () => {
   renderInApp(<ChecksPanel task={await boardTask("shell-completions")} onDone={() => {}} />);
 
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Building stopped: building failed its checks 3 times");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Building stopped: round cap reached in building; gate failed: lint");
   expect(screen.getByText("The last attempt failed: lint.")).toBeInTheDocument();
   expect(screen.getByText(/^Runs the build, the tests and the lint/)).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();

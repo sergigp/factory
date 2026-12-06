@@ -33,6 +33,17 @@ it("should show the task's details and its latest activity", async () => {
   ]).toEqual([[DUE_DATES, "add-due-dates"], ["Moved to Ready to build: checks passed.", "You answered: Q1.", "Stopped for you: the planner has questions."], null]);
 });
 
+it("should link the pull request in the task details", async () => {
+  const detail = await theFake().task("todo-cli", "add-due-dates");
+  const url = "https://github.com/sample/todo-cli/pull/53";
+  renderInApp(<TaskAside detail={{ ...detail, task: { ...detail.task, pull_request_url: url } }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+
+  const task = screen.getByRole("heading", { name: "Task" }).closest("section")!;
+
+  expect(within(task).getByRole("link", { name: "PR #53 ↗" })).toHaveAttribute("href", url);
+  expect(task).not.toHaveTextContent(url);
+});
+
 it("should show the slug once if the branch is named like it", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
 
@@ -68,7 +79,7 @@ it("should show the task's phase and how long it has been in it", async () => {
 
   await openTask(user, DUE_DATES);
 
-  expect(phaseLines()).toEqual(["Ready to build", "In this phase: 25m"]);
+  expect(phaseLines()).toEqual(["Ready to build", "In this phase: 25 m"]);
 });
 
 it("should count the time in the phase from when the task went back to it", async () => {
@@ -570,7 +581,7 @@ it("should show an archived task without any move", async () => {
 
   expect(within(aside()).queryAllByRole("button")).toEqual([]);
   expect(within(route()).getByText("Needs a person")).toBeInTheDocument();
-  expect(within(aside()).getByText("https://github.com/sample/todo-cli/pull/9")).toBeInTheDocument();
+  expect(within(aside()).getByRole("link", { name: "PR #9 ↗" })).toBeInTheDocument();
 });
 
 it("should still offer remove record on a task closed today", async () => {
@@ -635,7 +646,7 @@ it("should show the usage of each phase above the activity, with a total", async
   renderInApp(<TaskAside detail={withSessions} readiness={READY} activity={activityItems(withSessions)} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([usageRows(), headings().slice(-2)]).toEqual([
-    ["Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63"],
+    ["Planning · 12 m · $4.23", "Building · 1 h 5 m · $7.40", "Total · 1 h 17 m · $11.63"],
     ["Usage", "Activity"],
   ]);
 });
@@ -685,7 +696,7 @@ it("should leave a session without a duration out of the run time", async () => 
 
   renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
-  expect(usageRows()).toEqual(["Planning · 5 min · $2.00", "Total · 5 min · $2.00"]);
+  expect(usageRows()).toEqual(["Planning · 5 m · $2.00", "Total · 5 m · $2.00"]);
 });
 
 it("should hide the usage of a task without sessions", async () => {

@@ -3,11 +3,14 @@ import type { ActivityEntry, TimelineEntry } from "../api/factory";
 import { ACTIVITY_FILTERS, activityRow, earlierPageBefore, matchesFilter } from "./activity-rows";
 
 const AT = "2026-12-04T12:41:00Z";
+const said = (text: string) => ({ kind: "text", text });
 const entry = (timeline: TimelineEntry, title: string | null = "Dark theme"): ActivityEntry => ({ task: "dark-theme", number: 12, title, entry: timeline });
-const history = (event: string, from: "planning" | "building" | "closed" | "verification" | "revise", to: "planning" | "building" | "closed" | "cancelled" | "ready-to-build" | "verification" | "revise", note: string | null = null): ActivityEntry =>
+const history = (event: string, from: "planning" | "building" | "closed" | "verification" | "revise" | "merging", to: "planning" | "building" | "closed" | "cancelled" | "ready-to-build" | "verification" | "revise", note: string | null = null): ActivityEntry =>
   entry({ kind: "history", at: AT, phase: from, event, from, to, note });
 
-it("should say moved here for a phase move", () => {
+it("should say a phase move as where the task went", () => {
+  const row = { at: AT, number: 12, title: "Dark theme" };
+
   expect([
     activityRow(history("done", "planning", "ready-to-build", "checks passed")),
     activityRow(history("answered", "planning", "planning", "Q1")),
@@ -17,51 +20,54 @@ it("should say moved here for a phase move", () => {
     activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })),
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, null)),
   ]).toEqual([
-    { at: AT, number: 12, title: "Dark theme", text: "Moved here", phase: "ready-to-build" },
-    { at: AT, number: 12, title: "Dark theme", text: "You answered", phase: "planning" },
-    { at: AT, number: 12, title: "Dark theme", text: "Agent started", phase: "building" },
-    { at: AT, number: 12, title: "Dark theme", text: "Checks passed", phase: "building" },
-    { at: AT, number: 12, title: "Dark theme", text: "Checks failed", phase: "building" },
-    { at: AT, number: 12, title: "Dark theme", text: "Run failed: no playbook", phase: "planning" },
-    { at: AT, number: 12, title: "dark-theme", text: "Checks passed", phase: "building" },
+    { ...row, what: { kind: "move", from: "planning", to: "ready-to-build" }, phase: "ready-to-build" },
+    { ...row, what: said("You answered"), phase: "planning" },
+    { ...row, what: said("Agent started"), phase: "building" },
+    { ...row, what: said("Checks passed"), phase: "building" },
+    { ...row, what: said("Checks failed"), phase: "building" },
+    { ...row, what: said("Run failed: no playbook"), phase: "planning" },
+    { ...row, title: "dark-theme", what: said("Checks passed"), phase: "building" },
   ]);
 });
 
-it("should badge closed and cancelled entries with their phase", () => {
-  expect([activityRow(history("closed", "closed", "closed")), activityRow(history("cancelled", "planning", "cancelled"))]).toEqual([
-    { at: AT, number: 12, title: "Dark theme", text: "Closed", phase: "closed" },
-    { at: AT, number: 12, title: "Dark theme", text: "Cancelled", phase: "cancelled" },
+it("should say closed and cancelled moves as moves", () => {
+  const row = { at: AT, number: 12, title: "Dark theme" };
+
+  expect([activityRow(history("merged", "merging", "closed")), activityRow(history("closed", "closed", "closed")), activityRow(history("cancelled", "planning", "cancelled"))]).toEqual([
+    { ...row, what: { kind: "move", from: "merging", to: "closed" }, phase: "closed" },
+    { ...row, what: { kind: "text", text: "Closed" }, phase: "closed" },
+    { ...row, what: { kind: "move", from: "planning", to: "cancelled" }, phase: "cancelled" },
   ]);
 });
 
 it("should say how many findings need a decision", () => {
-  const stopped = (note: string) => activityRow(history("needs-human", "verification", "verification", note)).text;
+  const stopped = (note: string) => activityRow(history("needs-human", "verification", "verification", note)).what;
 
   expect([stopped("7 finding(s) need a decision: factory finding list board-redesign"), stopped("1 finding(s) need a decision: factory finding list x")]).toEqual([
-    "7 findings need your decision",
-    "1 finding needs your decision",
+    said("7 findings need your decision"),
+    said("1 finding needs your decision"),
   ]);
 });
 
 it("should say how many questions wait", () => {
-  const stopped = (note: string) => activityRow(history("needs-human", "planning", "planning", note)).text;
+  const stopped = (note: string) => activityRow(history("needs-human", "planning", "planning", note)).what;
 
   expect([stopped("2 question(s): factory question list add-due-dates --open"), stopped("1 question(s): factory question list x --open")]).toEqual([
-    "2 questions for you",
-    "1 question for you",
+    said("2 questions for you"),
+    said("1 question for you"),
   ]);
 });
 
 it("should say stopped for you for another reason", () => {
-  expect(activityRow(history("needs-human", "planning", "planning", "the planner has questions")).text).toBe("Stopped for you");
+  expect(activityRow(history("needs-human", "planning", "planning", "the planner has questions")).what).toEqual(said("Stopped for you"));
 });
 
 it("should never carry a long note", () => {
   const long = "x".repeat(900);
 
-  expect([activityRow(history("reported plan-gap", "verification", "verification", long)).text, activityRow(history("round cap reached", "revise", "revise", long)).text]).toEqual([
-    "Found a gap in the plan",
-    "Too many rounds: stopped for you",
+  expect([activityRow(history("reported plan-gap", "verification", "verification", long)).what, activityRow(history("round cap reached", "revise", "revise", long)).what]).toEqual([
+    said("Found a gap in the plan"),
+    said("Too many rounds: stopped for you"),
   ]);
 });
 

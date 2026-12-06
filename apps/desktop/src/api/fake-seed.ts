@@ -100,7 +100,7 @@ export function seedProjects(now: Date): FakeProject[] {
       { history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(8), "started", "backlog", "planning")] },
     ),
     seeded(
-      { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
+      { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "round cap reached in building; gate failed: lint", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
       {
         asked: true,
         uncommitted_files: 2,
@@ -127,7 +127,7 @@ export function seedProjects(now: Date): FakeProject[] {
           entry(ago(16), "gate failed", "building", "building", "test, lint"),
           entry(ago(7), "gate failed", "building", "building", "lint"),
           entry(ago(4), "gate failed", "building", "building", "lint"),
-          entry(ago(4), "needs-human", "building", "building", "building failed its checks 3 times"),
+          entry(ago(4), "needs-human", "building", "building", "round cap reached in building; gate failed: lint"),
         ],
       },
     ),
