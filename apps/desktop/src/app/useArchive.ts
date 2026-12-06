@@ -48,18 +48,16 @@ export function useArchive(project: string, search: string, outcome: ArchiveOutc
     factory
       .archive(project, { search: search.trim() === "" ? undefined : search, outcome, offset: shown.tasks.length, limit: ARCHIVE_PAGE })
       .then((next) => {
-        if (asking.current !== key) {
-          return;
+        if (asking.current === key) {
+          setRead({ key, loaded: { status: "loaded", value: { tasks: [...shown.tasks, ...next.tasks], counts: next.counts, more: next.more } } });
         }
-        setRead({ key, loaded: { status: "loaded", value: { tasks: [...shown.tasks, ...next.tasks], counts: next.counts, more: next.more } } });
-        setReadingMoreOf(null);
       })
       .catch((error: unknown) => {
         if (asking.current === key) {
           setRead({ key, loaded: { status: "failed", message: messageOf(error) } });
-          setReadingMoreOf(null);
         }
-      });
+      })
+      .finally(() => setReadingMoreOf((of) => (of === key ? null : of)));
   }, [project, search, outcome, key, read, loadingMore]);
 
   return { loaded: read.key === key ? read.loaded : { status: "loading" }, loadingMore, loadMore };

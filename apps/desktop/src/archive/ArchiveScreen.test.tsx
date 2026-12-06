@@ -119,6 +119,37 @@ it("should load older tasks", async () => {
   expect(screen.queryByRole("button", { name: "Load older tasks" })).toBeNull();
 });
 
+it("should load older tasks again after a filter changed while they were read", async () => {
+  onWednesday();
+  const row = (index: number): ArchivedTask => ({
+    slug: `task-${index}`,
+    number: index,
+    title: `Task ${index}`,
+    description: "d",
+    outcome: "merged",
+    pull_request_url: null,
+    closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
+  });
+  const page = (from: number, count: number, more: boolean): Archive => ({
+    tasks: Array.from({ length: count }, (_, index) => row(from + index)),
+    counts: { all: 60, merged: 60, closed: 0, cancelled: 0 },
+    more,
+  });
+  let answerOlder: (archive: Archive) => void = () => undefined;
+  vi.spyOn(theFake(), "archive").mockImplementation((_project, query) =>
+    query?.offset === 50 ? new Promise<Archive>((resolve) => (answerOlder = resolve)) : Promise.resolve(page(1, 50, true)),
+  );
+  const user = await openArchive();
+  const chips = within(screen.getByRole("group", { name: "Filter the archive" }));
+  await user.click(await screen.findByRole("button", { name: "Load older tasks" }));
+  await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
+  answerOlder(page(51, 10, false));
+
+  await user.click(chips.getByRole("button", { name: /^All/ }));
+
+  expect(await screen.findByRole("button", { name: "Load older tasks" })).toBeEnabled();
+});
+
 it("should open an archived task and come back to the archive", async () => {
   onWednesday();
   const user = await openArchive();
