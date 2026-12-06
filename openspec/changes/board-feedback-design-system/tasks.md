@@ -31,9 +31,9 @@ Section 2: alignment with the design system.
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
-- [ ] Phase labels: start the app over the fake factory (`npm run dev:fake` in `apps/desktop`), open it with the Playwright MCP browser at 1440 × 900; for every phase badge on the board, in Activity and on a task screen, assert its computed `color` and `background-color` equal the resolved `--phase-<id>-text` and `--phase-<id>-ground`, and that no two phases share a ground; screenshot the board.
-- [ ] Links: on the same page assert "PR #<n> ↗" (Pull requests, Done today), "Open task", "Full log", "Earlier activity ▸", "Whole queue", "See what failed", "Archive" and "Settings" each compute `color` = `--link`, `font-size` 12px, `font-weight` 400, `text-decoration-line` none, and `underline` while hovered; the PR links hold the GitHub mark; screenshot Pull requests and Done today.
-- [ ] Activity: assert no row's text holds its task's title, a move row reads "<From> → <To>" with each name's computed colour its phase text colour, and each row's `title` is its task's title; clicking a row opens its task screen; screenshot the column.
-- [ ] Board: assert each Needs you card has exactly one `.button.primary`, the stuck card reads "Agent stuck: 3 failed builds (lint) · gave up …" with "Retry" primary; the top bar has no "Agents at work"; in each section the rows' titles start at the same x; the filter chips are grey with the pressed one ink; screenshot the whole board.
-- [ ] Stop the dev server.
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
+- [x] Phase labels: start the app over the fake factory (`npm run dev:fake` in `apps/desktop`), open it with the Playwright MCP browser at 1440 × 900; for every phase badge on the board, in Activity and on a task screen, assert its computed `color` and `background-color` equal the resolved `--phase-<id>-text` and `--phase-<id>-ground`, and that no two phases share a ground; screenshot the board.
+- [x] Links: on the same page assert "PR #<n> ↗" (Pull requests, Done today), "Open task", "Full log", "Earlier activity ▸", "Whole queue", "See what failed", "Archive" and "Settings" each compute `color` = `--link`, `font-size` 12px, `font-weight` 400, `text-decoration-line` none, and `underline` while hovered; the PR links hold the GitHub mark; screenshot Pull requests and Done today.
+- [x] Activity: assert no row's text holds its task's title, a move row reads "<From> → <To>" with each name's computed colour its phase text colour, and each row's `title` is its task's title; clicking a row opens its task screen; screenshot the column.
+- [x] Board: assert each Needs you card has exactly one `.button.primary`, the stuck card reads "Agent stuck: 3 failed builds (lint) · gave up …" with "Retry" primary; the top bar has no "Agents at work"; in each section the rows' titles start at the same x; the filter chips are grey with the pressed one ink; screenshot the whole board.
+- [x] Stop the dev server.
