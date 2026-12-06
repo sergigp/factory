@@ -33,3 +33,26 @@ impl ArchiveSort {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_parse_every_archive_sort() {
+        assert_eq!(
+            ["newest", "cost", "longest"].map(ArchiveSort::parse),
+            ArchiveSort::ALL.map(Ok)
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_archive_sort_is_unknown() {
+        assert_eq!(
+            ArchiveSort::parse("cheapest"),
+            Err(ValidationError(
+                "unknown sort 'cheapest'; expected one of: newest, cost, longest".to_string()
+            ))
+        );
+    }
+}

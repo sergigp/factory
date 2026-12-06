@@ -5158,6 +5158,88 @@ fn it_should_list_the_archived_tasks_newest_first() {
 }
 
 #[test]
+fn it_should_list_the_archived_tasks_with_their_cost_and_agent_time() {
+    let dir = TestFactoryDir::new();
+    let spent_in_two = Task {
+        usage: Some(TaskUsage {
+            planning: spent(1_200_000, 300),
+            building: spent(30_000_000, 11_100),
+            ..TaskUsage::default()
+        }),
+        ..ended("pin-todos", Phase::Closed, "merged", 2)
+    };
+    let unrecorded = Task {
+        usage: None,
+        ..ended("remote-sync", Phase::Cancelled, "cancelled", 3)
+    };
+    task_repository(&dir, &[spent_in_two, unrecorded]);
+
+    let response = api(&dir).query(&here(&dir), archive(None, None, None, None));
+
+    assert_eq!(
+        archived_costs(response),
+        vec![
+            ("pin-todos".to_string(), 31_200_000, 11_400),
+            ("remote-sync".to_string(), 0, 0),
+        ]
+    );
+}
+
+#[test]
+fn it_should_sort_the_archive_by_cost() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            costing("cheap", 5, 0, 2),
+            costing("dear", 40, 0, 3),
+            costing("older-middle", 12, 0, 5),
+            costing("middle", 12, 0, 4),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), sorted_archive("cost"));
+
+    assert_eq!(
+        archived_slugs(response),
+        vec!["dear", "middle", "older-middle", "cheap"]
+    );
+}
+
+#[test]
+fn it_should_sort_the_archive_by_agent_time() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            costing("short", 0, 600, 2),
+            costing("long", 0, 11_400, 3),
+            costing("middle", 0, 3_000, 4),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), sorted_archive("longest"));
+
+    assert_eq!(archived_slugs(response), vec!["long", "middle", "short"]);
+}
+
+#[test]
+fn it_should_fail_to_list_the_archive_if_sort_is_unknown() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+
+    let response = api(&dir).query(&here(&dir), sorted_archive("cheapest"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "unknown sort 'cheapest'; expected one of: newest, cost, longest"
+        ))
+    );
+}
+
+#[test]
 fn it_should_list_a_task_whose_pull_request_was_closed_as_closed() {
     let dir = TestFactoryDir::new();
     task_repository(
@@ -5404,6 +5486,44 @@ fn archive(
         offset,
         limit,
     }
+}
+
+/// A task merged `days` ago whose agents cost `dollars` over `seconds`.
+fn costing(slug: &str, dollars: u64, seconds: u64, days: i64) -> Task {
+    Task {
+        usage: Some(TaskUsage {
+            building: spent(dollars * 1_000_000, seconds),
+            ..TaskUsage::default()
+        }),
+        ..ended(slug, Phase::Closed, "merged", days)
+    }
+}
+
+fn sorted_archive(sort: &str) -> Query {
+    Query::Archive {
+        search: None,
+        outcome: None,
+        sort: Some(sort.to_string()),
+        offset: None,
+        limit: None,
+    }
+}
+
+fn archived_slugs(reply: Result<Reply, ApiError>) -> Vec<String> {
+    archived_costs(reply)
+        .into_iter()
+        .map(|(slug, _, _)| slug)
+        .collect()
+}
+
+/// Each archived task listed, with its cost and agent seconds.
+fn archived_costs(reply: Result<Reply, ApiError>) -> Vec<(String, u64, u64)> {
+    ArchiveView::try_from(reply.unwrap())
+        .unwrap()
+        .tasks
+        .into_iter()
+        .map(|task| (task.slug, task.cost_usd, task.agent_seconds))
+        .collect()
 }
 
 fn activity(before: Option<&str>, limit: Option<u32>) -> Query {

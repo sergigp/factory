@@ -78,15 +78,32 @@ impl TaskUsage {
 
     /// Bucket by bucket.
     pub fn plus(self, other: &TaskUsage) -> Self {
-        self
+        Self {
+            planning: self.planning.plus(other.planning),
+            building: self.building.plus(other.building),
+            verification: self.verification.plus(other.verification),
+            publishing: self.publishing.plus(other.publishing),
+            review: self.review.plus(other.review),
+        }
     }
 
     pub fn cost_micros(&self) -> u64 {
-        0
+        self.total().cost_micros
     }
 
     pub fn seconds(&self) -> u64 {
-        0
+        self.total().seconds
+    }
+
+    fn total(&self) -> PhaseUsage {
+        [
+            self.building,
+            self.verification,
+            self.publishing,
+            self.review,
+        ]
+        .into_iter()
+        .fold(self.planning, PhaseUsage::plus)
     }
 }
 

@@ -65,6 +65,7 @@ impl ArchiveView {
 impl ArchivedTaskView {
     fn new(task: Task) -> Option<Self> {
         let (ended_at, ending) = (task.ended_at()?, task.ending()?);
+        let usage = task.usage.unwrap_or_default();
         Some(Self {
             slug: task.slug.to_string(),
             number: task.number.map(|number| number.value()),
@@ -73,8 +74,8 @@ impl ArchivedTaskView {
             outcome: ending.as_str().to_string(),
             pull_request_url: task.pull_request_url,
             closed_at: ended_at.to_rfc3339(),
-            cost_usd: 0,
-            agent_seconds: 0,
+            cost_usd: usage.cost_micros(),
+            agent_seconds: usage.seconds(),
         })
     }
 
