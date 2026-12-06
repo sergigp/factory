@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createServerEvents, type EventStream, type ServerEvent } from "./server-events";
+import { createServerEvents, type EventStream, type ServerEvent, type Wakes } from "./server-events";
 
 const SERVER = "http://lab:7777";
 const OPEN = 1;
@@ -166,6 +166,7 @@ interface FakeStream extends EventStream {
   closed: boolean;
   readyState: number;
   send(event: ServerEvent): void;
+  keepAlive(): void;
   sendRaw(data: string): void;
   connect(): void;
   fail(readyState: number): void;
@@ -178,6 +179,7 @@ function fakeBrowser(): { streams: FakeStream[]; open(url: string): EventStream 
   return {
     streams,
     open: (url) => {
+      const keepAlives: (() => void)[] = [];
       const stream: FakeStream = {
         url,
         closed: false,
@@ -185,11 +187,13 @@ function fakeBrowser(): { streams: FakeStream[]; open(url: string): EventStream 
         onmessage: null,
         onopen: null,
         onerror: null,
+        addEventListener: (_type, listener) => keepAlives.push(listener),
         close: () => {
           stream.closed = true;
           stream.readyState = CLOSED;
         },
         send: (event) => stream.onmessage?.({ data: JSON.stringify(event) }),
+        keepAlive: () => keepAlives.forEach((listener) => listener()),
         sendRaw: (data) => stream.onmessage?.({ data }),
         connect: () => {
           stream.readyState = OPEN;
@@ -203,6 +207,19 @@ function fakeBrowser(): { streams: FakeStream[]; open(url: string): EventStream 
       streams.push(stream);
       return stream;
     },
+  };
+}
+
+/** The wake source of a test: `wake()` calls the handler it was given, if any. */
+function fakeWakes(): { wakes: Wakes; wake(): void; handlers(): number } {
+  const handlers = new Set<() => void>();
+  return {
+    wakes: (onWake) => {
+      handlers.add(onWake);
+      return () => handlers.delete(onWake);
+    },
+    wake: () => handlers.forEach((handler) => handler()),
+    handlers: () => handlers.size,
   };
 }
 

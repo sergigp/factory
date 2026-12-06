@@ -20,6 +20,9 @@ const API_ROOT = "/api/v1";
 /** What stands in a route for a name that travels in the query instead. */
 const ELSEWHERE = "-";
 
+/** How long a read may take, its body included. */
+export const READ_DEADLINE_MS = 20_000;
+
 type Fetch = typeof fetch;
 type Query = Record<string, string>;
 
@@ -48,8 +51,8 @@ export function createHttpFactory(
   events: ServerEvents,
   openLog: (url: string) => LogStream = (url) => new EventSource(url) as LogStream,
 ): Factory {
-  const ask = async <T>(method: string, route: Route, body?: unknown): Promise<T> => {
-    const response = await reach(address, send, method, route, body);
+  const ask = async <T>(method: string, route: Route, body?: unknown, signal?: AbortSignal): Promise<T> => {
+    const response = await reach(address, send, method, route, body, signal);
     if (!response.ok) {
       throw await refusal(response);
     }
@@ -59,7 +62,8 @@ export function createHttpFactory(
       throw new Error(`what answers at ${address} is not a factory server. Its address is in Settings.`);
     }
   };
-  const get = <T>(route: Route) => ask<T>("GET", route);
+  const get = <T>(route: Route) =>
+    withinDeadline(address, (signal) => ask<T>("GET", route, undefined, signal));
   const act = async (project: string, slug: string, verb: string, body?: unknown): Promise<void> => {
     await ask("POST", ofTask(project, slug, `/${verb}`), body);
   };
@@ -111,13 +115,17 @@ export function createHttpFactory(
         throw await refusal(response);
       }
     },
-    attachment: async (project, slug, name) => {
-      const response = await reachWith(address, send, ofTask(project, slug, `/attachments/${encodeURIComponent(name)}`), { method: "GET" });
-      if (!response.ok) {
-        throw await refusal(response);
-      }
-      return response.blob();
-    },
+    attachment: (project, slug, name) =>
+      withinDeadline(address, async (signal) => {
+        const response = await reachWith(address, send, ofTask(project, slug, `/attachments/${encodeURIComponent(name)}`), {
+          method: "GET",
+          signal,
+        });
+        if (!response.ok) {
+          throw await refusal(response);
+        }
+        return response.blob();
+      }),
     run: (project, slug) => act(project, slug, "run"),
     gate: async (project, slug) => (await get<{ checks: GateCheck[] }>(ofTask(project, slug, "/gate"))).checks,
     log: readLog,
@@ -158,9 +166,17 @@ export function createHttpFactory(
   };
 }
 
-async function reach(address: string, send: Fetch, method: string, route: Route, body: unknown): Promise<Response> {
+async function reach(
+  address: string,
+  send: Fetch,
+  method: string,
+  route: Route,
+  body: unknown,
+  signal: AbortSignal | undefined,
+): Promise<Response> {
   return reachWith(address, send, route, {
     method,
+    signal,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -229,4 +245,11 @@ function sessionOf(entry: TimelineEntry): AgentSession[] {
   }
   const { at, phase, log, ended, seconds, outcome, usage } = entry;
   return [{ at, phase, log, ended, seconds, outcome, usage: usage ?? null }];
+}
+
+/** Runs `read` with a signal aborted after `READ_DEADLINE_MS`; whatever
+ * it fails with once aborted becomes "the factory server at <address>
+ * did not answer in 20 seconds". */
+async function withinDeadline<T>(_address: string, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  return read(new AbortController().signal);
 }

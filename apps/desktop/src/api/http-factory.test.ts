@@ -452,6 +452,7 @@ function fakeStream() {
         onopen: null,
         onerror: null,
         readyState: 1,
+        addEventListener: () => undefined,
         close: () => {
           state.closed += 1;
         },

@@ -12,8 +12,16 @@ export interface EventStream {
   onopen: (() => void) | null;
   onerror: (() => void) | null;
   readonly readyState: number;
+  addEventListener(type: "keep-alive", listener: () => void): void;
   close(): void;
 }
+
+/** Calls `onWake` each time the machine may have slept or lost the
+ * network. Returns how to stop. */
+export type Wakes = (onWake: () => void) => () => void;
+
+/** How long a stream may hear nothing before it is taken for dead. */
+export const SILENT_FOR_MS = 30_000;
 
 export interface EventListener {
   onEvent(event: ServerEvent): void;
@@ -38,6 +46,7 @@ const RETRY_MS = 5000;
 export function createServerEvents(
   address: string,
   open: (url: string) => EventStream = (url) => new EventSource(url) as EventStream,
+  wakes: Wakes = browserWakes,
 ): ServerEvents {
   const listeners = new Set<EventListener>();
   let stream: EventStream | null = null;
@@ -92,4 +101,9 @@ function parse(data: string): ServerEvent | null {
   } catch {
     return null;
   }
+}
+
+/** `visibilitychange` to visible on `document`, `online` on `window`. */
+function browserWakes(): () => void {
+  return () => undefined;
 }

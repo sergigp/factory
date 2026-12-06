@@ -3094,6 +3094,7 @@ fn heard(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> V
     events
         .lines()
         .map_while(Result::ok)
+        .filter(|line| line != "data: keep-alive")
         .filter_map(|line| line.strip_prefix("data: ").map(String::from))
         .take(count)
         .map(|data| serde_json::from_str(&data).unwrap())
@@ -3146,6 +3147,7 @@ fn next_data(
     events
         .lines()
         .map(Result::unwrap)
+        .filter(|line| line != "data: keep-alive")
         .filter_map(|line| line.strip_prefix("data: ").map(String::from))
         .take(count)
         .map(|data| serde_json::from_str(&data).unwrap())
