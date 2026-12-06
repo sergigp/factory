@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::phase::Phase;
 use super::phase_usage::PhaseUsage;
-use crate::domain::task_log::timeline::Timeline;
+use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
 
 /// What agents spent on a task, by the phase they worked in. Stored in
 /// `task.json` as `usage`; every bucket defaults to zero.
@@ -56,7 +56,24 @@ impl TaskUsage {
     /// Every session of the timeline: its usage's cost (none = 0) and its
     /// seconds (none = 0), in the phase its log's name says.
     pub fn from_timeline(timeline: &Timeline) -> Self {
-        Self::default()
+        timeline
+            .0
+            .iter()
+            .fold(Self::default(), |usage, entry| match entry {
+                TimelineEntry::Session {
+                    phase,
+                    seconds,
+                    usage: session,
+                    ..
+                } => usage.with_session(
+                    *phase,
+                    session.map_or(0, |session| session.cost_micros),
+                    seconds.unwrap_or(0),
+                ),
+                TimelineEntry::History(_)
+                | TimelineEntry::Gate { .. }
+                | TimelineEntry::RunFailed { .. } => usage,
+            })
     }
 
     /// Bucket by bucket.
@@ -75,7 +92,10 @@ impl TaskUsage {
 
 #[cfg(test)]
 mod tests {
+    use chrono::DateTime;
+
     use super::*;
+    use crate::domain::task_log::session_usage::SessionUsage;
 
     #[test]
     fn it_should_add_a_session_to_its_phase() {
@@ -127,6 +147,40 @@ mod tests {
         });
 
         assert_eq!(usage, TaskUsage::default());
+    }
+
+    #[test]
+    fn it_should_sum_every_session_of_a_timeline() {
+        let timeline = Timeline(vec![
+            session(Phase::Planning, Some(10), Some(5)),
+            session(Phase::Planning, None, Some(2)),
+            session(Phase::Revise, Some(4), None),
+        ]);
+
+        assert_eq!(
+            TaskUsage::from_timeline(&timeline),
+            TaskUsage {
+                planning: spent(10, 7),
+                review: spent(4, 0),
+                ..TaskUsage::default()
+            }
+        );
+    }
+
+    fn session(phase: Phase, cost_micros: Option<u64>, seconds: Option<u64>) -> TimelineEntry {
+        TimelineEntry::Session {
+            at: DateTime::UNIX_EPOCH,
+            phase,
+            log: "x.jsonl".to_string(),
+            ended: None,
+            seconds,
+            outcome: None,
+            usage: cost_micros.map(|cost_micros| SessionUsage {
+                cost_micros,
+                output_tokens: 0,
+                cache_write_tokens: 0,
+            }),
+        }
     }
 
     fn spent(cost_micros: u64, seconds: u64) -> PhaseUsage {

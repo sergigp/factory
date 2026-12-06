@@ -179,7 +179,10 @@ impl Task {
 
     /// Not a move.
     pub fn with_usage(self, usage: TaskUsage) -> Self {
-        self
+        Self {
+            usage: Some(usage),
+            ..self
+        }
     }
 
     /// Not a move: no history, no `updated_at`.

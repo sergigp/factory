@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
-use super::timeline_finder::TimelineFinder;
+use super::timeline_finder::{TimelineFinder, TimelineFinderApi};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task::task_usage::TaskUsage;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 
 pub struct TaskUsageRecorder {
@@ -28,10 +29,23 @@ pub trait TaskUsageRecorderApi: Send + Sync {
 
 impl TaskUsageRecorderApi for TaskUsageRecorder {
     fn unrecorded(&self) -> Result<Vec<TaskSlug>, TaskError> {
-        Ok(Vec::new())
+        Ok(self
+            .tasks
+            .list()?
+            .into_iter()
+            .filter(|task| task.usage.is_none())
+            .map(|task| task.slug)
+            .collect())
     }
 
     fn backfill(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
-        TaskFinder::new(self.tasks.clone()).find(slug)
+        let task = TaskFinder::new(self.tasks.clone()).find(slug)?;
+        if task.usage.is_some() {
+            return Ok(task);
+        }
+        let usage = TaskUsage::from_timeline(&self.timelines.find(slug)?);
+        let task = task.with_usage(usage);
+        self.tasks.save(&task)?;
+        Ok(task)
     }
 }
