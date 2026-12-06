@@ -1250,6 +1250,55 @@ fn it_should_attach_an_image_sent_as_its_bytes() {
 }
 
 #[test]
+fn it_should_detach_an_image_by_its_name() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+    let _: (u16, AttachmentView) = upload(
+        &server,
+        &dir,
+        "screenshot.png",
+        Some("image/png"),
+        &image(4),
+    );
+    let mut events = listen(&server);
+
+    let response = remove_image(&server, &dir, "01-screenshot.png");
+
+    assert_eq!(response, (200, attached_view(&dir, "01-screenshot.png", 4)));
+    assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
+    assert_eq!(next(&mut events, 1), vec![event(EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_fail_to_detach_past_the_backlog() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[Task {
+            phase: Phase::Planning,
+            ..some_task()
+        }],
+    );
+    let server = serve(api(&dir));
+
+    let response: (u16, ApiError) = remove_image(&server, &dir, "01-screenshot.png");
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new(
+                "illegal-move",
+                "cannot remove images from a task in planning"
+            )
+        )
+    );
+}
+
+#[test]
 fn it_should_attach_an_image_larger_than_a_json_body() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
@@ -3398,6 +3447,15 @@ fn upload<T: DeserializeOwned>(
 /// An image of `size` bytes.
 fn image(size: usize) -> Vec<u8> {
     vec![0x89; size]
+}
+
+fn remove_image<T: DeserializeOwned>(
+    server: &RunningServer,
+    dir: &TestFactoryDir,
+    name: &str,
+) -> (u16, T) {
+    let path = format!("/projects/-/tasks/add-due-dates/attachments/{name}");
+    answer(with(ureq::delete(&url(server, &path)), &here(dir)).call())
 }
 
 fn attached_view(dir: &TestFactoryDir, name: &str, bytes: u64) -> AttachmentView {

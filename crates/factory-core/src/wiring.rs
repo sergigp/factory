@@ -35,6 +35,7 @@ use crate::domain::services::task_attacher::TaskAttacher;
 use crate::domain::services::task_canceller::TaskCanceller;
 use crate::domain::services::task_closer::TaskCloser;
 use crate::domain::services::task_creator::TaskCreator;
+use crate::domain::services::task_detacher::TaskDetacher;
 use crate::domain::services::task_editor::TaskEditor;
 use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_lister::TaskLister;
@@ -123,6 +124,7 @@ pub struct Services {
     pub titler: TaskTitler,
     pub editor: TaskEditor,
     pub attacher: TaskAttacher,
+    pub detacher: TaskDetacher,
     pub attachment_finder: AttachmentFinder,
     pub watcher: PullRequestWatcher,
     pub comment_recorder: CommentRecorder,
@@ -358,6 +360,7 @@ impl Services {
             numberer: TaskNumberer::new(tasks.clone()),
             titler: TaskTitler::new(tasks.clone(), app_agent),
             attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),
+            detacher: TaskDetacher::new(tasks.clone(), attachments.clone()),
             attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),
             remover: TaskRemover::new(tasks),
             locks,

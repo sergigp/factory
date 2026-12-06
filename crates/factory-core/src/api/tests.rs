@@ -5976,6 +5976,110 @@ fn it_should_fail_to_attach_if_the_task_is_missing() {
 }
 
 #[test]
+fn it_should_detach_an_image_of_a_backlog_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let attachments = attachment_repository(&dir);
+    attached(&attachments, "a.png", MediaType::Png);
+    attached(&attachments, "b.jpg", MediaType::Jpeg);
+
+    let response = api(&dir).execute(&here(&dir), detach("01-a.png"));
+
+    assert_eq!(
+        response,
+        Ok(Reply::Attachment(AttachmentView {
+            name: "01-a.png".to_string(),
+            media_type: "image/png".to_string(),
+            bytes: 4,
+            path: attached_at(&dir, "01-a.png"),
+        }))
+    );
+    assert_eq!(
+        attachments.list(&slug()).unwrap(),
+        vec![attachment(2, "b", MediaType::Jpeg)]
+    );
+    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+}
+
+#[test]
+fn it_should_number_the_next_image_after_a_detach() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let attachments = attachment_repository(&dir);
+    attached(&attachments, "a.png", MediaType::Png);
+    attached(&attachments, "b.jpg", MediaType::Jpeg);
+    api(&dir).execute(&here(&dir), detach("01-a.png")).unwrap();
+
+    let response = api(&dir).execute(&here(&dir), attach("c.png", "image/png"));
+
+    assert_eq!(
+        response,
+        Ok(Reply::Attachment(AttachmentView {
+            name: "03-c.png".to_string(),
+            media_type: "image/png".to_string(),
+            bytes: 4,
+            path: attached_at(&dir, "03-c.png"),
+        }))
+    );
+}
+
+#[test]
+fn it_should_fail_to_detach_if_the_task_is_past_the_backlog() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Planning)]);
+    let attachments = attachment_repository(&dir);
+    attached(&attachments, "a.png", MediaType::Png);
+
+    let response = api(&dir).execute(&here(&dir), detach("01-a.png"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "illegal-move",
+            "cannot remove images from a task in planning"
+        ))
+    );
+    assert_eq!(
+        attachments.list(&slug()).unwrap(),
+        vec![attachment(1, "a", MediaType::Png)]
+    );
+}
+
+#[test]
+fn it_should_fail_to_detach_an_image_the_task_does_not_list() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+
+    let response = api(&dir).execute(&here(&dir), detach("../task.json"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "attachment-not-found",
+            "attachment '../task.json' not found for task 'add-due-dates'"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_to_detach_if_the_task_is_missing() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[]);
+
+    let response = api(&dir).execute(&here(&dir), detach("01-a.png"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+    );
+}
+
+#[test]
 fn it_should_fail_to_attach_if_it_is_not_an_image() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
@@ -6110,6 +6214,13 @@ fn attach(name: &str, media_type: &str) -> Command {
         name: name.to_string(),
         media_type: media_type.to_string(),
         content: image(),
+    }
+}
+
+fn detach(name: &str) -> Command {
+    Command::Detach {
+        task: task(),
+        name: name.to_string(),
     }
 }
 

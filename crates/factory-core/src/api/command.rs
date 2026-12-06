@@ -87,6 +87,8 @@ pub enum Command {
         media_type: String,
         content: Vec<u8>,
     },
+    /// Remove an image of a backlog task, by its name.
+    Detach { task: String, name: String },
 }
 
 impl Command {
@@ -110,6 +112,7 @@ impl Command {
             | Self::Title { task }
             | Self::Edit { task, .. }
             | Self::Attach { task, .. }
+            | Self::Detach { task, .. }
             | Self::Watch { task }
             | Self::Comment { task, .. }
             | Self::Route { task, .. }

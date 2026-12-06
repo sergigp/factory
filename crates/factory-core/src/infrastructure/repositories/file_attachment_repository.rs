@@ -20,6 +20,8 @@ pub trait AttachmentRepository: Send + Sync {
         content: &ImageBytes,
     ) -> anyhow::Result<()>;
     fn content(&self, slug: &TaskSlug, name: &AttachmentName) -> anyhow::Result<Vec<u8>>;
+    /// Deletes the image's file.
+    fn delete(&self, slug: &TaskSlug, name: &AttachmentName) -> anyhow::Result<()>;
 }
 
 /// Keeps a task's images in `tasks/<slug>/attachments/`.
@@ -74,6 +76,11 @@ impl AttachmentRepository for FileAttachmentRepository {
         let path = self.paths.attachments_dir(slug).join(name.as_str());
         fs::read(&path).with_context(|| format!("could not read {}", path.display()))
     }
+
+    fn delete(&self, slug: &TaskSlug, name: &AttachmentName) -> anyhow::Result<()> {
+        let path = self.paths.attachments_dir(slug).join(name.as_str());
+        fs::remove_file(&path).with_context(|| format!("could not delete {}", path.display()))
+    }
 }
 
 #[cfg(test)]
@@ -121,6 +128,23 @@ mod tests {
         let repository = FileAttachmentRepository::new(dir.paths());
 
         assert_eq!(repository.list(&slug()).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn it_should_delete_an_attachment() {
+        let dir = TestFactoryDir::new();
+        let repository = FileAttachmentRepository::new(dir.paths());
+        let gone = attachment(1, "a", MediaType::Png, 1);
+        let kept = attachment(2, "b", MediaType::Png, 1);
+        [&gone, &kept].iter().for_each(|attachment| {
+            repository
+                .insert(&slug(), attachment, &ImageBytes::new(vec![1]).unwrap())
+                .unwrap()
+        });
+
+        repository.delete(&slug(), &gone.name).unwrap();
+
+        assert_eq!(repository.list(&slug()).unwrap(), vec![kept]);
     }
 
     #[test]

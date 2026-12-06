@@ -37,6 +37,7 @@ use crate::domain::services::task_attacher::TaskAttacherApi;
 use crate::domain::services::task_canceller::TaskCancellerApi;
 use crate::domain::services::task_closer::TaskCloserApi;
 use crate::domain::services::task_creator::TaskCreatorApi;
+use crate::domain::services::task_detacher::TaskDetacherApi;
 use crate::domain::services::task_editor::TaskEditorApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::TaskListerApi;
@@ -136,6 +137,9 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
         Command::Title { task } => title(services, task),
         Command::Edit { task, description } => {
             on_task(services, task, |slug| edit(services, slug, description))
+        }
+        Command::Detach { task, name } => {
+            on_task(services, task, |slug| detach(services, slug, name))
         }
         Command::Attach {
             task,
@@ -392,6 +396,15 @@ fn attach(
     let media_type = MediaType::parse(&media_type)?;
     let content = ImageBytes::new(content)?;
     let attachment = services.attacher.attach(slug, &name, media_type, content)?;
+    Ok(AttachmentView::new(
+        attachment,
+        &services.paths.attachments_dir(slug),
+    ))
+}
+
+/// Answers `Reply::Attachment` with the removed image's view.
+fn detach(services: &Services, slug: &TaskSlug, name: String) -> Result<AttachmentView, ApiError> {
+    let attachment = services.detacher.detach(slug, &name)?;
     Ok(AttachmentView::new(
         attachment,
         &services.paths.attachments_dir(slug),

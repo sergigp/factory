@@ -182,6 +182,10 @@ impl Transport for HttpTransport {
                 INVALID_INPUT,
                 "only the factory server backfills usage",
             )),
+            Command::Detach { task, name } => {
+                let rest = format!("/attachments/{name}");
+                self.send::<AttachmentView>(self.on_task("DELETE", project, &task, &rest), NO_BODY)
+            }
             Command::Attach {
                 task,
                 name,
@@ -746,6 +750,45 @@ mod tests {
             configs.find().unwrap(),
             Some(FactoryConfig::initial(dir.paths().root()))
         );
+    }
+
+    #[test]
+    fn it_should_send_detach_as_a_delete_of_the_attachment() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        task_repository(&dir, &[some_task()]);
+        let server = serve(api(&dir));
+        transport(&server)
+            .execute(
+                &here(&dir),
+                Command::Attach {
+                    task: SLUG.to_string(),
+                    name: "a.png".to_string(),
+                    media_type: "image/png".to_string(),
+                    content: vec![1, 2, 3],
+                },
+            )
+            .unwrap();
+        let attached = dir.paths().attachments_dir(&slug()).join("01-a.png");
+
+        let response = transport(&server).execute(
+            &here(&dir),
+            Command::Detach {
+                task: SLUG.to_string(),
+                name: "01-a.png".to_string(),
+            },
+        );
+
+        assert_eq!(
+            response,
+            Ok(Reply::Attachment(AttachmentView {
+                name: "01-a.png".to_string(),
+                media_type: "image/png".to_string(),
+                bytes: 3,
+                path: attached.display().to_string(),
+            }))
+        );
+        assert!(!attached.exists());
     }
 
     #[test]
