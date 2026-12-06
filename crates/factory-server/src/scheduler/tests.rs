@@ -2316,6 +2316,41 @@ fn it_should_say_a_watch_that_only_leaves_the_task_waiting_for_approval() {
     );
 }
 
+#[tokio::test]
+async fn it_should_not_ask_for_a_pass_after_a_watch_that_leaves_the_task_to_a_person() {
+    let dir = TestFactoryDir::new();
+    let human = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: REVIEW_HEAD.to_string(),
+                reports: 0,
+                ..RouteBasis::default()
+            },
+        }),
+        waiting_for: Some(ReviewWait::Checks),
+        ..reviewing()
+    };
+    project(&dir, &[human]);
+    let scheduler = watching(
+        &dir,
+        EventBus::new(),
+        no_agents(),
+        Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            some_review(),
+        )),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+
+    scheduler.watch_pull_requests();
+
+    let woken = tokio::time::timeout(Duration::from_millis(50), scheduler.woken()).await;
+    assert!(woken.is_err());
+}
+
 #[test]
 fn it_should_say_a_run_whose_watch_leaves_the_task_waiting_on_a_human() {
     let dir = TestFactoryDir::new();

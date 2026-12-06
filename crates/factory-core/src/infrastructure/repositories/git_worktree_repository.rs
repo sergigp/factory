@@ -616,7 +616,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_say_a_push_refused_by_its_lease_stopped() {
+    fn it_should_tell_a_push_refused_by_its_lease_from_one_that_failed() {
         let (dir, origin) = with_origin();
         let repository = GitWorktreeRepository::new(dir.paths());
         let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
@@ -636,8 +636,11 @@ mod tests {
         commit_all(&path);
 
         let pushed = repository.push(&worktree());
+        std::fs::remove_dir_all(&origin).unwrap();
+        let unreachable = repository.push(&worktree());
 
-        assert_eq!(pushed.map_err(|e| e.is::<RebaseStopped>()), Err(true));
+        let stopped = |result: anyhow::Result<()>| result.map_err(|e| e.is::<RebaseStopped>());
+        assert_eq!([pushed, unreachable].map(stopped), [Err(true), Err(false)]);
     }
 
     /// A repository whose `origin` is a bare repository next to it, with
