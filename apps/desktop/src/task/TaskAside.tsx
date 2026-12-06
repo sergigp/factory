@@ -8,7 +8,7 @@ import { openInEditor } from "../app/open-outside";
 import { clock, fullTime, timeInPhase, useNow } from "../app/time";
 import { messageOf } from "../app/useBoard";
 import { MissingItems } from "../board/ProjectNotReady";
-import { OpenPullRequest, PublishedActions } from "./PullRequestActions";
+import { ApproveButton, OpenPullRequest, PublishedActions } from "./PullRequestActions";
 import { UsageSection } from "./UsageSection";
 import { agentStatus, moveTone, needOf, phaseEnteredAt, phaseLabel, reviewStatus, slugAndBranch, statusOf, type QueueEntry, type Tone } from "../board/task-text";
 import { isFailed, shortText, type ActivityItem } from "./activity";
@@ -114,9 +114,7 @@ export function TaskAside({
       {need === "approve" && (
         <Move tone={tone} title="Your move">
           <p>The pull request is green and needs a person's approval.</p>
-          <button type="button" className="button primary" onClick={() => app.act(() => factory.approve(app.project, task.slug))}>
-            Approve
-          </button>
+          <ApproveButton task={task} label="Approve" primary />
           <OpenPullRequest task={task} />
         </Move>
       )}

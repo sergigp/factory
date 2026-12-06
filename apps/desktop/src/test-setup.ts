@@ -3,6 +3,7 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { fakeFactory } from "./api/current-factory";
+import { forgetApprovals } from "./app/useApproval";
 import { resetFakeMermaid } from "./test-support/fake-mermaid";
 
 /** jsdom cannot lay out a diagram: the tests draw with a stand-in for `mermaid`. */
@@ -32,6 +33,7 @@ URL.revokeObjectURL = () => {};
 beforeEach(() => {
   fakeFactory?.reset();
   resetFakeMermaid();
+  forgetApprovals();
   localStorage.clear();
 });
 
