@@ -22,8 +22,8 @@
 
 ## End to end
 
-- [ ] `an archived task shows what its agents spent and took` (`e2e-tests/tests/archive.spec.js`): call `printResult` at the end of every session of `e2e-tests/fakes/agent.mjs` that does its phase's work (cost 1.5), then the test as design.md's Test Plan says.
-- [ ] `an archived task leaves the board and opens read-only from the archive` (`e2e-tests/tests/archive.spec.js`): updated for table rows and "✕ Cancelled".
+- [x] `an archived task shows what its agents spent and took` (`e2e-tests/tests/archive.spec.js`): call `printResult` at the end of every session of `e2e-tests/fakes/agent.mjs` that does its phase's work (cost 1.5), then the test as design.md's Test Plan says.
+- [x] `an archived task leaves the board and opens read-only from the archive` (`e2e-tests/tests/archive.spec.js`): updated for table rows and "✕ Cancelled".
 
 ## Documentation
 

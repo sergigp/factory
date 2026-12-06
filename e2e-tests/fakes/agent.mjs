@@ -238,6 +238,7 @@ if (behaviour !== 'nothing') {
     process.exit(2)
   }
   act()
+  printResult()
 }
 log(`ended ${phase} ${slug}`)
 
