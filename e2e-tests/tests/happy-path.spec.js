@@ -21,6 +21,9 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(notStarted.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
   await notStarted.getByRole('button', { name: 'Plan', exact: true }).click()
 
+  // The Activity column lists the task's moves.
+  await expect(page.getByRole('region', { name: 'Activity' }).getByRole('listitem').filter({ hasText: 'moved to' }).first()).toBeVisible()
+
   // The planner asks; the task waits on the human.
   const waiting = page.getByRole('region', { name: 'Needs you' })
   await expect(waiting.getByText(/^1 question from the planner/)).toBeVisible()

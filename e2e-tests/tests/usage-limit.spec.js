@@ -12,7 +12,7 @@ test('the factory waits for the usage limit and starts again when resumed', asyn
 
   // The task waits in the Queue for a free agent: the usage limit holds it there.
   const queue = page.getByRole('region', { name: 'Queue' })
-  await expect(queue.getByRole('button', { name: 'Add due dates' })).toBeVisible()
+  await expect(queue.getByRole('button', { name: 'Add due dates', exact: true })).toBeVisible()
   const history = factory.cli('history', 'add-due-dates')
   expect(history).toContain('agent started')
   expect(history).not.toContain('agent stalled')
