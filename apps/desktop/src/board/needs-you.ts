@@ -14,13 +14,20 @@ export type NeedsYouMove =
   | "retry"
   | "start-agent";
 
+export interface NeedsYouAction {
+  readonly move: NeedsYouMove;
+  readonly label: string;
+}
+
 export interface NeedsYouCard {
   /** "<why> · waiting <t>" or, for a failure, "<reason>[ (failed check: C)] · gave up <ago>". */
   readonly line: string;
   readonly failure: boolean;
   readonly longWait: boolean;
   /** The main move first, then at most one secondary, each with its button's label. */
-  readonly moves: readonly { readonly move: NeedsYouMove; readonly label: string }[];
+  readonly moves: readonly NeedsYouAction[];
+  readonly primary?: NeedsYouAction;
+  readonly secondary?: NeedsYouAction;
 }
 
 /** How long a task usually waits on a person in a phase, in hours; a longer wait is a warning. */

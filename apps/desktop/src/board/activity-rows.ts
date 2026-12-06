@@ -10,6 +10,10 @@ export const ACTIVITY_FILTERS: readonly { filter: ActivityFilter; label: string 
   { filter: "failures", label: "Failures" },
 ];
 
+export type ActivityWhat =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "move"; readonly from: Phase; readonly to: Phase };
+
 export interface ActivityRow {
   readonly at: string;
   /** The task's number; undefined while it has none. */
@@ -18,6 +22,7 @@ export interface ActivityRow {
   readonly title: string;
   /** A short text: the full notes live on the task screen. */
   readonly text: string;
+  readonly what?: ActivityWhat;
   /** The phase the entry is about, shown as a badge. */
   readonly phase: Phase;
 }

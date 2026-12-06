@@ -1,6 +1,6 @@
 ## Walking skeleton
 
-- [ ] Create every type and signature of design.md's `## Types & Signatures`, additively so every existing test still passes: `ui/TextLink.tsx` (a `<button type="button" className="link">` passing its props through, `tone="danger"` adding `danger`) and `ui/PhaseMove.tsx` (renders `phaseLabel(from) → phaseLabel(to)` in plain spans), unused yet; `ActivityWhat` and `ActivityRow.what` added beside `text` (`what` = `{ kind: "text", text }`); `NeedsYouAction`, `NeedsYouCard.primary` and `.secondary` added beside `moves` (`moves[0]`, `moves[1]`). `npm run typecheck` and `scripts/run-tests.sh --web` pass. Commit.
+- [x] Create every type and signature of design.md's `## Types & Signatures`, additively so every existing test still passes: `ui/TextLink.tsx` (a `<button type="button" className="link">` passing its props through, `tone="danger"` adding `danger`) and `ui/PhaseMove.tsx` (renders `phaseLabel(from) → phaseLabel(to)` in plain spans), unused yet; `ActivityWhat` and `ActivityRow.what` added beside `text` (`what` = `{ kind: "text", text }`); `NeedsYouAction`, `NeedsYouCard.primary` and `.secondary` added beside `moves` (`moves[0]`, `moves[1]`). `npm run typecheck` and `scripts/run-tests.sh --web` pass. Commit.
 
 ## Behaviour
 
