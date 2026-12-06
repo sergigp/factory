@@ -58,3 +58,8 @@ export function matchesFilter(activity: ActivityEntry, filter: ActivityFilter): 
       );
   }
 }
+
+/** The `before` that reads the page after the oldest entry shown: a millisecond later, so entries sharing its time are read again, not lost. */
+export function earlierPageBefore(oldest: ActivityEntry): string {
+  return new Date(Date.parse(oldest.entry.at) + 1).toISOString();
+}

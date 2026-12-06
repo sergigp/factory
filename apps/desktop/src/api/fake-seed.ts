@@ -254,7 +254,7 @@ export function seedProjects(now: Date): FakeProject[] {
       { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(30), "ready to merge", "review", "merging")] },
     ),
     seeded(
-      { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", updated_at: today(20) },
+      { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, updated_at: today(20) },
       { history: [entry(today(20), "closed", "review", "closed")] },
     ),
     seeded(

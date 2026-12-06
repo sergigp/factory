@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { factory } from "../api/current-factory";
 import type { ActivityEntry } from "../api/factory";
+import { earlierPageBefore } from "../board/activity-rows";
 import { coalesced } from "./coalesced";
 import { messageOf, type Loaded } from "./useBoard";
 
@@ -63,14 +64,18 @@ export function useActivity(project: string): ActivityFeed {
       return;
     }
     factory
-      .activity(project, { before: oldest.entry.at, limit: ACTIVITY_PAGE })
+      .activity(project, { before: earlierPageBefore(oldest), limit: ACTIVITY_PAGE })
       .then((older) => {
         pagedEarlier.current = true;
-        setFeed((before) => ({
-          project,
-          loaded: { status: "loaded", value: merged(before.loaded.status === "loaded" ? before.loaded.value : [], older) },
-          hasEarlier: older.length === ACTIVITY_PAGE,
-        }));
+        setFeed((before) => {
+          const shown = before.loaded.status === "loaded" ? before.loaded.value : [];
+          const keys = new Set(shown.map((each) => JSON.stringify(each)));
+          return {
+            project,
+            loaded: { status: "loaded", value: merged(shown, older) },
+            hasEarlier: older.length === ACTIVITY_PAGE && older.some((each) => !keys.has(JSON.stringify(each))),
+          };
+        });
       })
       .catch((error) => setFeed({ project, loaded: { status: "failed", message: messageOf(error) }, hasEarlier: false }));
   }, [project, feed]);

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ActivityEntry, TimelineEntry } from "../api/factory";
-import { ACTIVITY_FILTERS, activityRow, matchesFilter } from "./activity-rows";
+import { ACTIVITY_FILTERS, activityRow, earlierPageBefore, matchesFilter } from "./activity-rows";
 
 const AT = "2026-12-04T12:41:00Z";
 const entry = (timeline: TimelineEntry, title: string | null = "Dark theme"): ActivityEntry => ({ task: "dark-theme", title, entry: timeline });
@@ -58,4 +58,8 @@ it("should keep the entries each filter takes", () => {
     "phase-moves": ["move", "needsHuman", "planReady"],
     failures: ["gateFailed", "runFailed"],
   });
+});
+
+it("should read the earlier page from a millisecond after the oldest entry", () => {
+  expect(earlierPageBefore(entry({ kind: "run-failed", at: "2026-12-04T12:41:00.250Z", phase: "planning", message: "x" }))).toBe("2026-12-04T12:41:00.251Z");
 });

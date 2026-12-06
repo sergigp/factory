@@ -25,3 +25,14 @@ it("should leave out tasks closed before today", async () => {
   expect(sections.doneToday.map((task) => task.slug).sort()).toEqual(["pin-todos", "todo-reminders"]);
   expect(project.tasks.filter((task) => task.phase === "closed" || task.phase === "cancelled")).toHaveLength(7);
 });
+
+it("should say closed, not merged, for a pull request that was not merged", async () => {
+  const project = await boardProject("todo-cli");
+  const tasks = boardSections(project.tasks, "todo-cli", null, new Date()).doneToday.map((task) =>
+    task.slug === "pin-todos" ? { ...task, pull_request_status: { state: "closed" as const, review: "none" as const, up_to_date: true, checks: [] } } : task,
+  );
+  renderInApp(<DoneTodaySection tasks={tasks} />);
+
+  const row = screen.getAllByRole("listitem")[0]!;
+  expect(within(row).getByText("✓ closed · PR #41")).not.toHaveClass("merged");
+});

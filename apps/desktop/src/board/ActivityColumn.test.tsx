@@ -119,3 +119,28 @@ it("should load earlier activity", async () => {
   await waitFor(() => expect(feed()).toHaveLength(45));
   expect(screen.queryByRole("button", { name: "Earlier activity ▸" })).not.toBeInTheDocument();
 });
+
+it("should not lose the entries that share the oldest time when loading earlier activity", async () => {
+  const base = Date.UTC(2026, 11, 4, 12, 0);
+  const all: ActivityEntry[] = Array.from({ length: 40 }, (_, index) => {
+    const shared = index >= 29 && index <= 32;
+    return {
+      task: `task-${index}`,
+      title: `Task ${index}`,
+      entry: { kind: "run-failed" as const, at: new Date(shared ? base - 29 * 60_000 : base - index * 60_000).toISOString(), phase: "planning" as const, message: "no playbook" },
+    };
+  });
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) =>
+    all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50),
+  );
+  onTestFinished(() => spy.mockRestore());
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+  await userEvent.click(screen.getByRole("button", { name: "Earlier activity ▸" }));
+
+  await waitFor(() => expect(feed()).toHaveLength(40));
+  expect(spy).toHaveBeenLastCalledWith("todo-cli", { before: new Date(base - 29 * 60_000 + 1).toISOString(), limit: 30 });
+  expect(new Set(feed().map((item) => item.textContent)).size).toBe(40);
+  expect(screen.queryByRole("button", { name: "Earlier activity ▸" })).not.toBeInTheDocument();
+});
