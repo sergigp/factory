@@ -11,6 +11,7 @@ import { FilterChips } from "../ui/FilterChips";
 import { GroupedTable, type TableColumn } from "../ui/GroupedTable";
 import { OutcomeBadge } from "../ui/OutcomeBadge";
 import { SearchField } from "../ui/SearchField";
+import { TextLink } from "../ui/TextLink";
 import { ArchiveAside } from "./ArchiveAside";
 import { archiveGroups, archivedHeading, closedDate, groupHeading } from "./archive-groups";
 import { tookText } from "./archive-text";
@@ -128,9 +129,9 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
               )}
               {loaded.value.more && (
                 <div className="actions">
-                  <button type="button" className="link" disabled={loadingMore} onClick={loadMore}>
+                  <TextLink disabled={loadingMore} onClick={loadMore}>
                     Load older tasks
-                  </button>
+                  </TextLink>
                 </div>
               )}
             </>
