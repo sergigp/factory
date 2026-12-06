@@ -10,6 +10,9 @@
 - Out of scope: "Stop agent" (no call stops only the agent), renaming the title, Screenshots, draft tasks, "You added <image>" history lines (attaching records none), a per-file Changes list (only counts exist).
 - Assumed: several open questions stack in one card with one send ("questions 7–9"); "All activity ▸" opens an Activity document under Agents; the live tail shows the board's 5 lines, not 6; "Saved" is grey, not green (green is only for a live agent); the backlog has no document list; route and "Copy into a new task" sit in Actions; Specs holds every plan file but proposal, design and tasks; the Needs you card's "asked … ago" is the task's `updated_at` (questions carry no time).
 - Risks: a large rewrite of `TaskScreen.test.tsx`, `TaskAside.test.tsx` and 8 e2e specs; autosave edits re-run the title agent once per save (accepted with Q2).
+- Decided while building: `asideStatus` also takes `readiness` and `queued` (not just `task, need, created, now`), as the muted status sentence is `statusOf`'s, which needs both.
+- Decided while building: the fake's task detail carries `plan_progress` like the factory's, so the running card shows progress on the fake board.
+- Decided while building: in the backlog, "All activity ▸" and "Detail ▸" replace the request with that document, as the specs say both select it and there is no list; leaving and reopening the task shows the request again.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams

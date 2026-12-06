@@ -29,12 +29,12 @@
 
 ## End to end
 
-- [ ] `a backlog request is edited in place and its images removed` (`e2e-tests/tests/request-editor.spec.js`), as design.md's Test Plan says.
-- [ ] Move `attachments.spec.js`, `build-progress.spec.js`, `findings.spec.js`, `happy-path.spec.js`, `live-updates.spec.js`, `plan-viewer.spec.js`, `refusals.spec.js`, `review.spec.js` and `titles.spec.js` (`e2e-tests/tests/`) to the new locators (documents list buttons and their card instead of tabs and tab panels, the Needs you card, "All activity ▸", "Phases", the request editor), keeping every flow's assertions.
+- [x] `a backlog request is edited in place and its images removed` (`e2e-tests/tests/request-editor.spec.js`), as design.md's Test Plan says.
+- [x] Move `attachments.spec.js`, `build-progress.spec.js`, `findings.spec.js`, `happy-path.spec.js`, `live-updates.spec.js`, `plan-viewer.spec.js`, `refusals.spec.js`, `review.spec.js` and `titles.spec.js` (`e2e-tests/tests/`) to the new locators (documents list buttons and their card instead of tabs and tab panels, the Needs you card, "All activity ▸", "Phases", the request editor), keeping every flow's assertions.
 
 ## Documentation
 
-- [ ] `docs/desktop-app.md`: the task screen's state card, documents and fact side, the backlog request editor; `docs/server.md`: `DELETE …/attachments/{name}`.
+- [x] `docs/desktop-app.md`: the task screen's state card, documents and fact side, the backlog request editor; `docs/server.md`: `DELETE …/attachments/{name}`.
 
 ## Verification
 

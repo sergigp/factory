@@ -657,7 +657,7 @@ it("should list the timeline in sessions and logs", async () => {
   expect(await within(shownDocument("Sessions and logs")).findByRole("list", { name: "Timeline" })).toBeInTheDocument();
 });
 
-it("should list the activity of a task by day", async () => {
+it("should list the activity by day", async () => {
   vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
   onTestFinished(() => {
     vi.useRealTimers();
