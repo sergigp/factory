@@ -467,17 +467,17 @@ textarea.input {
 .badge-closed { color: var(--phase-closed-text); background: var(--phase-closed-ground); }
 .badge-cancelled { color: var(--phase-cancelled-text); background: var(--phase-cancelled-ground); }
 
-.phase-backlog { color: var(--phase-backlog-text); }
-.phase-planning { color: var(--phase-planning-text); }
-.phase-ready-to-build { color: var(--phase-ready-to-build-text); }
-.phase-building { color: var(--phase-building-text); }
-.phase-verification { color: var(--phase-verification-text); }
-.phase-publishing { color: var(--phase-publishing-text); }
-.phase-review { color: var(--phase-review-text); }
-.phase-revise { color: var(--phase-revise-text); }
-.phase-merging { color: var(--phase-merging-text); }
-.phase-closed { color: var(--phase-closed-text); }
-.phase-cancelled { color: var(--phase-cancelled-text); }
+.phase-text-backlog { color: var(--phase-backlog-text); }
+.phase-text-planning { color: var(--phase-planning-text); }
+.phase-text-ready-to-build { color: var(--phase-ready-to-build-text); }
+.phase-text-building { color: var(--phase-building-text); }
+.phase-text-verification { color: var(--phase-verification-text); }
+.phase-text-publishing { color: var(--phase-publishing-text); }
+.phase-text-review { color: var(--phase-review-text); }
+.phase-text-revise { color: var(--phase-revise-text); }
+.phase-text-merging { color: var(--phase-merging-text); }
+.phase-text-closed { color: var(--phase-closed-text); }
+.phase-text-cancelled { color: var(--phase-cancelled-text); }
 
 .tag {
   flex: none;
@@ -961,32 +961,17 @@ textarea.input {
   border-bottom: 1px solid var(--border-soft);
 }
 
+/* One line: time, number, phase and what happened, cut with "…". */
 .feed-row {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: baseline;
+  gap: var(--space-2);
   width: 100%;
   padding: var(--space-2) 0;
   font-weight: var(--weight-regular);
   text-align: left;
   background: none;
   border: 0;
-}
-
-.feed-head,
-.feed-detail {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.feed-head > *,
-.feed-detail > .feed-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .feed .feed-time {
@@ -1001,17 +986,13 @@ textarea.input {
   color: var(--text-muted);
 }
 
-.feed .feed-title {
-  flex: 1 1 auto;
-}
-
-.feed-detail .badge {
-  flex: none;
-}
-
 .feed .feed-text {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The Claude usage widget */

@@ -18,13 +18,12 @@ export interface ActivityRow {
   readonly at: string;
   /** The task's number; undefined while it has none. */
   readonly number: number | undefined;
-  /** The task's title, or its slug. */
+  /** The task's title, or its slug: the row's tooltip, never shown in the row. */
   readonly title: string;
-  /** A short text: the full notes live on the task screen. */
-  readonly text: string;
-  readonly what?: ActivityWhat;
   /** The phase the entry is about, shown as a badge. */
   readonly phase: Phase;
+  /** What happened, short: the full notes live on the task screen. */
+  readonly what: ActivityWhat;
 }
 
 /** The history events that leave a task waiting on the human. */
@@ -35,37 +34,44 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
   const base = { at: entry.at, number: activity.number ?? undefined, title: activity.title ?? activity.task };
   switch (entry.kind) {
     case "history":
-      return { ...base, text: historyText(entry), phase: entry.to };
+      return { ...base, what: historyWhat(entry), phase: entry.to };
     case "session":
-      return { ...base, text: "Agent started", phase: entry.phase };
+      return { ...base, what: said("Agent started"), phase: entry.phase };
     case "gate":
-      return { ...base, text: entry.passed ? "Checks passed" : "Checks failed", phase: entry.phase };
+      return { ...base, what: said(entry.passed ? "Checks passed" : "Checks failed"), phase: entry.phase };
     case "run-failed":
-      return { ...base, text: `Run failed: ${entry.message}`, phase: entry.phase };
+      return { ...base, what: said(`Run failed: ${entry.message}`), phase: entry.phase };
   }
 }
 
-/** What a history entry says in a row: never its note, but how many questions or findings wait. */
-function historyText(entry: Extract<ActivityEntry["entry"], { kind: "history" }>): string {
-  if (entry.to === "closed") {
-    return "Closed";
-  }
-  if (entry.to === "cancelled") {
-    return "Cancelled";
-  }
+function said(text: string): ActivityWhat {
+  return { kind: "text", text };
+}
+
+/** What a history entry says in a row: never its note, but how many questions or findings wait, or where the task went. */
+function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>): ActivityWhat {
   switch (entry.event) {
     case "needs-human":
-      return stoppedText(entry.note);
+      return said(stoppedText(entry.note));
     case "reported plan-gap":
-      return "Found a gap in the plan";
+      return said("Found a gap in the plan");
     case "plan-gap":
-      return "Back for a gap in the plan";
+      return said("Back for a gap in the plan");
     case "round cap reached":
-      return "Too many rounds: stopped for you";
+      return said("Too many rounds: stopped for you");
     case "gate failed":
-      return "Checks failed";
+      return said("Checks failed");
   }
-  return entry.from !== entry.to ? "Moved here" : historySentence({ ...entry, note: null }).replace(/\.$/, "");
+  if (entry.from !== entry.to) {
+    return { kind: "move", from: entry.from, to: entry.to };
+  }
+  if (entry.to === "closed") {
+    return said("Closed");
+  }
+  if (entry.to === "cancelled") {
+    return said("Cancelled");
+  }
+  return said(historySentence({ ...entry, note: null }).replace(/\.$/, ""));
 }
 
 /** "2 questions for you", "7 findings need your decision", or "Stopped for you". */

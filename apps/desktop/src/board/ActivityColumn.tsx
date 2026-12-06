@@ -4,6 +4,7 @@ import { timeOfDay } from "../app/time";
 import { useActivity } from "../app/useActivity";
 import { ACTIVITY_FILTERS, activityRow, matchesFilter, type ActivityFilter } from "./activity-rows";
 import { PhaseBadge } from "../ui/PhaseBadge";
+import { PhaseMove } from "../ui/PhaseMove";
 import { TextLink } from "../ui/TextLink";
 
 /** The project's activity, newest first, with its filters and "Earlier activity ▸". */
@@ -36,20 +37,15 @@ export function ActivityColumn({ project }: { project: string }) {
             const row = activityRow(entry);
             return (
               <li key={JSON.stringify(entry)}>
-                <button type="button" className="feed-row" onClick={() => app.go({ name: "task", slug: entry.task })}>
-                  <span className="feed-head">
-                    <span className="feed-time">{timeOfDay(row.at)}</span>{" "}
-                    {row.number !== undefined && (
-                      <>
-                        <span className="feed-number">#{row.number}</span>{" "}
-                      </>
-                    )}
-                    <span className="feed-title">{row.title}</span>
-                  </span>{" "}
-                  <span className="feed-detail">
-                    <PhaseBadge phase={row.phase} />{" "}
-                    <span className="feed-text">{row.text}</span>
-                  </span>
+                <button type="button" className="feed-row" title={row.title} onClick={() => app.go({ name: "task", slug: entry.task })}>
+                  <span className="feed-time">{timeOfDay(row.at)}</span>{" "}
+                  {row.number !== undefined && (
+                    <>
+                      <span className="feed-number">#{row.number}</span>{" "}
+                    </>
+                  )}
+                  <PhaseBadge phase={row.phase} />{" "}
+                  <span className="feed-text">{row.what.kind === "move" ? <PhaseMove from={row.what.from} to={row.what.to} /> : row.what.text}</span>
                 </button>
               </li>
             );
