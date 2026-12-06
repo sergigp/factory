@@ -13,6 +13,7 @@
 - New/changed types: `TextLink`, `PhaseMove`, `ActivityWhat`, `ActivityRow`, `NeedsYouCard`, `NeedsYouAction`; removed `agentsAtWork`, `endedText`. No storage, API or CLI change. Out of scope: the CLI's and server's own time formats, Archive layout, new tokens.
 - Assumptions: backlog tasks are the design's "drafts"; the task screen's details show the PR as a `PullRequestLink` (its spec already said so) while its move-box "Open pull request" buttons stay buttons. Risks: only a real browser proves colours and link looks (headless checks below); spacing may shift by a few px where no token matches.
 - Decided while building: the task screen's "Phase" label is a `PhaseBadge` in its phase's colours (as the brief, proposal and tasks say), not the tone pill; the standing `desktop-task-screen` requirement "Phase beside the task" still says "coloured by the tone" and this change has no delta for it.
+- Decided in verification: Done today's "Merged" label shows only for a closed task (`phase === "closed" && wasMerged`) in its own `.merged-label` class, not on `wasMerged` alone with `.label`, so a cancelled task stays badge-only as its spec says.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Types & Signatures
@@ -89,7 +90,7 @@ Needs you card:
 2. render `<PhaseBadge>`, title, line, `<button className="button primary">` for `primary`, `<TextLink>` for `secondary` → `makeMove(app, task, move)`
 
 Done today row:
-1. `DoneTodaySection({ tasks })` → per task: `<PhaseBadge>`, `<TaskTitle>`, `wasMerged(task) && <span className="label">Merged</span>`, `<PullRequestLink url={task.pull_request_url} />`, `timeOfDay(task.updated_at)`
+1. `DoneTodaySection({ tasks })` → per task: `<PhaseBadge>`, `<TaskTitle>`, `task.phase === "closed" && wasMerged(task) && <span className="merged-label">Merged</span>`, `<PullRequestLink url={task.pull_request_url} />`, `timeOfDay(task.updated_at)`
 
 ## Test Plan
 
