@@ -26,10 +26,10 @@ test('an archived task leaves the board and opens read-only from the archive', a
   await page.getByRole('button', { name: 'Copy into a new task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New task' })
   await expect(dialog.getByRole('textbox', { name: 'What do you want?' })).toHaveValue('Sync todos with a remote server')
-  await dialog.getByRole('textbox', { name: /Short name/ }).fill('remote-sync-again')
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
 
   await expect(dialog).toBeHidden()
+  expect(factory.status('sync-todos-remote-server')).toMatchObject({ phase: 'backlog' })
   await page.getByRole('button', { name: 'Archive' }).click()
   await page.getByRole('button', { name: 'Board' }).click()
   const notStarted = page.getByRole('region', { name: 'Not started' })

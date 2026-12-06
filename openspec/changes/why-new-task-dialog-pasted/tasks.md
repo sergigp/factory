@@ -17,11 +17,11 @@
 
 ## End to end
 
-- [ ] `attachments.spec.js`: no Short name; the picked image is referenced in the description; the task is added as `add-due-dates-tasks` (no image words) and its stored description references `01-screenshot.png`.
-- [ ] `refusals.spec.js`: adding "Add due dates" while `add-due-dates` exists adds `add-due-dates-2`, replacing the taken-short-name step.
-- [ ] `archive.spec.js`: copy of `remote-sync` added with no Short name as `sync-todos-remote-server`, named from its words.
-- [ ] `happy-path.spec.js`: drop the Short name fill and use the derived slug.
-- [ ] `titles.spec.js`: drop the Short name fill and use the derived slug.
+- [x] `attachments.spec.js`: no Short name; the picked image is referenced in the description; the task is added as `add-due-dates-tasks` (no image words) and its stored description references `01-screenshot.png`.
+- [x] `refusals.spec.js`: adding "Add due dates" while `add-due-dates` exists adds `add-due-dates-2`, replacing the taken-short-name step.
+- [x] `archive.spec.js`: copy of `remote-sync` added with no Short name as `sync-todos-remote-server`, named from its words.
+- [x] `happy-path.spec.js`: drop the Short name fill and use the derived slug.
+- [x] `titles.spec.js`: drop the Short name fill and use the derived slug.
 
 ## Verification
 

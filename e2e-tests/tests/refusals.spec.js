@@ -83,19 +83,16 @@ test('a task whose worktree has uncommitted work is only cancelled once the user
   expect(factory.status('add-due-dates')).toMatchObject({ phase: 'cancelled', worktree: null })
 })
 
-test('a short name that is taken is refused in the new task dialog', async ({ page, factory }) => {
+test('a task whose derived name is taken is added under the next free name', async ({ page, factory }) => {
   factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
   await page.goto('/')
 
   await page.getByRole('button', { name: 'New task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New task' })
-  await dialog.getByLabel('What do you want?').fill('Add due dates, again')
-  await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
+  await dialog.getByLabel('What do you want?').fill('Add due dates')
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('A task with that short name already exists. Pick another name.')
 
-  await dialog.getByLabel('Short name (optional)').fill('add-due-dates-again')
-  await dialog.getByRole('button', { name: 'Add to backlog' }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('region', { name: 'Not started' }).getByRole('button', { name: 'Add due dates, again' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Not started' }).getByRole('button', { name: /Add due dates/ })).toHaveCount(2)
+  expect(factory.status('add-due-dates-2')).toMatchObject({ phase: 'backlog', description: 'Add due dates' })
 })

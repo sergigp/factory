@@ -22,11 +22,13 @@ test('images added with a task, an answer and feedback reach its agent and its p
   await page.getByRole('button', { name: 'Add the first task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New task' })
   await dialog.getByLabel('What do you want?').fill('Add due dates to tasks')
-  await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
   await dialog.getByLabel('Add images').setInputFiles(png('screenshot.png'))
   await expect(dialog.getByRole('img', { name: 'screenshot.png' })).toBeVisible()
+  await expect(dialog.getByLabel('What do you want?')).toHaveValue('Add due dates to tasks\n![screenshot](screenshot.png)\n')
   await dialog.getByRole('button', { name: 'Add and start planning' }).click()
   await expect(dialog).toBeHidden()
+  // Named from its words; its description points at the stored image.
+  expect(factory.status('add-due-dates-tasks').description).toBe('Add due dates to tasks\n![screenshot](01-screenshot.png)')
 
   // The planner asks; the answer goes with an image.
   const waiting = page.getByRole('region', { name: 'Needs you' })
@@ -58,7 +60,7 @@ test('images added with a task, an answer and feedback reach its agent and its p
   await images.getByRole('button', { name: 'Open 01-screenshot.png' }).click()
   await expect(page.getByRole('dialog', { name: '01-screenshot.png' }).getByRole('img', { name: '01-screenshot.png' })).toBeVisible()
 
-  const attachments = factory.status('add-due-dates').attachments
+  const attachments = factory.status('add-due-dates-tasks').attachments
   expect(attachments.map((attachment) => [attachment.name, attachment.media_type, existsSync(attachment.path)])).toEqual([
     ['01-screenshot.png', 'image/png', true],
     ['02-mockup.png', 'image/png', true],
