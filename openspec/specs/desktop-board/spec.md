@@ -24,7 +24,7 @@ In place of the board the app SHALL show "Loading…" while loading, "Could not 
 - **THEN** the app tells the user to run `factory init` in a repository, with a Settings button
 
 ### Requirement: Top bar
-The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold, then the agents at work (see "Agents at work in the top bar"); on the right the project menu, an "Archive" link, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, a count or a link for cancelled tasks, nor the Claude usage (the sidebar shows it, see `desktop-claude-usage`). The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
+The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold; on the right the project menu, an "Archive" link, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, the agents at work, a count or a link for cancelled tasks, nor the Claude usage (the sidebar shows it, see `desktop-claude-usage`). The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
 
 #### Scenario: Project menu on a narrow screen
 - **WHEN** the user opens the project menu on a screen 600px wide or narrower
@@ -36,11 +36,11 @@ The board's top bar SHALL show, on the left, "<n> need you · <n> agents running
 
 #### Scenario: Nothing in progress
 - **WHEN** a project has tasks but no agent is at work in any project
-- **THEN** the top bar shows "0 agents running" and "No agent at work"
+- **THEN** the top bar shows "0 agents running" and no "No agent at work"
 
 #### Scenario: Layout
 - **WHEN** the board of a project is shown, an agent is at work and the Claude usage is known
-- **THEN** the top bar has no "Factory" brand, no Queue button and no "Claude usage", starts with the counts and the agents at work, and ends with the project menu, "Archive", "Settings" and "+ New task", in that order
+- **THEN** the top bar has no "Factory" brand, no Queue button, no "Agents at work" list and no "Claude usage", starts with the counts, and ends with the project menu, "Archive", "Settings" and "+ New task", in that order
 
 #### Scenario: Queue button
 - **WHEN** three tasks of two projects wait in the scheduler's queue, one of them of the project on screen
@@ -129,14 +129,18 @@ The app SHALL say where a task stands in one line according to its need. When th
 
 #### Scenario: Agent at work for a while
 - **WHEN** an agent builds a task whose `phase_clock` is `{ "seconds": 600, "since": <55 minutes ago> }`
-- **THEN** its status reads "Agent is building · 1 h 05 min"
+- **THEN** its status reads "Agent is building · 1 h 5 m"
 
 #### Scenario: Phase time stopped while waiting on you
 - **WHEN** a verification task waits on 2 findings and its `phase_clock` is `{ "seconds": 2400, "since": null }`
-- **THEN** its status reads "Waiting on you: 2 findings to decide · 40 min", whatever the time
+- **THEN** its status reads "Waiting on you: 2 findings to decide · 40 m", whatever the time
 
 ### Requirement: Relative times
-The app SHALL say a past time as "just now" under a minute, "<n> min ago" under an hour, "<n> h ago" under a day, and otherwise "<day> <short month>" (en-GB), refreshing every 30 seconds.
+The app SHALL say a past time as "just now" under a minute, "<n> m ago" under an hour, "<n> h ago" under a day, and otherwise "<day> <short month>" (en-GB), refreshing every 30 seconds.
+
+#### Scenario: Minutes
+- **WHEN** a building task gave up 20 minutes ago
+- **THEN** its Needs you card says "gave up 20 m ago"
 
 #### Scenario: Hours
 - **WHEN** a backlog task was added 3 hours and 10 minutes ago
@@ -219,11 +223,15 @@ When the project on screen is not ready (see `project-readiness`), the board SHA
 - **THEN** the notice disappears without the user doing anything
 
 ### Requirement: Elapsed time
-The app SHALL say for how long something has lasted as "<1 min" under a minute, "<n> min" under an hour and "<h> h <mm> min" otherwise, minutes padded to two digits, refreshed every 30 seconds. A time that is not known SHALL be left out of the text that would say it. A phase time is not known when `phase_clock` is null, missing from the task's JSON (a factory server older than the field) or its `since` is not a valid time; an agent's start is not known when `agent_started_at` is null, missing or not a valid time. The app SHALL never show "NaN".
+The app SHALL say for how long something has lasted as "<1 m" under a minute, "<n> m" under an hour and "<h> h <m> m" otherwise, minutes not padded, refreshed every 30 seconds. A time that is not known SHALL be left out of the text that would say it. A phase time is not known when `phase_clock` is null, missing from the task's JSON (a factory server older than the field) or its `since` is not a valid time; an agent's start is not known when `agent_started_at` is null, missing or not a valid time. The app SHALL never show "NaN".
 
 #### Scenario: Over an hour
 - **WHEN** an agent started 1 hour and 5 minutes ago
-- **THEN** its elapsed time reads "1 h 05 min"
+- **THEN** its elapsed time reads "1 h 5 m"
+
+#### Scenario: Under a minute
+- **WHEN** an agent started 20 seconds ago
+- **THEN** its elapsed time reads "<1 m"
 
 #### Scenario: Start not known
 - **WHEN** an agent runs a building task whose `phase_clock` is null
@@ -282,21 +290,6 @@ The New task dialog SHALL take images on its description (see "Picking images").
 - **WHEN** the add succeeds and the factory refuses an image
 - **THEN** the refusal is shown, the dialog says "Added to the backlog as <slug>. Not every image was attached.", planning is not started, and "Start planning" only plans the task added
 
-### Requirement: Agents at work in the top bar
-The top bar SHALL list each task of every project that has an agent running, oldest agent start first, as "<title> · <phase> · <elapsed>", the title as the card says it, the phase as "planning", "building", "verifying" or "publishing", and the elapsed time since `agent_started_at` (see "Elapsed time"), left out when not known. A task of another project than the one on screen SHALL be prefixed with "<project>: ". With no agent at work the top bar SHALL show "No agent at work".
-
-#### Scenario: Two agents
-- **WHEN** the board shows `todo-cli`, an agent has been building `todo-cli`'s "Queue fix" for 12 minutes and an agent has been planning `yarrtube`'s "Fix dates" for 3 minutes
-- **THEN** the top bar shows "Queue fix · building · 12 min" then "yarrtube: Fix dates · planning · 3 min"
-
-#### Scenario: Start not known
-- **WHEN** an agent is verifying "Queue fix" and its `agent_started_at` is null
-- **THEN** the top bar shows "Queue fix · verifying"
-
-#### Scenario: Nobody at work
-- **WHEN** no task of any project has an agent running
-- **THEN** the top bar shows "No agent at work"
-
 ### Requirement: Board follows the scheduler while agents work
 While the scheduler's status lists any task at work, the app SHALL read the scheduler's status again every 5 seconds, on top of reading it whenever the factory changes, so the Claude usage moves while agents work. When none is at work, it SHALL stop reading it on a timer.
 
@@ -344,3 +337,25 @@ Every screen SHALL use one look: the Inter font shipped with the app, the colour
 #### Scenario: Regular titles
 - **WHEN** the board shows a task row in any section
 - **THEN** its title is in regular weight and the section's header in bold
+
+### Requirement: Text links
+Every text link of the board, the task screen and the Archive (pull request links, "Open task", "Full log", "See what failed", "Open PR #<n> ↗", "Review plan", "Earlier activity ▸", "Whole queue", "Archive", "Settings", …) SHALL look the same: the link colour, 12px, regular weight, no underline until hovered, the same spacing. A link that cancels or removes something SHALL be in the failure red instead.
+
+#### Scenario: Danger link
+- **WHEN** the task screen shows "Cancel task"
+- **THEN** it is in the failure red, 12px, regular weight and not underlined until hovered
+
+#### Scenario: Pull request link
+- **WHEN** the board shows "PR #53 ↗" in Pull requests and in Done today
+- **THEN** both are in the link colour, 12px, regular weight and not underlined, and are underlined while hovered
+
+#### Scenario: Links alike
+- **WHEN** the board shows "Open task" and "Full log" on a Running card, "Earlier activity ▸" under Activity and "Whole queue" in the Queue header
+- **THEN** each has the same colour, size, weight and underline as "PR #53 ↗"
+
+### Requirement: Design tokens only
+Outside the design library, every colour, type size, font weight, radius, shadow and spacing the app draws SHALL come from the design library's tokens. Spacing of 1 or 2 px (hairline offsets) MAY stay as it is.
+
+#### Scenario: A new rule
+- **WHEN** a style outside the design library sets a colour, a font size, a weight, a radius, a shadow or a padding, margin or gap above 2 px by value
+- **THEN** the desktop app's tests fail and name the rule
