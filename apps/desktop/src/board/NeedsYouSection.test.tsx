@@ -82,6 +82,17 @@ it("should let approve be clicked again after a refusal", async () => {
   expect(await screen.findByRole("button", { name: "Approve and merge" })).toBeEnabled();
 });
 
+it("should let approve be clicked again once the task changed", async () => {
+  const task = await boardTask("todo-templates");
+  const { rerender } = renderInApp(<NeedsYouSection tasks={[task]} readiness={READY} elsewhere={[]} onProject={() => undefined} />);
+  await userEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
+  await screen.findByRole("button", { name: "Approved, merging soon" });
+
+  rerender(<NeedsYouSection tasks={[{ ...task, updated_at: new Date().toISOString() }]} readiness={READY} elsewhere={[]} onProject={() => undefined} />);
+
+  expect(screen.getByRole("button", { name: "Approve and merge" })).toBeEnabled();
+});
+
 it("should open the pull request of a review waiting for approval", async () => {
   const window = fakeDesktopWindow();
   await renderCards(["todo-templates"]);
