@@ -2464,12 +2464,14 @@ mod tests {
     }
 
     /// The task merged by the factory with `method`, its worktree gone.
+    /// Merged by the factory: the task shows its pull request merged,
+    /// whatever the watch read before merging.
     fn merged(task: Task, note: &str, method: &str) -> Task {
         Task {
             phase: Phase::Closed,
             worktree_path: None,
             ..after(
-                ready(task, note),
+                ready(task, note).with_pull_request_state(PullRequestState::Merged),
                 "merged",
                 Phase::Merging,
                 Phase::Closed,

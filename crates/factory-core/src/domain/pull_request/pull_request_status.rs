@@ -24,4 +24,10 @@ impl PullRequestStatus {
             checks: review.check_runs.clone(),
         }
     }
+
+    /// The same pull request, now in `state`: the factory merged or closed
+    /// it itself, after the watch read it.
+    pub fn in_state(self, state: PullRequestState) -> Self {
+        Self { state, ..self }
+    }
 }
