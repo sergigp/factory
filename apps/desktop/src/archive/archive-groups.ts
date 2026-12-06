@@ -1,4 +1,6 @@
 import type { ArchiveOutcome, ArchivedTask } from "../api/factory";
+import { count } from "../board/task-text";
+import { wholeDollars } from "./archive-text";
 
 export interface ArchiveGroup {
   readonly heading: string;
@@ -7,22 +9,22 @@ export interface ArchiveGroup {
   readonly costUsd: number;
 }
 
-/** "This week" (since Monday), "Last week", then "<Month> <year>", by local `closed_at`, newest first, empty ones left out. */
+/** "This week" (since Monday), "Last week", then "<Month>" this year and "<Month> <year>" before, by local `closed_at`, newest first, empty ones left out. */
 export function archiveGroups(tasks: readonly ArchivedTask[], now: Date): readonly ArchiveGroup[] {
   const thisWeek = mondayOf(now);
   const lastWeek = thisWeek - WEEK_MS;
   const groups = new Map<string, ArchivedTask[]>();
   for (const task of [...tasks].sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at))) {
     const closed = new Date(task.closed_at);
-    const heading = headingOf(closed, thisWeek, lastWeek);
+    const heading = headingOf(closed, now, thisWeek, lastWeek);
     groups.set(heading, [...(groups.get(heading) ?? []), task]);
   }
-  return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped, costUsd: 0 }));
+  return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped, costUsd: summedCost(grouped) }));
 }
 
 /** "This week · 6 tasks · $164". */
 export function groupHeading(group: ArchiveGroup): string {
-  return group.heading;
+  return `${group.heading} · ${count(group.tasks.length, "task")} · ${wholeDollars(group.costUsd)}`;
 }
 
 /** "✓ Merged" | "✕ Cancelled" | "✕ PR closed". */
@@ -51,7 +53,12 @@ function localDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-function headingOf(closed: Date, thisWeek: number, lastWeek: number): string {
+/** Summed in cents, so that the total does not drift. */
+function summedCost(tasks: readonly ArchivedTask[]): number {
+  return tasks.reduce((cents, task) => cents + Math.round(task.cost_usd * 100), 0) / 100;
+}
+
+function headingOf(closed: Date, now: Date, thisWeek: number, lastWeek: number): string {
   const day = localDay(closed);
   if (day >= thisWeek) {
     return "This week";
@@ -59,7 +66,7 @@ function headingOf(closed: Date, thisWeek: number, lastWeek: number): string {
   if (day >= lastWeek) {
     return "Last week";
   }
-  return closed.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return closed.toLocaleDateString("en-GB", { month: "long", year: closed.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }
 
 /** "#12 Pin todos": the number, then the title, or the request while there is no title. */

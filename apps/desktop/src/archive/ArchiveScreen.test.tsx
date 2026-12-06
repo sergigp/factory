@@ -79,6 +79,23 @@ it("should list each archived task with what it took and cost", async () => {
   expect(table.getByRole("link", { name: "PR #41 ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
 });
 
+it("should head each group with its count and cost", async () => {
+  onWednesday();
+  vi.spyOn(theFake(), "archive").mockResolvedValue(
+    listed(
+      archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 8), cost_usd: 31.2 }),
+      archivedTask({ slug: "b", closed_at: closedOn(2026, 11, 2), cost_usd: 18.75 }),
+      archivedTask({ slug: "c", closed_at: closedOn(2026, 11, 2), cost_usd: 6.3 }),
+      archivedTask({ slug: "d", closed_at: closedOn(2025, 9, 20), cost_usd: 1.1 }),
+    ),
+  );
+
+  await openArchive();
+
+  await screen.findByRole("table");
+  expect(groupHeaders()).toEqual(["This week · 1 task · $31", "Last week · 2 tasks · $25", "October 2025 · 1 task · $1"]);
+});
+
 it("should show the archive header like the board's", async () => {
   const asked = vi.spyOn(theFake(), "archive");
 

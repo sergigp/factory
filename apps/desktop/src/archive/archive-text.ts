@@ -13,5 +13,5 @@ export function tookText(seconds: number | null): string {
 
 /** "$897", "$1,204": whole, rounded. */
 export function wholeDollars(usd: number): string {
-  return "";
+  return `$${Math.round(usd).toLocaleString("en-US")}`;
 }

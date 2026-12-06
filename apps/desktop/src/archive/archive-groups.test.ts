@@ -27,7 +27,7 @@ it("should group by this week, last week and month", () => {
   expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
     ["This week", ["a"]],
     ["Last week", ["b"]],
-    ["October 2026", ["c", "d"]],
+    ["October", ["c", "d"]],
   ]);
 });
 
@@ -39,8 +39,24 @@ it("should start the week on monday", () => {
   expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
     ["This week", ["monday"]],
     ["Last week", ["sunday", "last-monday"]],
-    ["November 2026", ["before"]],
+    ["November", ["before"]],
   ]);
+});
+
+it("should total the cost of each group", () => {
+  const tasks = [
+    { ...closedOn("a", 2026, 12, 8), cost_usd: 31.2 },
+    { ...closedOn("b", 2026, 12, 2), cost_usd: 18.75 },
+    { ...closedOn("c", 2026, 12, 1), cost_usd: 6.3 },
+  ];
+
+  expect(archiveGroups(tasks, NOW).map((group) => group.costUsd)).toEqual([31.2, 25.05]);
+});
+
+it("should name a month of this year without its year", () => {
+  const groups = archiveGroups([closedOn("autumn", 2026, 10, 3)], NOW);
+
+  expect(groups.map((group) => group.heading)).toEqual(["October"]);
 });
 
 it("should name a month of another year with its year", () => {

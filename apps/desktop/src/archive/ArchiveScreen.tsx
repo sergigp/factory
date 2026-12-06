@@ -98,7 +98,16 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
                 <GroupedTable
                   label="Archived tasks"
                   columns={COLUMNS}
-                  groups={archiveGroups(loaded.value.tasks, now).map((group) => ({ key: group.heading, heading: groupHeading(group), rows: group.tasks.map(row) }))}
+                  groups={archiveGroups(loaded.value.tasks, now).map((group) => ({
+                    key: group.heading,
+                    heading: (
+                      <>
+                        <strong>{group.heading}</strong>
+                        {groupHeading(group).slice(group.heading.length)}
+                      </>
+                    ),
+                    rows: group.tasks.map(row),
+                  }))}
                 />
               )}
               {loaded.value.more && (
