@@ -610,6 +610,35 @@ it("should copy a cancelled task into a new task", async () => {
   expect([copy.task.description, copy.attachments.map((attachment) => attachment.media_type)]).toEqual([`Copy: ${ARCHIVE}\n\n![01-sketch](01-01-sketch.png)`, ["image/png"]]);
 });
 
+it("should copy a cancelled task under the next free name if its words name a task that exists", async () => {
+  await theFake().add("todo-cli", "Keep the archive small.", "move-finished-todos-out-main-list");
+  await theFake().cancel("todo-cli", "archive-done-todos", false);
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
+  const dialog = await screen.findByRole("dialog", { name: "New task" });
+  await user.click(within(dialog).getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
+  expect((await theFake().task("todo-cli", "move-finished-todos-out-main-list-2")).task.description).toEqual(ARCHIVE);
+});
+
+it("should copy a cancelled task without appending references it already has", async () => {
+  await theFake().edit("todo-cli", "archive-done-todos", `${ARCHIVE}\n![the sketch](01-sketch.png)`);
+  theFake().setTitle("todo-cli", "archive-done-todos", ARCHIVE);
+  await theFake().attach("todo-cli", "archive-done-todos", image("sketch.png"));
+  await theFake().cancel("todo-cli", "archive-done-todos", false);
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "New task" });
+  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n![the sketch](01-sketch.png)`);
+  expect(within(dialog).getByRole("button", { name: "Remove 01-sketch.png" })).toBeInTheDocument();
+});
+
 it("should copy a cancelled task without the images it cannot read", async () => {
   await theFake().attach("todo-cli", "archive-done-todos", image("one.png"));
   await theFake().attach("todo-cli", "archive-done-todos", image("two.png"));
