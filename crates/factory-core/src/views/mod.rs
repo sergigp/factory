@@ -1,5 +1,7 @@
+pub mod activity_view;
 pub mod advance_view;
 pub mod attachment_view;
+pub mod branch_changes_view;
 pub mod claude_usage_view;
 pub mod comment_view;
 pub mod config_view;
@@ -16,6 +18,7 @@ pub mod plan_progress_view;
 pub mod plan_view;
 pub mod project_board_view;
 pub mod project_view;
+pub mod pull_request_status_view;
 pub mod question_view;
 pub mod readiness_view;
 pub mod remove_view;

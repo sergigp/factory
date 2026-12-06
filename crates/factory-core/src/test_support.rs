@@ -172,6 +172,7 @@ pub fn some_review() -> PullRequestReview {
         mergeability: Mergeability::Mergeable,
         behind_base: 0,
         checks: ChecksState::Passed,
+        check_runs: vec![],
         files: vec!["src/todo.rs".to_string()],
         labels: vec![],
         decisions: vec![],

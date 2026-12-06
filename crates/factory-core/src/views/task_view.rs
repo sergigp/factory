@@ -5,9 +5,11 @@ use serde::{Deserialize, Serialize};
 use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::views::attachment_view::AttachmentView;
+use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
+use crate::views::pull_request_status_view::PullRequestStatusView;
 use crate::views::route_view::RouteView;
 
 /// The narrowest the slug column of a task list gets.
@@ -108,6 +110,16 @@ pub struct TaskView {
     pub comments_waiting: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_up_of: Option<String>,
+    /// The pull request as the last watch read it; null until watched.
+    #[serde(default)]
+    pub pull_request_status: Option<PullRequestStatusView>,
+    /// What the branch changes against its base; only the status reads it.
+    #[serde(default)]
+    pub changes: Option<BranchChangesView>,
+    /// The log of the session the server's scheduler has at work; null
+    /// otherwise.
+    #[serde(default)]
+    pub current_log: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,6 +150,12 @@ impl From<Task> for TaskView {
             waiting_for: task.waiting_for.map(|wait| wait.as_str().to_string()),
             comments_waiting: 0,
             follow_up_of: task.follow_up_of.as_ref().map(ToString::to_string),
+            pull_request_status: task
+                .pull_request_status
+                .clone()
+                .map(PullRequestStatusView::from),
+            changes: None,
+            current_log: None,
             next_steps: task.next_steps(),
             failed_checks: task.failed_checks(),
             problem: None,

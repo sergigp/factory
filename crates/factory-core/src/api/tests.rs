@@ -30,9 +30,13 @@ use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::finding::finding_status::FindingStatus;
+use crate::domain::pull_request::check_result::CheckResult;
+use crate::domain::pull_request::ci_check::CiCheck;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
+use crate::domain::pull_request::pull_request_status::PullRequestStatus;
+use crate::domain::pull_request::review_state::ReviewState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_status::QuestionStatus;
@@ -60,6 +64,7 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
+use crate::domain::worktree::branch_changes::BranchChanges;
 use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
@@ -92,8 +97,10 @@ use crate::test_support::{
     ready_for_agents, reported_in, reported_risk, slug, some_config, some_review, some_task,
     task_in, task_log_repository, task_repository, without_playbooks,
 };
+use crate::views::activity_view::ActivityView;
 use crate::views::advance_view::AdvanceView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
+use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::comment_view::{CommentListView, CommentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
@@ -108,6 +115,7 @@ use crate::views::plan_progress_view::PlanProgressView;
 use crate::views::plan_view::{PlanFileView, PlanView};
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
+use crate::views::pull_request_status_view::{CiCheckView, PullRequestStatusView};
 use crate::views::question_view::{QuestionListView, QuestionView};
 use crate::views::remove_view::RemoveView;
 use crate::views::route_view::RouteView;
@@ -4439,6 +4447,276 @@ fn it_should_print_a_session_line_the_same_with_usage() {
         "2026-01-01 00:00:00  [building]  session 20260101T000000Z-building.jsonl: no end \
          recorded, reported nothing\n2026-01-01 00:00:00  [backlog]  created\n"
     );
+}
+
+#[test]
+fn it_should_list_the_activity_of_every_task_newest_first() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            titled(created_at("add-due-dates", 10), "Add due dates"),
+            created_at("json-output", 11),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), activity(None, None));
+
+    assert_eq!(
+        activity_of(response),
+        [
+            ("json-output", None, "2026-01-01T11:00:00+00:00"),
+            (
+                "add-due-dates",
+                Some("Add due dates"),
+                "2026-01-01T10:00:00+00:00"
+            ),
+        ]
+        .map(|(task, title, at)| (
+            task.to_string(),
+            title.map(String::from),
+            at.to_string()
+        ))
+    );
+}
+
+#[test]
+fn it_should_list_the_activity_older_than_before() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            created_at("add-due-dates", 10),
+            created_at("json-output", 11),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), activity(Some("2026-01-01T11:00:00Z"), None));
+
+    assert_eq!(
+        activity_of(response)
+            .into_iter()
+            .map(|(task, ..)| task)
+            .collect::<Vec<_>>(),
+        ["add-due-dates"]
+    );
+}
+
+#[test]
+fn it_should_list_at_most_limit_activity_entries() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            created_at("add-due-dates", 10),
+            created_at("json-output", 11),
+            created_at("fix-parser", 12),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), activity(None, Some(2)));
+
+    assert_eq!(
+        activity_of(response)
+            .into_iter()
+            .map(|(task, ..)| task)
+            .collect::<Vec<_>>(),
+        ["fix-parser", "json-output"]
+    );
+}
+
+#[test]
+fn it_should_list_sessions_in_the_activity_without_usage() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(
+        &dir,
+        "20260101T000000Z-building.jsonl",
+        &format!("{RESULT_LINE}\n"),
+    );
+
+    let response = api(&dir).query(&here(&dir), activity(None, None));
+
+    let sessions: Vec<TimelineEntryView> = ActivityView::try_from(response.unwrap())
+        .unwrap()
+        .entries
+        .into_iter()
+        .map(|entry| entry.entry)
+        .filter(|entry| matches!(entry, TimelineEntryView::Session { .. }))
+        .collect();
+    assert_eq!(sessions, vec![building_session(None)]);
+}
+
+#[test]
+fn it_should_fail_activity_if_limit_is_out_of_range() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+
+    let response = api(&dir).query(&here(&dir), activity(None, Some(0)));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "limit must be between 1 and 200, not 0"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_activity_if_before_is_not_a_time() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+
+    let response = api(&dir).query(&here(&dir), activity(Some("yesterday"), None));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "before must be an RFC 3339 time, not 'yesterday'"
+        ))
+    );
+}
+
+#[test]
+fn it_should_show_what_a_task_s_branch_changes() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let ports = Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::empty().with_changes(
+            &slug(),
+            BranchChanges {
+                files: 2,
+                insertions: 4,
+                deletions: 1,
+            },
+        )),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        TaskView::try_from(response.unwrap()).unwrap().changes,
+        Some(BranchChangesView {
+            files: 2,
+            insertions: 4,
+            deletions: 1
+        })
+    );
+}
+
+#[test]
+fn it_should_show_no_changes_for_a_task_without_a_worktree() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Backlog)]);
+    let ports = Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::empty().with_changes(
+            &slug(),
+            BranchChanges {
+                files: 2,
+                insertions: 4,
+                deletions: 1,
+            },
+        )),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(TaskView::try_from(response.unwrap()).unwrap().changes, None);
+}
+
+#[test]
+fn it_should_show_the_pull_request_status_of_a_watched_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[Task {
+            pull_request_status: Some(PullRequestStatus {
+                state: PullRequestState::Open,
+                review: ReviewState::ChangesRequested,
+                up_to_date: false,
+                checks: vec![
+                    CiCheck {
+                        name: "lint".to_string(),
+                        result: CheckResult::Passed,
+                    },
+                    CiCheck {
+                        name: "test".to_string(),
+                        result: CheckResult::Pending,
+                    },
+                ],
+            }),
+            ..task_in(Phase::Review)
+        }],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        TaskView::try_from(response.unwrap())
+            .unwrap()
+            .pull_request_status,
+        Some(PullRequestStatusView {
+            state: "open".to_string(),
+            review: "changes-requested".to_string(),
+            up_to_date: false,
+            checks: vec![
+                CiCheckView {
+                    name: "lint".to_string(),
+                    result: "passed".to_string()
+                },
+                CiCheckView {
+                    name: "test".to_string(),
+                    result: "pending".to_string()
+                },
+            ],
+        })
+    );
+}
+
+fn activity(before: Option<&str>, limit: Option<u32>) -> Query {
+    Query::Activity {
+        before: before.map(String::from),
+        limit,
+    }
+}
+
+/// A task created at `hour` o'clock on the day every test starts.
+fn created_at(slug: &str, hour: u32) -> Task {
+    let at = now() + chrono::Duration::hours(hour as i64);
+    Task::create(
+        TaskSlug::new(slug).unwrap(),
+        TaskDescription::new("A task").unwrap(),
+        at,
+    )
+}
+
+fn titled(task: Task, title: &str) -> Task {
+    Task {
+        title: Some(TaskTitle::new(title).unwrap()),
+        ..task
+    }
+}
+
+/// The task, title and time of each entry of an activity.
+fn activity_of(reply: Result<Reply, ApiError>) -> Vec<(String, Option<String>, String)> {
+    ActivityView::try_from(reply.unwrap())
+        .unwrap()
+        .entries
+        .into_iter()
+        .map(|entry| {
+            let at = match entry.entry {
+                TimelineEntryView::History { at, .. } => at,
+                other => panic!("unexpected entry {other:?}"),
+            };
+            (entry.task, entry.title, at)
+        })
+        .collect()
 }
 
 /// When every test's clock says it is.

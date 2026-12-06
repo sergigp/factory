@@ -39,6 +39,7 @@ use factory_core::test_support::{
     ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,
     without_playbooks,
 };
+use factory_core::views::activity_view::{ActivityEntryView, ActivityView};
 use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::gate_view::{GateCheckView, GateView};
@@ -1477,6 +1478,229 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
             )
         )
     );
+}
+
+#[test]
+fn it_should_answer_the_activity_of_a_project() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let response = get::<ActivityView>(
+        &server,
+        "/projects/-/activity",
+        &[here(&dir), vec![("limit", "1".to_string())]].concat(),
+    );
+
+    assert_eq!(
+        response,
+        (
+            200,
+            ActivityView {
+                entries: vec![ActivityEntryView {
+                    task: "add-due-dates".to_string(),
+                    title: None,
+                    entry: TimelineEntryView::History {
+                        at: "2026-01-01T00:00:00+00:00".to_string(),
+                        phase: "backlog".to_string(),
+                        event: "created".to_string(),
+                        from: "backlog".to_string(),
+                        to: "backlog".to_string(),
+                        note: None,
+                    },
+                }],
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_activity_if_limit_is_not_a_number() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[some_task()]);
+    let server = serve(api(&dir));
+
+    let (status, error) = get::<ApiError>(
+        &server,
+        "/projects/-/activity",
+        &[here(&dir), vec![("limit", "many".to_string())]].concat(),
+    );
+
+    assert_eq!(
+        (
+            status,
+            &*error.code,
+            error.message.starts_with("invalid query: ")
+        ),
+        (400, "invalid-input", true)
+    );
+}
+
+#[test]
+fn it_should_follow_the_last_lines_of_a_session_at_work() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let asks = asks_a_human(&tasks);
+    let writes_the_rest = hold.then(Box::new(move |session: &AgentSession| {
+        std::fs::write(&session.log, "one\ntwo\nthree\nfour\n").unwrap();
+        asks(session)
+    }));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
+        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+        std::fs::write(&session.log, "one\ntwo\nthree\n").unwrap();
+        writes_the_rest(session)
+    })]));
+    let server = serve(api_with(&dir, &agents));
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+    hold.wait_for(1);
+
+    let mut log = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[
+            here(&dir),
+            vec![("follow", "true".to_string()), ("tail", "2".to_string())],
+        ]
+        .concat(),
+    );
+    let first = lines(&mut log, 2);
+    hold.release(1);
+    let rest = lines(&mut log, 2);
+
+    assert_eq!(
+        (first, rest),
+        (
+            vec!["data: two".to_string(), "data: three".to_string()],
+            vec!["data: four".to_string(), "event: end".to_string()]
+        )
+    );
+}
+
+#[test]
+fn it_should_follow_the_last_lines_of_a_log_that_is_over() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260102T000000Z-building.jsonl", "one\ntwo\n");
+    let server = serve(api(&dir));
+
+    let mut log = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[
+            here(&dir),
+            vec![("follow", "true".to_string()), ("tail", "1".to_string())],
+        ]
+        .concat(),
+    );
+
+    assert_eq!(
+        lines(&mut log, 2),
+        vec!["data: two".to_string(), "event: end".to_string()]
+    );
+}
+
+#[test]
+fn it_should_follow_only_new_lines_with_a_tail_of_zero() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let asks = asks_a_human(&tasks);
+    let writes_the_rest = hold.then(Box::new(move |session: &AgentSession| {
+        std::fs::write(&session.log, "one\ntwo\nthree\n").unwrap();
+        asks(session)
+    }));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
+        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+        std::fs::write(&session.log, "one\ntwo\n").unwrap();
+        writes_the_rest(session)
+    })]));
+    let server = serve(api_with(&dir, &agents));
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+    hold.wait_for(1);
+
+    let mut log = stream(
+        &server,
+        "/projects/-/tasks/add-due-dates/logs",
+        &[
+            here(&dir),
+            vec![("follow", "true".to_string()), ("tail", "0".to_string())],
+        ]
+        .concat(),
+    );
+    // The first read has been done once the stream answers its headers:
+    // let it tick before the rest is written.
+    std::thread::sleep(Duration::from_millis(600));
+    hold.release(1);
+
+    assert_eq!(
+        lines(&mut log, 2),
+        vec!["data: three".to_string(), "event: end".to_string()]
+    );
+}
+
+#[test]
+fn it_should_carry_the_log_of_the_session_at_work_in_task_views() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[waiting(SLUG, 0)]);
+    let hold = Hold::new();
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![hold.then(Box::new(
+        |session: &AgentSession| {
+            std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+            std::fs::write(&session.log, "one\n").unwrap();
+            AgentExit::Completed
+        },
+    ))]));
+    let server = serve(api_with(&dir, &agents));
+    post::<TaskView>(
+        &server,
+        "/projects/-/tasks/add-due-dates/run",
+        &here(&dir),
+        json!({}),
+    );
+    hold.wait_for(1);
+
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+    let list = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+    let board = get::<ProjectBoardListView>(&server, "/tasks", &[]);
+    hold.release(1);
+
+    let named = agents.sessions()[0]
+        .log
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        (
+            status.1.current_log,
+            list.1.tasks[0].current_log.clone(),
+            board.1.projects[0].tasks[0].current_log.clone()
+        ),
+        (Some(named.clone()), Some(named.clone()), Some(named))
+    );
+}
+
+#[test]
+fn it_should_carry_no_current_log_if_no_session_is_at_work() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260102T000000Z-building.jsonl", "one\n");
+    let server = serve(api(&dir));
+
+    let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
+
+    assert_eq!(status.1.current_log, None);
 }
 
 #[test]

@@ -1,4 +1,6 @@
+pub mod activity_finder;
 pub mod attachment_finder;
+pub mod branch_changes_finder;
 pub mod comment_finder;
 pub mod comment_recorder;
 pub mod config_finder;

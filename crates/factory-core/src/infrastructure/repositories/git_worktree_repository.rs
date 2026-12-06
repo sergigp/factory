@@ -3,6 +3,7 @@ use std::path::Path;
 use anyhow::{Context, bail};
 
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::branch_changes::BranchChanges;
 use crate::domain::worktree::rebase_stopped::RebaseStopped;
 use crate::domain::worktree::worktree::Worktree;
 use crate::domain::worktree::worktree_state::WorktreeState;
@@ -24,6 +25,8 @@ pub trait WorktreeRepository: Send + Sync {
     fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()>;
     /// `git push --force-with-lease origin <slug>`.
     fn push(&self, worktree: &Worktree) -> anyhow::Result<()>;
+    /// `git diff --numstat <base>...HEAD` in the worktree; None if it is missing.
+    fn find_changes(&self, worktree: &Worktree) -> anyhow::Result<Option<BranchChanges>>;
 }
 
 /// Keeps each task's worktree under the factory's worktrees directory.
@@ -79,6 +82,16 @@ impl WorktreeRepository for GitWorktreeRepository {
                 .with_context(|| format!("unexpected commit count '{}'", ahead.trim()))?,
             head: head.trim().to_string(),
         }))
+    }
+
+    fn find_changes(&self, worktree: &Worktree) -> anyhow::Result<Option<BranchChanges>> {
+        let path = self.paths.worktree(&worktree.slug);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let range = format!("{}...HEAD", worktree.base_branch);
+        let numstat = git_in(&path, &["diff", "--numstat", &range])?;
+        Ok(Some(parse_numstat(&numstat)))
     }
 
     fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()> {
@@ -172,6 +185,33 @@ impl GitWorktreeRepository {
     }
 }
 
+/// Sums `git diff --numstat`: one file per line, a binary file as `-\t-`
+/// with no lines.
+fn parse_numstat(numstat: &str) -> BranchChanges {
+    numstat.lines().filter(|line| !line.is_empty()).fold(
+        BranchChanges {
+            files: 0,
+            insertions: 0,
+            deletions: 0,
+        },
+        |sum, line| {
+            let mut columns = line.split('\t');
+            let mut count = || {
+                columns
+                    .next()
+                    .and_then(|column| column.parse::<u32>().ok())
+                    .unwrap_or(0)
+            };
+            let (insertions, deletions) = (count(), count());
+            BranchChanges {
+                files: sum.files + 1,
+                insertions: sum.insertions + insertions,
+                deletions: sum.deletions + deletions,
+            }
+        },
+    )
+}
+
 fn git_in(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = process::run("git", args, dir)?;
     if !output.success {
@@ -198,6 +238,8 @@ pub struct InMemoryWorktreeRepository {
     failing_fetch: Option<String>,
     rebased: std::sync::Mutex<Vec<TaskSlug>>,
     pushed: std::sync::Mutex<Vec<TaskSlug>>,
+    /// What each task's branch changes, where seeded.
+    changes: std::sync::Mutex<Vec<(TaskSlug, BranchChanges)>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -211,7 +253,14 @@ impl InMemoryWorktreeRepository {
             failing_fetch: None,
             rebased: std::sync::Mutex::new(vec![]),
             pushed: std::sync::Mutex::new(vec![]),
+            changes: std::sync::Mutex::new(vec![]),
         }
+    }
+
+    /// The branch of `slug` changes what `changes` says.
+    pub fn with_changes(self, slug: &TaskSlug, changes: BranchChanges) -> Self {
+        self.changes.lock().unwrap().push((slug.clone(), changes));
+        self
     }
 
     /// `rebase` stops with `problem`, as on a conflict.
@@ -365,6 +414,16 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
         self.pushed.lock().unwrap().push(worktree.slug.clone());
         Ok(())
     }
+
+    fn find_changes(&self, worktree: &Worktree) -> anyhow::Result<Option<BranchChanges>> {
+        Ok(self
+            .changes
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(slug, _)| slug == &worktree.slug)
+            .map(|(_, changes)| *changes))
+    }
 }
 
 #[cfg(test)]
@@ -457,6 +516,58 @@ mod tests {
         let repository = GitWorktreeRepository::new(dir.paths());
 
         assert_eq!(repository.find(&worktree()).unwrap(), None);
+    }
+
+    #[test]
+    fn it_should_count_the_files_and_lines_a_branch_changes() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+        let path = dir.paths().worktree(&slug());
+        std::fs::write(path.join("notes.md"), "one\ntwo\nthree\n").unwrap();
+        std::fs::write(path.join("README.md"), "changed\n").unwrap();
+        commit_all(&path);
+        std::fs::write(path.join("uncommitted.md"), "left out\n").unwrap();
+
+        let changes = repository.find_changes(&worktree()).unwrap();
+
+        assert_eq!(
+            changes,
+            Some(BranchChanges {
+                files: 2,
+                insertions: 4,
+                deletions: 1
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_count_a_binary_file_without_lines() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+        let path = dir.paths().worktree(&slug());
+        std::fs::write(path.join("logo.png"), [0x89, b'P', 0, 0, 1, 2]).unwrap();
+        commit_all(&path);
+
+        let changes = repository.find_changes(&worktree()).unwrap();
+
+        assert_eq!(
+            changes,
+            Some(BranchChanges {
+                files: 1,
+                insertions: 0,
+                deletions: 0
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_find_no_changes_if_the_worktree_is_missing() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+
+        assert_eq!(repository.find_changes(&worktree()).unwrap(), None);
     }
 
     #[test]

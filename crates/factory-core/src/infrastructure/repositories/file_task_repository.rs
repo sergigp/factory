@@ -221,6 +221,26 @@ mod tests {
     }
 
     #[test]
+    fn it_should_read_a_task_stored_without_a_pull_request_status() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let unwatched = task("add-due-dates", now());
+        repository.save(&unwatched).unwrap();
+        let record: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(dir.paths().task_file(&unwatched.slug)).unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            (
+                record.get("pull_request_status"),
+                repository.list().unwrap()
+            ),
+            (None, vec![unwatched])
+        );
+    }
+
+    #[test]
     fn it_should_read_a_task_record_without_a_title() {
         let dir = TestFactoryDir::new();
         let repository = FileTaskRepository::new(dir.paths());

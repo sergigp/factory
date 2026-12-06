@@ -184,7 +184,9 @@ pub async fn logs(
         let running = scheduler.clone();
         let source =
             run_blocking(move || followed(&factory, &running, &project, task, query.name)).await?;
-        return Ok(LogsAnswer::Lines(log_stream::lines(scheduler, source)));
+        return Ok(LogsAnswer::Lines(log_stream::lines(
+            scheduler, source, query.tail,
+        )));
     }
     let query = match query.name {
         Some(name) => Query::Log { task, name },

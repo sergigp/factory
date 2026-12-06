@@ -5,7 +5,9 @@ use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
+use crate::domain::pull_request::check_result::CheckResult;
 use crate::domain::pull_request::checks_state::ChecksState;
+use crate::domain::pull_request::ci_check::CiCheck;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::mergeability::Mergeability;
 use crate::domain::pull_request::pull_request::PullRequest;
@@ -252,6 +254,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
             },
             behind_base: compare.behind_by,
             checks: checks_of(&view.status_check_rollup),
+            check_runs: check_runs_of(&view.status_check_rollup),
             files: files.into_iter().map(|file| file.filename).collect(),
             labels: view.labels.into_iter().map(|label| label.name).collect(),
             decisions,
@@ -563,6 +566,37 @@ fn checks_of(rows: &[CheckRow]) -> ChecksState {
         (false, _) => ChecksState::Failed(failed),
         (true, true) => ChecksState::Pending,
         (true, false) => ChecksState::Passed,
+    }
+}
+
+/// Each check with its result, in the order GitHub lists them.
+fn check_runs_of(rows: &[CheckRow]) -> Vec<CiCheck> {
+    rows.iter()
+        .map(|row| CiCheck {
+            name: row
+                .name
+                .clone()
+                .filter(|name| !name.is_empty())
+                .or(row.context.clone())
+                .unwrap_or_default(),
+            result: result_of(row),
+        })
+        .collect()
+}
+
+fn result_of(row: &CheckRow) -> CheckResult {
+    if row
+        .status
+        .as_deref()
+        .is_some_and(|status| status != "COMPLETED")
+    {
+        return CheckResult::Pending;
+    }
+    match row.conclusion.as_deref().or(row.state.as_deref()) {
+        Some("SUCCESS") => CheckResult::Passed,
+        Some("SKIPPED" | "NEUTRAL") => CheckResult::Skipped,
+        Some(said) if FAILED_CONCLUSIONS.contains(&said) => CheckResult::Failed,
+        _ => CheckResult::Pending,
     }
 }
 
@@ -1140,6 +1174,10 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
                 mergeability: Mergeability::Mergeable,
                 behind_base: 2,
                 checks: ChecksState::Passed,
+                check_runs: vec![CiCheck {
+                    name: "test".to_string(),
+                    result: CheckResult::Passed,
+                }],
                 files: vec!["src/todo.rs".to_string()],
                 labels: vec!["route:auto".to_string()],
                 decisions: vec![
@@ -1195,6 +1233,39 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
                     },
                 ],
             }))
+        );
+    }
+
+    #[test]
+    fn it_should_read_each_check_with_its_result() {
+        let rows = serde_json::from_str::<Vec<CheckRow>>(
+            r#"[{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},
+                {"name":"test","status":"COMPLETED","conclusion":"FAILURE"},
+                {"name":"e2e","status":"IN_PROGRESS","conclusion":""},
+                {"name":"docs","status":"COMPLETED","conclusion":"SKIPPED"},
+                {"name":"fmt","status":"COMPLETED","conclusion":"NEUTRAL"},
+                {"context":"ci/legacy","state":"SUCCESS"},
+                {"context":"ci/slow","state":"PENDING"}]"#,
+        )
+        .unwrap();
+
+        let checks: Vec<(String, CheckResult)> = check_runs_of(&rows)
+            .into_iter()
+            .map(|check| (check.name, check.result))
+            .collect();
+
+        assert_eq!(
+            checks,
+            [
+                ("lint", CheckResult::Passed),
+                ("test", CheckResult::Failed),
+                ("e2e", CheckResult::Pending),
+                ("docs", CheckResult::Skipped),
+                ("fmt", CheckResult::Skipped),
+                ("ci/legacy", CheckResult::Passed),
+                ("ci/slow", CheckResult::Pending),
+            ]
+            .map(|(name, result)| (name.to_string(), result))
         );
     }
 
@@ -1263,6 +1334,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
                 mergeability: Mergeability::Conflicting,
                 behind_base: 0,
                 checks: ChecksState::Passed,
+                check_runs: vec![],
                 files: vec![],
                 labels: vec![],
                 decisions: vec![ReviewDecision {
