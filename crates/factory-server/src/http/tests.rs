@@ -563,12 +563,15 @@ fn it_should_list_the_tasks_of_a_project_by_its_name() {
     let dir = TestFactoryDir::new();
     let repository = dir.paths().root().display().to_string();
     initialise_project(&dir.home(), "repository", &repository);
-    task_repository(&dir, &[some_task()]);
+    task_repository(&dir, &[titled(some_task())]);
     let server = serve(api(&dir));
 
     let response = get::<TaskListView>(&server, "/projects/repository/tasks", &[]);
 
-    assert_eq!(response, (200, TaskListView::all(vec![idle(some_task())])));
+    assert_eq!(
+        response,
+        (200, TaskListView::all(vec![idle(titled(some_task()))]))
+    );
 }
 
 #[test]
