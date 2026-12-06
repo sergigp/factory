@@ -256,11 +256,12 @@ async function withinDeadline<T>(address: string, read: (signal: AbortSignal) =>
   try {
     return await read(controller.signal);
   } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error(`the factory server at ${address} did not answer in ${READ_DEADLINE_MS / 1000} seconds`, { cause: error });
-    }
-    throw error;
+    throw controller.signal.aborted ? silence(address) : error;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function silence(address: string): Error {
+  return new Error(`the factory server at ${address} did not answer in ${READ_DEADLINE_MS / 1000} seconds`);
 }
