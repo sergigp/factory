@@ -1315,6 +1315,12 @@ mod tests {
             Query::Comments {
                 task: "i-revising".to_string(),
             },
+            Query::Archive {
+                search: Some("task".to_string()),
+                outcome: Some("cancelled".to_string()),
+                offset: Some(1),
+                limit: Some(1),
+            },
         ]
     }
 
