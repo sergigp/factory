@@ -173,6 +173,26 @@ class Factory {
     })
   }
 
+  /**
+   * Moves the task's record `days` days back: its creation, every history
+   * entry and its `updated_at`, as if it had all happened that long ago.
+   * A task cancelled or closed that way is archived.
+   */
+  backdate(slug, days) {
+    const file = join(this.paths.home, PROJECT, 'tasks', slug, 'task.json')
+    const task = JSON.parse(readFileSync(file, 'utf8'))
+    const back = (time) => new Date(Date.parse(time) - days * 24 * 60 * 60 * 1000).toISOString()
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...task,
+        created_at: back(task.created_at),
+        updated_at: back(task.updated_at),
+        history: task.history.map((entry) => ({ ...entry, at: back(entry.at) })),
+      }),
+    )
+  }
+
   /** The task as `factory status --json` shows it. */
   status(slug) {
     return JSON.parse(this.cli('status', slug, '--json'))

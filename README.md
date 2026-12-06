@@ -165,7 +165,8 @@ Every command acts on the repository you are in, which the server finds from you
 | `config` | Show the configuration in effect. |
 | `projects` | List every project the factory is set up for, from any directory. |
 | `add <description> [--slug <slug>] [--image <path>]…` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). `--image`, repeated, attaches images for the agents (PNG, JPEG, GIF or WebP, at most 10 MiB each, the type from the extension): every one is read and checked before the task is added, then attached in order. |
-| `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, blocked, or a pull request waiting for your approval. `--all` lists the tasks of every project, from any directory. |
+| `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, blocked, or a pull request waiting for your approval. `--all` lists the tasks of every project, from any directory. Tasks closed or cancelled before today are left out. |
+| `list --archived [--offset N] [--limit N]` | List the tasks closed or cancelled before today, newest first, a page at a time (50 by default). |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
 | `log <task>` | Show the task's timeline, oldest first: its history, its agent sessions with how each ended and what it reported, the runs that failed and each gate round with its checks. |
