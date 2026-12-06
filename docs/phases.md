@@ -245,7 +245,7 @@ The pull request is open and the factory watches it. No agent works here: the se
 | Actor and mode | The factory, watching the pull request. It waits on the pull request, or on a person when the route is `human` and nobody approved yet. |
 | Deliverable | A pull request ready for its route, or the reasons for a revise round. |
 | Gate | None: the watch decides. |
-| Outcomes | Comments waiting for an outcome, conflicts with the base branch, or a red check → Revise, with every reason of the round at once (`rebase`, `ci`, `comments`). Green, mergeable, up to date, no comment waiting and, for a `human` route, approved after the last push → Merging. Merged or closed on GitHub → Closed. Only behind its base branch, with no conflict: the factory rebases the branch and force-pushes it with lease itself, with no agent and no round. |
+| Outcomes | Comments waiting for an outcome, conflicts with the base branch, or a red check → Revise, with every reason of the round at once (`rebase`, `ci`, `comments`). Green, mergeable, up to date, no comment waiting and, for a `human` route, approved after the last push → Merging. Merged or closed on GitHub → Closed. Only behind its base branch, with no conflict: the factory rebases the branch and force-pushes it with lease itself, with no agent and no round; a rebase that stops on a conflict or on uncommitted files, or a push the lease refuses, → Revise (`rebase`), and any other git failure (a fetch that fails, a missing worktree) fails the watch instead. |
 | Human points | Decision: approve a `human` route (`factory approve`, or an approval on GitHub); force or relax the route (`factory route`). Needs human: the round cap is reached, or a merge failed. |
 | Limits | `[review] max_rounds` revise rounds (3 by default), counted since the task entered Review from Publishing or a person last answered it. |
 
@@ -278,7 +278,7 @@ The factory merges the pull request. No agent works here.
 | Deliverable | The pull request merged, with `[merging] method` (`squash`, `merge` or `rebase`; by default the first the repository allows, in that order), pinned to the head commit it checked; then the worktree and branch removed. |
 | Gate | None: the factory reads the pull request again first, and goes back to Review if it is no longer ready. |
 | Outcomes | Merged → Closed. No longer ready → Review. `gh pr merge` refused → Review, blocked; never retried until a person answers. |
-| Human points | Needs human: the merge failed, or the cleanup found uncommitted files in the worktree (the task stays blocked in Merging; once a person removed them, `factory close` ends it). |
+| Human points | Needs human: the merge failed, or the cleanup found uncommitted files in the worktree, or a branch not at the pull request's head (commits made after it would be lost); the task stays blocked in Merging, and once a person dealt with them, `factory close` ends it. |
 | Limits | None. |
 
 ## 10. Closed
@@ -313,7 +313,7 @@ A task is blocked in Planning, Building, Verification, Publishing, Review, Revis
 - a round cap is reached, the review ⇄ revise cap included;
 - it arrives in Planning after a plan gap;
 - its worktree is missing;
-- the factory's merge failed (blocked in Review), or the cleanup after a merge found uncommitted files (blocked in Merging).
+- the factory's merge failed (blocked in Review), or the cleanup after a merge found uncommitted files or a branch not at the pull request's head (blocked in Merging).
 
 It carries the reason, pauses where it is, and resumes in the same phase once a human runs `factory answer`: with answers to every open question (`Q1=a`), decisions on its findings (`F2=fix`), or just a comment when nothing is open.
 
