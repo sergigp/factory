@@ -1,7 +1,7 @@
 # desktop-queue Specification
 
 ## Purpose
-The desktop app's Queue dialog, opened from the board's top bar: it shows the scheduler's queue across every project, in the order the scheduler starts tasks, and lets a human reorder it by drag and drop or with Move up / Move down.
+The desktop app's Queue dialog, opened from the board's Queue section: it shows the scheduler's queue across every project, in the order the scheduler starts tasks, and lets a human reorder it by drag and drop or with Move up / Move down.
 
 ## Requirements
 
