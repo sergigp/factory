@@ -185,10 +185,17 @@ fn number_tasks(services: &Services) -> Result<Reply, ApiError> {
 }
 
 /// Backfills each unrecorded task under its own lock; answers the task list.
+/// One that fails does not stop the others; the first failure is the error.
 fn backfill_usage(services: &Services) -> Result<Reply, ApiError> {
+    let mut failure = None;
     for slug in services.usage_recorder.unrecorded()? {
         let _lock = services.lock(&slug)?;
-        services.usage_recorder.backfill(&slug)?;
+        if let Err(error) = services.usage_recorder.backfill(&slug) {
+            failure.get_or_insert(error);
+        }
+    }
+    if let Some(error) = failure {
+        return Err(error.into());
     }
     Ok(TaskListView::all(services.lister.list()?).into())
 }

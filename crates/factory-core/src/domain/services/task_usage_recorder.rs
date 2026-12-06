@@ -20,7 +20,8 @@ impl TaskUsageRecorder {
 }
 
 pub trait TaskUsageRecorderApi: Send + Sync {
-    /// The project's tasks stored without usage.
+    /// The project's tasks stored without usage, and those whose record
+    /// cannot be read, so that backfilling them says why.
     fn unrecorded(&self) -> Result<Vec<TaskSlug>, TaskError>;
     /// Fills the task's usage from its logs unless it has one; the task as
     /// stored. The caller holds the task's lock.
@@ -31,10 +32,12 @@ impl TaskUsageRecorderApi for TaskUsageRecorder {
     fn unrecorded(&self) -> Result<Vec<TaskSlug>, TaskError> {
         Ok(self
             .tasks
-            .list()?
+            .slugs()?
             .into_iter()
-            .filter(|task| task.usage.is_none())
-            .map(|task| task.slug)
+            .filter(|slug| match self.tasks.find(slug) {
+                Ok(task) => task.is_some_and(|task| task.usage.is_none()),
+                Err(_) => true,
+            })
             .collect())
     }
 

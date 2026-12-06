@@ -10,6 +10,9 @@ pub trait TaskRepository: Send + Sync {
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<Task>>;
     /// Every task, oldest first.
     fn list(&self) -> anyhow::Result<Vec<Task>>;
+    /// The slug of every task directory, whether its record can be read or
+    /// not.
+    fn slugs(&self) -> anyhow::Result<Vec<TaskSlug>>;
     fn save(&self, task: &Task) -> anyhow::Result<()>;
     fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()>;
 }
@@ -39,22 +42,26 @@ impl TaskRepository for FileTaskRepository {
     }
 
     fn list(&self) -> anyhow::Result<Vec<Task>> {
-        let dir = self.paths.tasks_dir();
-        if !dir.exists() {
-            return Ok(vec![]);
-        }
-        let slugs: Vec<TaskSlug> = fs::read_dir(&dir)
-            .with_context(|| format!("could not read {}", dir.display()))?
-            .filter_map(Result::ok)
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter_map(|name| TaskSlug::new(name).ok())
-            .collect();
-        let mut tasks: Vec<Task> = slugs
+        let mut tasks: Vec<Task> = self
+            .slugs()?
             .iter()
             .filter_map(|slug| self.find_readable(slug))
             .collect();
         tasks.sort_by(|a, b| (a.created_at, a.slug.as_str()).cmp(&(b.created_at, b.slug.as_str())));
         Ok(tasks)
+    }
+
+    fn slugs(&self) -> anyhow::Result<Vec<TaskSlug>> {
+        let dir = self.paths.tasks_dir();
+        if !dir.exists() {
+            return Ok(vec![]);
+        }
+        Ok(fs::read_dir(&dir)
+            .with_context(|| format!("could not read {}", dir.display()))?
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter_map(|name| TaskSlug::new(name).ok())
+            .collect())
     }
 
     /// Writes to a temporary file and renames it, so a reader watching the

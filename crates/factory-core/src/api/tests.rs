@@ -4245,6 +4245,27 @@ fn it_should_leave_a_task_with_usage_as_it_is() {
 }
 
 #[test]
+fn it_should_fail_to_backfill_if_a_record_cannot_be_read_after_backfilling_the_others() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let broken = dir.paths().task_file(&TaskSlug::new("a-broken").unwrap());
+    std::fs::create_dir_all(broken.parent().unwrap()).unwrap();
+    std::fs::write(&broken, "{").unwrap();
+
+    let error = api(&dir)
+        .execute(&here(&dir), Command::BackfillUsage)
+        .unwrap_err();
+
+    assert!(
+        error.message.starts_with("could not parse "),
+        "{}",
+        error.message
+    );
+    assert_eq!(tasks.list().unwrap()[0].usage, Some(TaskUsage::default()));
+}
+
+#[test]
 fn it_should_log_how_a_session_ended() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
