@@ -28,7 +28,7 @@ export function useAutosave(saved: string, save: (text: string) => Promise<boole
 
   const latest = useRef({ draft, baseline, saved, save });
   useLayoutEffect(() => {
-    latest.current = { ...latest.current, baseline, saved, save };
+    latest.current = { draft, baseline, saved, save };
   });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const inFlight = useRef<Promise<boolean>>(undefined);

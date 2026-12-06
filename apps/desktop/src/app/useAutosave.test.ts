@@ -41,3 +41,19 @@ it("should not save blank or unchanged text", async () => {
 
   expect([save.mock.calls, blank, result.current.state]).toEqual([[], "unsaved", "saved"]);
 });
+
+it("should not send its own text back over a description changed elsewhere", async () => {
+  const save = saving();
+  const { result, rerender, unmount } = renderHook(({ saved }) => useAutosave(saved, save), {
+    initialProps: { saved: "old" },
+  });
+
+  act(() => result.current.type("mine"));
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_AFTER_MS));
+  rerender({ saved: "mine" });
+  rerender({ saved: "theirs" });
+  const shown = result.current.text;
+  unmount();
+
+  expect([save.mock.calls, shown]).toEqual([[["mine"]], "theirs"]);
+});
