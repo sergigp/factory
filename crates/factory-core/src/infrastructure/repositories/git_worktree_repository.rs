@@ -606,7 +606,11 @@ mod tests {
         let other = dir.home().join("other");
         let other_path = other.to_string_lossy().into_owned();
         let origin_path = origin.to_string_lossy().into_owned();
-        git_in(&dir.home(), &["clone", "--quiet", &origin_path, &other_path]).unwrap();
+        git_in(
+            &dir.home(),
+            &["clone", "--quiet", &origin_path, &other_path],
+        )
+        .unwrap();
         git_in(&other, &["checkout", "--quiet", "add-due-dates"]).unwrap();
         std::fs::write(other.join("theirs.txt"), "theirs\n").unwrap();
         commit_all(&other);

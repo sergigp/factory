@@ -14,6 +14,7 @@ use crate::domain::review_comment::comment_outcome_draft::CommentOutcomeDraft;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::review_comment::errors::CommentError;
 use crate::domain::review_comment::review_comment::ReviewComment;
+use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
@@ -84,6 +85,7 @@ impl CommentRecorderApi for CommentRecorder {
         let task = self.finder.find(slug)?;
         ensure_revising(&task)?;
         let now = self.clock.now();
+        ensure_noted(&draft.note)?;
         self.ensure_points_at_something(slug, &draft)?;
         let comment = self
             .comments
@@ -91,17 +93,25 @@ impl CommentRecorderApi for CommentRecorder {
             .into_iter()
             .find(|comment| comment.id == draft.comment && !comment.from_factory)
             .ok_or_else(|| CommentError::NotFound(draft.comment.clone()))?;
-        let reply = match &draft.reply {
-            Some(text) => Some(self.post_reply(slug, &comment, text, now)?),
-            None => None,
-        };
         let created_before = comment
             .outcome
             .as_ref()
             .and_then(|outcome| outcome.follow_up.clone());
-        let follow_up = match (draft.kind, created_before) {
-            (CommentOutcomeKind::FollowUp, Some(created)) => Some(created),
-            (CommentOutcomeKind::FollowUp, None) => Some(self.create_follow_up(slug, &draft.note)?),
+        // Everything that can refuse the outcome is checked before the
+        // reply is posted: a posted reply cannot be taken back.
+        let new_follow_up = match (draft.kind, &created_before) {
+            (CommentOutcomeKind::FollowUp, None) => Some(self.follow_up_named(&draft.note)?),
+            _ => None,
+        };
+        let reply = match &draft.reply {
+            Some(text) => Some(self.post_reply(slug, &comment, text, now)?),
+            None => None,
+        };
+        let follow_up = match (draft.kind, created_before, new_follow_up) {
+            (CommentOutcomeKind::FollowUp, Some(created), _) => Some(created),
+            (CommentOutcomeKind::FollowUp, None, Some((child, description))) => {
+                Some(self.create_follow_up(slug, child, description)?)
+            }
             _ => None,
         };
         let outcome = CommentOutcome {
@@ -124,6 +134,16 @@ impl CommentRecorderApi for CommentRecorder {
         );
         self.tasks.save(&task)?;
         Ok(answered)
+    }
+}
+
+/// Every outcome says in a line what was done.
+fn ensure_noted(note: &str) -> Result<(), ValidationError> {
+    match note.trim().is_empty() {
+        true => Err(ValidationError(
+            "a comment outcome needs a note that is not blank".to_string(),
+        )),
+        false => Ok(()),
     }
 }
 
@@ -181,11 +201,21 @@ impl CommentRecorder {
         }
     }
 
-    /// A backlog task for what a comment asked beyond this task, named
-    /// after the note, linked back to the task.
-    fn create_follow_up(&self, parent: &TaskSlug, note: &str) -> Result<TaskSlug, CommentError> {
+    /// The free slug and the description of a follow-up of `note`.
+    fn follow_up_named(&self, note: &str) -> Result<(TaskSlug, TaskDescription), CommentError> {
         let description = TaskDescription::new(note)?;
         let slug = self.free_slug(TaskSlug::from_description(&description)?)?;
+        Ok((slug, description))
+    }
+
+    /// A backlog task for what a comment asked beyond this task, linked
+    /// back to the task.
+    fn create_follow_up(
+        &self,
+        parent: &TaskSlug,
+        slug: TaskSlug,
+        description: TaskDescription,
+    ) -> Result<TaskSlug, CommentError> {
         let created = self
             .creator
             .create(slug.clone(), description)?

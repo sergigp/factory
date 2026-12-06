@@ -3061,6 +3061,84 @@ fn it_should_record_nothing_if_the_reply_cannot_be_posted() {
 }
 
 #[test]
+fn it_should_post_no_reply_if_the_follow_up_cannot_be_named_after_the_note() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "r12");
+    let open = PullRequest {
+        url: "https://example.test/pr/1".to_string(),
+        state: PullRequestState::Open,
+        head: FAKE_HEAD.to_string(),
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with(&slug(), open));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let command = Command::Comment {
+        task: task(),
+        comment: "r12".to_string(),
+        outcome: CommentOutcomeInput {
+            outcome: "follow-up".to_string(),
+            note: "2FA for login".to_string(),
+            reply: Some("Left for later.".to_string()),
+            finding: None,
+            question: None,
+        },
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(
+        (
+            response,
+            pull_requests.replies(),
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (
+            Err(ApiError::new(
+                "invalid-input",
+                "cannot derive a slug from '2FA for login'; pass --slug"
+            )),
+            vec![],
+            vec![revising],
+            vec![waiting_comment("r12")]
+        )
+    );
+}
+
+#[test]
+fn it_should_refuse_a_comment_outcome_with_a_blank_note() {
+    let dir = TestFactoryDir::new();
+    let revising = revising_with_waiting(&dir, "c7");
+
+    let response = api(&dir).execute(&here(&dir), comment_command("c7", "done", "  "));
+
+    assert_eq!(
+        (
+            response,
+            FileTaskRepository::new(dir.paths()).list().unwrap(),
+            FileCommentRepository::new(dir.paths())
+                .list(&slug())
+                .unwrap()
+        ),
+        (
+            Err(ApiError::new(
+                "invalid-input",
+                "a comment outcome needs a note that is not blank"
+            )),
+            vec![revising],
+            vec![waiting_comment("c7")]
+        )
+    );
+}
+
+#[test]
 fn it_should_fail_work_pushed_if_the_head_is_not_on_the_pull_request() {
     let response = revise_gate("3f2a1c0d9e8f", &[]);
 
