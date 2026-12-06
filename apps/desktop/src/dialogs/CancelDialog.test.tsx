@@ -74,6 +74,15 @@ it("should cancel a task with no worktree naming no branch", async () => {
   await waitFor(async () => expect((await boardTask("archive-done-todos")).phase).toEqual("cancelled"));
 });
 
+it("should say a task with no branch is cancelled and close", async () => {
+  let closed = false;
+  const { asked } = renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => (closed = true)} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Cancel task" }));
+
+  await waitFor(() => expect([asked.notices, closed]).toEqual([["Cancelled."], true]));
+});
+
 it("should ask before discarding uncommitted work", async () => {
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
