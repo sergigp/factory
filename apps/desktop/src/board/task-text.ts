@@ -274,30 +274,6 @@ export function statusOf(
   return { ...status, text: withTime(status.text, phaseTime(task, now)) };
 }
 
-/** "<title> · <phase> · <elapsed>" per task of every project with an agent running, oldest start first, "<project>: " before another project's. */
-export function agentsAtWork(projects: readonly ProjectBoard[], current: string, now: Date): string[] {
-  return projects
-    .flatMap((project) => project.tasks.filter((task) => task.agent_running).map((task) => ({ project: project.name, task })))
-    .sort((a, b) => startedAt(a.task) - startedAt(b.task))
-    .map(({ project, task }) => {
-      const prefix = project === current ? "" : `${project}: `;
-      return withTime(`${prefix}${taskHeading(task)} · ${AGENT_PHASE_WORDS[task.phase]}`, agentElapsed(task, now));
-    });
-}
-
-/** When the task's agent started, in milliseconds; one whose start is not known sorts last. */
-function startedAt(task: Task): number {
-  return instant(task.agent_started_at ?? "") ?? Number.POSITIVE_INFINITY;
-}
-
-/** The phase an agent works in, as the top bar says it. */
-const AGENT_PHASE_WORDS: Partial<Record<Phase, string>> = {
-  planning: "planning",
-  building: "building",
-  verification: "verifying",
-  publishing: "publishing",
-};
-
 /** Whether the card shows the skeleton: no title, and title_pending true. */
 export function isTitlePending(task: Task): boolean {
   return task.title === null && task.title_pending === true;

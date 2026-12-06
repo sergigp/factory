@@ -732,14 +732,6 @@ textarea.input {
   font-weight: var(--weight-bold);
 }
 
-.agents-at-work {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-
 .board {
   display: grid;
   flex: 1;
