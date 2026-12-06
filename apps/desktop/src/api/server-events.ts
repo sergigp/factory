@@ -51,17 +51,44 @@ export function createServerEvents(
   const listeners = new Set<EventListener>();
   let stream: EventStream | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
+  let stopWakes: (() => void) | null = null;
+
+  const clearTimers = () => {
+    if (retry !== null) {
+      clearTimeout(retry);
+      retry = null;
+    }
+    if (watchdog !== null) {
+      clearTimeout(watchdog);
+      watchdog = null;
+    }
+  };
+
+  /** Hears something: the stream is alive for another `SILENT_FOR_MS`. */
+  const heard = () => {
+    if (watchdog !== null) {
+      clearTimeout(watchdog);
+    }
+    watchdog = setTimeout(replace, SILENT_FOR_MS);
+  };
 
   const connect = () => {
     const opened = open(`${address}/api/v1/events`);
     stream = opened;
-    opened.onopen = () => listeners.forEach((listener) => listener.onConnect?.());
+    heard();
+    opened.onopen = () => {
+      heard();
+      listeners.forEach((listener) => listener.onConnect?.());
+    };
     opened.onmessage = (message) => {
+      heard();
       const event = parse(message.data);
       if (event) {
         listeners.forEach((listener) => listener.onEvent(event));
       }
     };
+    opened.addEventListener("keep-alive", heard);
     opened.onerror = () => {
       if (opened.readyState === CLOSED && stream === opened) {
         retry = setTimeout(connect, RETRY_MS);
@@ -69,11 +96,17 @@ export function createServerEvents(
     };
   };
 
+  /** Closes the stream, whatever its state, and opens a new one. */
+  const replace = () => {
+    clearTimers();
+    stream?.close();
+    connect();
+  };
+
   const disconnect = () => {
-    if (retry !== null) {
-      clearTimeout(retry);
-      retry = null;
-    }
+    clearTimers();
+    stopWakes?.();
+    stopWakes = null;
     stream?.close();
     stream = null;
   };
@@ -83,6 +116,7 @@ export function createServerEvents(
       listeners.add(listener);
       if (stream === null) {
         connect();
+        stopWakes = wakes(replace);
       }
       return () => {
         listeners.delete(listener);
@@ -104,6 +138,16 @@ function parse(data: string): ServerEvent | null {
 }
 
 /** `visibilitychange` to visible on `document`, `online` on `window`. */
-function browserWakes(): () => void {
-  return () => undefined;
+function browserWakes(onWake: () => void): () => void {
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") {
+      onWake();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("online", onWake);
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("online", onWake);
+  };
 }

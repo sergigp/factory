@@ -7,13 +7,13 @@
 ## Behaviour
 
 - [x] `it_should_send_a_keep_alive_after_15_seconds_of_silence` (`crates/factory-server/src/http/tests.rs`): the event streams send `event: keep-alive` / `data: keep-alive` after 15 s of silence.
-- [ ] `it("should open a new stream if the stream hears nothing for 30 seconds")` (`server-events.test.ts`): the silence watchdog replaces a stream that heard nothing for `SILENT_FOR_MS`.
-- [ ] `it("should keep a stream that hears keep-alives")`: a `keep-alive` message rearms the watchdog.
-- [ ] `it("should keep a stream that hears events")`: an event rearms the watchdog.
-- [ ] `it("should open a new stream when the machine wakes")`: a wake replaces the stream, and its connection tells the listeners.
-- [ ] `it("should open a stream waiting to be opened again only once on a wake")`: a wake clears the pending 5 s retry.
-- [ ] `it("should stop listening for wakes when nobody listens")`: wakes are heard only while something listens.
-- [ ] `it("should hear wakes when the page becomes visible or goes online")`: `browserWakes` listens to `visibilitychange` (visible) and `online`.
+- [x] `it("should open a new stream if the stream hears nothing for 30 seconds")` (`server-events.test.ts`): the silence watchdog replaces a stream that heard nothing for `SILENT_FOR_MS`.
+- [x] `it("should keep a stream that hears keep-alives")`: a `keep-alive` message rearms the watchdog.
+- [x] `it("should keep a stream that hears events")`: an event rearms the watchdog.
+- [x] `it("should open a new stream when the machine wakes")`: a wake replaces the stream, and its connection tells the listeners.
+- [x] `it("should open a stream waiting to be opened again only once on a wake")`: a wake clears the pending 5 s retry.
+- [x] `it("should stop listening for wakes when nobody listens")`: wakes are heard only while something listens.
+- [x] `it("should hear wakes when the page becomes visible or goes online")`: `browserWakes` listens to `visibilitychange` (visible) and `online`.
 - [ ] `it("should fail a read the server does not answer in 20 seconds")` (`http-factory.test.ts`): GET requests abort after `READ_DEADLINE_MS` with "the factory server at <address> did not answer in 20 seconds".
 - [ ] `it("should send the next read after one timed out")`: a timed-out read leaves later reads free to run.
 - [ ] `it("should wait for a write however long it takes")`: writes are sent with no deadline.

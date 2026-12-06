@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createServerEvents, type EventStream, type ServerEvent, type Wakes } from "./server-events";
+import { SILENT_FOR_MS, createServerEvents, type EventStream, type ServerEvent, type Wakes } from "./server-events";
 
 const SERVER = "http://lab:7777";
 const OPEN = 1;
@@ -159,6 +159,102 @@ it("should ignore a failure of a stream it closed", () => {
   vi.advanceTimersByTime(10_000);
 
   expect(browser.streams.length).toEqual(2);
+});
+
+it("should open a new stream if the stream hears nothing for 30 seconds", () => {
+  const browser = fakeBrowser();
+  let connected = 0;
+  createServerEvents(SERVER, browser.open, fakeWakes().wakes).subscribe({
+    onEvent: () => undefined,
+    onConnect: () => (connected += 1),
+  });
+
+  vi.advanceTimersByTime(SILENT_FOR_MS - 1);
+  const before = browser.streams.length;
+  vi.advanceTimersByTime(1);
+  browser.streams[1]?.connect();
+
+  expect([before, browser.streams.map((stream) => stream.closed), connected]).toEqual([1, [true, false], 1]);
+});
+
+it("should keep a stream that hears keep-alives", () => {
+  const browser = fakeBrowser();
+  createServerEvents(SERVER, browser.open, fakeWakes().wakes).subscribe(listener([]));
+
+  for (let at = 0; at < 90; at += 15) {
+    vi.advanceTimersByTime(15_000);
+    browser.streams[0]?.keepAlive();
+  }
+
+  expect(browser.streams.length).toEqual(1);
+});
+
+it("should keep a stream that hears events", () => {
+  const browser = fakeBrowser();
+  createServerEvents(SERVER, browser.open, fakeWakes().wakes).subscribe(listener([]));
+
+  for (let at = 0; at < 90; at += 20) {
+    vi.advanceTimersByTime(20_000);
+    browser.streams[0]?.send({ project: "todo-cli", task: null, kind: "changed" });
+  }
+
+  expect(browser.streams.length).toEqual(1);
+});
+
+it("should open a new stream when the machine wakes", () => {
+  const browser = fakeBrowser();
+  const sleep = fakeWakes();
+  let connected = 0;
+  createServerEvents(SERVER, browser.open, sleep.wakes).subscribe({
+    onEvent: () => undefined,
+    onConnect: () => (connected += 1),
+  });
+
+  sleep.wake();
+  browser.streams[1]?.connect();
+
+  expect([browser.streams.map((stream) => stream.closed), connected]).toEqual([[true, false], 1]);
+});
+
+it("should open a stream waiting to be opened again only once on a wake", () => {
+  const browser = fakeBrowser();
+  const sleep = fakeWakes();
+  createServerEvents(SERVER, browser.open, sleep.wakes).subscribe(listener([]));
+
+  browser.streams[0]?.fail(CLOSED);
+  sleep.wake();
+  const before = browser.streams.length;
+  vi.advanceTimersByTime(5000);
+
+  expect([before, browser.streams.length]).toEqual([2, 2]);
+});
+
+it("should stop listening for wakes when nobody listens", () => {
+  const browser = fakeBrowser();
+  const sleep = fakeWakes();
+  const events = createServerEvents(SERVER, browser.open, sleep.wakes);
+
+  const stop = events.subscribe(listener([]));
+  const whileListening = sleep.handlers();
+  stop();
+  sleep.wake();
+
+  expect([whileListening, sleep.handlers(), browser.streams.length]).toEqual([1, 0, 1]);
+});
+
+it("should hear wakes when the page becomes visible or goes online", () => {
+  const browser = fakeBrowser();
+  const stop = createServerEvents(SERVER, browser.open).subscribe(listener([]));
+
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  const afterVisible = browser.streams.length;
+  window.dispatchEvent(new Event("online"));
+  const afterOnline = browser.streams.length;
+  stop();
+  window.dispatchEvent(new Event("online"));
+
+  expect([afterVisible, afterOnline, browser.streams.length]).toEqual([2, 3, 3]);
 });
 
 interface FakeStream extends EventStream {
