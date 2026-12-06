@@ -49,11 +49,15 @@ The column SHALL offer the filters "All", "Needs you", "Phase moves" and "Failur
 - **THEN** only `needs-human`, `round cap reached`, plan gap entries and moves to ready to build are listed
 
 ### Requirement: Earlier activity
-The column SHALL read the activity 30 entries at a time and offer "Earlier activity ▸" while the last page read was full; it SHALL read the next 30 entries before the oldest one shown and add them below. Filters SHALL apply to every entry read.
+The column SHALL read the activity 30 entries at a time and offer "Earlier activity ▸" while the last page read was full and added at least one entry not shown yet. The next page SHALL be read with `before` set to one millisecond after the oldest entry shown, so that entries sharing the oldest entry's time are read again rather than skipped; an entry read twice SHALL be shown once. New entries SHALL be added below. Filters SHALL apply to every entry read.
 
 #### Scenario: Next page
 - **WHEN** the project has 45 entries and the user clicks "Earlier activity ▸"
 - **THEN** the app reads 30 entries before the oldest shown, the column lists all 45, and "Earlier activity ▸" is gone
+
+#### Scenario: Entries sharing the oldest time
+- **WHEN** the first page ends with an entry at 10:00:00.000 and two more entries of the project, not shown yet, are also at 10:00:00.000, and the user clicks "Earlier activity ▸"
+- **THEN** the app reads with `before` = 10:00:00.001, the column lists both entries, and no entry appears twice
 
 ### Requirement: Activity under the sections on a narrow window
 The Activity column SHALL be 360 px wide on the right of the sections; on a window narrower than 1100 px it SHALL move under the sections, which then take the full width.

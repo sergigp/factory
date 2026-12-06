@@ -188,8 +188,12 @@ Not started SHALL show one row per backlog task, latest update first, with the p
 - **THEN** every "Plan" button is disabled and sends nothing
 
 ### Requirement: Done today rows
-Done today SHALL show one row per task closed or cancelled today, latest first, with the phase badge, the title, how it ended ("✓ merged · PR #<n>" for a closed task with a pull request, "✓ closed" for one without, "✕ cancelled") and the time of day it ended.
+Done today SHALL show one row per task closed or cancelled today, latest first, with the phase badge, the title, how it ended ("✓ merged · PR #<n>" for a closed task whose `pull_request_status.state` is `merged`, "✓ closed · PR #<n>" for a closed task with a pull request in any other state or with no status read, "✓ closed" for one without a pull request, "✕ cancelled") and the time of day it ended.
 
 #### Scenario: Merged and cancelled
-- **WHEN** one task closed at 11:30 today with pull request #41 and one was cancelled at 09:12 today
+- **WHEN** one task closed at 11:30 today with pull request #41 in state `merged` and one was cancelled at 09:12 today
 - **THEN** Done today lists "✓ merged · PR #41 · 11:30" then "✕ cancelled · 09:12"
+
+#### Scenario: Closed without a merge
+- **WHEN** a task closed today has pull request #42 whose `pull_request_status.state` is `closed`, or has no `pull_request_status`
+- **THEN** its row says "✓ closed · PR #42", never "merged"

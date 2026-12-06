@@ -6,6 +6,8 @@
 - Queue "Move up/down" on the board moves to the place of the previous/next row of this project (skipping other projects' rows), not ±1 in the whole queue, which could swap with an invisible row and look like nothing happened.
 - Inter bundled with `@fontsource-variable/inter` (fonts only, no runtime code), not a `font-family` stack that falls back to the system font where Inter is not installed.
 - Design library = CSS variables and classes in `App.css` plus three small components in a new `src/ui/` (`PhaseBadge`, `SectionHeader`, `LogBox`); buttons, cards and rows stay CSS classes. Repository layout wins over `frontend.md`'s `lib/`/`components/`: logic stays as kebab-case `.ts` next to the PascalCase components in `board/`.
+- "Earlier activity ▸" reads with `before` = oldest shown + 1 ms and drops entries read twice, not `before` = oldest shown, which skips entries sharing the oldest time; it is offered while the last page was full and added something new, so a full page of one millisecond cannot loop.
+- Done today says "✓ merged · PR #n" only when `pull_request_status.state` is `merged`, "✓ closed · PR #n" otherwise, not "merged" for any closed task with a pull request.
 - New types: `SectionName`, `BoardSections`, `QueueRow`, `BoardCounts`, `NeedsYouCard`, `NeedsYouMove`, `ActivityFilter`, `ActivityRow`, `ActivityFeed`; components `TopBar`, `NeedsYouSection`, `RunningSection`, `PullRequestsSection`, `QueueSection`, `NotStartedSection`, `DoneTodaySection`, `ActivityColumn`, `TaskTitle`; `TaskCard` and `WaitingStrip` removed, their pull request buttons moved to `task/PullRequestActions.tsx`. The fake says `waits_on` as the server does (review/merging → `pull-request`, approval → `human`).
 - No HTTP API, CLI or stored format change. Out of scope: archive, drafts, project menu summaries and notifications (still on `isWaitingOnYou`), a perfect look for the task screen and dialogs.
 - Risks: every e2e spec locates tasks by phase column or the strip and must move to the sections; seeding more fake tasks can shift counts in existing tests (add tasks, do not change existing ones); project menu "<n> waiting on you" can differ from "Needs you" by queued tasks with a problem.
@@ -84,9 +86,9 @@ sequenceDiagram
     Feed-->>Col: loaded = entries, hasEarlier = (entries.length == 30)
   end
   Col->>Feed: loadEarlier()
-  Feed->>F: activity(project, {before: oldest.entry.at, limit: 30})
-  F-->>Feed: older entries
-  Feed-->>Col: entries + older, hasEarlier = (older.length == 30)
+  Feed->>F: activity(project, {before: earlierPageBefore(oldest) = oldest.at + 1 ms, limit: 30})
+  F-->>Feed: older entries (some already shown)
+  Feed-->>Col: entries + older, each once, hasEarlier = (older.length == 30 and added > 0)
   F-->>Feed: onChange()
   Feed->>F: activity(project, {limit: 30})
   Feed-->>Col: first page replaced, earlier pages kept
@@ -207,7 +209,8 @@ export function reviewStateText(status: PullRequestStatus | null | undefined): s
 export function runningProgress(task: Task): string;
 
 // apps/desktop/src/board/ended-text.ts
-/** "✓ merged · PR #41", "✓ closed", "✕ cancelled". */
+/** "✓ merged · PR #41" when pull_request_status.state is "merged", "✓ closed · PR #41" with a pull request in any
+ * other state or none read, "✓ closed" without a pull request, "✕ cancelled". */
 export function endedText(task: Task): string;
 
 // apps/desktop/src/board/queue-moves.ts
@@ -234,6 +237,9 @@ export interface ActivityRow {
 
 export function activityRow(entry: ActivityEntry): ActivityRow;
 export function matchesFilter(entry: ActivityEntry, filter: ActivityFilter): boolean;
+/** The `before` that reads the page under `oldest`: its time + 1 ms as an ISO string, so the entries sharing its
+ * time are read again (and dropped as already shown), not skipped. */
+export function earlierPageBefore(oldest: ActivityEntry): string;
 ```
 
 ```ts
@@ -242,7 +248,7 @@ export const ACTIVITY_PAGE = 30;
 
 export interface ActivityFeed {
   readonly loaded: Loaded<readonly ActivityEntry[]>;
-  /** Whether the last page read was full. */
+  /** Whether the last page read was full and added an entry not shown before. */
   readonly hasEarlier: boolean;
   loadEarlier(): void;
 }
@@ -306,7 +312,8 @@ export function settle(fake: FakeTask): FakeTask;
 // apps/desktop/src/api/fake-seed.ts: added tasks (existing ones unchanged)
 // todo-cli: a planning task with its agent running and a current log; a review task waiting for approval
 // (pull/42); sort-by-created-date gains a pull_request_status (2 passed, 1 pending, no review); a merging
-// task (3 passed, approved); a task closed today with pull/41; a task cancelled today.
+// task (3 passed, approved); a task closed today with pull/41 and pull_request_status.state "merged"; a task
+// cancelled today.
 ```
 
 ## Call Stack
@@ -348,7 +355,7 @@ Queue reorder:
 
 Activity:
 - `ActivityColumn` → `useActivity(project)` → `factory.activity(project, { limit: ACTIVITY_PAGE })`, again on `factory.onChange`
-  - "Earlier activity ▸" → `loadEarlier()` → `factory.activity(project, { before: oldest.entry.at, limit: ACTIVITY_PAGE })`
+  - "Earlier activity ▸" → `loadEarlier()` → `factory.activity(project, { before: earlierPageBefore(oldest), limit: ACTIVITY_PAGE })` → merged with the entries shown, each once (by its JSON), newest first → `hasEarlier = older.length === ACTIVITY_PAGE && added > 0`
 - filter buttons (`aria-pressed`) → `entries.filter((entry) => matchesFilter(entry, filter))` → `activityRow(entry)` → time `timeOfDay(at)`, bold title, `what`, phase name in `--phase-<phase>-text`
   - `what`: history move → "moved to" (closed → "closed", cancelled → "cancelled", no phase); other history → `historySentence(entry)` without its final "."; session → "agent started"; gate → "checks passed in" / "checks failed in"; run-failed → "run failed: <message>"
 
@@ -425,6 +432,7 @@ Group 1, component tests (Vitest + Testing Library on the fake factory, `renderI
 `apps/desktop/src/board/DoneTodaySection.test.tsx`
 53. `it("should show the tasks closed or cancelled today and how they ended")`.
 54. `it("should leave out tasks closed before today")`.
+103. `it("should say closed, not merged, for a pull request that was not merged")`: a task closed today whose pull request state is `closed` reads "✓ closed · PR #n".
 
 `apps/desktop/src/board/ActivityColumn.test.tsx`
 55. `it("should list the project's activity newest first")`.
@@ -435,6 +443,7 @@ Group 1, component tests (Vitest + Testing Library on the fake factory, `renderI
 60. `it("should show only what left a task waiting on you if filtered by needs you")`.
 61. `it("should show only history entries if filtered by phase moves")`.
 62. `it("should load earlier activity")`: 45 entries → 30, then 45 and no "Earlier activity ▸".
+102. `it("should not lose the entries that share the oldest time when loading earlier activity")`: 40 entries, the 30th to 33rd at the same millisecond → after "Earlier activity ▸" all 40 listed once, and the request's `before` is that time + 1 ms.
 
 `apps/desktop/src/App.test.tsx`
 63. `it("should open the queue dialog from the board's queue section")` (replaces "…from the board's top bar").
@@ -463,6 +472,7 @@ Group 3, logic tests:
 
 `apps/desktop/src/board/ended-text.test.ts`
 76. `it("should say how a task ended")`.
+104. `it("should say merged only when the pull request state is merged")`: whole-value table over merged, closed, open and no status, with and without a pull request, and cancelled.
 
 `apps/desktop/src/board/queue-moves.test.ts`
 77. `it("should move to the previous or next row's place")`.
@@ -471,6 +481,7 @@ Group 3, logic tests:
 `apps/desktop/src/board/activity-rows.test.ts`
 79. `it("should say what each kind of entry did")`.
 80. `it("should keep the entries each filter takes")`.
+105. `it("should read the earlier page from a millisecond after the oldest entry")`: an entry at 10:00:00.000Z gives "2026-…T10:00:00.001Z".
 
 Group 4, end to end (`e2e-tests/tests/`, existing tests moved from the phase columns and the strip to the sections):
 
