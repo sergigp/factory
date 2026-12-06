@@ -70,7 +70,7 @@ it("should head a day of an earlier year with its year", () => {
 });
 
 it("should say elapsed times under a minute, in minutes and in hours", () => {
-  expect([0.5, 23, 65].map((minutes) => elapsed(minutesBefore(NOW, minutes), NOW))).toEqual(["<1 min", "23 min", "1 h 05 min"]);
+  expect([0.5, 23, 65].map((minutes) => elapsed(minutesBefore(NOW, minutes), NOW))).toEqual(["<1 m", "23 m", "1 h 5 m"]);
 });
 
 it("should say just now for less than a minute in a phase", () => {
@@ -79,13 +79,13 @@ it("should say just now for less than a minute in a phase", () => {
 
 it("should say the time in a phase in days, hours and minutes, leaving out zero parts", () => {
   expect([1, 59, 60, 65, 24 * 60, 24 * 60 + 3 * 60, 2 * 24 * 60 + 3 * 60 + 5].map((minutes) => timeInPhase(minutesBefore(NOW, minutes), NOW))).toEqual([
-    "1m",
-    "59m",
-    "1h",
-    "1h 5m",
-    "1d",
-    "1d 3h",
-    "2d 3h 5m",
+    "1 m",
+    "59 m",
+    "1 h",
+    "1 h 5 m",
+    "1 d",
+    "1 d 3 h",
+    "2 d 3 h 5 m",
   ]);
 });
 
@@ -109,7 +109,7 @@ it("should say how long until a reset", () => {
   const now = new Date(2026, 11, 6, 14, 0);
   const in_ = (minutes: number) => new Date(now.getTime() + minutes * 60_000).toISOString();
 
-  expect([42, 240, 3 * 24 * 60 + 8 * 60, 5, -10].map((minutes) => untilText(in_(minutes), now))).toEqual(["42m", "4h 0m", "3d 8h", "5m", "0m"]);
+  expect([42, 240, 3 * 24 * 60 + 8 * 60, 5, -10].map((minutes) => untilText(in_(minutes), now))).toEqual(["42 m", "4 h 0 m", "3 d 8 h", "5 m", "0 m"]);
 });
 
 function minutesBefore(now: Date, minutes: number): string {

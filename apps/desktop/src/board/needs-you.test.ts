@@ -29,31 +29,31 @@ it("should say why and since when a task needs you, by need", () => {
 
   expect(cards).toEqual({
     questions: {
-      line: "5 questions from the planner · waiting 5 min",
+      line: "5 questions from the planner · waiting 5 m",
       failure: false,
       longWait: false,
       primary: { move: "answer", label: "Answer 5 questions" },
       secondary: undefined,    },
     "a single question in building": {
-      line: "1 question from the agent · waiting 1 min",
+      line: "1 question from the agent · waiting 1 m",
       failure: false,
       longWait: false,
       primary: { move: "answer", label: "Answer 1 question" },
       secondary: undefined,    },
     findings: {
-      line: "2 findings to decide · waiting 9 min",
+      line: "2 findings to decide · waiting 9 m",
       failure: false,
       longWait: false,
       primary: { move: "decide-findings", label: "Decide 2 findings" },
       secondary: undefined,    },
     "plan gap": {
-      line: "Sent back from Building: the plan must change · waiting 30 min",
+      line: "Sent back from Building: the plan must change · waiting 30 m",
       failure: false,
       longWait: false,
       primary: { move: "decide-plan-gap", label: "Decide" },
       secondary: undefined,    },
     plan: {
-      line: "The plan waits for your approval · waiting 1 h 30 min",
+      line: "The plan waits for your approval · waiting 1 h 30 m",
       failure: false,
       longWait: false,
       primary: { move: "build", label: "Build" },
@@ -73,25 +73,25 @@ it("should say why and since when a task needs you, by need", () => {
       secondary: { move: "see-what-failed", label: "See what failed" },
     },
     approval: {
-      line: "Pull request #42 waits for your approval · waiting 1 h 00 min",
+      line: "Pull request #42 waits for your approval · waiting 1 h 0 m",
       failure: false,
       longWait: false,
       primary: { move: "approve", label: "Approve and merge" },
       secondary: { move: "open-pull-request", label: "Open PR #42 ↗" },    },
     "approval without a link": {
-      line: "Pull request waits for your approval · waiting 1 h 00 min",
+      line: "Pull request waits for your approval · waiting 1 h 0 m",
       failure: false,
       longWait: false,
       primary: { move: "approve", label: "Approve and merge" },
       secondary: undefined,    },
     idle: {
-      line: "No agent is running: no playbook · waiting 3 min",
+      line: "No agent is running: no playbook · waiting 3 m",
       failure: false,
       longWait: false,
       primary: { move: "start-agent", label: "Start agent" },
       secondary: undefined,    },
     "idle in a project not ready": {
-      line: "No agent starts until the project is ready · waiting 3 min",
+      line: "No agent starts until the project is ready · waiting 3 m",
       failure: false,
       longWait: false,
       primary: undefined,

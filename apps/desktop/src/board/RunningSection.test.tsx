@@ -22,7 +22,7 @@ it("should show a running task's progress, time and title", async () => {
   expect(within(card).getByText("Building")).toBeInTheDocument();
   expect(within(card).getByText("plan task 6 of 10")).toBeInTheDocument();
   expect(within(card).getByText("agent running")).toBeInTheDocument();
-  expect(within(card).getByText("21 min")).toBeInTheDocument();
+  expect(within(card).getByText("21 m")).toBeInTheDocument();
   expect(within(card).getByRole("button", { name: /^#\d+ A --json flag on the list command, for scripts\.$/ })).toBeInTheDocument();
 });
 

@@ -20,7 +20,7 @@ it("should offer to answer the questions of a task", async () => {
   const { asked } = await renderCards(["config-file-support"]);
 
   const config = card("Read defaults from a config file in the home directory.");
-  expect(within(config).getByText(/^3 questions from the planner · waiting \d+ min$/)).toBeInTheDocument();
+  expect(within(config).getByText(/^3 questions from the planner · waiting \d+ m$/)).toBeInTheDocument();
   await userEvent.click(within(config).getByRole("button", { name: "Answer 3 questions" }));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "config-file-support" }]);

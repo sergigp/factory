@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** The current time, refreshed often enough for "5 min ago" to stay true. */
+/** The current time, refreshed often enough for "5 m ago" to stay true. */
 export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -25,7 +25,7 @@ export function ago(iso: string, now: Date): string {
   return shortDate(iso);
 }
 
-/** "just now", "12 min ago", "3 h ago", "yesterday", "3 d ago", "28 Nov": like `ago`, with days said. */
+/** "just now", "12 m ago", "3 h ago", "yesterday", "3 d ago", "28 Nov": like `ago`, with days said. */
 export function addedAgo(iso: string, now: Date): string {
   const days = Math.floor((now.getTime() - new Date(iso).getTime()) / (24 * 60 * 60_000));
   if (days < 1) {
@@ -75,7 +75,7 @@ export function fullTime(iso: string): string {
   return new Date(iso).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "medium" });
 }
 
-/** How long since `iso`, to the minute: "just now", "1m", "1h 5m", "2d 3h". */
+/** How long since `iso`, to the minute: "just now", "1 m", "1 h 5 m", "2 d 3 h". */
 export function timeInPhase(iso: string, now: Date): string {
   const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
   if (minutes < 1) {
@@ -88,25 +88,25 @@ export function timeInPhase(iso: string, now: Date): string {
   ];
   return parts
     .filter(([amount]) => amount > 0)
-    .map(([amount, unit]) => `${amount}${unit}`)
+    .map(([amount, unit]) => `${amount} ${unit}`)
     .join(" ");
 }
 
-/** How long since `iso`: "<1 min", "23 min", "1 h 05 min". */
+/** How long since `iso`: "<1 m", "23 m", "1 h 5 m". */
 export function elapsed(iso: string, now: Date): string {
   return lasted((now.getTime() - new Date(iso).getTime()) / 1000);
 }
 
-/** A duration in seconds: "<1 min", "23 min", "1 h 05 min". */
+/** A duration in seconds: "<1 m", "23 m", "1 h 5 m". */
 export function lasted(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   if (minutes < 1) {
-    return "<1 min";
+    return "<1 m";
   }
   if (minutes < 60) {
-    return `${minutes} min`;
+    return `${minutes} m`;
   }
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
 }
 
 /** "Wed 22:00": the weekday and the time of day, 24-hour, en-GB. */
@@ -116,14 +116,14 @@ export function weekdayTime(iso: string): string {
   return `${day} ${timeOfDay(iso)}`;
 }
 
-/** How long until `iso`: "42m" under an hour, "4h 0m" under a day, "3d 8h" otherwise; "0m" once it has passed. */
+/** How long until `iso`: "42 m" under an hour, "4 h 0 m" under a day, "3 d 8 h" otherwise; "0 m" once it has passed. */
 export function untilText(iso: string, now: Date): string {
   const minutes = Math.max(0, Math.floor((new Date(iso).getTime() - now.getTime()) / 60_000));
   if (minutes < 60) {
-    return `${minutes}m`;
+    return `${minutes} m`;
   }
   if (minutes < 24 * 60) {
-    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+    return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
   }
-  return `${Math.floor(minutes / (24 * 60))}d ${Math.floor(minutes / 60) % 24}h`;
+  return `${Math.floor(minutes / (24 * 60))} d ${Math.floor(minutes / 60) % 24} h`;
 }

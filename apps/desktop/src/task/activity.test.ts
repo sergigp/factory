@@ -86,7 +86,7 @@ it("should say how a session ended", () => {
     ended("the agent ended"),
     ended(null),
   ]).toEqual([
-    "running for 5 min",
+    "running for 5 m",
     "reported done",
     "reported a gap in the plan",
     "stopped for you",
@@ -171,8 +171,8 @@ it("should write the full and short text of each item", () => {
   const items = [single, running, group!, item("10:00:00", "You answered.", { actor: "you" })];
 
   expect([items.map((shown) => itemText(shown, NOW)), items.map((shown) => shortText(shown, NOW))]).toEqual([
-    ["Building agent · 1m 15s · exited with status 1", "Planning agent · running for 5 min", "3 failed attempts in Building · 15:31 to 15:50 · exited with status 1", "You answered."],
-    ["Building agent · exited with status 1", "Planning agent · running for 5 min", "3 failed attempts in Building", "You answered."],
+    ["Building agent · 1m 15s · exited with status 1", "Planning agent · running for 5 m", "3 failed attempts in Building · 15:31 to 15:50 · exited with status 1", "You answered."],
+    ["Building agent · exited with status 1", "Planning agent · running for 5 m", "3 failed attempts in Building", "You answered."],
   ]);
 });
 

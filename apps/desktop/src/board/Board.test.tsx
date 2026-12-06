@@ -145,8 +145,8 @@ it("should show both claude usage windows above the activity", async () => {
   vi.useRealTimers();
 
   expect(usage).toHaveTextContent("as of 13:56");
-  expect(usage).toHaveTextContent("5-hour window26%resets 18:00 · in 4h 0m");
-  expect(usage).toHaveTextContent("Weekly45%resets Wed 22:00 · in 3d 8h");
+  expect(usage).toHaveTextContent("5-hour window26%resets 18:00 · in 4 h 0 m");
+  expect(usage).toHaveTextContent("Weekly45%resets Wed 22:00 · in 3 d 8 h");
   expect(within(usage).getAllByRole("meter").map((meter) => meter.getAttribute("value"))).toEqual(["26", "45"]);
   const activity = screen.getByRole("region", { name: "Activity" });
   expect(usage.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

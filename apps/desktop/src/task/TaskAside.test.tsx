@@ -79,7 +79,7 @@ it("should show the task's phase and how long it has been in it", async () => {
 
   await openTask(user, DUE_DATES);
 
-  expect(phaseLines()).toEqual(["Ready to build", "In this phase: 25m"]);
+  expect(phaseLines()).toEqual(["Ready to build", "In this phase: 25 m"]);
 });
 
 it("should count the time in the phase from when the task went back to it", async () => {
@@ -646,7 +646,7 @@ it("should show the usage of each phase above the activity, with a total", async
   renderInApp(<TaskAside detail={withSessions} readiness={READY} activity={activityItems(withSessions)} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([usageRows(), headings().slice(-2)]).toEqual([
-    ["Planning · 12 min · $4.23", "Building · 1 h 05 min · $7.40", "Total · 1 h 17 min · $11.63"],
+    ["Planning · 12 m · $4.23", "Building · 1 h 5 m · $7.40", "Total · 1 h 17 m · $11.63"],
     ["Usage", "Activity"],
   ]);
 });
@@ -696,7 +696,7 @@ it("should leave a session without a duration out of the run time", async () => 
 
   renderInApp(<TaskAside detail={{ ...detail, sessions }} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
-  expect(usageRows()).toEqual(["Planning · 5 min · $2.00", "Total · 5 min · $2.00"]);
+  expect(usageRows()).toEqual(["Planning · 5 m · $2.00", "Total · 5 m · $2.00"]);
 });
 
 it("should hide the usage of a task without sessions", async () => {

@@ -41,7 +41,7 @@ it("should say for how long an agent has been at work in the Logs tab", async ()
   const started = new Date(NOW.getTime() - 23 * 60_000).toISOString();
   renderInApp(<LogsTab task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} />);
 
-  expect((await screen.findByText(/^An agent /).catch(() => null))?.textContent).toEqual("An agent has been at work for 23 min.");
+  expect((await screen.findByText(/^An agent /).catch(() => null))?.textContent).toEqual("An agent has been at work for 23 m.");
 });
 
 it("should say an agent is at work if the factory does not send when it started", async () => {
@@ -56,7 +56,7 @@ it("should read the newest session without an end as running", async () => {
   renderInApp(<LogsTab task={await boardTask("export-list-as-json")} />);
 
   expect(await rows()).toEqual([
-    "Building agent: running for 14 min",
+    "Building agent: running for 14 m",
     "You approved the plan.",
     "Planning agent: no end recorded, reported nothing",
     "You started planning.",
