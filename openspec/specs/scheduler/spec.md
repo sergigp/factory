@@ -316,30 +316,23 @@ A task's moved place SHALL be forgotten as soon as a run takes it (from the queu
 - **THEN** `scheduler.json` no longer lists it in `queue_order`
 
 ### Requirement: Claude usage from the agents' logs
-Whenever its status is read and when a session ends, the scheduler SHALL read the last 256 KiB of the log of each session it runs for the last `rate_limit_event` line whose `rate_limit_info.unifiedWindows.five_hour` has a `utilization` and a `resetsAt`. `claude_usage` SHALL be `{percent, resets_at}`: `percent` the utilization × 100 rounded, `resets_at` RFC 3339 UTC with `Z`.
+Whenever its status is read and when a session ends, the scheduler SHALL read the last 256 KiB of the log of each session it runs for the last `rate_limit_event` line whose `rate_limit_info.unifiedWindows` has a `five_hour` or a `seven_day` window holding a `utilization` and a `resetsAt`. `claude_usage` SHALL be `{as_of, five_hour, seven_day}`: `as_of` the line's `written_at` as RFC 3339 UTC with `Z` (null when the line has none); each window `{percent, resets_at, status}` with `percent` the utilization × 100 rounded, `resets_at` RFC 3339 UTC with `Z`, and `status` the window's `status` (`allowed`, `allowed_warning` or `rejected`; any other or missing value read as `allowed`), or null when the line has no such window.
 
 #### Scenario: Usage said by an agent at work
-- **WHEN** an agent at work printed `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{"five_hour":{"utilization":0.64,"resetsAt":1796412600,"status":"allowed"}}}}` and the status is read before 2026-12-04T19:30:00Z
-- **THEN** its `claude_usage` is `{"percent": 64, "resets_at": "2026-12-04T19:30:00Z"}`
+- **WHEN** an agent at work printed `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796576400,"unifiedWindows":{"five_hour":{"utilization":0.26,"resetsAt":1796576400,"status":"allowed"},"seven_day":{"utilization":0.45,"resetsAt":1796850000,"status":"allowed"}}},"written_at":"2026-12-06T13:56:44.015Z"}`
+- **THEN** its `claude_usage` is `{"as_of": "2026-12-06T13:56:44Z", "five_hour": {"percent": 26, "resets_at": "2026-12-06T17:00:00Z", "status": "allowed"}, "seven_day": {"percent": 45, "resets_at": "2026-12-09T21:00:00Z", "status": "allowed"}}`
 
 #### Scenario: Latest line wins
 - **WHEN** a session's log has a usage event at 42% followed by one at 43%
-- **THEN** `claude_usage.percent` is 43
+- **THEN** `claude_usage.five_hour.percent` is 43
 
-### Requirement: Claude usage kept until it resets
-The scheduler SHALL keep the last Claude usage read, a later read replacing it, also after its session ends, and report `claude_usage` null once its `resets_at` is not in the future. Nothing SHALL be saved: a restarted server reports null until a session's log says the usage again.
+#### Scenario: Window at its limit
+- **WHEN** the last usage event's `five_hour` has `utilization` 1 and `status` `rejected`
+- **THEN** `claude_usage.five_hour` is `{"percent": 100, …, "status": "rejected"}`
 
-#### Scenario: Kept after the session ends
-- **WHEN** the session whose log said 64% ended and no agent is at work, before its reset time
-- **THEN** `claude_usage` is still `{"percent": 64, …}`
-
-#### Scenario: Reset time passed
-- **WHEN** the last usage read resets at 2026-12-04T19:30:00Z and the status is read at 2026-12-04T19:30:00Z or later
-- **THEN** `claude_usage` is null
-
-#### Scenario: Log without a usage event
-- **WHEN** the only session at work printed no `rate_limit_event` with `unifiedWindows.five_hour`, or its log cannot be read
-- **THEN** `claude_usage` keeps what was last read, null if nothing was
+#### Scenario: Only the five-hour window
+- **WHEN** the last usage event has `five_hour` and no `seven_day`, and no earlier reading was kept
+- **THEN** `claude_usage.seven_day` is null
 
 ### Requirement: Watching pull requests
 On each pass over the queue, after starting what it can, the scheduler SHALL watch the pull request (see `pull-request-review`) of every task of every project in `review` or `merging`, blocked or not, that no run holds and whose last watch by this server is at least its project's `[review] poll_secs` old, one task at a time, without taking a place among the runs and whatever the scheduler is paused for. A watch that moves a task SHALL publish `changed` for it (and `waits-on-human` when its next move becomes a human's), and one that moves it to `revise` SHALL ask for another pass so its agent starts. A watch that fails SHALL be recorded as the task's problem, as a failed run is, and tried again at the next due watch. `run <task>` on a task in `review` or `merging` SHALL watch it at once (see `cli`).
@@ -374,3 +367,26 @@ Every task view the server answers with (a task, a project's tasks, `GET /tasks`
 #### Scenario: No session at work
 - **WHEN** no agent works on `add-due-dates`
 - **THEN** its view has `"current_log": null`
+
+### Requirement: Claude usage kept and saved
+The scheduler SHALL keep the last Claude usage read, also after its session ends and after a window's reset: a later reading SHALL replace `as_of` and each window it has, and keep a window it lacks. It SHALL save what it keeps in `FACTORY_HOME/claude-usage.json` whenever it changes, and a server that starts SHALL report what that file says until a log says more; a missing or unreadable file SHALL mean nothing is known (an unreadable one said on the error stream). A save that fails SHALL be said on the error stream and the usage still kept in memory.
+
+#### Scenario: Kept after the session ends
+- **WHEN** the session whose log said 64% ended and no agent is at work
+- **THEN** `claude_usage.five_hour.percent` is still 64
+
+#### Scenario: Kept past its reset
+- **WHEN** the last reading's five-hour window resets at 2026-12-04T19:30:00Z and the status is read at 19:31
+- **THEN** `claude_usage.five_hour` is still that window, with `resets_at` "2026-12-04T19:30:00Z"
+
+#### Scenario: Window missing from a later reading
+- **WHEN** a reading had both windows and a later one has only `five_hour`
+- **THEN** `claude_usage` has the later `five_hour`, the earlier `seven_day` and the later `as_of`
+
+#### Scenario: Restart
+- **WHEN** the server read a usage of 64%, is stopped and started again, and no agent has run since
+- **THEN** `claude_usage.five_hour.percent` is 64
+
+#### Scenario: Log without a usage event
+- **WHEN** the only session at work printed no `rate_limit_event` with a window, or its log cannot be read
+- **THEN** `claude_usage` keeps what was last read, null if nothing was
