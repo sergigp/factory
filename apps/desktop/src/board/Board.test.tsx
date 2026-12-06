@@ -49,11 +49,12 @@ it("should put each task in the section that takes it", async () => {
       "Import todos from a CSV file.",
       "Give each todo a priority and sort by it.",
       "Start a todo from a saved template.",
+      "Repeat a todo every day, week or month.",
     ],
     Running: ["Search the todos by text.", "A --json flag on the list command, for scripts."],
-    "Pull requests": ["Show statistics about the todos.", "A --sort created option on the list command."],
+    "Pull requests": ["Show statistics about the todos.", "Tag a todo and list by tag.", "A --sort created option on the list command."],
     Queue: ["Undo the last command, as long as nothing else changed the todo file since", "Keep a note on a todo."],
-    "Not started": ["Move finished todos out of the main list into an archive file.", "Colour output by priority: high in red, low in grey, when the terminal supports it."],
+    "Not started": ["Move finished todos out of the main list into an archive file.", "Share a list", "Colour output by priority: high in red, low in grey, when the terminal supports it."],
     "Done today": ["Pin a todo to the top of the list.", "Remind me of what is due."],
   });
 });
@@ -93,10 +94,10 @@ it("should put an agent's task with no agent and no queue entry in Needs you", a
 it("should show the counts in the top bar", async () => {
   await renderBoard();
 
-  await waitFor(() => expect(within(screen.getByRole("banner")).getByText("6 need you")).toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByRole("banner")).getByText("7 need you")).toBeInTheDocument());
   const bar = screen.getByRole("banner");
-  expect(within(bar).getByText("6 need you").tagName).toEqual("STRONG");
-  expect(bar).toHaveTextContent("6 need you· 2 agents running · 3 pull requests open · 2 queued · 2 done today");
+  expect(within(bar).getByText("7 need you").tagName).toEqual("STRONG");
+  expect(bar).toHaveTextContent("7 need you· 2 agents running · 4 pull requests open · 2 queued · 2 done today");
 });
 
 it("should not list the agents at work in the top bar", async () => {

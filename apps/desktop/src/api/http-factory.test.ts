@@ -288,6 +288,15 @@ it("should attach an image and answer what the factory stored", async () => {
   expect([attached, server.requests]).toEqual([stored, [{ method: "POST", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-due-dates/attachments?name=bug.png", body: image }]]);
 });
 
+it("should remove an image of a task", async () => {
+  const server = stubServer([answer(200, { name: "01-sketch.png", media_type: "image/png", bytes: 4, path: "/srv/01-sketch.png" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.detach("todo-cli", "remote-sync", "01-sketch.png");
+
+  expect(server.requests).toEqual([{ method: "DELETE", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/remote-sync/attachments/01-sketch.png", body: undefined }]);
+});
+
 it("should read an attachment as a blob", async () => {
   const server = stubServer([new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "content-type": "image/png" } })]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());

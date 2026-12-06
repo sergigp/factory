@@ -21,7 +21,7 @@ it("should show the task and where it stands", async () => {
   await openTask(user, DUE_DATES);
 
   expect(screen.getByTitle(DUE_DATES)).toBeInTheDocument();
-  expect(screen.getByText("2 of 6 waiting on you")).toBeInTheDocument();
+  expect(screen.getByText("2 of 7 waiting on you")).toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
 });
 
@@ -61,8 +61,9 @@ it("should walk through what waits on you", async () => {
   await next();
   await next();
   await next();
+  await next();
 
-  expect(steps).toEqual(["1 of 6 waiting on you", "2 of 6 waiting on you", "3 of 6 waiting on you", "4 of 6 waiting on you", "5 of 6 waiting on you", "6 of 6 waiting on you", "1 of 6 waiting on you"]);
+  expect(steps).toEqual(["1 of 7 waiting on you", "2 of 7 waiting on you", "3 of 7 waiting on you", "4 of 7 waiting on you", "5 of 7 waiting on you", "6 of 7 waiting on you", "7 of 7 waiting on you", "1 of 7 waiting on you"]);
   expect(screen.getByTitle(CONFIG)).toBeInTheDocument();
 });
 

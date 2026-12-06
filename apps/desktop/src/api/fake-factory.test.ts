@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { needOf, type Need } from "../board/task-text";
 import { createFakeFactory } from "./fake-factory";
 import { Refusal, type Factory, type Task } from "./factory";
 
@@ -349,6 +350,32 @@ function summary(task: Task): string {
     .filter((part) => part !== "")
     .join(" ");
 }
+
+it("should remove an image of a fake backlog task", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  await settled(factory.detach("todo-cli", "share-a-list", "01-sketch.png"));
+  const detail = await settled(factory.task("todo-cli", "share-a-list"));
+
+  expect(detail.attachments.map((attachment) => attachment.name)).toEqual(["02-flow.png"]);
+});
+
+it("should refuse to remove an image of a fake task past the backlog", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const refused = settled(factory.detach("todo-cli", "add-due-dates", "01-sketch.png"));
+
+  await expect(refused).rejects.toThrow("cannot remove images from a task in ready-to-build");
+});
+
+it("should seed a task in each state of the task screen", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const [project] = await settled(factory.board());
+  const needs = new Set(project!.tasks.map((task) => needOf(task, { ready: true, missing: [] })));
+
+  expect(["questions", "findings", "plan-gap", "blocked", "plan", "approve", "agent", "start", "review"].filter((need) => !needs.has(need as Need))).toEqual([]);
+});
 
 it("should say a review waiting for approval waits on the human", async () => {
   const factory = createFakeFactory(() => NOW);

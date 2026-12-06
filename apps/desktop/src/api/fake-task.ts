@@ -252,6 +252,18 @@ export function attach(fake: FakeTask, image: File): FakeTask {
   return { ...fake, attachments: [...fake.attachments, attachment], images: { ...fake.images, [name]: image } };
 }
 
+/** Without the image `name`; refuses outside the backlog and for a name the task does not list. */
+export function detach(fake: FakeTask, name: string): FakeTask {
+  if (fake.task.phase !== "backlog") {
+    throw new Refusal(`cannot remove images from a task in ${fake.task.phase}`);
+  }
+  if (!fake.attachments.some((attachment) => attachment.name === name)) {
+    throw new Refusal(`attachment '${name}' not found for task '${fake.task.slug}'`);
+  }
+  const images = Object.fromEntries(Object.entries(fake.images).filter(([kept]) => kept !== name));
+  return { ...fake, attachments: fake.attachments.filter((attachment) => attachment.name !== name), images };
+}
+
 export function ensureRemovable(fake: FakeTask): void {
   requirePhase(fake, "remove", ["backlog", "closed", "cancelled"]);
 }

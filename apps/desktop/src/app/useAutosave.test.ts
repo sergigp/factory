@@ -1,0 +1,43 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AUTOSAVE_AFTER_MS, useAutosave } from "./useAutosave";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+const saving = () => vi.fn((_text: string) => Promise.resolve(true));
+
+it("should save once after the pause", async () => {
+  const save = saving();
+  const { result } = renderHook(() => useAutosave("old", save));
+
+  act(() => result.current.type("new"));
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_AFTER_MS - 1));
+  act(() => result.current.type("newer"));
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_AFTER_MS));
+
+  expect([save.mock.calls, result.current.state]).toEqual([[["newer"]], "saved"]);
+});
+
+it("should save on unmount", () => {
+  const save = saving();
+  const { result, unmount } = renderHook(() => useAutosave("old", save));
+
+  act(() => result.current.type("new"));
+  unmount();
+
+  expect(save.mock.calls).toEqual([["new"]]);
+});
+
+it("should not save blank or unchanged text", async () => {
+  const save = saving();
+  const { result } = renderHook(() => useAutosave("old", save));
+
+  act(() => result.current.type("  "));
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_AFTER_MS));
+  const blank = result.current.state;
+  act(() => result.current.type("old"));
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_AFTER_MS));
+
+  expect([save.mock.calls, blank, result.current.state]).toEqual([[], "unsaved", "saved"]);
+});
