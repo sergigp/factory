@@ -16,9 +16,10 @@
 //   gh label create <label> --force
 //   gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed
 //   gh api repos/{owner}/{repo}/compare/<base>...<head>
-//   gh api repos/{owner}/{repo}/pulls/<n>/reviews?per_page=100
-//   gh api repos/{owner}/{repo}/pulls/<n>/comments?per_page=100
-//   gh api repos/{owner}/{repo}/issues/<n>/comments?per_page=100
+//   gh api repos/{owner}/{repo}/pulls/<n>/reviews?per_page=100 --paginate --jq .[]
+//   gh api repos/{owner}/{repo}/pulls/<n>/comments?per_page=100 --paginate --jq .[]
+//   gh api repos/{owner}/{repo}/issues/<n>/comments?per_page=100 --paginate --jq .[]
+//   gh api repos/{owner}/{repo}/pulls/<n>/files?per_page=100 --paginate --jq .[]
 //   gh api --method POST repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body=<body>
 
 import { execFileSync } from 'node:child_process'
@@ -98,13 +99,20 @@ if (command === 'auth' && sub === 'status') {
 } else if (command === 'api') {
   const path = sub
   const compare = /compare\/[^.]+\.\.\.(\S+)$/.exec(path)
-  const listed = /(pulls|issues)\/(\d+)\/(reviews|comments)/.exec(path)
+  const listed = /(pulls|issues)\/(\d+)\/(reviews|comments|files)/.exec(path)
   if (compare) {
     console.log(JSON.stringify({ behind_by: 0 }))
   } else if (listed) {
-    const pull = load(byNumber(Number(listed[2])))
+    const branch = byNumber(Number(listed[2]))
+    const pull = load(branch)
     const key = listed[3] === 'reviews' ? 'reviews' : listed[1] === 'pulls' ? 'inline' : 'conversation'
-    console.log(JSON.stringify(pull[key] ?? []))
+    const items = listed[3] === 'files' ? filesOf(branch).map((filename) => ({ filename })) : (pull[key] ?? [])
+    // `--jq .[]` prints each item of every page on a line of its own.
+    if (flag(rest, '--jq') === '.[]') {
+      items.forEach((item) => console.log(JSON.stringify(item)))
+    } else {
+      console.log(JSON.stringify(items))
+    }
   } else {
     unknown()
   }
@@ -121,7 +129,6 @@ function view(branch, pull) {
     number: pull.number,
     baseRefName: 'main',
     mergeable: pull.mergeable ?? 'MERGEABLE',
-    files: filesOf(branch).map((path) => ({ path })),
     labels: (pull.labels ?? []).map((name) => ({ name })),
     statusCheckRollup: pull.checks ?? [],
     commits: [{ committedDate: committedAt(branch) }],

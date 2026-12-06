@@ -171,24 +171,16 @@ impl PullRequestRepository for GithubPullRequestRepository {
             ))?,
             "gh api compare",
         )?;
-        let reviews: Vec<ReviewSummaryRow> = parse(
-            &self.api(&format!(
-                "repos/{{owner}}/{{repo}}/pulls/{number}/reviews?per_page=100"
-            ))?,
-            "gh api reviews",
-        )?;
-        let inline: Vec<InlineCommentRow> = parse(
-            &self.api(&format!(
-                "repos/{{owner}}/{{repo}}/pulls/{number}/comments?per_page=100"
-            ))?,
-            "gh api pulls comments",
-        )?;
-        let conversation: Vec<ConversationCommentRow> = parse(
-            &self.api(&format!(
-                "repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100"
-            ))?,
-            "gh api issues comments",
-        )?;
+        let pulls = format!("repos/{{owner}}/{{repo}}/pulls/{number}");
+        let reviews: Vec<ReviewSummaryRow> = (self.api_list(&format!("{pulls}/reviews"))?)
+            .into_iter()
+            .filter(|review: &ReviewSummaryRow| review.state != "PENDING")
+            .collect();
+        let inline: Vec<InlineCommentRow> = self.api_list(&format!("{pulls}/comments"))?;
+        let conversation: Vec<ConversationCommentRow> = self.api_list(&format!(
+            "repos/{{owner}}/{{repo}}/issues/{number}/comments"
+        ))?;
+        let files: Vec<PullFileRow> = self.api_list(&format!("{pulls}/files"))?;
         let author = |user: &UserRow| CommentAuthor {
             login: user.login.clone(),
             bot: user.is_bot(bots),
@@ -203,8 +195,8 @@ impl PullRequestRepository for GithubPullRequestRepository {
                 Some(ReviewDecision {
                     author: author(&review.user),
                     kind,
-                    commit: review.commit_id.clone(),
-                    at: review.submitted_at,
+                    commit: review.commit_id.clone().unwrap_or_default(),
+                    at: review.submitted_at?,
                 })
             })
             .collect();
@@ -221,7 +213,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
                     None,
                     None,
                     &review.body,
-                    review.submitted_at,
+                    review.submitted_at.unwrap_or_default(),
                 )
             });
         let inline = inline.iter().map(|comment| {
@@ -260,7 +252,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
             },
             behind_base: compare.behind_by,
             checks: checks_of(&view.status_check_rollup),
-            files: view.files.into_iter().map(|file| file.path).collect(),
+            files: files.into_iter().map(|file| file.filename).collect(),
             labels: view.labels.into_iter().map(|label| label.name).collect(),
             decisions,
             comments,
@@ -352,7 +344,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
 
 /// What a watch reads with `gh pr view`.
 const REVIEW_FIELDS: &str =
-    "url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits";
+    "url,state,headRefOid,number,baseRefName,mergeable,labels,statusCheckRollup,commits";
 
 /// What a check that failed concludes.
 const FAILED_CONCLUSIONS: [&str; 6] = [
@@ -390,6 +382,16 @@ impl GithubPullRequestRepository {
         self.gh(&["api", path])
     }
 
+    /// Every item of the list at `gh api <path>`, across all its pages.
+    fn api_list<T: serde::de::DeserializeOwned>(&self, path: &str) -> anyhow::Result<Vec<T>> {
+        let path = format!("{path}?per_page=100");
+        let output = self.gh(&["api", &path, "--paginate", "--jq", ".[]"])?;
+        (output.lines())
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| parse(line, &format!("gh api {path}")))
+            .collect()
+    }
+
     /// Runs `gh` in the repository; its output, or a failure naming the
     /// command and what `gh` said.
     fn gh(&self, args: &[&str]) -> anyhow::Result<String> {
@@ -408,8 +410,6 @@ struct ReviewRow {
     base_ref_name: String,
     mergeable: String,
     #[serde(default)]
-    files: Vec<FileRow>,
-    #[serde(default)]
     labels: Vec<LabelRow>,
     #[serde(default)]
     status_check_rollup: Vec<CheckRow>,
@@ -417,9 +417,10 @@ struct ReviewRow {
     commits: Vec<CommitRow>,
 }
 
+/// A file of `gh api …/pulls/<n>/files`.
 #[derive(Deserialize)]
-struct FileRow {
-    path: String,
+struct PullFileRow {
+    filename: String,
 }
 
 #[derive(Deserialize)]
@@ -475,9 +476,12 @@ struct ReviewSummaryRow {
     #[serde(default)]
     body: String,
     state: String,
+    /// None while the review is pending, or once its commit is gone.
     #[serde(default)]
-    commit_id: String,
-    submitted_at: DateTime<Utc>,
+    commit_id: Option<String>,
+    /// None while the review is pending, not submitted yet.
+    #[serde(default)]
+    submitted_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize)]
@@ -1510,49 +1514,63 @@ echo '{{"squashMergeAllowed":{squash},"mergeCommitAllowed":{merge},"rebaseMergeA
 
     /// A `gh` that answers every read of a watch from recorded JSON.
     const REVIEWED: &str = r#"case "$*" in
-"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits")
-  echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d","number":1,"baseRefName":"main","mergeable":"MERGEABLE","files":[{"path":"src/todo.rs","additions":3,"deletions":1}],"labels":[{"id":"L1","name":"route:auto","color":"ededed"}],"statusCheckRollup":[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}],"commits":[{"oid":"1a","committedDate":"2026-11-30T10:00:00Z"},{"oid":"3f2a1c0d","committedDate":"2026-12-01T10:00:00Z"}]}' ;;
+"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,labels,statusCheckRollup,commits")
+  echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d","number":1,"baseRefName":"main","mergeable":"MERGEABLE","labels":[{"id":"L1","name":"route:auto","color":"ededed"}],"statusCheckRollup":[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}],"commits":[{"oid":"1a","committedDate":"2026-11-30T10:00:00Z"},{"oid":"3f2a1c0d","committedDate":"2026-12-01T10:00:00Z"}]}' ;;
 "api repos/{owner}/{repo}/compare/main...3f2a1c0d")
   echo '{"status":"diverged","ahead_by":1,"behind_by":2}' ;;
-"api repos/{owner}/{repo}/pulls/1/reviews?per_page=100")
-  echo '[{"id":30,"user":{"login":"alice","type":"User"},"body":"","state":"APPROVED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"},{"id":31,"user":{"login":"alice","type":"User"},"body":"split this up","state":"CHANGES_REQUESTED","commit_id":"1a","submitted_at":"2026-12-01T11:00:00Z"},{"id":32,"user":{"login":"bob","type":"User"},"body":"","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:10:00Z"}]' ;;
-"api repos/{owner}/{repo}/pulls/1/comments?per_page=100")
-  echo '[{"id":12,"user":{"login":"alice","type":"User"},"path":"src/todo.rs","line":42,"original_line":40,"body":"rename this","created_at":"2026-12-01T11:30:00Z"}]' ;;
-"api repos/{owner}/{repo}/issues/1/comments?per_page=100")
-  echo '[{"id":7,"user":{"login":"coderabbit","type":"User"},"body":"LGTM","created_at":"2026-12-01T11:45:00Z"}]' ;;
+"api repos/{owner}/{repo}/pulls/1/reviews?per_page=100 --paginate --jq .[]")
+  echo '{"id":30,"user":{"login":"alice","type":"User"},"body":"","state":"APPROVED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"}'
+  echo '{"id":31,"user":{"login":"alice","type":"User"},"body":"split this up","state":"CHANGES_REQUESTED","commit_id":"1a","submitted_at":"2026-12-01T11:00:00Z"}'
+  echo '{"id":32,"user":{"login":"bob","type":"User"},"body":"","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:10:00Z"}' ;;
+"api repos/{owner}/{repo}/pulls/1/comments?per_page=100 --paginate --jq .[]")
+  echo '{"id":12,"user":{"login":"alice","type":"User"},"path":"src/todo.rs","line":42,"original_line":40,"body":"rename this","created_at":"2026-12-01T11:30:00Z"}' ;;
+"api repos/{owner}/{repo}/issues/1/comments?per_page=100 --paginate --jq .[]")
+  echo '{"id":7,"user":{"login":"coderabbit","type":"User"},"body":"LGTM","created_at":"2026-12-01T11:45:00Z"}' ;;
+"api repos/{owner}/{repo}/pulls/1/files?per_page=100 --paginate --jq .[]")
+  echo '{"filename":"src/todo.rs","additions":3}' ;;
 *) echo "unexpected: $*" >&2; exit 9 ;;
 esac"#;
 
     /// A `gh` that answers the reads of a watch of a conflicting pull
     /// request whose reviews are a comment and a bare request for changes.
     const CONFLICTING: &str = r#"case "$*" in
-"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits")
+"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,labels,statusCheckRollup,commits")
   echo '{"url":"https://example.test/pr/7","state":"OPEN","headRefOid":"3f2a1c0d","number":7,"baseRefName":"main","mergeable":"CONFLICTING","commits":[{"oid":"3f2a1c0d","committedDate":"2026-12-01T10:00:00Z"}]}' ;;
 "api repos/{owner}/{repo}/compare/main...3f2a1c0d")
   echo '{"status":"ahead","ahead_by":1,"behind_by":0}' ;;
-"api repos/{owner}/{repo}/pulls/7/reviews?per_page=100")
-  echo '[{"id":40,"user":{"login":"bob","type":"User"},"body":"nit: naming","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:00:00Z"},{"id":41,"user":{"login":"alice","type":"User"},"body":"","state":"CHANGES_REQUESTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"}]' ;;
-"api repos/{owner}/{repo}/pulls/7/comments?per_page=100")
-  echo '[]' ;;
-"api repos/{owner}/{repo}/issues/7/comments?per_page=100")
-  echo '[]' ;;
+"api repos/{owner}/{repo}/pulls/7/reviews?per_page=100 --paginate --jq .[]")
+  echo '{"id":40,"user":{"login":"bob","type":"User"},"body":"nit: naming","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:00:00Z"}'
+  echo '{"id":41,"user":{"login":"alice","type":"User"},"body":"","state":"CHANGES_REQUESTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"}' ;;
+"api repos/{owner}/{repo}/pulls/7/comments?per_page=100 --paginate --jq .[]")
+  true ;;
+"api repos/{owner}/{repo}/issues/7/comments?per_page=100 --paginate --jq .[]")
+  true ;;
+"api repos/{owner}/{repo}/pulls/7/files?per_page=100 --paginate --jq .[]")
+  true ;;
 *) echo "unexpected: $*" >&2; exit 9 ;;
 esac"#;
 
     /// A `gh` that answers the reads of a pull request whose reviews are
     /// an approval with a body, a change request, two comment reviews
-    /// (one empty) and a dismissed one.
+    /// (one empty), a dismissed one and a pending one not submitted yet.
     const DECIDED: &str = r#"case "$*" in
-"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits")
+"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,labels,statusCheckRollup,commits")
   echo '{"url":"https://example.test/pr/9","state":"OPEN","headRefOid":"3f2a1c0d","number":9,"baseRefName":"main","mergeable":"MERGEABLE","commits":[{"oid":"3f2a1c0d","committedDate":"2026-12-01T10:00:00Z"}]}' ;;
 "api repos/{owner}/{repo}/compare/main...3f2a1c0d")
   echo '{"status":"ahead","ahead_by":1,"behind_by":0}' ;;
-"api repos/{owner}/{repo}/pulls/9/reviews?per_page=100")
-  echo '[{"id":51,"user":{"login":"alice","type":"User"},"body":"LGTM","state":"APPROVED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:00:00Z"},{"id":52,"user":{"login":"bob","type":"User"},"body":"split this up","state":"CHANGES_REQUESTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"},{"id":53,"user":{"login":"carol","type":"User"},"body":"nit","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:10:00Z"},{"id":54,"user":{"login":"carol","type":"User"},"body":"","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:20:00Z"},{"id":55,"user":{"login":"dave","type":"User"},"body":"old","state":"DISMISSED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:30:00Z"}]' ;;
-"api repos/{owner}/{repo}/pulls/9/comments?per_page=100")
-  echo '[]' ;;
-"api repos/{owner}/{repo}/issues/9/comments?per_page=100")
-  echo '[]' ;;
+"api repos/{owner}/{repo}/pulls/9/reviews?per_page=100 --paginate --jq .[]")
+  echo '{"id":51,"user":{"login":"alice","type":"User"},"body":"LGTM","state":"APPROVED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:00:00Z"}'
+  echo '{"id":52,"user":{"login":"bob","type":"User"},"body":"split this up","state":"CHANGES_REQUESTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"}'
+  echo '{"id":53,"user":{"login":"carol","type":"User"},"body":"nit","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:10:00Z"}'
+  echo '{"id":54,"user":{"login":"carol","type":"User"},"body":"","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:20:00Z"}'
+  echo '{"id":55,"user":{"login":"dave","type":"User"},"body":"old","state":"DISMISSED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:30:00Z"}'
+  echo '{"id":56,"user":{"login":"erin","type":"User"},"body":"draft","state":"PENDING","commit_id":null}' ;;
+"api repos/{owner}/{repo}/pulls/9/comments?per_page=100 --paginate --jq .[]")
+  true ;;
+"api repos/{owner}/{repo}/issues/9/comments?per_page=100 --paginate --jq .[]")
+  true ;;
+"api repos/{owner}/{repo}/pulls/9/files?per_page=100 --paginate --jq .[]")
+  true ;;
 *) echo "unexpected: $*" >&2; exit 9 ;;
 esac"#;
 
