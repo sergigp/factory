@@ -106,7 +106,7 @@ function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDo
       <label htmlFor="blocked-comment" className="strong">
         Comment for the agent (optional)
       </label>
-      <ImageDrop images={images} onChange={setImages} disabled={busy}>
+      <ImageDrop images={images} onAdd={(added) => setImages([...images, ...added])} onRemove={(removed) => setImages(images.filter((image) => image !== removed))} disabled={busy}>
         <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
       </ImageDrop>
       <button type="button" className="button primary" disabled={busy} onClick={send}>

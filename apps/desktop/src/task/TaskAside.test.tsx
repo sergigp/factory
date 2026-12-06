@@ -603,11 +603,11 @@ it("should copy a cancelled task into a new task", async () => {
   const dialog = await screen.findByRole("dialog", { name: "New task" });
   expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(ARCHIVE);
   expect(within(dialog).getByRole("button", { name: "Remove 01-sketch.png" })).toBeInTheDocument();
-  await user.type(within(dialog).getByRole("textbox", { name: /Short name/ }), "archive-copy");
+  await user.type(within(dialog).getByRole("textbox", { name: "What do you want?" }), "{Home}Copy: ");
   await user.click(within(dialog).getByRole("button", { name: "Add to backlog" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
-  const copy = await theFake().task("todo-cli", "archive-copy");
-  expect([copy.task.description, copy.attachments.map((attachment) => attachment.media_type)]).toEqual([ARCHIVE, ["image/png"]]);
+  const copy = await theFake().task("todo-cli", "copy-move-finished-todos-out-main");
+  expect([copy.task.description, copy.attachments.map((attachment) => attachment.media_type)]).toEqual([`Copy: ${ARCHIVE}`, ["image/png"]]);
 });
 
 it("should copy a cancelled task without the images it cannot read", async () => {

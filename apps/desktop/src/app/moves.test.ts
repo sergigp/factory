@@ -1,25 +1,21 @@
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { boardTask } from "../test-support/fake-board";
+import { boardTask, theFake } from "../test-support/fake-board";
 import { addTask, approvePlan, sendAnswer, sendFeedback, startPlanning } from "./moves";
 
 it("should add a task to the backlog", async () => {
-  const added = await addTask("dotfiles", "Add tags to bookmarks", null);
+  const added = await addTask("dotfiles", "Add tags to bookmarks");
 
   expect([added.slug, added.phase]).toEqual(["add-tags-bookmarks", "backlog"]);
   expect(summary(await boardTask("add-tags-bookmarks", "dotfiles"))).toEqual("backlog waits on human");
 });
 
-it("should add a task under the name given", async () => {
-  const added = await addTask("dotfiles", "Add tags to bookmarks", "tags");
-
-  expect(added.slug).toEqual("tags");
-});
-
 it("should fail to add if the factory refuses", async () => {
-  const refused = await addTask("todo-cli", "Anything", "add-due-dates").catch((error: unknown) => error);
+  theFake().refuse("add", new Refusal("project 'todo-cli' is paused"));
 
-  expect(refused).toEqual(new Refusal("task 'add-due-dates' already exists", "already-exists"));
+  const refused = await addTask("todo-cli", "Anything").catch((error: unknown) => error);
+
+  expect(refused).toEqual(new Refusal("project 'todo-cli' is paused"));
 });
 
 it("should start planning a backlog task", async () => {

@@ -5,8 +5,8 @@ import { DiagramBlock } from "./DiagramBlock";
 
 const PLUGINS = [remarkGfm];
 
-/** A plan file as GitHub-flavoured markdown; ```mermaid blocks drawn. */
-export function PlanMarkdown({ markdown }: { markdown: string }) {
+/** Markdown as GitHub flavours it; ```mermaid blocks drawn. `images`: references to these names are drawn as the image. */
+export function PlanMarkdown({ markdown }: { markdown: string; images?: readonly File[] }) {
   return (
     <Markdown remarkPlugins={PLUGINS} components={{ pre: CodeBlock, table: ScrollingTable }}>
       {markdown}
