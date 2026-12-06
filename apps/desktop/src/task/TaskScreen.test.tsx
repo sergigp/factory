@@ -190,7 +190,7 @@ it("should fail to approve the plan if the factory refuses", async () => {
 });
 
 it("should approve a pull request from the needs you card", async () => {
-  const approve = vi.spyOn(theFake(), "approve").mockResolvedValue();
+  const approve = vi.spyOn(theFake(), "approve").mockResolvedValue(undefined);
   onTestFinished(() => approve.mockRestore());
   const user = await renderApp();
   await openTask(user, "Start a todo from a saved template.");
