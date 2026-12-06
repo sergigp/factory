@@ -110,7 +110,7 @@ function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null
           {route.name === "task" ? (
             <TaskScreen key={route.slug} slug={route.slug} project={project} from={route.from} />
           ) : route.name === "archive" ? (
-            <ArchiveScreen />
+            <ArchiveScreen projects={projects} onProject={setProjectName} />
           ) : (
             <Board projects={projects} project={project} onProject={selectProject} />
           )}

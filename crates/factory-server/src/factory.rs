@@ -114,6 +114,25 @@ impl Factory {
         }
     }
 
+    /// Backfills the usage of every project's tasks stored without one.
+    /// Failures are said on the error stream. Blocks until done.
+    pub fn backfill_usage(&self) {
+        let everywhere = ProjectSelector::directory(PathBuf::new());
+        let Ok(Reply::Board(board)) = self.query(&everywhere, Query::ListAll { waiting: false })
+        else {
+            return;
+        };
+        for project in board.projects {
+            let selector = everywhere.clone().named(project.name.clone());
+            if let Err(error) = self.execute(&selector, Command::BackfillUsage) {
+                eprintln!(
+                    "factory server: could not backfill the usage of {}: {}",
+                    project.name, error.message
+                );
+            }
+        }
+    }
+
     pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
         self.api.query(project, query)
     }
@@ -302,5 +321,72 @@ fn shown_task(reply: &Reply) -> (Option<String>, Option<&str>) {
         Reply::Task(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
         Reply::Advance(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
         _ => (None, None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use factory_core::domain::task::phase_usage::PhaseUsage;
+    use factory_core::domain::task::task::Task;
+    use factory_core::domain::task::task_usage::TaskUsage;
+    use factory_core::infrastructure::repositories::file_task_repository::{
+        FileTaskRepository, TaskRepository,
+    };
+    use factory_core::infrastructure::shared::factory_paths::FactoryPaths;
+    use factory_core::test_support::{clock, initialise_project, some_task};
+    use factory_core::wiring::{Ports, TestWiring};
+
+    use super::*;
+
+    const PROJECTS: [&str; 2] = ["todo-cli", "web"];
+
+    #[test]
+    fn it_should_backfill_the_usage_of_every_project() {
+        let home = tempfile::tempdir().unwrap();
+        for name in PROJECTS {
+            stored_without_usage(home.path(), name);
+        }
+        let api = Api::over(Arc::new(TestWiring::new(
+            home.path(),
+            home.path().join("no-repository"),
+            Ports::fake(clock(), home.path().join("playbooks")),
+        )));
+
+        Factory::new(api, EventBus::new()).backfill_usage();
+
+        let expected = Some(TaskUsage {
+            planning: PhaseUsage {
+                cost_micros: 1_500_000,
+                seconds: 0,
+            },
+            ..TaskUsage::default()
+        });
+        assert_eq!(
+            PROJECTS.map(|name| tasks_of(home.path(), name).list().unwrap()[0].usage),
+            [expected, expected]
+        );
+    }
+
+    fn stored_without_usage(home: &Path, project: &str) {
+        initialise_project(home, project, &format!("/code/{project}"));
+        let task = Task {
+            usage: None,
+            ..some_task()
+        };
+        tasks_of(home, project).save(&task).unwrap();
+        let logs = FactoryPaths::at("/code", home.join(project)).agent_logs_dir(&task.slug);
+        fs::create_dir_all(&logs).unwrap();
+        fs::write(
+            logs.join("20260101T000000Z-planning.jsonl"),
+            "{\"type\":\"result\",\"total_cost_usd\":1.5,\"usage\":{\"output_tokens\":1,\"cache_creation_input_tokens\":1}}\n",
+        )
+        .unwrap();
+    }
+
+    fn tasks_of(home: &Path, project: &str) -> FileTaskRepository {
+        FileTaskRepository::new(FactoryPaths::at("/code", home.join(project)))
     }
 }

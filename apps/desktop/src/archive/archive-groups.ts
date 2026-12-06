@@ -1,32 +1,41 @@
 import type { ArchiveOutcome, ArchivedTask } from "../api/factory";
+import { count } from "../board/task-text";
+import { wholeDollars } from "./archive-text";
 
 export interface ArchiveGroup {
   readonly heading: string;
   readonly tasks: readonly ArchivedTask[];
+  /** The summed cost of the tasks listed. */
+  readonly costUsd: number;
 }
 
-/** "This week" (since Monday), "Last week", then "<Month> <year>", by local `closed_at`, newest first, empty ones left out. */
+/** "This week" (since Monday), "Last week", then "<Month>" this year and "<Month> <year>" before, by local `closed_at`, newest first, empty ones left out. */
 export function archiveGroups(tasks: readonly ArchivedTask[], now: Date): readonly ArchiveGroup[] {
   const thisWeek = mondayOf(now);
   const lastWeek = thisWeek - WEEK_MS;
   const groups = new Map<string, ArchivedTask[]>();
   for (const task of [...tasks].sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at))) {
     const closed = new Date(task.closed_at);
-    const heading = headingOf(closed, thisWeek, lastWeek);
+    const heading = headingOf(closed, now, thisWeek, lastWeek);
     groups.set(heading, [...(groups.get(heading) ?? []), task]);
   }
-  return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped }));
+  return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped, costUsd: summedCost(grouped) }));
 }
 
-/** "merged" | "cancelled" | "PR closed". */
+/** "This week · 6 tasks · $164". */
+export function groupHeading(group: ArchiveGroup): string {
+  return `${group.heading} · ${count(group.tasks.length, "task")} · ${wholeDollars(group.costUsd)}`;
+}
+
+/** "✓ Merged" | "✕ Cancelled" | "✕ PR closed". */
 export function outcomeText(outcome: ArchiveOutcome): string {
   switch (outcome) {
     case "merged":
-      return "merged";
+      return "✓ Merged";
     case "cancelled":
-      return "cancelled";
+      return "✕ Cancelled";
     case "closed":
-      return "PR closed";
+      return "✕ PR closed";
   }
 }
 
@@ -39,15 +48,25 @@ function mondayOf(day: Date): number {
   return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate() - sinceMonday);
 }
 
-function headingOf(closed: Date, thisWeek: number, lastWeek: number): string {
-  const day = Date.UTC(closed.getFullYear(), closed.getMonth(), closed.getDate());
+/** The local calendar day of `date`, as a UTC-day number scaled to milliseconds. */
+function localDay(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** Summed in cents, so that the total does not drift. */
+function summedCost(tasks: readonly ArchivedTask[]): number {
+  return tasks.reduce((cents, task) => cents + Math.round(task.cost_usd * 100), 0) / 100;
+}
+
+function headingOf(closed: Date, now: Date, thisWeek: number, lastWeek: number): string {
+  const day = localDay(closed);
   if (day >= thisWeek) {
     return "This week";
   }
   if (day >= lastWeek) {
     return "Last week";
   }
-  return closed.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return closed.toLocaleDateString("en-GB", { month: "long", year: closed.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }
 
 /** "#12 Pin todos": the number, then the title, or the request while there is no title. */
@@ -56,9 +75,12 @@ export function archivedHeading(task: ArchivedTask): string {
   return task.number === null ? heading : `#${task.number} ${heading}`;
 }
 
-/** "28 Nov" for a day this year, "4 Nov 2025" before: the local day a task was closed. */
+/** The local day a task was closed: "Thu 4 Dec" this week and last, "18 Nov" before, "4 Nov 2025" another year. */
 export function closedDate(closedAt: string, now: Date): string {
   const closed = new Date(closedAt);
   const day = closed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (localDay(closed) >= mondayOf(now) - WEEK_MS) {
+    return `${closed.toLocaleDateString("en-GB", { weekday: "short" })} ${day}`;
+  }
   return closed.getFullYear() === now.getFullYear() ? day : `${day} ${closed.getFullYear()}`;
 }

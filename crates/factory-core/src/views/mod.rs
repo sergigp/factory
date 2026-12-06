@@ -1,5 +1,6 @@
 pub mod activity_view;
 pub mod advance_view;
+pub mod archive_stats_view;
 pub mod archive_view;
 pub mod attachment_view;
 pub mod branch_changes_view;
@@ -12,6 +13,7 @@ pub mod history_view;
 pub mod init_view;
 pub mod instructions_view;
 pub mod log_view;
+pub mod micro_dollars;
 pub mod phase_agent_view;
 pub mod phase_clock_view;
 pub mod plan_gap_view;

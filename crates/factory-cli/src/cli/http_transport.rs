@@ -14,8 +14,10 @@ use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::task::archive_sort::ArchiveSort;
 use factory_core::views::activity_view::ActivityView;
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::archive_stats_view::ArchiveStatsView;
 use factory_core::views::archive_view::ArchiveView;
 use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::comment_view::{CommentListView, CommentView};
@@ -175,6 +177,11 @@ impl Transport for HttpTransport {
                 INVALID_INPUT,
                 "only the factory server numbers tasks",
             )),
+            // The server backfills usage by itself at start.
+            Command::BackfillUsage => Err(CliError::new(
+                INVALID_INPUT,
+                "only the factory server backfills usage",
+            )),
             Command::Attach {
                 task,
                 name,
@@ -270,11 +277,16 @@ impl Transport for HttpTransport {
             Query::Archive {
                 search,
                 outcome,
+                sort,
                 offset,
                 limit,
             } => {
                 let request = self.on_project("GET", project, "/archive");
-                let request = [("search", search), ("outcome", outcome)]
+                let sorted = sort
+                    .as_deref()
+                    .unwrap_or(ArchiveSort::default().as_str())
+                    .to_string();
+                let request = [("search", search), ("outcome", outcome), ("sort", sort)]
                     .into_iter()
                     .filter_map(|(name, value)| value.map(|value| (name, value)))
                     .chain(offset.map(|offset| ("offset", offset.to_string())))
@@ -285,9 +297,14 @@ impl Transport for HttpTransport {
                 let view: ArchiveView = self.call(request, NO_BODY)?;
                 Ok(ArchiveView {
                     offset: offset.unwrap_or(0) as usize,
+                    sort: sorted,
                     ..view
                 }
                 .into())
+            }
+            Query::ArchiveStats => {
+                let request = self.on_project("GET", project, "/archive/stats");
+                self.send::<ArchiveStatsView>(request, NO_BODY)
             }
         }
     }
@@ -1318,9 +1335,11 @@ mod tests {
             Query::Archive {
                 search: Some("task".to_string()),
                 outcome: Some("cancelled".to_string()),
+                sort: Some("cost".to_string()),
                 offset: Some(1),
                 limit: Some(1),
             },
+            Query::ArchiveStats,
         ]
     }
 

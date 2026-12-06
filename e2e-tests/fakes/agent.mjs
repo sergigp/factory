@@ -238,6 +238,7 @@ if (behaviour !== 'nothing') {
     process.exit(2)
   }
   act()
+  printResult()
 }
 log(`ended ${phase} ${slug}`)
 
@@ -296,6 +297,12 @@ function printUsage(utilization, resetsAt) {
     written_at: new Date().toISOString(),
   }
   process.stdout.write(`${JSON.stringify(event)}\n`)
+}
+
+// Prints the result line Claude Code ends a session with: what it cost.
+function printResult() {
+  const line = { type: 'result', subtype: 'success', total_cost_usd: 1.5, usage: { output_tokens: 1000, cache_creation_input_tokens: 2000 } }
+  writeSync(1, `${JSON.stringify(line)}\n`)
 }
 
 // Prints one assistant message with a tool call for each of \`calls\`, as

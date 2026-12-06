@@ -24,7 +24,7 @@ The verbs as they are today. [openspec/specs/cli](../openspec/specs/cli/spec.md)
 | `factory add "<description>"` | Creates a task record in Backlog. The slug is derived from the description, or given with `--slug`. |
 | `factory edit <task> "<description>"` | Rewrites the description of a task in Backlog, and only there. A new description clears the title, which the title agent makes again; the same one changes nothing. |
 | `factory list [--waiting]` | Lists tasks with their phase and, if blocked, why. The first "board". `--waiting` keeps only the tasks whose next move is a human's. Tasks closed or cancelled before today are left out. |
-| `factory list --archived [--offset N] [--limit N]` | Lists the tasks closed or cancelled before today, newest first, a page at a time: date, outcome, pull request, slug and title; a last line says the next `--offset` when more are left. |
+| `factory list --archived [--sort newest\|cost\|longest] [--offset N] [--limit N]` | Lists the tasks closed or cancelled before today, newest first (or most expensive, or most agent time, first), a page at a time: date, outcome, pull request, agent time, cost, slug and title; a last line says the next `--offset` when more are left. |
 | `factory status <task>` | Shows a task's phase, why it is blocked if it is, failed gates, worktree, branch, the folder with its files, the note it entered its phase with, who makes the next move, and the next legal commands, written out in full. |
 | `factory history <task>` | Shows everything that happened to a task, oldest first. |
 | `factory log <task>` | Shows the task's timeline: its history merged with its agent sessions, failed runs and gate rounds, oldest first. |

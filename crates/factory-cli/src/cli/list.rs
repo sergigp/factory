@@ -17,12 +17,14 @@ pub fn run_all(client: &Client, waiting: bool) -> Result<ProjectBoardListView, C
 /// The project's archived tasks, a page at a time.
 pub fn run_archived(
     client: &Client,
+    sort: Option<String>,
     offset: Option<u32>,
     limit: Option<u32>,
 ) -> Result<ArchiveView, CliError> {
     client.query(Query::Archive {
         search: None,
         outcome: None,
+        sort,
         offset,
         limit,
     })
@@ -44,10 +46,12 @@ mod tests {
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::phase::Phase;
+    use factory_core::domain::task::phase_usage::PhaseUsage;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
     use factory_core::domain::task::task_summary::TaskSummary;
     use factory_core::domain::task::task_title::TaskTitle;
+    use factory_core::domain::task::task_usage::TaskUsage;
     use factory_core::views::project_board_view::ProjectBoardView;
 
     use factory_core::infrastructure::repositories::file_task_repository::{
@@ -80,6 +84,13 @@ mod tests {
     fn it_should_list_the_archived_tasks_as_text() {
         let dir = TestFactoryDir::new();
         let merged = Task {
+            usage: Some(TaskUsage {
+                building: PhaseUsage {
+                    cost_micros: 31_200_000,
+                    seconds: 11_400,
+                },
+                ..TaskUsage::default()
+            }),
             title: Some(TaskTitle::new("Pin todos").unwrap()),
             pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
             ..ended("pin-todos", Phase::Closed, "merged", 31)
@@ -92,12 +103,12 @@ mod tests {
             ],
         );
 
-        let response = run_archived(&client(&dir), None, None);
+        let response = run_archived(&client(&dir), None, None, None);
 
         assert_eq!(
             response.unwrap().to_string(),
-            "2025-12-01  merged    PR #41   pin-todos  Pin todos\n\
-             2025-11-28  cancelled -        remote-sync\n"
+            "2025-12-01  merged    PR #41   3 h 10 m  $31.20   pin-todos  Pin todos\n\
+             2025-11-28  cancelled -        -         $0.00    remote-sync\n"
         );
     }
 
@@ -113,13 +124,45 @@ mod tests {
             ],
         );
 
-        let response = run_archived(&client(&dir), None, Some(2));
+        let response = run_archived(&client(&dir), None, None, Some(2));
 
         assert_eq!(
             response.unwrap().to_string(),
-            "2025-12-31  merged    -        one\n\
-             2025-12-30  merged    -        two\n\
+            "2025-12-31  merged    -        -         $0.00    one\n\
+             2025-12-30  merged    -        -         $0.00    two\n\
              more: factory list --archived --offset 2\n"
+        );
+    }
+
+    #[test]
+    fn it_should_list_the_archived_tasks_by_cost() {
+        let dir = TestFactoryDir::new();
+        let costing = |slug: &str, dollars: u64, days: i64| Task {
+            usage: Some(TaskUsage {
+                building: PhaseUsage {
+                    cost_micros: dollars * 1_000_000,
+                    seconds: 60,
+                },
+                ..TaskUsage::default()
+            }),
+            ..ended(slug, Phase::Closed, "closed", days)
+        };
+        task_repository(
+            &dir,
+            &[
+                costing("cheap", 5, 1),
+                costing("dear", 40, 2),
+                costing("middle", 12, 3),
+            ],
+        );
+
+        let response = run_archived(&client(&dir), Some("cost".to_string()), None, Some(2));
+
+        assert_eq!(
+            response.unwrap().to_string(),
+            "2025-12-30  merged    -        1 m       $40.00   dear\n\
+             2025-12-29  merged    -        1 m       $12.00   middle\n\
+             more: factory list --archived --sort cost --offset 2\n"
         );
     }
 
@@ -128,7 +171,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[some_task()]);
 
-        let response = run_archived(&client(&dir), None, None);
+        let response = run_archived(&client(&dir), None, None, None);
 
         assert_eq!(response.unwrap().to_string(), "no archived tasks\n");
     }

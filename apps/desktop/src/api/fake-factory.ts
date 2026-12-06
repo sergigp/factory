@@ -327,6 +327,8 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     },
     archive: (project, query) =>
       answerLater("archive", () => fakeTask.archiveOf(projects.find((candidate) => candidate.name === project)?.tasks ?? [], query ?? {}, now())),
+    archiveStats: (project) =>
+      answerLater("archiveStats", () => fakeTask.archiveStatsOf(projects.find((candidate) => candidate.name === project)?.tasks ?? [], now())),
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
     activity: (project, page) =>
       answerLater("activity", () => {

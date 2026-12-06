@@ -246,6 +246,50 @@ it("should list the fake archive newest first with counts", async () => {
     false,
     "https://github.com/sample/todo-cli/pull/38",
   ]);
+  expect(archive.tasks.slice(0, 2).map((task) => [task.slug, task.cost_usd, task.agent_seconds])).toEqual([
+    ["export-to-markdown", 20.2, 4920],
+    ["sync-with-calendar", 6.3, 2400],
+  ]);
+});
+
+it("should sort the fake archive by cost and agent time", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const expensive = await settled(factory.archive("todo-cli", { sort: "cost" }));
+  const longest = await settled(factory.archive("todo-cli", { sort: "longest", limit: 4 }));
+
+  expect([expensive.tasks.map((task) => task.slug), longest.tasks.map((task) => task.slug)]).toEqual([
+    [
+      "first-release",
+      "rewrite-in-go",
+      "sort-by-priority",
+      "shell-completions",
+      "export-to-markdown",
+      "add-done-command",
+      "interactive-mode",
+      "sync-with-calendar",
+      "show-count-in-prompt",
+      "fix-typo-help-text",
+      "remote-sync",
+      "web-dashboard",
+      "encrypted-storage",
+    ],
+    ["first-release", "sort-by-priority", "rewrite-in-go", "shell-completions"],
+  ]);
+});
+
+it("should answer the fake archive stats", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const stats = await settled(factory.archiveStats("todo-cli"));
+
+  expect(stats).toEqual({
+    tasks_merged: 6,
+    spent_usd: 105.8,
+    median_agent_seconds: 1400,
+    median_cost_usd: 5.6,
+    cost_by_phase: { planning: 21.7, building: 65.4, verification: 13.3, publishing: 4.5, review: 0.9 },
+  });
 });
 
 it("should search, filter and page the fake archive", async () => {

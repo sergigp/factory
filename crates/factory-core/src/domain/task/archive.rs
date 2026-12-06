@@ -1,6 +1,9 @@
+use std::cmp::Reverse;
+
 use chrono::{DateTime, Utc};
 
 use super::archive_page::ArchivePage;
+use super::archive_sort::ArchiveSort;
 use super::ending::Ending;
 use super::task::Task;
 
@@ -24,7 +27,9 @@ pub struct Archive {
 
 impl Archive {
     /// Archived tasks matching the search, counted; then the ending kept,
-    /// newest `ended_at` first then slug, `offset` skipped, `limit` taken.
+    /// ordered by `page.sort()`: newest `ended_at`, highest cost or most
+    /// agent seconds first; ties newest `ended_at`, then slug. Then `offset`
+    /// skipped, `limit` taken.
     pub fn of(tasks: Vec<Task>, start_of_today: DateTime<Utc>, page: &ArchivePage) -> Self {
         let mut matching: Vec<(DateTime<Utc>, Ending, Task)> = tasks
             .into_iter()
@@ -34,8 +39,12 @@ impl Archive {
             .collect();
         let counts = Self::count(matching.iter().map(|(_, ending, _)| *ending));
         matching.retain(|(_, ending, _)| page.ending().is_none_or(|kept| kept == *ending));
-        matching.sort_by(|(a_at, _, a), (b_at, _, b)| {
-            b_at.cmp(a_at).then(a.slug.as_str().cmp(b.slug.as_str()))
+        matching.sort_by_cached_key(|(at, _, task)| {
+            (
+                Reverse(Self::rank(task, page.sort())),
+                Reverse(*at),
+                task.slug.as_str().to_string(),
+            )
         });
         let after_offset = matching.len().saturating_sub(page.offset());
         Self {
@@ -47,6 +56,16 @@ impl Archive {
                 .map(|(_, _, task)| task)
                 .collect(),
             counts,
+        }
+    }
+
+    /// What the sort orders by before the end time: nothing for newest.
+    fn rank(task: &Task, sort: ArchiveSort) -> u64 {
+        let usage = task.usage.unwrap_or_default();
+        match sort {
+            ArchiveSort::Newest => 0,
+            ArchiveSort::Cost => usage.cost_micros(),
+            ArchiveSort::Longest => usage.seconds(),
         }
     }
 

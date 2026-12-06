@@ -73,10 +73,23 @@ pub async fn archive(
     let archive = Query::Archive {
         search: query.search,
         outcome: query.outcome,
+        sort: query.sort,
         offset: query.offset,
         limit: query.limit,
     };
     run_blocking(move || factory.query(&project, archive))
+        .await
+        .map(Json)
+}
+
+/// `GET /projects/{p}/archive/stats`.
+pub async fn archive_stats(
+    State(factory): State<Factory>,
+    Segments(project): Segments<String>,
+    Params(query): Params<RequestQuery>,
+) -> Result<Json<Reply>, HttpError> {
+    let project = selector(project, &query)?;
+    run_blocking(move || factory.query(&project, Query::ArchiveStats))
         .await
         .map(Json)
 }

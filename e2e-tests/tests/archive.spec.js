@@ -14,8 +14,8 @@ test('an archived task leaves the board and opens read-only from the archive', a
 
   await page.getByRole('button', { name: 'Archive' }).click()
   await expect(page.getByRole('heading', { name: 'Archive' })).toBeVisible()
-  const row = page.getByRole('listitem').filter({ hasText: 'Sync todos with a remote server' })
-  await expect(row.getByText('cancelled', { exact: true })).toBeVisible()
+  const row = page.getByRole('row').filter({ hasText: 'Sync todos with a remote server' })
+  await expect(row.getByText('✕ Cancelled', { exact: true })).toBeVisible()
   expect(factory.status('remote-sync')).toMatchObject({ phase: 'cancelled', archived: true })
 
   await row.getByRole('button', { name: /Sync todos with a remote server/ }).click()
@@ -34,4 +34,35 @@ test('an archived task leaves the board and opens read-only from the archive', a
   await page.getByRole('button', { name: 'Board' }).click()
   const notStarted = page.getByRole('region', { name: 'Not started' })
   await expect(notStarted.getByRole('button', { name: /Sync todos with a remote server/ })).toBeVisible()
+})
+
+test('an archived task shows what its agents spent and took', async ({ page, factory }) => {
+  factory.scriptAgent({ planning: ['tools-and-hold'] })
+  factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
+  factory.cli('plan', 'add-due-dates')
+  await page.goto('/')
+  await expect(page.getByRole('list', { name: 'Live tail' })).toBeVisible()
+  // Agent time is counted in whole seconds: the session must last one.
+  await page.waitForTimeout(1100)
+  factory.release('planning')
+  await expect.poll(() => factory.status('add-due-dates').phase).toBe('ready-to-build')
+  factory.cli('cancel', 'add-due-dates')
+  factory.backdate('add-due-dates', 2)
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Archive' }).click()
+
+  const table = page.getByRole('table', { name: 'Archived tasks' })
+  const row = table.getByRole('row').filter({ hasText: 'Add due dates' })
+  await expect(row.getByRole('cell', { name: '$1.50' })).toBeVisible()
+  await expect(row.getByRole('cell', { name: '<1 m' })).toBeVisible()
+  await expect(table.getByRole('rowheader')).toHaveText(/· 1 task · \$2$/)
+  const aside = page.getByRole('complementary', { name: 'Archive summary' })
+  await expect(aside.getByRole('listitem').filter({ hasText: 'spent' })).toHaveText('$2 spent')
+  await expect(aside.getByRole('list', { name: 'Cost by phase' }).getByRole('listitem')).toHaveText(['Planning 100%'])
+
+  await page.getByRole('combobox', { name: 'Sort' }).selectOption({ label: 'Most expensive' })
+
+  await expect(table.getByRole('rowheader')).toHaveCount(0)
+  await expect(table.getByRole('row').nth(1)).toContainText('Add due dates')
 })

@@ -4,6 +4,7 @@ import {
   type ActivityEntry,
   type AgentSession,
   type Archive,
+  type ArchiveStats,
   type Answer,
   type Comment,
   type Factory,
@@ -175,11 +176,13 @@ export function createHttpFactory(
         ...route.query,
         ...(page?.search === undefined ? {} : { search: page.search }),
         ...(page?.outcome === undefined ? {} : { outcome: page.outcome }),
+        ...(page?.sort === undefined ? {} : { sort: page.sort }),
         ...(page?.offset === undefined ? {} : { offset: String(page.offset) }),
         ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
       };
       return get<Archive>({ ...route, query });
     },
+    archiveStats: (project) => get<ArchiveStats>(ofProject(project, "/archive/stats")),
     timeline: async (project, slug) =>
       (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,
     scheduler: () => get<SchedulerStatus>({ path: "/scheduler", query: {} }),

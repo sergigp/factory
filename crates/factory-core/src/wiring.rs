@@ -43,6 +43,7 @@ use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::services::task_runner::TaskRunner;
 use crate::domain::services::task_titler::TaskTitler;
+use crate::domain::services::task_usage_recorder::TaskUsageRecorder;
 use crate::domain::services::timeline_finder::TimelineFinder;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentRunner, ClaudeAgentRunner};
@@ -128,6 +129,7 @@ pub struct Services {
     pub comment_finder: CommentFinder,
     pub route_setter: RouteSetter,
     pub approver: TaskApprover,
+    pub usage_recorder: TaskUsageRecorder,
     locks: TaskLocks,
 }
 
@@ -336,6 +338,14 @@ impl Services {
                 clock,
             ),
             changes_finder: BranchChangesFinder::new(configs, worktrees),
+            usage_recorder: TaskUsageRecorder::new(
+                tasks.clone(),
+                TimelineFinder::new(
+                    TaskFinder::new(tasks.clone()),
+                    task_log.clone(),
+                    paths.clone(),
+                ),
+            ),
             activity: ActivityFinder::new(
                 tasks.clone(),
                 TimelineFinder::new(

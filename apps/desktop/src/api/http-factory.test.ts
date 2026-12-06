@@ -426,6 +426,32 @@ it("should read the archive of a project", async () => {
   ]);
 });
 
+it("should read the archive sorted", async () => {
+  const server = stubServer([answer(200, { tasks: [], counts: { all: 0, merged: 0, closed: 0, cancelled: 0 }, more: false })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.archive("todo-cli", { sort: "cost" });
+
+  expect(server.requests.map((request) => request.url)).toEqual(["http://lab:7777/api/v1/projects/todo-cli/archive?sort=cost"]);
+});
+
+it("should read the archive stats of a project", async () => {
+  const stats = {
+    tasks_merged: 2,
+    spent_usd: 12.5,
+    median_agent_seconds: 600,
+    median_cost_usd: null,
+    cost_by_phase: { planning: 2.5, building: 10, verification: 0, publishing: 0, review: 0 },
+  };
+  const server = stubServer([answer(200, stats)]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const read = await factory.archiveStats("todo-cli");
+
+  expect(read).toEqual(stats);
+  expect(server.requests.map((request) => request.url)).toEqual(["http://lab:7777/api/v1/projects/todo-cli/archive/stats"]);
+});
+
 it("should fail and close when the log stream errors", async () => {
   const logs = fakeLogStream();
   const server = stubServer([answer(404, { error: "log 'gone.jsonl' not found for task 'add-tags'", code: "log-not-found" })]);

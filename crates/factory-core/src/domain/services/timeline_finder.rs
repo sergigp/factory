@@ -4,14 +4,11 @@ use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::task_log::session_usage::SessionUsage;
+use crate::domain::task_log::session_usage::{SessionUsage, USAGE_TAIL_BYTES};
 use crate::domain::task_log::timeline::{SessionStart, Timeline};
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::text_files;
-
-/// How much of the end of a session log is read for what the session used.
-const USAGE_TAIL_BYTES: u64 = 256 * 1024;
 
 pub struct TimelineFinder {
     finder: TaskFinder,

@@ -1,5 +1,8 @@
 use serde_json::Value;
 
+/// How much of the end of a session log is read for what the session used.
+pub const USAGE_TAIL_BYTES: u64 = 256 * 1024;
+
 /// Micro-dollars in a dollar.
 const MICROS_PER_DOLLAR: f64 = 1_000_000.0;
 

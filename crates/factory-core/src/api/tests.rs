@@ -51,6 +51,7 @@ use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
+use crate::domain::task::phase_usage::PhaseUsage;
 use crate::domain::task::reported_risk::ReportedRisk;
 use crate::domain::task::review_wait::ReviewWait;
 use crate::domain::task::revise_reason::ReviseReason;
@@ -64,7 +65,9 @@ use crate::domain::task::task_number::TaskNumber;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
+use crate::domain::task::task_usage::TaskUsage;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
+use crate::domain::task_log::timeline::SessionStart;
 use crate::domain::worktree::branch_changes::BranchChanges;
 use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
 use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
@@ -90,6 +93,7 @@ use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use crate::infrastructure::shared::clock::FixedClock;
+use crate::infrastructure::shared::clock::MovingClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
@@ -100,6 +104,7 @@ use crate::test_support::{
 };
 use crate::views::activity_view::{ActivityEntryView, ActivityView};
 use crate::views::advance_view::AdvanceView;
+use crate::views::archive_stats_view::{ArchiveStatsView, CostByPhaseView};
 use crate::views::archive_view::{ArchiveCountsView, ArchiveView, ArchivedTaskView};
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::branch_changes_view::BranchChangesView;
@@ -4081,6 +4086,282 @@ fn it_should_log_nothing_when_the_task_is_already_running() {
 }
 
 #[test]
+fn it_should_record_a_sessions_cost_and_time_on_its_task() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Planning)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(300));
+        writes_its_log(session);
+        std::fs::write(&session.log, result_line(1.04)).unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            planning: spent(1_040_000, 300),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
+fn it_should_count_a_revise_session_as_review() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Revise)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(120));
+        writes_its_log(session);
+        std::fs::write(&session.log, result_line(0.50)).unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            review: spent(500_000, 120),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
+fn it_should_record_time_without_cost_if_the_log_has_no_result() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(60));
+        writes_its_log(session);
+        std::fs::write(&session.log, "{}\n").unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            building: spent(0, 60),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
+fn it_should_record_time_without_cost_if_the_log_cannot_be_read() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(60));
+        std::fs::create_dir_all(&session.log).unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            building: spent(0, 60),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
+fn it_should_leave_usage_to_the_backfill_if_the_task_has_none() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(
+        &dir,
+        &[Task {
+            usage: None,
+            ..at_its_last_round(Phase::Building)
+        }],
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Completed)])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    assert_eq!(tasks.list().unwrap()[0].usage, None);
+}
+
+#[test]
+fn it_should_start_a_new_task_with_zero_usage() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "Add due dates".to_string(),
+        slug: None,
+    };
+
+    api(&dir).execute(&here(&dir), command).unwrap();
+
+    assert_eq!(tasks.list().unwrap()[0].usage, Some(TaskUsage::default()));
+}
+
+#[test]
+fn it_should_backfill_usage_from_the_logs_of_a_task_stored_without_one() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[unrecorded()]);
+    logged_session(
+        &dir,
+        "20260101T000000Z-planning.jsonl",
+        &result_line(1.50),
+        Some(300),
+    );
+    logged_session(
+        &dir,
+        "20260101T001000Z-planning.jsonl",
+        &result_line(2.73),
+        Some(420),
+    );
+    logged_session(
+        &dir,
+        "20260101T002000Z-revise.jsonl",
+        &result_line(0.40),
+        Some(60),
+    );
+
+    api(&dir)
+        .execute(&here(&dir), Command::BackfillUsage)
+        .unwrap();
+
+    assert_eq!(
+        tasks.list().unwrap(),
+        vec![Task {
+            usage: Some(TaskUsage {
+                planning: spent(4_230_000, 720),
+                review: spent(400_000, 60),
+                ..TaskUsage::default()
+            }),
+            ..unrecorded()
+        }]
+    );
+}
+
+#[test]
+fn it_should_backfill_a_session_without_a_result_or_an_end_at_nothing() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[unrecorded()]);
+    logged_session(&dir, "20260101T000000Z-building.jsonl", "{}\n", None);
+
+    api(&dir)
+        .execute(&here(&dir), Command::BackfillUsage)
+        .unwrap();
+
+    assert_eq!(tasks.list().unwrap()[0].usage, Some(TaskUsage::default()));
+}
+
+#[test]
+fn it_should_leave_a_task_with_usage_as_it_is() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let recorded = Task {
+        usage: Some(TaskUsage {
+            building: spent(7, 8),
+            ..TaskUsage::default()
+        }),
+        ..some_task()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&recorded));
+    logged_session(
+        &dir,
+        "20260101T000000Z-planning.jsonl",
+        &result_line(1.50),
+        Some(300),
+    );
+
+    api(&dir)
+        .execute(&here(&dir), Command::BackfillUsage)
+        .unwrap();
+
+    assert_eq!(tasks.list().unwrap(), vec![recorded]);
+}
+
+#[test]
+fn it_should_fail_to_backfill_if_a_record_cannot_be_read_after_backfilling_the_others() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let broken = dir.paths().task_file(&TaskSlug::new("a-broken").unwrap());
+    std::fs::create_dir_all(broken.parent().unwrap()).unwrap();
+    std::fs::write(&broken, "{").unwrap();
+
+    let error = api(&dir)
+        .execute(&here(&dir), Command::BackfillUsage)
+        .unwrap_err();
+
+    assert!(
+        error.message.starts_with("could not parse "),
+        "{}",
+        error.message
+    );
+    assert_eq!(tasks.list().unwrap()[0].usage, Some(TaskUsage::default()));
+}
+
+#[test]
 fn it_should_log_how_a_session_ended() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
@@ -4966,6 +5247,8 @@ fn it_should_list_the_archived_tasks_newest_first() {
                     outcome: "merged".to_string(),
                     pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
                     closed_at: "2025-12-30T00:00:00+00:00".to_string(),
+                    cost_usd: 0,
+                    agent_seconds: 0,
                 },
                 ArchivedTaskView {
                     slug: "remote-sync".to_string(),
@@ -4975,6 +5258,8 @@ fn it_should_list_the_archived_tasks_newest_first() {
                     outcome: "cancelled".to_string(),
                     pull_request_url: None,
                     closed_at: "2025-12-29T00:00:00+00:00".to_string(),
+                    cost_usd: 0,
+                    agent_seconds: 0,
                 },
             ],
             counts: ArchiveCountsView {
@@ -4985,6 +5270,190 @@ fn it_should_list_the_archived_tasks_newest_first() {
             },
             more: false,
             offset: 0,
+            sort: "newest".to_string(),
+        }))
+    );
+}
+
+#[test]
+fn it_should_list_the_archived_tasks_with_their_cost_and_agent_time() {
+    let dir = TestFactoryDir::new();
+    let spent_in_two = Task {
+        usage: Some(TaskUsage {
+            planning: spent(1_200_000, 300),
+            building: spent(30_000_000, 11_100),
+            ..TaskUsage::default()
+        }),
+        ..ended("pin-todos", Phase::Closed, "merged", 2)
+    };
+    let unrecorded = Task {
+        usage: None,
+        ..ended("remote-sync", Phase::Cancelled, "cancelled", 3)
+    };
+    task_repository(&dir, &[spent_in_two, unrecorded]);
+
+    let response = api(&dir).query(&here(&dir), archive(None, None, None, None));
+
+    assert_eq!(
+        archived_costs(response),
+        vec![
+            ("pin-todos".to_string(), 31_200_000, 11_400),
+            ("remote-sync".to_string(), 0, 0),
+        ]
+    );
+}
+
+#[test]
+fn it_should_sort_the_archive_by_cost() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            costing("cheap", 5, 0, 2),
+            costing("dear", 40, 0, 3),
+            costing("older-middle", 12, 0, 5),
+            costing("middle", 12, 0, 4),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), sorted_archive("cost"));
+
+    assert_eq!(
+        archived_slugs(response),
+        vec!["dear", "middle", "older-middle", "cheap"]
+    );
+}
+
+#[test]
+fn it_should_sort_the_archive_by_agent_time() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            costing("short", 0, 600, 2),
+            costing("long", 0, 11_400, 3),
+            costing("middle", 0, 3_000, 4),
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), sorted_archive("longest"));
+
+    assert_eq!(archived_slugs(response), vec!["long", "middle", "short"]);
+}
+
+#[test]
+fn it_should_fail_to_list_the_archive_if_sort_is_unknown() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+
+    let response = api(&dir).query(&here(&dir), sorted_archive("cheapest"));
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            "invalid-input",
+            "unknown sort 'cheapest'; expected one of: newest, cost, longest"
+        ))
+    );
+}
+
+#[test]
+fn it_should_sum_what_the_tasks_ended_in_the_last_30_days_spent() {
+    let dir = TestFactoryDir::new();
+    let cancelled = Task {
+        usage: Some(TaskUsage {
+            planning: spent(3_000_000, 10),
+            review: spent(1_000_000, 10),
+            ..TaskUsage::default()
+        }),
+        ..ended("dropped", Phase::Cancelled, "cancelled", 3)
+    };
+    let in_flight = Task {
+        usage: Some(TaskUsage {
+            building: spent(8_000_000, 10),
+            ..TaskUsage::default()
+        }),
+        ..named("in-flight", task_in(Phase::Building))
+    };
+    task_repository(
+        &dir,
+        &[
+            costing("twenty", 20, 0, 2),
+            costing("thirty", 30, 0, 20),
+            cancelled,
+            costing("today", 6, 0, 0),
+            costing("old", 100, 0, 40),
+            in_flight,
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
+
+    let stats = ArchiveStatsView::try_from(response.unwrap()).unwrap();
+    assert_eq!(
+        (stats.tasks_merged, stats.spent_usd, stats.cost_by_phase),
+        (
+            3,
+            60_000_000,
+            CostByPhaseView {
+                planning: 3_000_000,
+                building: 56_000_000,
+                verification: 0,
+                publishing: 0,
+                review: 1_000_000,
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_take_the_median_agent_time_and_cost_of_ended_tasks() {
+    let medians = [
+        vec![
+            costing("a", 5, 600, 2),
+            costing("b", 40, 9_600, 3),
+            costing("c", 12, 3_000, 4),
+        ],
+        vec![costing("a", 5, 600, 2), costing("b", 12, 3_001, 3)],
+    ]
+    .map(|tasks| {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &tasks);
+        let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
+        let stats = ArchiveStatsView::try_from(response.unwrap()).unwrap();
+        (stats.median_agent_seconds, stats.median_cost_usd)
+    });
+
+    assert_eq!(
+        medians,
+        [
+            (Some(3_000), Some(12_000_000)),
+            (Some(1_800), Some(8_500_000)),
+        ]
+    );
+}
+
+#[test]
+fn it_should_answer_no_medians_if_no_task_ended_in_30_days() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[costing("old", 100, 60, 40)]);
+
+    let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
+
+    assert_eq!(
+        response,
+        Ok(Reply::ArchiveStats(ArchiveStatsView {
+            tasks_merged: 0,
+            spent_usd: 0,
+            median_agent_seconds: None,
+            median_cost_usd: None,
+            cost_by_phase: CostByPhaseView {
+                planning: 0,
+                building: 0,
+                verification: 0,
+                publishing: 0,
+                review: 0,
+            },
         }))
     );
 }
@@ -5232,8 +5701,54 @@ fn archive(
     Query::Archive {
         search: search.map(String::from),
         outcome: outcome.map(String::from),
+        sort: None,
         offset,
         limit,
+    }
+}
+
+/// A task merged `days` ago whose agents cost `dollars` over `seconds`.
+fn costing(slug: &str, dollars: u64, seconds: u64, days: i64) -> Task {
+    Task {
+        usage: Some(TaskUsage {
+            building: spent(dollars * 1_000_000, seconds),
+            ..TaskUsage::default()
+        }),
+        ..ended(slug, Phase::Closed, "merged", days)
+    }
+}
+
+fn sorted_archive(sort: &str) -> Query {
+    Query::Archive {
+        search: None,
+        outcome: None,
+        sort: Some(sort.to_string()),
+        offset: None,
+        limit: None,
+    }
+}
+
+fn archived_slugs(reply: Result<Reply, ApiError>) -> Vec<String> {
+    archived_costs(reply)
+        .into_iter()
+        .map(|(slug, _, _)| slug)
+        .collect()
+}
+
+/// Each archived task listed, with its cost and agent seconds.
+fn archived_costs(reply: Result<Reply, ApiError>) -> Vec<(String, u64, u64)> {
+    ArchiveView::try_from(reply.unwrap())
+        .unwrap()
+        .tasks
+        .into_iter()
+        .map(|task| (task.slug, task.cost_usd, task.agent_seconds))
+        .collect()
+}
+
+fn named(slug: &str, task: Task) -> Task {
+    Task {
+        slug: TaskSlug::new(slug).unwrap(),
+        ..task
     }
 }
 
@@ -5689,6 +6204,47 @@ fn check(name: &str, detail: &str) -> GateCheckView {
 fn run(api: &Api, dir: &TestFactoryDir) -> Result<TaskRun, ApiError> {
     let services = api.open(&here(dir))?;
     Ok(services.runner.run(&slug(), &SilentObserver)?)
+}
+
+fn result_line(cost_usd: f64) -> String {
+    format!(
+        "{{\"type\":\"result\",\"total_cost_usd\":{cost_usd},\"usage\":{{\"output_tokens\":1,\"cache_creation_input_tokens\":1}}}}\n"
+    )
+}
+
+fn spent(cost_micros: u64, seconds: u64) -> PhaseUsage {
+    PhaseUsage {
+        cost_micros,
+        seconds,
+    }
+}
+
+/// A task stored before usage was.
+fn unrecorded() -> Task {
+    Task {
+        usage: None,
+        ..some_task()
+    }
+}
+
+/// The agent log of a session of the task, and its end in the factory log
+/// when it has one.
+fn logged_session(dir: &TestFactoryDir, name: &str, content: &str, seconds: Option<u64>) {
+    let logs = dir.paths().agent_logs_dir(&slug());
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join(name), content).unwrap();
+    if let Some(seconds) = seconds {
+        let entry = TaskLogEntry {
+            at: now(),
+            phase: SessionStart::from_log_name(name).unwrap().phase,
+            event: TaskLogEvent::SessionEnded {
+                log: name.to_string(),
+                ended: "the agent ended".to_string(),
+                seconds,
+            },
+        };
+        task_log_repository(dir).append(&slug(), &entry).unwrap();
+    }
 }
 
 fn an_hour_later() -> Arc<FixedClock> {

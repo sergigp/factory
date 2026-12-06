@@ -2,10 +2,13 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::micro_dollars::{self, dollars_text};
+use crate::domain::task::archive_sort::ArchiveSort;
+
 use crate::domain::task::archive::{Archive, ArchiveCounts};
 use crate::domain::task::task::Task;
 
-/// A page of the archived tasks, newest closed first.
+/// A page of the archived tasks, in the order asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArchiveView {
     pub tasks: Vec<ArchivedTaskView>,
@@ -14,6 +17,9 @@ pub struct ArchiveView {
     /// The offset asked for, to say the next one in the text. Not sent.
     #[serde(skip)]
     pub offset: usize,
+    /// The sort asked for, to say it in the `more:` line. Not sent.
+    #[serde(skip)]
+    pub sort: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +33,9 @@ pub struct ArchivedTaskView {
     pub pull_request_url: Option<String>,
     /// RFC 3339.
     pub closed_at: String,
+    #[serde(with = "micro_dollars")]
+    pub cost_usd: u64,
+    pub agent_seconds: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +47,7 @@ pub struct ArchiveCountsView {
 }
 
 impl ArchiveView {
-    pub fn new(archive: Archive, offset: usize) -> Self {
+    pub fn new(archive: Archive, offset: usize, sort: ArchiveSort) -> Self {
         Self {
             tasks: archive
                 .tasks
@@ -48,6 +57,7 @@ impl ArchiveView {
             counts: archive.counts.into(),
             more: archive.more,
             offset,
+            sort: sort.as_str().to_string(),
         }
     }
 }
@@ -55,6 +65,7 @@ impl ArchiveView {
 impl ArchivedTaskView {
     fn new(task: Task) -> Option<Self> {
         let (ended_at, ending) = (task.ended_at()?, task.ending()?);
+        let usage = task.usage.unwrap_or_default();
         Some(Self {
             slug: task.slug.to_string(),
             number: task.number.map(|number| number.value()),
@@ -63,6 +74,8 @@ impl ArchivedTaskView {
             outcome: ending.as_str().to_string(),
             pull_request_url: task.pull_request_url,
             closed_at: ended_at.to_rfc3339(),
+            cost_usd: usage.cost_micros(),
+            agent_seconds: usage.seconds(),
         })
     }
 
@@ -73,6 +86,18 @@ impl ArchivedTaskView {
             .and_then(|url| url.rsplit('/').next())
             .and_then(|number| number.parse::<u32>().ok())
             .map_or_else(|| "-".to_string(), |number| format!("PR #{number}"))
+    }
+}
+
+/// Agent time as the list says it: "-" for none, "<1 m", "40 m",
+/// "3 h 10 m".
+pub fn took_text(seconds: u64) -> String {
+    let minutes = seconds / 60;
+    match (seconds, minutes / 60) {
+        (0, _) => "-".to_string(),
+        (1..60, _) => "<1 m".to_string(),
+        (_, 0) => format!("{minutes} m"),
+        (_, hours) => format!("{hours} h {:02} m", minutes % 60),
     }
 }
 
@@ -87,8 +112,9 @@ impl From<ArchiveCounts> for ArchiveCountsView {
     }
 }
 
-/// `<YYYY-MM-DD>  <outcome:9> <PR #n or -:8> <slug>[  <title>]` per task,
-/// then `more: factory list --archived --offset <n>`; or `no archived tasks`.
+/// `<YYYY-MM-DD>  <outcome:9> <PR #n or -:8> <took:9> <cost:8> <slug>[  <title>]`
+/// per task, then `more: factory list --archived[ --sort <s>] --offset <n>`;
+/// or `no archived tasks`.
 impl fmt::Display for ArchiveView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.tasks.is_empty() {
@@ -97,10 +123,12 @@ impl fmt::Display for ArchiveView {
         for task in &self.tasks {
             write!(
                 f,
-                "{}  {:<9} {:<8} {}",
+                "{}  {:<9} {:<8} {:<9} {:<8} {}",
                 task.closed_at.get(..10).unwrap_or(&task.closed_at),
                 task.outcome,
                 task.pull_request_text(),
+                took_text(task.agent_seconds),
+                dollars_text(task.cost_usd),
                 task.slug
             )?;
             if let Some(title) = &task.title {
@@ -109,9 +137,14 @@ impl fmt::Display for ArchiveView {
             writeln!(f)?;
         }
         if self.more {
+            let sort = if self.sort == ArchiveSort::Newest.as_str() {
+                String::new()
+            } else {
+                format!(" --sort {}", self.sort)
+            };
             writeln!(
                 f,
-                "more: factory list --archived --offset {}",
+                "more: factory list --archived{sort} --offset {}",
                 self.offset + self.tasks.len()
             )?;
         }
@@ -140,9 +173,17 @@ mod tests {
 
         assert_eq!(
             view.to_string(),
-            "2026-12-01  merged    PR #41   pin-todos  Pin todos\n\
-             2026-12-01  cancelled -        remote-sync\n\
+            "2026-12-01  merged    PR #41   -         $0.00    pin-todos  Pin todos\n\
+             2026-12-01  cancelled -        -         $0.00    remote-sync\n\
              more: factory list --archived --offset 52\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_agent_time_in_hours_and_minutes() {
+        assert_eq!(
+            [0, 59, 2_400, 11_400, 14_700].map(took_text),
+            ["-", "<1 m", "40 m", "3 h 10 m", "4 h 05 m"]
         );
     }
 
@@ -160,6 +201,8 @@ mod tests {
             outcome: outcome.to_string(),
             pull_request_url: url.map(str::to_string),
             closed_at: "2026-12-01T10:00:00+00:00".to_string(),
+            cost_usd: 0,
+            agent_seconds: 0,
         }
     }
 
@@ -174,6 +217,7 @@ mod tests {
             },
             more,
             offset: 50,
+            sort: "newest".to_string(),
         }
     }
 }

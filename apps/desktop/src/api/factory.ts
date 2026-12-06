@@ -42,6 +42,9 @@ export interface PlanGap {
 /** How an archived task ended: merged, its pull request closed without a merge, or cancelled. */
 export type ArchiveOutcome = "merged" | "closed" | "cancelled";
 
+/** How the archived list is ordered: newest closed, most expensive or most agent time first. */
+export type ArchiveSort = "newest" | "cost" | "longest";
+
 /** A task closed or cancelled before today, as the Archive lists it. */
 export interface ArchivedTask {
   slug: string;
@@ -52,9 +55,13 @@ export interface ArchivedTask {
   pull_request_url: string | null;
   /** When it was closed or cancelled, as RFC 3339. */
   closed_at: string;
+  /** What its agents cost, in dollars. */
+  cost_usd: number;
+  /** How long its agents ran. */
+  agent_seconds: number;
 }
 
-/** A page of the archive, newest closed first. `counts` cover every task matching the search. */
+/** A page of the archive, in the order asked for. `counts` cover every task matching the search. */
 export interface Archive {
   tasks: ArchivedTask[];
   counts: { all: number; merged: number; closed: number; cancelled: number };
@@ -66,8 +73,27 @@ export interface Archive {
 export interface ArchiveQuery {
   search?: string;
   outcome?: ArchiveOutcome;
+  sort?: ArchiveSort;
   offset?: number;
   limit?: number;
+}
+
+/** Dollars spent by the phase the agents worked in; revise counts as review. */
+export interface CostByPhase {
+  planning: number;
+  building: number;
+  verification: number;
+  publishing: number;
+  review: number;
+}
+
+/** What the tasks closed or cancelled in the last 30 days spent. */
+export interface ArchiveStats {
+  tasks_merged: number;
+  spent_usd: number;
+  median_agent_seconds: number | null;
+  median_cost_usd: number | null;
+  cost_by_phase: CostByPhase;
 }
 
 /** A task as `factory list` shows it. */
@@ -407,6 +433,8 @@ export interface Factory {
   activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityEntry[]>;
   /** The project's archived tasks, newest closed first, a page at a time. */
   archive(project: string, query?: ArchiveQuery): Promise<Archive>;
+  /** The project's archive stats over the last 30 days. */
+  archiveStats(project: string): Promise<ArchiveStats>;
   /** What happened to a task and what the factory did with it, oldest
    * first. */
   timeline(project: string, slug: string): Promise<TimelineEntry[]>;

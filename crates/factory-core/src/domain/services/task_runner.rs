@@ -21,6 +21,7 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_usage::{SessionUsage, USAGE_TAIL_BYTES};
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::task_log::timeline::LOG_TIMESTAMP;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
@@ -32,6 +33,7 @@ use crate::infrastructure::repositories::toml_config_repository::ConfigRepositor
 use crate::infrastructure::shared::clock::Clock;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::task_lock::TaskLocks;
+use crate::infrastructure::shared::text_files;
 
 const SECONDS_PER_MINUTE: u64 = 60;
 
@@ -196,7 +198,8 @@ impl TaskRunner {
         observer.agent_started(slug, phase, &session.log);
         let started_at = self.clock.now();
         let exit = self.agents.run(&session)?;
-        self.log_session_end(&started, &session.log, exit, started_at)?;
+        let seconds = self.log_session_end(&started, &session.log, exit, started_at)?;
+        self.record_usage(&started, &session.log, seconds)?;
         Ok(Some(PhaseRun {
             phase,
             exit: Some(exit),
@@ -318,8 +321,9 @@ impl TaskRunner {
         log: &Path,
         exit: AgentExit,
         started_at: DateTime<Utc>,
-    ) -> Result<(), TaskError> {
+    ) -> Result<u64, TaskError> {
         let now = self.clock.now();
+        let seconds = u64::try_from((now - started_at).num_seconds()).unwrap_or(0);
         let entry = TaskLogEntry {
             at: now,
             phase: started.phase,
@@ -329,10 +333,25 @@ impl TaskRunner {
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default(),
                 ended: exit.to_string(),
-                seconds: u64::try_from((now - started_at).num_seconds()).unwrap_or(0),
+                seconds,
             },
         };
-        Ok(self.task_log.append(&started.slug, &entry)?)
+        self.task_log.append(&started.slug, &entry)?;
+        Ok(seconds)
+    }
+
+    /// Under the task's lock, adds the ended session to the task's usage:
+    /// its log's result cost (none, no log or an unreadable one = 0) and
+    /// `seconds`, in `started.phase`.
+    fn record_usage(&self, started: &Task, log: &Path, seconds: u64) -> Result<(), TaskError> {
+        let _lock = self.locks.acquire(&started.slug)?;
+        let task = self.finder.find(&started.slug)?;
+        // An agent that left no log, or one that cannot be read, cost
+        // nothing; its time still counts and the run goes on to settle.
+        let tail = text_files::tail(log, USAGE_TAIL_BYTES).unwrap_or_default();
+        let cost_micros = SessionUsage::from_log_tail(&tail).map_or(0, |usage| usage.cost_micros);
+        let task = task.with_session_usage(started.phase, cost_micros, seconds);
+        Ok(self.tasks.save(&task)?)
     }
 
     /// Acts on what the agent left on the task. The agent's word is only

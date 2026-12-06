@@ -84,7 +84,8 @@ JSON over HTTP, under `/api/v1` (left out of the table), so the web UI can have 
 | `GET /projects/{p}/config` | `config` |
 | `GET /tasks?waiting=true` | `list --all [--waiting]` |
 | `GET /projects/{p}/tasks` | `list`; an archived task (closed or cancelled before today, the server's local day) is left out, as it is of `GET /tasks`. `GET /projects/{p}/tasks/{t}` still answers it, with `archived` true; every task view has `archived` |
-| `GET /projects/{p}/archive?search=&outcome=&offset=&limit=` | `list --archived`: `{ tasks, counts, more }`, the archived tasks newest closed first, each `{ slug, number, title, description, outcome, pull_request_url, closed_at }` with `outcome` `merged`, `closed` (pull request closed without a merge) or `cancelled`. `search` keeps tasks whose title or description holds it (case-insensitive); `outcome` keeps one outcome; `counts` `{ all, merged, closed, cancelled }` follow the search only; `limit` is 1 to 200 (50 when not given); an unknown `outcome`, a `limit` out of range and an `offset` or `limit` that is not a whole number are `invalid-input` |
+| `GET /projects/{p}/archive?search=&outcome=&sort=&offset=&limit=` | `list --archived`: `{ tasks, counts, more }`, the archived tasks, each `{ slug, number, title, description, outcome, pull_request_url, closed_at, cost_usd, agent_seconds }` (what its agents spent in dollars and how long they worked) with `outcome` `merged`, `closed` (pull request closed without a merge) or `cancelled`. `search` keeps tasks whose title or description holds it (case-insensitive); `outcome` keeps one outcome; `sort` is `newest` (newest closed first, the default), `cost` (most expensive first) or `longest` (most agent time first); `counts` `{ all, merged, closed, cancelled }` follow the search only; `limit` is 1 to 200 (50 when not given); an unknown `outcome` or `sort`, a `limit` out of range and an `offset` or `limit` that is not a whole number are `invalid-input` |
+| `GET /projects/{p}/archive/stats` | new: `{ tasks_merged, spent_usd, median_agent_seconds, median_cost_usd, cost_by_phase: { planning, building, verification, publishing, review } }` over the tasks closed or cancelled in the last 30 local days, today included, cancelled ones too, each with its whole cost; money in dollars; the medians are null with no such task |
 | `POST /projects/{p}/tasks` `{description, slug?}` | `add` |
 | `GET /projects/{p}/tasks/{t}` | `status` |
 | `GET /projects/{p}/tasks/{t}/history` | `history` |
@@ -142,6 +143,8 @@ Everything is on the lab:
 - `~/.factory/` exactly as today: configs, task records, questions, findings, logs, locks, playbooks.
 - The repositories the factory is set up for, and their worktrees.
 - The credentials agents and gates use: the `claude` login and the `gh` login, which git pushes with too: the logins of the user the service runs as (see [Running on the lab](#running-on-the-lab)).
+
+A task's `task.json` keeps what its agents spent, as `usage`: `{ planning, building, verification, publishing, review }`, each `{ cost_micros, seconds }` (revise counts as review; the title agent is not counted). Each session is added when it ends: its cost from its log's `result` line (0 without one) and its duration. The archive and its stats read only this. When the server starts it fills `usage` once, from the logs, for every task stored without it; a project it cannot do that for is said on the error stream (`factory server: could not backfill the usage of <project>: <reason>`) and tried again at the next start.
 
 The task files stay JSON. With one writer, a database is not needed to stay consistent; moving to SQLite later is an option, not a requirement.
 

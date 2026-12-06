@@ -170,6 +170,7 @@ fn launch(
     )?;
     let factory = Factory::new(api, events.clone());
     factory.number_tasks();
+    factory.backfill_usage();
     let titling = factory.clone();
     std::thread::Builder::new()
         .name("titles".to_string())
