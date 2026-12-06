@@ -456,8 +456,7 @@ mod tests {
     use crate::test_support::{
         REVIEW_HEAD, after, clock, config_repository, finding_repository, playbook,
         playbook_repository, playbooks_for_every_phase, question_repository, readiness_checker,
-        reported_in, slug, some_config, some_review, task_in, task_log_repository,
-        task_repository,
+        reported_in, slug, some_config, some_review, task_in, task_log_repository, task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";

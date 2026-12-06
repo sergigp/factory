@@ -17,12 +17,12 @@ mod tests {
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::human_path::HumanPath;
     use factory_core::domain::config::merging_config::MergingConfig;
+    use factory_core::domain::config::merging_config::MergingConfig;
     use factory_core::domain::config::phase_agent_config::PhaseAgentConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
-    use factory_core::views::phase_agent_view::PhaseAgentView;
-    use factory_core::domain::config::merging_config::MergingConfig;
     use factory_core::domain::config::review_config::ReviewConfig;
     use factory_core::domain::pull_request::merge_method::MergeMethod;
+    use factory_core::views::phase_agent_view::PhaseAgentView;
     use indexmap::IndexMap;
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
