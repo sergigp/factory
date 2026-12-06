@@ -1325,6 +1325,24 @@ textarea.input {
   min-width: 0;
 }
 
+/* The cards pad themselves: what they hold adds no padding of its own. */
+.card.state-card .form,
+.card.task-document .markdown,
+.card.task-document .form {
+  max-width: none;
+  padding: 0;
+}
+
+.card.state-card .question:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.task-document .filters,
+.document-head .filters {
+  margin-bottom: 0;
+}
+
 .document-head {
   display: flex;
   flex-wrap: wrap;

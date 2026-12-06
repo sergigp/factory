@@ -13,6 +13,7 @@
 - Decided while building: `asideStatus` also takes `readiness` and `queued` (not just `task, need, created, now`), as the muted status sentence is `statusOf`'s, which needs both.
 - Decided while building: the fake's task detail carries `plan_progress` like the factory's, so the running card shows progress on the fake board.
 - Decided while building: in the backlog, "All activity ▸" and "Detail ▸" replace the request with that document, as the specs say both select it and there is no list; leaving and reopening the task shows the request again.
+- Decided while building: the sample board gains `archive-by-month` (publishing, one open question, cost, changed files), as no seeded question task showed "Send answer", Cost or "<n> files"; "<n> answered" was checked on it after sending the answer, since one list cannot show it beside "<k> open · <n>".
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
