@@ -51,6 +51,7 @@ use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
+use crate::domain::task::phase_usage::PhaseUsage;
 use crate::domain::task::reported_risk::ReportedRisk;
 use crate::domain::task::review_wait::ReviewWait;
 use crate::domain::task::revise_reason::ReviseReason;
@@ -64,6 +65,7 @@ use crate::domain::task::task_number::TaskNumber;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
+use crate::domain::task::task_usage::TaskUsage;
 use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
 use crate::domain::worktree::branch_changes::BranchChanges;
 use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
@@ -90,6 +92,7 @@ use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use crate::infrastructure::shared::clock::FixedClock;
+use crate::infrastructure::shared::clock::MovingClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
@@ -4081,6 +4084,84 @@ fn it_should_log_nothing_when_the_task_is_already_running() {
 }
 
 #[test]
+fn it_should_record_a_sessions_cost_and_time_on_its_task() {
+    let usage = usage_after_a_session(Phase::Planning, 300, &result_line(1.04));
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            planning: spent(1_040_000, 300),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
+fn it_should_count_a_revise_session_as_review() {
+    let usage = usage_after_a_session(Phase::Revise, 120, &result_line(0.50));
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            review: spent(500_000, 120),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
+fn it_should_record_time_without_cost_if_the_log_has_no_result() {
+    let usage = usage_after_a_session(Phase::Building, 60, "{}\n");
+
+    assert_eq!(
+        usage,
+        Some(TaskUsage {
+            building: spent(0, 60),
+            ..TaskUsage::default()
+        })
+    );
+}
+
+#[test]
+fn it_should_leave_usage_to_the_backfill_if_the_task_has_none() {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(
+        &dir,
+        &[Task {
+            usage: None,
+            ..at_its_last_round(Phase::Building)
+        }],
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Completed)])),
+            ..Ports::fake(an_hour_later(), dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    assert_eq!(tasks.list().unwrap()[0].usage, None);
+}
+
+#[test]
+fn it_should_start_a_new_task_with_zero_usage() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "Add due dates".to_string(),
+        slug: None,
+    };
+
+    api(&dir).execute(&here(&dir), command).unwrap();
+
+    assert_eq!(tasks.list().unwrap()[0].usage, Some(TaskUsage::default()));
+}
+
+#[test]
 fn it_should_log_how_a_session_ended() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
@@ -5695,6 +5776,47 @@ fn check(name: &str, detail: &str) -> GateCheckView {
 fn run(api: &Api, dir: &TestFactoryDir) -> Result<TaskRun, ApiError> {
     let services = api.open(&here(dir))?;
     Ok(services.runner.run(&slug(), &SilentObserver)?)
+}
+
+/// What the task's record holds after one session of `phase`, which ran
+/// `seconds` and left `log`.
+fn usage_after_a_session(phase: Phase, seconds: i64, log: &str) -> Option<TaskUsage> {
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(phase)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let log = log.to_string();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(seconds));
+        writes_its_log(session);
+        std::fs::write(&session.log, &log).unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    tasks.list().unwrap()[0].usage
+}
+
+fn result_line(cost_usd: f64) -> String {
+    format!(
+        "{{\"type\":\"result\",\"total_cost_usd\":{cost_usd},\"usage\":{{\"output_tokens\":1,\"cache_creation_input_tokens\":1}}}}\n"
+    )
+}
+
+fn spent(cost_micros: u64, seconds: u64) -> PhaseUsage {
+    PhaseUsage {
+        cost_micros,
+        seconds,
+    }
 }
 
 fn an_hour_later() -> Arc<FixedClock> {

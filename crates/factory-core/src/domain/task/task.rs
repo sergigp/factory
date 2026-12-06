@@ -169,7 +169,12 @@ impl Task {
     /// Not a move. Adds a session to its phase; a task with no usage yet
     /// is left to the backfill.
     pub fn with_session_usage(self, phase: Phase, cost_micros: u64, seconds: u64) -> Self {
-        self
+        Self {
+            usage: self
+                .usage
+                .map(|usage| usage.with_session(phase, cost_micros, seconds)),
+            ..self
+        }
     }
 
     /// Not a move.

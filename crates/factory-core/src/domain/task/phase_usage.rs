@@ -6,3 +6,12 @@ pub struct PhaseUsage {
     pub cost_micros: u64,
     pub seconds: u64,
 }
+
+impl PhaseUsage {
+    pub fn plus(self, other: PhaseUsage) -> Self {
+        Self {
+            cost_micros: self.cost_micros + other.cost_micros,
+            seconds: self.seconds + other.seconds,
+        }
+    }
+}
