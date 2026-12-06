@@ -9,7 +9,19 @@ export interface CostShare {
   readonly percent: number;
 }
 
+const PHASES: readonly Pick<CostShare, "phase" | "label">[] = [
+  { phase: "planning", label: "Planning" },
+  { phase: "building", label: "Building" },
+  { phase: "verification", label: "Verification" },
+  { phase: "publishing", label: "Publishing" },
+  { phase: "review", label: "Review" },
+];
+
 /** Pipeline order, phases with no cost left out; [] when nothing was spent. */
 export function costShares(byPhase: CostByPhase): readonly CostShare[] {
-  return [];
+  const total = PHASES.reduce((sum, { phase }) => sum + byPhase[phase], 0);
+  return PHASES.filter(({ phase }) => byPhase[phase] > 0).map(({ phase, label }) => {
+    const fraction = byPhase[phase] / total;
+    return { phase, label, fraction, percent: Math.round(fraction * 100) };
+  });
 }

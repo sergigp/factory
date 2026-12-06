@@ -146,6 +146,18 @@ it("should say the last 30 days could not be read", async () => {
   expect(await screen.findByRole("table")).toBeInTheDocument();
 });
 
+it("should show where the money went by phase", async () => {
+  vi.spyOn(theFake(), "archiveStats").mockResolvedValue(
+    stats({ spent_usd: 897.3, cost_by_phase: { planning: 215.4, building: 466.5, verification: 143.6, publishing: 71.8, review: 0 } }),
+  );
+
+  await openArchive();
+
+  const legend = await screen.findByRole("list", { name: "Cost by phase" });
+  expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Planning 24%", "Building 52%", "Verification 16%", "Publishing 8%"]);
+  expect(screen.getByRole("img", { name: "Cost by phase" }).childElementCount).toBe(4);
+});
+
 it("should show the archive header like the board's", async () => {
   const asked = vi.spyOn(theFake(), "archive");
 
