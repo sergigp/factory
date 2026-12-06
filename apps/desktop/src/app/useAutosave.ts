@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export const AUTOSAVE_AFTER_MS = 2_000;
 
@@ -27,7 +27,9 @@ export function useAutosave(saved: string, save: (text: string) => Promise<boole
   }
 
   const latest = useRef({ draft, baseline, saved, save });
-  latest.current = { ...latest.current, baseline, saved, save };
+  useLayoutEffect(() => {
+    latest.current = { ...latest.current, baseline, saved, save };
+  });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const inFlight = useRef<Promise<boolean>>(undefined);
 

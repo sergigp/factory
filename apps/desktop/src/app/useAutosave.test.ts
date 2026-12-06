@@ -5,7 +5,7 @@ import { AUTOSAVE_AFTER_MS, useAutosave } from "./useAutosave";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const saving = () => vi.fn((_text: string) => Promise.resolve(true));
+const saving = () => vi.fn<(text: string) => Promise<boolean>>(() => Promise.resolve(true));
 
 it("should save once after the pause", async () => {
   const save = saving();
