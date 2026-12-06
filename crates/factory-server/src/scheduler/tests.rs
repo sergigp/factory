@@ -2385,7 +2385,7 @@ fn it_should_say_a_run_whose_watch_leaves_the_task_waiting_on_a_human() {
 
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(
-        (response.map(|task| task.slug), all(&mut heard)),
+        (response.map(|task| task.slug), all_of(&mut heard, 2)),
         (
             Ok(SLUG.to_string()),
             vec![
@@ -2821,6 +2821,20 @@ fn event(task: &str, kind: EventKind) -> Event {
 }
 
 /// Every event published so far.
+/// The first `count` events `heard` gets, waiting for them: a run says it
+/// ended after it gave its place back.
+fn all_of(heard: &mut broadcast::Receiver<Event>, count: usize) -> Vec<Event> {
+    let deadline = std::time::Instant::now() + LONG;
+    let mut events = Vec::new();
+    while events.len() < count && std::time::Instant::now() < deadline {
+        match heard.try_recv() {
+            Ok(event) => events.push(event),
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    events
+}
+
 fn all(heard: &mut broadcast::Receiver<Event>) -> Vec<Event> {
     std::iter::from_fn(|| heard.try_recv().ok()).collect()
 }
