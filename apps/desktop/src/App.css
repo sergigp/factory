@@ -1472,12 +1472,16 @@ textarea.input {
   gap: var(--space-2);
 }
 
-.badge {
+/* A finding's severity: neutral, red when it is serious. Scoped to severities, so no phase label is repainted. */
+.badge.severity-critical,
+.badge.severity-high,
+.badge.severity-medium,
+.badge.severity-low {
   padding: 1px var(--space-2);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-medium);
-  color: var(--phase-backlog-text);
-  background: var(--phase-backlog-ground);
+  color: var(--text-muted);
+  background: var(--ground);
   border-radius: var(--radius-l);
 }
 
