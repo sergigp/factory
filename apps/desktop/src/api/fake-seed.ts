@@ -257,24 +257,24 @@ export function seedProjects(now: Date): FakeProject[] {
       { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, updated_at: today(20) },
       { history: [entry(today(20), "closed", "review", "closed")] },
     ),
-    seeded(
+    worked(seeded(
       { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", branch: "todo-reminders", updated_at: today(40) },
       { history: [entry(days(1), "created", "backlog", "backlog"), entry(today(40), "cancelled", "planning", "cancelled")] },
-    ),
-    closed("add-done-command", "Add a done command.", days(3)),
-    closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)),
-    closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)),
-    seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }),
-    seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }),
+    ), ["planning", 100, 0.5]),
+    worked(closed("add-done-command", "Add a done command.", days(3)), ["planning", 420, 2], ["building", 1900, 7.5], ["verification", 600, 2.2], ["publishing", 180, 0.8]),
+    worked(closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)), ["planning", 300, 1.4], ["building", 1100, 4.2]),
+    worked(closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)), ["building", 120, 1.1], ["publishing", 60, 0.5]),
+    worked(seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }), ["planning", 720, 1.1]),
+    worked(seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }), ["planning", 700, 3], ["building", 2100, 9]),
     // Older tasks, which only the Archive lists: this week, last week and earlier months.
-    merged("export-to-markdown", "Export the todos as a markdown checklist.", "https://github.com/sample/todo-cli/pull/38", days(1)),
-    cancelledAt("sync-with-calendar", "Show due todos in the system calendar.", days(2)),
-    merged("sort-by-priority", "Sort the list by priority.", "https://github.com/sample/todo-cli/pull/35", days(9)),
+    worked(merged("export-to-markdown", "Export the todos as a markdown checklist.", "https://github.com/sample/todo-cli/pull/38", days(1)), ["planning", 600, 2.4], ["building", 3000, 12.6], ["verification", 900, 3.1], ["publishing", 240, 1.2], ["revise", 180, 0.9]),
+    worked(cancelledAt("sync-with-calendar", "Show due todos in the system calendar.", days(2)), ["planning", 2400, 6.3]),
+    worked(merged("sort-by-priority", "Sort the list by priority.", "https://github.com/sample/todo-cli/pull/35", days(9)), ["planning", 1500, 5], ["building", 9600, 31], ["verification", 2400, 8], ["publishing", 600, 2]),
     cancelledAt("web-dashboard", "A web dashboard for the todos.", days(11)),
-    merged("shell-completions", "Complete commands and todo names in the shell.", "https://github.com/sample/todo-cli/pull/30", days(40)),
-    pullRequestClosed("rewrite-in-go", "Rewrite the tool in Go.", "https://github.com/sample/todo-cli/pull/27", days(45)),
+    worked(merged("shell-completions", "Complete commands and todo names in the shell.", "https://github.com/sample/todo-cli/pull/30", days(40)), ["planning", 900, 4], ["building", 6720, 18.75]),
+    worked(pullRequestClosed("rewrite-in-go", "Rewrite the tool in Go.", "https://github.com/sample/todo-cli/pull/27", days(45)), ["planning", 1200, 8], ["building", 9000, 40]),
     cancelledAt("encrypted-storage", "Keep the todo file encrypted.", days(75)),
-    merged("first-release", "Prepare the first release.", "https://github.com/sample/todo-cli/pull/12", days(400)),
+    worked(merged("first-release", "Prepare the first release.", "https://github.com/sample/todo-cli/pull/12", days(400)), ["building", 19800, 58]),
   ];
 
   const yarrtube: FakeTask[] = [
@@ -293,7 +293,7 @@ export function seedProjects(now: Date): FakeProject[] {
     ),
     seeded({ slug: "subtitle-language-picker", description: "Let the viewer pick the subtitle language.", phase: "publishing", agent_running: true, updated_at: ago(2) }, { asked: true, audited: true }),
     seeded({ slug: "cache-channel-thumbnails", description: "Cache channel thumbnails on disk.", phase: "review", pull_request_url: "https://github.com/sample/yarrtube/pull/31", updated_at: ago(120) }, { asked: true, audited: true, pull_request_merged: true }),
-    closed("log-rotation", "Rotate the server logs daily.", days(4)),
+    worked(closed("log-rotation", "Rotate the server logs daily.", days(4)), ["building", 300, 2]),
   ];
 
   /** The tasks numbered 1, 2, 3… in the order given, as a project's server numbers them. */
@@ -406,6 +406,27 @@ const dueDatesPlan: PlanFile[] = [
       "## ADDED Requirements\n\n### Requirement: Due date on add\n\n`todo add` SHALL accept `--due <date>` in ISO format.\n\n#### Scenario: A valid date\n\n- **WHEN** the user runs `todo add \"pay rent\" --due 2026-12-24`\n- **THEN** the todo is stored with that due date\n\n#### Scenario: An invalid date\n\n- **WHEN** the date does not parse\n- **THEN** the command fails and nothing is stored\n",
   },
 ];
+
+/** One finished agent session of the sample: its phase, how long it ran and what it cost. */
+type Spent = readonly [phase: Phase, seconds: number, costUsd: number];
+
+/** The task with the sessions its agents ran before it ended. */
+function worked(fake: FakeTask, ...spent: Spent[]): FakeTask {
+  const ended = Date.parse(fake.task.updated_at);
+  const sessions = spent.map(([phase, seconds, costUsd], index) => {
+    const at = new Date(ended - (spent.length - index) * 60 * 60_000).toISOString();
+    return {
+      at,
+      phase,
+      log: `logs/${at.replace(/[-:]/g, "").slice(0, 15)}-${phase}.jsonl`,
+      ended: "the agent ended",
+      seconds,
+      outcome: "done" as const,
+      usage: { cost_usd: costUsd, output_tokens: Math.round(costUsd * 4000), cache_write_tokens: Math.round(costUsd * 20000) },
+    };
+  });
+  return { ...fake, sessions };
+}
 
 /** A short plan in `openspec/changes/<slug>`: proposal, design, a task list
  * with the tasks given (ticked when true) and one spec. */

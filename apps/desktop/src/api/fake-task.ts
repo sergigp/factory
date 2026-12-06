@@ -618,12 +618,53 @@ export function isArchived(fake: FakeTask, now: Date): boolean {
 
 /** Cost and agent seconds by bucket, summed from the fake's sessions; revise counts as review. */
 export function usageOf(fake: FakeTask): { costUsd: number; agentSeconds: number; byPhase: CostByPhase } {
-  return { costUsd: 0, agentSeconds: 0, byPhase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 } };
+  return {
+    costUsd: dollarSum(fake.sessions.map((session) => session.usage?.cost_usd ?? 0)),
+    agentSeconds: fake.sessions.reduce((sum, session) => sum + (session.seconds ?? 0), 0),
+    byPhase: byPhase((bucket) => dollarSum(fake.sessions.filter((session) => bucketOf(session.phase) === bucket).map((session) => session.usage?.cost_usd ?? 0))),
+  };
 }
 
 /** The stats of the tasks ended in the 30 local days up to `now`. */
 export function archiveStatsOf(tasks: readonly FakeTask[], now: Date): ArchiveStats {
-  return { tasks_merged: 0, spent_usd: 0, median_agent_seconds: null, median_cost_usd: null, cost_by_phase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 } };
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
+  const ended = tasks.filter((fake) => {
+    const entry = endedEntry(fake);
+    return entry !== undefined && Date.parse(entry.at) >= since;
+  });
+  const usages = ended.map((fake) => usageOf(fake));
+  return {
+    tasks_merged: ended.filter((fake) => archived(fake).outcome === "merged").length,
+    spent_usd: dollarSum(usages.map((usage) => usage.costUsd)),
+    median_agent_seconds: floored(median(usages.map((usage) => usage.agentSeconds))),
+    median_cost_usd: median(usages.map((usage) => usage.costUsd)),
+    cost_by_phase: byPhase((bucket) => dollarSum(usages.map((usage) => usage.byPhase[bucket]))),
+  };
+}
+
+/** Dollars summed in micro-dollars, as the factory keeps them. */
+function dollarSum(amounts: number[]): number {
+  return amounts.reduce((sum, usd) => sum + Math.round(usd * 1_000_000), 0) / 1_000_000;
+}
+
+function bucketOf(phase: Phase): Phase {
+  return phase === "revise" ? "review" : phase;
+}
+
+function byPhase(of: (bucket: keyof CostByPhase) => number): CostByPhase {
+  return { planning: of("planning"), building: of("building"), verification: of("verification"), publishing: of("publishing"), review: of("review") };
+}
+
+/** The middle value, or the mean of the two middle ones; null of none. */
+function median(values: number[]): number | null {
+  const sorted = [...values].sort((a, b) => a - b);
+  const upper = sorted[Math.floor(sorted.length / 2)];
+  const lower = sorted[Math.floor((sorted.length - 1) / 2)];
+  return upper === undefined || lower === undefined ? null : (lower + upper) / 2;
+}
+
+function floored(value: number | null): number | null {
+  return value === null ? null : Math.floor(value);
 }
 
 /** The archived list of `tasks` as the factory answers it, sorted by `query.sort`. */
@@ -633,7 +674,7 @@ export function archiveOf(tasks: readonly FakeTask[], query: ArchiveQuery, now: 
     .filter((fake) => isArchived(fake, now))
     .filter(({ task }) => search === "" || task.description.toLowerCase().includes(search) || (task.title ?? "").toLowerCase().includes(search))
     .map((fake) => archived(fake))
-    .sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at) || a.slug.localeCompare(b.slug));
+    .sort((a, b) => rank(b, query.sort) - rank(a, query.sort) || Date.parse(b.closed_at) - Date.parse(a.closed_at) || a.slug.localeCompare(b.slug));
   const counting = (outcome: ArchiveOutcome) => matching.filter((task) => task.outcome === outcome).length;
   const wanted = matching.filter((task) => query.outcome === undefined || task.outcome === query.outcome);
   const offset = query.offset ?? 0;
@@ -649,5 +690,11 @@ function archived(fake: FakeTask): ArchivedTask {
   const ended = endedEntry(fake);
   const outcome: ArchiveOutcome = fake.task.phase === "cancelled" ? "cancelled" : ended?.event === "pull request closed" ? "closed" : "merged";
   const { slug, number, title, description, pull_request_url } = fake.task;
-  return { slug, number, title, description, outcome, pull_request_url, closed_at: ended?.at ?? fake.task.updated_at, cost_usd: 0, agent_seconds: 0 };
+  const usage = usageOf(fake);
+  return { slug, number, title, description, outcome, pull_request_url, closed_at: ended?.at ?? fake.task.updated_at, cost_usd: usage.costUsd, agent_seconds: usage.agentSeconds };
+}
+
+/** What the sort orders by before the day closed: nothing for newest. */
+function rank(task: ArchivedTask, sort: ArchiveQuery["sort"]): number {
+  return sort === "cost" ? task.cost_usd : sort === "longest" ? task.agent_seconds : 0;
 }
