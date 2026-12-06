@@ -919,7 +919,12 @@ impl Scheduler {
         match watched {
             Ok(task) => {
                 self.forget_problem(key);
-                if task.updated_at == before.updated_at && task.phase == before.phase {
+                // Waiting for approval moves no `updated_at`, but it hands
+                // the task to a person.
+                let unchanged = task.updated_at == before.updated_at
+                    && task.phase == before.phase
+                    && task.waits_on == before.waits_on;
+                if unchanged {
                     return;
                 }
                 self.publish(key, EventKind::Changed);

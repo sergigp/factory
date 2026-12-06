@@ -23,6 +23,7 @@ use factory_core::domain::review_comment::comment_id::CommentId;
 use factory_core::domain::review_comment::review_comment::ReviewComment;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::review_wait::ReviewWait;
 use factory_core::domain::task::route::{Route, RouteBasis};
 use factory_core::domain::task::route_kind::RouteKind;
 use factory_core::domain::task::task::Task;
@@ -2270,6 +2271,48 @@ fn it_should_say_nothing_of_a_watch_that_changes_nothing() {
     assert_eq!(
         (phases(&tasks), all(&mut heard)),
         (vec![Phase::Review], vec![])
+    );
+}
+
+#[test]
+fn it_should_say_a_watch_that_only_leaves_the_task_waiting_for_approval() {
+    let dir = TestFactoryDir::new();
+    let human = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: REVIEW_HEAD.to_string(),
+                reports: 0,
+                ..RouteBasis::default()
+            },
+        }),
+        waiting_for: Some(ReviewWait::Checks),
+        ..reviewing()
+    };
+    project(&dir, &[human]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = watching(
+        &dir,
+        events,
+        no_agents(),
+        Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            some_review(),
+        )),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+
+    scheduler.watch_pull_requests();
+
+    assert_eq!(
+        all(&mut heard),
+        vec![
+            event(SLUG, EventKind::Changed),
+            event(SLUG, EventKind::WaitsOnHuman),
+        ]
     );
 }
 
