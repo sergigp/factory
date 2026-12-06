@@ -12,6 +12,7 @@
 - Risks: tasks finished just before midnight vanish from an open board only at its next reload; offset paging can skip or repeat a row if a task is archived between two pages (at midnight).
 - Decided in verification: `ListAll` takes each project's clock from `wiring.ports(&paths).clock`, not a `Wiring.clock` field, which does not exist.
 - Decided in verification: `RouteSection`'s `readOnly` is optional (default false), not required, so its other uses need not pass it.
+- Decided in verification: rows date with `closedDate` and head with `archivedHeading` from `archive-groups.ts`, not a `shortDate` helper.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -439,6 +440,10 @@ export interface ArchiveGroup {
 export function archiveGroups(tasks: readonly ArchivedTask[], now: Date): readonly ArchiveGroup[];
 /** "merged" | "cancelled" | "PR closed". */
 export function outcomeText(outcome: ArchiveOutcome): string;
+/** "#12 Pin todos": the number, then the title, or the request while there is no title. */
+export function archivedHeading(task: ArchivedTask): string;
+/** "28 Nov" for a day this year, "4 Nov 2025" before. */
+export function closedDate(closedAt: string, now: Date): string;
 ```
 
 ```tsx
@@ -494,7 +499,7 @@ Lists without archived tasks:
 - `TaskLister::summarise(task)` → `archived: task.is_archived(clock.start_of_today())` → `TaskView.archived` (status, lists, command replies).
 
 Archive screen:
-- `TopBar` "Archive" → `app.go({ name: "archive" })` → `App` renders `<ArchiveScreen />` → `useArchive(app.project, search, outcome)` → `factory.archive(project, { search, outcome, offset: 0, limit: ARCHIVE_PAGE })`; `loadMore` → `{ …, offset: rows listed }`, rows appended → `archiveGroups(tasks, now)` → rows with `outcomeText`, `PullRequestLink`, `shortDate`.
+- `TopBar` "Archive" → `app.go({ name: "archive" })` → `App` renders `<ArchiveScreen />` → `useArchive(app.project, search, outcome)` → `factory.archive(project, { search, outcome, offset: 0, limit: ARCHIVE_PAGE })`; `loadMore` → `{ …, offset: rows listed }`, rows appended → `archiveGroups(tasks, now)` → rows with `outcomeText`, `PullRequestLink`, `closedDate`.
 - Row title → `app.go({ name: "task", slug, from: "archive" })` → `<TaskScreen from="archive">` → back button "Archive" → `app.go({ name: "archive" })`.
 
 Read-only and copy:
