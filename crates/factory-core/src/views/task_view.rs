@@ -79,6 +79,9 @@ pub struct TaskView {
     /// Checklist tasks done in the plan's `tasks.md`; null unless building.
     #[serde(default)]
     pub plan_progress: Option<PlanProgressView>,
+    /// Closed or cancelled before today.
+    #[serde(default)]
+    pub archived: bool,
     pub note: Option<String>,
     /// What a human wrote, beyond their answers, when they last resumed the
     /// task in this phase.
@@ -176,6 +179,7 @@ impl From<Task> for TaskView {
             open_questions: 0,
             findings_awaiting_decision: 0,
             plan_progress: None,
+            archived: false,
             slug: task.slug.to_string(),
             number: task.number.map(|number| number.value()),
             title: task.title.map(|title| title.to_string()),
@@ -203,6 +207,7 @@ impl From<TaskSummary> for TaskView {
             open_questions: summary.open_questions,
             findings_awaiting_decision: summary.findings_awaiting_decision,
             plan_progress: summary.plan_progress.map(PlanProgressView::from),
+            archived: summary.archived,
             ..summary.task.into()
         }
     }

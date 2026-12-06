@@ -46,4 +46,11 @@ pub enum Query {
         before: Option<String>,
         limit: Option<u32>,
     },
+    /// The project's archived tasks, newest closed first, a page at a time.
+    Archive {
+        search: Option<String>,
+        outcome: Option<String>,
+        offset: Option<u32>,
+        limit: Option<u32>,
+    },
 }

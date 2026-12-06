@@ -72,7 +72,9 @@ impl Api {
             Query::ListAll { waiting } => Ok(queries::list_all(
                 &self.projects(),
                 |project| {
-                    wiring::task_lister(wiring::project_paths_in(&self.wiring.home(), project))
+                    let paths = wiring::project_paths_in(&self.wiring.home(), project);
+                    let clock = self.wiring.ports(&paths).clock;
+                    wiring::task_lister(paths, clock)
                 },
                 |project| self.readiness_of(project),
                 project.project.as_deref(),

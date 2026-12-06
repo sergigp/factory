@@ -16,6 +16,7 @@ use factory_core::api::reply::Reply;
 use factory_core::domain::shared::errors::INTERNAL;
 use factory_core::views::activity_view::ActivityView;
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::archive_view::ArchiveView;
 use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::comment_view::{CommentListView, CommentView};
 use factory_core::views::config_view::ConfigView;
@@ -265,6 +266,28 @@ impl Transport for HttpTransport {
                     None => request,
                 };
                 self.send::<ActivityView>(request, NO_BODY)
+            }
+            Query::Archive {
+                search,
+                outcome,
+                offset,
+                limit,
+            } => {
+                let request = self.on_project("GET", project, "/archive");
+                let request = [("search", search), ("outcome", outcome)]
+                    .into_iter()
+                    .filter_map(|(name, value)| value.map(|value| (name, value)))
+                    .chain(offset.map(|offset| ("offset", offset.to_string())))
+                    .chain(limit.map(|limit| ("limit", limit.to_string())))
+                    .fold(request, |request, (name, value)| {
+                        request.query(name, &value)
+                    });
+                let view: ArchiveView = self.call(request, NO_BODY)?;
+                Ok(ArchiveView {
+                    offset: offset.unwrap_or(0) as usize,
+                    ..view
+                }
+                .into())
             }
         }
     }

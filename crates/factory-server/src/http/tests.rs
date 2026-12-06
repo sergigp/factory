@@ -36,12 +36,13 @@ use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 use factory_core::infrastructure::shared::task_lock::TaskLocks;
 use factory_core::test_support::{
-    SLUG, after, attachment_repository, clock, config_repository, idle, initialise_project, now,
-    ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,
+    SLUG, after, attachment_repository, clock, config_repository, ended, idle, initialise_project,
+    now, ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,
     without_playbooks,
 };
 use factory_core::views::activity_view::{ActivityEntryView, ActivityView};
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::archive_view::{ArchiveCountsView, ArchiveView, ArchivedTaskView};
 use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::gate_view::{GateCheckView, GateView};
 use factory_core::views::log_view::{LogListView, LogSummaryView, LogView};
@@ -1577,6 +1578,114 @@ fn it_should_fail_activity_if_limit_is_not_a_number() {
             error.message.starts_with("invalid query: ")
         ),
         (400, "invalid-input", true)
+    );
+}
+
+#[test]
+fn it_should_answer_the_archive_of_a_project() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[
+            ended("old-merge", Phase::Closed, "closed", 2),
+            ended("old-cancel", Phase::Cancelled, "cancelled", 3),
+            ended("older-cancel", Phase::Cancelled, "cancelled", 4),
+        ],
+    );
+    let server = serve(api(&dir));
+
+    let response = get::<ArchiveView>(
+        &server,
+        "/projects/-/archive",
+        &[
+            here(&dir),
+            vec![
+                ("outcome", "cancelled".to_string()),
+                ("limit", "1".to_string()),
+            ],
+        ]
+        .concat(),
+    );
+
+    assert_eq!(
+        response,
+        (
+            200,
+            ArchiveView {
+                tasks: vec![ArchivedTaskView {
+                    slug: "old-cancel".to_string(),
+                    number: None,
+                    title: None,
+                    description: "Add due dates".to_string(),
+                    outcome: "cancelled".to_string(),
+                    pull_request_url: None,
+                    closed_at: "2025-12-29T00:00:00+00:00".to_string(),
+                }],
+                counts: ArchiveCountsView {
+                    all: 3,
+                    merged: 1,
+                    closed: 0,
+                    cancelled: 2
+                },
+                more: true,
+                offset: 0,
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_fail_archive_if_offset_is_not_a_number() {
+    let dir = TestFactoryDir::new();
+    let server = serve(api(&dir));
+
+    let (status, error) = get::<ApiError>(
+        &server,
+        "/projects/-/archive",
+        &[here(&dir), vec![("offset", "next".to_string())]].concat(),
+    );
+
+    assert_eq!(
+        (
+            status,
+            &*error.code,
+            error.message.starts_with("invalid query: ")
+        ),
+        (400, "invalid-input", true)
+    );
+}
+
+#[test]
+fn it_should_leave_archived_tasks_out_of_the_board() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            repository: Some(dir.paths().root().display().to_string()),
+            ..some_config()
+        },
+    );
+    task_repository(
+        &dir,
+        &[
+            ended("old-cancel", Phase::Cancelled, "cancelled", 1),
+            first_task(),
+        ],
+    );
+    let server = serve(api(&dir));
+
+    let (status, board) = get::<ProjectBoardListView>(&server, "/tasks", &[]);
+
+    assert_eq!(
+        (
+            status,
+            board.projects[0]
+                .tasks
+                .iter()
+                .map(|task| task.slug.clone())
+                .collect::<Vec<_>>()
+        ),
+        (200, vec!["add-due-dates".to_string()])
     );
 }
 

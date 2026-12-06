@@ -1,4 +1,7 @@
+pub mod archive;
+pub mod archive_page;
 pub mod complexity;
+pub mod ending;
 pub mod errors;
 pub mod history_entry;
 pub mod outcome;

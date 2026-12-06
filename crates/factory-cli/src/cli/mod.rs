@@ -106,6 +106,17 @@ pub enum Commands {
         /// from any directory; cannot be combined with `--project`.
         #[arg(long)]
         all: bool,
+        /// The tasks closed or cancelled before today, newest first, a
+        /// page at a time.
+        #[arg(long, conflicts_with_all = ["waiting", "all"])]
+        archived: bool,
+        /// With `--archived`: how many tasks to skip.
+        #[arg(long, requires = "archived")]
+        offset: Option<u32>,
+        /// With `--archived`: how many tasks to list, from 1 to 200 (50 by
+        /// default).
+        #[arg(long, requires = "archived")]
+        limit: Option<u32>,
     },
     /// Show a task and the commands that are legal for it now.
     Status { task: String },

@@ -6,6 +6,7 @@ use super::error::ApiError;
 use crate::domain::shared::errors::INTERNAL;
 use crate::views::activity_view::ActivityView;
 use crate::views::advance_view::AdvanceView;
+use crate::views::archive_view::ArchiveView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::comment_view::{CommentListView, CommentView};
 use crate::views::config_view::ConfigView;
@@ -52,6 +53,7 @@ pub enum Reply {
     Comment(CommentView),
     Comments(CommentListView),
     Activity(ActivityView),
+    Archive(ArchiveView),
 }
 
 /// Lets a view become a reply, a caller that knows which view its verb
@@ -115,6 +117,7 @@ views!(
     Comment(CommentView),
     Comments(CommentListView),
     Activity(ActivityView),
+    Archive(ArchiveView),
 );
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 use super::client::Client;
 use super::error::CliError;
 use factory_core::api::query::Query;
+use factory_core::views::archive_view::ArchiveView;
 use factory_core::views::project_board_view::ProjectBoardListView;
 use factory_core::views::task_view::TaskListView;
 
@@ -13,6 +14,20 @@ pub fn run_all(client: &Client, waiting: bool) -> Result<ProjectBoardListView, C
     client.query(Query::ListAll { waiting })
 }
 
+/// The project's archived tasks, a page at a time.
+pub fn run_archived(
+    client: &Client,
+    offset: Option<u32>,
+    limit: Option<u32>,
+) -> Result<ArchiveView, CliError> {
+    client.query(Query::Archive {
+        search: None,
+        outcome: None,
+        offset,
+        limit,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -22,7 +37,7 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        client, client_outside, finding, finding_repository, idle, initialise_project, now,
+        client, client_outside, ended, finding, finding_repository, idle, initialise_project, now,
         question, question_repository, slug, some_task, task_in, task_repository,
         without_playbooks,
     };
@@ -32,6 +47,7 @@ mod tests {
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
     use factory_core::domain::task::task_summary::TaskSummary;
+    use factory_core::domain::task::task_title::TaskTitle;
     use factory_core::views::project_board_view::ProjectBoardView;
 
     use factory_core::infrastructure::repositories::file_task_repository::{
@@ -40,6 +56,82 @@ mod tests {
     use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
     use factory_core::infrastructure::shared::task_lock::TaskLocks;
     use factory_core::views::task_view::TaskView;
+
+    #[test]
+    fn it_should_leave_archived_tasks_out_of_every_project() {
+        let home = tempfile::tempdir().unwrap();
+        initialise_project(home.path(), "todo-cli", "/code/todo-cli");
+        let backlog = some_task();
+        save(
+            home.path(),
+            "todo-cli",
+            &[
+                backlog.clone(),
+                ended("old-merge", Phase::Closed, "closed", 7),
+            ],
+        );
+
+        let response = run_all(&client_outside(home.path(), None), false).unwrap();
+
+        assert_eq!(response.projects[0].tasks, vec![TaskView::from(backlog)]);
+    }
+
+    #[test]
+    fn it_should_list_the_archived_tasks_as_text() {
+        let dir = TestFactoryDir::new();
+        let merged = Task {
+            title: Some(TaskTitle::new("Pin todos").unwrap()),
+            pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
+            ..ended("pin-todos", Phase::Closed, "merged", 31)
+        };
+        task_repository(
+            &dir,
+            &[
+                ended("remote-sync", Phase::Cancelled, "cancelled", 34),
+                merged,
+            ],
+        );
+
+        let response = run_archived(&client(&dir), None, None);
+
+        assert_eq!(
+            response.unwrap().to_string(),
+            "2025-12-01  merged    PR #41   pin-todos  Pin todos\n\
+             2025-11-28  cancelled -        remote-sync\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_how_to_read_more_archived_tasks() {
+        let dir = TestFactoryDir::new();
+        task_repository(
+            &dir,
+            &[
+                ended("one", Phase::Closed, "closed", 1),
+                ended("two", Phase::Closed, "closed", 2),
+                ended("three", Phase::Closed, "closed", 3),
+            ],
+        );
+
+        let response = run_archived(&client(&dir), None, Some(2));
+
+        assert_eq!(
+            response.unwrap().to_string(),
+            "2025-12-31  merged    -        one\n\
+             2025-12-30  merged    -        two\n\
+             more: factory list --archived --offset 2\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_there_are_no_archived_tasks() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[some_task()]);
+
+        let response = run_archived(&client(&dir), None, None);
+
+        assert_eq!(response.unwrap().to_string(), "no archived tasks\n");
+    }
 
     #[test]
     fn it_should_list_all_tasks() {

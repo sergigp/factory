@@ -174,6 +174,27 @@ fn it_should_print_a_refusal_as_json_with_its_code() {
 }
 
 /// The exit status, what was printed and what was printed as an error.
+#[test]
+fn it_should_fail_to_list_archived_with_all_as_a_usage_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let factory = Factory::set_up(temp.path());
+    let server = factory.serve();
+
+    let outputs = [
+        vec!["list", "--archived", "--all"],
+        vec!["list", "--offset", "1"],
+    ]
+    .map(|args| printed(factory.run(&server, &args)));
+
+    assert_eq!(
+        outputs.map(|(code, stdout, stderr)| (code, stdout, stderr.starts_with("error: "))),
+        [
+            (Some(2), String::new(), true),
+            (Some(2), String::new(), true)
+        ]
+    );
+}
+
 fn printed(output: Output) -> (Option<i32>, String, String) {
     (
         output.status.code(),

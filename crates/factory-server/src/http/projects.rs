@@ -62,6 +62,25 @@ pub async fn activity(
         .map(Json)
 }
 
+/// `GET /projects/{p}/archive`: the project's archived tasks, newest
+/// closed first, a page at a time.
+pub async fn archive(
+    State(factory): State<Factory>,
+    Segments(project): Segments<String>,
+    Params(query): Params<RequestQuery>,
+) -> Result<Json<Reply>, HttpError> {
+    let project = selector(project, &query)?;
+    let archive = Query::Archive {
+        search: query.search,
+        outcome: query.outcome,
+        offset: query.offset,
+        limit: query.limit,
+    };
+    run_blocking(move || factory.query(&project, archive))
+        .await
+        .map(Json)
+}
+
 /// `GET /tasks`: the tasks of every project, each with the problem the
 /// scheduler recorded for it and whether its title is being made.
 pub async fn board(

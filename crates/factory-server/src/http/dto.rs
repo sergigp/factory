@@ -159,6 +159,15 @@ pub struct RequestQuery {
     /// `GET …/activity`: at most this many entries.
     #[serde(default)]
     pub limit: Option<u32>,
+    /// `GET …/archive`: only tasks whose title or description holds it.
+    #[serde(default)]
+    pub search: Option<String>,
+    /// `GET …/archive`: merged, closed or cancelled.
+    #[serde(default)]
+    pub outcome: Option<String>,
+    /// `GET …/archive`: how many tasks to skip.
+    #[serde(default)]
+    pub offset: Option<u32>,
     /// `GET …/logs?follow=true`: start with only the last N lines.
     #[serde(default)]
     pub tail: Option<usize>,

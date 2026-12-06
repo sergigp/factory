@@ -1,5 +1,6 @@
 pub mod activity_view;
 pub mod advance_view;
+pub mod archive_view;
 pub mod attachment_view;
 pub mod branch_changes_view;
 pub mod claude_usage_view;
