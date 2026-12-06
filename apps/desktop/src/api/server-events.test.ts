@@ -242,6 +242,16 @@ it("should stop listening for wakes when nobody listens", () => {
   expect([whileListening, sleep.handlers(), browser.streams.length]).toEqual([1, 0, 1]);
 });
 
+it("should not open a silent stream again when nobody listens", () => {
+  const browser = fakeBrowser();
+  const stop = createServerEvents(SERVER, browser.open, fakeWakes().wakes).subscribe(listener([]));
+
+  stop();
+  vi.advanceTimersByTime(SILENT_FOR_MS * 2);
+
+  expect(browser.streams.map((stream) => stream.closed)).toEqual([true]);
+});
+
 it("should hear wakes when the page becomes visible or goes online", () => {
   const browser = fakeBrowser();
   const stop = createServerEvents(SERVER, browser.open).subscribe(listener([]));

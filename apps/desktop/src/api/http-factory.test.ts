@@ -44,6 +44,36 @@ it("should send the next read after one timed out", async () => {
   vi.useRealTimers();
 });
 
+it("should fail a read whose answer stops halfway in 20 seconds", async () => {
+  vi.useFakeTimers();
+  const server = stubServer(["stalls"]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = factory.board().then(
+    () => "answered",
+    (error: Error) => error.message,
+  );
+  await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
+
+  expect(await failed).toEqual("the factory server at http://lab:7777 did not answer in 20 seconds");
+  vi.useRealTimers();
+});
+
+it("should fail an attachment the server does not send in 20 seconds", async () => {
+  vi.useFakeTimers();
+  const server = stubServer(["hangs"]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = factory.attachment("todo-cli", "add-due-dates", "01-bug.png").then(
+    () => "sent",
+    (error: Error) => error.message,
+  );
+  await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
+
+  expect(await failed).toEqual("the factory server at http://lab:7777 did not answer in 20 seconds");
+  vi.useRealTimers();
+});
+
 it("should wait for a write however long it takes", async () => {
   vi.useFakeTimers();
   const slow = () => new Promise<Response>((resolve) => setTimeout(() => resolve(answer(200, task("add-tags"))), 60_000));
@@ -488,14 +518,28 @@ function stubServer(answers: Answer[]) {
     if (next === "hangs") {
       return hangsUntilAborted(init?.signal);
     }
+    if (next === "stalls") {
+      return stallsUntilAborted(init?.signal);
+    }
     return typeof next === "function" ? next() : next;
   };
   return { fetch, requests, headers, signals };
 }
 
 /** What a stub server gives: an answer, none ever (until the request is
- * abandoned), or an answer once the test lets it. */
-type Answer = Response | "hangs" | (() => Promise<Response>);
+ * abandoned), headers and a body that never ends (until then), or an
+ * answer once the test lets it. */
+type Answer = Response | "hangs" | "stalls" | (() => Promise<Response>);
+
+function stallsUntilAborted(signal: AbortSignal | null | undefined): Promise<Response> {
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      controller.enqueue(new TextEncoder().encode('[{"name": "todo-cli"'));
+      signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+    },
+  });
+  return Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "application/json" } }));
+}
 
 function hangsUntilAborted(signal: AbortSignal | null | undefined): Promise<Response> {
   return new Promise((_resolve, reject) => {
