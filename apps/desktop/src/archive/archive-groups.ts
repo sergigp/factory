@@ -25,15 +25,15 @@ export function groupHeading(group: ArchiveGroup): string {
   return group.heading;
 }
 
-/** "merged" | "cancelled" | "PR closed". */
+/** "✓ Merged" | "✕ Cancelled" | "✕ PR closed". */
 export function outcomeText(outcome: ArchiveOutcome): string {
   switch (outcome) {
     case "merged":
-      return "merged";
+      return "✓ Merged";
     case "cancelled":
-      return "cancelled";
+      return "✕ Cancelled";
     case "closed":
-      return "PR closed";
+      return "✕ PR closed";
   }
 }
 
@@ -46,8 +46,13 @@ function mondayOf(day: Date): number {
   return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate() - sinceMonday);
 }
 
+/** The local calendar day of `date`, as a UTC-day number scaled to milliseconds. */
+function localDay(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 function headingOf(closed: Date, thisWeek: number, lastWeek: number): string {
-  const day = Date.UTC(closed.getFullYear(), closed.getMonth(), closed.getDate());
+  const day = localDay(closed);
   if (day >= thisWeek) {
     return "This week";
   }
@@ -63,9 +68,12 @@ export function archivedHeading(task: ArchivedTask): string {
   return task.number === null ? heading : `#${task.number} ${heading}`;
 }
 
-/** "28 Nov" for a day this year, "4 Nov 2025" before: the local day a task was closed. */
+/** The local day a task was closed: "Thu 4 Dec" this week and last, "18 Nov" before, "4 Nov 2025" another year. */
 export function closedDate(closedAt: string, now: Date): string {
   const closed = new Date(closedAt);
   const day = closed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (localDay(closed) >= mondayOf(now) - WEEK_MS) {
+    return `${closed.toLocaleDateString("en-GB", { weekday: "short" })} ${day}`;
+  }
   return closed.getFullYear() === now.getFullYear() ? day : `${day} ${closed.getFullYear()}`;
 }

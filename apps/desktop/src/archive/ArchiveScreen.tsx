@@ -1,19 +1,33 @@
 import { useState } from "react";
-import type { Archive, ArchiveOutcome, ProjectBoard } from "../api/factory";
+import type { Archive, ArchiveOutcome, ArchivedTask, ProjectBoard } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useArchive } from "../app/useArchive";
 import { useScheduler } from "../app/useBoard";
 import { PullRequestLink } from "../board/PullRequestLink";
 import { TopBarLinks } from "../board/TopBarLinks";
-import { SectionHeader } from "../ui/SectionHeader";
+import { dollars } from "../task/usage";
+import { FilterChips } from "../ui/FilterChips";
+import { GroupedTable, type TableColumn } from "../ui/GroupedTable";
+import { OutcomeBadge } from "../ui/OutcomeBadge";
+import { SearchField } from "../ui/SearchField";
 import { ArchiveAside } from "./ArchiveAside";
-import { archiveGroups, archivedHeading, closedDate, outcomeText } from "./archive-groups";
+import { archiveGroups, archivedHeading, closedDate, groupHeading } from "./archive-groups";
+import { tookText } from "./archive-text";
 
 const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count(archive: Archive["counts"]): number }[] = [
   { name: "All", outcome: undefined, count: (counts) => counts.all },
   { name: "Merged", outcome: "merged", count: (counts) => counts.merged },
   { name: "Cancelled", outcome: "cancelled", count: (counts) => counts.cancelled },
+];
+
+const COLUMNS: readonly TableColumn[] = [
+  { name: "Task" },
+  { name: "Outcome" },
+  { name: "PR" },
+  { name: "Took" },
+  { name: "Cost", align: "end" },
+  { name: "Closed", align: "end" },
 ];
 
 /** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
@@ -29,6 +43,20 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
   if (loaded.status === "loaded" && loaded.value.counts !== counts) {
     setCounts(loaded.value.counts);
   }
+
+  const row = (task: ArchivedTask) => ({
+    key: task.slug,
+    cells: [
+      <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug, from: "archive" })}>
+        {archivedHeading(task)}
+      </button>,
+      <OutcomeBadge outcome={task.outcome} />,
+      task.pull_request_url === null ? "—" : <PullRequestLink url={task.pull_request_url} />,
+      tookText(task.agent_seconds),
+      dollars(task.cost_usd),
+      closedDate(task.closed_at, now),
+    ],
+  });
 
   return (
     <div className="screen">
@@ -47,22 +75,13 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
       <div className="archive">
         <main className="archive-main">
           <div className="archive-controls">
-            <input
-              type="search"
-              className="input"
-              aria-label="Search the archive"
-              placeholder="Search titles and requests"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+            <SearchField label="Search the archive" placeholder="Search titles and requests" value={search} onChange={setSearch} />
+            <FilterChips
+              label="Filter the archive"
+              chips={CHIPS.map((chip) => ({ name: chip.name, value: chip.outcome, count: counts === null ? undefined : chip.count(counts) }))}
+              selected={outcome}
+              onSelect={setOutcome}
             />
-            <div className="filters" role="group" aria-label="Filter the archive">
-              {CHIPS.map((chip) => (
-                <button key={chip.name} type="button" className="filter" aria-pressed={outcome === chip.outcome} onClick={() => setOutcome(chip.outcome)}>
-                  {chip.name}
-                  {counts !== null && ` ${chip.count(counts)}`}
-                </button>
-              ))}
-            </div>
             <label className="archive-sort muted">
               Sort
               <select className="input" value="newest" onChange={() => undefined}>
@@ -75,25 +94,13 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
           {loaded.status === "loaded" && (
             <>
               {loaded.value.tasks.length === 0 && <p className="muted">{emptyText(search.trim(), outcome, loaded.value)}</p>}
-              {archiveGroups(loaded.value.tasks, now).map((group) => (
-                <section key={group.heading} aria-label={group.heading}>
-                  <SectionHeader title={group.heading} hint={String(group.tasks.length)} />
-                  <ul className="card rows">
-                    {group.tasks.map((task) => (
-                      <li key={task.slug} className="row">
-                        <div className="row-main">
-                          <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug, from: "archive" })}>
-                            {archivedHeading(task)}
-                          </button>
-                        </div>
-                        <span className={`ended ${task.outcome}`}>{outcomeText(task.outcome)}</span>
-                        <PullRequestLink url={task.pull_request_url} />
-                        <span className="row-time">{closedDate(task.closed_at, now)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
+              {loaded.value.tasks.length > 0 && (
+                <GroupedTable
+                  label="Archived tasks"
+                  columns={COLUMNS}
+                  groups={archiveGroups(loaded.value.tasks, now).map((group) => ({ key: group.heading, heading: groupHeading(group), rows: group.tasks.map(row) }))}
+                />
+              )}
               {loaded.value.more && (
                 <div className="actions">
                   <button type="button" className="button" disabled={loadingMore} onClick={loadMore}>

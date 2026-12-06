@@ -16,6 +16,42 @@ function onWednesday(): void {
   theFake().reset();
 }
 
+/** Noon of a local day; `month` is 0-based. */
+function closedOn(year: number, month: number, day: number): string {
+  return new Date(year, month, day, 12, 0).toISOString();
+}
+
+function archivedTask(task: Partial<ArchivedTask> & Pick<ArchivedTask, "slug">): ArchivedTask {
+  return {
+    number: 1,
+    title: task.slug,
+    description: "d",
+    outcome: "merged",
+    pull_request_url: null,
+    closed_at: closedOn(2026, 10, 20),
+    cost_usd: 0,
+    agent_seconds: 0,
+    ...task,
+  };
+}
+
+function listed(...tasks: ArchivedTask[]): Archive {
+  return { tasks, counts: { all: tasks.length, merged: tasks.length, closed: 0, cancelled: 0 }, more: false };
+}
+
+/** The cells of each task row, group headers left out. */
+function taskRows(): (string | null)[][] {
+  return screen
+    .queryAllByRole("row")
+    .map((row) => within(row).queryAllByRole("cell").map((cell) => cell.textContent))
+    .filter((cells) => cells.length > 0);
+}
+
+/** The heading of each group of the table, in order. */
+function groupHeaders(): (string | null)[] {
+  return screen.queryAllByRole("rowheader").map((header) => header.textContent);
+}
+
 async function openArchive(): Promise<ReturnType<typeof userEvent.setup>> {
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "Archive" }));
@@ -23,27 +59,24 @@ async function openArchive(): Promise<ReturnType<typeof userEvent.setup>> {
   return user;
 }
 
-it("should list archived tasks grouped by week and month", async () => {
+it("should list each archived task with what it took and cost", async () => {
   onWednesday();
+  vi.spyOn(theFake(), "archive").mockResolvedValue(
+    listed(
+      archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", pull_request_url: "https://github.com/o/r/pull/41", closed_at: closedOn(2026, 11, 3), cost_usd: 31.2, agent_seconds: 11400 }),
+      archivedTask({ slug: "remote-sync", number: 7, title: "Remote sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
+    ),
+  );
 
   await openArchive();
 
-  const thisWeek = await screen.findByRole("region", { name: "This week" });
-  const groups = screen.getAllByRole("region").map((group) => [group.getAttribute("aria-label"), within(group).getByRole("heading", { level: 2 }).nextElementSibling?.textContent]);
-  expect(groups).toEqual([
-    ["This week", "2"],
-    ["Last week", "6"],
-    ["November 2026", "1"],
-    ["October 2026", "2"],
-    ["September 2026", "1"],
-    ["November 2025", "1"],
+  const table = within(await screen.findByRole("table", { name: "Archived tasks" }));
+  expect(table.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Task", "Outcome", "PR", "Took", "Cost", "Closed"]);
+  expect(taskRows()).toEqual([
+    ["#12 Pin todos", "✓ Merged", "PR #41 ↗", "3 h 10 m", "$31.20", "Thu 3 Dec"],
+    ["#7 Remote sync", "✕ Cancelled", "—", "—", "$0.00", "18 Nov"],
   ]);
-  const row = within(thisWeek).getByRole("button", { name: titled("Export the todos as a markdown checklist.") }).closest("li")!;
-  expect([row.textContent, within(row).getByRole("link", { name: "PR #38 ↗" }).getAttribute("href")]).toEqual([
-    expect.stringMatching(/^#\d+ Export the todos as a markdown checklist\.mergedPR #38 ↗8 Dec$/),
-    "https://github.com/sample/todo-cli/pull/38",
-  ]);
-  expect(screen.getByRole("complementary", { name: "How it works" })).toHaveTextContent("Tasks closed or cancelled before today move here by themselves.");
+  expect(table.getByRole("link", { name: "PR #41 ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
 });
 
 it("should show the archive header like the board's", async () => {
@@ -67,11 +100,11 @@ it("should search the archive", async () => {
   onWednesday();
   const asked = vi.spyOn(theFake(), "archive");
   const user = await openArchive();
-  await screen.findByRole("region", { name: "This week" });
+  await screen.findByRole("table");
 
   await user.type(screen.getByRole("searchbox", { name: "Search the archive" }), "sync");
 
-  await waitFor(() => expect(screen.getAllByRole("region").map((group) => group.getAttribute("aria-label"))).toEqual(["Last week"]));
+  await waitFor(() => expect(taskRows()).toHaveLength(1));
   expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: "sync", outcome: undefined, sort: "newest", offset: 0, limit: 50 });
   expect(screen.getByRole("button", { name: titled("Sync todos with a remote server.") })).toBeInTheDocument();
 
@@ -85,7 +118,7 @@ it("should filter the archive by outcome", async () => {
   onWednesday();
   const asked = vi.spyOn(theFake(), "archive");
   const user = await openArchive();
-  await screen.findByRole("region", { name: "This week" });
+  await screen.findByRole("table");
   const chips = within(screen.getByRole("group", { name: "Filter the archive" }));
   expect(chips.getAllByRole("button").map((chip) => [chip.textContent, chip.getAttribute("aria-pressed")])).toEqual([
     ["All 13", "true"],
@@ -95,7 +128,7 @@ it("should filter the archive by outcome", async () => {
 
   await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
 
-  await waitFor(() => expect(screen.getAllByRole("listitem").map((row) => within(row).getByText(/^(merged|cancelled|PR closed)$/).textContent)).toEqual(Array(5).fill("cancelled")));
+  await waitFor(() => expect(taskRows().map((cells) => cells[1])).toEqual(Array(5).fill("✕ Cancelled")));
   expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: "cancelled", sort: "newest", offset: 0, limit: 50 });
   expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 13", "Merged 7", "Cancelled 5"]);
   expect(chips.getByRole("button", { name: /^Cancelled/ })).toHaveAttribute("aria-pressed", "true");
@@ -133,7 +166,7 @@ it("should load older tasks", async () => {
 
   await user.click(screen.getByRole("button", { name: "Load older tasks" }));
 
-  await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(60));
+  await waitFor(() => expect(taskRows()).toHaveLength(60));
   expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "newest", offset: 50, limit: 50 });
   expect(screen.queryByRole("button", { name: "Load older tasks" })).toBeNull();
 });
