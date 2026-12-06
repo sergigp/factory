@@ -3,6 +3,7 @@
 - The New task dialog becomes a markdown editor whose images live inline: paste a screenshot into "See the board:" and the text gains `![image](image.png)` there; on "Add" the task is named `see-board`, stored with `![image](01-image.png)` and `01-image.png` attached.
 - Decided (Q1): a taken derived name is retried by the dialog as `<slug>-2` … `<slug>-20` (slug read from the factory's `already-exists` refusal), not shown as a refusal and not a Short name field that reappears.
 - Decided (Q2): the task is added with the description minus its image references (whole description when nothing else is left), so the name comes from its words; the follow-up `edit` writes the references back pointing at the stored `NN-` names. Not names with image words in them. So a copy is named from its words (plus `-2`… when taken), not `<cancelled name>-2`.
+- Decided (Q3): a copied image enters the dialog without the factory's number (`01-sketch.png` → `sketch.png`), its references rewritten to match, so the copy stores `01-sketch.png`, not `01-01-sketch.png`.
 - Images are renamed file-safe on entry (`My Mockup (v2).JPEG` → `my-mockup-v2.jpg`), not kept as given: a name with spaces or parentheses breaks the markdown link.
 - The dialog keeps every image it took; the text decides which are shown and attached (first reference order), so retyping a deleted reference brings its image back.
 - `ImageDrop` hands taken files to `onAdd` and removals to `onRemove` instead of `onChange(list)`, so the dialog can write references; the other three forms keep their behaviour.
@@ -84,6 +85,8 @@ export function withoutReferences(text: string, name: string): string;
 export function withStoredNames(text: string, stored: ReadonlyMap<string, string>): string;
 /** The text with a reference line appended for each name it does not reference. */
 export function withMissingReferences(text: string, names: readonly string[]): string;
+/** `name` without the number the factory puts in front of a stored attachment (`01-sketch.png` → `sketch.png`); unchanged without one. */
+export function withoutStoredNumber(name: string): string;
 /** The text to add a task with: no reference to `names`, nor the lines that leaves blank; the whole text when nothing else is left. */
 export function textForNaming(text: string, names: readonly string[]): string;
 ```
@@ -145,7 +148,7 @@ Add (`add(start)` in `NewTaskDialog`):
 
 Keyboard: window `keydown` while the dialog is open → `isSubmitShortcut(event, mac)` → `form.requestSubmit()` → add-and-plan, or `plan(added.task)` in the added state.
 
-Copy: `NewTaskDialog` initial state → `imageName`/`renamed` per copied image → `withMissingReferences(copy.description, names)`.
+Copy: `NewTaskDialog` initial state → per copied image `imageName(renamed(file, withoutStoredNumber(file.name)), taken)` + `renamed` → `withStoredNames(copy.description, Map(stored name → dialog name))` → `withMissingReferences(that, names)`.
 
 ## Test Plan
 
@@ -188,10 +191,11 @@ Keyboard (`NewTaskDialog.test.tsx`)
 - Kept unchanged: offer to add only once there is a description; planning refused after add; only start planning the task added when asked again; stay added if refused again; close and keep the task after planning was refused; keep the dialog busy while planning the task added starts; close without adding; close on Escape; close on a click outside.
 
 Copying a cancelled task (`apps/desktop/src/task/TaskAside.test.tsx`)
-- `it("should copy a cancelled task into a new task with its images")` (changed): `archive-done-todos` (described `ARCHIVE`) with `01-sketch.png`; dialog value is `ARCHIVE`, a blank line and `![01-sketch](01-sketch.png)`; "Add to backlog" unchanged → task `move-finished-todos-out-main-list` (its words, not `archive-done-todos-2`) with one `image/png` attachment and description `ARCHIVE\n\n![01-sketch](01-sketch.png)`.
+- `it("should copy a cancelled task into a new task with its images")` (replaces "should copy a cancelled task into a new task"): `archive-done-todos` (described `ARCHIVE`) with `01-sketch.png`; dialog value is `ARCHIVE`, a blank line and `![sketch](sketch.png)`, thumbnail "Remove sketch.png"; "Add to backlog" unchanged → task `move-finished-todos-out-main-list` (its words, not `archive-done-todos-2`) with attachments `[01-sketch.png]` (`image/png`) and description `ARCHIVE\n\n![sketch](01-sketch.png)`.
 - `it("should copy a cancelled task under the next free name if its words name a task that exists")`: a task already named `move-finished-todos-out-main-list` → copy added as `move-finished-todos-out-main-list-2`.
-- `it("should copy a cancelled task without appending references it already has")`.
-- `it("should copy a cancelled task without the images it cannot read")` (kept).
+- `it("should copy a cancelled task without appending references it already has")`: description `ARCHIVE\n![the sketch](01-sketch.png)` → dialog value `ARCHIVE\n![the sketch](sketch.png)`, thumbnail "Remove sketch.png".
+- `it("should copy two images of the same name under names of their own")`: `01-image.png`, `02-image.png` → thumbnails "Remove image.png", "Remove image-2.png"; value ends `![image](image.png)\n![image-2](image-2.png)`.
+- `it("should copy a cancelled task without the images it cannot read")` (changed): thumbnail "Remove two.png", none for `one.png`.
 
 ### 2. Real adapters
 
@@ -208,6 +212,7 @@ HTTP factory (`apps/desktop/src/api/http-factory.test.ts`)
 - `it("should remove every reference to an image and the lines left blank")`.
 - `it("should point references at stored names and keep their alt text")`.
 - `it("should append a reference for each image not referenced")`.
+- `it("should drop the factory's number from a stored image's name")`: `01-sketch.png` → `sketch.png`; `12-a-b.png` → `a-b.png`; `sketch.png`, `1-sketch.png` unchanged. (supports Copying)
 - `it("should leave image references out of the text a task is named from")`: references and their blank lines removed, other text and non-dialog images (`![x](https://…)`) kept; only references → whole text.
 
 `apps/desktop/src/dialogs/markdown-format.test.ts` (supports Writing markdown)

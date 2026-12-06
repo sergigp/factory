@@ -10,7 +10,7 @@ In the New task dialog, pasted screenshots go to a strip under the text box, so 
 - On add: add the task with the description minus its image references (so its name comes from its words, `see-board` not `see-board-image-image-png`; the whole description when it is only images), attach the referenced images in the order they appear, then edit the description back to the whole text, each reference naming the file the factory stored (`01-screenshot.png`), then plan for "Add and start planning". A refused edit leaves the dialog in its added state, as a refused image does.
 - **BREAKING (UI)**: the "Short name" field is gone. When the derived name is taken, the dialog adds the task under the next free name (`<slug>-2`, `-3`, …) by itself.
 - ⌘↵ (Ctrl+↵ off macOS) does "Add and start planning" (or "Start planning" in the added state); the footer says "⌘↵ adds and plans".
-- "Copy into a new task" appends a reference line for each copied image its description does not reference, so those images are still attached; the copy is named from its words (plus `-2`… when taken), not after the cancelled task.
+- "Copy into a new task" appends a reference line for each copied image its description does not reference, so those images are still attached; copied images drop the factory's number (`01-sketch.png` enters as `sketch.png`, stored again as `01-sketch.png`, not `01-01-sketch.png`); the copy is named from its words (plus `-2`… when taken), not after the cancelled task.
 - No server, API or CLI change.
 
 ## Capabilities
