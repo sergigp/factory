@@ -151,12 +151,30 @@ it("should filter the archive by outcome", async () => {
   expect(chips.getByRole("button", { name: /^Cancelled/ })).toHaveAttribute("aria-pressed", "true");
 });
 
-it("should offer only newest first as the sort", async () => {
-  await openArchive();
-
+it("should sort the archive by cost and by agent time", async () => {
+  onWednesday();
+  const asked = vi.spyOn(theFake(), "archive");
+  const user = await openArchive();
+  await screen.findByRole("table");
   const sort = screen.getByRole("combobox", { name: "Sort" });
+  expect(within(sort).getAllByRole("option").map((option) => option.textContent)).toEqual(["Newest first", "Most expensive", "Longest"]);
+  const costs = () => taskRows().map((cells) => cells[4]);
 
-  expect(within(sort).getAllByRole("option").map((option) => option.textContent)).toEqual(["Newest first"]);
+  await user.selectOptions(sort, "Most expensive");
+
+  await waitFor(() => expect(costs().slice(0, 3)).toEqual(["$58.00", "$48.00", "$46.00"]));
+  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "cost", offset: 0, limit: 50 });
+  expect(groupHeaders()).toEqual([]);
+
+  await user.selectOptions(sort, "Longest");
+
+  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[3])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 50 m"]));
+  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "longest", offset: 0, limit: 50 });
+
+  await user.selectOptions(sort, "Newest first");
+
+  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^This week · /));
+  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "newest", offset: 0, limit: 50 });
 });
 
 it("should load older tasks", async () => {
@@ -179,12 +197,13 @@ it("should load older tasks", async () => {
   });
   const asked = vi.spyOn(theFake(), "archive").mockImplementation(async (_project, query) => (query?.offset === 50 ? page(51, 10, false) : page(1, 50, true)));
   const user = await openArchive();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Sort" }), "Most expensive");
   await screen.findByRole("button", { name: "Load older tasks" });
 
   await user.click(screen.getByRole("button", { name: "Load older tasks" }));
 
   await waitFor(() => expect(taskRows()).toHaveLength(60));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "newest", offset: 50, limit: 50 });
+  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "cost", offset: 50, limit: 50 });
   expect(screen.queryByRole("button", { name: "Load older tasks" })).toBeNull();
 });
 

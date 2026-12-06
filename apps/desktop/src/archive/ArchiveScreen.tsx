@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Archive, ArchiveOutcome, ArchivedTask, ProjectBoard } from "../api/factory";
+import type { Archive, ArchiveOutcome, ArchiveSort, ArchivedTask, ProjectBoard } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useArchive } from "../app/useArchive";
@@ -21,6 +21,12 @@ const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count
   { name: "Cancelled", outcome: "cancelled", count: (counts) => counts.cancelled },
 ];
 
+const SORTS: readonly { name: string; sort: ArchiveSort }[] = [
+  { name: "Newest first", sort: "newest" },
+  { name: "Most expensive", sort: "cost" },
+  { name: "Longest", sort: "longest" },
+];
+
 const COLUMNS: readonly TableColumn[] = [
   { name: "Task" },
   { name: "Outcome" },
@@ -37,7 +43,8 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
   const scheduler = useScheduler();
   const [search, setSearch] = useState("");
   const [outcome, setOutcome] = useState<ArchiveOutcome | undefined>(undefined);
-  const { loaded, loadingMore, loadMore } = useArchive(app.project, search, outcome, "newest");
+  const [sort, setSort] = useState<ArchiveSort>("newest");
+  const { loaded, loadingMore, loadMore } = useArchive(app.project, search, outcome, sort);
   /** The counts last read: the chips keep them while the next read is awaited. */
   const [counts, setCounts] = useState<Archive["counts"] | null>(null);
   if (loaded.status === "loaded" && loaded.value.counts !== counts) {
@@ -84,8 +91,12 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
             />
             <label className="archive-sort muted">
               Sort
-              <select className="input" value="newest" onChange={() => undefined}>
-                <option value="newest">Newest first</option>
+              <select className="input" value={sort} onChange={(event) => setSort(sortOf(event.target.value))}>
+                {SORTS.map((option) => (
+                  <option key={option.sort} value={option.sort}>
+                    {option.name}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
@@ -98,16 +109,20 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
                 <GroupedTable
                   label="Archived tasks"
                   columns={COLUMNS}
-                  groups={archiveGroups(loaded.value.tasks, now).map((group) => ({
-                    key: group.heading,
-                    heading: (
-                      <>
-                        <strong>{group.heading}</strong>
-                        {groupHeading(group).slice(group.heading.length)}
-                      </>
-                    ),
-                    rows: group.tasks.map(row),
-                  }))}
+                  groups={
+                    sort === "newest"
+                      ? archiveGroups(loaded.value.tasks, now).map((group) => ({
+                          key: group.heading,
+                          heading: (
+                            <>
+                              <strong>{group.heading}</strong>
+                              {groupHeading(group).slice(group.heading.length)}
+                            </>
+                          ),
+                          rows: group.tasks.map(row),
+                        }))
+                      : [{ key: sort, rows: loaded.value.tasks.map(row) }]
+                  }
                 />
               )}
               {loaded.value.more && (
@@ -124,6 +139,10 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
       </div>
     </div>
   );
+}
+
+function sortOf(value: string): ArchiveSort {
+  return SORTS.find((option) => option.sort === value)?.sort ?? "newest";
 }
 
 function emptyText(search: string, outcome: ArchiveOutcome | undefined, archive: Archive): string {
