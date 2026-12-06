@@ -34,9 +34,10 @@ impl TaskUsageRecorderApi for TaskUsageRecorder {
             .tasks
             .slugs()?
             .into_iter()
-            .filter(|slug| match self.tasks.find(slug) {
-                Ok(task) => task.is_some_and(|task| task.usage.is_none()),
-                Err(_) => true,
+            .filter(|slug| {
+                self.tasks
+                    .find(slug)
+                    .map_or(true, |task| task.is_some_and(|task| task.usage.is_none()))
             })
             .collect())
     }

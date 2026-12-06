@@ -14,6 +14,7 @@ use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::task::archive_sort::ArchiveSort;
 use factory_core::views::activity_view::ActivityView;
 use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::archive_stats_view::ArchiveStatsView;
@@ -281,7 +282,10 @@ impl Transport for HttpTransport {
                 limit,
             } => {
                 let request = self.on_project("GET", project, "/archive");
-                let sorted = sort.clone().unwrap_or_else(|| "newest".to_string());
+                let sorted = sort
+                    .as_deref()
+                    .unwrap_or(ArchiveSort::default().as_str())
+                    .to_string();
                 let request = [("search", search), ("outcome", outcome), ("sort", sort)]
                     .into_iter()
                     .filter_map(|(name, value)| value.map(|value| (name, value)))

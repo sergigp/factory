@@ -137,9 +137,10 @@ impl fmt::Display for ArchiveView {
             writeln!(f)?;
         }
         if self.more {
-            let sort = match self.sort.as_str() {
-                "newest" => String::new(),
-                sort => format!(" --sort {sort}"),
+            let sort = if self.sort == ArchiveSort::Newest.as_str() {
+                String::new()
+            } else {
+                format!(" --sort {}", self.sort)
             };
             writeln!(
                 f,

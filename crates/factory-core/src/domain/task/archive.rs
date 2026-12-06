@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+
 use chrono::{DateTime, Utc};
 
 use super::archive_page::ArchivePage;
@@ -37,11 +39,12 @@ impl Archive {
             .collect();
         let counts = Self::count(matching.iter().map(|(_, ending, _)| *ending));
         matching.retain(|(_, ending, _)| page.ending().is_none_or(|kept| kept == *ending));
-        matching.sort_by(|(a_at, _, a), (b_at, _, b)| {
-            Self::rank(b, page.sort())
-                .cmp(&Self::rank(a, page.sort()))
-                .then(b_at.cmp(a_at))
-                .then(a.slug.as_str().cmp(b.slug.as_str()))
+        matching.sort_by_cached_key(|(at, _, task)| {
+            (
+                Reverse(Self::rank(task, page.sort())),
+                Reverse(*at),
+                task.slug.as_str().to_string(),
+            )
         });
         let after_offset = matching.len().saturating_sub(page.offset());
         Self {

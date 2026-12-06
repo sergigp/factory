@@ -9,8 +9,11 @@ pub fn serialize<S: Serializer>(micros: &u64, serializer: S) -> Result<S::Ok, S:
 }
 
 pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
-    let dollars = f64::deserialize(deserializer)?;
-    Ok((dollars * MICROS_PER_DOLLAR).round() as u64)
+    Ok(to_micros(f64::deserialize(deserializer)?))
+}
+
+fn to_micros(dollars: f64) -> u64 {
+    (dollars * MICROS_PER_DOLLAR).round() as u64
 }
 
 /// "$31.20".
@@ -35,7 +38,6 @@ pub mod option {
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Option<u64>, D::Error> {
-        let dollars = Option::<f64>::deserialize(deserializer)?;
-        Ok(dollars.map(|dollars| (dollars * super::MICROS_PER_DOLLAR).round() as u64))
+        Ok(Option::<f64>::deserialize(deserializer)?.map(super::to_micros))
     }
 }

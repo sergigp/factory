@@ -346,9 +346,10 @@ impl TaskRunner {
         let _lock = self.locks.acquire(&started.slug)?;
         let task = self.finder.find(&started.slug)?;
         // An agent that left no log cost nothing; its time still counts.
-        let tail = match log.exists() {
-            true => text_files::tail(log, USAGE_TAIL_BYTES)?,
-            false => String::new(),
+        let tail = if log.exists() {
+            text_files::tail(log, USAGE_TAIL_BYTES)?
+        } else {
+            String::new()
         };
         let cost_micros = SessionUsage::from_log_tail(&tail).map_or(0, |usage| usage.cost_micros);
         let task = task.with_session_usage(started.phase, cost_micros, seconds);

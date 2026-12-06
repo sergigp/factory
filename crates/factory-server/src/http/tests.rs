@@ -1710,27 +1710,6 @@ fn it_should_answer_the_archive_stats_of_a_project() {
     );
 }
 
-/// A task that ended `days` ago, whose building agents spent this.
-fn costing(
-    slug: &str,
-    phase: Phase,
-    event: &str,
-    days: i64,
-    cost_micros: u64,
-    seconds: u64,
-) -> Task {
-    Task {
-        usage: Some(TaskUsage {
-            building: PhaseUsage {
-                cost_micros,
-                seconds,
-            },
-            ..TaskUsage::default()
-        }),
-        ..ended(slug, phase, event, days)
-    }
-}
-
 #[test]
 fn it_should_fail_archive_if_offset_is_not_a_number() {
     let dir = TestFactoryDir::new();
@@ -3213,6 +3192,27 @@ fn it_should_answer_to_a_name_it_was_given() {
     );
 
     assert_eq!(status, 200);
+}
+
+/// A task that ended `days` ago, whose building agents spent this.
+fn costing(
+    slug: &str,
+    phase: Phase,
+    event: &str,
+    days: i64,
+    cost_micros: u64,
+    seconds: u64,
+) -> Task {
+    Task {
+        usage: Some(TaskUsage {
+            building: PhaseUsage {
+                cost_micros,
+                seconds,
+            },
+            ..TaskUsage::default()
+        }),
+        ..ended(slug, phase, event, days)
+    }
 }
 
 /// The server on a free port of this machine, until the test ends. Its

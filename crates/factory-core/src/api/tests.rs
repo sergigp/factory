@@ -4087,7 +4087,28 @@ fn it_should_log_nothing_when_the_task_is_already_running() {
 
 #[test]
 fn it_should_record_a_sessions_cost_and_time_on_its_task() {
-    let usage = usage_after_a_session(Phase::Planning, 300, &result_line(1.04));
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Planning)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(300));
+        writes_its_log(session);
+        std::fs::write(&session.log, result_line(1.04)).unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
 
     assert_eq!(
         usage,
@@ -4100,7 +4121,28 @@ fn it_should_record_a_sessions_cost_and_time_on_its_task() {
 
 #[test]
 fn it_should_count_a_revise_session_as_review() {
-    let usage = usage_after_a_session(Phase::Revise, 120, &result_line(0.50));
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Revise)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(120));
+        writes_its_log(session);
+        std::fs::write(&session.log, result_line(0.50)).unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
 
     assert_eq!(
         usage,
@@ -4113,7 +4155,28 @@ fn it_should_count_a_revise_session_as_review() {
 
 #[test]
 fn it_should_record_time_without_cost_if_the_log_has_no_result() {
-    let usage = usage_after_a_session(Phase::Building, 60, "{}\n");
+    let dir = TestFactoryDir::new();
+    ready_for_agents(&dir);
+    let tasks = task_repository(&dir, &[at_its_last_round(Phase::Building)]);
+    let clock = Arc::new(MovingClock::new(now()));
+    let moved = clock.clone();
+    let agent: AgentScript = Box::new(move |session| {
+        moved.advance(chrono::Duration::seconds(60));
+        writes_its_log(session);
+        std::fs::write(&session.log, "{}\n").unwrap();
+        AgentExit::Completed
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
+            ..Ports::fake(clock, dir.playbooks_dir())
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let usage = tasks.list().unwrap()[0].usage;
 
     assert_eq!(
         usage,
@@ -6108,34 +6171,6 @@ fn check(name: &str, detail: &str) -> GateCheckView {
 fn run(api: &Api, dir: &TestFactoryDir) -> Result<TaskRun, ApiError> {
     let services = api.open(&here(dir))?;
     Ok(services.runner.run(&slug(), &SilentObserver)?)
-}
-
-/// What the task's record holds after one session of `phase`, which ran
-/// `seconds` and left `log`.
-fn usage_after_a_session(phase: Phase, seconds: i64, log: &str) -> Option<TaskUsage> {
-    let dir = TestFactoryDir::new();
-    ready_for_agents(&dir);
-    let tasks = task_repository(&dir, &[at_its_last_round(phase)]);
-    let clock = Arc::new(MovingClock::new(now()));
-    let moved = clock.clone();
-    let log = log.to_string();
-    let agent: AgentScript = Box::new(move |session| {
-        moved.advance(chrono::Duration::seconds(seconds));
-        writes_its_log(session);
-        std::fs::write(&session.log, &log).unwrap();
-        AgentExit::Completed
-    });
-    let api = api_over(
-        &dir,
-        Ports {
-            agents: Arc::new(InMemoryAgentRunner::with(vec![agent])),
-            ..Ports::fake(clock, dir.playbooks_dir())
-        },
-    );
-
-    run(&api, &dir).unwrap();
-
-    tasks.list().unwrap()[0].usage
 }
 
 fn result_line(cost_usd: f64) -> String {
