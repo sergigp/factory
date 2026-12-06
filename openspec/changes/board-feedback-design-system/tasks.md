@@ -39,5 +39,5 @@ Section 2: alignment with the design system.
 - [x] Activity: assert no row's text holds its task's title, a move row reads "<From> → <To>" with each name's computed colour its phase text colour, and each row's `title` is its task's title; clicking a row opens its task screen; screenshot the column.
 - [x] Board: assert each Needs you card has exactly one `.button.primary`, the stuck card reads "Agent stuck: 3 failed builds (lint) · gave up …" with "Retry" primary; the top bar has no "Agents at work"; in each section the rows' titles start at the same x; the filter chips are grey with the pressed one ink; screenshot the whole board.
 - [x] Stop the dev server.
-- [ ] Rerun `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint` after the F1 fix; all pass.
-- [ ] Stuck reason: on `npm run dev:fake` with the Playwright MCP browser, assert the `shell-completions` card reads "Agent stuck: 3 failed builds (lint) · gave up …" and the `import-from-csv` card "Agent stuck: building stopped after 3 failed runs · gave up …"; stop the dev server.
+- [x] Rerun `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint` after the F1 fix; all pass.
+- [x] Stuck reason: on `npm run dev:fake` with the Playwright MCP browser, assert the `shell-completions` card reads "Agent stuck: 3 failed builds (lint) · gave up …" and the `import-from-csv` card "Agent stuck: building stopped after 3 failed runs · gave up …"; stop the dev server.
