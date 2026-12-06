@@ -1,7 +1,10 @@
+use chrono::{DateTime, Utc};
+
 use super::checks_state::ChecksState;
 use super::mergeability::Mergeability;
 use super::pull_request_review::PullRequestReview;
 use super::pull_request_state::PullRequestState;
+use super::review_decision_kind::ReviewDecisionKind;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::review_wait::ReviewWait;
 use crate::domain::task::revise_reason::ReviseReason;
@@ -73,32 +76,71 @@ fn revise_reasons(review: &PullRequestReview, comments: &[ReviewComment]) -> Vec
     [rebase, ci, waiting].into_iter().flatten().collect()
 }
 
-/// The login of a person who approved after the last push: a GitHub
-/// approval of the head commit, or an `/approve` comment after the head
-/// commit and after the task last entered review.
+/// The login of the person whose approval of the head commit stands, when
+/// nobody's change request of the head commit does.
+///
+/// Each person's standing verdict is their latest submitted review
+/// (`APPROVED` or `CHANGES_REQUESTED`) or their latest valid `/approve`
+/// comment (after the head commit and after the task last entered
+/// review), whichever is later. Bots count for nothing.
 fn approver(task: &Task, review: &PullRequestReview, comments: &[ReviewComment]) -> Option<String> {
-    let on_github = review
-        .approvals
-        .iter()
-        .find(|approval| !approval.author.bot && approval.commit == review.pull_request.head)
-        .map(|approval| approval.author.login.clone());
+    let head = &review.pull_request.head;
     let since = task
         .entered_review_at()
         .map_or(review.head_committed_at, |entered| {
             entered.max(review.head_committed_at)
         });
-    let by_comment = || {
-        comments
-            .iter()
-            .find(|comment| {
-                comment.is_approval()
-                    && !comment.from_factory
-                    && !comment.author.bot
-                    && comment.created_at > since
-            })
-            .map(|comment| comment.author.login.clone())
-    };
-    on_github.or_else(by_comment)
+    let reviews = review
+        .decisions
+        .iter()
+        .filter(|decision| !decision.author.bot)
+        .map(|decision| Standing {
+            login: &decision.author.login,
+            kind: decision.kind,
+            commit: &decision.commit,
+            at: decision.at,
+        });
+    let approvals = comments
+        .iter()
+        .filter(|comment| {
+            comment.is_approval()
+                && !comment.from_factory
+                && !comment.author.bot
+                && comment.created_at > since
+        })
+        .map(|comment| Standing {
+            login: &comment.author.login,
+            kind: ReviewDecisionKind::Approved,
+            commit: head,
+            at: comment.created_at,
+        });
+    let mut standing: Vec<Standing> = Vec::new();
+    for verdict in reviews.chain(approvals) {
+        match standing
+            .iter_mut()
+            .find(|other| other.login == verdict.login)
+        {
+            Some(other) if verdict.at >= other.at => *other = verdict,
+            Some(_) => {}
+            None => standing.push(verdict),
+        }
+    }
+    let on_head = || standing.iter().filter(|verdict| verdict.commit == head);
+    if on_head().any(|verdict| verdict.kind == ReviewDecisionKind::ChangesRequested) {
+        return None;
+    }
+    on_head()
+        .filter(|verdict| verdict.kind == ReviewDecisionKind::Approved)
+        .min_by_key(|verdict| verdict.at)
+        .map(|verdict| verdict.login.to_string())
+}
+
+/// A person's latest verdict of the pull request.
+struct Standing<'a> {
+    login: &'a str,
+    kind: ReviewDecisionKind,
+    commit: &'a str,
+    at: DateTime<Utc>,
 }
 
 #[cfg(test)]
@@ -106,6 +148,7 @@ mod tests {
     use chrono::Duration;
 
     use super::*;
+    use crate::domain::pull_request::review_decision::ReviewDecision;
     use crate::domain::review_comment::comment_author::CommentAuthor;
     use crate::domain::review_comment::comment_id::CommentId;
     use crate::domain::task::history_entry::HistoryEntry;
@@ -219,6 +262,134 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn it_should_count_only_each_person_s_latest_decision() {
+        let human = human_task();
+        let review = |decisions: Vec<ReviewDecision>| PullRequestReview {
+            decisions,
+            ..some_review()
+        };
+        let approve_then_change = review(vec![
+            decision("alice", ReviewDecisionKind::Approved, 1),
+            decision("alice", ReviewDecisionKind::ChangesRequested, 2),
+        ]);
+        let change_then_approve = review(vec![
+            decision("alice", ReviewDecisionKind::ChangesRequested, 1),
+            decision("alice", ReviewDecisionKind::Approved, 2),
+        ]);
+        let lifted_by_comment = review(vec![
+            decision("alice", ReviewDecisionKind::Approved, 1),
+            decision("alice", ReviewDecisionKind::ChangesRequested, 2),
+        ]);
+        let approve = ReviewComment {
+            body: "/approve".to_string(),
+            ..comment(3)
+        };
+
+        let verdicts = [
+            ReviewVerdict::of(&human, &approve_then_change, &[]),
+            ReviewVerdict::of(&human, &change_then_approve, &[]),
+            ReviewVerdict::of(&human, &lifted_by_comment, &[approve]),
+        ];
+
+        let ready = ReviewVerdict::Ready {
+            approved_by: Some("alice".to_string()),
+        };
+        assert_eq!(
+            verdicts,
+            [
+                ReviewVerdict::Waiting(ReviewWait::Approval),
+                ready.clone(),
+                ready,
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_not_count_an_approval_while_another_person_s_change_request_stands() {
+        let review = PullRequestReview {
+            decisions: vec![
+                decision("alice", ReviewDecisionKind::Approved, 1),
+                decision("bob", ReviewDecisionKind::ChangesRequested, 2),
+            ],
+            ..some_review()
+        };
+        let bob_approves = PullRequestReview {
+            decisions: [
+                review.decisions.clone(),
+                vec![decision("bob", ReviewDecisionKind::Approved, 3)],
+            ]
+            .concat(),
+            ..review.clone()
+        };
+
+        let verdicts =
+            [&review, &bob_approves].map(|review| ReviewVerdict::of(&human_task(), review, &[]));
+
+        assert_eq!(
+            verdicts,
+            [
+                ReviewVerdict::Waiting(ReviewWait::Approval),
+                ReviewVerdict::Ready {
+                    approved_by: Some("alice".to_string())
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_ignore_a_bot_s_change_request_for_approval() {
+        let review = PullRequestReview {
+            decisions: vec![
+                decision("alice", ReviewDecisionKind::Approved, 1),
+                ReviewDecision {
+                    author: CommentAuthor {
+                        login: "ci-bot[bot]".to_string(),
+                        bot: true,
+                    },
+                    ..decision("x", ReviewDecisionKind::ChangesRequested, 2)
+                },
+            ],
+            ..some_review()
+        };
+
+        let verdict = ReviewVerdict::of(&human_task(), &review, &[]);
+
+        assert_eq!(
+            verdict,
+            ReviewVerdict::Ready {
+                approved_by: Some("alice".to_string())
+            }
+        );
+    }
+
+    /// A task in review on a route a person made human.
+    fn human_task() -> Task {
+        Task {
+            route: Some(Route {
+                kind: RouteKind::Human,
+                reasons: vec![],
+                set_by_person: true,
+                basis: RouteBasis::default(),
+            }),
+            ..task_in(Phase::Review)
+        }
+    }
+
+    /// A review of the head commit by `login`, `minutes` after the tasks
+    /// were made.
+    fn decision(login: &str, kind: ReviewDecisionKind, minutes: i64) -> ReviewDecision {
+        ReviewDecision {
+            author: CommentAuthor {
+                login: login.to_string(),
+                bot: false,
+            },
+            kind,
+            commit: some_review().pull_request.head,
+            at: now() + Duration::minutes(minutes),
+        }
     }
 
     /// A comment of alice, `minutes` after the tasks were made.

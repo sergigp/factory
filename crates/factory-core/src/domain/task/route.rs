@@ -5,13 +5,21 @@ use super::route_evidence::RouteEvidence;
 use super::route_kind::RouteKind;
 use super::route_reason::RouteReason;
 use crate::domain::config::auto_merge::AutoMerge;
+use crate::domain::finding::finding_id::FindingId;
+use crate::domain::finding::severity::Severity;
 
-/// What a route was decided on: the pull request's head commit and how
-/// many risks had been reported.
+/// What a route was decided on; a watch decides again when any field
+/// differs: the pull request's head commit, how many risks had been
+/// reported, the findings that needed a decision and the findings revise
+/// recorded as comment outcomes above low.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct RouteBasis {
     pub head: String,
     pub reports: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided_findings: Vec<FindingId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revised_findings: Vec<(FindingId, Severity)>,
 }
 
 /// Whether a task's pull request merges alone, and why not.

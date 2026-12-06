@@ -77,6 +77,10 @@ pub struct Task {
     /// Revise rounds since the task entered review or a human answered.
     #[serde(default)]
     pub revise_rounds: u32,
+    /// The number of the last revise round; never reset, so each round of a
+    /// task has its own number.
+    #[serde(default)]
+    pub revise_round: u32,
     /// Why the last revise round started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revise_reasons: Vec<ReviseReason>,
@@ -114,6 +118,7 @@ impl Task {
             route: None,
             reported_risks: vec![],
             revise_rounds: 0,
+            revise_round: 0,
             revise_reasons: vec![],
             waiting_for: None,
             follow_up_of: None,
@@ -314,8 +319,10 @@ impl Task {
             };
         }
         let revise_rounds = self.revise_rounds + 1;
+        let revise_round = self.revise_round + 1;
         Self {
             revise_rounds,
+            revise_round,
             revise_reasons: reasons,
             waiting_for: None,
             ..self.moved_to(Phase::Revise, "revise", Some(said), now)

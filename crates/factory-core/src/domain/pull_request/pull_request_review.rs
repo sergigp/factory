@@ -1,9 +1,9 @@
 use chrono::{DateTime, Utc};
 
-use super::approval::Approval;
 use super::checks_state::ChecksState;
 use super::mergeability::Mergeability;
 use super::pull_request::PullRequest;
+use super::review_decision::ReviewDecision;
 use crate::domain::review_comment::review_comment::ReviewComment;
 
 /// Everything a watch reads about a task's pull request.
@@ -17,7 +17,8 @@ pub struct PullRequestReview {
     pub checks: ChecksState,
     pub files: Vec<String>,
     pub labels: Vec<String>,
-    pub approvals: Vec<Approval>,
+    /// Every `APPROVED` or `CHANGES_REQUESTED` review, oldest first.
+    pub decisions: Vec<ReviewDecision>,
     /// Observed: no outcome, round or `from_factory`.
     pub comments: Vec<ReviewComment>,
 }

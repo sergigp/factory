@@ -160,7 +160,7 @@ impl GateChecker {
             .comments
             .list(&task.slug)?
             .into_iter()
-            .filter(|comment| comment.round == Some(task.revise_rounds))
+            .filter(|comment| comment.round == Some(task.revise_round))
             .collect();
         let unanswered: Vec<String> = round
             .iter()

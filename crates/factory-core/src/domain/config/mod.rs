@@ -5,6 +5,7 @@ pub mod commands;
 pub mod declared_mcp_server;
 pub mod declared_program;
 pub mod factory_config;
+pub mod human_path;
 pub mod phase_agent_config;
 pub mod merging_config;
 pub mod phase_config;

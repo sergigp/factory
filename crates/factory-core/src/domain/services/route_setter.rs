@@ -74,6 +74,7 @@ impl RouteSetterApi for RouteSetter {
                 .map(|pull_request| pull_request.head.clone())
                 .unwrap_or_default(),
             reports: task.reported_risks.len(),
+            ..RouteBasis::default()
         };
         let route = match kind {
             RouteKind::Human => Route::forced_human(task.route.as_ref(), reason, basis),

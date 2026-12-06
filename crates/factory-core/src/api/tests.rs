@@ -24,6 +24,7 @@ use crate::domain::attachment::image_bytes::ImageBytes;
 use crate::domain::attachment::media_type::MediaType;
 use crate::domain::config::auto_merge::AutoMerge;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::config::human_path::HumanPath;
 use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::finding::finding::Finding;
@@ -989,6 +990,7 @@ fn it_should_move_a_task_back_to_review_when_revise_is_done() {
     };
     let revising = Task {
         revise_rounds: 1,
+        revise_round: 1,
         reported_risks: vec![earlier.clone()],
         ..task_in(Phase::Revise)
     };
@@ -2102,6 +2104,7 @@ fn it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered() {
     config_repository(&dir, &some_config());
     let revising = Task {
         revise_rounds: 1,
+        revise_round: 1,
         ..task_in(Phase::Revise)
     };
     task_repository(&dir, &[revising]);
@@ -2135,6 +2138,91 @@ fn it_should_pass_the_revise_gate_once_work_is_pushed_and_comments_answered() {
     );
 }
 
+/// The `comments answered` check of the gate of a task in revise round 4
+/// that went through the review cap once (`revise_rounds` is 1), whose
+/// comment `r12` was answered in round 1 and `c20` was handed to round 4
+/// and is answered when `c20_answered`.
+fn comments_answered_in_round_four(c20_answered: bool) -> GateCheckView {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let revising = Task {
+        revise_rounds: 1,
+        revise_round: 4,
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    comments
+        .insert(&slug(), &answered_comment("r12", 1))
+        .unwrap();
+    let c20 = match c20_answered {
+        true => answered_comment("c20", 4),
+        false => ReviewComment {
+            outcome: None,
+            ..answered_comment("c20", 4)
+        },
+    };
+    comments.insert(&slug(), &c20).unwrap();
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
+
+    let Ok(Reply::Gate(gate)) = api.query(&here(&dir), Query::Gate { task: task() }) else {
+        panic!("the gate should reply");
+    };
+    gate.checks
+        .into_iter()
+        .find(|check| check.name == "comments answered")
+        .expect("a comments answered check")
+}
+
+#[test]
+fn it_should_check_only_the_current_round_s_comments_in_the_revise_gate() {
+    let checks = [true, false].map(comments_answered_in_round_four);
+
+    assert_eq!(
+        checks,
+        [
+            check("comments answered", "1 comment(s) answered"),
+            failing("comments answered", "unanswered: c20"),
+        ]
+    );
+}
+
+#[test]
+fn it_should_give_only_the_new_round_s_comments_after_a_capped_task_is_answered() {
+    let dir = TestFactoryDir::new();
+    let revising = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        revise_rounds: 1,
+        revise_round: 4,
+        revise_reasons: vec![ReviseReason::Comments],
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    let new_comment = ReviewComment {
+        body: "add a test".to_string(),
+        round: Some(4),
+        ..waiting_comment("c20")
+    };
+    [answered_comment("r12", 1), new_comment]
+        .iter()
+        .for_each(|comment| comments.insert(&slug(), comment).unwrap());
+
+    let response = api(&dir).query(&here(&dir), Query::Instructions { task: task() });
+
+    let said = response
+        .and_then(InstructionsView::try_from)
+        .map(|view| view.instructions);
+    assert_eq!(
+        said.as_ref().map(|text| (
+            text.contains("Revise round 4: comments"),
+            text.contains("c20 · "),
+            text.contains("r12 · "),
+        )),
+        Ok((true, true, false))
+    );
+}
+
 fn failing(name: &str, detail: &str) -> GateCheckView {
     GateCheckView {
         passed: false,
@@ -2148,6 +2236,7 @@ fn revise_gate(pull_request_head: &str, round: &[ReviewComment]) -> Result<Reply
     config_repository(&dir, &some_config());
     let revising = Task {
         revise_rounds: 1,
+        revise_round: 1,
         ..task_in(Phase::Revise)
     };
     task_repository(&dir, &[revising]);
@@ -2181,6 +2270,7 @@ fn it_should_record_a_comment_outcome_and_post_its_reply() {
     config_repository(&dir, &some_config());
     let revising = Task {
         revise_rounds: 1,
+        revise_round: 1,
         ..task_in(Phase::Revise)
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&revising));
@@ -2263,6 +2353,7 @@ fn revising_with_waiting(dir: &TestFactoryDir, id: &str) -> Task {
     config_repository(dir, &some_config());
     let revising = Task {
         revise_rounds: 1,
+        revise_round: 1,
         ..task_in(Phase::Revise)
     };
     task_repository(dir, std::slice::from_ref(&revising));
@@ -2528,6 +2619,7 @@ fn it_should_force_the_route_to_human() {
             basis: RouteBasis {
                 head: FAKE_HEAD.to_string(),
                 reports: 0,
+                ..RouteBasis::default()
             },
         }),
         ..after(
@@ -2565,6 +2657,7 @@ fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
             basis: RouteBasis {
                 head: String::new(),
                 reports: 1,
+                ..RouteBasis::default()
             },
         }),
         ..after(
@@ -3035,6 +3128,7 @@ fn it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions() 
     let revising = Task {
         worktree_path: Some("/worktrees/add-due-dates".to_string()),
         revise_rounds: 2,
+        revise_round: 2,
         revise_reasons: vec![ReviseReason::Ci, ReviseReason::Comments],
         ..task_in(Phase::Revise)
     };
@@ -4879,7 +4973,10 @@ fn merging_alone(limit: AutoMerge, human_paths: &[&str]) -> FactoryConfig {
     FactoryConfig {
         review: ReviewConfig {
             auto_merge: limit,
-            human_paths: human_paths.iter().map(ToString::to_string).collect(),
+            human_paths: human_paths
+                .iter()
+                .map(|glob| HumanPath::new(*glob).unwrap())
+                .collect(),
             ..ReviewConfig::default()
         },
         ..some_config()

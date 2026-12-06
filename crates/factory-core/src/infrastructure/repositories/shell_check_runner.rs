@@ -54,24 +54,32 @@ fn detail(check: &Check, output: &str) -> String {
 #[cfg(any(test, feature = "test-support"))]
 pub struct FakeCheckRunner {
     failing: Vec<String>,
+    runs: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(any(test, feature = "test-support"))]
 impl FakeCheckRunner {
     pub fn passing() -> Self {
-        Self { failing: vec![] }
+        Self::failing(&[])
     }
 
     pub fn failing(names: &[&str]) -> Self {
         Self {
             failing: names.iter().map(|name| name.to_string()).collect(),
+            runs: std::sync::atomic::AtomicUsize::new(0),
         }
+    }
+
+    /// How many checks were run.
+    pub fn runs(&self) -> usize {
+        self.runs.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
 #[cfg(any(test, feature = "test-support"))]
 impl CheckRunner for FakeCheckRunner {
     fn run(&self, _slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck> {
+        self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(if self.failing.contains(&check.name) {
             GateCheck::fail(&check.name, format!("`{}` failed", check.command))
         } else {

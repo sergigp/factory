@@ -12,7 +12,6 @@ use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::revise_reason::ReviseReason;
-use crate::domain::task::route::RouteBasis;
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -151,10 +150,7 @@ impl PullRequestWatcher {
     /// The task with its route decided on this pull request, and the
     /// pull request labelled with it.
     fn routed(&self, task: Task, review: &PullRequestReview) -> Result<Task, TaskError> {
-        let basis = RouteBasis {
-            head: review.pull_request.head.clone(),
-            reports: task.reported_risks.len(),
-        };
+        let basis = self.decider.basis(&task, review)?;
         let routed = match &task.route {
             Some(route) if route.is_decided_on(&basis) => task,
             _ => {
@@ -190,7 +186,7 @@ impl PullRequestWatcher {
     ) -> Result<Task, TaskError> {
         let max_rounds = config.review.max_rounds;
         if task.revise_rounds < max_rounds {
-            let round = task.revise_rounds + 1;
+            let round = task.revise_round + 1;
             self.comments
                 .list(&task.slug)?
                 .into_iter()
@@ -226,6 +222,7 @@ impl PullRequestWatcher {
             return Ok(task.postpone_merge("the pull request is gone".to_string(), now));
         };
         self.store_unseen(&task.slug, &review)?;
+        let task = self.routed(task, &review)?;
         let comments = self.comments.list(&task.slug)?;
         match ReviewVerdict::of(&task, &review, &comments) {
             ReviewVerdict::Ready { .. } => {}
@@ -306,12 +303,17 @@ mod tests {
     use super::*;
     use crate::api::error::ApiError;
     use crate::domain::config::auto_merge::AutoMerge;
+    use crate::domain::config::human_path::HumanPath;
     use crate::domain::config::merging_config::MergingConfig;
     use crate::domain::config::review_config::ReviewConfig;
     use crate::domain::finding::finding::Finding;
-    use crate::domain::pull_request::approval::Approval;
+    use crate::domain::finding::finding_id::FindingId;
+    use crate::domain::finding::finding_status::FindingStatus;
+    use crate::domain::finding::severity::Severity;
     use crate::domain::pull_request::checks_state::ChecksState;
     use crate::domain::pull_request::mergeability::Mergeability;
+    use crate::domain::pull_request::review_decision::ReviewDecision;
+    use crate::domain::pull_request::review_decision_kind::ReviewDecisionKind;
     use crate::domain::review_comment::comment_author::CommentAuthor;
     use crate::domain::review_comment::comment_id::CommentId;
     use crate::domain::review_comment::comment_outcome::CommentOutcome;
@@ -319,6 +321,7 @@ mod tests {
     use crate::domain::task::complexity::Complexity;
     use crate::domain::task::review_wait::ReviewWait;
     use crate::domain::task::route::Route;
+    use crate::domain::task::route::RouteBasis;
     use crate::domain::task::route_reason::RouteReason;
     use crate::infrastructure::repositories::file_comment_repository::FileCommentRepository;
     use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
@@ -326,8 +329,8 @@ mod tests {
     use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::test_support::{
-        REVIEW_HEAD, after, clock, config_repository, finding_repository, now, reported_risk, slug,
-        some_config, some_review, task_in, task_repository,
+        REVIEW_HEAD, after, clock, config_repository, finding, finding_repository, now,
+        reported_risk, slug, some_config, some_review, task_in, task_repository,
     };
 
     #[test]
@@ -658,7 +661,7 @@ mod tests {
         task_repository(&dir, std::slice::from_ref(&unrouted));
         let config = FactoryConfig {
             review: ReviewConfig {
-                human_paths: vec!["migrations/**".to_string()],
+                human_paths: vec![HumanPath::new("migrations/**").unwrap()],
                 human_checks: [("coverage".to_string(), "cargo llvm-cov".to_string())]
                     .into_iter()
                     .collect(),
@@ -720,6 +723,7 @@ mod tests {
             basis: RouteBasis {
                 head: "an-older-head".to_string(),
                 reports: 1,
+                ..RouteBasis::default()
             },
         };
         let human = Task {
@@ -867,7 +871,7 @@ mod tests {
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
-                approvals: vec![approval("alice", false, REVIEW_HEAD)],
+                decisions: vec![approval("alice", false, REVIEW_HEAD)],
                 ..human_review()
             }
             .into(),
@@ -922,7 +926,7 @@ mod tests {
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
-                approvals: vec![approval("alice", false, "a1b2c3")],
+                decisions: vec![approval("alice", false, "a1b2c3")],
                 ..human_review()
             }
             .into(),
@@ -943,7 +947,7 @@ mod tests {
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
-                approvals: vec![approval("ci-bot[bot]", true, REVIEW_HEAD)],
+                decisions: vec![approval("ci-bot[bot]", true, REVIEW_HEAD)],
                 ..human_review()
             }
             .into(),
@@ -1184,6 +1188,252 @@ mod tests {
     }
 
     #[test]
+    fn it_should_stamp_comments_with_a_round_number_an_answer_does_not_reset() {
+        let dir = TestFactoryDir::new();
+        let capped = Task {
+            revise_rounds: 3,
+            revise_round: 3,
+            blocked: Some("round cap reached in review: 3 revise round(s); comments".to_string()),
+            ..reviewing()
+        };
+        let answered_cap = capped.answer(None, None, now()).unwrap();
+        task_repository(&dir, std::slice::from_ref(&answered_cap));
+        let first = answered("r12");
+        FileCommentRepository::new(dir.paths())
+            .insert(&slug(), &first)
+            .unwrap();
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                comments: vec![observed("r12", "alice"), observed("c20", "bob")],
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        assert_eq!(
+            response.map(|task| (task.phase, task.revise_rounds, task.revise_round)),
+            Ok((Phase::Revise, 1, 4))
+        );
+        assert_eq!(
+            stored_comments(&dir),
+            vec![first, observed("c20", "bob").handed_to(4)]
+        );
+    }
+
+    #[test]
+    fn it_should_decide_the_route_again_after_a_finding_outcome_without_a_push() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[reviewing()]);
+        FileCommentRepository::new(dir.paths())
+            .insert(&slug(), &answered_with_finding("r15", "F4"))
+            .unwrap();
+        let medium = Finding {
+            severity: Severity::Medium,
+            ..finding("F4", FindingStatus::Left)
+        };
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            auto_review().into(),
+        ));
+
+        let response = watch_found(
+            &dir,
+            &solo(),
+            pull_requests.clone(),
+            worktree(),
+            Arc::new(FakeCheckRunner::passing()),
+            &[medium],
+        );
+
+        let reasons = vec![RouteReason::RevisedFinding {
+            finding: FindingId::new("F4").unwrap(),
+            severity: Severity::Medium,
+        }];
+        assert_eq!(
+            response.map(|task| (
+                task.route.map(|route| (route.kind, route.reasons)),
+                task.waiting_for,
+                task.history.last().map(|entry| entry.event.clone()),
+            )),
+            Ok((
+                Some((RouteKind::Human, reasons)),
+                Some(ReviewWait::Approval),
+                Some("route human".to_string())
+            ))
+        );
+        assert_eq!(
+            (pull_requests.merges(), pull_requests.labels().len()),
+            (vec![], 1)
+        );
+    }
+
+    #[test]
+    fn it_should_decide_the_route_again_after_a_needs_decision_finding_without_a_push() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[reviewing()]);
+        let decided = Finding {
+            asked_human: true,
+            ..finding("F5", FindingStatus::Fixed)
+        };
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            auto_review().into(),
+        ));
+
+        let response = watch_found(
+            &dir,
+            &solo(),
+            pull_requests.clone(),
+            worktree(),
+            Arc::new(FakeCheckRunner::passing()),
+            &[decided],
+        );
+
+        let reasons = vec![RouteReason::FindingDecided {
+            finding: FindingId::new("F5").unwrap(),
+        }];
+        assert_eq!(
+            response.map(|task| (
+                task.route.map(|route| (route.kind, route.reasons)),
+                task.phase
+            )),
+            Ok((Some((RouteKind::Human, reasons)), Phase::Review))
+        );
+        assert_eq!(pull_requests.merges(), vec![]);
+    }
+
+    #[test]
+    fn it_should_not_run_human_checks_again_if_the_basis_is_unchanged() {
+        let dir = TestFactoryDir::new();
+        let unrouted = Task {
+            route: None,
+            ..reviewing()
+        };
+        task_repository(&dir, &[unrouted]);
+        let config = FactoryConfig {
+            review: ReviewConfig {
+                human_checks: [("coverage".to_string(), "cargo llvm-cov".to_string())]
+                    .into_iter()
+                    .collect(),
+                ..solo().review
+            },
+            ..solo()
+        };
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                checks: ChecksState::Pending,
+                ..auto_review()
+            }
+            .into(),
+        ));
+        let checks = Arc::new(FakeCheckRunner::passing());
+
+        let watches: Vec<_> = (0..2)
+            .map(|_| {
+                watch_found(
+                    &dir,
+                    &config,
+                    pull_requests.clone(),
+                    worktree(),
+                    checks.clone(),
+                    &[],
+                )
+                .map(|task| task.phase)
+            })
+            .collect();
+
+        assert_eq!(watches, vec![Ok(Phase::Review), Ok(Phase::Review)]);
+        assert_eq!(checks.runs(), 1);
+    }
+
+    #[test]
+    fn it_should_decide_the_route_again_before_merging_a_new_head() {
+        let dir = TestFactoryDir::new();
+        let merging = ready(reviewing(), "route auto");
+        task_repository(&dir, std::slice::from_ref(&merging));
+        let config = FactoryConfig {
+            review: ReviewConfig {
+                human_paths: vec![HumanPath::new("migrations/**").unwrap()],
+                ..solo().review
+            },
+            ..solo()
+        };
+        let first: PullRequestReview = auto_review().into();
+        let pushed = PullRequestReview {
+            pull_request: crate::domain::pull_request::pull_request::PullRequest {
+                head: "b4d5e6f".to_string(),
+                ..first.pull_request.clone()
+            },
+            files: vec!["migrations/0003_due.sql".to_string()],
+            ..first.clone()
+        };
+        let pull_requests = Arc::new(
+            FakePullRequestRepository::with_review(&slug(), first)
+                .changing_after_the_first_read(&slug(), pushed),
+        );
+
+        let response = watch_with(&dir, &config, pull_requests.clone(), worktree(), &[]);
+
+        assert_eq!(
+            response.map(|task| (
+                task.phase,
+                task.route.map(|route| route.kind),
+                task.history.last().map(|entry| entry.event.clone()),
+            )),
+            Ok((
+                Phase::Review,
+                Some(RouteKind::Human),
+                Some("merge postponed".to_string())
+            ))
+        );
+        assert_eq!(pull_requests.merges(), vec![]);
+    }
+
+    #[test]
+    fn it_should_wait_for_approval_while_a_change_request_on_the_head_stands() {
+        let dir = TestFactoryDir::new();
+        let human = Task {
+            route: Some(Route {
+                kind: RouteKind::Human,
+                reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+                set_by_person: true,
+                basis: basis(),
+            }),
+            ..reviewing()
+        };
+        task_repository(&dir, &[human]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                decisions: vec![
+                    decision("alice", false, ReviewDecisionKind::Approved, REVIEW_HEAD, 1),
+                    decision(
+                        "alice",
+                        false,
+                        ReviewDecisionKind::ChangesRequested,
+                        REVIEW_HEAD,
+                        2,
+                    ),
+                ],
+                ..human_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests.clone(), worktree(), &[]);
+
+        assert_eq!(
+            response.map(|task| (task.phase, task.waiting_for)),
+            Ok((Phase::Review, Some(ReviewWait::Approval)))
+        );
+        assert_eq!(pull_requests.merges(), vec![]);
+    }
+
+    #[test]
     fn it_should_fail_a_watch_and_change_nothing_if_gh_fails() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reviewing()]);
@@ -1259,6 +1509,7 @@ mod tests {
             basis: RouteBasis {
                 head: "an-older-head".to_string(),
                 reports: 1,
+                ..RouteBasis::default()
             },
         };
         let human = Task {
@@ -1323,6 +1574,7 @@ mod tests {
             basis: RouteBasis {
                 head: "an-older-head".to_string(),
                 reports: 1,
+                ..RouteBasis::default()
             },
         };
         let human = Task {
@@ -1359,6 +1611,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         let once = Task {
             revise_rounds: 1,
+            revise_round: 1,
             ..reviewing()
         };
         task_repository(&dir, std::slice::from_ref(&once));
@@ -1460,7 +1713,7 @@ mod tests {
         let pull_requests = Arc::new(FakePullRequestRepository::with_review(
             &slug(),
             ReviewPr {
-                approvals: vec![approval("alice", false, REVIEW_HEAD)],
+                decisions: vec![approval("alice", false, REVIEW_HEAD)],
                 ..human_review()
             }
             .into(),
@@ -1582,7 +1835,7 @@ mod tests {
         checks: ChecksState,
         files: Vec<String>,
         labels: Vec<String>,
-        approvals: Vec<Approval>,
+        decisions: Vec<ReviewDecision>,
         comments: Vec<ReviewComment>,
     }
 
@@ -1599,7 +1852,7 @@ mod tests {
                 checks: pr.checks,
                 files: pr.files,
                 labels: pr.labels,
-                approvals: pr.approvals,
+                decisions: pr.decisions,
                 comments: pr.comments,
                 ..review
             }
@@ -1615,7 +1868,7 @@ mod tests {
             checks: ChecksState::Passed,
             files: vec!["src/todo.rs".to_string()],
             labels: vec!["route:auto".to_string()],
-            approvals: vec![],
+            decisions: vec![],
             comments: vec![],
         }
     }
@@ -1631,6 +1884,7 @@ mod tests {
         RouteBasis {
             head: REVIEW_HEAD.to_string(),
             reports: 1,
+            ..RouteBasis::default()
         }
     }
 
@@ -1707,6 +1961,26 @@ mod tests {
         worktrees: Arc<InMemoryWorktreeRepository>,
         failing_checks: &[&str],
     ) -> Result<Task, ApiError> {
+        watch_found(
+            dir,
+            config,
+            pull_requests,
+            worktrees,
+            Arc::new(FakeCheckRunner::failing(failing_checks)),
+            &[],
+        )
+    }
+
+    /// Watches the task every test uses, with `findings` saved for it and
+    /// `checks` as the human checks' runner.
+    fn watch_found(
+        dir: &TestFactoryDir,
+        config: &FactoryConfig,
+        pull_requests: Arc<FakePullRequestRepository>,
+        worktrees: Arc<InMemoryWorktreeRepository>,
+        checks: Arc<FakeCheckRunner>,
+        findings: &[Finding],
+    ) -> Result<Task, ApiError> {
         let tasks = Arc::new(
             crate::infrastructure::repositories::file_task_repository::FileTaskRepository::new(
                 dir.paths(),
@@ -1715,7 +1989,6 @@ mod tests {
         let configs = config_repository(dir, config);
         let comments: Arc<dyn CommentRepository> =
             Arc::new(FileCommentRepository::new(dir.paths()));
-        let findings: Vec<Finding> = vec![];
         let watcher = PullRequestWatcher::new(
             tasks.clone(),
             configs.clone(),
@@ -1724,9 +1997,9 @@ mod tests {
             comments.clone(),
             RouteDecider::new(
                 configs.clone(),
-                finding_repository(dir, &findings),
+                finding_repository(dir, findings),
                 comments,
-                Arc::new(FakeCheckRunner::failing(failing_checks)),
+                checks,
             ),
             TaskCloser::new(tasks.clone(), configs, pull_requests, worktrees, clock()),
             TaskLocks::new(dir.paths()),
@@ -1771,23 +2044,50 @@ mod tests {
         })
     }
 
-    fn approval(login: &str, bot: bool, commit: &str) -> Approval {
-        Approval {
+    /// A comment answered in round 1 as a finding.
+    fn answered_with_finding(id: &str, finding: &str) -> ReviewComment {
+        observed(id, "alice").handed_to(1).answered(CommentOutcome {
+            kind: CommentOutcomeKind::Finding,
+            note: "left to a person".to_string(),
+            finding: Some(FindingId::new(finding).unwrap()),
+            question: None,
+            follow_up: None,
+            reply: None,
+            at: now(),
+        })
+    }
+
+    fn approval(login: &str, bot: bool, commit: &str) -> ReviewDecision {
+        decision(login, bot, ReviewDecisionKind::Approved, commit, 0)
+    }
+
+    /// A submitted review `minutes` after the tasks were made.
+    fn decision(
+        login: &str,
+        bot: bool,
+        kind: ReviewDecisionKind,
+        commit: &str,
+        minutes: i64,
+    ) -> ReviewDecision {
+        ReviewDecision {
             author: CommentAuthor {
                 login: login.to_string(),
                 bot,
             },
+            kind,
             commit: commit.to_string(),
-            at: now(),
+            at: now() + Duration::minutes(minutes),
         }
     }
 
     /// The task moved to revise for its first round.
     fn revised(task: Task, said: &str, reasons: Vec<ReviseReason>) -> Task {
         let rounds = task.revise_rounds + 1;
+        let round = task.revise_round + 1;
         Task {
             phase: Phase::Revise,
             revise_rounds: rounds,
+            revise_round: round,
             revise_reasons: reasons,
             note: Some(said.to_string()),
             ..after(task, "revise", Phase::Review, Phase::Revise, Some(said))

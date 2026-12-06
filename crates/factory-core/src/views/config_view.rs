@@ -64,7 +64,12 @@ impl From<FactoryConfig> for ConfigView {
             revise_playbook: config.revise.playbook,
             revise_checks: config.revise.checks,
             auto_merge: config.review.auto_merge.as_str().to_string(),
-            human_paths: config.review.human_paths,
+            human_paths: config
+                .review
+                .human_paths
+                .iter()
+                .map(|path| path.as_str().to_string())
+                .collect(),
             human_checks: config.review.human_checks,
             bots: config.review.bots,
             max_rounds: config.review.max_rounds,

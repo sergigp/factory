@@ -15,6 +15,8 @@ mod tests {
     use factory_core::domain::config::auto_merge::AutoMerge;
     use factory_core::domain::config::commands::Commands;
     use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::config::human_path::HumanPath;
+    use factory_core::domain::config::merging_config::MergingConfig;
     use factory_core::domain::config::phase_agent_config::PhaseAgentConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::views::phase_agent_view::PhaseAgentView;
@@ -287,7 +289,7 @@ mod tests {
                 .with_check("ci green", "gh pr checks {task}"),
             review: ReviewConfig {
                 auto_merge: AutoMerge::Low,
-                human_paths: vec!["migrations/**".to_string()],
+                human_paths: vec![HumanPath::new("migrations/**").unwrap()],
                 human_checks: IndexMap::from([(
                     "coverage".to_string(),
                     "scripts/coverage-kept".to_string(),

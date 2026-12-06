@@ -43,6 +43,9 @@ pub trait RouteDeciderApi: Send + Sync {
     /// Gathers the evidence (findings, comment outcomes, human paths, human
     /// checks) and decides the task's route.
     fn decide(&self, task: &Task, review: &PullRequestReview) -> Result<Route, TaskError>;
+    /// The cheap part of the evidence (head, report count, findings that
+    /// needed a decision, finding outcomes), without running human checks.
+    fn basis(&self, task: &Task, review: &PullRequestReview) -> Result<RouteBasis, TaskError>;
     /// The route a person's `auto` gives, evaluated afresh; fails with
     /// `HumanRouteRequired` while a rule applies.
     fn set_auto(&self, task: &Task, review: Option<&PullRequestReview>)
@@ -58,6 +61,10 @@ impl RouteDeciderApi for RouteDecider {
             &evidence,
             review_config.auto_merge,
         ))
+    }
+
+    fn basis(&self, task: &Task, review: &PullRequestReview) -> Result<RouteBasis, TaskError> {
+        self.basis_of(task, Some(review))
     }
 
     fn set_auto(
@@ -92,8 +99,8 @@ impl RouteDecider {
         review: Option<&PullRequestReview>,
         config: &ReviewConfig,
     ) -> Result<RouteEvidence, TaskError> {
-        let findings = self.findings.list(&task.slug)?;
         let files = review.map(|review| review.files.as_slice()).unwrap_or(&[]);
+        let basis = self.basis_of(task, review)?;
         Ok(RouteEvidence {
             highest_complexity: task.highest_complexity(),
             last_risk: task
@@ -101,14 +108,32 @@ impl RouteDecider {
                 .last()
                 .map(|reported| reported.risk.clone()),
             human_paths: config.touched_human_paths(files),
+            decided_findings: basis.decided_findings.clone(),
+            revised_findings: basis.revised_findings.clone(),
+            failed_human_checks: self.failed_human_checks(&task.slug, config)?,
+            basis,
+        })
+    }
+
+    /// The head, the report count, the findings that needed a decision and
+    /// the findings revise recorded as outcomes above low.
+    fn basis_of(
+        &self,
+        task: &Task,
+        review: Option<&PullRequestReview>,
+    ) -> Result<RouteBasis, TaskError> {
+        let findings = self.findings.list(&task.slug)?;
+        Ok(RouteBasis {
+            head: review
+                .map(|review| review.pull_request.head.clone())
+                .unwrap_or_default(),
+            reports: task.reported_risks.len(),
             decided_findings: findings
                 .iter()
                 .filter(|finding| finding.asked_human)
                 .map(|finding| finding.id)
                 .collect(),
             revised_findings: self.revised_findings(&task.slug, &findings)?,
-            failed_human_checks: self.failed_human_checks(&task.slug, config)?,
-            basis: basis_of(task, review),
         })
     }
 
@@ -126,7 +151,8 @@ impl RouteDecider {
             .filter(|outcome| outcome.kind == CommentOutcomeKind::Finding)
             .filter_map(|outcome| outcome.finding.as_ref())
             .filter_map(|id| findings.iter().find(|finding| &finding.id == id))
-            .filter(|finding| finding.severity > Severity::Low)
+            // Severity is ordered from the worst: above low is before it.
+            .filter(|finding| finding.severity < Severity::Low)
             .map(|finding| (finding.id, finding.severity))
             .collect())
     }
@@ -147,15 +173,5 @@ impl RouteDecider {
                 Err(error) => Some(Err(TaskError::from(error))),
             })
             .collect()
-    }
-}
-
-/// The head commit and the number of reports a route is decided on.
-fn basis_of(task: &Task, review: Option<&PullRequestReview>) -> RouteBasis {
-    RouteBasis {
-        head: review
-            .map(|review| review.pull_request.head.clone())
-            .unwrap_or_default(),
-        reports: task.reported_risks.len(),
     }
 }

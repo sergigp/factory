@@ -547,6 +547,7 @@ mod tests {
                 basis: RouteBasis {
                     head: REVIEW_HEAD.to_string(),
                     reports: 0,
+                    ..RouteBasis::default()
                 },
             }),
             ..in_worktree(Phase::Review)
@@ -1873,6 +1874,7 @@ mod tests {
             basis: RouteBasis {
                 head: REVIEW_HEAD.to_string(),
                 reports: 0,
+                ..RouteBasis::default()
             },
         }
     }

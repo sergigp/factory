@@ -5,13 +5,14 @@ use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-use crate::domain::pull_request::approval::Approval;
 use crate::domain::pull_request::checks_state::ChecksState;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::mergeability::Mergeability;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
+use crate::domain::pull_request::review_decision::ReviewDecision;
+use crate::domain::pull_request::review_decision_kind::ReviewDecisionKind;
 use crate::domain::review_comment::comment_author::CommentAuthor;
 use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_kind::CommentKind;
@@ -192,16 +193,27 @@ impl PullRequestRepository for GithubPullRequestRepository {
             login: user.login.clone(),
             bot: user.is_bot(bots),
         };
-        let approvals = (reviews.iter())
-            .filter(|review| review.state == "APPROVED")
-            .map(|review| Approval {
-                author: author(&review.user),
-                commit: review.commit_id.clone(),
-                at: review.submitted_at,
+        let mut decisions: Vec<ReviewDecision> = (reviews.iter())
+            .filter_map(|review| {
+                let kind = match review.state.as_str() {
+                    "APPROVED" => ReviewDecisionKind::Approved,
+                    "CHANGES_REQUESTED" => ReviewDecisionKind::ChangesRequested,
+                    _ => return None,
+                };
+                Some(ReviewDecision {
+                    author: author(&review.user),
+                    kind,
+                    commit: review.commit_id.clone(),
+                    at: review.submitted_at,
+                })
             })
             .collect();
+        decisions.sort_by_key(|decision| decision.at);
         let summaries = (reviews.iter())
-            .filter(|review| !review.body.trim().is_empty() || review.state == "CHANGES_REQUESTED")
+            .filter(|review| {
+                review.state == "CHANGES_REQUESTED"
+                    || (review.state == "COMMENTED" && !review.body.trim().is_empty())
+            })
             .map(|review| {
                 observed(
                     format!("v{}", review.id),
@@ -250,7 +262,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
             checks: checks_of(&view.status_check_rollup),
             files: view.files.into_iter().map(|file| file.path).collect(),
             labels: view.labels.into_iter().map(|label| label.name).collect(),
-            approvals,
+            decisions,
             comments,
             pull_request,
         }))
@@ -661,12 +673,17 @@ pub struct FakePullRequestRepository {
     labels: std::sync::Mutex<Vec<(PullRequest, RouteKind)>>,
     replies: std::sync::Mutex<Vec<(CommentId, String)>>,
     comments: std::sync::Mutex<Vec<String>>,
+    /// What every read after the first of a task's review finds instead.
+    later_reviews: std::sync::Mutex<Vec<(TaskSlug, PullRequestReview)>>,
+    review_reads: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(any(test, feature = "test-support"))]
 impl FakePullRequestRepository {
     pub fn empty() -> Self {
         Self {
+            later_reviews: std::sync::Mutex::new(vec![]),
+            review_reads: std::sync::atomic::AtomicUsize::new(0),
             unreachable: None,
             failing_lookup: None,
             failing_close: None,
@@ -696,6 +713,15 @@ impl FakePullRequestRepository {
     pub fn change_review(&self, slug: &TaskSlug, review: PullRequestReview) {
         self.reviews.lock().unwrap().retain(|(of, _)| of != slug);
         self.reviews.lock().unwrap().push((slug.clone(), review));
+    }
+
+    /// Every read of the task's review after the first finds `review`, as
+    /// when someone pushes while a watch is at work.
+    pub fn changing_after_the_first_read(self, slug: &TaskSlug, review: PullRequestReview) -> Self {
+        Self {
+            later_reviews: std::sync::Mutex::new(vec![(slug.clone(), review)]),
+            ..self
+        }
     }
 
     /// `merge` fails with `problem`.
@@ -825,6 +851,15 @@ impl PullRequestRepository for FakePullRequestRepository {
     ) -> anyhow::Result<Option<PullRequestReview>> {
         if let Some(problem) = &self.failing_lookup {
             bail!("{problem}");
+        }
+        let read = self
+            .review_reads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let later = self.later_reviews.lock().unwrap();
+        if let Some((_, review)) = later.iter().find(|(owner, _)| owner == slug)
+            && read > 0
+        {
+            return Ok(Some(review.clone()));
         }
         Ok(self
             .reviews
@@ -1094,11 +1129,20 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
                 checks: ChecksState::Passed,
                 files: vec!["src/todo.rs".to_string()],
                 labels: vec!["route:auto".to_string()],
-                approvals: vec![Approval {
-                    author: alice.clone(),
-                    commit: "3f2a1c0d".to_string(),
-                    at: at("2026-12-01T12:00:00Z"),
-                }],
+                decisions: vec![
+                    ReviewDecision {
+                        author: alice.clone(),
+                        kind: ReviewDecisionKind::ChangesRequested,
+                        commit: "1a".to_string(),
+                        at: at("2026-12-01T11:00:00Z"),
+                    },
+                    ReviewDecision {
+                        author: alice.clone(),
+                        kind: ReviewDecisionKind::Approved,
+                        commit: "3f2a1c0d".to_string(),
+                        at: at("2026-12-01T12:00:00Z"),
+                    },
+                ],
                 comments: vec![
                     ReviewComment {
                         id: CommentId::new("v31").unwrap(),
@@ -1208,12 +1252,55 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
                 checks: ChecksState::Passed,
                 files: vec![],
                 labels: vec![],
-                approvals: vec![],
+                decisions: vec![ReviewDecision {
+                    author: CommentAuthor {
+                        login: "alice".to_string(),
+                        bot: false,
+                    },
+                    kind: ReviewDecisionKind::ChangesRequested,
+                    commit: "3f2a1c0d".to_string(),
+                    at: at("2026-12-01T12:00:00Z"),
+                }],
                 comments: vec![
                     summary("v40", "bob", "nit: naming", "2026-12-01T11:00:00Z"),
                     summary("v41", "alice", "", "2026-12-01T12:00:00Z"),
                 ],
             }))
+        );
+    }
+
+    #[test]
+    fn it_should_read_review_decisions_and_no_approving_summary() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, DECIDED);
+
+        let review = repository
+            .find_review(&slug(), &[])
+            .unwrap()
+            .expect("a review");
+
+        let decisions: Vec<_> = review
+            .decisions
+            .iter()
+            .map(|decision| (decision.author.login.as_str(), decision.kind))
+            .collect();
+        let summaries: Vec<_> = review
+            .comments
+            .iter()
+            .map(|comment| (comment.id.to_string(), comment.body.clone()))
+            .collect();
+        assert_eq!(
+            (decisions, summaries),
+            (
+                vec![
+                    ("alice", ReviewDecisionKind::Approved),
+                    ("bob", ReviewDecisionKind::ChangesRequested),
+                ],
+                vec![
+                    ("v52".to_string(), "split this up".to_string()),
+                    ("v53".to_string(), "nit".to_string()),
+                ],
+            )
         );
     }
 
@@ -1448,6 +1535,23 @@ esac"#;
 "api repos/{owner}/{repo}/pulls/7/comments?per_page=100")
   echo '[]' ;;
 "api repos/{owner}/{repo}/issues/7/comments?per_page=100")
+  echo '[]' ;;
+*) echo "unexpected: $*" >&2; exit 9 ;;
+esac"#;
+
+    /// A `gh` that answers the reads of a pull request whose reviews are
+    /// an approval with a body, a change request, two comment reviews
+    /// (one empty) and a dismissed one.
+    const DECIDED: &str = r#"case "$*" in
+"pr view add-due-dates --json url,state,headRefOid,number,baseRefName,mergeable,files,labels,statusCheckRollup,commits")
+  echo '{"url":"https://example.test/pr/9","state":"OPEN","headRefOid":"3f2a1c0d","number":9,"baseRefName":"main","mergeable":"MERGEABLE","commits":[{"oid":"3f2a1c0d","committedDate":"2026-12-01T10:00:00Z"}]}' ;;
+"api repos/{owner}/{repo}/compare/main...3f2a1c0d")
+  echo '{"status":"ahead","ahead_by":1,"behind_by":0}' ;;
+"api repos/{owner}/{repo}/pulls/9/reviews?per_page=100")
+  echo '[{"id":51,"user":{"login":"alice","type":"User"},"body":"LGTM","state":"APPROVED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T11:00:00Z"},{"id":52,"user":{"login":"bob","type":"User"},"body":"split this up","state":"CHANGES_REQUESTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:00:00Z"},{"id":53,"user":{"login":"carol","type":"User"},"body":"nit","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:10:00Z"},{"id":54,"user":{"login":"carol","type":"User"},"body":"","state":"COMMENTED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:20:00Z"},{"id":55,"user":{"login":"dave","type":"User"},"body":"old","state":"DISMISSED","commit_id":"3f2a1c0d","submitted_at":"2026-12-01T12:30:00Z"}]' ;;
+"api repos/{owner}/{repo}/pulls/9/comments?per_page=100")
+  echo '[]' ;;
+"api repos/{owner}/{repo}/issues/9/comments?per_page=100")
   echo '[]' ;;
 *) echo "unexpected: $*" >&2; exit 9 ;;
 esac"#;

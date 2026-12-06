@@ -65,12 +65,12 @@ impl PhaseInstructions {
             .comments
             .list(&task.slug)?
             .iter()
-            .filter(|comment| !comment.from_factory && comment.round == Some(task.revise_rounds))
+            .filter(|comment| !comment.from_factory && comment.round == Some(task.revise_round))
             .map(|comment| format!("{}\n{}\n\n", comment_heading(comment), comment.body))
             .collect();
         Ok(format!(
             "Revise round {}: {reasons}\n\n{comments}",
-            task.revise_rounds
+            task.revise_round
         ))
     }
 }

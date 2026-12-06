@@ -174,7 +174,7 @@ pub fn some_review() -> PullRequestReview {
         checks: ChecksState::Passed,
         files: vec!["src/todo.rs".to_string()],
         labels: vec![],
-        approvals: vec![],
+        decisions: vec![],
         comments: vec![],
     }
 }

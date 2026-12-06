@@ -2284,6 +2284,7 @@ fn it_should_say_a_run_whose_watch_leaves_the_task_waiting_on_a_human() {
             basis: RouteBasis {
                 head: REVIEW_HEAD.to_string(),
                 reports: 0,
+                ..RouteBasis::default()
             },
         }),
         ..reviewing()
@@ -2390,6 +2391,7 @@ fn reviewing() -> Task {
             basis: RouteBasis {
                 head: REVIEW_HEAD.to_string(),
                 reports: 0,
+                ..RouteBasis::default()
             },
         }),
         ..in_worktree(SLUG, Phase::Review, 0)

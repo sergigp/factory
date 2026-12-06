@@ -338,6 +338,7 @@ mod tests {
                 basis: RouteBasis {
                     head: FAKE_HEAD.to_string(),
                     reports: 0,
+                    ..RouteBasis::default()
                 },
             }),
             ..task_in(Phase::Review)

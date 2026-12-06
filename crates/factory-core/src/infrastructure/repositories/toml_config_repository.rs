@@ -110,6 +110,7 @@ mod tests {
     use super::*;
     use crate::domain::config::auto_merge::AutoMerge;
     use crate::domain::config::commands::Commands;
+    use crate::domain::config::human_path::HumanPath;
     use crate::domain::config::merging_config::MergingConfig;
     use crate::domain::config::phase_config::PhaseConfig;
     use crate::domain::config::review_config::ReviewConfig;
@@ -246,7 +247,7 @@ mod tests {
                 PhaseConfig::with_playbook("pr-revise"),
                 ReviewConfig {
                     auto_merge: AutoMerge::Medium,
-                    human_paths: vec!["migrations/**".to_string()],
+                    human_paths: vec![HumanPath::new("migrations/**").unwrap()],
                     human_checks: [("coverage".to_string(), "scripts/coverage-kept".to_string())]
                         .into_iter()
                         .collect(),
@@ -334,6 +335,30 @@ mod tests {
             .map_err(|problem| problem.contains("unknown variant `sometimes`"));
 
         assert_eq!(refused, Err(true));
+    }
+
+    #[test]
+    fn it_should_refuse_an_invalid_human_paths_glob() {
+        let dir = TestFactoryDir::new();
+        let repository = TomlConfigRepository::new(dir.paths());
+        fs::create_dir_all(dir.paths().home()).unwrap();
+        fs::write(
+            dir.paths().config_file(),
+            "base_branch = \"main\"\n[review]\nhuman_paths = [\"**.sql\"]\n",
+        )
+        .unwrap();
+
+        let refused = repository
+            .find()
+            .map_err(|problem| format!("{problem:#}"))
+            .map_err(|problem| {
+                (
+                    problem.contains("config.toml"),
+                    problem.contains("invalid human_paths glob '**.sql'"),
+                )
+            });
+
+        assert_eq!(refused, Err((true, true)));
     }
 
     #[test]

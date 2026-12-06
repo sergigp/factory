@@ -120,7 +120,7 @@ Notes:
 
 ### Routes
 
-Each task in Review has a merge route, `auto` or `human`, with its reasons. It is decided when the watch first sees the task and again whenever the head commit or the reported risks change. It is `human` when any of these applies, each one a reason:
+Each task in Review has a merge route, `auto` or `human`, with its reasons. It is decided when the watch first sees the task and again, before anything else the watch does, whenever the head commit, the reported risks, the findings that ever needed a decision or the comments' `finding` outcomes change (so a finding recorded in a revise round that pushed nothing still counts). Human checks, which cost a command each, run only when one of these changed. A task in Merging has its route brought up to date on the pull request read again just before the merge. It is `human` when any of these applies, each one a reason:
 
 - no complexity was reported;
 - `[review] auto_merge` is `never`, or the highest complexity ever reported is above it;
@@ -133,7 +133,7 @@ Each task in Review has a merge route, `auto` or `human`, with its reasons. It i
 
 Otherwise it is `auto`. The complexity reported is never lowered: the highest of every round counts. A `human` route stays `human`, collecting reasons, until a person runs `factory route <task> auto`, which is refused with `human-route-required` while a rule applies. The pull request carries a `route:auto` or `route:human` label to match.
 
-An `auto` task merges once green. A `human` one also waits for a person's approval after the last push: a GitHub review `APPROVED` of the head commit, or a `/approve` comment (which `factory approve` posts), by someone who is not a bot.
+An `auto` task merges once green. A `human` one also waits for a person's approval after the last push. Each person's standing verdict is their latest submitted review (`APPROVED` or `CHANGES_REQUESTED`; `COMMENTED`, `DISMISSED` and pending reviews decide nothing) or their latest valid `/approve` comment (which `factory approve` posts), whichever is later. The route is approved when at least one person's standing verdict approves the head commit and nobody's standing verdict is a change request of the head commit, so a later `/approve` by the person who asked for changes lifts their request. Bots count for nothing here. The body of an approving review is not a comment that waits for an outcome.
 
 ## Gates
 
@@ -303,7 +303,7 @@ These do not change the phase, so they are not arrows.
 | Revise | another round after a failed gate | 2 |
 | Review ⇄ Revise | revise rounds on the pull request (`[review] max_rounds`) | 3 by default |
 
-An agent that ends without reporting an outcome counts as a round too. Reaching a cap blocks the task. The review ⇄ revise cap blocks it in Review, with `round cap reached in review: <n> revise round(s); <reasons>`; answering it resets the count, and the next watch starts a round.
+An agent that ends without reporting an outcome counts as a round too. Reaching a cap blocks the task. The review ⇄ revise cap blocks it in Review, with `round cap reached in review: <n> revise round(s); <reasons>`; answering it resets the count, and the next watch starts a round. Each revise round also has a number that is never reset: the instructions, the comments handed to the round and the `comments answered` check all use it, so an answered task does not hand the agent comments of earlier rounds.
 
 ## Blocked
 

@@ -81,12 +81,12 @@ method = "squash"                  # squash, merge or rebase (default: the first
 | `auto_merge` | The highest complexity reported (`--complexity`) that may merge without a person. `never` keeps every pull request for a person. |
 | `human_paths` | A pull request that touches a matching file always needs a person. |
 | `human_checks` | Commands run in the task's worktree; one that fails makes the route `human`. |
-| `bots` | Logins whose comments are a bot's and whose approvals do not count. Their comments still need an outcome. |
+| `bots` | Logins whose comments are a bot's and whose approvals and change requests do not count. Their comments still need an outcome. |
 | `max_rounds` | The review ⇄ revise round cap. Reached, the task is blocked in review until a person answers. |
 | `poll_secs` | How often the server's scheduler reads each pull request in review or merging. |
 | `method` | How the factory merges. |
 
-`auto_merge` and `method` are checked when the config is read: an unknown value makes every command on the project fail, naming the allowed values. `factory init` writes these tables as commented examples.
+`auto_merge`, `method` and every glob of `human_paths` are checked when the config is read: an unknown value, or a glob such as `**.sql` (write `**/*.sql`), makes every command on the project fail, naming the file and the allowed values or `invalid human_paths glob '<glob>': <why>`. A glob is never dropped silently. `factory init` writes these tables as commented examples.
 
 ### Playbooks come in sets
 
