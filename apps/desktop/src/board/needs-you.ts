@@ -20,14 +20,14 @@ export interface NeedsYouAction {
 }
 
 export interface NeedsYouCard {
-  /** "<why> · waiting <t>" or, for a failure, "<reason>[ (failed check: C)] · gave up <ago>". */
+  /** "<why> · waiting <t>" or "Agent stuck: <why>[ (<checks>)] · gave up <ago>". */
   readonly line: string;
   readonly failure: boolean;
   readonly longWait: boolean;
-  /** The main move first, then at most one secondary, each with its button's label. */
-  readonly moves: readonly NeedsYouAction[];
-  readonly primary?: NeedsYouAction;
-  readonly secondary?: NeedsYouAction;
+  /** The card's one primary button. */
+  readonly primary: NeedsYouAction | undefined;
+  /** A text link. */
+  readonly secondary: NeedsYouAction | undefined;
 }
 
 /** How long a task usually waits on a person in a phase, in hours; a longer wait is a warning. */
@@ -37,7 +37,7 @@ const OTHER_USUAL_WAIT_HOURS = 8;
 export function needsYouCard(task: Task, readiness: Readiness, now: Date): NeedsYouCard {
   const waiting = `waiting ${elapsed(task.updated_at, now)}`;
   const longWait = isLongWait(task, now);
-  const card = (line: string, moves: NeedsYouCard["moves"], failure = false): NeedsYouCard => ({ line, failure, longWait, moves });
+  const card = (line: string, [primary, secondary]: readonly NeedsYouAction[], failure = false): NeedsYouCard => ({ line, failure, longWait, primary, secondary });
   const number = pullRequestNumber(task.pull_request_url);
 
   switch (needOf(task, readiness, null)) {
@@ -56,12 +56,12 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
         { move: "decide-plan-gap", label: "Decide" },
       ]);
     case "blocked": {
-      const check = task.failed_checks ? ` (failed check: ${task.failed_checks})` : "";
+      const checks = task.failed_checks ? ` (${task.failed_checks})` : "";
       return card(
-        `${task.blocked}${check} · gave up ${ago(task.updated_at, now)}`,
+        `Agent stuck: ${stuckWhy(task)}${checks} · gave up ${ago(task.updated_at, now)}`,
         [
-          { move: "see-what-failed", label: "See what failed" },
           { move: "retry", label: "Retry" },
+          { move: "see-what-failed", label: "See what failed" },
         ],
         true,
       );
@@ -86,6 +86,14 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
     default:
       return card(`Waiting for you · ${waiting}`, []);
   }
+}
+
+/** "3 failed builds" or "2 failed rounds" by phase; the blocked reason when no gate failed. */
+function stuckWhy(task: Task): string {
+  if (task.failed_gates === 0) {
+    return `${task.blocked}`;
+  }
+  return count(task.failed_gates, task.phase === "building" ? "failed build" : "failed round");
 }
 
 /** Whether the task has waited longer than is usual in its phase. */

@@ -10,14 +10,14 @@ export function useNow(): Date {
   return now;
 }
 
-/** "just now", "12 min ago", "3 h ago", "28 Nov". */
+/** "just now", "12 m ago", "3 h ago", "28 Nov". */
 export function ago(iso: string, now: Date): string {
   const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
   if (minutes < 1) {
     return "just now";
   }
   if (minutes < 60) {
-    return `${minutes} min ago`;
+    return `${minutes} m ago`;
   }
   if (minutes < 24 * 60) {
     return `${Math.floor(minutes / 60)} h ago`;

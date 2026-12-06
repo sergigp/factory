@@ -22,7 +22,7 @@ it("should say just now for less than a minute ago", () => {
 });
 
 it("should say minutes for less than an hour ago", () => {
-  expect([1, 12, 59].map((minutes) => ago(minutesBefore(NOW, minutes), NOW))).toEqual(["1 min ago", "12 min ago", "59 min ago"]);
+  expect([1, 12, 59].map((minutes) => ago(minutesBefore(NOW, minutes), NOW))).toEqual(["1 m ago", "12 m ago", "59 m ago"]);
 });
 
 it("should say hours for less than a day ago", () => {

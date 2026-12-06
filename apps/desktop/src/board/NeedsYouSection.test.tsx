@@ -14,6 +14,7 @@ async function renderCards(slugs: string[], readiness: Readiness = READY, elsewh
 }
 
 const card = (title: string) => screen.getByText(titled(title)).closest("article") as HTMLElement;
+const primaryButtons = () => screen.getAllByRole("button").filter((button) => button.classList.contains("primary")).map((button) => button.textContent);
 
 it("should offer to answer the questions of a task", async () => {
   const { asked } = await renderCards(["config-file-support"]);
@@ -47,7 +48,10 @@ it("should offer to decide a plan gap", async () => {
 it("should build a task ready to build", async () => {
   const { asked } = await renderCards(["add-due-dates"]);
 
-  await userEvent.click(screen.getByRole("button", { name: "Review plan" }));
+  const review = screen.getByRole("button", { name: "Review plan" });
+  expect(review).toHaveClass("link");
+  expect(primaryButtons()).toEqual(["Build"]);
+  await userEvent.click(review);
   await userEvent.click(screen.getByRole("button", { name: "Build" }));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "add-due-dates" }]);
@@ -97,23 +101,24 @@ it("should open the pull request of a review waiting for approval", async () => 
   const window = fakeDesktopWindow();
   await renderCards(["todo-templates"]);
 
-  await userEvent.click(screen.getByRole("button", { name: "Open PR #42 ↗" }));
+  const open = screen.getByRole("button", { name: "Open PR #42 ↗" });
+  expect(open).toHaveClass("link");
+  expect(primaryButtons()).toEqual(["Approve and merge"]);
+  await userEvent.click(open);
 
   await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/42"]));
 });
 
-it("should show a failed run as a failure with see what failed and retry", async () => {
+it("should show a stuck agent with retry as the main move", async () => {
   const { asked } = await renderCards(["shell-completions"]);
 
   const failed = card("Generate shell completions for bash, zsh and fish.");
   expect(failed).toHaveClass("failure");
-  expect(within(failed).getByText(/^building failed its checks 3 times \(failed check: lint\) · gave up \d+ min ago$/)).toBeInTheDocument();
-  expect(within(failed).getAllByRole("button").map((button) => button.textContent)).toEqual([
-    expect.stringMatching(/^#\d+ Generate shell completions for bash, zsh and fish\.$/),
-    "See what failed",
-    "Retry",
-  ]);
-  await userEvent.click(within(failed).getByRole("button", { name: "See what failed" }));
+  expect(within(failed).getByText(/^Agent stuck: 3 failed builds \(lint\) · gave up \d+ m ago$/)).toBeInTheDocument();
+  expect(primaryButtons()).toEqual(["Retry"]);
+  const see = within(failed).getByRole("button", { name: "See what failed" });
+  expect(see).toHaveClass("link");
+  await userEvent.click(see);
 
   expect(asked.routes).toEqual([{ name: "task", slug: "shell-completions" }]);
 });
