@@ -19,10 +19,12 @@ use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::phase_usage::PhaseUsage;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_description::TaskDescription;
 use factory_core::domain::task::task_number::TaskNumber;
 use factory_core::domain::task::task_title::TaskTitle;
+use factory_core::domain::task::task_usage::TaskUsage;
 use factory_core::domain::worktree::worktree::Worktree;
 use factory_core::infrastructure::repositories::claude_agent_runner::{
     AgentScript, InMemoryAgentRunner,
@@ -42,6 +44,7 @@ use factory_core::test_support::{
 };
 use factory_core::views::activity_view::{ActivityEntryView, ActivityView};
 use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::archive_stats_view::{ArchiveStatsView, CostByPhaseView};
 use factory_core::views::archive_view::{ArchiveCountsView, ArchiveView, ArchivedTaskView};
 use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::gate_view::{GateCheckView, GateView};
@@ -1588,7 +1591,14 @@ fn it_should_answer_the_archive_of_a_project() {
         &dir,
         &[
             ended("old-merge", Phase::Closed, "closed", 2),
-            ended("old-cancel", Phase::Cancelled, "cancelled", 3),
+            costing(
+                "old-cancel",
+                Phase::Cancelled,
+                "cancelled",
+                3,
+                1_500_000,
+                90,
+            ),
             ended("older-cancel", Phase::Cancelled, "cancelled", 4),
         ],
     );
@@ -1620,8 +1630,8 @@ fn it_should_answer_the_archive_of_a_project() {
                     outcome: "cancelled".to_string(),
                     pull_request_url: None,
                     closed_at: "2025-12-29T00:00:00+00:00".to_string(),
-                    cost_usd: 0,
-                    agent_seconds: 0,
+                    cost_usd: 1_500_000,
+                    agent_seconds: 90,
                 }],
                 counts: ArchiveCountsView {
                     all: 3,
@@ -1635,6 +1645,90 @@ fn it_should_answer_the_archive_of_a_project() {
             }
         )
     );
+}
+
+#[test]
+fn it_should_pass_the_sort_to_the_archive() {
+    let dir = TestFactoryDir::new();
+    project(
+        &dir,
+        &[
+            costing("quick", Phase::Closed, "closed", 2, 0, 60),
+            costing("slow", Phase::Closed, "closed", 3, 0, 600),
+        ],
+    );
+    let server = serve(api(&dir));
+
+    let (status, archive) = get::<ArchiveView>(
+        &server,
+        "/projects/-/archive",
+        &[here(&dir), vec![("sort", "longest".to_string())]].concat(),
+    );
+
+    assert_eq!(
+        (
+            status,
+            archive
+                .tasks
+                .into_iter()
+                .map(|task| task.slug)
+                .collect::<Vec<_>>()
+        ),
+        (200, vec!["slow".to_string(), "quick".to_string()])
+    );
+}
+
+#[test]
+fn it_should_answer_the_archive_stats_of_a_project() {
+    let dir = TestFactoryDir::new();
+    project(
+        &dir,
+        &[costing("done", Phase::Closed, "closed", 2, 1_500_000, 90)],
+    );
+    let server = serve(api(&dir));
+
+    let response = get::<ArchiveStatsView>(&server, "/projects/-/archive/stats", &here(&dir));
+
+    assert_eq!(
+        response,
+        (
+            200,
+            ArchiveStatsView {
+                tasks_merged: 1,
+                spent_usd: 1_500_000,
+                median_agent_seconds: Some(90),
+                median_cost_usd: Some(1_500_000),
+                cost_by_phase: CostByPhaseView {
+                    planning: 0,
+                    building: 1_500_000,
+                    verification: 0,
+                    publishing: 0,
+                    review: 0,
+                },
+            }
+        )
+    );
+}
+
+/// A task that ended `days` ago, whose building agents spent this.
+fn costing(
+    slug: &str,
+    phase: Phase,
+    event: &str,
+    days: i64,
+    cost_micros: u64,
+    seconds: u64,
+) -> Task {
+    Task {
+        usage: Some(TaskUsage {
+            building: PhaseUsage {
+                cost_micros,
+                seconds,
+            },
+            ..TaskUsage::default()
+        }),
+        ..ended(slug, phase, event, days)
+    }
 }
 
 #[test]
