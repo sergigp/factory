@@ -9,6 +9,8 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 
+use axum::extract::State;
+use axum::response::IntoResponse;
 use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::domain::agent::agent_exit::AgentExit;
@@ -50,9 +52,12 @@ use factory_core::views::timeline_view::{TimelineEntryView, TimelineView};
 use factory_core::wiring::{Ports, TestWiring};
 use serde::de::DeserializeOwned;
 use serde_json::json;
+use tokio::time::Instant;
+use tokio_stream::StreamExt;
 
 use super::dto::VersionView;
-use crate::events::{Event, EventKind};
+use super::events;
+use crate::events::{Event, EventBus, EventKind};
 use crate::listen_addresses::ListenAddresses;
 use crate::server::{self, RunningServer};
 use crate::server_config::ServerConfig;
@@ -2251,16 +2256,12 @@ fn it_should_fail_to_move_to_a_negative_position() {
 
 #[tokio::test(start_paused = true)]
 async fn it_should_send_a_keep_alive_after_15_seconds_of_silence() {
-    use axum::response::IntoResponse;
-    use tokio_stream::StreamExt;
-
-    let bus = crate::events::EventBus::new();
-    let response = super::events::stream(axum::extract::State(bus.clone())).await;
+    let bus = EventBus::new();
+    let response = events::stream(State(bus.clone())).await;
     let mut body = response.into_response().into_body().into_data_stream();
-    let started = tokio::time::Instant::now();
+    let started = Instant::now();
 
     let first = body.next().await.unwrap().unwrap();
-    drop(bus);
 
     assert_eq!(
         (first.as_ref(), started.elapsed() >= Duration::from_secs(15)),
