@@ -6,7 +6,7 @@ The `factory` command line as its user (a human, a script or an agent) sees it: 
 ## Requirements
 
 ### Requirement: Task and project verbs
-The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>] [--image <PATH>]...`, `edit <TASK> <DESCRIPTION>`, `list [--waiting] [--all]`, `status|instructions|history|log|plan|build|gate|advance|close|remove|approve|comments <TASK>`, `feedback <TASK> <TEXT> [--image <PATH>]...`, `report <TASK> <OUTCOME> [--reason <REASON>] [--complexity <LEVEL> --complexity-reason <TEXT> [--deploy-steps] [--manual-rollback]]`, `route <TASK> <ROUTE> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]... [--image <PATH>]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
+The binary SHALL be named `factory` and SHALL accept these verbs: `init [--repository <PATH>]`, `projects`, `config`, `add <DESCRIPTION> [--slug <SLUG>] [--image <PATH>]...`, `edit <TASK> <DESCRIPTION>`, `list [--waiting] [--all] [--archived [--offset <N>] [--limit <N>]]`, `status|instructions|history|log|plan|build|gate|advance|close|remove|approve|comments <TASK>`, `feedback <TASK> <TEXT> [--image <PATH>]...`, `report <TASK> <OUTCOME> [--reason <REASON>] [--complexity <LEVEL> --complexity-reason <TEXT> [--deploy-steps] [--manual-rollback]]`, `route <TASK> <ROUTE> [--reason <REASON>]`, `cancel <TASK> [--force]`, `answer <TASK> [ANSWERS]... [--image <PATH>]...`, `run [TASK] [--follow]` and `scheduler status|pause|resume`.
 
 #### Scenario: Help and version
 - **WHEN** the user runs `factory --help`, `factory <verb> --help` or `factory --version`
@@ -421,3 +421,29 @@ In the task view text, the `agent:` line SHALL read `running since <agent_starte
 #### Scenario: Route printed
 - **WHEN** the user runs `factory route add-due-dates human`
 - **THEN** the task view is printed with the line `route: human (forced by a person)`
+
+### Requirement: List archived flags
+`factory list` SHALL take `--archived`, with `--offset <N>` and `--limit <N>` for paging, and answer the archived list (see `task-lifecycle`). `--archived` combined with `--waiting` or `--all`, or `--offset` / `--limit` without `--archived`, SHALL be a usage error.
+
+#### Scenario: Archived with all
+- **WHEN** the user runs `factory list --archived --all`
+- **THEN** it fails as a usage error
+
+#### Scenario: Next page
+- **WHEN** the user runs `factory list --archived --offset 50`
+- **THEN** the archived list is asked for with `offset` 50 and the default `limit`
+
+### Requirement: Archived list text
+`list --archived` SHALL print one line per task: the UTC date of `closed_at` (`YYYY-MM-DD`), two spaces, the outcome padded to 9, a space, `PR #<n>` (or `-` without a pull request) padded to 8, a space, the slug, then two spaces and the title when it has one. With `more`, a last line SHALL say `more: factory list --archived --offset <next offset>`. With no task it SHALL print `no archived tasks`.
+
+#### Scenario: Two archived tasks
+- **WHEN** `pin-todos` "Pin todos" merged on 2026-12-01 with pull request 41, and `remote-sync` without a title was cancelled on 2026-11-28
+- **THEN** `factory list --archived` prints `2026-12-01  merged    PR #41   pin-todos  Pin todos` then `2026-11-28  cancelled -        remote-sync`
+
+#### Scenario: More to read
+- **WHEN** 60 tasks are archived and the user runs `factory list --archived`
+- **THEN** 50 lines are printed, then `more: factory list --archived --offset 50`
+
+#### Scenario: Empty archive
+- **WHEN** no task is archived
+- **THEN** `factory list --archived` prints `no archived tasks`
