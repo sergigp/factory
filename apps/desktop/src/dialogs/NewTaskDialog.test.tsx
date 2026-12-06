@@ -233,14 +233,36 @@ it("should close and keep the task in the backlog after planning was refused", a
   expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("backlog");
 });
 
-it("should start planning the task added, not add it again, on Enter", async () => {
+it("should start planning the task added, not add it again, on Ctrl+Enter", async () => {
   const user = await addWithPlanningRefused();
   theFake().allow("plan");
 
-  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start planning" }));
+  await user.click(descriptionBox());
+  await user.keyboard("{Control>}{Enter}{/Control}");
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect((await boardProject("todo-cli")).tasks.filter((task) => task.description === "Archive todos older than a year").map((task) => [task.slug, task.phase])).toEqual([["archive-todos-older-than-year", "planning"]]);
+});
+
+it("should add and start planning on Ctrl+Enter", async () => {
+  const user = await renderApp();
+  await describeTask(user, "Archive todos older than a year");
+
+  await user.keyboard("{Control>}{Enter}{/Control}");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("planning");
+});
+
+it("should not add on Ctrl+Enter if the description is blank", async () => {
+  const add = vi.spyOn(theFake(), "add");
+  onTestFinished(() => add.mockRestore());
+  const user = await renderApp();
+  await describeTask(user, "   ");
+
+  await user.keyboard("{Control>}{Enter}{/Control}");
+
+  expect([add.mock.calls, screen.queryByRole("dialog", { name: "New task" })]).toEqual([[], expect.any(HTMLElement)]);
 });
 
 it("should keep the dialog busy while planning the task added starts", async () => {

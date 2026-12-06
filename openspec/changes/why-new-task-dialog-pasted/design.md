@@ -11,6 +11,7 @@
 - Out of scope: the task page's description, autosave, drafts, renaming a task, removing images after the add.
 - Assumed: label stays "What do you want?" (tests and e2e rely on it), not the artboard's "…to build?"; alt text is the stem; each reference on its own line; a refused image skips the edit (the stored description keeps no image reference); with no image attached there is no edit; copied tasks get a reference line appended per unreferenced image; toolbar edits go through React state (native undo may not cover them); macOS is told by `navigator.platform`/`userAgent` containing "Mac"; a preview reference to an unknown name shows its alt text.
 - Risks: the title agent runs twice on an add with images (add, then edit); a taken-name retry depends on the refusal message `task '<slug>' already exists`.
+- Decided while building: ⌘↵ is heard on the window, not the form, because a button disabled while working drops focus out of the dialog.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Types & Signatures
@@ -142,7 +143,7 @@ Add (`add(start)` in `NewTaskDialog`):
 3. when any attached: `editDescription(project, task.slug, withStoredNames(description, Map(dialog name → attachment.name)))` → `factory.edit`; refused → added state `references`
 4. `start` → `startPlanning(project, task.slug)`; refused → added state `planning`
 
-Keyboard: `form.onKeyDown` → `isSubmitShortcut(event, mac)` → `form.requestSubmit()` → add-and-plan, or `plan(added.task)` in the added state.
+Keyboard: window `keydown` while the dialog is open → `isSubmitShortcut(event, mac)` → `form.requestSubmit()` → add-and-plan, or `plan(added.task)` in the added state.
 
 Copy: `NewTaskDialog` initial state → `imageName`/`renamed` per copied image → `withMissingReferences(copy.description, names)`.
 

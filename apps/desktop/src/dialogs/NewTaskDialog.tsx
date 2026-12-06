@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { addTask, attachImages, editDescription, startPlanning } from "../app/moves";
-import { isMacPlatform, submitShortcutLabel } from "../app/submit-shortcut";
+import { isMacPlatform, isSubmitShortcut, submitShortcutLabel } from "../app/submit-shortcut";
 import { imageName, referencedImages, renamed, textForNaming, withMissingReferences, withStoredNames } from "./description-images";
 import { Dialog } from "./Dialog";
 import { TextLink } from "../ui/TextLink";
@@ -29,6 +29,23 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
   const empty = description.trim() === "";
   const locked = added !== null;
   const mac = isMacPlatform(`${navigator.platform} ${navigator.userAgent}`);
+
+  const form = useRef<HTMLFormElement>(null);
+
+  // On the window, not the form: a button disabled while it works drops the focus out of the dialog.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSubmitShortcut(event, mac)) {
+        return;
+      }
+      event.preventDefault();
+      if (!busy && (locked || !empty)) {
+        form.current?.requestSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mac, busy, locked, empty]);
 
   const add = async (start: boolean) => {
     setBusy(true);
@@ -94,6 +111,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
       }
     >
       <form
+        ref={form}
         id="new-task"
         className="stack"
         onSubmit={(event) => {

@@ -8,5 +8,5 @@ export function submitShortcutLabel(mac: boolean): string {
 }
 
 export function isSubmitShortcut(event: { key: string; metaKey: boolean; ctrlKey: boolean }, mac: boolean): boolean {
-  return false;
+  return event.key === "Enter" && (mac ? event.metaKey : event.ctrlKey);
 }
