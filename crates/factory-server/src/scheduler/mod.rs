@@ -339,8 +339,9 @@ impl Scheduler {
     }
 
     /// The task views of a reply, each with the problem the scheduler
-    /// recorded for it: the replies of a task, of a project's tasks and of
-    /// every project's. `project` names the project of the first two.
+    /// recorded for it and the name of the log of its session at work: the
+    /// replies of a task, of a project's tasks and of every project's.
+    /// `project` names the project of the first two.
     pub fn with_problems(&self, project: &str, reply: Reply) -> Reply {
         match reply {
             Reply::Task(task) => Reply::Task(self.with_problem(project, task)),
@@ -526,8 +527,19 @@ impl Scheduler {
                 .filter(|_| task.waits_on == AGENT && !task.agent_running)
                 .and_then(|readiness| not_ready_message(project, readiness))
         });
+        let current_log = state
+            .runs
+            .iter()
+            .find(|run| run.key == key(project, &task.slug))
+            .and_then(|run| run.log.as_ref())
+            .and_then(|log| log.file_name())
+            .map(|name| name.to_string_lossy().into_owned());
         drop(state);
-        TaskView { problem, ..task }
+        TaskView {
+            problem,
+            current_log,
+            ..task
+        }
     }
 
     /// Remembers each project's readiness, and says when it changed since
@@ -923,7 +935,8 @@ impl Scheduler {
                 // the task to a person.
                 let unchanged = task.updated_at == before.updated_at
                     && task.phase == before.phase
-                    && task.waits_on == before.waits_on;
+                    && task.waits_on == before.waits_on
+                    && task.pull_request_status == before.pull_request_status;
                 if unchanged {
                     return;
                 }

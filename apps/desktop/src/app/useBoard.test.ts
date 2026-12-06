@@ -113,7 +113,7 @@ it("should read a task again every 5 seconds while its agent runs", async () => 
 
 it("should read the scheduler again every 5 seconds while an agent is at work", async () => {
   onFakeTime();
-  theFake().setScheduler({ running: [{ project: "todo-cli", task: "export-list-as-json" }], queue: [], usage_limit_resets_at: null, claude_usage: null });
+  theFake().setScheduler({ max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }], queue: [], usage_limit_resets_at: null, claude_usage: null });
   const reads = spied("scheduler");
   renderHook(() => useScheduler());
   await vi.advanceTimersByTimeAsync(ANSWERED);
@@ -125,7 +125,7 @@ it("should read the scheduler again every 5 seconds while an agent is at work", 
 
 it("should not read the scheduler on a timer while no agent is at work", async () => {
   onFakeTime();
-  theFake().setScheduler({ running: [], queue: [], usage_limit_resets_at: null, claude_usage: null });
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: null });
   const reads = spied("scheduler");
   renderHook(() => useScheduler());
   await vi.advanceTimersByTimeAsync(ANSWERED);

@@ -14,6 +14,7 @@ use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::views::activity_view::ActivityView;
 use factory_core::views::advance_view::AdvanceView;
 use factory_core::views::attachment_view::AttachmentView;
 use factory_core::views::comment_view::{CommentListView, CommentView};
@@ -247,6 +248,18 @@ impl Transport for HttpTransport {
             )),
             Query::Comments { task } => {
                 self.send::<CommentListView>(on(&task, "/comments"), NO_BODY)
+            }
+            Query::Activity { before, limit } => {
+                let request = self.on_project("GET", project, "/activity");
+                let request = match &before {
+                    Some(before) => request.query("before", before),
+                    None => request,
+                };
+                let request = match limit {
+                    Some(limit) => request.query("limit", &limit.to_string()),
+                    None => request,
+                };
+                self.send::<ActivityView>(request, NO_BODY)
             }
         }
     }

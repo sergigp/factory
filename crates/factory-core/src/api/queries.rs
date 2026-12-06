@@ -9,7 +9,9 @@ use super::reply::Reply;
 use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::project::project::Project;
+use crate::domain::services::activity_finder::ActivityFinderApi;
 use crate::domain::services::attachment_finder::AttachmentFinderApi;
+use crate::domain::services::branch_changes_finder::BranchChangesFinderApi;
 use crate::domain::services::comment_finder::CommentFinderApi;
 use crate::domain::services::config_finder::ConfigFinderApi;
 use crate::domain::services::finding_finder::FindingFinderApi;
@@ -27,8 +29,11 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
+use crate::domain::task_log::activity_page::ActivityPage;
 use crate::infrastructure::shared::text_files;
+use crate::views::activity_view::ActivityView;
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
+use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::comment_view::CommentListView;
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
@@ -67,7 +72,17 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Log { task, name } => Ok(log(services, task, name)?.into()),
         Query::Attachment { task, name } => Ok(attachment(services, task, name)?.into()),
         Query::Comments { task } => Ok(comments(services, task)?.into()),
+        Query::Activity { before, limit } => Ok(activity(services, before, limit)?.into()),
     }
+}
+
+fn activity(
+    services: &Services,
+    before: Option<String>,
+    limit: Option<u32>,
+) -> Result<ActivityView, ApiError> {
+    let page = ActivityPage::new(before.as_deref(), limit)?;
+    Ok(services.activity.find(&page)?.into())
 }
 
 fn comments(services: &Services, task: String) -> Result<CommentListView, ApiError> {
@@ -152,7 +167,12 @@ fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
         .iter()
         .filter(|comment| comment.waits())
         .count();
+    let changes = services
+        .changes_finder
+        .find(&summary.task)?
+        .map(BranchChangesView::from);
     let view = TaskView {
+        changes,
         task_dir: Some(services.paths.task_dir(&slug).display().to_string()),
         attachments: Some(attachments),
         plan: plan_in_worktree(services, &summary.task),

@@ -35,18 +35,20 @@ pub enum LogSource {
     Ended(String),
 }
 
-/// The lines of the log, from its first one.
-pub fn lines(scheduler: Scheduler, source: LogSource) -> LogLines {
+/// The lines of the log, from its first one, or only its last `tail` lines
+/// first.
+pub fn lines(scheduler: Scheduler, source: LogSource, tail: Option<usize>) -> LogLines {
     let (lines, listener) = mpsc::channel(BACKLOG);
     tokio::spawn(async move {
         match source {
             LogSource::Live { task, log } => {
                 let session = log.clone();
                 let writing = move || scheduler.session_log(&task).as_ref() == Some(&session);
-                follow(writing, log, &lines).await
+                follow(writing, log, tail, &lines).await
             }
             LogSource::Ended(content) => {
-                let _ = send_all(&lines, content.lines().map(String::from).collect()).await;
+                let all = content.lines().map(String::from).collect();
+                let _ = send_all(&lines, last(all, tail)).await;
             }
         }
         let _ = lines
@@ -63,9 +65,11 @@ pub fn lines(scheduler: Scheduler, source: LogSource) -> LogLines {
 async fn follow(
     writing: impl Fn() -> bool,
     log: PathBuf,
+    tail: Option<usize>,
     lines: &Sender<Result<SseEvent, Infallible>>,
 ) {
-    let mut tail = Tail::new(log);
+    let mut file = Tail::new(log);
+    let mut first = true;
     let mut ticks = tokio::time::interval(POLL);
     loop {
         tokio::select! {
@@ -73,13 +77,29 @@ async fn follow(
             _ = ticks.tick() => {}
         }
         let still_writing = writing();
-        if send_all(lines, tail.read().await).await.is_err() {
+        let read = file.read().await;
+        // Only the first read holds what was written before the follower
+        // came: it is the one a tail cuts.
+        let read = if std::mem::take(&mut first) {
+            last(read, tail)
+        } else {
+            read
+        };
+        if send_all(lines, read).await.is_err() {
             return;
         }
         if !still_writing {
-            let _ = send_all(lines, tail.rest()).await;
+            let _ = send_all(lines, file.rest()).await;
             return;
         }
+    }
+}
+
+/// The last `tail` of `lines`, or all of them without a tail.
+fn last(mut lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
+    match tail {
+        Some(tail) => lines.split_off(lines.len().saturating_sub(tail)),
+        None => lines,
     }
 }
 
@@ -166,7 +186,7 @@ mod tests {
             .unwrap();
 
         let stopped = runtime.block_on(async {
-            let following = tokio::spawn(async move { follow(|| true, log, &lines).await });
+            let following = tokio::spawn(async move { follow(|| true, log, None, &lines).await });
             drop(listener);
             tokio::time::timeout(LONG, following).await
         });

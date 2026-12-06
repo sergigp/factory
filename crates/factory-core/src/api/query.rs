@@ -41,4 +41,9 @@ pub enum Query {
     Attachment { task: String, name: String },
     /// The comments of a task's pull request, with their outcomes.
     Comments { task: String },
+    /// Every task's timeline entries, newest first, a page at a time.
+    Activity {
+        before: Option<String>,
+        limit: Option<u32>,
+    },
 }

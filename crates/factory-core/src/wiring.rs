@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domain::project::project::Project;
+use crate::domain::services::activity_finder::ActivityFinder;
 use crate::domain::services::attachment_finder::AttachmentFinder;
+use crate::domain::services::branch_changes_finder::BranchChangesFinder;
 use crate::domain::services::comment_finder::CommentFinder;
 use crate::domain::services::comment_recorder::CommentRecorder;
 use crate::domain::services::config_finder::ConfigFinder;
@@ -111,6 +113,8 @@ pub struct Services {
     pub finding_finder: FindingFinder,
     pub finding_fixer: FindingFixer,
     pub timeline: TimelineFinder,
+    pub activity: ActivityFinder,
+    pub changes_finder: BranchChangesFinder,
     pub titler: TaskTitler,
     pub editor: TaskEditor,
     pub attacher: TaskAttacher,
@@ -318,7 +322,22 @@ impl Services {
             finding_finder: FindingFinder::new(tasks.clone(), findings.clone()),
             finding_fixer: FindingFixer::new(tasks.clone(), findings),
             closer: closer(),
-            canceller: TaskCanceller::new(tasks.clone(), configs, pull_requests, worktrees, clock),
+            canceller: TaskCanceller::new(
+                tasks.clone(),
+                configs.clone(),
+                pull_requests,
+                worktrees.clone(),
+                clock,
+            ),
+            changes_finder: BranchChangesFinder::new(configs, worktrees),
+            activity: ActivityFinder::new(
+                tasks.clone(),
+                TimelineFinder::new(
+                    TaskFinder::new(tasks.clone()),
+                    task_log.clone(),
+                    paths.clone(),
+                ),
+            ),
             timeline: TimelineFinder::new(TaskFinder::new(tasks.clone()), task_log, paths.clone()),
             titler: TaskTitler::new(tasks.clone(), app_agent),
             attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),

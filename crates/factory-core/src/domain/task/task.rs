@@ -22,6 +22,8 @@ use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::pull_request::merge_method::MergeMethod;
+use crate::domain::pull_request::pull_request_state::PullRequestState;
+use crate::domain::pull_request::pull_request_status::PullRequestStatus;
 use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::worktree::worktree::MISSING_WORKTREE;
@@ -90,6 +92,9 @@ pub struct Task {
     /// The task whose pull request comment this one follows up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_up_of: Option<TaskSlug>,
+    /// The pull request as the last watch read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_request_status: Option<PullRequestStatus>,
 }
 
 impl Task {
@@ -122,6 +127,26 @@ impl Task {
             revise_reasons: vec![],
             waiting_for: None,
             follow_up_of: None,
+            pull_request_status: None,
+        }
+    }
+
+    /// Not a move: no history, no `updated_at`.
+    pub fn with_pull_request_status(self, status: PullRequestStatus) -> Self {
+        Self {
+            pull_request_status: Some(status),
+            ..self
+        }
+    }
+
+    /// Not a move: the factory merged or closed the pull request itself,
+    /// so the last read state is stale. A task never watched stays so.
+    pub fn with_pull_request_state(self, state: PullRequestState) -> Self {
+        Self {
+            pull_request_status: self
+                .pull_request_status
+                .map(|status| status.in_state(state)),
+            ..self
         }
     }
 
@@ -382,12 +407,13 @@ impl Task {
 
     /// The factory merged the pull request and cleaned up.
     pub fn merged(self, method: MergeMethod, now: DateTime<Utc>) -> Self {
-        self.moved_to(
-            Phase::Closed,
-            "merged",
-            Some(method.as_str().to_string()),
-            now,
-        )
+        self.with_pull_request_state(PullRequestState::Merged)
+            .moved_to(
+                Phase::Closed,
+                "merged",
+                Some(method.as_str().to_string()),
+                now,
+            )
     }
 
     /// Someone merged the pull request outside the factory.

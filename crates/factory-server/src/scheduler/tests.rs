@@ -14,10 +14,13 @@ use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
+use factory_core::domain::pull_request::check_result::CheckResult;
 use factory_core::domain::pull_request::checks_state::ChecksState;
+use factory_core::domain::pull_request::ci_check::CiCheck;
 use factory_core::domain::pull_request::pull_request::PullRequest;
 use factory_core::domain::pull_request::pull_request_review::PullRequestReview;
 use factory_core::domain::pull_request::pull_request_state::PullRequestState;
+use factory_core::domain::pull_request::pull_request_status::PullRequestStatus;
 use factory_core::domain::review_comment::comment_author::CommentAuthor;
 use factory_core::domain::review_comment::comment_id::CommentId;
 use factory_core::domain::review_comment::review_comment::ReviewComment;
@@ -2252,7 +2255,7 @@ fn it_should_watch_pull_requests_while_paused() {
 #[test]
 fn it_should_say_nothing_of_a_watch_that_changes_nothing() {
     let dir = TestFactoryDir::new();
-    let tasks = project(&dir, &[reviewing()]);
+    let tasks = project(&dir, &[watched_while_ci_runs()]);
     let events = EventBus::new();
     let mut heard = events.subscribe();
     let scheduler = watching(
@@ -2271,6 +2274,44 @@ fn it_should_say_nothing_of_a_watch_that_changes_nothing() {
     assert_eq!(
         (phases(&tasks), all(&mut heard)),
         (vec![Phase::Review], vec![])
+    );
+}
+
+#[test]
+fn it_should_say_a_watch_that_only_changes_the_pull_request_status() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[watched_while_ci_runs()]);
+    let events = EventBus::new();
+    let mut heard = events.subscribe();
+    let scheduler = watching(
+        &dir,
+        events,
+        no_agents(),
+        Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            PullRequestReview {
+                check_runs: vec![CiCheck {
+                    name: "lint".to_string(),
+                    result: CheckResult::Passed,
+                }],
+                ..ci_running()
+            },
+        )),
+        Arc::new(MovingClock::new(scheduler_now())),
+    );
+
+    scheduler.watch_pull_requests();
+
+    assert_eq!(
+        (phases(&tasks), all(&mut heard)),
+        (
+            vec![Phase::Review],
+            vec![Event {
+                project: "repository".to_string(),
+                task: Some("add-due-dates".to_string()),
+                kind: EventKind::Changed
+            }]
+        )
     );
 }
 
@@ -2473,6 +2514,14 @@ fn reviewing() -> Task {
             },
         }),
         ..in_worktree(SLUG, Phase::Review, 0)
+    }
+}
+
+/// The task in review as a watch of `ci_running` leaves it.
+fn watched_while_ci_runs() -> Task {
+    Task {
+        pull_request_status: Some(PullRequestStatus::of(&ci_running())),
+        ..reviewing()
     }
 }
 

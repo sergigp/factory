@@ -8,6 +8,7 @@ use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
+use crate::domain::pull_request::pull_request_status::PullRequestStatus;
 use crate::domain::pull_request::review_verdict::ReviewVerdict;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::errors::TaskError;
@@ -85,7 +86,10 @@ impl PullRequestWatcherApi for PullRequestWatcher {
             return Ok(task);
         };
         self.store_unseen(slug, &review)?;
-        let watched = self.act(task.clone(), &review, &config)?;
+        let stamped = task
+            .clone()
+            .with_pull_request_status(PullRequestStatus::of(&review));
+        let watched = self.act(stamped, &review, &config)?;
         if watched != task {
             self.tasks.save(&watched)?;
         }
@@ -343,10 +347,13 @@ mod tests {
     use crate::domain::finding::finding_id::FindingId;
     use crate::domain::finding::finding_status::FindingStatus;
     use crate::domain::finding::severity::Severity;
+    use crate::domain::pull_request::check_result::CheckResult;
     use crate::domain::pull_request::checks_state::ChecksState;
+    use crate::domain::pull_request::ci_check::CiCheck;
     use crate::domain::pull_request::mergeability::Mergeability;
     use crate::domain::pull_request::review_decision::ReviewDecision;
     use crate::domain::pull_request::review_decision_kind::ReviewDecisionKind;
+    use crate::domain::pull_request::review_state::ReviewState;
     use crate::domain::review_comment::comment_author::CommentAuthor;
     use crate::domain::review_comment::comment_id::CommentId;
     use crate::domain::review_comment::comment_outcome::CommentOutcome;
@@ -365,6 +372,160 @@ mod tests {
         REVIEW_HEAD, after, clock, config_repository, finding, finding_repository, now,
         reported_risk, slug, some_config, some_review, task_in, task_repository,
     };
+
+    #[test]
+    fn it_should_record_the_pull_request_status_a_watch_reads() {
+        let dir = TestFactoryDir::new();
+        let waiting = Task {
+            waiting_for: Some(ReviewWait::Checks),
+            pull_request_status: None,
+            ..reviewing()
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                checks: ChecksState::Pending,
+                decisions: vec![approval("alice", false, REVIEW_HEAD)],
+                check_runs: vec![
+                    ci_check("lint", CheckResult::Passed),
+                    ci_check("test", CheckResult::Pending),
+                ],
+                ..auto_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        let expected = Task {
+            pull_request_status: Some(PullRequestStatus {
+                state: PullRequestState::Open,
+                review: ReviewState::Approved,
+                up_to_date: true,
+                checks: vec![
+                    ci_check("lint", CheckResult::Passed),
+                    ci_check("test", CheckResult::Pending),
+                ],
+            }),
+            ..waiting
+        };
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_record_changes_requested_if_a_reviewer_s_latest_decision_requests_them() {
+        let dir = TestFactoryDir::new();
+        let waiting = Task {
+            waiting_for: Some(ReviewWait::Approval),
+            pull_request_status: None,
+            ..human_reviewing()
+        };
+        task_repository(&dir, std::slice::from_ref(&waiting));
+        let decisions = vec![
+            decision("alice", false, ReviewDecisionKind::Approved, REVIEW_HEAD, 1),
+            decision(
+                "bob",
+                false,
+                ReviewDecisionKind::ChangesRequested,
+                REVIEW_HEAD,
+                2,
+            ),
+        ];
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                decisions: decisions.clone(),
+                ..human_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        let later = [
+            decisions,
+            vec![decision(
+                "bob",
+                false,
+                ReviewDecisionKind::Approved,
+                REVIEW_HEAD,
+                3,
+            )],
+        ]
+        .concat();
+        assert_eq!(
+            (
+                response
+                    .unwrap()
+                    .pull_request_status
+                    .map(|status| status.review),
+                ReviewState::of(&later)
+            ),
+            (Some(ReviewState::ChangesRequested), ReviewState::Approved)
+        );
+    }
+
+    #[test]
+    fn it_should_record_the_pull_request_status_of_a_watch_that_changes_nothing_else() {
+        let dir = TestFactoryDir::new();
+        let pending = Task {
+            waiting_for: Some(ReviewWait::Approval),
+            pull_request_status: Some(PullRequestStatus {
+                checks: vec![ci_check("test", CheckResult::Pending)],
+                ..open_status()
+            }),
+            ..human_reviewing()
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&pending));
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            ReviewPr {
+                check_runs: vec![ci_check("test", CheckResult::Passed)],
+                ..human_review()
+            }
+            .into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]);
+
+        let expected = Task {
+            pull_request_status: Some(PullRequestStatus {
+                checks: vec![ci_check("test", CheckResult::Passed)],
+                ..open_status()
+            }),
+            ..pending
+        };
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn it_should_record_the_merged_status_of_a_task_merged_outside() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[reviewing()]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            merged_pr().into(),
+        ));
+
+        let response = watch(&dir, pull_requests, worktree(), &[]).unwrap();
+
+        let stored = tasks.list().unwrap();
+        assert_eq!(
+            (
+                response.phase,
+                response.pull_request_status.map(|status| status.state),
+                stored[0].pull_request_status.as_ref().map(|s| s.state)
+            ),
+            (
+                Phase::Closed,
+                Some(PullRequestState::Merged),
+                Some(PullRequestState::Merged)
+            )
+        );
+    }
 
     #[test]
     fn it_should_leave_a_task_unchanged_while_ci_runs() {
@@ -548,7 +709,7 @@ mod tests {
             (response, worktrees.rebased(), worktrees.pushed()),
             (
                 Ok(after(
-                    reviewing(),
+                    read_as(reviewing(), behind_pr()),
                     "rebased",
                     Phase::Review,
                     Phase::Review,
@@ -582,7 +743,11 @@ mod tests {
         assert_eq!(
             (response, worktrees.pushed()),
             (
-                Ok(revised(reviewing(), "rebase", vec![ReviseReason::Rebase])),
+                Ok(revised(
+                    read_as(reviewing(), behind_pr()),
+                    "rebase",
+                    vec![ReviseReason::Rebase]
+                )),
                 vec![]
             )
         );
@@ -946,7 +1111,7 @@ mod tests {
         assert_eq!(
             response,
             Ok(merged(
-                human_reviewing(),
+                read_as(human_reviewing(), approved_pr()),
                 "route human, approved by alice",
                 "squash"
             ))
@@ -1112,7 +1277,7 @@ mod tests {
                     phase: Phase::Closed,
                     worktree_path: None,
                     ..after(
-                        reviewing(),
+                        read_as(reviewing(), merged_pr()),
                         "merged outside",
                         Phase::Review,
                         Phase::Closed,
@@ -1150,7 +1315,13 @@ mod tests {
                 blocked: None,
                 worktree_path: None,
                 ..after(
-                    blocked,
+                    read_as(
+                        blocked,
+                        ReviewPr {
+                            state: PullRequestState::Closed,
+                            ..auto_review()
+                        }
+                    ),
                     "pull request closed",
                     Phase::Review,
                     Phase::Closed,
@@ -1823,7 +1994,7 @@ mod tests {
         assert_eq!(
             response,
             Ok(merged(
-                human_reviewing(),
+                read_as(human_reviewing(), approved_pr()),
                 "route human, approved by alice",
                 "squash"
             ))
@@ -1847,7 +2018,7 @@ mod tests {
 
         let response = watch(&dir, pull_requests.clone(), worktrees.clone(), &[]);
 
-        let expected = merged(reviewing(), "route auto", "squash");
+        let expected = merged(read_as(reviewing(), merged_pr()), "route auto", "squash");
         assert_eq!(response, Ok(expected.clone()));
         assert_eq!(
             (
@@ -1890,7 +2061,7 @@ mod tests {
                     .to_string(),
             ),
             updated_at: now(),
-            ..earlier
+            ..read_as(earlier, merged_pr())
         };
         assert_eq!(response, Ok(expected.clone()));
         assert_eq!(
@@ -1929,7 +2100,7 @@ mod tests {
                     .to_string(),
             ),
             updated_at: now(),
-            ..earlier
+            ..read_as(earlier, merged_pr())
         };
         assert_eq!(response, Ok(expected.clone()));
         assert_eq!(
@@ -1975,6 +2146,7 @@ mod tests {
         labels: Vec<String>,
         decisions: Vec<ReviewDecision>,
         comments: Vec<ReviewComment>,
+        check_runs: Vec<CiCheck>,
     }
 
     impl From<ReviewPr> for PullRequestReview {
@@ -1992,6 +2164,7 @@ mod tests {
                 labels: pr.labels,
                 decisions: pr.decisions,
                 comments: pr.comments,
+                check_runs: pr.check_runs,
                 ..review
             }
         }
@@ -2008,6 +2181,7 @@ mod tests {
             labels: vec!["route:auto".to_string()],
             decisions: vec![],
             comments: vec![],
+            check_runs: vec![],
         }
     }
 
@@ -2035,6 +2209,48 @@ mod tests {
         }
     }
 
+    /// What a watch reads of `auto_review`: open, no decision, up to date, no
+    /// check runs.
+    fn open_status() -> PullRequestStatus {
+        PullRequestStatus::of(&auto_review().into())
+    }
+
+    fn ci_check(name: &str, result: CheckResult) -> CiCheck {
+        CiCheck {
+            name: name.to_string(),
+            result,
+        }
+    }
+
+    /// The task as a watch that read `pr` leaves its status.
+    fn read_as(task: Task, pr: ReviewPr) -> Task {
+        Task {
+            pull_request_status: Some(PullRequestStatus::of(&pr.into())),
+            ..task
+        }
+    }
+
+    fn merged_pr() -> ReviewPr {
+        ReviewPr {
+            state: PullRequestState::Merged,
+            ..auto_review()
+        }
+    }
+
+    fn approved_pr() -> ReviewPr {
+        ReviewPr {
+            decisions: vec![approval("alice", false, REVIEW_HEAD)],
+            ..human_review()
+        }
+    }
+
+    fn behind_pr() -> ReviewPr {
+        ReviewPr {
+            behind_base: 2,
+            ..auto_review()
+        }
+    }
+
     /// A task in review, in its worktree, reported low, on route auto
     /// decided on the pull request every test reads.
     fn reviewing() -> Task {
@@ -2042,6 +2258,7 @@ mod tests {
             worktree_path: Some("/worktrees/add-due-dates".to_string()),
             reported_risks: vec![reported_risk(Complexity::Low)],
             route: Some(auto_route()),
+            pull_request_status: Some(open_status()),
             ..task_in(Phase::Review)
         }
     }
@@ -2247,12 +2464,14 @@ mod tests {
     }
 
     /// The task merged by the factory with `method`, its worktree gone.
+    /// Merged by the factory: the task shows its pull request merged,
+    /// whatever the watch read before merging.
     fn merged(task: Task, note: &str, method: &str) -> Task {
         Task {
             phase: Phase::Closed,
             worktree_path: None,
             ..after(
-                ready(task, note),
+                ready(task, note).with_pull_request_state(PullRequestState::Merged),
                 "merged",
                 Phase::Merging,
                 Phase::Closed,

@@ -219,6 +219,67 @@ it("should show the description if the title is not being made", async () => {
   ]);
 });
 
+it("should show the last tool calls and messages of a running agent", async () => {
+  const task = await boardTask("export-list-as-json");
+  const { container } = renderInApp(<TaskCard task={task} readiness={READY} />);
+
+  await waitFor(() => expect(liveTail()).toHaveLength(4));
+
+  expect(liveTail()).toEqual([
+    "Building: reading the plan.",
+    "Read openspec/changes/export-list-as-json/tasks.md",
+    "Bash cargo test",
+    "The tests pass.",
+  ]);
+  expect(container.querySelectorAll(".live-tail li:last-child .live-tail-cursor")).toHaveLength(1);
+});
+
+it("should show no live tail while no agent runs", async () => {
+  renderInApp(<TaskCard task={await boardTask("archive-done-todos")} readiness={READY} />);
+
+  await new Promise((done) => setTimeout(done, 300));
+
+  expect(screen.queryByRole("list", { name: "Live tail" })).toBeNull();
+});
+
+it("should stop following the log once the agent stops", async () => {
+  const task = await boardTask("export-list-as-json");
+  const log = task.current_log ?? "";
+  const { rerender } = renderInApp(<TaskCard task={task} readiness={READY} />);
+  await waitFor(() => expect(theFake().following("todo-cli", task.slug, log)).toEqual(1));
+
+  rerender(<TaskCard task={{ ...task, agent_running: false, current_log: null }} readiness={READY} />);
+
+  expect([screen.queryByRole("list", { name: "Live tail" }), theFake().following("todo-cli", task.slug, log)]).toEqual([null, 0]);
+});
+
+it("should follow the new log when the current log changes", async () => {
+  const task = await boardTask("export-list-as-json");
+  const old = task.current_log ?? "";
+  const next = "logs/20261201T103200-planning.jsonl";
+  const { rerender } = renderInApp(<TaskCard task={task} readiness={READY} />);
+  await waitFor(() => expect(liveTail()[0]).toEqual("Building: reading the plan."));
+
+  rerender(<TaskCard task={{ ...task, current_log: next }} readiness={READY} />);
+
+  await waitFor(() => expect(liveTail()[0]).toEqual("Planning: reading the plan."));
+  expect(theFake().following("todo-cli", task.slug, old)).toEqual(0);
+});
+
+it("should show no live tail if the log cannot be followed", async () => {
+  theFake().refuse("followLog", new Refusal("the connection dropped"));
+  const { asked } = renderInApp(<TaskCard task={await boardTask("export-list-as-json")} readiness={READY} />);
+
+  await new Promise((done) => setTimeout(done, 300));
+
+  expect([screen.queryByRole("list", { name: "Live tail" }), asked.notices, asked.refusals]).toEqual([null, [], []]);
+});
+
 function buttonNames(): string[] {
   return screen.getAllByRole("button").map((button) => button.textContent ?? "");
+}
+
+/** The lines of the live tail on the card. */
+function liveTail(): string[] {
+  return screen.queryAllByRole("listitem").map((line) => line.textContent ?? "");
 }

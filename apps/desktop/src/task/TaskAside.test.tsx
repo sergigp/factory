@@ -328,11 +328,11 @@ it("should say beside a queued or paused task what it waits for, with no Start a
   const detail = await theFake().task("todo-cli", "export-list-as-json");
   const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
   const entry = { project: "todo-cli", task: "export-list-as-json", problem: null, usage_limit_resets_at: null };
-  const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: false, place: 2, of: 3 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+  const first = renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, waiting_since: "2026-12-04T10:00:00Z", paused: false, place: 2, of: 3 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
   const queued = moveLines();
   first.unmount();
 
-  renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, paused: true, place: 1, of: 1 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
+  renderInApp(<TaskAside detail={idle} readiness={READY} queued={{ ...entry, waiting_since: "2026-12-04T10:00:00Z", paused: true, place: 1, of: 1 }} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 
   expect([queued, moveLines(), screen.queryByRole("button", { name: "Start agent" })]).toEqual([
     ["Waiting for an agent", "2 of 3 in the queue. An agent starts on it when one is free."],
@@ -345,7 +345,7 @@ it("should say a task waits for the usage limit beside the task", async () => {
   const detail = await theFake().task("todo-cli", "export-list-as-json");
   const idle = { ...detail, task: { ...detail.task, agent_running: false, waits_on: "agent" as const } };
   const resetsAt = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 19, 30).toISOString();
-  const queued = { project: "todo-cli", task: "export-list-as-json", problem: null, paused: false, place: 1, of: 1, usage_limit_resets_at: resetsAt };
+  const queued = { project: "todo-cli", task: "export-list-as-json", waiting_since: "2026-12-04T10:00:00Z", problem: null, paused: false, place: 1, of: 1, usage_limit_resets_at: resetsAt };
 
   renderInApp(<TaskAside detail={idle} readiness={READY} queued={queued} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />);
 

@@ -18,6 +18,8 @@ mod tests {
     };
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
+    use factory_core::domain::pull_request::pull_request_status::PullRequestStatus;
+    use factory_core::domain::pull_request::review_state::ReviewState;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::worktree::worktree::Worktree;
@@ -74,6 +76,50 @@ mod tests {
         );
         assert_eq!(worktrees.list(), vec![]);
         assert_eq!(worktrees.branches(), vec![slug()]);
+    }
+
+    #[test]
+    fn it_should_show_the_pull_request_closed_once_a_cancel_closes_it() {
+        let dir = TestFactoryDir::new();
+        let watched = Task {
+            worktree_path: Some("/worktrees/add-due-dates".to_string()),
+            pull_request_status: Some(pull_request_status(PullRequestState::Open)),
+            ..task_in(Phase::Review)
+        };
+        let tasks = task_repository(&dir, &[watched]);
+        let pull_requests = Arc::new(FakePullRequestRepository::with(
+            &slug(),
+            pull_request(PullRequestState::Open),
+        ));
+        let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));
+        config_repository(&dir, &some_config());
+        let expected = Task {
+            phase: Phase::Cancelled,
+            pull_request_status: Some(pull_request_status(PullRequestState::Closed)),
+            ..after(
+                task_in(Phase::Review),
+                "cancelled",
+                Phase::Review,
+                Phase::Cancelled,
+                None,
+            )
+        };
+
+        let response = run(
+            &client_over(
+                &dir,
+                Ports {
+                    pull_requests,
+                    worktrees,
+                    ..ports(&dir)
+                },
+            ),
+            SLUG.to_string(),
+            false,
+        );
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
 
     #[test]
@@ -396,6 +442,15 @@ mod tests {
 
     fn worktree() -> Worktree {
         Worktree::for_task(&slug(), "main")
+    }
+
+    fn pull_request_status(state: PullRequestState) -> PullRequestStatus {
+        PullRequestStatus {
+            state,
+            review: ReviewState::Approved,
+            up_to_date: true,
+            checks: vec![],
+        }
     }
 
     fn pull_request(state: PullRequestState) -> PullRequest {

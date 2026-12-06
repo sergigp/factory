@@ -152,4 +152,14 @@ pub struct RequestQuery {
     /// as long as its session runs.
     #[serde(default)]
     pub follow: bool,
+    /// `GET …/activity`: only entries strictly older than this RFC 3339
+    /// time.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// `GET …/activity`: at most this many entries.
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// `GET …/logs?follow=true`: start with only the last N lines.
+    #[serde(default)]
+    pub tail: Option<usize>,
 }

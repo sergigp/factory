@@ -376,6 +376,41 @@ it("should follow a log by name and pass each line, then end", () => {
   expect(logs.closed).toEqual(1);
 });
 
+it("should follow only the last lines of a log if told a tail", () => {
+  const logs = fakeLogStream();
+  const factory = createHttpFactory(SERVER, stubServer([]).fetch, noEvents(), logs.open);
+
+  factory.followLog("todo-cli", "add-tags", "20261201T101500Z-planning.jsonl", listenerOf([]), 50);
+  factory.followLog("todo-cli", "add-tags", "20261201T101500Z-planning.jsonl", listenerOf([]));
+
+  expect(logs.opened).toEqual([
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?follow=true&name=20261201T101500Z-planning.jsonl&tail=50",
+    "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/logs?follow=true&name=20261201T101500Z-planning.jsonl",
+  ]);
+});
+
+it("should read the activity of a project", async () => {
+  const entry = { task: "add-tags", title: "Add tags", entry: { kind: "history", at: "2026-12-01T10:15:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog", note: null } };
+  const server = stubServer([answer(200, { entries: [entry] })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const activity = await factory.activity("todo-cli");
+
+  expect(activity).toEqual([entry]);
+  expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/activity", body: undefined }]);
+});
+
+it("should ask for the activity before a time and up to a limit", async () => {
+  const server = stubServer([answer(200, { entries: [] })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  await factory.activity("todo-cli", { before: "2026-12-01T10:15:00Z", limit: 20 });
+
+  expect(server.requests.map((request) => request.url)).toEqual([
+    "http://lab:7777/api/v1/projects/todo-cli/activity?before=2026-12-01T10%3A15%3A00Z&limit=20",
+  ]);
+});
+
 it("should fail and close when the log stream errors", async () => {
   const logs = fakeLogStream();
   const server = stubServer([answer(404, { error: "log 'gone.jsonl' not found for task 'add-tags'", code: "log-not-found" })]);

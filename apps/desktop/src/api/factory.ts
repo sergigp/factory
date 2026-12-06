@@ -88,6 +88,12 @@ export interface Task {
   readonly comments_waiting?: number;
   /** The task this one follows up, by slug. */
   readonly follow_up_of?: string;
+  /** The pull request as the factory last read it. Null until it did; absent from older servers. */
+  pull_request_status?: PullRequestStatus | null;
+  /** What the branch changes against its base. Only a task's detail has it; null without a worktree. */
+  changes?: BranchChanges | null;
+  /** The name of the log of the session at work on the task; null when none. */
+  current_log?: string | null;
 }
 
 /** Whether a task's pull request merges alone or needs a person, and why. */
@@ -222,11 +228,41 @@ export type TimelineEntry =
   | { kind: "gate"; at: string; phase: Phase; passed: boolean; checks: GateCheck[] }
   | { kind: "run-failed"; at: string; phase: Phase; message: string };
 
+/** What a task's pull request checks say: one CI check and its result. */
+export type CheckResult = "passed" | "failed" | "pending" | "skipped";
+
+/** A task's pull request as the factory last read it. */
+export interface PullRequestStatus {
+  state: "open" | "merged" | "closed";
+  review: "none" | "approved" | "changes-requested";
+  /** The branch has every commit of its base. */
+  up_to_date: boolean;
+  checks: { name: string; result: CheckResult }[];
+}
+
+/** What a task's branch changes against its base. */
+export interface BranchChanges {
+  files: number;
+  insertions: number;
+  deletions: number;
+}
+
+/** One entry of a project's activity: a timeline entry and its task. */
+export interface ActivityEntry {
+  task: string;
+  title: string | null;
+  entry: TimelineEntry;
+}
+
 /** What the server's scheduler is doing: the tasks at work and the ones
  * that wait for an agent, in the order they will be started. */
 export interface SchedulerStatus {
-  running: { project: string; task: string }[];
-  queue: { project: string; task: string; paused: boolean; problem: string | null }[];
+  /** How many agents the scheduler starts at once. */
+  max_agents: number;
+  /** The tasks at work, each with the name of the log its session writes; null between two sessions. */
+  running: { project: string; task: string; log: string | null }[];
+  /** `waiting_since` is the last time the task changed, as RFC 3339. */
+  queue: { project: string; task: string; waiting_since: string; paused: boolean; problem: string | null }[];
   /** Until when no agent starts: Claude's usage limit was reached. Null when it was not. */
   usage_limit_resets_at: string | null;
   /** Claude's five-hour usage as the agents' logs last said it. Absent from older servers. */
@@ -316,9 +352,13 @@ export interface Factory {
   /** What an agent session wrote, by the name of its log. */
   log(project: string, slug: string, name: string): Promise<string>;
   /** Follows an agent session's log by the name of its log: every line
-   * written so far, then each new one, until the session ends. Returns how
-   * to stop. */
-  followLog(project: string, slug: string, name: string, listener: LogListener): () => void;
+   * written so far, then each new one, until the session ends. With `tail`,
+   * only the last `tail` lines written so far come first. Returns how to
+   * stop. */
+  followLog(project: string, slug: string, name: string, listener: LogListener, tail?: number): () => void;
+  /** The project's activity, newest first: only entries before a time,
+   * at most `limit` of them. */
+  activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityEntry[]>;
   /** What happened to a task and what the factory did with it, oldest
    * first. */
   timeline(project: string, slug: string): Promise<TimelineEntry[]>;

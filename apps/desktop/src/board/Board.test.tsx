@@ -78,7 +78,7 @@ it("should show no task counts in the top bar", async () => {
 
 it("should show the agents first, then the usage, the queue, the project menu and the actions", async () => {
   theFake().setScheduler({
-    running: [],
+    max_agents: 2, running: [],
     queue: [],
     usage_limit_resets_at: null,
     claude_usage: { percent: 64, resets_at: new Date(Date.now() + 2 * 3_600_000).toISOString() },
@@ -140,7 +140,7 @@ it("should show the Claude usage in the top bar", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 4, 15, 20));
   theFake().setScheduler({
-    running: [],
+    max_agents: 2, running: [],
     queue: [],
     usage_limit_resets_at: null,
     claude_usage: { percent: 64, resets_at: new Date(2026, 11, 4, 18, 0).toISOString() },
@@ -158,7 +158,7 @@ it("should not show the Claude usage once it has reset", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 4, 18, 1));
   theFake().setScheduler({
-    running: [],
+    max_agents: 2, running: [],
     queue: [],
     usage_limit_resets_at: null,
     claude_usage: { percent: 64, resets_at: new Date(2026, 11, 4, 18, 0).toISOString() },
@@ -174,11 +174,11 @@ it("should not show the Claude usage once it has reset", async () => {
 
 it("should show how many tasks wait in the queue on the queue button", async () => {
   theFake().setScheduler({
-    running: [],
+    max_agents: 2, running: [],
     queue: [
-      { project: "todo-cli", task: "json-output", paused: false, problem: null },
-      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
-      { project: "todo-cli", task: "config-file", paused: true, problem: null },
+      { project: "todo-cli", task: "json-output", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
+      { project: "todo-cli", task: "config-file", waiting_since: "2026-12-04T10:00:00Z", paused: true, problem: null },
     ],
     usage_limit_resets_at: null,
   });
@@ -355,12 +355,13 @@ it("should show a queued card's place from the scheduler", async () => {
     ),
   };
   theFake().setScheduler({
-    running: [],
+    max_agents: 2, running: [],
     queue: [
-      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
       {
         project: "todo-cli",
         task: "export-list-as-json",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
         problem: null,
       },

@@ -45,6 +45,23 @@ pub async fn config(
         .map(Json)
 }
 
+/// `GET /projects/{p}/activity`: what happened to the project's tasks,
+/// newest first.
+pub async fn activity(
+    State(factory): State<Factory>,
+    Segments(project): Segments<String>,
+    Params(query): Params<RequestQuery>,
+) -> Result<Json<Reply>, HttpError> {
+    let project = selector(project, &query)?;
+    let activity = Query::Activity {
+        before: query.before,
+        limit: query.limit,
+    };
+    run_blocking(move || factory.query(&project, activity))
+        .await
+        .map(Json)
+}
+
 /// `GET /tasks`: the tasks of every project, each with the problem the
 /// scheduler recorded for it and whether its title is being made.
 pub async fn board(

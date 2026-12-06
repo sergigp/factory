@@ -9,6 +9,8 @@ const AGENT_MS = 6000;
 /** How long the fake factory takes to answer, so loading states are seen. */
 const ANSWER_MS = 150;
 const CHECKS_MS = 1500;
+/** How many agents the fake's scheduler starts at once. */
+const MAX_AGENTS = 2;
 /** How long the fake takes between two lines of a log it sends. */
 const LINE_MS = 40;
 /** How long until somebody merges a pull request opened in this session.
@@ -172,10 +174,19 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
   const workedOutScheduler = (): SchedulerStatus => {
     const tasks = projects.flatMap((project) => project.tasks.map((fake) => ({ project: project.name, fake })));
     return {
-      running: tasks.filter(({ fake }) => fake.task.agent_running).map(({ project, fake }) => ({ project, task: fake.task.slug })),
+      max_agents: MAX_AGENTS,
+      running: tasks
+        .filter(({ fake }) => fake.task.agent_running)
+        .map(({ project, fake }) => ({ project, task: fake.task.slug, log: fakeTask.currentLogOf(fake) })),
       queue: tasks
         .filter(({ fake }) => fake.task.waits_on === "agent" && !fake.task.agent_running)
-        .map(({ project, fake }) => ({ project, task: fake.task.slug, paused: false, problem: fakeTask.problemOf(fake) })),
+        .map(({ project, fake }) => ({
+          project,
+          task: fake.task.slug,
+          waiting_since: fake.task.updated_at,
+          paused: false,
+          problem: fakeTask.problemOf(fake),
+        })),
       usage_limit_resets_at: null,
       claude_usage: null,
     };
@@ -267,7 +278,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         }
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
       }),
-    followLog: (project, slug, name, listener) => {
+    followLog: (project, slug, name, listener, tail) => {
       const started = generation;
       const key = logKey(project, slug, name);
       let timer: ReturnType<typeof setTimeout>;
@@ -293,7 +304,10 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           if (refusal) {
             throw refusal;
           }
-          send([...fakeTask.logOf(find(project, slug), name), ...(written.get(key) ?? [])]);
+          const lines = fakeTask.logOf(find(project, slug), name);
+          // Only the lines written so far are cut by a tail.
+          const sofar = [...lines, ...(written.get(key) ?? [])];
+          send(tail === undefined ? sofar : sofar.slice(Math.max(0, sofar.length - tail)));
         } catch (error) {
           listener.fail(error instanceof Error ? error.message : String(error));
         }
@@ -304,6 +318,16 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       };
     },
     timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
+    activity: (project, page) =>
+      answerLater("activity", () => {
+        const before = page?.before === undefined ? Infinity : Date.parse(page.before);
+        const tasks = projects.find((candidate) => candidate.name === project)?.tasks ?? [];
+        return tasks
+          .flatMap(fakeTask.activityOf)
+          .filter((activity) => Date.parse(activity.entry.at) < before)
+          .sort((a, b) => Date.parse(b.entry.at) - Date.parse(a.entry.at) || a.task.localeCompare(b.task))
+          .slice(0, page?.limit ?? 50);
+      }),
     scheduler: () => answerLater("scheduler", schedulerStatus),
     moveInQueue: (project, task, position) =>
       answerLater("moveInQueue", () => {

@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 
 use super::checks_state::ChecksState;
+use super::ci_check::CiCheck;
 use super::mergeability::Mergeability;
 use super::pull_request::PullRequest;
 use super::review_decision::ReviewDecision;
@@ -21,4 +22,6 @@ pub struct PullRequestReview {
     pub decisions: Vec<ReviewDecision>,
     /// Observed: no outcome, round or `from_factory`.
     pub comments: Vec<ReviewComment>,
+    /// Each check of the head, in GitHub's order.
+    pub check_runs: Vec<CiCheck>,
 }

@@ -1,6 +1,7 @@
 import {
   REFUSAL_CODES,
   Refusal,
+  type ActivityEntry,
   type AgentSession,
   type Answer,
   type Comment,
@@ -130,9 +131,10 @@ export function createHttpFactory(
     run: (project, slug) => act(project, slug, "run"),
     gate: async (project, slug) => (await get<{ checks: GateCheck[] }>(ofTask(project, slug, "/gate"))).checks,
     log: readLog,
-    followLog: (project, slug, name, listener) => {
+    followLog: (project, slug, name, listener, tail) => {
       const route = ofTask(project, slug, "/logs");
-      const stream = openLog(urlOf(address, { ...route, query: { ...route.query, follow: "true", name } }));
+      const query = { ...route.query, follow: "true", name, ...(tail === undefined ? {} : { tail: String(tail) }) };
+      const stream = openLog(urlOf(address, { ...route, query }));
       let following = true;
       const stop = () => {
         following = false;
@@ -156,6 +158,15 @@ export function createHttpFactory(
           stop();
         }
       };
+    },
+    activity: async (project, page) => {
+      const route = ofProject(project, "/activity");
+      const query = {
+        ...route.query,
+        ...(page?.before === undefined ? {} : { before: page.before }),
+        ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
+      };
+      return (await get<{ entries: ActivityEntry[] }>({ ...route, query })).entries;
     },
     timeline: async (project, slug) =>
       (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,

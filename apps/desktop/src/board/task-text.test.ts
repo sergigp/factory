@@ -36,8 +36,8 @@ const NOW = new Date("2026-12-04T12:00:00Z");
 const RESETS_TODAY = new Date(2026, 11, 4, 19, 30).toISOString();
 
 it("should name the queue button with how many tasks wait, or alone when unknown", () => {
-  const waiting = (task: string): SchedulerStatus["queue"][number] => ({ project: "todo-cli", task, paused: false, problem: null });
-  const status = (queue: SchedulerStatus["queue"]): SchedulerStatus => ({ running: [], queue, usage_limit_resets_at: null });
+  const waiting = (task: string): SchedulerStatus["queue"][number] => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null });
+  const status = (queue: SchedulerStatus["queue"]): SchedulerStatus => ({ max_agents: 2, running: [], queue, usage_limit_resets_at: null });
 
   expect([queueLabel(null), queueLabel(status([])), queueLabel(status([waiting("a-first"), waiting("b-second")]))]).toEqual([
     "Queue",
@@ -195,7 +195,7 @@ it("should add the phase time to an agent's status line", () => {
 
 it("should leave the times out if they are not valid times", () => {
   const status: SchedulerStatus = {
-    running: [{ project: "todo-cli", task: "a-task" }],
+    max_agents: 2, running: [{ project: "todo-cli", task: "a-task", log: null }],
     queue: [],
     usage_limit_resets_at: null,
   };
@@ -217,21 +217,23 @@ it("should leave the times out if they are not valid times", () => {
 
 it("should say a queued task's place in the queue", () => {
   const status: SchedulerStatus = {
-    running: [],
+    max_agents: 2, running: [],
     queue: [
       {
         project: "todo-cli",
         task: "add-due-dates",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
         problem: null,
       },
       {
         project: "todo-cli",
         task: "export-json",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
         problem: null,
       },
-      { project: "yarrtube", task: "fix-dates", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
     ],
     usage_limit_resets_at: null,
   };
@@ -248,10 +250,10 @@ it("should say a queued task's place in the queue", () => {
 
 it("should say a queued task in the neutral tone", () => {
   const status: SchedulerStatus = {
-    running: [],
+    max_agents: 2, running: [],
     queue: [
-      { project: "todo-cli", task: "add-due-dates", paused: false, problem: null },
-      { project: "todo-cli", task: "export-json", paused: false, problem: null },
+      { project: "todo-cli", task: "add-due-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
+      { project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
     ],
     usage_limit_resets_at: null,
   };
@@ -285,9 +287,9 @@ it("should tone the side's box by whose move it is", () => {
 
 it("should say a paused task waits for the scheduler", () => {
   const status: SchedulerStatus = {
-    running: [],
+    max_agents: 2, running: [],
     queue: [
-      { project: "todo-cli", task: "export-json", paused: true, problem: null },
+      { project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: true, problem: null },
     ],
     usage_limit_resets_at: null,
   };
@@ -304,8 +306,8 @@ it("should say a paused task waits for the scheduler", () => {
 
 it("should say a task waits for the usage limit to reset", () => {
   const status: SchedulerStatus = {
-    running: [],
-    queue: [{ project: "todo-cli", task: "export-json", paused: false, problem: null }],
+    max_agents: 2, running: [],
+    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null }],
     usage_limit_resets_at: RESETS_TODAY,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
@@ -322,8 +324,8 @@ it("should say a task waits for the usage limit to reset", () => {
 
 it("should say a paused task waits for the scheduler while the usage limit holds", () => {
   const status: SchedulerStatus = {
-    running: [],
-    queue: [{ project: "todo-cli", task: "export-json", paused: true, problem: null }],
+    max_agents: 2, running: [],
+    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: true, problem: null }],
     usage_limit_resets_at: RESETS_TODAY,
   };
 
@@ -332,11 +334,12 @@ it("should say a paused task waits for the scheduler while the usage limit holds
 
 it("should leave a queued task with a problem idle and waiting on you", () => {
   const status: SchedulerStatus = {
-    running: [],
+    max_agents: 2, running: [],
     queue: [
       {
         project: "todo-cli",
         task: "export-json",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
         problem: "task 'export-json' has no worktree to work in",
       },
@@ -364,17 +367,19 @@ it("should leave a queued task with a problem idle and waiting on you", () => {
 
 it("should not count a queued or paused task as waiting on you, unless the scheduler is not known", () => {
   const status: SchedulerStatus = {
-    running: [],
+    max_agents: 2, running: [],
     queue: [
       {
         project: "todo-cli",
         task: "export-json",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
         problem: null,
       },
       {
         project: "todo-cli",
         task: "shell-completions",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: true,
         problem: null,
       },
@@ -603,11 +608,12 @@ it("should say a running session is running for its elapsed time", () => {
 
 it("should say why no agent started from the scheduler", () => {
   const status: SchedulerStatus = {
-    running: [{ project: "todo-cli", task: "add-tags" }],
+    max_agents: 2, running: [{ project: "todo-cli", task: "add-tags", log: null }],
     queue: [
       {
         project: "todo-cli",
         task: "add-due-dates",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
         problem:
           "cannot run 'add-due-dates': no playbook declared for planning",
@@ -615,12 +621,14 @@ it("should say why no agent started from the scheduler", () => {
       {
         project: "todo-cli",
         task: "export-json",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
         problem: null,
       },
       {
         project: "todo-cli",
         task: "shell-completions",
+        waiting_since: "2026-12-04T10:00:00Z",
         paused: true,
         problem: null,
       },
@@ -650,8 +658,8 @@ it("should say why no agent started from the scheduler", () => {
 
 it("should say in the scheduler line that the task waits for the usage limit", () => {
   const status: SchedulerStatus = {
-    running: [],
-    queue: [{ project: "todo-cli", task: "export-json", paused: false, problem: null }],
+    max_agents: 2, running: [],
+    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null }],
     usage_limit_resets_at: RESETS_TODAY,
   };
 

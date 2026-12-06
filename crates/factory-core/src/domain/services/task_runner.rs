@@ -416,6 +416,7 @@ mod tests {
     use crate::domain::pull_request::pull_request::PullRequest;
     use crate::domain::pull_request::pull_request_review::PullRequestReview;
     use crate::domain::pull_request::pull_request_state::PullRequestState;
+    use crate::domain::pull_request::pull_request_status::PullRequestStatus;
     use crate::domain::review_comment::comment_author::CommentAuthor;
     use crate::domain::review_comment::comment_id::CommentId;
     use crate::domain::review_comment::comment_outcome::CommentOutcome;
@@ -499,6 +500,10 @@ mod tests {
         };
         let watched = Task {
             waiting_for: Some(ReviewWait::Checks),
+            pull_request_status: Some(PullRequestStatus::of(&PullRequestReview {
+                checks: ChecksState::Pending,
+                ..some_review()
+            })),
             ..published
                 .clone()
                 .with_route(never_merges_alone(), clock().now())

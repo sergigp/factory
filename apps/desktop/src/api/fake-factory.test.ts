@@ -114,6 +114,56 @@ it("should follow a fake log line by line, then end", async () => {
   expect(heard).toEqual(["system", "assistant", "user", "assistant", "user", "assistant", "result", "end"]);
 });
 
+it("should follow only the last lines of a fake log if told a tail", async () => {
+  const factory = createFakeFactory(() => NOW);
+  const heard: string[] = [];
+  factory.followLog(
+    "todo-cli",
+    "shell-completions",
+    "20261201T115800Z-building.jsonl",
+    {
+      line: (text) => heard.push((JSON.parse(text) as { type: string }).type),
+      end: () => heard.push("end"),
+      fail: (message) => heard.push(`fail ${message}`),
+    },
+    2,
+  );
+
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(heard).toEqual(["assistant", "result", "end"]);
+});
+
+it("should give a running fake task its current log", async () => {
+  const factory = createFakeFactory(() => NOW);
+  const log = async () => (await find(factory, "archive-done-todos", "todo-cli")).current_log;
+
+  const before = await log();
+  void factory.plan("todo-cli", "archive-done-todos");
+  await vi.advanceTimersByTimeAsync(200);
+  const working = await log();
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+  const after = await log();
+
+  expect([before, working, after]).toEqual([null, expect.stringMatching(/-planning\.jsonl$/), null]);
+});
+
+it("should list the fake activity of a project newest first", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const all = await settled(factory.activity("todo-cli"));
+  const newest = all[0].entry.at;
+  const older = await settled(factory.activity("todo-cli", { before: newest, limit: 2 }));
+
+  expect([
+    all.length > 2,
+    all.map((each) => Date.parse(each.entry.at)).every((at, index, times) => index === 0 || times[index - 1] >= at),
+    new Set(all.map((each) => each.task)).size > 1,
+    older.length,
+    older.every((each) => Date.parse(each.entry.at) < Date.parse(newest)),
+  ]).toEqual([true, true, true, 2, true]);
+});
+
 it("should end a followed log when its fake session finishes", async () => {
   const factory = createFakeFactory(() => NOW);
   const heard: string[] = [];
@@ -144,8 +194,8 @@ it("should give a building task its progress from its task list", async () => {
 it("should move a task in the queue", async () => {
   const factory = createFakeFactory(() => NOW);
   factory.setScheduler({
-    running: [],
-    queue: ["a-first", "b-second", "c-third"].map((task) => ({ project: "todo-cli", task, paused: false, problem: null })),
+    max_agents: 2, running: [],
+    queue: ["a-first", "b-second", "c-third"].map((task) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null })),
     usage_limit_resets_at: null,
   });
 

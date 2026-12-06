@@ -8,7 +8,7 @@ import { QueueDialog } from "./QueueDialog";
 
 it("should list the tasks at work and the queue in order, each with its project", async () => {
   theFake().setScheduler({
-    running: [{ project: "todo-cli", task: "export-list-as-json" }],
+    max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }],
     queue: [queued("todo-cli", "add-due-dates"), queued("yarrtube", "retry-failed-downloads"), queued("api", "fix-login")],
     usage_limit_resets_at: null,
   });
@@ -35,7 +35,7 @@ it("should list the tasks at work and the queue in order, each with its project"
 
 it("should say which queued tasks are paused or could not start", async () => {
   theFake().setScheduler({
-    running: [],
+    max_agents: 2, running: [],
     queue: [
       queued("todo-cli", "add-due-dates", { paused: true }),
       queued("yarrtube", "retry-failed-downloads", { problem: "task 'retry-failed-downloads' has no worktree to work in" }),
@@ -51,7 +51,7 @@ it("should say which queued tasks are paused or could not start", async () => {
 });
 
 it("should say no task waits if the queue is empty", async () => {
-  theFake().setScheduler({ running: [], queue: [], usage_limit_resets_at: null });
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null });
   renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
 
   const dialog = screen.getByRole("dialog", { name: "Queue" });
@@ -139,14 +139,14 @@ it("should show the refusal and keep the order if a move is refused", async () =
 
 function threeQueued(): SchedulerStatus {
   return {
-    running: [],
+    max_agents: 2, running: [],
     queue: [queued("todo-cli", "a-first"), queued("todo-cli", "b-second"), queued("todo-cli", "c-third")],
     usage_limit_resets_at: null,
   };
 }
 
 function queued(project: string, task: string, more: Partial<SchedulerStatus["queue"][number]> = {}): SchedulerStatus["queue"][number] {
-  return { project, task, paused: false, problem: null, ...more };
+  return { project, task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null, ...more };
 }
 
 async function allProjects(): Promise<ProjectBoard[]> {

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::task::errors::{CANCEL_REMEDY, TaskError};
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -57,20 +58,37 @@ impl TaskCancellerApi for TaskCanceller {
         let task = self.finder.find(slug)?;
         let had_worktree = task.phase.has_worktree();
         let cancelled = task.cancel(self.clock.now())?;
-        if had_worktree {
-            self.ensure_nothing_is_lost(slug, discard_work)?;
-            let open_pull_request = self.open_pull_request(slug)?;
-            self.worktrees.detach(slug)?;
-            if let Some(pull_request) = open_pull_request {
-                self.pull_requests.close(&pull_request)?;
-            }
-        }
+        let cancelled = if had_worktree {
+            self.leave_worktree(slug, discard_work, cancelled)?
+        } else {
+            cancelled
+        };
         self.tasks.save(&cancelled)?;
         Ok(cancelled)
     }
 }
 
 impl TaskCanceller {
+    /// Removes the worktree, then closes the open pull request; the task
+    /// then shows it closed.
+    fn leave_worktree(
+        &self,
+        slug: &TaskSlug,
+        discard_work: bool,
+        cancelled: Task,
+    ) -> Result<Task, TaskError> {
+        self.ensure_nothing_is_lost(slug, discard_work)?;
+        let open_pull_request = self.open_pull_request(slug)?;
+        self.worktrees.detach(slug)?;
+        match open_pull_request {
+            Some(pull_request) => {
+                self.pull_requests.close(&pull_request)?;
+                Ok(cancelled.with_pull_request_state(PullRequestState::Closed))
+            }
+            None => Ok(cancelled),
+        }
+    }
+
     fn ensure_nothing_is_lost(&self, slug: &TaskSlug, discard_work: bool) -> Result<(), TaskError> {
         if discard_work {
             return Ok(());

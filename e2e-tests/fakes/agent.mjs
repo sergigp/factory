@@ -11,7 +11,7 @@
 // `$E2E_STATE/agent.log`.
 
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 
 const STATE = process.env.E2E_STATE
@@ -209,6 +209,18 @@ const behaviours = {
 for (const phaseBehaviours of Object.values(behaviours)) {
   phaseBehaviours['usage-limit'] = usageLimit
 }
+// Any phase: prints a Read and a Bash tool call, as a real agent's stream-json
+// does, holds until the test releases it, then does the phase's work.
+for (const [name, phaseBehaviours] of Object.entries(behaviours)) {
+  phaseBehaviours['tools-and-hold'] = () => {
+    printToolCalls([
+      { name: 'Read', input: { file_path: 'src/todo.rs' } },
+      { name: 'Bash', input: { command: 'cargo test' } },
+    ])
+    hold(phase)
+    behaviours[name][DEFAULTS[name]]()
+  }
+}
 const DEFAULTS = { planning: 'plan', building: 'build', verification: 'verify', publishing: 'publish', revise: 'revise' }
 
 log(`started ${phase} ${slug}`)
@@ -279,6 +291,19 @@ function printUsage(utilization, resetsAt) {
     session_id: 'e2e',
   }
   process.stdout.write(`${JSON.stringify(event)}\n`)
+}
+
+// Prints one assistant message with a tool call for each of \`calls\`, as
+// Claude Code's stream-json does.
+function printToolCalls(calls) {
+  calls.forEach((call, index) => {
+    const line = {
+      type: 'assistant',
+      message: { role: 'assistant', content: [{ type: 'tool_use', id: `e2e-${index}`, ...call }] },
+      session_id: 'e2e',
+    }
+    writeSync(1, `${JSON.stringify(line)}\n`)
+  })
 }
 
 // Writes the plan, with the answers it was given and \`extra\` after them, and
