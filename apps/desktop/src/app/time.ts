@@ -108,3 +108,22 @@ export function lasted(seconds: number): string {
   }
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 }
+
+/** "Wed 22:00": the weekday and the time of day, 24-hour, en-GB. */
+export function weekdayTime(iso: string): string {
+  const at = new Date(iso);
+  const day = at.toLocaleDateString("en-GB", { weekday: "short" });
+  return `${day} ${timeOfDay(iso)}`;
+}
+
+/** How long until `iso`: "42m" under an hour, "4h 0m" under a day, "3d 8h" otherwise; "0m" once it has passed. */
+export function untilText(iso: string, now: Date): string {
+  const minutes = Math.max(0, Math.floor((new Date(iso).getTime() - now.getTime()) / 60_000));
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  if (minutes < 24 * 60) {
+    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+  return `${Math.floor(minutes / (24 * 60))}d ${Math.floor(minutes / 60) % 24}h`;
+}

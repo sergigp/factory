@@ -1,9 +1,9 @@
-import type { ClaudeUsage, ProjectBoard, SchedulerStatus } from "../api/factory";
+import type { ProjectBoard, SchedulerStatus } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { countsText, type BoardCounts } from "./board-sections";
 import { ProjectMenu } from "./ProjectMenu";
-import { agentsAtWork, claudeUsageText } from "./task-text";
+import { agentsAtWork } from "./task-text";
 
 interface Props {
   projects: ProjectBoard[];
@@ -24,7 +24,6 @@ export function TopBar({ projects, project, counts, scheduler, onProject }: Prop
         <span className="muted">· {rest}</span>
       </p>
       <AgentsAtWork projects={projects} current={project.name} />
-      <ClaudeUsageLabel usage={scheduler?.claude_usage} />
       <span className="grow" />
       <ProjectMenu projects={projects} current={project.name} scheduler={scheduler} onSelect={onProject} />
       <button type="button" className="link muted" onClick={() => app.show({ name: "settings" })}>
@@ -49,10 +48,4 @@ function AgentsAtWork({ projects, current }: { projects: ProjectBoard[]; current
       {agents.length === 0 ? <li>No agent at work</li> : agents.map((agent) => <li key={agent}>{agent}</li>)}
     </ul>
   );
-}
-
-/** "Claude usage: <n>% · resets <time>" while known and not reset; nothing otherwise. */
-function ClaudeUsageLabel({ usage }: { usage: ClaudeUsage | null | undefined }) {
-  const text = claudeUsageText(usage, useNow());
-  return text === undefined ? null : <span className="muted">{text}</span>;
 }

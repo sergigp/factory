@@ -287,9 +287,11 @@ export function seedProjects(now: Date): FakeProject[] {
     closed("log-rotation", "Rotate the server logs daily.", days(4)),
   ];
 
+  /** The tasks numbered 1, 2, 3… in the order given, as a project's server numbers them. */
+  const numbered = (tasks: FakeTask[]): FakeTask[] => tasks.map((fake, index) => ({ ...fake, task: { ...fake.task, number: index + 1 } }));
   return [
-    { name: "todo-cli", repository: "~/dev/personal/todo-cli", tasks: todoCli },
-    { name: "yarrtube", repository: "~/dev/personal/yarrtube", tasks: yarrtube },
+    { name: "todo-cli", repository: "~/dev/personal/todo-cli", tasks: numbered(todoCli) },
+    { name: "yarrtube", repository: "~/dev/personal/yarrtube", tasks: numbered(yarrtube) },
     { name: "dotfiles", repository: "~/dotfiles", tasks: [] },
   ];
 }
@@ -426,6 +428,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
     audited: false,
     ...extra,
     task: {
+      number: null,
       title: null,
       title_pending: false,
       blocked: null,

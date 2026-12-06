@@ -336,7 +336,7 @@ After each of them the server goes on by itself: it starts the agents again, or 
       <slug>.lock, <slug>.run.lock     the two locks
       _creation.lock                   held by add, while the task does not exist yet
       <slug>/
-        task.json                      phase, blocked, rounds, history; title, once the server's title agent made one (optional: a record without it is untitled)
+        task.json                      phase, blocked, rounds, history; number (the task's short number in its project, given when it is added, or at server start to records stored without one); title, once the server's title agent made one (optional: a record without it is untitled)
         questions.json                 what the task asked, and your answers
         findings.json                  what verification found
         comments.json                  the pull request's comments, and their outcomes

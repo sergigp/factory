@@ -42,7 +42,7 @@ it("should head the task with its title and keep the description as tooltip", as
 
   await openTask(user, "Due dates and overdue filter");
 
-  expect([screen.getByTitle(DUE_DATES).textContent, screen.getByText(DUE_DATES, { selector: "p" })]).toEqual(["Due dates and overdue filter", expect.anything()]);
+  expect([screen.getByTitle(DUE_DATES).textContent, screen.getByText(DUE_DATES, { selector: "p" })]).toEqual([expect.stringMatching(/^#\d+ Due dates and overdue filter$/), expect.anything()]);
 });
 
 it("should walk through what waits on you", async () => {
@@ -683,3 +683,13 @@ function image(name: string): File {
 function emptyProject(): ProjectBoard {
   return { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
 }
+
+it("should show the task's number in the header", async () => {
+  const user = await renderApp();
+  const due = await boardTask("add-due-dates");
+
+  await openTask(user, DUE_DATES);
+
+  expect(screen.getByTitle(DUE_DATES).textContent).toBe(`#${due.number} ${DUE_DATES.replace(/\.$/, "")}.`.replace(/\.\.$/, "."));
+  expect(due.number).not.toBeNull();
+});

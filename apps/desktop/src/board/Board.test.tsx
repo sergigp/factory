@@ -38,7 +38,7 @@ it("should put each task in the section that takes it", async () => {
   await screen.findByRole("region", { name: "Queue" });
 
   const bySection = Object.fromEntries(
-    REGIONS.map((name) => [name, within(screen.getByRole("region", { name })).queryAllByRole("button").filter((button) => button.classList.contains("card-title")).map((button) => button.textContent)]),
+    REGIONS.map((name) => [name, within(screen.getByRole("region", { name })).queryAllByRole("button").filter((button) => button.classList.contains("card-title")).map((button) => button.textContent?.replace(/^#\d+ /, ""))]),
   );
 
   expect(bySection).toEqual({
@@ -99,10 +99,9 @@ it("should show the counts in the top bar", async () => {
   expect(bar).toHaveTextContent("6 need you· 2 agents running · 3 pull requests open · 2 queued · 2 done today");
 });
 
-it("should show the agents at work and the Claude usage in the top bar", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 11, 4, 15, 20));
-  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: { percent: 64, resets_at: new Date(2026, 11, 4, 18, 0).toISOString() } });
+const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
+
+it("should show the agents at work in the top bar", async () => {
   const todo = await boardProject("todo-cli");
   const project: ProjectBoard = {
     ...todo,
@@ -112,13 +111,96 @@ it("should show the agents at work and the Claude usage in the top bar", async (
   renderInApp(<Board projects={[project, yarrtube]} project={project} onProject={() => undefined} />);
 
   const bar = screen.getByRole("banner");
-  await waitFor(() => expect(within(bar).queryByText(/^Claude usage/)).not.toBeNull());
-  const usage = within(bar).queryByText(/^Claude usage/)?.textContent;
-  vi.useRealTimers();
-  expect([usage, within(within(bar).getByRole("list", { name: "Agents at work" })).getAllByRole("listitem").map((item) => item.textContent)]).toEqual([
-    "Claude usage: 64% · resets 18:00",
-    ["Queue fix · building · 12 min", "yarrtube: Fix dates · planning · 3 min"],
+
+  expect(within(within(bar).getByRole("list", { name: "Agents at work" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Queue fix · building · 12 min",
+    "yarrtube: Fix dates · planning · 3 min",
   ]);
+});
+
+it("should not show the claude usage in the top bar", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 6, 14, 0));
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: { as_of: at(6, 13, 56), five_hour: { percent: 64, resets_at: at(6, 18), status: "allowed" }, seven_day: null } });
+  const todo = await boardProject("todo-cli");
+  renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
+
+  await screen.findByRole("region", { name: "Claude usage" });
+  vi.useRealTimers();
+
+  expect(within(screen.getByRole("banner")).queryByText(/Claude usage/)).toBeNull();
+});
+
+it("should show both claude usage windows above the activity", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 6, 14, 0));
+  theFake().setScheduler({
+    max_agents: 2,
+    running: [],
+    queue: [],
+    usage_limit_resets_at: null,
+    claude_usage: {
+      as_of: at(6, 13, 56),
+      five_hour: { percent: 26, resets_at: at(6, 18), status: "allowed" },
+      seven_day: { percent: 45, resets_at: at(9, 22), status: "allowed" },
+    },
+  });
+  const todo = await boardProject("todo-cli");
+  renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
+
+  const usage = await screen.findByRole("region", { name: "Claude usage" });
+  await waitFor(() => expect(usage).toHaveTextContent("26%"));
+  vi.useRealTimers();
+
+  expect(usage).toHaveTextContent("as of 13:56");
+  expect(usage).toHaveTextContent("5-hour window26%resets 18:00 · in 4h 0m");
+  expect(usage).toHaveTextContent("Weekly45%resets Wed 22:00 · in 3d 8h");
+  expect(within(usage).getAllByRole("meter").map((meter) => meter.getAttribute("value"))).toEqual(["26", "45"]);
+  const activity = screen.getByRole("region", { name: "Activity" });
+  expect(usage.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("should say agents are paused when a window is at its limit", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 6, 14, 0));
+  theFake().setScheduler({
+    max_agents: 2,
+    running: [],
+    queue: [{ project: "todo-cli", task: "archive-done-todos", waiting_since: at(6, 12), paused: false, problem: null }],
+    usage_limit_resets_at: null,
+    claude_usage: { as_of: at(6, 13, 56), five_hour: { percent: 100, resets_at: at(6, 19, 30), status: "rejected" }, seven_day: null },
+  });
+  const todo = await boardProject("todo-cli");
+  renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
+
+  const usage = await screen.findByRole("region", { name: "Claude usage" });
+  await waitFor(() => expect(usage).toHaveTextContent("100%"));
+  vi.useRealTimers();
+
+  expect(usage).toHaveTextContent("5-hour limit reached. Agents paused until 19:30 · 1 queued task waits");
+  expect(usage.querySelector(".usage-limited")).not.toBeNull();
+});
+
+it("should show each task's number before its title in every section", async () => {
+  const todo = await boardProject("todo-cli");
+  renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
+
+  const titles = (await screen.findAllByRole("button", { name: /^#\d+ / })).map((button) => button.textContent ?? "");
+
+  expect(titles.length).toBeGreaterThan(5);
+  const archive = todo.tasks.find((task) => task.slug === "archive-done-todos")!;
+  expect(titles).toContain(`#${archive.number} ${archive.description.replace(/[\s,:;]+$/, "")}`);
+});
+
+it("should show the title alone if the task has no number", async () => {
+  const todo = await boardProject("todo-cli");
+  const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: null })) };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  await screen.findByRole("region", { name: "Claude usage" });
+
+  expect(screen.queryAllByRole("button", { name: /^#\d+ / })).toHaveLength(0);
+  expect(screen.getAllByRole("button", { name: /Move .* up|Move .* down|\w/ }).length).toBeGreaterThan(0);
 });
 
 it("should say no agent is at work", async () => {
@@ -199,7 +281,7 @@ it("should show a skeleton while a title is made, and the title once made", asyn
   const named = { ...project, tasks: [{ ...naming, title: "Archive done todos", title_pending: false }] };
   rerender(<Board projects={[named]} project={named} onProject={() => undefined} />);
 
-  expect(within(screen.getByRole("region", { name: "Not started" })).getByRole("button", { name: "Archive done todos" })).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Not started" })).getByRole("button", { name: /^(#\d+ )?Archive done todos$/ })).toBeInTheDocument();
   expect(within(screen.getByRole("region", { name: "Not started" })).getByRole("button", { name: "Plan" })).toBeInTheDocument();
   expect(screen.queryByText("Naming the task…")).toBeNull();
 });

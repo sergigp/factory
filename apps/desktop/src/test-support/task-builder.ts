@@ -4,6 +4,7 @@ import type { Task } from "../api/factory";
 export function aTask(overrides: Partial<Task> = {}): Task {
   return {
     slug: "a-task",
+    number: null,
     title: null,
     title_pending: false,
     description: "A task.",

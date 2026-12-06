@@ -279,16 +279,21 @@ function usageLimit() {
 }
 
 // Prints the rate limit event Claude Code prints while its usage is allowed,
-// with the five-hour window at \`utilization\`, resetting at \`resetsAt\` (seconds).
+// with the five-hour window at \`utilization\`, resetting at \`resetsAt\` (seconds), and
+// the weekly window at 45%, resetting three days later, as Claude Code prints both.
 function printUsage(utilization, resetsAt) {
   const event = {
     type: 'rate_limit_event',
     rate_limit_info: {
       status: 'allowed',
       resetsAt,
-      unifiedWindows: { five_hour: { utilization, resetsAt, status: 'allowed' } },
+      unifiedWindows: {
+        five_hour: { utilization, resetsAt, status: 'allowed' },
+        seven_day: { utilization: 0.45, resetsAt: resetsAt + 3 * 24 * 3600, status: 'allowed' },
+      },
     },
     session_id: 'e2e',
+    written_at: new Date().toISOString(),
   }
   process.stdout.write(`${JSON.stringify(event)}\n`)
 }

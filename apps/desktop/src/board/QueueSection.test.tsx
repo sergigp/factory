@@ -33,13 +33,13 @@ const THREE = () => [
 const rowsShown = () =>
   within(screen.getByRole("list", { name: "Queued tasks" }))
     .getAllByRole("listitem");
-const titles = () => rowsShown().map((row) => within(row).getAllByRole("button")[0]?.textContent);
+const titles = () => rowsShown().map((row) => within(row).getAllByRole("button")[0]?.textContent?.replace(/^#\d+ /, ""));
 const fakeOrder = async () => (await theFake().scheduler()).queue.map((each) => each.task);
 
 it("should number this project's queued tasks by their place in the whole queue", async () => {
   renderInApp(<QueueSection rows={await queueOf(THREE())} />);
 
-  expect(rowsShown().map((row) => [within(row).getByText(/^\d$/).textContent, within(row).getAllByRole("button")[0]?.textContent])).toEqual([
+  expect(rowsShown().map((row) => [within(row).getByText(/^\d$/).textContent, within(row).getAllByRole("button")[0]?.textContent?.replace(/^#\d+ /, "")])).toEqual([
     ["1", "Undo the last command, as long as nothing else changed the todo file since"],
     ["3", "Move finished todos out of the main list into an archive file."],
     ["4", "Colour output by priority: high in red, low in grey, when the terminal supports it."],

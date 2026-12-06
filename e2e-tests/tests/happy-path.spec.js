@@ -18,11 +18,15 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(dialog).toBeHidden()
 
   const notStarted = page.getByRole('region', { name: 'Not started' })
-  await expect(notStarted.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
+  await expect(notStarted.getByRole('button', { name: '#1 Add due dates to tasks' })).toBeVisible()
   await notStarted.getByRole('button', { name: 'Plan', exact: true }).click()
 
-  // The Activity column lists the task's moves.
-  await expect(page.getByRole('region', { name: 'Activity' }).getByRole('listitem').filter({ hasText: 'moved to' }).first()).toBeVisible()
+  // The Activity column lists the task's moves; a row opens its task.
+  const activityRows = page.getByRole('region', { name: 'Activity' }).getByRole('listitem')
+  await expect(activityRows.filter({ hasText: 'Moved here' }).first()).toBeVisible()
+  await activityRows.first().getByRole('button', { name: /#1 / }).click()
+  await expect(page.getByRole('region', { name: 'Not started' })).toBeHidden()
+  await page.getByRole('button', { name: 'Board' }).click()
 
   // The planner asks; the task waits on the human.
   const waiting = page.getByRole('region', { name: 'Needs you' })
@@ -48,7 +52,8 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   // request is low, so it merges alone once the factory sees it green.
   const closed = page.getByRole('region', { name: 'Done today' })
   await expect(closed.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
-  await expect(closed.getByText(/^✓ merged · PR #\d+$/)).toBeVisible()
+  await expect(closed.getByRole('listitem')).toContainText(/merged · PR #\d+ ↗/)
+  await expect(closed.getByRole('link', { name: /^PR #\d+ ↗$/ })).toBeVisible()
   await expect(waiting).toBeHidden()
   const pull = factory.pullRequest('add-due-dates')
   expect(pull).toMatchObject({ state: 'MERGED', title: 'Add due dates to tasks', merged_with: 'squash', labels: ['route:auto'] })

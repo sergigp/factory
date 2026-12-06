@@ -1,6 +1,6 @@
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { isTitlePending, taskHeading } from "./task-text";
+import { isTitlePending, numberedHeading } from "./task-text";
 
 /** The title button opening the task, or the "Naming the task…" skeleton. */
 export function TaskTitle({ task }: { task: Task }) {
@@ -15,7 +15,7 @@ export function TaskTitle({ task }: { task: Task }) {
   }
   return (
     <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug })}>
-      {taskHeading(task)}
+      {numberedHeading(task)}
     </button>
   );
 }

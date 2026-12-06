@@ -64,7 +64,7 @@ const AGENT_SECONDS = 6;
 const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
 
-export function createTask(description: string, slug: string | null, taken: string[], now: Date): FakeTask {
+export function createTask(description: string, slug: string | null, taken: string[], now: Date, number: number | null = null): FakeTask {
   const text = description.trim();
   if (text === "") {
     throw new Refusal("a task needs a description");
@@ -78,6 +78,7 @@ export function createTask(description: string, slug: string | null, taken: stri
   }
   const task: Task = {
     slug: name,
+    number,
     title: null,
     title_pending: false,
     description: text,
@@ -340,7 +341,7 @@ export function problemOf(fake: FakeTask): string | null {
  * says them. */
 export function activityOf(fake: FakeTask): ActivityEntry[] {
   return timelineOf(fake)
-    .map((entry) => ({ task: fake.task.slug, title: fake.task.title, entry }))
+    .map((entry) => ({ task: fake.task.slug, number: fake.task.number, title: fake.task.title, entry }))
     .reverse();
 }
 

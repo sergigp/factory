@@ -516,6 +516,7 @@ function board(tasks: Task[]): ProjectBoard {
 function task(changes: Partial<Task>): Task {
   return {
     slug: "add-tags",
+    number: null,
     title: null,
     description: "Add tags",
     phase: "planning",
