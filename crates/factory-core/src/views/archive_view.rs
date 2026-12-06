@@ -2,13 +2,13 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::micro_dollars;
+use super::micro_dollars::{self, dollars_text};
 use crate::domain::task::archive_sort::ArchiveSort;
 
 use crate::domain::task::archive::{Archive, ArchiveCounts};
 use crate::domain::task::task::Task;
 
-/// A page of the archived tasks, newest closed first.
+/// A page of the archived tasks, in the order asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArchiveView {
     pub tasks: Vec<ArchivedTaskView>,
@@ -89,9 +89,16 @@ impl ArchivedTaskView {
     }
 }
 
-/// Agent time as the list says it.
+/// Agent time as the list says it: "-" for none, "<1 m", "40 m",
+/// "3 h 10 m".
 pub fn took_text(seconds: u64) -> String {
-    "-".to_string()
+    let minutes = seconds / 60;
+    match (seconds, minutes / 60) {
+        (0, _) => "-".to_string(),
+        (1..60, _) => "<1 m".to_string(),
+        (_, 0) => format!("{minutes} m"),
+        (_, hours) => format!("{hours} h {:02} m", minutes % 60),
+    }
 }
 
 impl From<ArchiveCounts> for ArchiveCountsView {
@@ -105,8 +112,9 @@ impl From<ArchiveCounts> for ArchiveCountsView {
     }
 }
 
-/// `<YYYY-MM-DD>  <outcome:9> <PR #n or -:8> <slug>[  <title>]` per task,
-/// then `more: factory list --archived --offset <n>`; or `no archived tasks`.
+/// `<YYYY-MM-DD>  <outcome:9> <PR #n or -:8> <took:9> <cost:8> <slug>[  <title>]`
+/// per task, then `more: factory list --archived[ --sort <s>] --offset <n>`;
+/// or `no archived tasks`.
 impl fmt::Display for ArchiveView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.tasks.is_empty() {
@@ -115,10 +123,12 @@ impl fmt::Display for ArchiveView {
         for task in &self.tasks {
             write!(
                 f,
-                "{}  {:<9} {:<8} {}",
+                "{}  {:<9} {:<8} {:<9} {:<8} {}",
                 task.closed_at.get(..10).unwrap_or(&task.closed_at),
                 task.outcome,
                 task.pull_request_text(),
+                took_text(task.agent_seconds),
+                dollars_text(task.cost_usd),
                 task.slug
             )?;
             if let Some(title) = &task.title {
@@ -127,9 +137,13 @@ impl fmt::Display for ArchiveView {
             writeln!(f)?;
         }
         if self.more {
+            let sort = match self.sort.as_str() {
+                "newest" => String::new(),
+                sort => format!(" --sort {sort}"),
+            };
             writeln!(
                 f,
-                "more: factory list --archived --offset {}",
+                "more: factory list --archived{sort} --offset {}",
                 self.offset + self.tasks.len()
             )?;
         }
@@ -158,9 +172,17 @@ mod tests {
 
         assert_eq!(
             view.to_string(),
-            "2026-12-01  merged    PR #41   pin-todos  Pin todos\n\
-             2026-12-01  cancelled -        remote-sync\n\
+            "2026-12-01  merged    PR #41   -         $0.00    pin-todos  Pin todos\n\
+             2026-12-01  cancelled -        -         $0.00    remote-sync\n\
              more: factory list --archived --offset 52\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_agent_time_in_hours_and_minutes() {
+        assert_eq!(
+            [0, 59, 2_400, 11_400, 14_700].map(took_text),
+            ["-", "<1 m", "40 m", "3 h 10 m", "4 h 05 m"]
         );
     }
 

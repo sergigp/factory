@@ -194,6 +194,20 @@ fn it_should_fail_to_list_archived_with_all_as_a_usage_error() {
     );
 }
 
+#[test]
+fn it_should_fail_to_sort_a_list_that_is_not_archived_as_a_usage_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let factory = Factory::set_up(temp.path());
+    let server = factory.serve();
+
+    let (code, stdout, stderr) = printed(factory.run(&server, &["list", "--sort", "cost"]));
+
+    assert_eq!(
+        (code, stdout, stderr.starts_with("error: ")),
+        (Some(2), String::new(), true)
+    );
+}
+
 /// The exit status, what was printed and what was printed as an error.
 fn printed(output: Output) -> (Option<i32>, String, String) {
     (
