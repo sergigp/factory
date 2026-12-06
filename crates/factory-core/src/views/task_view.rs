@@ -18,6 +18,9 @@ const SLUG_COLUMN: usize = 32;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskView {
     pub slug: String,
+    /// The task's number in its project; none until it is numbered.
+    #[serde(default)]
+    pub number: Option<u32>,
     /// A short name made by the title agent; none until it is made.
     pub title: Option<String>,
     /// Whether the server's title agent is making the task's title now.
@@ -174,6 +177,7 @@ impl From<Task> for TaskView {
             findings_awaiting_decision: 0,
             plan_progress: None,
             slug: task.slug.to_string(),
+            number: task.number.map(|number| number.value()),
             title: task.title.map(|title| title.to_string()),
             title_pending: false,
             description: task.description.to_string(),

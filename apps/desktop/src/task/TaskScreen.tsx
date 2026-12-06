@@ -3,7 +3,7 @@ import { type ProjectBoard, type Readiness, type SchedulerStatus, type Task, typ
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useComments, useScheduler, useTaskDetail } from "../app/useBoard";
-import { isWaitingOnYou, needOf, nextWaiting, queueEntry, statusOf, taskHeading, type Need, type QueueEntry } from "../board/task-text";
+import { isWaitingOnYou, needOf, nextWaiting, numberedHeading, queueEntry, statusOf, type Need, type QueueEntry } from "../board/task-text";
 import { activityItems, type ActivityItem } from "./activity";
 import { ActivityList } from "./ActivityList";
 import { ChecksPanel } from "./ChecksPanel";
@@ -103,7 +103,7 @@ export function TaskScreen({ slug, project }: Props) {
 function TaskTitle({ task }: { task: Task }) {
   return (
     <span className="title" title={task.description}>
-      {taskHeading(task)}
+      {numberedHeading(task)}
     </span>
   );
 }

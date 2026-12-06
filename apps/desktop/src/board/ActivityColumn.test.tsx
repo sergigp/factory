@@ -16,14 +16,16 @@ it("should list the project's activity newest first", async () => {
   const times = feed().map((item) => item.querySelector(".feed-time")?.textContent);
   expect(times).toEqual([...times].sort().reverse().length === times.length ? times : []);
   expect(texts()[0]).toMatch(/^\d\d:\d\d.+/);
+  expect(feed()[0]!.querySelector(".feed-number")?.textContent).toMatch(/^#\d+$/);
   expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Activity" })).toHaveTextContent("today");
-  expect(within(feed()[0]!).getAllByText(/./).length).toBeGreaterThan(1);
+  expect(within(feed()[0]!).getByRole("button")).toBeInTheDocument();
 });
 
 it("should list the activity newest first whatever order it is read in", async () => {
   const entry = (task: string, at: string): ActivityEntry => ({
     task,
+    number: null,
     title: task,
     entry: { kind: "run-failed", at, phase: "planning", message: "no playbook" },
   });
@@ -34,7 +36,7 @@ it("should list the activity newest first whatever order it is read in", async (
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(feed().map((item) => within(item).getByRole("strong").textContent)).toEqual(["newest", "middle", "oldest"]);
+  expect(feed().map((item) => item.querySelector(".feed-title")?.textContent)).toEqual(["newest", "middle", "oldest"]);
 });
 
 it("should show a new entry when the factory changes", async () => {
@@ -47,8 +49,8 @@ it("should show a new entry when the factory changes", async () => {
   });
 
   await waitFor(() => expect(texts().length).toBeGreaterThan(before));
-  expect(texts()[0]).toMatch(/^\d\d:\d\d\s*archive-done-todos/);
-  expect(texts().some((text) => /archive-done-todos moved to Planning/.test(text))).toBe(true);
+  expect(texts()[0]).toMatch(/^\d\d:\d\d\s*#\d+\s*archive-done-todos/);
+  expect(texts().some((text) => /archive-done-todos.*Planning Moved here/.test(text))).toBe(true);
 });
 
 it("should say there is no activity", async () => {
@@ -74,7 +76,7 @@ it("should show only failures if filtered by failures", async () => {
 
   expect([failures.getAttribute("aria-pressed"), screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")]).toEqual(["true", "false"]);
   expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /checks failed in|run failed/.test(text))).toBe(true);
+  expect(texts().every((text) => /Checks failed|Run failed/.test(text))).toBe(true);
 });
 
 it("should show only what left a task waiting on you if filtered by needs you", async () => {
@@ -84,7 +86,7 @@ it("should show only what left a task waiting on you if filtered by needs you", 
   await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
 
   expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /Stopped for you|moved to Ready to build/.test(text))).toBe(true);
+  expect(texts().every((text) => /Stopped for you|questions? for you|findings? needs? your decision|Ready to build Moved here|gap in the plan|Too many rounds/.test(text))).toBe(true);
 });
 
 it("should show only history entries if filtered by phase moves", async () => {
@@ -96,13 +98,14 @@ it("should show only history entries if filtered by phase moves", async () => {
 
   expect(texts().length).toBeGreaterThan(0);
   expect(texts().length).toBeLessThan(all.length);
-  expect(texts().some((text) => /checks (passed|failed) in|run failed/.test(text))).toBe(false);
+  expect(texts().some((text) => /Checks passed|Run failed|Agent started/.test(text))).toBe(false);
 });
 
 it("should load earlier activity", async () => {
   const at = (minute: number) => new Date(Date.UTC(2026, 11, 4, 12, 0) - minute * 60_000).toISOString();
   const all: ActivityEntry[] = Array.from({ length: 45 }, (_, minute) => ({
     task: `task-${minute}`,
+    number: null,
     title: `Task ${minute}`,
     entry: { kind: "run-failed" as const, at: at(minute), phase: "planning" as const, message: "no playbook" },
   }));
@@ -126,6 +129,7 @@ it("should not lose the entries that share the oldest time when loading earlier 
     const shared = index >= 29 && index <= 32;
     return {
       task: `task-${index}`,
+      number: null,
       title: `Task ${index}`,
       entry: { kind: "run-failed" as const, at: new Date(shared ? base - 29 * 60_000 : base - index * 60_000).toISOString(), phase: "planning" as const, message: "no playbook" },
     };
@@ -148,6 +152,7 @@ it("should not lose the entries that share the oldest time when loading earlier 
 it("should show an entry once when it changes after it was shown", async () => {
   const running: ActivityEntry = {
     task: "archive-done-todos",
+    number: null,
     title: null,
     entry: { kind: "session", at: "2026-12-04T12:00:00Z", phase: "planning", log: "planning-1.log", ended: null, seconds: null, outcome: null, usage: null },
   };
@@ -164,13 +169,14 @@ it("should show an entry once when it changes after it was shown", async () => {
   });
 
   await screen.findByText("Archive done todos");
-  expect(feed().map((item) => within(item).getByRole("strong").textContent)).toEqual(["Archive done todos"]);
+  expect(feed().map((item) => item.querySelector(".feed-title")?.textContent)).toEqual(["Archive done todos"]);
 });
 
 it("should offer earlier activity again after a reload that failed", async () => {
   const at = (minute: number) => new Date(Date.UTC(2026, 11, 4, 12, 0) - minute * 60_000).toISOString();
   const all: ActivityEntry[] = Array.from({ length: 45 }, (_, minute) => ({
     task: `task-${minute}`,
+    number: null,
     title: `Task ${minute}`,
     entry: { kind: "run-failed" as const, at: at(minute), phase: "planning" as const, message: "no playbook" },
   }));
@@ -199,4 +205,34 @@ it("should offer earlier activity again after a reload that failed", async () =>
 
   expect(await screen.findByRole("button", { name: "Earlier activity ▸" })).toBeInTheDocument();
   expect(feed()).toHaveLength(30);
+});
+
+it("should open the task of an activity row", async () => {
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) =>
+    page?.before === undefined
+      ? [{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]
+      : [],
+  );
+  onTestFinished(() => spy.mockRestore());
+  const { asked } = renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await userEvent.click(await screen.findByRole("button", { name: /#14 Attachments/ }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "attachments" }]);
+});
+
+it("should not show a long note in an activity row", async () => {
+  const note = "the plan misses the retry rules ".repeat(30);
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) =>
+    page?.before === undefined
+      ? [{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:41:00Z", phase: "verification", event: "reported plan-gap", from: "verification", to: "verification", note } }]
+      : [],
+  );
+  onTestFinished(() => spy.mockRestore());
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(texts()[0]).toMatch(/Verification Found a gap in the plan$/);
+  expect(texts()[0]).not.toContain("retry rules");
 });

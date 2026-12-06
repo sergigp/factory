@@ -75,7 +75,7 @@ it("should cancel a backlog task naming no branch", async () => {
   expect(await screen.findByRole("status")).toHaveTextContent(/^Cancelled\.$/);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(
-    await within(screen.getByRole("region", { name: "Done today" })).findByRole("button", { name: "Move finished todos out of the main list into an archive file." }),
+    await within(screen.getByRole("region", { name: "Done today" })).findByRole("button", { name: /^#\d+ Move finished todos out of the main list into an archive file\.$/ }),
   ).toBeInTheDocument();
   expect((await boardTask("archive-done-todos")).phase).toEqual("cancelled");
 });

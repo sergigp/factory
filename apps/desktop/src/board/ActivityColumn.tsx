@@ -1,11 +1,13 @@
 import { useState } from "react";
+import { useApp } from "../app/app-context";
 import { timeOfDay } from "../app/time";
 import { useActivity } from "../app/useActivity";
 import { ACTIVITY_FILTERS, activityRow, matchesFilter, type ActivityFilter } from "./activity-rows";
-import { phaseLabel } from "./task-text";
+import { PhaseBadge } from "../ui/PhaseBadge";
 
 /** The project's activity, newest first, with its filters and "Earlier activity ▸". */
 export function ActivityColumn({ project }: { project: string }) {
+  const app = useApp();
   const feed = useActivity(project);
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const entries = feed.loaded.status === "loaded" ? feed.loaded.value.filter((entry) => matchesFilter(entry, filter)) : [];
@@ -33,11 +35,21 @@ export function ActivityColumn({ project }: { project: string }) {
             const row = activityRow(entry);
             return (
               <li key={JSON.stringify(entry)}>
-                <span className="feed-time">{timeOfDay(row.at)}</span>
-                <span className="feed-text">
-                  <strong>{row.title}</strong> {row.what}
-                  {row.phase !== undefined && <span className={`phase-${row.phase}`}> {phaseLabel(row.phase)}</span>}
-                </span>
+                <button type="button" className="feed-row" onClick={() => app.go({ name: "task", slug: entry.task })}>
+                  <span className="feed-head">
+                    <span className="feed-time">{timeOfDay(row.at)}</span>{" "}
+                    {row.number !== undefined && (
+                      <>
+                        <span className="feed-number">#{row.number}</span>{" "}
+                      </>
+                    )}
+                    <span className="feed-title">{row.title}</span>
+                  </span>{" "}
+                  <span className="feed-detail">
+                    <PhaseBadge phase={row.phase} />{" "}
+                    <span className="feed-text">{row.text}</span>
+                  </span>
+                </button>
               </li>
             );
           })}

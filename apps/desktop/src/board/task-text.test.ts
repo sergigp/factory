@@ -12,13 +12,13 @@ import { READY, WITHOUT_PLAYBOOKS } from "../test-support/fake-board";
 import {
   agentsAtWork,
   answerText,
-  claudeUsageText,
   historySentence,
   isWaitingOnYou,
   moveTone,
   needOf,
   needWaitsOnYou,
   nextWaiting,
+  numberedHeading,
   phaseEnteredAt,
   queueEntry,
   schedulerLine,
@@ -760,24 +760,12 @@ it("should leave out the elapsed time of an agent whose start is not known", () 
   expect(agentsAtWork([project("todo-cli", [verifying])], "todo-cli", NOW)).toEqual(["Queue fix · verifying"]);
 });
 
-it("should say the Claude usage and when it resets", () => {
-  const now = new Date(2026, 11, 5, 15, 20);
-  const usage = (resets: Date) => ({ percent: 64, resets_at: resets.toISOString() });
-
+it("should put the number before the heading", () => {
   expect([
-    claudeUsageText(usage(new Date(2026, 11, 5, 18, 0)), now),
-    claudeUsageText(usage(new Date(2026, 11, 6, 2, 0)), now),
-  ]).toEqual(["Claude usage: 64% · resets 18:00", "Claude usage: 64% · resets 6 Dec 02:00"]);
-});
-
-it("should say nothing of the Claude usage when unknown or reset", () => {
-  const reset = { percent: 64, resets_at: "2026-12-04T11:59:00Z" };
-
-  expect([claudeUsageText(null, NOW), claudeUsageText(undefined, NOW), claudeUsageText(reset, NOW)]).toEqual([
-    undefined,
-    undefined,
-    undefined,
-  ]);
+    numberedHeading(task({ number: 53, title: "Board redesign" })),
+    numberedHeading(task({ number: 7, description: "Add a --due flag to the add command, and:" })),
+    numberedHeading(task({ number: null, title: "Board redesign" })),
+  ]).toEqual(["#53 Board redesign", "#7 Add a --due flag to the add command, and", "Board redesign"]);
 });
 
 function project(name: string, tasks: Task[]): ProjectBoard {
@@ -787,6 +775,7 @@ function project(name: string, tasks: Task[]): ProjectBoard {
 function task(overrides: Partial<Task>): Task {
   return {
     slug: "a-task",
+    number: null,
     title: null,
     title_pending: false,
     description: "A task.",

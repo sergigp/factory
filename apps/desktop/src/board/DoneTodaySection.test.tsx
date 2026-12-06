@@ -10,12 +10,45 @@ it("should show the tasks closed or cancelled today and how they ended", async (
   renderInApp(<DoneTodaySection tasks={boardSections(project.tasks, "todo-cli", null, new Date()).doneToday} />);
 
   const rows = screen.getAllByRole("listitem");
-  expect(rows.map((row) => [within(row).getByText(/^(Closed|Cancelled)$/).textContent, within(row).getAllByRole("button")[0]?.textContent, within(row).getByText(/^[✓✕]/).textContent])).toEqual([
-    ["Closed", "Pin a todo to the top of the list.", "✓ merged · PR #41"],
-    ["Cancelled", "Remind me of what is due.", "✕ cancelled"],
+  expect(rows.map((row) => [within(row).getByText(/^(Closed|Cancelled)$/).textContent, within(row).getAllByRole("button")[0]?.textContent?.replace(/^#\d+ /, "")])).toEqual([
+    ["Closed", "Pin a todo to the top of the list."],
+    ["Cancelled", "Remind me of what is due."],
   ]);
   expect(screen.getByRole("region", { name: "Done today" })).toHaveTextContent("closed today");
   expect(within(rows[0]!).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
+});
+
+it("should link the pull request of a closed task", async () => {
+  const project = await boardProject("todo-cli");
+  const tasks = boardSections(project.tasks, "todo-cli", null, new Date()).doneToday.map((task) =>
+    task.slug === "pin-todos" ? { ...task, pull_request_status: { state: "closed" as const, review: "none" as const, up_to_date: true, checks: [] } } : task,
+  );
+  renderInApp(<DoneTodaySection tasks={tasks} />);
+
+  const row = screen.getAllByRole("listitem")[0]!;
+
+  expect(within(row).getByRole("link", { name: "PR #41 ↗" })).toHaveAttribute("href", "https://github.com/sample/todo-cli/pull/41");
+  expect(row).not.toHaveTextContent("merged");
+  expect(row).not.toHaveTextContent("✓ closed");
+});
+
+it("should say merged beside the pull request of a merged task", async () => {
+  const project = await boardProject("todo-cli");
+  renderInApp(<DoneTodaySection tasks={boardSections(project.tasks, "todo-cli", null, new Date()).doneToday} />);
+
+  const row = screen.getAllByRole("listitem")[0]!;
+
+  expect(row).toHaveTextContent("merged · PR #41 ↗");
+});
+
+it("should say nothing beside a cancelled task", async () => {
+  const project = await boardProject("todo-cli");
+  renderInApp(<DoneTodaySection tasks={boardSections(project.tasks, "todo-cli", null, new Date()).doneToday} />);
+
+  const row = screen.getAllByRole("listitem")[1]!;
+
+  expect(row).not.toHaveTextContent("✕ cancelled");
+  expect(within(row).queryByRole("link")).toBeNull();
 });
 
 it("should leave out tasks closed before today", async () => {
@@ -24,15 +57,4 @@ it("should leave out tasks closed before today", async () => {
 
   expect(sections.doneToday.map((task) => task.slug).sort()).toEqual(["pin-todos", "todo-reminders"]);
   expect(project.tasks.filter((task) => task.phase === "closed" || task.phase === "cancelled")).toHaveLength(7);
-});
-
-it("should say closed, not merged, for a pull request that was not merged", async () => {
-  const project = await boardProject("todo-cli");
-  const tasks = boardSections(project.tasks, "todo-cli", null, new Date()).doneToday.map((task) =>
-    task.slug === "pin-todos" ? { ...task, pull_request_status: { state: "closed" as const, review: "none" as const, up_to_date: true, checks: [] } } : task,
-  );
-  renderInApp(<DoneTodaySection tasks={tasks} />);
-
-  const row = screen.getAllByRole("listitem")[0]!;
-  expect(within(row).getByText("✓ closed · PR #41")).not.toHaveClass("merged");
 });

@@ -30,6 +30,7 @@ pub mod task_creator;
 pub mod task_editor;
 pub mod task_finder;
 pub mod task_lister;
+pub mod task_numberer;
 pub mod task_planner;
 pub mod task_remover;
 pub mod task_runner;

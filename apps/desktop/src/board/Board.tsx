@@ -2,6 +2,7 @@ import type { ProjectBoard } from "../api/factory";
 import { useNow } from "../app/time";
 import { useScheduler } from "../app/useBoard";
 import { ActivityColumn } from "./ActivityColumn";
+import { ClaudeUsageWidget } from "./ClaudeUsageWidget";
 import { boardCounts, boardSections, waitingElsewhere } from "./board-sections";
 import { DoneTodaySection } from "./DoneTodaySection";
 import { EmptyProject } from "./EmptyProject";
@@ -49,7 +50,8 @@ export function Board({ projects, project, onProject }: Props) {
             <NotStartedSection tasks={sections.notStarted} readiness={project.readiness} />
             <DoneTodaySection tasks={sections.doneToday} />
           </main>
-          <aside className="board-activity">
+          <aside className="board-sidebar">
+            <ClaudeUsageWidget scheduler={status} />
             <ActivityColumn project={project.name} />
           </aside>
         </div>

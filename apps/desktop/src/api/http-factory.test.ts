@@ -659,6 +659,7 @@ function board(tasks: Task[]): ProjectBoard {
 function task(slug: string): Task {
   return {
     slug,
+    number: null,
     title: null,
     description: "Add tags",
     phase: "backlog",

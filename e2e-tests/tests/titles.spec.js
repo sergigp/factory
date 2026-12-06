@@ -26,10 +26,10 @@ test('the board shows a task by the title the agent made', async ({ page, factor
   await expect(backlog.getByText(/Let a todo have a due date/)).toHaveCount(0)
 
   factory.releaseTitle()
-  await expect(backlog.getByRole('button', { name: 'Due dates and overdue filter' })).toBeVisible()
+  await expect(backlog.getByRole('button', { name: '#1 Due dates and overdue filter' })).toBeVisible()
   await expect(backlog.getByText('Naming the task…')).toHaveCount(0)
 
-  await backlog.getByRole('button', { name: 'Due dates and overdue filter' }).click()
+  await backlog.getByRole('button', { name: '#1 Due dates and overdue filter' }).click()
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible()
   await expect(page.getByText(DESCRIPTION, { exact: true }).and(page.locator('p'))).toBeVisible()
 })
@@ -44,10 +44,10 @@ test('editing a backlog task gives it a new title', async ({ page, factory }) =>
   await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
   const backlog = page.getByRole('region', { name: 'Not started' })
-  await expect(backlog.getByRole('button', { name: 'Due dates', exact: true })).toBeVisible()
+  await expect(backlog.getByRole('button', { name: '#1 Due dates', exact: true })).toBeVisible()
 
   factory.scriptTitle('Due dates and overdue filter')
-  await backlog.getByRole('button', { name: 'Due dates', exact: true }).click()
+  await backlog.getByRole('button', { name: '#1 Due dates', exact: true }).click()
   await page.getByRole('button', { name: 'Edit description' }).click()
   await page.getByLabel('Description').fill(edited)
   await page.getByRole('button', { name: 'Save description' }).click()
@@ -55,5 +55,5 @@ test('editing a backlog task gives it a new title', async ({ page, factory }) =>
   await expect(page.getByText(edited, { exact: true }).and(page.locator('p'))).toBeVisible()
   await expect(page.getByRole('list', { name: 'Latest activity' }).getByText('You edited the description.')).toBeVisible()
   await page.getByRole('button', { name: 'Board' }).click()
-  await expect(backlog.getByRole('button', { name: 'Due dates and overdue filter' })).toBeVisible()
+  await expect(backlog.getByRole('button', { name: '#1 Due dates and overdue filter' })).toBeVisible()
 })

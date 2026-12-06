@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { Refusal, type Readiness, type Task } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS, boardTask, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { titled } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { NeedsYouSection } from "./NeedsYouSection";
 
@@ -12,7 +13,7 @@ async function renderCards(slugs: string[], readiness: Readiness = READY, elsewh
   return renderInApp(<NeedsYouSection tasks={tasks} readiness={readiness} elsewhere={elsewhere} onProject={onProject} />);
 }
 
-const card = (title: string) => screen.getByText(title).closest("article") as HTMLElement;
+const card = (title: string) => screen.getByText(titled(title)).closest("article") as HTMLElement;
 
 it("should offer to answer the questions of a task", async () => {
   const { asked } = await renderCards(["config-file-support"]);
@@ -79,7 +80,7 @@ it("should show a failed run as a failure with see what failed and retry", async
   expect(failed).toHaveClass("failure");
   expect(within(failed).getByText(/^building failed its checks 3 times \(failed check: lint\) · gave up \d+ min ago$/)).toBeInTheDocument();
   expect(within(failed).getAllByRole("button").map((button) => button.textContent)).toEqual([
-    "Generate shell completions for bash, zsh and fish.",
+    expect.stringMatching(/^#\d+ Generate shell completions for bash, zsh and fish\.$/),
     "See what failed",
     "Retry",
   ]);
@@ -111,7 +112,7 @@ it("should offer no move on a task whose project is not ready", async () => {
 
   const idle = card("Undo the last command, as long as nothing else changed the todo file since");
   expect(within(idle).getAllByRole("button").map((button) => button.textContent)).toEqual([
-    "Undo the last command, as long as nothing else changed the todo file since",
+    expect.stringMatching(/^#\d+ Undo the last command, as long as nothing else changed the todo file since$/),
   ]);
   expect(within(idle).getByText(/^No agent starts until the project is ready · waiting/)).toBeInTheDocument();
 });

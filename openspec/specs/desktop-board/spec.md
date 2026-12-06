@@ -24,7 +24,7 @@ In place of the board the app SHALL show "Loading…" while loading, "Could not 
 - **THEN** the app tells the user to run `factory init` in a repository, with a Settings button
 
 ### Requirement: Top bar
-The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold, then the agents at work (see "Agents at work in the top bar") and the Claude usage when it is known (see "Claude usage in the top bar"); on the right the project menu, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, an Archive link, nor a count or a link for cancelled tasks. The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
+The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold, then the agents at work (see "Agents at work in the top bar"); on the right the project menu, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, an Archive link, a count or a link for cancelled tasks, nor the Claude usage (the sidebar shows it, see `desktop-claude-usage`). The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
 
 #### Scenario: Project menu on a narrow screen
 - **WHEN** the user opens the project menu on a screen 600px wide or narrower
@@ -40,7 +40,7 @@ The board's top bar SHALL show, on the left, "<n> need you · <n> agents running
 
 #### Scenario: Layout
 - **WHEN** the board of a project is shown, an agent is at work and the Claude usage is known
-- **THEN** the top bar has no "Factory" brand and no Queue button, starts with the counts, the agents at work and the Claude usage, and ends with the project menu, "Settings" and "+ New task", in that order
+- **THEN** the top bar has no "Factory" brand, no Queue button and no "Claude usage", starts with the counts and the agents at work, and ends with the project menu, "Settings" and "+ New task", in that order
 
 #### Scenario: Queue button
 - **WHEN** three tasks of two projects wait in the scheduler's queue, one of them of the project on screen
@@ -297,27 +297,12 @@ The top bar SHALL list each task of every project that has an agent running, old
 - **WHEN** no task of any project has an agent running
 - **THEN** the top bar shows "No agent at work"
 
-### Requirement: Claude usage in the top bar
-When the scheduler's status has a `claude_usage` whose `resets_at` is later than now, the top bar SHALL show "Claude usage: <percent>% · resets <time>", the time as the app's clock times say it ("18:00" today, "6 Dec 02:00" on another day). It SHALL show nothing for the usage while the scheduler's status is not known, has no `claude_usage` (as from a server older than the field) or its reset time has passed.
-
-#### Scenario: Usage known
-- **WHEN** the scheduler's `claude_usage` is `{ "percent": 64, "resets_at": <today at 18:00 local> }` and it is 15:20
-- **THEN** the top bar shows "Claude usage: 64% · resets 18:00"
-
-#### Scenario: Usage not known
-- **WHEN** the scheduler's `claude_usage` is null
-- **THEN** the top bar shows no "Claude usage"
-
-#### Scenario: Reset time passed
-- **WHEN** the scheduler's `claude_usage` resets at 18:00 and it is now 18:01
-- **THEN** the top bar shows no "Claude usage"
-
 ### Requirement: Board follows the scheduler while agents work
 While the scheduler's status lists any task at work, the app SHALL read the scheduler's status again every 5 seconds, on top of reading it whenever the factory changes, so the Claude usage moves while agents work. When none is at work, it SHALL stop reading it on a timer.
 
 #### Scenario: Usage moves during a session
 - **WHEN** an agent at work prints a usage event raising the five-hour usage from 42% to 43%
-- **THEN** within about 5 seconds the top bar shows "Claude usage: 43% · resets <time>", without the factory sending an event
+- **THEN** within about 5 seconds the Claude usage widget's "5-hour window" row reads 43%, without the factory sending an event
 
 #### Scenario: Nobody at work
 - **WHEN** the scheduler's status lists no task at work
@@ -335,14 +320,14 @@ A Running card (see `desktop-board-sections`) whose `current_log` is known SHALL
 - **THEN** the task leaves Running and no live tail is shown for it
 
 ### Requirement: Board layout
-Under the top bar the board SHALL show the sections (see `desktop-board-sections`) on the left and the Activity column (see `desktop-board-activity`) on the right. The project error notice and the not-ready notice SHALL be above the sections. A project with no task SHALL show the empty project in place of the sections and the Activity column.
+Under the top bar the board SHALL show the sections (see `desktop-board-sections`) on the left and a sidebar on the right holding the Claude usage widget (see `desktop-claude-usage`) above the Activity column (see `desktop-board-activity`). The project error notice and the not-ready notice SHALL be above the sections. A project with no task SHALL show the empty project in place of the sections and the sidebar.
 
 #### Scenario: Wide window
 - **WHEN** the board of a project with tasks is shown in a window 1440 px wide
-- **THEN** the sections fill the left and the Activity column, 360 px wide, is on the right
+- **THEN** the sections fill the left and the sidebar, 400 px wide, is on the right with "Claude usage" above "Activity"
 
 ### Requirement: App look
-Every screen SHALL use one look: the Inter font shipped with the app, the colours, radii, spacing and type sizes of the board's design, an amber for what needs the human, a red for failures, a green for agents running and one colour pair per phase. Text SHALL have a contrast of at least 4.5:1 with its background, and every icon-only button an accessible name.
+Every screen SHALL use one look: the Inter font shipped with the app, the colours, radii, spacing and type sizes of the board's design, an amber for what needs the human, a red for failures, a green for agents running and one colour pair per phase, each phase's pair its own: Backlog and Closed SHALL each have a coloured pair, different from each other and from Cancelled, which stays gray. Task titles in lists and cards SHALL be in regular weight; section headers stay bold. Text SHALL have a contrast of at least 4.5:1 with its background, and every icon-only button an accessible name.
 
 #### Scenario: Font
 - **WHEN** the app is opened on a machine without Inter installed
@@ -351,3 +336,11 @@ Every screen SHALL use one look: the Inter font shipped with the app, the colour
 #### Scenario: Contrast
 - **WHEN** the board shows a muted hint, a phase badge or a Needs you card's line
 - **THEN** each text has a contrast of at least 4.5:1 with its background
+
+#### Scenario: Status chips
+- **WHEN** the board shows a Backlog, a Closed and a Cancelled badge
+- **THEN** the three have different background colours, none of Backlog and Closed the gray of Cancelled
+
+#### Scenario: Regular titles
+- **WHEN** the board shows a task row in any section
+- **THEN** its title is in regular weight and the section's header in bold

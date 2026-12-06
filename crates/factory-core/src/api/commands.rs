@@ -40,6 +40,7 @@ use crate::domain::services::task_creator::TaskCreatorApi;
 use crate::domain::services::task_editor::TaskEditorApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::TaskListerApi;
+use crate::domain::services::task_numberer::TaskNumbererApi;
 use crate::domain::services::task_planner::TaskPlannerApi;
 use crate::domain::services::task_remover::TaskRemoverApi;
 use crate::domain::services::task_titler::TaskTitlerApi;
@@ -57,7 +58,7 @@ use crate::views::finding_view::{FindingListView, FindingView};
 use crate::views::init_view::InitView;
 use crate::views::question_view::QuestionView;
 use crate::views::remove_view::RemoveView;
-use crate::views::task_view::TaskView;
+use crate::views::task_view::{TaskListView, TaskView};
 use crate::wiring::Services;
 
 const MISSING_FEEDBACK: &str = "feedback must not be empty";
@@ -106,9 +107,7 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
             task,
             comment,
             outcome,
-        } => on_task(services, task, |slug| {
-            record_comment(services, slug, comment, outcome)
-        }),
+        } => comment_on(services, task, comment, outcome),
         Command::Route {
             task,
             route,
@@ -131,6 +130,7 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
         Command::FindingFixed { task, ids } => {
             on_task(services, task, |slug| mark_fixed(services, slug, ids))
         }
+        Command::NumberTasks => number_tasks(services),
         Command::Title { task } => title(services, task),
         Command::Edit { task, description } => {
             on_task(services, task, |slug| edit(services, slug, description))
@@ -156,6 +156,7 @@ fn init(services: &Services) -> Result<Reply, ApiError> {
 /// yet.
 fn add(services: &Services, description: String, slug: Option<String>) -> Result<Reply, ApiError> {
     let _lock = services.lock_creation()?;
+    number_unnumbered(services)?;
     let description = TaskDescription::new(description)?;
     let slug = match slug {
         Some(slug) => TaskSlug::new(slug)?,
@@ -163,6 +164,22 @@ fn add(services: &Services, description: String, slug: Option<String>) -> Result
     };
     let task = services.creator.create(slug, description)?;
     Ok(shown(services, task)?.into())
+}
+
+/// Numbers the tasks stored without one, each under its own lock. The
+/// creation lock is held.
+fn number_unnumbered(services: &Services) -> Result<(), ApiError> {
+    for (slug, number) in services.numberer.unnumbered()? {
+        let _lock = services.lock(&slug)?;
+        services.numberer.number(&slug, number)?;
+    }
+    Ok(())
+}
+
+fn number_tasks(services: &Services) -> Result<Reply, ApiError> {
+    let _lock = services.lock_creation()?;
+    number_unnumbered(services)?;
+    Ok(TaskListView::all(services.lister.list()?).into())
 }
 
 fn edit(services: &Services, slug: &TaskSlug, description: String) -> Result<TaskView, ApiError> {
@@ -236,6 +253,20 @@ fn report(
 fn watch(services: &Services, task: String) -> Result<Reply, ApiError> {
     let slug = TaskSlug::new(task)?;
     Ok(shown(services, services.watcher.watch(&slug)?)?.into())
+}
+
+/// A follow-up outcome creates a task, so the creation lock is taken
+/// before the task's own, in the order `add` takes them.
+fn comment_on(
+    services: &Services,
+    task: String,
+    comment: String,
+    outcome: CommentOutcomeInput,
+) -> Result<Reply, ApiError> {
+    let _lock = services.lock_creation()?;
+    on_task(services, task, |slug| {
+        record_comment(services, slug, comment, outcome)
+    })
 }
 
 fn record_comment(

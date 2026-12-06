@@ -14,6 +14,8 @@ pub struct ActivityView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActivityEntryView {
     pub task: String,
+    #[serde(default)]
+    pub number: Option<u32>,
     pub title: Option<String>,
     pub entry: TimelineEntryView,
 }
@@ -34,6 +36,7 @@ impl From<ActivityEntry> for ActivityEntryView {
     fn from(activity: ActivityEntry) -> Self {
         Self {
             task: activity.task.to_string(),
+            number: activity.number.map(|number| number.value()),
             title: activity.title.map(|title| title.to_string()),
             entry: activity.entry.into(),
         }
@@ -60,6 +63,7 @@ mod tests {
     fn it_should_print_each_activity_entry_after_its_task() {
         let entry = |task: &str, at: &str, event: &str| ActivityEntryView {
             task: task.to_string(),
+            number: None,
             title: None,
             entry: TimelineEntryView::History {
                 at: at.to_string(),

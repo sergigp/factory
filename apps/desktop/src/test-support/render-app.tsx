@@ -11,9 +11,14 @@ export async function renderApp(user: UserEvent = userEvent.setup(), notifier?: 
   return user;
 }
 
+/** A task's title button by its heading, after its number if it has one: "#12 Heading". */
+export function titled(heading: string): RegExp {
+  return new RegExp(`^(#\\d+ )?${heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+}
+
 /** Opens a task from the board by its description, once it is loaded. */
 export async function openTask(user: UserEvent, description: string): Promise<void> {
-  const [title] = screen.getAllByRole("button", { name: description });
+  const [title] = screen.getAllByRole("button", { name: titled(description) });
   if (!title) {
     throw new Error(`no task "${description}" on the board`);
   }

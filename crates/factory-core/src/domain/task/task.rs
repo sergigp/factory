@@ -18,6 +18,7 @@ use super::risk_report::RiskReport;
 use super::route::Route;
 use super::route_kind::RouteKind;
 use super::task_description::TaskDescription;
+use super::task_number::TaskNumber;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use crate::domain::gate::gate_report::GateReport;
@@ -43,6 +44,10 @@ const PLAN_REVISED: &str = "plan revised after: ";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
     pub slug: TaskSlug,
+    /// Its short number in the project. Absent in records stored before
+    /// numbers, until they are numbered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<TaskNumber>,
     /// A short name, made by the title agent. Absent until it is made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<TaskTitle>,
@@ -101,6 +106,7 @@ impl Task {
     pub fn create(slug: TaskSlug, description: TaskDescription, now: DateTime<Utc>) -> Self {
         Self {
             slug,
+            number: None,
             title: None,
             description,
             phase: Phase::Backlog,
@@ -500,6 +506,14 @@ impl Task {
     pub fn with_worktree_path(self, path: Option<String>) -> Self {
         Self {
             worktree_path: path,
+            ..self
+        }
+    }
+
+    /// Numbers the task. Not a move: neither `updated_at` nor the history change.
+    pub fn with_number(self, number: TaskNumber) -> Self {
+        Self {
+            number: Some(number),
             ..self
         }
     }

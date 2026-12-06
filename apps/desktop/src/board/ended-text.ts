@@ -1,16 +1,8 @@
 import type { Task } from "../api/factory";
-import { pullRequestNumber } from "./needs-you";
 
-/** "✓ merged · PR #41", "✓ closed · PR #41", "✓ closed", "✕ cancelled". */
-export function endedText(task: Task): string {
-  if (task.phase === "cancelled") {
-    return "✕ cancelled";
-  }
-  const number = pullRequestNumber(task.pull_request_url);
-  if (number === undefined) {
-    return "✓ closed";
-  }
-  return `✓ ${wasMerged(task) ? "merged" : "closed"} · PR #${number}`;
+/** "merged" beside the pull request of a closed task whose pull request was merged; nothing otherwise. */
+export function endedText(task: Task): string | undefined {
+  return task.phase === "closed" && wasMerged(task) ? "merged" : undefined;
 }
 
 /** Whether the task's pull request was merged. */

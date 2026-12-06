@@ -80,6 +80,7 @@ mod tests {
     use factory_core::domain::task::route::{Route, RouteBasis};
     use factory_core::domain::task::route_kind::RouteKind;
     use factory_core::domain::task::task::Task;
+    use factory_core::domain::task::task_number::TaskNumber;
     use factory_core::infrastructure::repositories::claude_agent_runner::{
         AgentScript, InMemoryAgentRunner,
     };
@@ -140,7 +141,10 @@ mod tests {
                 "no agent works in ready-to-build: there is nothing to run"
             ))
         );
-        assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::ReadyToBuild)]);
+        assert_eq!(
+            tasks.list().unwrap(),
+            vec![task_in(Phase::ReadyToBuild).with_number(TaskNumber::new(1).unwrap())]
+        );
     }
 
     #[test]

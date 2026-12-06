@@ -19,6 +19,7 @@ pub mod route_reason;
 #[allow(clippy::module_inception)]
 pub mod task;
 pub mod task_description;
+pub mod task_number;
 pub mod task_slug;
 pub mod task_summary;
 pub mod task_title;

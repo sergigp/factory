@@ -29,7 +29,7 @@ it("should add a task to the backlog", async () => {
   await user.click(screen.getByRole("button", { name: "Add to backlog" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(await within(screen.getByRole("region", { name: "Not started" })).findByRole("button", { name: "Archive todos older than a year" })).toBeInTheDocument();
+  expect(await within(screen.getByRole("region", { name: "Not started" })).findByRole("button", { name: /^#\d+ Archive todos older than a year$/ })).toBeInTheDocument();
   expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("backlog");
 });
 

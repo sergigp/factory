@@ -1,6 +1,7 @@
 use super::activity_page::ActivityPage;
 use super::timeline::{Timeline, TimelineEntry};
 use crate::domain::task::task::Task;
+use crate::domain::task::task_number::TaskNumber;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_title::TaskTitle;
 
@@ -8,6 +9,7 @@ use crate::domain::task::task_title::TaskTitle;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActivityEntry {
     pub task: TaskSlug,
+    pub number: Option<TaskNumber>,
     pub title: Option<TaskTitle>,
     pub entry: TimelineEntry,
 }
@@ -29,6 +31,7 @@ impl Activity {
                     .rev()
                     .map(move |entry| ActivityEntry {
                         task: task.slug.clone(),
+                        number: task.number,
                         title: task.title.clone(),
                         entry,
                     })

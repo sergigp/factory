@@ -44,6 +44,7 @@ mod tests {
             response,
             Ok(TaskView {
                 slug: "add-due-dates".to_string(),
+                number: None,
                 title: None,
                 title_pending: false,
                 description: "Add due dates".to_string(),

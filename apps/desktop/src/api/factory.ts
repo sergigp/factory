@@ -42,6 +42,8 @@ export interface PlanGap {
 /** A task as `factory list` shows it. */
 export interface Task {
   slug: string;
+  /** The task's number in its project; null until the server numbers it. */
+  number: number | null;
   /** A short name made by the factory's title agent; null until made. */
   title: string | null;
   /** Whether the title agent is making the title now; absent from older servers. */
@@ -250,6 +252,7 @@ export interface BranchChanges {
 /** One entry of a project's activity: a timeline entry and its task. */
 export interface ActivityEntry {
   task: string;
+  number: number | null;
   title: string | null;
   entry: TimelineEntry;
 }
@@ -265,14 +268,24 @@ export interface SchedulerStatus {
   queue: { project: string; task: string; waiting_since: string; paused: boolean; problem: string | null }[];
   /** Until when no agent starts: Claude's usage limit was reached. Null when it was not. */
   usage_limit_resets_at: string | null;
-  /** Claude's five-hour usage as the agents' logs last said it. Absent from older servers. */
+  /** Claude's usage windows as the agents' logs last said them. Absent from older servers. */
   claude_usage?: ClaudeUsage | null;
 }
 
-/** Claude's five-hour usage: how much of it is used, and when it resets. */
-export interface ClaudeUsage {
+export type WindowStatus = "allowed" | "allowed_warning" | "rejected";
+
+/** One of Claude's usage windows: how much of it is used, when it resets and whether it allows more. */
+export interface UsageWindow {
   percent: number;
   resets_at: string;
+  status: WindowStatus;
+}
+
+/** Claude's usage as the last reading said it: `as_of` is when it was written. */
+export interface ClaudeUsage {
+  as_of: string | null;
+  five_hour: UsageWindow | null;
+  seven_day: UsageWindow | null;
 }
 
 export interface GateCheck {

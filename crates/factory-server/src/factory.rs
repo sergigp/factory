@@ -95,6 +95,25 @@ impl Factory {
             .for_each(|(project, task)| self.title(&project, task));
     }
 
+    /// Numbers the tasks of every project that were stored without a number.
+    /// Failures are said on the error stream. Blocks until done.
+    pub fn number_tasks(&self) {
+        let everywhere = ProjectSelector::directory(PathBuf::new());
+        let Ok(Reply::Board(board)) = self.query(&everywhere, Query::ListAll { waiting: false })
+        else {
+            return;
+        };
+        for project in board.projects {
+            let selector = everywhere.clone().named(project.name.clone());
+            if let Err(error) = self.execute(&selector, Command::NumberTasks) {
+                eprintln!(
+                    "factory server: could not number the tasks of {}: {}",
+                    project.name, error.message
+                );
+            }
+        }
+    }
+
     pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
         self.api.query(project, query)
     }

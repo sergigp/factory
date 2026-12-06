@@ -1,7 +1,6 @@
 import { clock, elapsed, lasted } from "../app/time";
 import type {
   AgentSession,
-  ClaudeUsage,
   HistoryEntry,
   Outcome,
   Phase,
@@ -72,6 +71,11 @@ const READY: Readiness = { ready: true, missing: [] };
  * has none, with trailing whitespace, ",", ":" and ";" trimmed. */
 export function taskHeading(task: Task): string {
   return (task.title ?? task.description).replace(/[\s,:;]+$/, "");
+}
+
+/** "#53 Board redesign": the task's heading after its number; the heading alone while it has none. */
+export function numberedHeading(task: Task): string {
+  return task.number === null ? taskHeading(task) : `#${task.number} ${taskHeading(task)}`;
 }
 
 export function phaseLabel(phase: Phase): string {
@@ -293,14 +297,6 @@ const AGENT_PHASE_WORDS: Partial<Record<Phase, string>> = {
   verification: "verifying",
   publishing: "publishing",
 };
-
-/** "Claude usage: <n>% · resets <time>", or undefined when unknown or past its reset. */
-export function claudeUsageText(usage: ClaudeUsage | null | undefined, now: Date): string | undefined {
-  if (!usage || (instant(usage.resets_at) ?? 0) <= now.getTime()) {
-    return undefined;
-  }
-  return `Claude usage: ${usage.percent}% · resets ${clock(usage.resets_at, now)}`;
-}
 
 /** Whether the card shows the skeleton: no title, and title_pending true. */
 export function isTitlePending(task: Task): boolean {

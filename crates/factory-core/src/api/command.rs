@@ -71,6 +71,8 @@ pub enum Command {
     FindingAdd { task: String, finding: FindingInput },
     /// Mark findings a human decided to fix, or plan gaps the plan now covers, as fixed.
     FindingFixed { task: String, ids: Vec<String> },
+    /// Numbers the project's tasks stored without a number. Not a CLI verb.
+    NumberTasks,
     /// Give a task a short title made by the title agent, unless it has one.
     Title { task: String },
     /// Rewrite the description of a backlog task. Its title is made again.
@@ -90,7 +92,7 @@ impl Command {
     /// `add` names its task only once it is created.
     pub fn task(&self) -> Option<&str> {
         match self {
-            Self::Init | Self::Add { .. } => None,
+            Self::Init | Self::Add { .. } | Self::NumberTasks => None,
             Self::Plan { task }
             | Self::Build { task }
             | Self::Feedback { task, .. }

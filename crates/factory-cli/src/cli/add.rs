@@ -28,6 +28,7 @@ mod tests {
         task_repository,
     };
     use factory_core::domain::task::task::Task;
+    use factory_core::domain::task::task_number::TaskNumber;
     use factory_core::domain::task::task_slug::TaskSlug;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
 
@@ -45,6 +46,7 @@ mod tests {
             response,
             Ok(TaskView {
                 slug: "add-due-dates".to_string(),
+                number: Some(1),
                 title: None,
                 title_pending: false,
                 description: "Add due dates".to_string(),
@@ -88,7 +90,7 @@ mod tests {
                 current_log: None,
             })
         );
-        assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+        assert_eq!(tasks.list().unwrap(), vec![first()]);
     }
 
     #[test]
@@ -108,8 +110,8 @@ mod tests {
             images.to_vec(),
         );
 
-        assert_eq!(response, Ok(TaskView::from(some_task())));
-        assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+        assert_eq!(response, Ok(TaskView::from(first())));
+        assert_eq!(tasks.list().unwrap(), vec![first()]);
         assert_eq!(
             attachments_of(&dir),
             vec![
@@ -181,7 +183,7 @@ mod tests {
         config_repository(&dir, &some_config());
         let expected = Task {
             slug: TaskSlug::new("due-dates").unwrap(),
-            ..some_task()
+            ..first()
         };
 
         let response = run(
@@ -222,7 +224,7 @@ mod tests {
                     .to_string()
             )
         );
-        assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+        assert_eq!(tasks.list().unwrap(), vec![first()]);
     }
 
     #[test]
@@ -278,5 +280,9 @@ mod tests {
                  characters: 'Due Dates'"
             ))
         );
+    }
+
+    fn first() -> Task {
+        some_task().with_number(TaskNumber::new(1).unwrap())
     }
 }

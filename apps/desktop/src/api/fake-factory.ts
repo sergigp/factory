@@ -223,8 +223,10 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     task: (project, slug) => answerLater("task", () => find(project, slug)),
     add: (project, description, slug) =>
       answerLater("add", () => {
-        const taken = projects.find((candidate) => candidate.name === project)?.tasks.map((task) => task.task.slug) ?? [];
-        const created = fakeTask.createTask(description, slug, taken, now());
+        const existing = projects.find((candidate) => candidate.name === project)?.tasks ?? [];
+        const taken = existing.map((task) => task.task.slug);
+        const number = Math.max(0, ...existing.map((task) => task.task.number ?? 0)) + 1;
+        const created = fakeTask.createTask(description, slug, taken, now(), number);
         replaceTasks(project, (tasks) => [...tasks, created]);
         return created.task;
       }),
