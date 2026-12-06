@@ -82,5 +82,7 @@ fn sent_from(
 
 /// A message named `keep-alive`, data `keep-alive`, after `KEEP_ALIVE_EVERY` of silence.
 fn keep_alive() -> KeepAlive {
-    KeepAlive::default()
+    KeepAlive::new()
+        .interval(KEEP_ALIVE_EVERY)
+        .event(SseEvent::default().event("keep-alive").data("keep-alive"))
 }

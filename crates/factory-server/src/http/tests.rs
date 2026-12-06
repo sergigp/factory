@@ -2249,6 +2249,25 @@ fn it_should_fail_to_move_to_a_negative_position() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn it_should_send_a_keep_alive_after_15_seconds_of_silence() {
+    use axum::response::IntoResponse;
+    use tokio_stream::StreamExt;
+
+    let bus = crate::events::EventBus::new();
+    let response = super::events::stream(axum::extract::State(bus.clone())).await;
+    let mut body = response.into_response().into_body().into_data_stream();
+    let started = tokio::time::Instant::now();
+
+    let first = body.next().await.unwrap().unwrap();
+    drop(bus);
+
+    assert_eq!(
+        (first.as_ref(), started.elapsed() >= Duration::from_secs(15)),
+        (&b"event: keep-alive\ndata: keep-alive\n\n"[..], true)
+    );
+}
+
 #[test]
 fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
     let dir = TestFactoryDir::new();

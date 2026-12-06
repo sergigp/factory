@@ -6,7 +6,7 @@
 
 ## Behaviour
 
-- [ ] `it_should_send_a_keep_alive_after_15_seconds_of_silence` (`crates/factory-server/src/http/tests.rs`): the event streams send `event: keep-alive` / `data: keep-alive` after 15 s of silence.
+- [x] `it_should_send_a_keep_alive_after_15_seconds_of_silence` (`crates/factory-server/src/http/tests.rs`): the event streams send `event: keep-alive` / `data: keep-alive` after 15 s of silence.
 - [ ] `it("should open a new stream if the stream hears nothing for 30 seconds")` (`server-events.test.ts`): the silence watchdog replaces a stream that heard nothing for `SILENT_FOR_MS`.
 - [ ] `it("should keep a stream that hears keep-alives")`: a `keep-alive` message rearms the watchdog.
 - [ ] `it("should keep a stream that hears events")`: an event rearms the watchdog.
