@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { Refusal, type Archive, type ArchivedTask } from "../api/factory";
+import { Refusal, type Archive, type ArchiveStats, type ArchivedTask } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
 import { renderApp, titled } from "../test-support/render-app";
 
@@ -52,6 +52,25 @@ function groupHeaders(): (string | null)[] {
   return screen.queryAllByRole("rowheader").map((header) => header.textContent);
 }
 
+function stats(over: Partial<ArchiveStats>): ArchiveStats {
+  return {
+    tasks_merged: 0,
+    spent_usd: 0,
+    median_agent_seconds: null,
+    median_cost_usd: null,
+    cost_by_phase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 },
+    ...over,
+  };
+}
+
+/** The text of each "Last 30 days" tile, once read. */
+async function tiles(): Promise<(string | null)[]> {
+  const list = await screen.findByRole("list", { name: "Last 30 days" });
+  return within(list)
+    .getAllByRole("listitem")
+    .map((tile) => tile.textContent);
+}
+
 async function openArchive(): Promise<ReturnType<typeof userEvent.setup>> {
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "Archive" }));
@@ -94,6 +113,37 @@ it("should head each group with its count and cost", async () => {
 
   await screen.findByRole("table");
   expect(groupHeaders()).toEqual(["This week · 1 task · $31", "Last week · 2 tasks · $25", "October 2025 · 1 task · $1"]);
+});
+
+it("should show the last 30 days", async () => {
+  vi.spyOn(theFake(), "archiveStats").mockResolvedValue(
+    stats({ tasks_merged: 34, spent_usd: 897.4, median_agent_seconds: 9600, median_cost_usd: 26.2 }),
+  );
+
+  await openArchive();
+
+  expect(await tiles()).toEqual(["34 tasks merged", "$897 spent", "2 h 40 m median agent time", "$26 median per task"]);
+  expect(screen.getByRole("region", { name: "How it works" })).toHaveTextContent(
+    "Tasks move here the day after they're closed or cancelled. Open one to read its request, plan, decisions and cost. A cancelled task can be copied into a new one.",
+  );
+});
+
+it("should show no medians if no task ended in 30 days", async () => {
+  vi.spyOn(theFake(), "archiveStats").mockResolvedValue(stats({}));
+
+  await openArchive();
+
+  expect(await tiles()).toEqual(["0 tasks merged", "$0 spent", "— median agent time", "— median per task"]);
+  expect(screen.getByText("Nothing spent in the last 30 days.")).toBeInTheDocument();
+});
+
+it("should say the last 30 days could not be read", async () => {
+  vi.spyOn(theFake(), "archiveStats").mockRejectedValue(new Refusal("boom"));
+
+  await openArchive();
+
+  expect(await screen.findByText("Could not read the last 30 days: boom")).toBeInTheDocument();
+  expect(await screen.findByRole("table")).toBeInTheDocument();
 });
 
 it("should show the archive header like the board's", async () => {
@@ -299,5 +349,5 @@ it("should say the archive could not be read", async () => {
   await openArchive();
 
   expect(await screen.findByText("Could not read the archive: boom")).toBeInTheDocument();
-  expect(screen.getByRole("complementary", { name: "How it works" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "How it works" })).toBeInTheDocument();
 });
