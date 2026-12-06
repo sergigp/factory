@@ -22,6 +22,49 @@ it("should offer to add only once there is a description", async () => {
   expect(screen.getByRole("dialog", { name: "New task" })).toHaveTextContent("In todo-cli");
 });
 
+it("should not ask for a short name", async () => {
+  const user = await renderApp();
+
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  const dialog = screen.getByRole("dialog", { name: "New task" });
+  expect(within(dialog).queryByLabelText(/Short name/)).not.toBeInTheDocument();
+  expect(dialog).toHaveTextContent("Ctrl+↵ adds and plans");
+});
+
+it("should bold the selected text", async () => {
+  const user = await renderApp();
+  await describeTask(user, "Make it fast");
+  descriptionBox().setSelectionRange(8, 12);
+
+  await user.click(screen.getByRole("button", { name: "Bold" }));
+
+  expect([descriptionBox().value, descriptionBox().selectionStart, descriptionBox().selectionEnd]).toEqual(["Make it **fast**", 10, 14]);
+});
+
+it("should preview the description as markdown with its images in place", async () => {
+  const user = await renderApp();
+  await describeTask(user, "## Why\nSee:\n");
+  fireEvent.paste(descriptionBox(), { clipboardData: carrying(image("board.png", "image/png")) });
+
+  await user.click(screen.getByRole("tab", { name: "Preview" }));
+
+  const preview = screen.getByRole("tabpanel", { name: "Preview" });
+  expect(within(preview).getByRole("heading", { name: "Why" })).toBeInTheDocument();
+  await waitFor(() => expect(within(preview).getByRole("img", { name: "board" })).toHaveAttribute("src", expect.stringMatching(/^blob:/)));
+  expect(within(preview).getByText("See:").compareDocumentPosition(within(preview).getByRole("img", { name: "board" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(["Heading", "Bold", "Italic", "List", "Code", "Link"].map((name) => screen.getByRole("button", { name }).hasAttribute("disabled"))).toEqual([true, true, true, true, true, true]);
+});
+
+it("should say there is nothing to preview if the description is blank", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  await user.click(screen.getByRole("tab", { name: "Preview" }));
+
+  expect(screen.getByRole("tabpanel", { name: "Preview" })).toHaveTextContent("Nothing to preview");
+});
+
 it("should add a task to the backlog", async () => {
   const user = await renderApp();
 
@@ -53,7 +96,7 @@ it("should say the task was added and offer to start planning if planning is ref
   const dialog = screen.getByRole("dialog", { name: "New task" });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("project 'todo-cli' is paused");
   expect(dialog).toHaveTextContent("Added to the backlog as archive-todos-older-than-year. Planning did not start.");
-  expect(within(dialog).getAllByRole("button").map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
+  expect(within(dialog).getAllByRole("button").filter((button) => !button.hasAttribute("disabled")).map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
   expect(screen.getByLabelText("What do you want?")).toHaveAttribute("readonly");
   expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("backlog");
 });
@@ -110,52 +153,64 @@ it("should keep the dialog busy while planning the task added starts", async () 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
-it("should add a task with the images picked", async () => {
+it("should write a pasted image into the description at the cursor", async () => {
   const user = await renderApp();
-  await describeTask(user, "The list overflows on narrow terminals");
+  await describeTask(user, "See the board:\n");
 
-  await user.upload(screen.getByLabelText("Add images"), [image("bug.png", "image/png"), image("mockup.jpg", "image/jpeg")]);
-  const thumbnails = thumbnailNames();
-  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+  fireEvent.paste(descriptionBox(), { clipboardData: carrying(image("image.png", "image/png")) });
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect([thumbnails, await attachedNames("list-overflows-narrow-terminals")]).toEqual([
-    ["bug.png", "mockup.jpg"],
-    ["01-bug.png", "02-mockup.jpg"],
-  ]);
+  expect([descriptionBox().value, thumbnailNames()]).toEqual(["See the board:\n![image](image.png)\n", ["image.png"]]);
 });
 
-it("should take an image pasted into the description", async () => {
+it("should give a second image of the same name a name of its own", async () => {
   const user = await renderApp();
-  await describeTask(user, "The list overflows");
+  await user.click(screen.getByRole("button", { name: "New task" }));
 
-  fireEvent.paste(screen.getByLabelText("What do you want?"), { clipboardData: carrying(image("screenshot.png", "image/png")) });
+  fireEvent.paste(descriptionBox(), { clipboardData: carrying(image("image.png", "image/png")) });
+  fireEvent.paste(descriptionBox(), { clipboardData: carrying(image("image.png", "image/png")) });
 
-  expect([thumbnailNames(), screen.getByLabelText("What do you want?")]).toEqual([["screenshot.png"], expect.objectContaining({ value: "The list overflows" })]);
+  expect([descriptionBox().value, thumbnailNames()]).toEqual(["![image](image.png)\n![image-2](image-2.png)\n", ["image.png", "image-2.png"]]);
 });
 
-it("should take an image dropped on the description", async () => {
+it("should write a dropped image into the description", async () => {
   const user = await renderApp();
-  await describeTask(user, "The list overflows");
+  await user.click(screen.getByRole("button", { name: "New task" }));
 
-  fireEvent.drop(screen.getByLabelText("What do you want?"), { dataTransfer: carrying(image("screenshot.png", "image/png")) });
-  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+  fireEvent.drop(descriptionBox(), { dataTransfer: carrying(image("My Mockup (v2).JPEG", "image/jpeg")) });
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(await attachedNames("list-overflows")).toEqual(["01-screenshot.png"]);
+  expect(descriptionBox().value).toEqual("![my-mockup-v2](my-mockup-v2.jpg)\n");
 });
 
-it("should drop an image removed before adding", async () => {
+it("should write an image picked with Add images at the end if the description was never focused", async () => {
   const user = await renderApp();
-  await describeTask(user, "The list overflows");
+  await user.click(screen.getByRole("button", { name: "New task" }));
 
-  await user.upload(screen.getByLabelText("Add images"), [image("bug.png", "image/png"), image("mockup.jpg", "image/jpeg")]);
+  await user.upload(screen.getByLabelText("Add images"), image("bug.png", "image/png"));
+
+  expect(descriptionBox().value).toEqual("![bug](bug.png)\n");
+});
+
+it("should take an image and its reference out when removed", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows\n");
+  await user.upload(screen.getByLabelText("Add images"), image("bug.png", "image/png"));
+
   await user.click(screen.getByRole("button", { name: "Remove bug.png" }));
-  const thumbnails = thumbnailNames();
+
+  expect([descriptionBox().value, thumbnailNames()]).toEqual(["The list overflows\n", []]);
+});
+
+it("should not show or attach an image whose reference was deleted", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows");
+  await user.upload(screen.getByLabelText("Add images"), image("bug.png", "image/png"));
+
+  fireEvent.change(descriptionBox(), { target: { value: "The list overflows" } });
+  const shown = thumbnailNames();
   await user.click(screen.getByRole("button", { name: "Add to backlog" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect([thumbnails, await attachedNames("list-overflows")]).toEqual([["mockup.jpg"], ["01-mockup.jpg"]]);
+  expect([shown, await attachedNames("list-overflows")]).toEqual([[], []]);
 });
 
 it("should say why a file is not taken", async () => {
@@ -173,16 +228,16 @@ it("should say why a file is not taken", async () => {
 it("should keep the task added and not plan it if an image is refused", async () => {
   theFake().refuse("attach", new Refusal("cannot attach images to a task in planning"));
   const user = await renderApp();
-  await describeTask(user, "Archive todos older than a year");
+  await describeTask(user, "Archive todos older than a whole calendar year");
 
   await user.upload(screen.getByLabelText("Add images"), image("bug.png", "image/png"));
   await user.click(screen.getByRole("button", { name: "Add and start planning" }));
 
   const dialog = screen.getByRole("dialog", { name: "New task" });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("cannot attach images to a task in planning");
-  expect(dialog).toHaveTextContent("Added to the backlog as archive-todos-older-than-year. Not every image was attached.");
-  expect(within(dialog).getAllByRole("button").map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
-  expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("backlog");
+  expect(dialog).toHaveTextContent("Added to the backlog as archive-todos-older-than-whole-calendar. Not every image was attached.");
+  expect(within(dialog).getAllByRole("button").filter((button) => !button.hasAttribute("disabled")).map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
+  expect((await boardTask("archive-todos-older-than-whole-calendar")).phase).toEqual("backlog");
 });
 
 it("should close without adding anything", async () => {
@@ -212,6 +267,10 @@ it("should close on a click outside its box", async () => {
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+function descriptionBox(): HTMLTextAreaElement {
+  return screen.getByLabelText("What do you want?");
+}
 
 async function describeTask(user: UserEvent, description: string): Promise<void> {
   await user.click(screen.getByRole("button", { name: "New task" }));

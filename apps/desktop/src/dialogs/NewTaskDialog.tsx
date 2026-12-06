@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { addTask, attachImages, startPlanning } from "../app/moves";
+import { isMacPlatform, submitShortcutLabel } from "../app/submit-shortcut";
+import { imageName, referencedImages, renamed, withMissingReferences } from "./description-images";
 import { Dialog } from "./Dialog";
 import { TextLink } from "../ui/TextLink";
 import { MarkdownEditor } from "./MarkdownEditor";
@@ -12,19 +14,21 @@ type Missed = "planning" | "images" | "references";
  * planning were refused stays here, added, to start planning it. */
 export function NewTaskDialog({ copy, onClose }: { copy?: { description: string; images: File[] }; onClose(): void }) {
   const app = useApp();
-  const [description, setDescription] = useState(copy?.description ?? "");
-  const [images, setImages] = useState<readonly File[]>(copy?.images ?? []);
+  const [copied] = useState(() => copyForDialog(copy));
+  const [description, setDescription] = useState(copied.description);
+  const [images, setImages] = useState<readonly File[]>(copied.images);
   const [busy, setBusy] = useState(false);
   /** The task added whose images or planning were refused; null until then. */
   const [added, setAdded] = useState<{ task: Task; missed: Missed } | null>(null);
   const empty = description.trim() === "";
   const locked = added !== null;
+  const mac = isMacPlatform(`${navigator.platform} ${navigator.userAgent}`);
 
   const add = async (start: boolean) => {
     setBusy(true);
     const done = await app.act(async () => {
       const task = await addTask(app.project, description);
-      await attachImages(app.project, task.slug, images).catch((error: unknown) => {
+      await attachImages(app.project, task.slug, referencedImages(description, images)).catch((error: unknown) => {
         setAdded({ task, missed: "images" });
         throw error;
       });
@@ -61,6 +65,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
             {added ? "Close" : "Cancel"}
           </TextLink>
           <span className="grow" />
+          {!added && <span className="small muted">{submitShortcutLabel(mac)} adds and plans</span>}
           {added ? (
             <button type="submit" form="new-task" className="button primary" disabled={busy}>
               Start planning
@@ -100,7 +105,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
             value={description}
             images={images}
             locked={locked}
-            hint=""
+            hint={`Paste (${mac ? "⌘V" : "Ctrl+V"}) or drop a screenshot: it goes in where your cursor is. Removing one here also takes it out of the text.`}
             onChange={(value, taken) => {
               setDescription(value);
               setImages(taken);
@@ -110,4 +115,10 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
       </form>
     </Dialog>
   );
+}
+
+/** A copy's images under the dialog's names, each referenced by its description so that it is attached. */
+function copyForDialog(copy: { description: string; images: File[] } | undefined): { description: string; images: File[] } {
+  const images = (copy?.images ?? []).reduce<File[]>((all, file) => [...all, renamed(file, imageName(file, all.map((image) => image.name)))], []);
+  return { description: withMissingReferences(copy?.description ?? "", images.map((image) => image.name)), images };
 }
