@@ -104,6 +104,7 @@ use crate::test_support::{
 };
 use crate::views::activity_view::{ActivityEntryView, ActivityView};
 use crate::views::advance_view::AdvanceView;
+use crate::views::archive_stats_view::{ArchiveStatsView, CostByPhaseView};
 use crate::views::archive_view::{ArchiveCountsView, ArchiveView, ArchivedTaskView};
 use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::branch_changes_view::BranchChangesView;
@@ -5240,6 +5241,107 @@ fn it_should_fail_to_list_the_archive_if_sort_is_unknown() {
 }
 
 #[test]
+fn it_should_sum_what_the_tasks_ended_in_the_last_30_days_spent() {
+    let dir = TestFactoryDir::new();
+    let cancelled = Task {
+        usage: Some(TaskUsage {
+            planning: spent(3_000_000, 10),
+            review: spent(1_000_000, 10),
+            ..TaskUsage::default()
+        }),
+        ..ended("dropped", Phase::Cancelled, "cancelled", 3)
+    };
+    let in_flight = Task {
+        usage: Some(TaskUsage {
+            building: spent(8_000_000, 10),
+            ..TaskUsage::default()
+        }),
+        ..named("in-flight", task_in(Phase::Building))
+    };
+    task_repository(
+        &dir,
+        &[
+            costing("twenty", 20, 0, 2),
+            costing("thirty", 30, 0, 20),
+            cancelled,
+            costing("today", 6, 0, 0),
+            costing("old", 100, 0, 40),
+            in_flight,
+        ],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
+
+    let stats = ArchiveStatsView::try_from(response.unwrap()).unwrap();
+    assert_eq!(
+        (stats.tasks_merged, stats.spent_usd, stats.cost_by_phase),
+        (
+            3,
+            60_000_000,
+            CostByPhaseView {
+                planning: 3_000_000,
+                building: 56_000_000,
+                verification: 0,
+                publishing: 0,
+                review: 1_000_000,
+            }
+        )
+    );
+}
+
+#[test]
+fn it_should_take_the_median_agent_time_and_cost_of_ended_tasks() {
+    let medians = [
+        vec![
+            costing("a", 5, 600, 2),
+            costing("b", 40, 9_600, 3),
+            costing("c", 12, 3_000, 4),
+        ],
+        vec![costing("a", 5, 600, 2), costing("b", 12, 3_001, 3)],
+    ]
+    .map(|tasks| {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &tasks);
+        let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
+        let stats = ArchiveStatsView::try_from(response.unwrap()).unwrap();
+        (stats.median_agent_seconds, stats.median_cost_usd)
+    });
+
+    assert_eq!(
+        medians,
+        [
+            (Some(3_000), Some(12_000_000)),
+            (Some(1_800), Some(8_500_000)),
+        ]
+    );
+}
+
+#[test]
+fn it_should_answer_no_medians_if_no_task_ended_in_30_days() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[costing("old", 100, 60, 40)]);
+
+    let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
+
+    assert_eq!(
+        response,
+        Ok(Reply::ArchiveStats(ArchiveStatsView {
+            tasks_merged: 0,
+            spent_usd: 0,
+            median_agent_seconds: None,
+            median_cost_usd: None,
+            cost_by_phase: CostByPhaseView {
+                planning: 0,
+                building: 0,
+                verification: 0,
+                publishing: 0,
+                review: 0,
+            },
+        }))
+    );
+}
+
+#[test]
 fn it_should_list_a_task_whose_pull_request_was_closed_as_closed() {
     let dir = TestFactoryDir::new();
     task_repository(
@@ -5524,6 +5626,13 @@ fn archived_costs(reply: Result<Reply, ApiError>) -> Vec<(String, u64, u64)> {
         .into_iter()
         .map(|task| (task.slug, task.cost_usd, task.agent_seconds))
         .collect()
+}
+
+fn named(slug: &str, task: Task) -> Task {
+    Task {
+        slug: TaskSlug::new(slug).unwrap(),
+        ..task
+    }
 }
 
 fn activity(before: Option<&str>, limit: Option<u32>) -> Query {
