@@ -909,6 +909,17 @@ textarea.input {
   color: var(--running);
 }
 
+.merged-label {
+  flex: none;
+  padding: 1px var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-bold);
+  color: var(--text-muted);
+  background: var(--ground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+}
+
 /* The Activity column */
 
 .activity-column h2 {

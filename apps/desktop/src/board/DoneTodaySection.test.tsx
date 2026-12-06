@@ -28,25 +28,27 @@ it("should link the pull request of a closed task", async () => {
   const row = screen.getAllByRole("listitem")[0]!;
 
   expect(within(row).getByRole("link", { name: "PR #41 ↗" })).toHaveAttribute("href", "https://github.com/sample/todo-cli/pull/41");
-  expect(row).not.toHaveTextContent("merged");
+  expect(within(row).queryByText("Merged")).toBeNull();
   expect(row).not.toHaveTextContent("✓ closed");
 });
 
-it("should say merged beside the pull request of a merged task", async () => {
+it("should label a merged task and link its pull request", async () => {
   const project = await boardProject("todo-cli");
   renderInApp(<DoneTodaySection tasks={boardSections(project.tasks, "todo-cli", null, new Date()).doneToday} />);
 
-  const row = screen.getAllByRole("listitem")[0]!;
+  const row = within(screen.getAllByRole("listitem")[0]!);
 
-  expect(row).toHaveTextContent("merged · PR #41 ↗");
+  expect([row.getByText("Closed"), row.getByText("Merged"), row.getByText(/^\d\d:\d\d$/)]).toHaveLength(3);
+  expect(row.getByRole("link", { name: "PR #41 ↗" }).querySelector("svg")).not.toBeNull();
 });
 
-it("should say nothing beside a cancelled task", async () => {
+it("should show only the badge for a cancelled task", async () => {
   const project = await boardProject("todo-cli");
   renderInApp(<DoneTodaySection tasks={boardSections(project.tasks, "todo-cli", null, new Date()).doneToday} />);
 
   const row = screen.getAllByRole("listitem")[1]!;
 
+  expect(within(row).queryByText("Merged")).toBeNull();
   expect(row).not.toHaveTextContent("✕ cancelled");
   expect(within(row).queryByRole("link")).toBeNull();
 });
