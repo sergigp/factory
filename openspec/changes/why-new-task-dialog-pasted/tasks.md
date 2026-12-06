@@ -13,7 +13,7 @@
 
 ## Adapters
 
-- [ ] HTTP factory (`http-factory.test.ts`): `should attach an image and answer what the factory stored`.
+- [x] HTTP factory (`http-factory.test.ts`): `should attach an image and answer what the factory stored`.
 
 ## End to end
 
