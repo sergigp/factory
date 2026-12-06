@@ -37,6 +37,7 @@ use crate::domain::services::task_creator::TaskCreator;
 use crate::domain::services::task_editor::TaskEditor;
 use crate::domain::services::task_finder::TaskFinder;
 use crate::domain::services::task_lister::TaskLister;
+use crate::domain::services::task_numberer::TaskNumberer;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::services::task_runner::TaskRunner;
@@ -115,6 +116,7 @@ pub struct Services {
     pub timeline: TimelineFinder,
     pub activity: ActivityFinder,
     pub changes_finder: BranchChangesFinder,
+    pub numberer: TaskNumberer,
     pub titler: TaskTitler,
     pub editor: TaskEditor,
     pub attacher: TaskAttacher,
@@ -339,6 +341,7 @@ impl Services {
                 ),
             ),
             timeline: TimelineFinder::new(TaskFinder::new(tasks.clone()), task_log, paths.clone()),
+            numberer: TaskNumberer::new(tasks.clone()),
             titler: TaskTitler::new(tasks.clone(), app_agent),
             attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),
             attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),

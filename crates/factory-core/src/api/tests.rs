@@ -60,6 +60,7 @@ use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::route_reason::RouteReason;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
+use crate::domain::task::task_number::TaskNumber;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
@@ -210,8 +211,192 @@ fn it_should_add_a_task() {
 
     let response = api(&dir).execute(&here(&dir), command);
 
-    assert_eq!(response, Ok(Reply::Task(TaskView::from(some_task()))));
-    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView::from(numbered(some_task(), 1))))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![numbered(some_task(), 1)]);
+}
+
+fn numbered(task: Task, number: u32) -> Task {
+    task.with_number(TaskNumber::new(number).unwrap())
+}
+
+fn unnumbered_task(slug: &str, minutes: i64) -> Task {
+    Task {
+        slug: TaskSlug::new(slug).unwrap(),
+        created_at: now() + chrono::Duration::minutes(minutes),
+        ..some_task()
+    }
+}
+
+fn numbers_of(tasks: &FileTaskRepository) -> Vec<(String, Option<u32>)> {
+    let mut found: Vec<(chrono::DateTime<chrono::Utc>, String, Option<u32>)> = tasks
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|task| {
+            (
+                task.created_at,
+                task.slug.to_string(),
+                task.number.map(|number| number.value()),
+            )
+        })
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .map(|(_, slug, number)| (slug, number))
+        .collect()
+}
+
+fn add_command() -> Command {
+    Command::Add {
+        description: "Add due dates".to_string(),
+        slug: Some("new-one".to_string()),
+    }
+}
+
+#[test]
+fn it_should_number_the_first_task_of_a_project_one() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[]);
+
+    let response = api(&dir).execute(&here(&dir), add_command());
+
+    assert!(
+        matches!(&response, Ok(Reply::Task(task)) if task.number == Some(1)),
+        "{response:?}"
+    );
+}
+
+#[test]
+fn it_should_number_a_new_task_after_the_highest() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[
+            numbered(unnumbered_task("first", 1), 1),
+            numbered(unnumbered_task("third", 3), 3),
+        ],
+    );
+
+    let response = api(&dir).execute(&here(&dir), add_command());
+
+    assert!(
+        matches!(&response, Ok(Reply::Task(task)) if task.number == Some(4)),
+        "{response:?}"
+    );
+}
+
+#[test]
+fn it_should_number_unnumbered_tasks_before_adding_one() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[unnumbered_task("younger", 5), unnumbered_task("older", 1)],
+    );
+
+    let response = api(&dir).execute(&here(&dir), add_command());
+
+    assert!(
+        matches!(&response, Ok(Reply::Task(task)) if task.number == Some(3)),
+        "{response:?}"
+    );
+    assert_eq!(
+        numbers_of(&tasks)[1..],
+        [
+            ("older".to_string(), Some(1)),
+            ("younger".to_string(), Some(2))
+        ]
+    );
+}
+
+fn numbers_replied(response: Result<Reply, ApiError>) -> Vec<(String, Option<u32>)> {
+    match response {
+        Ok(Reply::Tasks(list)) => list
+            .tasks
+            .into_iter()
+            .map(|task| (task.slug, task.number))
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn it_should_number_unnumbered_tasks_by_creation_date() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[
+            unnumbered_task("c-newest", 9),
+            unnumbered_task("a-oldest", 1),
+            unnumbered_task("b-middle", 5),
+        ],
+    );
+
+    let response = api(&dir).execute(&here(&dir), Command::NumberTasks);
+
+    assert_eq!(numbers_replied(response).len(), 3);
+    assert_eq!(
+        numbers_of(&tasks),
+        vec![
+            ("a-oldest".to_string(), Some(1)),
+            ("b-middle".to_string(), Some(2)),
+            ("c-newest".to_string(), Some(3)),
+        ]
+    );
+}
+
+#[test]
+fn it_should_number_unnumbered_tasks_after_the_highest_number() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[
+            numbered(unnumbered_task("old", 1), 5),
+            unnumbered_task("two", 2),
+            unnumbered_task("three", 3),
+        ],
+    );
+
+    api(&dir)
+        .execute(&here(&dir), Command::NumberTasks)
+        .unwrap();
+
+    assert_eq!(
+        numbers_of(&tasks),
+        vec![
+            ("old".to_string(), Some(5)),
+            ("two".to_string(), Some(6)),
+            ("three".to_string(), Some(7)),
+        ]
+    );
+}
+
+#[test]
+fn it_should_keep_the_number_of_a_numbered_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let stored = [
+        numbered(unnumbered_task("a", 1), 4),
+        numbered(unnumbered_task("b", 2), 2),
+    ];
+    let tasks = task_repository(&dir, &stored);
+
+    api(&dir)
+        .execute(&here(&dir), Command::NumberTasks)
+        .unwrap();
+
+    assert_eq!(
+        numbers_of(&tasks),
+        vec![("a".to_string(), Some(4)), ("b".to_string(), Some(2))]
+    );
 }
 
 #[test]
@@ -226,8 +411,11 @@ fn it_should_add_a_task_in_a_project_that_is_not_ready() {
 
     let response = api(&dir).execute(&here(&dir), command);
 
-    assert_eq!(response, Ok(Reply::Task(TaskView::from(some_task()))));
-    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView::from(numbered(some_task(), 1))))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![numbered(some_task(), 1)]);
 }
 
 #[test]
@@ -2456,6 +2644,7 @@ fn it_should_create_a_linked_backlog_task_for_a_follow_up() {
             TaskDescription::new("Export todos as CSV").unwrap(),
             now(),
         )
+        .with_number(TaskNumber::new(1).unwrap())
     };
     let parent = after(
         revising,
@@ -4522,6 +4711,7 @@ fn it_should_merge_gates_and_failed_runs_into_the_activity() {
 
     let entry = |task: &str, title: Option<&str>, entry: TimelineEntryView| ActivityEntryView {
         task: task.to_string(),
+        number: None,
         title: title.map(String::from),
         entry,
     };

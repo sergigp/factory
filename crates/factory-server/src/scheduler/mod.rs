@@ -7,6 +7,7 @@
 //! there before each agent it starts. So once `pause` or `stop` answered,
 //! no agent starts that was not already said to have started.
 
+pub mod file_claude_usage_repository;
 pub mod file_pause_repository;
 mod halt;
 pub mod pauses;
@@ -48,6 +49,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
 use crate::events::{Event, EventBus, EventKind};
+use file_claude_usage_repository::ClaudeUsageRepository;
 use file_pause_repository::PauseRepository;
 pub use halt::Halt;
 use pauses::Pauses;
@@ -151,6 +153,7 @@ struct Inner {
     api: Api,
     events: EventBus,
     pauses: Arc<dyn PauseRepository>,
+    usages: Arc<dyn ClaudeUsageRepository>,
     agents: AgentHost,
     clock: Arc<dyn Clock>,
     max_agents: usize,
@@ -167,17 +170,25 @@ pub struct Scheduler {
 }
 
 impl Scheduler {
-    /// A scheduler that is paused for whatever `pauses` remembers.
+    /// A scheduler that is paused for whatever `pauses` remembers, and starts
+    /// with the usage `usages` saved: an unreadable file is said on the error
+    /// stream and read as none.
     pub fn new(
         api: Api,
         events: EventBus,
         pauses: Arc<dyn PauseRepository>,
+        usages: Arc<dyn ClaudeUsageRepository>,
         agents: AgentHost,
         clock: Arc<dyn Clock>,
         max_agents: usize,
     ) -> anyhow::Result<Self> {
+        let claude_usage = usages.find().unwrap_or_else(|error| {
+            eprintln!("factory server: {error:#}");
+            None
+        });
         let state = State {
             pauses: pauses.find()?,
+            claude_usage,
             ..State::default()
         };
         Ok(Self {
@@ -185,6 +196,7 @@ impl Scheduler {
                 api,
                 events,
                 pauses,
+                usages,
                 agents,
                 clock,
                 max_agents,
@@ -627,17 +639,23 @@ impl Scheduler {
             .filter_map(|log| text_files::tail(log, CLAUDE_USAGE_TAIL_BYTES).ok())
             .filter_map(|tail| ClaudeUsage::from_log_tail(&tail))
             .next_back();
-        if said.is_some() {
-            self.state().claude_usage = said;
+        let Some(said) = said else {
+            return;
+        };
+        let mut state = self.state();
+        let kept = state.claude_usage.map_or(said, |old| old.updated_by(said));
+        if state.claude_usage == Some(kept) {
+            return;
+        }
+        state.claude_usage = Some(kept);
+        if let Err(error) = self.inner.usages.save(&kept) {
+            eprintln!("factory server: could not save the Claude usage: {error:#}");
         }
     }
 
-    /// The usage kept, while it holds at `self.now()`.
+    /// The usage kept, also past a window's reset: the board says so.
     fn claude_usage(&self) -> Option<ClaudeUsageView> {
-        let now = self.now();
-        (self.state().claude_usage)
-            .filter(|usage| usage.holds_at(now))
-            .map(ClaudeUsageView::from)
+        self.state().claude_usage.map(ClaudeUsageView::from)
     }
 
     fn forget_problems(&self, project: Option<&str>) {

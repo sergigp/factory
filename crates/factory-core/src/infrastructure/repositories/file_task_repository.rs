@@ -115,7 +115,8 @@ mod tests {
                 now(),
             )
             .unwrap()
-            .with_pull_request_url("https://example.test/pr/1".to_string());
+            .with_pull_request_url("https://example.test/pr/1".to_string())
+            .with_number(crate::domain::task::task_number::TaskNumber::new(7).unwrap());
 
         repository.save(&task).unwrap();
 
@@ -237,6 +238,23 @@ mod tests {
                 repository.list().unwrap()
             ),
             (None, vec![unwatched])
+        );
+    }
+
+    #[test]
+    fn it_should_read_a_task_record_without_a_number() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let unnumbered = task("add-due-dates", now());
+        repository.save(&unnumbered).unwrap();
+        let record: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(dir.paths().task_file(&unnumbered.slug)).unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            (record.get("number"), repository.list().unwrap()),
+            (None, vec![unnumbered])
         );
     }
 

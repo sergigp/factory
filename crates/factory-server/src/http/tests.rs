@@ -21,6 +21,7 @@ use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_description::TaskDescription;
+use factory_core::domain::task::task_number::TaskNumber;
 use factory_core::domain::task::task_title::TaskTitle;
 use factory_core::domain::worktree::worktree::Worktree;
 use factory_core::infrastructure::repositories::claude_agent_runner::{
@@ -118,11 +119,11 @@ fn it_should_add_a_task() {
             200,
             TaskView {
                 title_pending: true,
-                ..TaskView::from(some_task())
+                ..TaskView::from(first_task())
             }
         )
     );
-    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    assert_eq!(tasks.list().unwrap(), vec![first_task()]);
 }
 
 #[test]
@@ -153,7 +154,7 @@ fn it_should_title_an_added_task_soon_after() {
             200,
             TaskView {
                 title_pending: true,
-                ..TaskView::from(some_task())
+                ..TaskView::from(first_task())
             }
         )
     );
@@ -163,7 +164,7 @@ fn it_should_title_an_added_task_soon_after() {
     );
     let titled = Task {
         title: Some(TaskTitle::new("Due dates for todos").unwrap()),
-        ..some_task()
+        ..first_task()
     };
     assert_eq!(tasks.list().unwrap(), vec![titled.clone()]);
     assert_eq!(
@@ -198,7 +199,7 @@ fn it_should_answer_an_add_with_the_title_pending() {
     ));
     let pending = TaskView {
         title_pending: true,
-        ..TaskView::from(some_task())
+        ..TaskView::from(first_task())
     };
 
     let response = post::<TaskView>(
@@ -231,7 +232,7 @@ fn it_should_answer_an_add_with_the_title_pending() {
             TaskListView {
                 tasks: vec![TaskView {
                     title_pending: true,
-                    ..TaskView::from(idle(some_task()))
+                    ..TaskView::from(idle(first_task()))
                 }],
                 waiting_only: false,
             }
@@ -261,7 +262,7 @@ fn it_should_clear_the_title_pending_once_the_title_is_stored() {
     ));
     let titled = Task {
         title: Some(TaskTitle::new("Due dates for todos").unwrap()),
-        ..some_task()
+        ..first_task()
     };
     post::<TaskView>(
         &server,
@@ -319,11 +320,11 @@ fn it_should_clear_the_title_pending_and_publish_a_change_if_the_title_fails() {
             TaskView {
                 task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
                 attachments: Some(vec![]),
-                ..TaskView::from(some_task())
+                ..TaskView::from(first_task())
             }
         )
     );
-    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    assert_eq!(tasks.list().unwrap(), vec![first_task()]);
 }
 
 #[test]
@@ -489,11 +490,11 @@ fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
             200,
             TaskView {
                 title_pending: true,
-                ..TaskView::from(some_task())
+                ..TaskView::from(first_task())
             }
         )
     );
-    assert_eq!(tasks.list().unwrap(), vec![some_task()]);
+    assert_eq!(tasks.list().unwrap(), vec![first_task()]);
 }
 
 #[test]
@@ -519,12 +520,12 @@ fn it_should_title_the_open_untitled_tasks_when_it_starts() {
     );
     let agent = Arc::new(InMemoryAppAgent::answering("Undo the last change"));
     let expected = vec![
-        closed,
-        cancelled,
-        titled,
+        numbered(closed, 1),
+        numbered(cancelled, 2),
+        numbered(titled, 3),
         Task {
             title: Some(TaskTitle::new("Undo the last change").unwrap()),
-            ..open
+            ..numbered(open, 4)
         },
     ];
 
@@ -564,14 +565,14 @@ fn it_should_list_the_tasks_of_a_project_by_its_name() {
     let dir = TestFactoryDir::new();
     let repository = dir.paths().root().display().to_string();
     initialise_project(&dir.home(), "repository", &repository);
-    task_repository(&dir, &[titled(some_task())]);
+    task_repository(&dir, &[titled(first_task())]);
     let server = serve(api(&dir));
 
     let response = get::<TaskListView>(&server, "/projects/repository/tasks", &[]);
 
     assert_eq!(
         response,
-        (200, TaskListView::all(vec![idle(titled(some_task()))]))
+        (200, TaskListView::all(vec![idle(titled(first_task()))]))
     );
 }
 
@@ -1481,6 +1482,48 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
 }
 
 #[test]
+fn it_should_answer_the_activity_with_task_numbers() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[first_task()]);
+    let server = serve(api(&dir));
+
+    let (status, activity) = get::<ActivityView>(&server, "/projects/-/activity", &here(&dir));
+
+    assert_eq!(
+        (
+            status,
+            activity
+                .entries
+                .iter()
+                .map(|entry| entry.number)
+                .collect::<Vec<_>>()
+        ),
+        (200, vec![Some(1)])
+    );
+}
+
+#[test]
+fn it_should_answer_the_board_with_task_numbers() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[first_task()]);
+    let server = serve(api(&dir));
+
+    let (status, tasks) = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+
+    assert_eq!(
+        (
+            status,
+            tasks
+                .tasks
+                .iter()
+                .map(|task| task.number)
+                .collect::<Vec<_>>()
+        ),
+        (200, vec![Some(1)])
+    );
+}
+
+#[test]
 fn it_should_answer_the_activity_of_a_project() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
@@ -1499,6 +1542,7 @@ fn it_should_answer_the_activity_of_a_project() {
             ActivityView {
                 entries: vec![ActivityEntryView {
                     task: "add-due-dates".to_string(),
+                    number: None,
                     title: None,
                     entry: TimelineEntryView::History {
                         at: "2026-01-01T00:00:00+00:00".to_string(),
@@ -3371,6 +3415,15 @@ fn stored(tasks: &dyn TaskRepository, expected: &[Task]) {
 
 /// The task with a title, so the server does not title it when it starts:
 /// a title that fails would say so with an event of its own.
+fn numbered(task: Task, number: u32) -> Task {
+    task.with_number(TaskNumber::new(number).unwrap())
+}
+
+/// The first task of a project, as `add` leaves it.
+fn first_task() -> Task {
+    numbered(some_task(), 1)
+}
+
 fn titled(task: Task) -> Task {
     Task {
         title: Some(TaskTitle::new("Due dates").unwrap()),

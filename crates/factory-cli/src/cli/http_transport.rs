@@ -169,6 +169,11 @@ impl Transport for HttpTransport {
                 INVALID_INPUT,
                 "only the factory server titles tasks",
             )),
+            // The server numbers its tasks by itself at start and on `add`.
+            Command::NumberTasks => Err(CliError::new(
+                INVALID_INPUT,
+                "only the factory server numbers tasks",
+            )),
             Command::Attach {
                 task,
                 name,

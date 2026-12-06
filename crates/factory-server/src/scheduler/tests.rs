@@ -52,13 +52,14 @@ use factory_core::test_support::{
     REVIEW_HEAD, SLUG, clock, initialise_project, now, slug, some_review, task_in, with_playbooks,
     without_playbooks,
 };
-use factory_core::views::claude_usage_view::ClaudeUsageView;
+use factory_core::views::claude_usage_view::{ClaudeUsageView, UsageWindowView};
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::scheduler_view::{QueuedTaskView, RunningTaskView, SchedulerView};
 use factory_core::views::task_view::TaskView;
 use factory_core::wiring::{Ports, TestWiring};
 use tokio::sync::broadcast;
 
+use super::file_claude_usage_repository::{ClaudeUsageRepository, FileClaudeUsageRepository};
 use super::file_pause_repository::FilePauseRepository;
 use super::{Problem, Scheduler, key};
 use crate::events::{Event, EventBus, EventKind};
@@ -1308,7 +1309,7 @@ fn it_should_keep_the_claude_usage_after_the_session_ends() {
 }
 
 #[test]
-fn it_should_report_no_claude_usage_once_it_resets() {
+fn it_should_keep_the_claude_usage_past_its_reset() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
@@ -1319,8 +1320,9 @@ fn it_should_report_no_claude_usage_once_it_resets() {
         api(&dir, agents),
         EventBus::new(),
         Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
         AgentHost::default(),
-        Arc::new(FixedClock::new(at(RESETS_AT))),
+        Arc::new(FixedClock::new(at("2026-12-04T19:31:00Z"))),
         1,
     )
     .unwrap();
@@ -1329,7 +1331,133 @@ fn it_should_report_no_claude_usage_once_it_resets() {
     assert!(scheduler.wait_idle(LONG));
     let status = scheduler.status();
 
-    assert_eq!(status, Ok(idle(1)));
+    assert_eq!(
+        status,
+        Ok(SchedulerView {
+            claude_usage: Some(usage(64)),
+            ..idle(1)
+        })
+    );
+}
+
+#[test]
+fn it_should_report_a_window_at_its_limit() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let limited = usage_event(1.0).replace(
+        r#""utilization":1,"resetsAt":1796412600,"status":"allowed""#,
+        r#""utilization":1,"resetsAt":1796412600,"status":"rejected""#,
+    );
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&limited],
+        asks_a_human(&tasks),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    let status = scheduler.status();
+
+    assert_eq!(
+        status.map(|status| status.claude_usage.and_then(|usage| usage.five_hour)),
+        Ok(Some(UsageWindowView {
+            percent: 100,
+            resets_at: RESETS_AT.to_string(),
+            status: "rejected".to_string(),
+        }))
+    );
+}
+
+#[test]
+fn it_should_keep_a_window_a_later_reading_lacks() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting("a-first", 2), waiting("b-second", 1)]);
+    let only_five_hour = r#"{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.7,"resetsAt":1796412600,"status":"allowed"}}},"written_at":"2026-12-06T15:00:00.000Z"}"#;
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        prints(&[&usage_event(0.64)], asks_a_human(&tasks)),
+        prints(&[only_five_hour], asks_a_human(&tasks)),
+    ]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    let status = scheduler.status();
+
+    let usage = status.unwrap().claude_usage.unwrap();
+    assert_eq!(
+        (
+            usage.as_of,
+            usage.five_hour.map(|window| window.percent),
+            usage.seven_day.map(|window| window.percent)
+        ),
+        (Some("2026-12-06T15:00:00Z".to_string()), Some(70), Some(45))
+    );
+}
+
+#[test]
+fn it_should_save_the_claude_usage_it_reads() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64)],
+        asks_a_human(&tasks),
+    )]));
+    let scheduler = scheduler(&dir, EventBus::new(), agents, 1);
+
+    scheduler.schedule();
+    assert!(scheduler.wait_idle(LONG));
+    scheduler.status().unwrap();
+
+    let saved = FileClaudeUsageRepository::new(dir.home()).find().unwrap();
+    assert_eq!(saved.map(ClaudeUsageView::from), Some(usage(64)));
+}
+
+#[test]
+fn it_should_report_the_saved_claude_usage_after_a_restart() {
+    let dir = TestFactoryDir::new();
+    let tasks = project(&dir, &[waiting(SLUG, 0)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![prints(
+        &[&usage_event(0.64)],
+        asks_a_human(&tasks),
+    )]));
+    let first = scheduler(&dir, EventBus::new(), agents, 1);
+    first.schedule();
+    assert!(first.wait_idle(LONG));
+    first.status().unwrap();
+
+    let restarted = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        1,
+    );
+
+    assert_eq!(
+        restarted.status().map(|status| status.claude_usage),
+        Ok(Some(usage(64)))
+    );
+}
+
+#[test]
+fn it_should_report_no_claude_usage_if_the_saved_file_is_unreadable() {
+    let dir = TestFactoryDir::new();
+    project(&dir, &[]);
+    std::fs::create_dir_all(dir.home()).unwrap();
+    std::fs::write(dir.home().join("claude-usage.json"), "{not json").unwrap();
+
+    let restarted = scheduler(
+        &dir,
+        EventBus::new(),
+        Arc::new(InMemoryAgentRunner::with(vec![])),
+        1,
+    );
+
+    assert_eq!(
+        restarted.status().map(|status| status.claude_usage),
+        Ok(None)
+    );
 }
 
 #[test]
@@ -2471,6 +2599,7 @@ fn scheduler_hosted(
         api(dir, agents),
         events,
         Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
         host,
         Arc::new(FixedClock::new(scheduler_now())),
         max_agents,
@@ -2491,6 +2620,7 @@ fn watching(
         api_over(dir, agents, reviews),
         events,
         Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
         AgentHost::default(),
         clock,
         3,
@@ -2634,18 +2764,27 @@ fn prints(lines: &[&str], then: AgentScript) -> AgentScript {
 }
 
 /// The line Claude prints when its five-hour usage is `utilization`, which
-/// resets at `RESETS_AT`.
+/// resets at `RESETS_AT`, and its weekly usage 45%.
 fn usage_event(utilization: f64) -> String {
     format!(
-        r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{{"five_hour":{{"utilization":{utilization},"resetsAt":1796412600,"status":"allowed"}}}}}}}}"#
+        r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":1796412600,"unifiedWindows":{{"five_hour":{{"utilization":{utilization},"resetsAt":1796412600,"status":"allowed"}},"seven_day":{{"utilization":0.45,"resetsAt":1796850000,"status":"allowed"}}}}}},"written_at":"2026-12-06T13:56:44.015Z"}}"#
     )
 }
 
 /// The usage at `percent`, which resets at `RESETS_AT`.
 fn usage(percent: u32) -> ClaudeUsageView {
     ClaudeUsageView {
-        percent,
-        resets_at: RESETS_AT.to_string(),
+        as_of: Some("2026-12-06T13:56:44Z".to_string()),
+        five_hour: Some(UsageWindowView {
+            percent,
+            resets_at: RESETS_AT.to_string(),
+            status: "allowed".to_string(),
+        }),
+        seven_day: Some(UsageWindowView {
+            percent: 45,
+            resets_at: "2026-12-09T21:00:00Z".to_string(),
+            status: "allowed".to_string(),
+        }),
     }
 }
 

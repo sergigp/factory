@@ -22,6 +22,7 @@ use crate::http::hosts::AllowedHosts;
 use crate::http::origins::AllowedOrigins;
 use crate::listen_addresses::{ListenAddresses, local_url};
 use crate::scheduler::Scheduler;
+use crate::scheduler::file_claude_usage_repository::FileClaudeUsageRepository;
 use crate::scheduler::file_pause_repository::FilePauseRepository;
 use crate::server_config::ServerConfig;
 
@@ -162,11 +163,13 @@ fn launch(
         api.clone(),
         events.clone(),
         Arc::new(FilePauseRepository::new(api.home())),
+        Arc::new(FileClaudeUsageRepository::new(api.home())),
         agents,
         Arc::new(SystemClock),
         config.max_agents,
     )?;
     let factory = Factory::new(api, events.clone());
+    factory.number_tasks();
     let titling = factory.clone();
     std::thread::Builder::new()
         .name("titles".to_string())
