@@ -52,7 +52,7 @@ it("should put each task in the section that takes it", async () => {
     ],
     Running: ["Search the todos by text.", "A --json flag on the list command, for scripts."],
     "Pull requests": ["Show statistics about the todos.", "A --sort created option on the list command."],
-    Queue: ["Undo the last command, as long as nothing else changed the todo file since"],
+    Queue: ["Undo the last command, as long as nothing else changed the todo file since", "Keep a note on a todo."],
     "Not started": ["Move finished todos out of the main list into an archive file.", "Colour output by priority: high in red, low in grey, when the terminal supports it."],
     "Done today": ["Pin a todo to the top of the list.", "Remind me of what is due."],
   });
@@ -86,7 +86,7 @@ it("should put an agent's task with no agent and no queue entry in Needs you", a
   await renderBoard();
 
   const needs = await screen.findByRole("region", { name: "Needs you" });
-  await waitFor(() => expect(within(needs).getByRole("button", { name: "Start agent" })).toBeInTheDocument());
+  await waitFor(() => expect(within(needs).getAllByRole("button", { name: "Start agent" })).toHaveLength(2));
   expect(screen.queryByRole("region", { name: "Queue" })).toBeNull();
 });
 
@@ -96,7 +96,7 @@ it("should show the counts in the top bar", async () => {
   await waitFor(() => expect(within(screen.getByRole("banner")).getByText("6 need you")).toBeInTheDocument());
   const bar = screen.getByRole("banner");
   expect(within(bar).getByText("6 need you").tagName).toEqual("STRONG");
-  expect(bar).toHaveTextContent("6 need you· 2 agents running · 3 pull requests open · 1 queued · 2 done today");
+  expect(bar).toHaveTextContent("6 need you· 2 agents running · 3 pull requests open · 2 queued · 2 done today");
 });
 
 it("should show the agents at work and the Claude usage in the top bar", async () => {

@@ -12,8 +12,9 @@ test('a gate that keeps failing stops the task, and the board shows what failed'
   factory.cli('plan', 'add-due-dates')
   await page.goto('/')
 
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
-  await expect(waiting.getByText('Failed check: plan written.')).toBeVisible()
+  const waiting = page.getByRole('region', { name: 'Needs you' })
+  await expect(waiting.getByText(/\(failed check: plan written\)/)).toBeVisible()
+  await expect(waiting.getByRole('button', { name: 'Retry' })).toBeVisible()
   await waiting.getByRole('button', { name: 'See what failed' }).click()
   await expect(page.getByRole('heading', { name: /^Planning stopped: / })).toBeVisible()
   await expect(page.getByText(/The last attempt failed: plan written/)).toBeVisible()
@@ -41,8 +42,8 @@ test('a project that is not set up says what it misses, starts nothing, and star
   // The board says what the project misses, and planning cannot start.
   const notReady = page.getByRole('alert').filter({ hasText: 'This project is not ready' })
   await expect(notReady).toContainText(`the agent's command \`${missing}\` was not found`)
-  const backlog = page.getByRole('region', { name: 'Backlog' })
-  await expect(backlog.getByRole('button', { name: 'Start planning' })).toBeDisabled()
+  const notStarted = page.getByRole('region', { name: 'Not started' })
+  await expect(notStarted.getByRole('button', { name: 'Plan', exact: true })).toBeDisabled()
 
   // Another client is refused too, and the task stays where it was.
   expect(() => factory.cli('plan', 'add-due-dates')).toThrow(/project 'todo-cli' is not ready/)
@@ -51,8 +52,8 @@ test('a project that is not set up says what it misses, starts nothing, and star
   // Once the config names an agent that is there, planning starts.
   factory.useAgentCommand(null)
   await expect(notReady).toBeHidden()
-  await backlog.getByRole('button', { name: 'Start planning' }).click()
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
+  await notStarted.getByRole('button', { name: 'Plan', exact: true }).click()
+  const waiting = page.getByRole('region', { name: 'Needs you' })
   await expect(waiting.getByRole('button', { name: 'Review plan' })).toBeVisible()
 })
 
@@ -60,7 +61,7 @@ test('a task whose worktree has uncommitted work is only cancelled once the user
   factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
   factory.cli('plan', 'add-due-dates')
   await page.goto('/')
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
+  const waiting = page.getByRole('region', { name: 'Needs you' })
   await expect(waiting.getByRole('button', { name: 'Review plan' })).toBeVisible()
 
   // Someone is editing in the worktree.
@@ -78,7 +79,7 @@ test('a task whose worktree has uncommitted work is only cancelled once the user
   await dialog.getByRole('button', { name: 'Cancel task' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('status').filter({ hasText: 'Cancelled. The branch add-due-dates is kept.' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Closed' }).getByRole('button', { name: 'Add due dates' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Done today' }).getByRole('button', { name: 'Add due dates' })).toBeVisible()
   expect(factory.status('add-due-dates')).toMatchObject({ phase: 'cancelled', worktree: null })
 })
 
@@ -96,5 +97,5 @@ test('a short name that is taken is refused in the new task dialog', async ({ pa
   await dialog.getByLabel('Short name (optional)').fill('add-due-dates-again')
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('region', { name: 'Backlog' }).getByRole('button', { name: 'Add due dates, again' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Not started' }).getByRole('button', { name: 'Add due dates, again' })).toBeVisible()
 })

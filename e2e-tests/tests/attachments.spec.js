@@ -29,7 +29,7 @@ test('images added with a task, an answer and feedback reach its agent and its p
   await expect(dialog).toBeHidden()
 
   // The planner asks; the answer goes with an image.
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
+  const waiting = page.getByRole('region', { name: 'Needs you' })
   await waiting.getByRole('button', { name: 'Answer 1 question' }).click()
   await page.getByLabel('Add images').setInputFiles(png('mockup.png'))
   await page.getByRole('button', { name: 'Send answers, resume planning' }).click()

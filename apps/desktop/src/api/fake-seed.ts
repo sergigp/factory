@@ -96,6 +96,10 @@ export function seedProjects(now: Date): FakeProject[] {
       { asked: true, history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(70), "started", "backlog", "planning"), entry(ago(6), "approved", "ready-to-build", "building")] },
     ),
     seeded(
+      { slug: "todo-notes", description: "Keep a note on a todo.", phase: "planning", plan: "openspec/changes/todo-notes", updated_at: ago(8) },
+      { history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(8), "started", "backlog", "planning")] },
+    ),
+    seeded(
       { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
       {
         asked: true,
