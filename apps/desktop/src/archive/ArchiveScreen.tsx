@@ -127,7 +127,7 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
               )}
               {loaded.value.more && (
                 <div className="actions">
-                  <button type="button" className="button" disabled={loadingMore} onClick={loadMore}>
+                  <button type="button" className="link" disabled={loadingMore} onClick={loadMore}>
                     Load older tasks
                   </button>
                 </div>
