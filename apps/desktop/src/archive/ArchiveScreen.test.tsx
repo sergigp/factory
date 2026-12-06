@@ -46,6 +46,23 @@ it("should list archived tasks grouped by week and month", async () => {
   expect(screen.getByRole("complementary", { name: "How it works" })).toHaveTextContent("Tasks closed or cancelled before today move here by themselves.");
 });
 
+it("should show the archive header like the board's", async () => {
+  const asked = vi.spyOn(theFake(), "archive");
+
+  const user = await openArchive();
+
+  const header = within(screen.getByRole("banner"));
+  expect(header.getByRole("heading", { name: "Archive" })).toBeInTheDocument();
+  expect(header.getByText("tasks closed or cancelled before today")).toBeInTheDocument();
+  expect(header.getAllByRole("button").map((button) => button.textContent)).toEqual(["Board", "todo-cli", "Archive", "Settings", "New task"]);
+
+  await user.click(header.getByRole("button", { name: "todo-cli" }));
+  await user.click(screen.getByRole("menuitemradio", { name: /^yarrtube/ }));
+
+  await waitFor(() => expect(asked).toHaveBeenLastCalledWith("yarrtube", expect.anything()));
+  expect(screen.getByRole("heading", { name: "Archive" })).toBeInTheDocument();
+});
+
 it("should search the archive", async () => {
   onWednesday();
   const asked = vi.spyOn(theFake(), "archive");

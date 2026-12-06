@@ -3,7 +3,9 @@ import type { Archive, ArchiveOutcome, ProjectBoard } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useArchive } from "../app/useArchive";
+import { useScheduler } from "../app/useBoard";
 import { PullRequestLink } from "../board/PullRequestLink";
+import { TopBarLinks } from "../board/TopBarLinks";
 import { SectionHeader } from "../ui/SectionHeader";
 import { ArchiveAside } from "./ArchiveAside";
 import { archiveGroups, archivedHeading, closedDate, outcomeText } from "./archive-groups";
@@ -18,6 +20,7 @@ const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count
 export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; onProject(name: string): void }) {
   const app = useApp();
   const now = useNow();
+  const scheduler = useScheduler();
   const [search, setSearch] = useState("");
   const [outcome, setOutcome] = useState<ArchiveOutcome | undefined>(undefined);
   const { loaded, loadingMore, loadMore } = useArchive(app.project, search, outcome, "newest");
@@ -36,8 +39,10 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
           </svg>
           Board
         </button>
-        <span className="muted">{app.project}</span>
         <h1 className="title">Archive</h1>
+        <span className="muted">tasks closed or cancelled before today</span>
+        <span className="grow" />
+        <TopBarLinks projects={projects} current={app.project} scheduler={scheduler.status === "loaded" ? scheduler.value : null} onProject={onProject} />
       </header>
       <div className="archive">
         <main className="archive-main">
