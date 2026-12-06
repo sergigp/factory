@@ -101,10 +101,6 @@ it("should refresh the current time every half minute", () => {
   expect([first, result.current]).toEqual([NOW, new Date(NOW.getTime() + 30_000)]);
 });
 
-function minutesBefore(now: Date, minutes: number): string {
-  return new Date(now.getTime() - minutes * 60_000).toISOString();
-}
-
 it("should say the weekday and time of a weekly reset", () => {
   expect(weekdayTime(new Date(2026, 11, 9, 22, 0).toISOString())).toBe("Wed 22:00");
 });
@@ -115,3 +111,7 @@ it("should say how long until a reset", () => {
 
   expect([42, 240, 3 * 24 * 60 + 8 * 60, 5, -10].map((minutes) => untilText(in_(minutes), now))).toEqual(["42m", "4h 0m", "3d 8h", "5m", "0m"]);
 });
+
+function minutesBefore(now: Date, minutes: number): string {
+  return new Date(now.getTime() - minutes * 60_000).toISOString();
+}

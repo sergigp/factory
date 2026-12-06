@@ -597,6 +597,16 @@ it("should go back to the board", async () => {
   expect(asked.routes).toEqual([{ name: "board" }]);
 });
 
+it("should show the task's number in the header", async () => {
+  const user = await renderApp();
+  const due = await boardTask("add-due-dates");
+
+  await openTask(user, DUE_DATES);
+
+  expect(screen.getByTitle(DUE_DATES).textContent).toBe(`#${due.number} ${DUE_DATES.replace(/\.$/, "")}.`.replace(/\.\.$/, "."));
+  expect(due.number).not.toBeNull();
+});
+
 const CODE_KEPT = "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.";
 
 /** An inline comment done, a bot's comment made a follow-up, and one waiting. */
@@ -683,13 +693,3 @@ function image(name: string): File {
 function emptyProject(): ProjectBoard {
   return { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
 }
-
-it("should show the task's number in the header", async () => {
-  const user = await renderApp();
-  const due = await boardTask("add-due-dates");
-
-  await openTask(user, DUE_DATES);
-
-  expect(screen.getByTitle(DUE_DATES).textContent).toBe(`#${due.number} ${DUE_DATES.replace(/\.$/, "")}.`.replace(/\.\.$/, "."));
-  expect(due.number).not.toBeNull();
-});

@@ -3413,8 +3413,6 @@ fn stored(tasks: &dyn TaskRepository, expected: &[Task]) {
     }
 }
 
-/// The task with a title, so the server does not title it when it starts:
-/// a title that fails would say so with an event of its own.
 fn numbered(task: Task, number: u32) -> Task {
     task.with_number(TaskNumber::new(number).unwrap())
 }
@@ -3424,6 +3422,8 @@ fn first_task() -> Task {
     numbered(some_task(), 1)
 }
 
+/// The task with a title, so the server does not title it when it starts:
+/// a title that fails would say so with an event of its own.
 fn titled(task: Task) -> Task {
     Task {
         title: Some(TaskTitle::new("Due dates").unwrap()),

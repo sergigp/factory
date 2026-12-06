@@ -34,10 +34,6 @@ mod tests {
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
-    fn first() -> Task {
-        some_task().with_number(TaskNumber::new(1).unwrap())
-    }
-
     #[test]
     fn it_should_add_a_task_to_the_backlog() {
         let dir = TestFactoryDir::new();
@@ -284,5 +280,9 @@ mod tests {
                  characters: 'Due Dates'"
             ))
         );
+    }
+
+    fn first() -> Task {
+        some_task().with_number(TaskNumber::new(1).unwrap())
     }
 }

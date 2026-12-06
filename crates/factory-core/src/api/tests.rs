@@ -218,45 +218,6 @@ fn it_should_add_a_task() {
     assert_eq!(tasks.list().unwrap(), vec![numbered(some_task(), 1)]);
 }
 
-fn numbered(task: Task, number: u32) -> Task {
-    task.with_number(TaskNumber::new(number).unwrap())
-}
-
-fn unnumbered_task(slug: &str, minutes: i64) -> Task {
-    Task {
-        slug: TaskSlug::new(slug).unwrap(),
-        created_at: now() + chrono::Duration::minutes(minutes),
-        ..some_task()
-    }
-}
-
-fn numbers_of(tasks: &FileTaskRepository) -> Vec<(String, Option<u32>)> {
-    let mut found: Vec<(chrono::DateTime<chrono::Utc>, String, Option<u32>)> = tasks
-        .list()
-        .unwrap()
-        .into_iter()
-        .map(|task| {
-            (
-                task.created_at,
-                task.slug.to_string(),
-                task.number.map(|number| number.value()),
-            )
-        })
-        .collect();
-    found.sort();
-    found
-        .into_iter()
-        .map(|(_, slug, number)| (slug, number))
-        .collect()
-}
-
-fn add_command() -> Command {
-    Command::Add {
-        description: "Add due dates".to_string(),
-        slug: Some("new-one".to_string()),
-    }
-}
-
 #[test]
 fn it_should_number_the_first_task_of_a_project_one() {
     let dir = TestFactoryDir::new();
@@ -313,17 +274,6 @@ fn it_should_number_unnumbered_tasks_before_adding_one() {
             ("younger".to_string(), Some(2))
         ]
     );
-}
-
-fn numbers_replied(response: Result<Reply, ApiError>) -> Vec<(String, Option<u32>)> {
-    match response {
-        Ok(Reply::Tasks(list)) => list
-            .tasks
-            .into_iter()
-            .map(|task| (task.slug, task.number))
-            .collect(),
-        other => panic!("{other:?}"),
-    }
 }
 
 #[test]
@@ -5727,5 +5677,55 @@ fn route_command(route: &str) -> Command {
         task: task(),
         route: route.to_string(),
         reason: None,
+    }
+}
+
+fn numbered(task: Task, number: u32) -> Task {
+    task.with_number(TaskNumber::new(number).unwrap())
+}
+
+fn unnumbered_task(slug: &str, minutes: i64) -> Task {
+    Task {
+        slug: TaskSlug::new(slug).unwrap(),
+        created_at: now() + chrono::Duration::minutes(minutes),
+        ..some_task()
+    }
+}
+
+fn numbers_of(tasks: &FileTaskRepository) -> Vec<(String, Option<u32>)> {
+    let mut found: Vec<(chrono::DateTime<chrono::Utc>, String, Option<u32>)> = tasks
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|task| {
+            (
+                task.created_at,
+                task.slug.to_string(),
+                task.number.map(|number| number.value()),
+            )
+        })
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .map(|(_, slug, number)| (slug, number))
+        .collect()
+}
+
+fn add_command() -> Command {
+    Command::Add {
+        description: "Add due dates".to_string(),
+        slug: Some("new-one".to_string()),
+    }
+}
+
+fn numbers_replied(response: Result<Reply, ApiError>) -> Vec<(String, Option<u32>)> {
+    match response {
+        Ok(Reply::Tasks(list)) => list
+            .tasks
+            .into_iter()
+            .map(|task| (task.slug, task.number))
+            .collect(),
+        other => panic!("{other:?}"),
     }
 }

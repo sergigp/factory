@@ -99,8 +99,6 @@ it("should show the counts in the top bar", async () => {
   expect(bar).toHaveTextContent("6 need you· 2 agents running · 3 pull requests open · 2 queued · 2 done today");
 });
 
-const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
-
 it("should show the agents at work in the top bar", async () => {
   const todo = await boardProject("todo-cli");
   const project: ProjectBoard = {
@@ -203,6 +201,15 @@ it("should show the title alone if the task has no number", async () => {
   expect(screen.getAllByRole("button", { name: /Move .* up|Move .* down|\w/ }).length).toBeGreaterThan(0);
 });
 
+it("should show the bare title of a task that has no number", async () => {
+  const todo = await boardProject("todo-cli");
+  const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: null })) };
+  const archive = project.tasks.find((task) => task.slug === "archive-done-todos")!;
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  expect(await screen.findByRole("button", { name: archive.description.replace(/[\s,:;]+$/, "") })).toBeVisible();
+});
+
 it("should say no agent is at work", async () => {
   const todo = await boardProject("todo-cli");
   const idle: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, agent_running: false, agent_started_at: null })) };
@@ -285,6 +292,10 @@ it("should show a skeleton while a title is made, and the title once made", asyn
   expect(within(screen.getByRole("region", { name: "Not started" })).getByRole("button", { name: "Plan" })).toBeInTheDocument();
   expect(screen.queryByText("Naming the task…")).toBeNull();
 });
+
+function at(day: number, hour: number, minute = 0): string {
+  return new Date(2026, 11, day, hour, minute).toISOString();
+}
 
 async function allProjects(): Promise<ProjectBoard[]> {
   return [await boardProject("todo-cli"), await boardProject("yarrtube"), await boardProject("dotfiles")];

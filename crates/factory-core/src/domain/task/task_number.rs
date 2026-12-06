@@ -66,11 +66,12 @@ mod tests {
     use crate::test_support::{now, some_task};
 
     fn task(slug: &str, age: i64, number: Option<u32>) -> Task {
-        let mut task = some_task();
-        task.slug = TaskSlug::new(slug).unwrap();
-        task.created_at = now() - Duration::minutes(age);
-        task.number = number.map(|number| TaskNumber::new(number).unwrap());
-        task
+        Task {
+            slug: TaskSlug::new(slug).unwrap(),
+            created_at: now() - Duration::minutes(age),
+            number: number.map(|number| TaskNumber::new(number).unwrap()),
+            ..some_task()
+        }
     }
 
     #[test]

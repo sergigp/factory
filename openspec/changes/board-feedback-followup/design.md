@@ -11,6 +11,7 @@
 - Out of scope: an Archive list (not built yet: it gets `#n` through `TaskTitle` when it is), numbers in CLI text output, reusing no number ever (a removed highest task's number is given again).
 - Assumptions: Done today drops "✕ cancelled" too and keeps "merged ·" before a merged PR; a null `claude_usage` shows "—" rows; Backlog = slate `#3d4f66`/`#e2e9f2`, Closed = olive `#4f5a1e`/`#eef0d8`, Cancelled stays gray.
 - Risks: `NumberTasks` takes the creation lock then task locks (nothing takes them in the other order); old desktop builds read the new `claude_usage` wrongly until updated.
+- Decided in verification: `PullRequestLink` takes `url: string | null` and renders nothing for null, not a `string` its callers guard, so both sections pass `pull_request_url` as is.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -233,7 +234,7 @@ export function untilText(iso: string, now: Date): string;   // "42m", "4h 0m", 
 export function ClaudeUsageWidget({ scheduler }: { scheduler: SchedulerStatus | null }): JSX.Element;
 
 // apps/desktop/src/board/PullRequestLink.tsx
-export function PullRequestLink({ url }: { url: string }): JSX.Element | null;
+export function PullRequestLink({ url }: { url: string | null }): JSX.Element | null;
 
 // apps/desktop/src/board/activity-rows.ts
 export interface ActivityRow { readonly at: string; readonly number: number | undefined; readonly title: string; readonly text: string; readonly phase: Phase }
