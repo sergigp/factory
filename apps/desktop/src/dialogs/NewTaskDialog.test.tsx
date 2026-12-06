@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal } from "../api/factory";
 import { boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { renderApp } from "../test-support/render-app";
@@ -137,6 +137,44 @@ it("should keep the task added and not plan it if its description cannot be edit
   expect(dialog).toHaveTextContent("Added to the backlog as list-overflows. Its description does not point at its images.");
   expect(within(dialog).getByRole("button", { name: "Start planning" })).toBeEnabled();
   expect([(await boardTask("list-overflows")).phase, await attachedNames("list-overflows")]).toEqual(["backlog", ["01-bug.png"]]);
+});
+
+it("should add the task under the next free name if its name is taken", async () => {
+  await theFake().add("todo-cli", "Sort by priority", null);
+  const user = await renderApp();
+
+  await describeTask(user, "Sort by priority");
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect((await boardTask("sort-priority-2")).description).toEqual("Sort by priority");
+});
+
+it("should add the task under the next name still free", async () => {
+  await theFake().add("todo-cli", "Sort by priority", null);
+  await theFake().add("todo-cli", "Sort by priority", "sort-priority-2");
+  const user = await renderApp();
+
+  await describeTask(user, "Sort by priority");
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((await boardTask("sort-priority-3")).description).toEqual("Sort by priority");
+});
+
+it("should fail to add if the factory refuses it for another reason, in its words", async () => {
+  theFake().refuse("add", new Refusal("project 'todo-cli' is not ready"));
+  const add = vi.spyOn(theFake(), "add");
+  onTestFinished(() => add.mockRestore());
+  const user = await renderApp();
+
+  await describeTask(user, "Sort by priority");
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  const dialog = screen.getByRole("dialog", { name: "New task" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("project 'todo-cli' is not ready");
+  expect(add.mock.calls).toEqual([["todo-cli", "Sort by priority", null]]);
 });
 
 it("should keep the dialog busy while the task is added", async () => {

@@ -1,12 +1,19 @@
 import { factory } from "../api/current-factory";
 import type { Answer, Attachment, Task, TaskDetail } from "../api/factory";
+import { MAX_SUFFIX, slugWithSuffix, takenSlug } from "./task-slugs";
 
 /** The human's moves. Each one changes the task; when that leaves the next
  * move to an agent, the factory starts it by itself. */
 
 /** Adds the task under its derived name, or the next free `<name>-<n>` when taken. */
 export function addTask(project: string, description: string): Promise<Task> {
-  return factory.add(project, description, null);
+  return factory.add(project, description, null).catch((error: unknown) => {
+    const taken = takenSlug(error);
+    if (taken === undefined) {
+      throw error;
+    }
+    return addSuffixed(project, description, taken, 2);
+  });
 }
 
 export function startPlanning(project: string, slug: string): Promise<void> {
@@ -54,4 +61,13 @@ export async function copyOfTask(project: string, detail: TaskDetail): Promise<{
   );
   const images = read.filter((image): image is File => image !== null);
   return { description: detail.task.description, images, missed: images.length < read.length };
+}
+
+function addSuffixed(project: string, description: string, taken: string, n: number): Promise<Task> {
+  return factory.add(project, description, slugWithSuffix(taken, n)).catch((error: unknown) => {
+    if (takenSlug(error) === undefined || n >= MAX_SUFFIX) {
+      throw error;
+    }
+    return addSuffixed(project, description, taken, n + 1);
+  });
 }
