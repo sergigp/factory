@@ -20,10 +20,10 @@
 
 ## End to end
 
-- [ ] `test('the board catches up when the network comes back')` in `e2e-tests/tests/live-updates.spec.js`: offline, another client adds a task, back online; the card appears without a reload.
+- [x] `test('the board catches up when the network comes back')` in `e2e-tests/tests/live-updates.spec.js`: offline, another client adds a task, back online; the card appears without a reload.
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
-- [ ] Manual (agent): with `FACTORY_HOME` in a temporary directory, start `factory serve --listen 127.0.0.1:<free port>`; `curl -N http://127.0.0.1:<port>/api/v1/events` for 20 s shows `event: keep-alive` then `data: keep-alive` after about 15 s; then stop the server and delete the temporary `FACTORY_HOME`.
-- [ ] Manual (agent): against the same kind of server, open the board with the Playwright MCP browser, dispatch `visibilitychange` (with `document.visibilityState` set to `visible`) from the page; the network panel shows a new `GET /api/v1/events` and a new `GET /api/v1/tasks`; then stop the server and delete the temporary `FACTORY_HOME`.
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
+- [x] Manual (agent): with `FACTORY_HOME` in a temporary directory, start `factory serve --listen 127.0.0.1:<free port>`; `curl -N http://127.0.0.1:<port>/api/v1/events` for 20 s shows `event: keep-alive` then `data: keep-alive` after about 15 s; then stop the server and delete the temporary `FACTORY_HOME`.
+- [x] Manual (agent): against the same kind of server, open the board with the Playwright MCP browser, dispatch `visibilitychange` (with `document.visibilityState` set to `visible`) from the page; the network panel shows a new `GET /api/v1/events` and a new `GET /api/v1/tasks`; then stop the server and delete the temporary `FACTORY_HOME`.

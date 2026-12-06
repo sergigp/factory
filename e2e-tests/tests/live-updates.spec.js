@@ -48,3 +48,22 @@ test('the board follows an agent and another client without a reload', async ({ 
 
   expect(await page.evaluate(() => window.loadedOnce)).toBe(true)
 })
+
+// A laptop that sleeps or loses its network misses events: the board
+// connects again and reads what it missed.
+
+test('the board catches up when the network comes back', async ({ page, context, factory }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'No tasks in todo-cli yet' })).toBeVisible()
+  // Gone if the page is loaded again.
+  await page.evaluate(() => {
+    window.loadedOnce = true
+  })
+
+  await context.setOffline(true)
+  factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
+  await context.setOffline(false)
+
+  await expect(page.getByRole('region', { name: 'Backlog' }).getByRole('button', { name: 'Add due dates' })).toBeVisible()
+  expect(await page.evaluate(() => window.loadedOnce)).toBe(true)
+})
