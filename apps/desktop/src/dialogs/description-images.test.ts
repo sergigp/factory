@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { imageName, insertReferences, referencedImages, withMissingReferences, withoutReferences } from "./description-images";
+import { imageName, insertReferences, referencedImages, textForNaming, withMissingReferences, withoutReferences, withStoredNames } from "./description-images";
 
 it("should name an image file-safe by its media type", () => {
   const files = [image("My Mockup (v2).JPEG", "image/jpeg"), image("!!!.png"), image(`${"a".repeat(60)}.png`)];
@@ -47,6 +47,24 @@ it("should append a reference for each image not referenced", () => {
     withMissingReferences("![a](01-a.png)", ["01-a.png"]),
     withMissingReferences("", ["01-a.png"]),
   ]).toEqual(["Sync.\n\n![01-a](01-a.png)\n![02-b](02-b.png)", "![a](01-a.png)", "![01-a](01-a.png)"]);
+});
+
+it("should point references at stored names and keep their alt text", () => {
+  const stored = new Map([
+    ["a.png", "01-a.png"],
+    ["01-a.png", "02-01-a.png"],
+  ]);
+
+  expect(withStoredNames("![The board](a.png) ![x](01-a.png)\n![again](a.png) a.png ![y](other.png)", stored)).toEqual(
+    "![The board](01-a.png) ![x](02-01-a.png)\n![again](01-a.png) a.png ![y](other.png)",
+  );
+});
+
+it("should leave image references out of the text a task is named from", () => {
+  expect([
+    textForNaming("See:\n![a](a.png)\n![b](b.png)\nand ![x](https://x.test/a.png)", ["a.png", "b.png"]),
+    textForNaming("![a](a.png)\n![b](b.png)\n", ["a.png", "b.png"]),
+  ]).toEqual(["See:\nand ![x](https://x.test/a.png)", "![a](a.png)\n![b](b.png)\n"]);
 });
 
 function image(name: string, type = "image/png"): File {

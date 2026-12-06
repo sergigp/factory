@@ -73,7 +73,70 @@ it("should add a task to the backlog", async () => {
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(await within(screen.getByRole("region", { name: "Not started" })).findByRole("button", { name: /^#\d+ Archive todos older than a year$/ })).toBeInTheDocument();
-  expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("backlog");
+  const added = await theFake().task("todo-cli", "archive-todos-older-than-year");
+  expect([added.task.phase, added.task.description, added.attachments, added.history.map((entry) => entry.event)]).toEqual(["backlog", "Archive todos older than a year", [], ["created"]]);
+});
+
+it("should add a task and start planning it", async () => {
+  const user = await renderApp();
+
+  await describeTask(user, "Archive todos older than a year");
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("planning");
+});
+
+it("should attach images in the order the description references them and point the description at them", async () => {
+  const user = await renderApp();
+  await describeTask(user, "The list overflows");
+  await user.upload(screen.getByLabelText("Add images"), [image("bug.png", "image/png"), image("mockup.png", "image/png")]);
+  fireEvent.change(descriptionBox(), { target: { value: "The list overflows\n![mockup](mockup.png)\n![bug](bug.png)" } });
+
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect([await attachedNames("list-overflows"), (await boardTask("list-overflows")).description]).toEqual([
+    ["01-mockup.png", "02-bug.png"],
+    "The list overflows\n![mockup](01-mockup.png)\n![bug](02-bug.png)",
+  ]);
+});
+
+it("should name the task from its words, not its images", async () => {
+  const user = await renderApp();
+  await describeTask(user, "See the board:\n");
+  fireEvent.paste(descriptionBox(), { clipboardData: carrying(image("image.png", "image/png")) });
+
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((await boardTask("see-board")).description).toEqual("See the board:\n![image](01-image.png)");
+});
+
+it("should name the task from its images if the description has nothing else", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "New task" }));
+  fireEvent.paste(descriptionBox(), { clipboardData: carrying(image("image.png", "image/png")) });
+
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect([await attachedNames("imageimagepng"), (await boardTask("imageimagepng")).description]).toEqual([["01-image.png"], "![image](01-image.png)"]);
+});
+
+it("should keep the task added and not plan it if its description cannot be edited", async () => {
+  theFake().refuse("edit", new Refusal("cannot edit a task in planning"));
+  const user = await renderApp();
+  await describeTask(user, "The list overflows");
+  await user.upload(screen.getByLabelText("Add images"), image("bug.png", "image/png"));
+
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+
+  const dialog = screen.getByRole("dialog", { name: "New task" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("cannot edit a task in planning");
+  expect(dialog).toHaveTextContent("Added to the backlog as list-overflows. Its description does not point at its images.");
+  expect(within(dialog).getByRole("button", { name: "Start planning" })).toBeEnabled();
+  expect([(await boardTask("list-overflows")).phase, await attachedNames("list-overflows")]).toEqual(["backlog", ["01-bug.png"]]);
 });
 
 it("should keep the dialog busy while the task is added", async () => {
@@ -237,7 +300,8 @@ it("should keep the task added and not plan it if an image is refused", async ()
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("cannot attach images to a task in planning");
   expect(dialog).toHaveTextContent("Added to the backlog as archive-todos-older-than-whole-calendar. Not every image was attached.");
   expect(within(dialog).getAllByRole("button").filter((button) => !button.hasAttribute("disabled")).map((button) => button.textContent)).toEqual(["Copy", "Dismiss", "Close", "Start planning"]);
-  expect((await boardTask("archive-todos-older-than-whole-calendar")).phase).toEqual("backlog");
+  const added = await boardTask("archive-todos-older-than-whole-calendar");
+  expect([added.phase, added.description]).toEqual(["backlog", "Archive todos older than a whole calendar year"]);
 });
 
 it("should close without adding anything", async () => {

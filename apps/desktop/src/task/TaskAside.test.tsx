@@ -607,7 +607,7 @@ it("should copy a cancelled task into a new task", async () => {
   await user.click(within(dialog).getByRole("button", { name: "Add to backlog" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
   const copy = await theFake().task("todo-cli", "copy-move-finished-todos-out-main");
-  expect([copy.task.description, copy.attachments.map((attachment) => attachment.media_type)]).toEqual([`Copy: ${ARCHIVE}\n\n![01-sketch](01-sketch.png)`, ["image/png"]]);
+  expect([copy.task.description, copy.attachments.map((attachment) => attachment.media_type)]).toEqual([`Copy: ${ARCHIVE}\n\n![01-sketch](01-01-sketch.png)`, ["image/png"]]);
 });
 
 it("should copy a cancelled task without the images it cannot read", async () => {

@@ -51,7 +51,7 @@ export function withoutReferences(text: string, name: string): string {
 
 /** Each `(<dialog name>)` of an image reference replaced by the stored name. */
 export function withStoredNames(text: string, stored: ReadonlyMap<string, string>): string {
-  return text;
+  return text.replace(REFERENCE, (_match, opening: string, referenced: string) => `${opening}${stored.get(referenced) ?? referenced})`);
 }
 
 /** The text with a reference line appended for each name it does not reference. */
@@ -63,6 +63,12 @@ export function withMissingReferences(text: string, names: readonly string[]): s
   }
   const before = text.replace(/\n+$/, "");
   return `${before}${before === "" ? "" : "\n\n"}${missing.map(reference).join("\n")}`;
+}
+
+/** The text to add a task with: no reference to `names`, nor the lines that leaves blank; the whole text when nothing else is left. */
+export function textForNaming(text: string, names: readonly string[]): string {
+  const words = names.reduce(withoutReferences, text);
+  return words.trim() === "" ? text : words;
 }
 
 function reference(name: string): string {

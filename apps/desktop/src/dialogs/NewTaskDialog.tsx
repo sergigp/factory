@@ -1,14 +1,20 @@
 import { useState } from "react";
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { addTask, attachImages, startPlanning } from "../app/moves";
+import { addTask, attachImages, editDescription, startPlanning } from "../app/moves";
 import { isMacPlatform, submitShortcutLabel } from "../app/submit-shortcut";
-import { imageName, referencedImages, renamed, withMissingReferences } from "./description-images";
+import { imageName, referencedImages, renamed, textForNaming, withMissingReferences, withStoredNames } from "./description-images";
 import { Dialog } from "./Dialog";
 import { TextLink } from "../ui/TextLink";
 import { MarkdownEditor } from "./MarkdownEditor";
 
 type Missed = "planning" | "images" | "references";
+
+const MISSED: Record<Missed, string> = {
+  planning: "Planning did not start.",
+  images: "Not every image was attached.",
+  references: "Its description does not point at its images.",
+};
 
 /** Captures a task: what is wanted. A task added whose images, references or
  * planning were refused stays here, added, to start planning it. */
@@ -18,7 +24,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
   const [description, setDescription] = useState(copied.description);
   const [images, setImages] = useState<readonly File[]>(copied.images);
   const [busy, setBusy] = useState(false);
-  /** The task added whose images or planning were refused; null until then. */
+  /** The task added whose images, references or planning were refused; null until then. */
   const [added, setAdded] = useState<{ task: Task; missed: Missed } | null>(null);
   const empty = description.trim() === "";
   const locked = added !== null;
@@ -27,16 +33,20 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
   const add = async (start: boolean) => {
     setBusy(true);
     const done = await app.act(async () => {
-      const task = await addTask(app.project, description);
-      await attachImages(app.project, task.slug, referencedImages(description, images)).catch((error: unknown) => {
-        setAdded({ task, missed: "images" });
+      const referenced = referencedImages(description, images);
+      const names = referenced.map((image) => image.name);
+      const task = await addTask(app.project, textForNaming(description, names));
+      const missing = (missed: Missed) => (error: unknown) => {
+        setAdded({ task, missed });
         throw error;
-      });
+      };
+      const stored = await attachImages(app.project, task.slug, referenced).catch(missing("images"));
+      if (stored.length > 0) {
+        const storedNames = new Map(stored.map((attachment, index) => [names[index] ?? "", attachment.name]));
+        await editDescription(app.project, task.slug, withStoredNames(description, storedNames)).catch(missing("references"));
+      }
       if (start) {
-        await startPlanning(app.project, task.slug).catch((error: unknown) => {
-          setAdded({ task, missed: "planning" });
-          throw error;
-        });
+        await startPlanning(app.project, task.slug).catch(missing("planning"));
       }
     });
     setBusy(false);
@@ -93,7 +103,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
       >
         {added && (
           <p className="strong">
-            Added to the backlog as {added.task.slug}. {added.missed === "images" ? "Not every image was attached." : "Planning did not start."}
+            Added to the backlog as {added.task.slug}. {MISSED[added.missed]}
           </p>
         )}
         <div className="field">
