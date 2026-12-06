@@ -350,11 +350,13 @@ export function currentLogOf(fake: FakeTask): string | null {
   return fake.task.agent_running && newest?.ended === null ? newest.log : null;
 }
 
-/** Fills in what the factory derives from the rest of the task. */
+/** Fills in what the factory derives from the rest of the task: a closed or cancelled task waits on nobody,
+ * a blocked one, the backlog, a plan to approve or a review waiting for approval on the human, a review or
+ * merging on its pull request, the agents' phases on an agent. */
 export function settle(fake: FakeTask): FakeTask {
-  const { phase, blocked } = fake.task;
-  const waitsOnHuman = blocked !== null || phase === "backlog" || phase === "ready-to-build";
-  const waits_on = waitsOnHuman ? "human" : AGENT_PHASES.includes(phase) ? "agent" : "nobody";
+  const { phase, blocked, waiting_for } = fake.task;
+  const waitsOnHuman = blocked !== null || phase === "backlog" || phase === "ready-to-build" || (phase === "review" && waiting_for === "approval");
+  const waits_on = waitsOnHuman ? "human" : AGENT_PHASES.includes(phase) ? "agent" : phase === "review" || phase === "merging" ? "pull-request" : "nobody";
   return {
     ...fake,
     task: {

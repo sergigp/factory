@@ -17,13 +17,16 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
   await expect(dialog).toBeHidden()
 
-  const backlog = page.getByRole('region', { name: 'Backlog' })
-  await expect(backlog.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
-  await backlog.getByRole('button', { name: 'Start planning' }).click()
+  const notStarted = page.getByRole('region', { name: 'Not started' })
+  await expect(notStarted.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
+  await notStarted.getByRole('button', { name: 'Plan', exact: true }).click()
+
+  // The Activity column lists the task's moves.
+  await expect(page.getByRole('region', { name: 'Activity' }).getByRole('listitem').filter({ hasText: 'moved to' }).first()).toBeVisible()
 
   // The planner asks; the task waits on the human.
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
-  await expect(waiting.getByText('The planner has 1 question for you.')).toBeVisible()
+  const waiting = page.getByRole('region', { name: 'Needs you' })
+  await expect(waiting.getByText(/^1 question from the planner/)).toBeVisible()
   await waiting.getByRole('button', { name: 'Answer 1 question' }).click()
   await expect(page.getByRole('heading', { name: 'The agent has 1 question' })).toBeVisible()
   const question = page.getByRole('group', { name: /Where should due dates be stored\?/ })
@@ -33,7 +36,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(page.getByRole('status').filter({ hasText: 'Answers sent. An agent resumed planning.' })).toBeVisible()
 
   // Planning goes on with the answer, and the plan waits for a verdict.
-  await expect(waiting.getByText('The plan is written and needs your approval before anything is built.')).toBeVisible()
+  await expect(waiting.getByText(/^The plan waits for your approval/)).toBeVisible()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
   const plan = page.getByRole('tabpanel', { name: 'Plan' })
   await expect(plan.getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
@@ -43,9 +46,9 @@ test('a task goes from the board to a pull request the factory merges, and is cl
 
   // Building, verification and publishing run by themselves; the pull
   // request is low, so it merges alone once the factory sees it green.
-  const closed = page.getByRole('region', { name: 'Closed' })
+  const closed = page.getByRole('region', { name: 'Done today' })
   await expect(closed.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
-  await expect(closed.getByText(/^Closed \d/)).toBeVisible()
+  await expect(closed.getByText(/^✓ merged · PR #\d+$/)).toBeVisible()
   await expect(waiting).toBeHidden()
   const pull = factory.pullRequest('add-due-dates')
   expect(pull).toMatchObject({ state: 'MERGED', title: 'Add due dates to tasks', merged_with: 'squash', labels: ['route:auto'] })

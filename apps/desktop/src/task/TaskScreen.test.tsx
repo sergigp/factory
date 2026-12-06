@@ -21,7 +21,7 @@ it("should show the task and where it stands", async () => {
   await openTask(user, DUE_DATES);
 
   expect(screen.getByTitle(DUE_DATES)).toBeInTheDocument();
-  expect(screen.getByText("2 of 5 waiting on you")).toBeInTheDocument();
+  expect(screen.getByText("2 of 6 waiting on you")).toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Phases" })).not.toBeInTheDocument();
 });
 
@@ -60,8 +60,9 @@ it("should walk through what waits on you", async () => {
   await next();
   await next();
   await next();
+  await next();
 
-  expect(steps).toEqual(["1 of 5 waiting on you", "2 of 5 waiting on you", "3 of 5 waiting on you", "4 of 5 waiting on you", "5 of 5 waiting on you", "1 of 5 waiting on you"]);
+  expect(steps).toEqual(["1 of 6 waiting on you", "2 of 6 waiting on you", "3 of 6 waiting on you", "4 of 6 waiting on you", "5 of 6 waiting on you", "6 of 6 waiting on you", "1 of 6 waiting on you"]);
   expect(screen.getByTitle(CONFIG)).toBeInTheDocument();
 });
 
@@ -149,7 +150,7 @@ it("should not head the overview with the status line", async () => {
 it("should show where a task stands once closed", async () => {
   const user = await renderApp();
 
-  await openTask(user, "Add a done command.");
+  await openTask(user, "Pin a todo to the top of the list.");
 
   const overview = panel("Overview");
   expect([overview.querySelector("p")?.textContent, activityTexts(overview)[0]]).toEqual([expect.stringMatching(/^Closed/), "You closed the task."]);

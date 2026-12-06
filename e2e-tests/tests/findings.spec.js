@@ -16,10 +16,9 @@ test('a finding decided as "fix" is fixed and the pull request waits for a perso
   await approvedTask(factory)
   await page.goto('/')
 
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
-  await expect(waiting.getByText('Verification found 1 thing that needs your decision.')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Verification' }).getByText('Waiting on you: 1 finding to decide')).toBeVisible()
-  await waiting.getByRole('button', { name: 'Decide' }).click()
+  const waiting = page.getByRole('region', { name: 'Needs you' })
+  await expect(waiting.getByText(/^1 finding to decide/)).toBeVisible()
+  await waiting.getByRole('button', { name: 'Decide 1 finding' }).click()
 
   const decide = page.getByRole('heading', { name: '1 finding needs your decision' })
   await expect(decide).toBeVisible()
@@ -38,9 +37,8 @@ test('a finding decided as "fix" is fixed and the pull request waits for a perso
 
   // A fresh agent fixes it, verification passes and the pull request opens;
   // a finding a person decided keeps it from merging alone.
-  const review = page.getByRole('region', { name: 'Review' })
-  await expect(review.getByText('Needs a person')).toBeVisible()
-  await review.getByRole('button', { name: 'Add due dates' }).click()
+  await expect(waiting.getByText(/^Pull request #\d+ waits for your approval/)).toBeVisible()
+  await waiting.getByRole('button', { name: 'Add due dates' }).click()
   await expect(page.getByRole('region', { name: 'Route' }).getByText('finding F1 needed a decision')).toBeVisible()
   const report = page.getByRole('table')
   await expect(page.getByRole('heading', { name: 'Findings of verification · 1' })).toBeVisible()
@@ -51,8 +49,8 @@ test('a finding decided as "change the plan" sends the task back to planning', a
   await approvedTask(factory)
   await page.goto('/')
 
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
-  await waiting.getByRole('button', { name: 'Decide' }).click()
+  const waiting = page.getByRole('region', { name: 'Needs you' })
+  await waiting.getByRole('button', { name: 'Decide 1 finding' }).click()
   await page.getByRole('radio', { name: 'The code is right, change the plan' }).check()
   await expect(page.getByText('A plan change sends the task back to Planning.')).toBeVisible()
   await page.getByRole('button', { name: 'Send decisions, plan again' }).click()
@@ -61,9 +59,8 @@ test('a finding decided as "change the plan" sends the task back to planning', a
   // The agent sends the task back to planning, which waits for the user to
   // decide how the plan must change.
   const reason = 'the plan must answer: Due dates in the past are accepted'
-  await expect(waiting.getByText('Sent back from Verification: the plan must change.')).toBeVisible()
-  await expect(waiting.getByRole('button', { name: 'Open worktree' })).toHaveCount(0)
-  await waiting.getByRole('button', { name: 'Decide' }).click()
+  await expect(waiting.getByText(/^Sent back from [A-Za-z ]*: the plan must change/)).toBeVisible()
+  await waiting.getByRole('button', { name: 'Decide', exact: true }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'Sent back from Verification: the plan must change' })).toBeVisible()
   const toDecide = page.locator('section', { has: page.getByRole('heading', { name: 'To decide' }) })

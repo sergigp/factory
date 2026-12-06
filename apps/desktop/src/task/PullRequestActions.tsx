@@ -1,0 +1,49 @@
+import { useState } from "react";
+import { factory } from "../api/current-factory";
+import { Refusal, type Task } from "../api/factory";
+import { useApp } from "../app/app-context";
+import { openOutside } from "../app/open-outside";
+import { messageOf } from "../app/useBoard";
+
+/** "Open pull request", opening it outside the app. */
+export function OpenPullRequest({ task }: { task: Task }) {
+  const app = useApp();
+  return (
+    <button type="button" className="button compact" onClick={() => openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>
+      Open pull request
+    </button>
+  );
+}
+
+/** "Open pull request" and "Close if merged", for a task the factory could not close. */
+export function PublishedActions({ task }: { task: Task }) {
+  const app = useApp();
+  const [checking, setChecking] = useState(false);
+
+  /** The factory only closes a task whose pull request is merged. "Not
+   * yet" is an answer here, not an error. */
+  const close = async () => {
+    setChecking(true);
+    try {
+      await factory.close(app.project, task.slug);
+      app.notify("Pull request merged. Task closed.");
+    } catch (error) {
+      if (error instanceof Refusal && error.code === "pull-request-not-merged") {
+        app.notify("Not merged yet. Merge the pull request on GitHub, then close the task.");
+      } else {
+        await app.act(() => Promise.reject(error));
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <>
+      <OpenPullRequest task={task} />
+      <button type="button" className="button compact" disabled={checking} onClick={close}>
+        {checking ? "Checking the pull request…" : "Close if merged"}
+      </button>
+    </>
+  );
+}

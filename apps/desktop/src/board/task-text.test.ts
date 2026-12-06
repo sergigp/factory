@@ -13,7 +13,6 @@ import {
   agentsAtWork,
   answerText,
   claudeUsageText,
-  endedLabel,
   historySentence,
   isWaitingOnYou,
   moveTone,
@@ -22,7 +21,6 @@ import {
   nextWaiting,
   phaseEnteredAt,
   queueEntry,
-  queueLabel,
   schedulerLine,
   sessionSentence,
   slugAndBranch,
@@ -34,17 +32,6 @@ import {
 const NOW = new Date("2026-12-04T12:00:00Z");
 /** When the usage limit resets: today at 19:30, local time. */
 const RESETS_TODAY = new Date(2026, 11, 4, 19, 30).toISOString();
-
-it("should name the queue button with how many tasks wait, or alone when unknown", () => {
-  const waiting = (task: string): SchedulerStatus["queue"][number] => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null });
-  const status = (queue: SchedulerStatus["queue"]): SchedulerStatus => ({ max_agents: 2, running: [], queue, usage_limit_resets_at: null });
-
-  expect([queueLabel(null), queueLabel(status([])), queueLabel(status([waiting("a-first"), waiting("b-second")]))]).toEqual([
-    "Queue",
-    "Queue · 0",
-    "Queue · 2",
-  ]);
-});
 
 it("should head a task with its title", () => {
   expect(taskHeading(task({ title: "Archive done todos", description: "Move finished todos out of the main list." }))).toEqual("Archive done todos");
@@ -78,16 +65,6 @@ it("should name the branch only if it differs from the slug", () => {
     "add-due-dates · branch feature/due-dates",
     "add-due-dates",
   ]);
-});
-
-it("should say when a task the factory is done with ended", () => {
-  const at = "2026-11-28T12:00:00Z";
-
-  expect([
-    endedLabel(task({ phase: "closed", updated_at: at })),
-    endedLabel(task({ phase: "cancelled", updated_at: at })),
-    endedLabel(task({ phase: "review", updated_at: at })),
-  ]).toEqual(["Closed 28 Nov", "Cancelled 28 Nov", undefined]);
 });
 
 it("should ask for answers if a blocked task has open questions", () => {

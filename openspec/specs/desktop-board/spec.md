@@ -24,30 +24,30 @@ In place of the board the app SHALL show "Loading…" while loading, "Could not 
 - **THEN** the app tells the user to run `factory init` in a repository, with a Settings button
 
 ### Requirement: Top bar
-The board's top bar SHALL show, from left to right: the agents at work (see "Agents at work in the top bar"), then, on the right, the Claude usage when it is known (see "Claude usage in the top bar"), a "Queue" button, the project menu, a "Settings" link and a "New task" button. The Queue button SHALL read "Queue · <n>", n being how many tasks of every project wait in the scheduler's queue, or "Queue" while the scheduler's status is not known, and SHALL open the Queue dialog (see `desktop-queue`). It SHALL NOT show the brand "Factory", a count of tasks in progress or per phase, nor a count or a link for cancelled tasks. The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
+The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold, then the agents at work (see "Agents at work in the top bar") and the Claude usage when it is known (see "Claude usage in the top bar"); on the right the project menu, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, an Archive link, nor a count or a link for cancelled tasks. The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
 
 #### Scenario: Project menu on a narrow screen
 - **WHEN** the user opens the project menu on a screen 600px wide or narrower
 - **THEN** the menu list opens below the top bar, aligned to its right edge, and lies wholly inside the viewport
 
 #### Scenario: Counts
-- **WHEN** a project has 1 task in planning, 1 ready to build, 2 building, 1 in verification and 1 cancelled task
-- **THEN** the top bar shows no "tasks in progress" text, no per-phase breakdown and no "1 cancelled"
+- **WHEN** the project has 3 tasks needing the human, 2 agents running, 2 tasks in review or merging, 3 queued tasks and 2 tasks done today
+- **THEN** the top bar reads "3 need you · 2 agents running · 2 pull requests open · 3 queued · 2 done today", "3 need you" in bold
 
 #### Scenario: Nothing in progress
 - **WHEN** a project has tasks but no agent is at work in any project
-- **THEN** the top bar starts with "No agent at work", and shows no "0 tasks in progress"
+- **THEN** the top bar shows "0 agents running" and "No agent at work"
 
 #### Scenario: Layout
 - **WHEN** the board of a project is shown, an agent is at work and the Claude usage is known
-- **THEN** the top bar has no "Factory" brand, starts with the agents at work, and ends with the Claude usage, the Queue button, the project menu, "Settings" and "New task", in that order
+- **THEN** the top bar has no "Factory" brand and no Queue button, starts with the counts, the agents at work and the Claude usage, and ends with the project menu, "Settings" and "+ New task", in that order
 
 #### Scenario: Queue button
-- **WHEN** three tasks of two projects wait in the scheduler's queue
-- **THEN** the top bar shows "Queue · 3", and clicking it opens the Queue dialog
+- **WHEN** three tasks of two projects wait in the scheduler's queue, one of them of the project on screen
+- **THEN** the top bar shows no Queue button and reads "1 queued"
 
 #### Scenario: Top bar actions
-- **WHEN** the user clicks "Settings" or "New task"
+- **WHEN** the user clicks "Settings" or "+ New task"
 - **THEN** the settings dialog or the new task dialog opens
 
 ### Requirement: Project could not be read
@@ -56,25 +56,6 @@ When the factory reports an error for the project on screen, the board SHALL sho
 #### Scenario: Project error
 - **WHEN** the project on screen carries an error
 - **THEN** a danger notice "Could not read this project: <error>" is shown
-
-### Requirement: Phase columns
-The board SHALL show one column per phase in the order Backlog, Planning, Ready to build, Building, Verification, Publishing, Review, Revise, Merging, Closed, each headed "<Phase> · <count>". Cancelled tasks SHALL appear in the Closed column, together with the closed ones, and count in its heading. Within a column, cards SHALL be ordered by last update, latest first. A column with no tasks SHALL be folded into a narrow rail labelled "<Phase>, no tasks".
-
-#### Scenario: Ordering
-- **WHEN** two tasks are in Building
-- **THEN** the one updated last is on top
-
-#### Scenario: Empty column folds
-- **WHEN** no task is in Publishing
-- **THEN** the Publishing column is shown folded, headed "Publishing · 0"
-
-#### Scenario: Cancelled tasks in Closed
-- **WHEN** a project has 3 closed tasks and 2 cancelled tasks
-- **THEN** the Closed column is headed "Closed · 5" and holds the five cards, latest update first
-
-#### Scenario: Review loop columns
-- **WHEN** one task is in review, one in revise and one in merging
-- **THEN** they are in the Review, Revise and Merging columns, between Publishing and Closed
 
 ### Requirement: What a task waits for
 The app SHALL derive each task's need, first match wins: closed or cancelled → nothing; blocked with open questions → questions; blocked with findings awaiting decision → findings; blocked with a `plan_gap` → plan-gap; other blocked → blocked; backlog → start; ready-to-build → plan; review waiting for `approval` → approve; review → review; merging → merging; else agent if an agent is running, not-ready if its project is not ready, and otherwise from the scheduler's queue entry for the task (see `scheduler`): agent-idle if it has a problem, paused if it is paused, limited if the scheduler's `usage_limit_resets_at` is set, queued if it is there, agent-idle if it is not there or the scheduler's status cannot be read. A task SHALL count as waiting on the human when its need is questions, findings, plan-gap, blocked, plan, approve, not-ready or agent-idle. A task without `plan_gap` (as from a server older than the field) SHALL be read as having none, and one without `waiting_for` as waiting for nothing.
@@ -154,54 +135,6 @@ The app SHALL say where a task stands in one line according to its need. When th
 - **WHEN** a verification task waits on 2 findings and its `phase_clock` is `{ "seconds": 2400, "since": null }`
 - **THEN** its status reads "Waiting on you: 2 findings to decide · 40 min", whatever the time
 
-### Requirement: Task cards
-Each card SHALL show the task's title, or its description while it has none, as a button that opens the task screen, clamped to 2 lines, without a trailing ",", ":" or ";", and with the full description as its tooltip. A card whose task has no title and whose `title_pending` is true SHALL instead be a skeleton: a spinner and "Naming the task…", with no description, no status line and no action; a task without `title_pending` (as from a server older than the field) SHALL be read as not pending. A closed card SHALL be shown quietly with "Closed <day> <Mon>". A cancelled card SHALL be shown quieter still, with a muted "Cancelled" tag next to its title and "Cancelled <day> <Mon>", the day of its last update. A backlog card SHALL show "Added <ago>" and a "Start planning" button, disabled while its project is not ready. Other cards SHALL show the status line as their only time, with no time since the last update. Waiting cards SHALL be highlighted. A card of a task in review, revise or merging SHALL show its route, "Merges alone" or "Needs a person". Only cards of tasks in review, revise or merging ("Open pull request") and backlog cards SHALL offer actions.
-
-#### Scenario: Agent at work
-- **WHEN** an agent has been building a task for 1 hour and 5 minutes
-- **THEN** its card shows "Agent is building · 1 h 05 min", no "<n> min ago" line, and offers no button
-
-#### Scenario: Review card
-- **WHEN** a task in review has route `human` and waits for CI
-- **THEN** its card reads "In review: waiting for CI" and "Needs a person", and offers "Open pull request" only
-
-#### Scenario: Cancelled card
-- **WHEN** a task was cancelled on 28 November
-- **THEN** its card in Closed is quieter than a closed card, shows a "Cancelled" tag next to its title, reads "Cancelled 28 Nov" and offers no button
-
-#### Scenario: Title with trailing punctuation
-- **WHEN** a task with no title and no title pending is described "Add a --due flag to the add command, and:"
-- **THEN** its card's button reads "Add a --due flag to the add command, and" with the whole description as tooltip
-
-#### Scenario: Long title
-- **WHEN** a task's title or description runs over more than 2 lines of its card, in a column, in Closed or in the "Waiting on you" strip
-- **THEN** the card shows its first 2 lines only
-
-#### Scenario: Start planning from the board
-- **WHEN** the user clicks "Start planning" on a backlog card
-- **THEN** the app asks the factory to plan the task and the card moves to Planning when the board updates
-- **AND** a refusal is shown in the refusal banner
-
-#### Scenario: Start planning in a project that is not ready
-- **WHEN** the project on screen is not ready
-- **THEN** every backlog card's "Start planning" button is disabled, its title reads "The project is not ready", and clicking it sends nothing
-
-#### Scenario: Titled task
-- **WHEN** a task described in ten lines has the title "Due dates and overdue filter for todos"
-- **THEN** its card's button reads "Due dates and overdue filter for todos"
-
-#### Scenario: Title being made
-- **WHEN** a task was just added, has no title and its `title_pending` is true
-- **THEN** its card shows a spinner and "Naming the task…", not its description, and offers no "Start planning"
-
-#### Scenario: Title arrives
-- **WHEN** a card shows "Naming the task…" and the factory gives the task its title and the board updates
-- **THEN** the card's button reads the title
-
-#### Scenario: Title fails
-- **WHEN** a card shows "Naming the task…" and the title agent fails, so the task has no title and `title_pending` false when the board updates
-- **THEN** the card's button reads the task's description, as for a task without a title
-
 ### Requirement: Relative times
 The app SHALL say a past time as "just now" under a minute, "<n> min ago" under an hour, "<n> h ago" under a day, and otherwise "<day> <short month>" (en-GB), refreshing every 30 seconds.
 
@@ -212,68 +145,6 @@ The app SHALL say a past time as "just now" under a minute, "<n> min ago" under 
 #### Scenario: Days
 - **WHEN** a backlog task was added two days ago on 28 November
 - **THEN** its card says "Added 28 Nov"
-
-### Requirement: Waiting on you strip
-Above the columns the board SHALL show a "Waiting on you · <n>" strip with a card per waiting task of the project, in the order the factory lists them, each at most 420px wide, with its title, or its description while it has none (opening the task), a sentence saying why and its next move. For each other project with waiting tasks it SHALL show a pill "<n> waiting in <project>" that switches to that project. When no task of the project waits, the strip SHALL show only those pills, with no heading; when no project has a waiting task, the board SHALL show no strip at all.
-
-#### Scenario: One waiting task
-- **WHEN** one task of the project waits on the human and the window is 1400px wide
-- **THEN** its strip card is 420px wide, not the width of the window
-
-#### Scenario: Other projects waiting
-- **WHEN** `yarrtube` has 1 waiting task and the user is on `todo-cli`
-- **THEN** the strip shows "1 waiting in yarrtube", which switches to `yarrtube`
-
-#### Scenario: Nothing waiting here, something elsewhere
-- **WHEN** no task of `todo-cli` waits on the human, `yarrtube` has 1 waiting task and the user is on `todo-cli`
-- **THEN** the strip shows only the pill "1 waiting in yarrtube", with no "Waiting on you · 0" heading and no "Nothing here needs you."
-
-#### Scenario: Nothing waiting
-- **WHEN** no task of any project waits on the human
-- **THEN** the board shows no "Waiting on you" strip above the columns
-
-#### Scenario: Titled waiting task
-- **WHEN** a waiting task has a title
-- **THEN** its strip card's button reads the title
-
-### Requirement: Waiting card sentences and moves
-Each waiting card SHALL say why it waits and offer the move for its need. "Start agent" SHALL ask the factory to run the task's agent now, a refusal going to the banner; "Open worktree" SHALL open the worktree in VS Code (see `desktop-shell`), a failure shown as a passing notice; every other move SHALL open the task screen.
-
-#### Scenario: Questions
-- **WHEN** a task waits on 2 questions
-- **THEN** its card says "The planner has 2 questions for you." and offers "Answer 2 questions"
-
-#### Scenario: Findings
-- **WHEN** a task waits on 1 finding
-- **THEN** its card says "Verification found 1 thing that needs your decision." and offers "Decide"
-
-#### Scenario: Plan gap
-- **WHEN** a task's need is plan-gap and its `plan_gap` says it was sent back from verification
-- **THEN** its card says "Sent back from Verification: the plan must change." and offers "Decide", and no "Open worktree"
-
-#### Scenario: Plan
-- **WHEN** a task's plan waits for approval
-- **THEN** its card says "The plan is written and needs your approval before anything is built." and offers "Review plan"
-
-#### Scenario: Pull request to approve
-- **WHEN** a task's need is approve
-- **THEN** its card says "The pull request is green and needs a person's approval before it merges." and offers "Review pull request"
-
-#### Scenario: Idle agent
-- **WHEN** a building task has no agent running and no problem
-- **THEN** its card says "It is ready for building, and no agent is running." and offers "Start agent"
-
-#### Scenario: Idle agent with a problem
-- **WHEN** a building task has no agent running and its `problem` is P
-- **THEN** its card says "It is ready for building, and its last run did not go through: P." and offers "Start agent"
-
-#### Scenario: Project not ready
-- **WHEN** a planning task's need is not-ready
-- **THEN** its card says "It is ready for planning, and no agent starts until the project is ready." and offers no "Start agent"
-
-#### Scenario: Blocked
-- **WHEN** a task is blocked in Building with reason R and failed checks C
-- **THEN** its card says "Stopped in Building: R." and "Failed check: C." and offers "See what failed" and, if it has a worktree, "Open worktree"
 
 ### Requirement: Project menu
 The project menu SHALL show the current project's name and, when opened, list every project as a radio item (the current one checked) with a summary: "<n> waiting on you" (emphasised) when tasks wait on the human, else "<n> open task(s)" counting tasks not closed or cancelled, else "No open tasks". Selecting a project SHALL close the menu and show its board, also from a task screen. The menu SHALL close on Escape, a click outside, or a second click of its button, and stay open on a click inside.
@@ -337,7 +208,7 @@ The "New task" dialog SHALL ask "What do you want?" and an optional "Short name"
 - **THEN** "Start planning" is disabled until the factory answers, so a double click asks once
 
 ### Requirement: Project not ready notice
-When the project on screen is not ready (see `project-readiness`), the board SHALL show, above the strip and the columns or above the empty project, a warning "This project is not ready: nothing can start in it until it is." followed by one item per entry of its `missing`, in order. A ready project SHALL show no such notice. The notice SHALL follow the board as it is read again.
+When the project on screen is not ready (see `project-readiness`), the board SHALL show, above the sections or above the empty project, a warning "This project is not ready: nothing can start in it until it is." followed by one item per entry of its `missing`, in order. A ready project SHALL show no such notice. The notice SHALL follow the board as it is read again.
 
 #### Scenario: Fresh project
 - **WHEN** the board shows `yarrtube`, just initialised, with no tasks
@@ -356,33 +227,22 @@ The app SHALL say for how long something has lasted as "<1 min" under a minute, 
 
 #### Scenario: Start not known
 - **WHEN** an agent runs a building task whose `phase_clock` is null
-- **THEN** its status reads "Agent is building"
+- **THEN** its status on the task screen reads "Agent is building"
 
 #### Scenario: Server older than the phase clock
 - **WHEN** an agent runs a building task and the factory's task JSON has neither `phase_clock` nor `agent_started_at`
-- **THEN** its card reads "Agent is building" and the Logs tab starts with "An agent is at work."
+- **THEN** its Running card shows no time and the Logs tab starts with "An agent is at work."
 
 #### Scenario: Not a valid time
 - **WHEN** an agent runs a building task whose `phase_clock.since` and `agent_started_at` are "not a time"
-- **THEN** its status reads "Agent is building" and the Logs tab's scheduler line reads "An agent is at work."
-
-### Requirement: Build progress on cards
-A card of a task in building whose `plan_progress` is set SHALL show, under its status line, "<done> of <total> tasks done" and a progress bar named "Build progress" whose value is `done` out of `total`. A card whose `plan_progress` is null or missing (a factory server older than the field) SHALL show neither.
-
-#### Scenario: Building with progress
-- **WHEN** an agent builds a task whose `plan_progress` is `{ "done": 2, "total": 5 }`
-- **THEN** its card shows "2 of 5 tasks done" and a "Build progress" bar at 2 of 5
-
-#### Scenario: No progress known
-- **WHEN** a building task's `plan_progress` is null
-- **THEN** its card shows no task count and no progress bar
+- **THEN** its Running card shows no time and the Logs tab's scheduler line reads "An agent is at work."
 
 ### Requirement: Board follows a build
 While any task of the board is in building with an agent running, the app SHALL read the board again every 5 seconds, on top of reading it whenever the factory changes, so build progress moves without the factory sending an event. When no agent builds, it SHALL stop reading on a timer.
 
 #### Scenario: Agent ticks a task
-- **WHEN** an agent building a task ticks one more checkbox in its `tasks.md`
-- **THEN** within about 5 seconds its card's count and bar show one more task done, without a reload
+- **WHEN** an agent building a task with plan progress 1 of 3 ticks one more checkbox in its `tasks.md`
+- **THEN** within about 5 seconds its Running card reads "plan task 3 of 3", without a reload
 
 #### Scenario: Nothing building
 - **WHEN** no agent builds any task
@@ -464,12 +324,30 @@ While the scheduler's status lists any task at work, the app SHALL read the sche
 - **THEN** the scheduler's status is read only when the factory changes
 
 ### Requirement: Live tail on running cards
-A card of a task whose agent is running and whose `current_log` is known SHALL follow that log from its last 50 lines and show, under its status, the last 5 tool calls or messages of the agent, one line each (a tool call as its tool's name and what it works on, a message as its first line), cut to the card's width, the last one followed by a blinking cursor. The card SHALL stop following when it leaves the board, when the agent stops running, or when `current_log` changes, and then follow the new log. A card whose log cannot be followed SHALL show no tail and no error.
+A Running card (see `desktop-board-sections`) whose `current_log` is known SHALL follow that log from its last 50 lines and show, in its dark log box, the last 5 tool calls or messages of the agent, one line each (a tool call as its tool's name and what it works on, a message as its first line), cut to the card's width, the last one followed by a blinking cursor. The card SHALL stop following when it leaves the board, when the agent stops running, or when `current_log` changes, and then follow the new log. A card whose log cannot be followed SHALL show no tail and no error.
 
 #### Scenario: Agent at work
 - **WHEN** the agent planning `add-due-dates` has written calls to Read `src/todo.rs` and Bash `cargo test`
-- **THEN** its card in Planning shows "Read src/todo.rs" then "Bash cargo test" with the cursor after the last
+- **THEN** its card in Running shows "Read src/todo.rs" then "Bash cargo test" with the cursor after the last
 
 #### Scenario: Agent done
 - **WHEN** the agent stops running on the task
-- **THEN** its card shows no live tail
+- **THEN** the task leaves Running and no live tail is shown for it
+
+### Requirement: Board layout
+Under the top bar the board SHALL show the sections (see `desktop-board-sections`) on the left and the Activity column (see `desktop-board-activity`) on the right. The project error notice and the not-ready notice SHALL be above the sections. A project with no task SHALL show the empty project in place of the sections and the Activity column.
+
+#### Scenario: Wide window
+- **WHEN** the board of a project with tasks is shown in a window 1440 px wide
+- **THEN** the sections fill the left and the Activity column, 360 px wide, is on the right
+
+### Requirement: App look
+Every screen SHALL use one look: the Inter font shipped with the app, the colours, radii, spacing and type sizes of the board's design, an amber for what needs the human, a red for failures, a green for agents running and one colour pair per phase. Text SHALL have a contrast of at least 4.5:1 with its background, and every icon-only button an accessible name.
+
+#### Scenario: Font
+- **WHEN** the app is opened on a machine without Inter installed
+- **THEN** its text is drawn in Inter
+
+#### Scenario: Contrast
+- **WHEN** the board shows a muted hint, a phase badge or a Needs you card's line
+- **THEN** each text has a contrast of at least 4.5:1 with its background

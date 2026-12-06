@@ -18,15 +18,14 @@ test('a review comment sends the pull request to revise and it merges after', as
   await publishedTask(factory, 'publish')
   factory.cli('build', 'add-due-dates')
   await page.goto('/')
-  const review = page.getByRole('region', { name: 'Review' })
-  await expect(review.getByText('In review: waiting for CI')).toBeVisible({ timeout: 30_000 })
-  await expect(review.getByText('Merges alone')).toBeVisible()
+  const pullRequests = page.getByRole('region', { name: 'Pull requests' })
+  await expect(pullRequests.getByText('watching for CI and review comments')).toBeVisible({ timeout: 30_000 })
 
   const id = factory.comment('add-due-dates', { author: 'alice', body: 'Call it due_at.', path: 'feature.txt', line: 1 })
   factory.passCi('add-due-dates')
 
   // The revise agent answers the comment, and the pull request merges alone.
-  const closed = page.getByRole('region', { name: 'Closed' })
+  const closed = page.getByRole('region', { name: 'Done today' })
   await expect(closed.getByRole('button', { name: 'Add due dates' })).toBeVisible({ timeout: 30_000 })
   expect(factory.pullRequest('add-due-dates')).toMatchObject({ state: 'MERGED' })
   await closed.getByRole('button', { name: 'Add due dates' }).click()
@@ -46,11 +45,10 @@ test('a pull request that needs a person merges once approved from the task scre
   await page.goto('/')
 
   // Medium is above the project's limit: the route needs a person.
-  const waiting = page.getByRole('region', { name: 'Waiting on you' })
-  await expect(waiting.getByText("The pull request is green and needs a person's approval before it merges.")).toBeVisible({ timeout: 30_000 })
-  const review = page.getByRole('region', { name: 'Review' })
-  await expect(review.getByText('Needs a person')).toBeVisible()
-  await waiting.getByRole('button', { name: 'Review pull request' }).click()
+  const waiting = page.getByRole('region', { name: 'Needs you' })
+  await expect(waiting.getByText(/^Pull request #\d+ waits for your approval/)).toBeVisible({ timeout: 30_000 })
+  await expect(waiting.getByRole('button', { name: 'Approve and merge' })).toBeVisible()
+  await waiting.getByRole('button', { name: 'Add due dates' }).click()
 
   const route = page.getByRole('region', { name: 'Route' })
   await expect(route.getByText('Needs a person', { exact: true })).toBeVisible()

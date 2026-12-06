@@ -21,7 +21,7 @@ test('the board shows a task by the title the agent made', async ({ page, factor
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
 
   // While the agent makes the title, the card says so, not the description.
-  const backlog = page.getByRole('region', { name: 'Backlog' })
+  const backlog = page.getByRole('region', { name: 'Not started' })
   await expect(backlog.getByText('Naming the task…')).toBeVisible()
   await expect(backlog.getByText(/Let a todo have a due date/)).toHaveCount(0)
 
@@ -43,7 +43,7 @@ test('editing a backlog task gives it a new title', async ({ page, factory }) =>
   await dialog.getByLabel('What do you want?').fill(DESCRIPTION)
   await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
-  const backlog = page.getByRole('region', { name: 'Backlog' })
+  const backlog = page.getByRole('region', { name: 'Not started' })
   await expect(backlog.getByRole('button', { name: 'Due dates', exact: true })).toBeVisible()
 
   factory.scriptTitle('Due dates and overdue filter')

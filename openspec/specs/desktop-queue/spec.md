@@ -1,7 +1,7 @@
 # desktop-queue Specification
 
 ## Purpose
-The desktop app's Queue dialog, opened from the board's top bar: it shows the scheduler's queue across every project, in the order the scheduler starts tasks, and lets a human reorder it by drag and drop or with Move up / Move down.
+The desktop app's Queue dialog, opened from the board's Queue section: it shows the scheduler's queue across every project, in the order the scheduler starts tasks, and lets a human reorder it by drag and drop or with Move up / Move down.
 
 ## Requirements
 
@@ -39,9 +39,16 @@ Each queued row SHALL be draggable onto another queued row: dropping it there SH
 The Queue dialog SHALL open with the keyboard focus on the dialog itself, not on a row or a button, and SHALL show no focus ring around the dialog. Moving the focus with the keyboard (Tab) SHALL still show the focus ring on the control that gets it.
 
 #### Scenario: Opened with the mouse
-- **WHEN** the user clicks the top bar's Queue button and the queue has two waiting rows
+- **WHEN** the user clicks "Whole queue" in the board's Queue section and the queue has two waiting rows
 - **THEN** the Queue dialog has the focus, no row's "Move … up" or "Move … down" button has it, and no focus ring is drawn
 
 #### Scenario: Tab after opening
 - **WHEN** the Queue dialog is open and the user presses Tab
 - **THEN** the first focusable control of the dialog gets the focus and shows the focus ring
+
+### Requirement: Queue dialog opens from the board
+The Queue dialog SHALL open from "Whole queue" in the header of the board's Queue section (see `desktop-board-sections`); the top bar SHALL offer no way to open it.
+
+#### Scenario: Whole queue
+- **WHEN** the project on screen has a queued task and the user clicks "Whole queue"
+- **THEN** the Queue dialog opens, listing the whole queue across every project

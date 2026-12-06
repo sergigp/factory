@@ -21,7 +21,7 @@ it("should list every project with how much waits there", async () => {
   expect(
     screen.getAllByRole("menuitemradio").map((item) => [item.textContent, item.getAttribute("aria-checked")]),
   ).toEqual([
-    ["todo-cli6 waiting on you", "true"],
+    ["todo-cli8 waiting on you", "true"],
     ["yarrtube1 waiting on you", "false"],
     ["dotfilesNo open tasks", "false"],
     ["quiet1 open task", "false"],

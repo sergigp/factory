@@ -1,6 +1,6 @@
 import { test, expect } from '../helpers/fixtures.js'
 
-// A build ticks its plan's tasks as it goes: the board's card and the task's
+// A build ticks its plan's tasks as it goes: the board's Running card and the task's
 // change follow it without the page being loaded again.
 
 test('the board and the task follow a build as it ticks its tasks', async ({ page, factory }) => {
@@ -12,18 +12,15 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   await page.goto('/')
 
   // The card shows how far the build has got, once the agent ticked a task.
-  const building = page.getByRole('region', { name: 'Building' })
-  await expect(building.getByText('1 of 3 tasks done')).toBeVisible()
-  const bar = building.getByRole('progressbar', { name: 'Build progress' })
-  await expect(bar).toHaveAttribute('value', '1')
-  await expect(bar).toHaveAttribute('max', '3')
+  const running = page.getByRole('region', { name: 'Running' })
+  await expect(running.getByText('plan task 2 of 3')).toBeVisible()
 
   // The top bar names the agent at work and the Claude usage it printed.
   await expect(page.getByRole('list', { name: 'Agents at work' })).toContainText('Add due dates · building')
   await expect(page.getByText(/^Claude usage: 64% · resets \S+/)).toBeVisible()
 
   // The task's plan reads proposal, design, then the task list with its progress.
-  await building.getByRole('button', { name: 'Add due dates' }).click()
+  await running.getByRole('button', { name: 'Add due dates' }).click()
   await page.getByRole('tab', { name: 'Plan' }).click()
   const plan = page.getByRole('tabpanel', { name: 'Plan' })
   await expect(plan.getByRole('tab')).toHaveText(['proposal.md', 'design.md', 'tasks.md · 1/3'])
@@ -32,5 +29,5 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   factory.release('building')
   await expect.poll(() => factory.status('add-due-dates').phase).not.toBe('building')
   await page.getByRole('button', { name: 'Board' }).click()
-  await expect(page.getByRole('region', { name: 'Building, no tasks' })).toBeVisible()
+  await expect(page.getByText(/^plan task /)).toHaveCount(0)
 })

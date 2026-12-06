@@ -1,0 +1,99 @@
+import { useState } from "react";
+import { factory } from "../api/current-factory";
+import { useApp } from "../app/app-context";
+import { useNow } from "../app/time";
+import { PhaseBadge } from "../ui/PhaseBadge";
+import { SectionHeader } from "../ui/SectionHeader";
+import type { QueueRow } from "./board-sections";
+import { waited } from "./needs-you";
+import { dropLineSide, moveDownPosition, moveUpPosition } from "./queue-moves";
+import { taskHeading } from "./task-text";
+import { TaskTitle } from "./TaskTitle";
+
+/** This project's queued tasks in the scheduler's order, numbered by their place in the whole queue and reordered by drag and drop or buttons. */
+export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
+  const app = useApp();
+  const now = useNow();
+  const [drag, setDrag] = useState<{ dragged: number; over: number | null } | null>(null);
+  if (rows.length === 0) {
+    return null;
+  }
+  const move = (row: QueueRow, position: number | undefined) => {
+    if (position !== undefined) {
+      void app.act(() => factory.moveInQueue(row.entry.project, row.entry.task, position));
+    }
+  };
+
+  return (
+    <section aria-label="Queue">
+      <SectionHeader title="Queue" hint="waiting for a free agent slot · drag to change the order">
+        <button type="button" className="link-button" onClick={() => app.show({ name: "queue" })}>
+          Whole queue
+        </button>
+      </SectionHeader>
+      <ol className="card rows queue-rows" aria-label="Queued tasks">
+        {rows.map((row, index) => {
+          const over = drag !== null && drag.over === index && drag.dragged !== index;
+          const note = [row.entry.paused ? "paused" : null, row.entry.problem === null ? null : `not started: ${row.entry.problem}`].filter((part) => part !== null).join(" · ");
+          return (
+            <li
+              key={row.task.slug}
+              className={`row${drag?.dragged === index ? " dragging" : ""}${over && drag ? ` drop-${dropLineSide(drag.dragged, index)}` : ""}`}
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer?.setData("text/plain", row.task.slug);
+                setDrag({ dragged: index, over: null });
+              }}
+              onDragEnd={() => setDrag(null)}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDrag((current) => (current === null || current.over === index ? current : { ...current, over: index }));
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (drag !== null && drag.dragged !== index) {
+                  const dragged = rows[drag.dragged];
+                  if (dragged !== undefined) {
+                    move(dragged, row.position);
+                  }
+                }
+                setDrag(null);
+              }}
+            >
+              <span aria-hidden="true" className="queue-place">
+                ⋮⋮
+              </span>
+              <span className="queue-place">{row.position + 1}</span>
+              <PhaseBadge phase={row.task.phase} />
+              <div className="row-main">
+                <TaskTitle task={row.task} />
+                {note !== "" && <span className={`queue-note${row.entry.problem === null ? "" : " problem"}`}>{note}</span>}
+              </div>
+              <span className="row-time">{waited(row.entry.waiting_since, now)}</span>
+              <span className="move-buttons">
+                <button
+                  type="button"
+                  className="button compact"
+                  aria-label={`Move ${taskHeading(row.task)} up`}
+                  disabled={moveUpPosition(rows, index) === undefined}
+                  onClick={() => move(row, moveUpPosition(rows, index))}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="button compact"
+                  aria-label={`Move ${taskHeading(row.task)} down`}
+                  disabled={moveDownPosition(rows, index) === undefined}
+                  onClick={() => move(row, moveDownPosition(rows, index))}
+                >
+                  ↓
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

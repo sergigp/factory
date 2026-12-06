@@ -11,6 +11,11 @@ export interface FakeProject {
 export function seedProjects(now: Date): FakeProject[] {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
   const days = (count: number) => ago(count * 24 * 60);
+  /** `minutes` ago, but never before today began, so what closed "today" does, whatever the hour. */
+  const today = (minutes: number) => {
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return new Date(Math.max(now.getTime() - minutes * 60_000, midnight + 60_000)).toISOString();
+  };
   const later = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
   /** The name the factory gives the log of a building session started at `at`. */
   const logOf = (at: string) => `${at.replace(/[-:]/g, "").slice(0, 15)}Z-building.jsonl`;
@@ -91,6 +96,10 @@ export function seedProjects(now: Date): FakeProject[] {
       { asked: true, history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(70), "started", "backlog", "planning"), entry(ago(6), "approved", "ready-to-build", "building")] },
     ),
     seeded(
+      { slug: "todo-notes", description: "Keep a note on a todo.", phase: "planning", plan: "openspec/changes/todo-notes", updated_at: ago(8) },
+      { history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(8), "started", "backlog", "planning")] },
+    ),
+    seeded(
       { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "building failed its checks 3 times", failed_gates: 3, failed_checks: "lint", plan: "openspec/changes/shell-completions", updated_at: ago(4) },
       {
         asked: true,
@@ -167,8 +176,90 @@ export function seedProjects(now: Date): FakeProject[] {
       },
     ),
     seeded(
-      { slug: "sort-by-created-date", description: "A --sort created option on the list command.", phase: "review", pull_request_url: "https://github.com/sample/todo-cli/pull/14", updated_at: ago(60) },
+      {
+        slug: "sort-by-created-date",
+        description: "A --sort created option on the list command.",
+        phase: "review",
+        pull_request_url: "https://github.com/sample/todo-cli/pull/14",
+        waiting_for: "checks",
+        pull_request_status: {
+          state: "open",
+          review: "none",
+          up_to_date: true,
+          checks: [
+            { name: "build", result: "passed" },
+            { name: "lint", result: "passed" },
+            { name: "test", result: "pending" },
+          ],
+        },
+        updated_at: ago(60),
+      },
       { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(60), "done", "publishing", "review", "pull request open")] },
+    ),
+    seeded(
+      {
+        slug: "search-todos",
+        description: "Search the todos by text.",
+        phase: "planning",
+        agent_running: true,
+        agent_started_at: ago(5),
+        plan: "openspec/changes/search-todos",
+        updated_at: ago(5),
+      },
+      {
+        history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(5), "started", "backlog", "planning")],
+        sessions: [{ at: ago(5), phase: "planning", log: logOf(ago(5)).replace("building", "planning"), ended: null, seconds: null, outcome: null, usage: null }],
+      },
+    ),
+    seeded(
+      {
+        slug: "todo-templates",
+        description: "Start a todo from a saved template.",
+        phase: "review",
+        pull_request_url: "https://github.com/sample/todo-cli/pull/42",
+        waiting_for: "approval",
+        route: { kind: "human", reasons: ["above your auto-merge level"], set_by_person: false },
+        pull_request_status: {
+          state: "open",
+          review: "none",
+          up_to_date: true,
+          checks: [
+            { name: "build", result: "passed" },
+            { name: "lint", result: "passed" },
+            { name: "test", result: "passed" },
+          ],
+        },
+        updated_at: ago(75),
+      },
+      { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(75), "done", "publishing", "review", "pull request open")] },
+    ),
+    seeded(
+      {
+        slug: "todo-stats",
+        description: "Show statistics about the todos.",
+        phase: "merging",
+        pull_request_url: "https://github.com/sample/todo-cli/pull/43",
+        pull_request_status: {
+          state: "open",
+          review: "approved",
+          up_to_date: true,
+          checks: [
+            { name: "build", result: "passed" },
+            { name: "lint", result: "passed" },
+            { name: "test", result: "passed" },
+          ],
+        },
+        updated_at: ago(30),
+      },
+      { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(30), "ready to merge", "review", "merging")] },
+    ),
+    seeded(
+      { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, updated_at: today(20) },
+      { history: [entry(today(20), "closed", "review", "closed")] },
+    ),
+    seeded(
+      { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", branch: "todo-reminders", updated_at: today(40) },
+      { history: [entry(days(1), "created", "backlog", "backlog"), entry(today(40), "cancelled", "planning", "cancelled")] },
     ),
     closed("add-done-command", "Add a done command.", days(3)),
     closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)),

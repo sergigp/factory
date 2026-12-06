@@ -1,0 +1,125 @@
+## Walking skeleton
+
+- [x] Create every type and signature of design.md's `## Types & Signatures` in the files it names, wired end to end, with no new behaviour: install `@fontsource-variable/inter` and import it in `main.tsx`; the `:root` variables and building-block classes in `App.css` (values from the design), with every hand-written colour, size, radius and spacing in `App.css` replaced by a variable (other screens keep working); `ui/PhaseBadge.tsx`, `ui/SectionHeader.tsx`, `ui/LogBox.tsx`; `board-sections.ts`, `needs-you.ts`, `pull-request-text.ts`, `running-progress.ts`, `ended-text.ts`, `queue-moves.ts`, `activity-rows.ts` returning fixed trivial values (empty sections, zero counts, empty strings, `undefined`, `false`); `app/useActivity.ts` returning a loaded empty feed; `TopBar`, `TaskTitle`, the six section components and `ActivityColumn` rendering their region and header only (null when empty); `Board.tsx` rewritten to lay them out in the two columns (keeping the project error, `ProjectNotReady` and `EmptyProject`), the top bar without its Queue button; `OpenPullRequest` and `PublishedActions` moved to `task/PullRequestActions.tsx` and `TaskAside.tsx` importing them from there; the fake seed's added tasks of design.md's `fake-seed.ts` list (existing seeded tasks unchanged); `TaskCard.tsx`, `WaitingStrip.tsx` and their tests deleted, `Board.test.tsx` emptied to be rewritten, `TaskCard.test.tsx`'s live tail tests set aside for `RunningSection.test.tsx`; `App.test.tsx`'s "should open the queue dialog from the board's top bar" removed (replaced in Behaviour); tests of the old board elsewhere that the seed's added tasks break are adjusted to keep asserting what they asserted. Done when `npm run typecheck`, `npm run lint` and `npm test` pass in `apps/desktop` (the e2e specs move in End to end).
+
+## Behaviour
+
+- [x] `it("should say a review waiting for approval waits on the human")`. (`apps/desktop/src/api/fake-factory.test.ts`)
+- [x] `it("should say a task in review or merging waits on its pull request")`. (`apps/desktop/src/api/fake-factory.test.ts`)
+- [x] `it("should show the sections in order with their hints")`: with the seed, the regions are Needs you, Running, Pull requests, Queue, Not started, Done today, each with its hint. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should leave out a section with no task")`: no task in review or merging → no Pull requests region. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should put each task in the section that takes it")`: every seeded todo-cli task's title, by region, as one whole-value map. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should put a task whose agent runs in running whatever its phase")`. (`apps/desktop/src/board/board-sections.test.ts`)
+- [x] `it("should put a revise task in Running while its agent runs and in Queue while it waits")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should put a review waiting for approval in Needs you")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should put an agent's task with no agent and no queue entry in Needs you")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should show the counts in the top bar")`: "<n> need you" bold, then the rest, each count as the seed's sections give it. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should count the top bar from the sections")`. (`apps/desktop/src/board/board-sections.test.ts`)
+- [x] `it("should show the agents at work and the Claude usage in the top bar")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should offer the project menu, Settings and New task and no Queue button")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should open the settings and new task dialogs from the top bar")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should show the project error and the not-ready notice above the sections")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should show the empty project in place of the sections")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should show a skeleton while a title is made, and the title once made")`. (`apps/desktop/src/board/Board.test.tsx`)
+- [x] `it("should offer to answer the questions of a task")`: line "<n> questions from the planner · waiting <t>", "Answer <n> questions" goes to the task. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should say why and since when a task needs you, by need")`: one whole-value table over every need. (`apps/desktop/src/board/needs-you.test.ts`)
+- [x] `it("should offer to decide the findings of a task")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should offer to decide a plan gap")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should build a task ready to build")`: "Build" moves the fake's task to building; "Review plan" goes to the task. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should approve a pull request waiting for approval")`: the fake's task is approved. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should open the pull request of a review waiting for approval")`: "Open PR #42 ↗" opens the URL outside (fake shell). (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should read a pull request number from its url")`. (`apps/desktop/src/board/needs-you.test.ts`)
+- [x] `it("should show a failed run as a failure with see what failed and retry")`: failure styling, the line with failed checks and "gave up <ago>". (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should resume a failed run with nothing answered on retry")`: the fake's task is unblocked with an empty answer. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should start the agent of an idle task")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should offer no move on a task whose project is not ready")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should show a refused move in the refusal banner")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should warn on a task waiting longer than usual")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should find a long wait by phase")`. (`apps/desktop/src/board/needs-you.test.ts`)
+- [x] `it("should announce other projects' waiting tasks and switch to them")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should show only other projects' waiting tasks if nothing here needs you")`. (`apps/desktop/src/board/NeedsYouSection.test.tsx`)
+- [x] `it("should show a running task's progress, time and title")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should say the plan task in hand, capped at the total")`. (`apps/desktop/src/board/running-progress.test.ts`)
+- [x] `it("should show the round of a task without plan progress")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should say the round without plan progress")`. (`apps/desktop/src/board/running-progress.test.ts`)
+- [x] `it("should say how many agent slots are busy")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should show the last tool calls and messages of a running agent")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should show no live tail if the log cannot be followed")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should stop following the log once the agent stops")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should follow the new log when the current log changes")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should open the full log")`: `asked.dialogs` holds `{ name: "log", slug, log }`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should open the task from its card")`. (`apps/desktop/src/board/RunningSection.test.tsx`)
+- [x] `it("should show a review's wait, checks, review state and link")`. (`apps/desktop/src/board/PullRequestsSection.test.tsx`)
+- [x] `it("should summarise the checks without zeros")`. (`apps/desktop/src/board/pull-request-text.test.ts`)
+- [x] `it("should say the review state")`. (`apps/desktop/src/board/pull-request-text.test.ts`)
+- [x] `it("should show a merging task's wait")`. (`apps/desktop/src/board/PullRequestsSection.test.tsx`)
+- [x] `it("should say what the factory waits for")`. (`apps/desktop/src/board/pull-request-text.test.ts`)
+- [x] `it("should show no checks if the pull request was not read yet")`. (`apps/desktop/src/board/PullRequestsSection.test.tsx`)
+- [x] `it("should open the pull request outside the app")`. (`apps/desktop/src/board/PullRequestsSection.test.tsx`)
+- [x] `it("should number this project's queued tasks by their place in the whole queue")`. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should number queue rows by their place in the whole queue")`. (`apps/desktop/src/board/board-sections.test.ts`)
+- [x] `it("should note a paused or failed queued task and its wait")`. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should move a task by dragging it onto another")`: `moveInQueue` with the target's position; rows follow the fake's order. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should show a drop line while dragging over a row")`: shown on dragOver, gone on dragEnd. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should put the drop line before a row above and after a row below")`. (`apps/desktop/src/board/queue-moves.test.ts`)
+- [x] `it("should move a task up and down past another project's task")`. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should move to the previous or next row's place")`. (`apps/desktop/src/board/queue-moves.test.ts`)
+- [x] `it("should not move the first task up nor the last down")`. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should show the refusal and keep the order if a move is refused")`. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should open the whole queue")`: `asked.dialogs` holds `{ name: "queue" }`. (`apps/desktop/src/board/QueueSection.test.tsx`)
+- [x] `it("should start planning a backlog task")`. (`apps/desktop/src/board/NotStartedSection.test.tsx`)
+- [x] `it("should not start planning while the project is not ready")`. (`apps/desktop/src/board/NotStartedSection.test.tsx`)
+- [x] `it("should show the tasks closed or cancelled today and how they ended")`. (`apps/desktop/src/board/DoneTodaySection.test.tsx`)
+- [x] `it("should take only the tasks closed or cancelled today in done today")`. (`apps/desktop/src/board/board-sections.test.ts`)
+- [x] `it("should say how a task ended")`. (`apps/desktop/src/board/ended-text.test.ts`)
+- [x] `it("should leave out tasks closed before today")`. (`apps/desktop/src/board/DoneTodaySection.test.tsx`)
+- [x] `it("should list the project's activity newest first")`. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should say what each kind of entry did")`. (`apps/desktop/src/board/activity-rows.test.ts`)
+- [x] `it("should show a new entry when the factory changes")`. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should say there is no activity")`. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should fail to show the activity if it cannot be read")`. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should show only failures if filtered by failures")`: the filter button is pressed. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should keep the entries each filter takes")`. (`apps/desktop/src/board/activity-rows.test.ts`)
+- [x] `it("should show only what left a task waiting on you if filtered by needs you")`. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should show only history entries if filtered by phase moves")`. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should load earlier activity")`: 45 entries → 30, then 45 and no "Earlier activity ▸". (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should open the queue dialog from the board's queue section")` (replaces "…from the board's top bar"). (`apps/desktop/src/App.test.tsx`)
+- [x] `it("should not lose the entries that share the oldest time when loading earlier activity")`: 40 entries, the 30th to 33rd at the same millisecond → after "Earlier activity ▸" all 40 listed once and the request's `before` is that time + 1 ms; `loadEarlier` reads with `before: earlierPageBefore(oldest)` (new in `activity-rows.ts`) and `hasEarlier` is a full page that added an entry not shown before. (`apps/desktop/src/board/ActivityColumn.test.tsx`)
+- [x] `it("should read the earlier page from a millisecond after the oldest entry")`. (`apps/desktop/src/board/activity-rows.test.ts`)
+- [x] `it("should say closed, not merged, for a pull request that was not merged")`: `endedText` says "✓ merged · PR #n" only when `pull_request_status.state` is `merged`, "✓ closed · PR #n" otherwise; the `merged` class of the row follows the same rule; the fake seed's task closed today with pull/41 gets `pull_request_status.state` "merged" so the existing Done today tests keep reading "✓ merged · PR #41". (`apps/desktop/src/board/DoneTodaySection.test.tsx`)
+- [x] `it("should say merged only when the pull request state is merged")`; the fixture of `it("should say how a task ended")` gets a merged `pull_request_status` for its "✓ merged · PR #41" case. (`apps/desktop/src/board/ended-text.test.ts`)
+
+## End to end
+
+- [x] `queue.spec.js` 'the user drags a task to the front of the queue and the scheduler takes it first': drags in the board's Queue section; "Whole queue" opens the dialog.
+- [x] `live-tail.spec.js` "a running agent's card shows its live tail": the card is in Running; the task then shows in Needs you (ready to build).
+- [x] `build-progress.spec.js` 'the board and the task follow a build as it ticks its tasks': Running card reads "plan task …"; it leaves Running at the end.
+- [x] `happy-path.spec.js` 'a task goes from the board to a pull request the factory merges, and is closed': Not started "Plan", Needs you moves, Done today "✓ merged".
+- [x] `cancel.spec.js` 'a task whose agent is at work is cancelled from its screen and shows in Closed': shows in Done today "✕ cancelled".
+- [x] `findings.spec.js` 'a finding decided as "fix" is fixed and the pull request waits for a person': Needs you "Decide 1 finding"; the review waiting for a person in Needs you.
+- [x] `findings.spec.js` 'a finding decided as "change the plan" sends the task back to planning': Needs you "Decide" on the plan gap.
+- [x] `review.spec.js` 'a review comment sends the pull request to revise and it merges after': the task in Pull requests, then Done today.
+- [x] `review.spec.js` 'a pull request that needs a person merges once approved from the task screen': the review in Needs you.
+- [x] `refusals.spec.js` 'a gate that keeps failing stops the task, and the board shows what failed': the failure card in Needs you with "See what failed".
+- [x] `refusals.spec.js` 'a project that is not set up says what it misses, starts nothing, and starts once it is set up': Not started "Plan" disabled, then enabled.
+- [x] `refusals.spec.js` 'a task whose worktree has uncommitted work is only cancelled once the user discards it': located through Needs you.
+- [x] `refusals.spec.js` 'a short name that is taken is refused in the new task dialog': the task in Not started / Done today.
+- [x] `live-updates.spec.js` 'the board follows an agent and another client without a reload': Not started → Running → Needs you ("Build", "Review plan") without a reload.
+- [x] `live-updates.spec.js` 'the board catches up when the network comes back': the task in Not started.
+- [x] `live-updates.spec.js` 'the board replaces an event stream that went silent': the task in Not started.
+- [x] `titles.spec.js` 'the board shows a task by the title the agent made': the row in Not started.
+- [x] `titles.spec.js` 'editing a backlog task gives it a new title': the row in Not started.
+- [x] `attachments.spec.js` 'images added with a task, an answer and feedback reach its agent and its page': Needs you "Answer 1 question", "Review plan".
+- [x] `plan-viewer.spec.js` "a plan's table and diagrams are drawn, and a broken diagram shows its source": opened from Needs you "Review plan".
+- [x] `usage-limit.spec.js` 'the factory waits for the usage limit and starts again when resumed': the task in Queue, then Running / Needs you.
+
+## Verification
+
+- [x] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; every suite passes.
+- [x] On the fake factory (`npm run dev:fake` in `apps/desktop`), drive the board with the Playwright MCP browser at 1440×1000: the six sections in order with their hints, the Activity column 360 px wide on the right, `Inter Variable` as the computed `font-family` of the body and the font loaded (`document.fonts.check`); save a screenshot.
+- [x] Same page at 1000 px wide: the Activity region's top is below the Done today region's bottom and the sections span the main area's width; save a screenshot.
+- [x] Same page: drag a Queue row over another with the mouse and assert the drop line is visible during the drag and the order changes after the drop.
+- [x] Same page: compute the contrast ratio of the muted hint, every phase badge, the Needs you line, the failure line and the log box text against their backgrounds (`getComputedStyle`) and assert each is at least 4.5:1; assert every button without visible text has an accessible name.
+- [x] Same app: open a task screen, the Queue dialog (from "Whole queue"), the log dialog ("Full log") and the settings dialog; each opens with its content and closes; save a screenshot of the task screen.
+- [x] Start `factory serve --listen 127.0.0.1:<free port>` built with the web UI, `FACTORY_HOME` in a temporary directory, add and plan a task with the CLI, and assert with the Playwright MCP browser that the served board shows it in Not started, then in Running or Queue, and that the Activity column lists its moves; stop the server and delete the temporary `FACTORY_HOME`.
+- [x] After the fixes above, run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e` again; every suite passes, `happy-path.spec.js` still reads "✓ merged · PR #n" in Done today.

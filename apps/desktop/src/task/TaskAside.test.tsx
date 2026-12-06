@@ -103,10 +103,10 @@ it("should show no phase path for a task in the backlog", async () => {
 it("should show the phase of a cancelled task", async () => {
   const user = await renderApp();
 
-  await openTask(user, "Sync todos with a remote server.");
+  await openTask(user, "Remind me of what is due.");
 
   expect(await screen.findByRole("region", { name: "Phase" })).toBeInTheDocument();
-  expect([phaseLines(), screen.queryByRole("list", { name: "Phases" })]).toEqual([["Cancelled", "In this phase: 4d"], null]);
+  expect([phaseLines(), screen.queryByRole("list", { name: "Phases" })]).toEqual([["Cancelled", expect.stringMatching(/^In this phase: /)], null]);
 });
 
 it("should show the phase without the time if the history does not say when it entered it", async () => {
@@ -539,7 +539,7 @@ it("should fail to remove a record if the factory refuses, and stay on the task"
 it("should offer only to remove the record of a closed task", async () => {
   const user = await renderApp();
 
-  await openTask(user, "Add a done command.");
+  await openTask(user, "Pin a todo to the top of the list.");
 
   expect(within(aside()).getAllByRole("button").map((button) => button.textContent)).toEqual(["See all activity", "Remove record"]);
   expect(activityLines()).toEqual(["You closed the task."]);
