@@ -3,7 +3,7 @@ import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { addTask, attachImages, editDescription, startPlanning } from "../app/moves";
 import { isMacPlatform, isSubmitShortcut, submitShortcutLabel } from "../app/submit-shortcut";
-import { imageName, referencedImages, renamed, textForNaming, withMissingReferences, withStoredNames } from "./description-images";
+import { imageName, referencedImages, renamed, textForNaming, withMissingReferences, withoutStoredNumber, withStoredNames } from "./description-images";
 import { Dialog } from "./Dialog";
 import { TextLink } from "../ui/TextLink";
 import { MarkdownEditor } from "./MarkdownEditor";
@@ -145,8 +145,14 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
   );
 }
 
-/** A copy's images under the dialog's names, each referenced by its description so that it is attached. */
+/** A copy's images under the dialog's names, without the factory's number, each referenced by its description so that it is attached. */
 function copyForDialog(copy: { description: string; images: File[] } | undefined): { description: string; images: File[] } {
-  const images = (copy?.images ?? []).reduce<File[]>((all, file) => [...all, renamed(file, imageName(file, all.map((image) => image.name)))], []);
-  return { description: withMissingReferences(copy?.description ?? "", images.map((image) => image.name)), images };
+  const originals = copy?.images ?? [];
+  const images = originals.reduce<File[]>((all, file) => {
+    const name = imageName(renamed(file, withoutStoredNumber(file.name)), all.map((image) => image.name));
+    return [...all, renamed(file, name)];
+  }, []);
+  const names = images.map((image) => image.name);
+  const description = withStoredNames(copy?.description ?? "", new Map(originals.map((file, index) => [file.name, names[index] ?? file.name])));
+  return { description: withMissingReferences(description, names), images };
 }

@@ -592,7 +592,7 @@ it("should still offer remove record on a task closed today", async () => {
   expect(within(aside()).getByRole("button", { name: "Remove record" })).toBeInTheDocument();
 });
 
-it("should copy a cancelled task into a new task", async () => {
+it("should copy a cancelled task into a new task with its images", async () => {
   await theFake().attach("todo-cli", "archive-done-todos", image("sketch.png"));
   await theFake().cancel("todo-cli", "archive-done-todos", false);
   const user = await renderApp();
@@ -601,13 +601,12 @@ it("should copy a cancelled task into a new task", async () => {
   await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
 
   const dialog = await screen.findByRole("dialog", { name: "New task" });
-  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n\n![01-sketch](01-sketch.png)`);
-  expect(within(dialog).getByRole("button", { name: "Remove 01-sketch.png" })).toBeInTheDocument();
-  await user.type(within(dialog).getByRole("textbox", { name: "What do you want?" }), "{Home}Copy: ");
+  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n\n![sketch](sketch.png)`);
+  expect(within(dialog).getByRole("button", { name: "Remove sketch.png" })).toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Add to backlog" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
-  const copy = await theFake().task("todo-cli", "copy-move-finished-todos-out-main");
-  expect([copy.task.description, copy.attachments.map((attachment) => attachment.media_type)]).toEqual([`Copy: ${ARCHIVE}\n\n![01-sketch](01-01-sketch.png)`, ["image/png"]]);
+  const copy = await theFake().task("todo-cli", "move-finished-todos-out-main-list");
+  expect([copy.task.description, copy.attachments.map((attachment) => [attachment.name, attachment.media_type])]).toEqual([`${ARCHIVE}\n\n![sketch](01-sketch.png)`, [["01-sketch.png", "image/png"]]]);
 });
 
 it("should copy a cancelled task under the next free name if its words name a task that exists", async () => {
@@ -635,8 +634,23 @@ it("should copy a cancelled task without appending references it already has", a
   await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
 
   const dialog = await screen.findByRole("dialog", { name: "New task" });
-  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n![the sketch](01-sketch.png)`);
-  expect(within(dialog).getByRole("button", { name: "Remove 01-sketch.png" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n![the sketch](sketch.png)`);
+  expect(within(dialog).getByRole("button", { name: "Remove sketch.png" })).toBeInTheDocument();
+});
+
+it("should copy two images of the same name under names of their own", async () => {
+  await theFake().attach("todo-cli", "archive-done-todos", image("image.png"));
+  await theFake().attach("todo-cli", "archive-done-todos", image("image.png"));
+  await theFake().cancel("todo-cli", "archive-done-todos", false);
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+
+  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "New task" });
+  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n\n![image](image.png)\n![image-2](image-2.png)`);
+  expect(within(dialog).getByRole("button", { name: "Remove image.png" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Remove image-2.png" })).toBeInTheDocument();
 });
 
 it("should copy a cancelled task without the images it cannot read", async () => {
@@ -655,8 +669,8 @@ it("should copy a cancelled task without the images it cannot read", async () =>
 
   const dialog = await screen.findByRole("dialog", { name: "New task" });
   expect(within(dialog).getByText("Not every image could be copied.")).toBeInTheDocument();
-  expect(within(dialog).queryByRole("button", { name: "Remove 01-one.png" })).toBeNull();
-  expect(within(dialog).getByRole("button", { name: "Remove 02-two.png" })).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Remove one.png" })).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Remove two.png" })).toBeInTheDocument();
 });
 
 it("should not offer copy on a task that is not cancelled", async () => {

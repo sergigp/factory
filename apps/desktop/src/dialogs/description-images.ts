@@ -65,6 +65,11 @@ export function withMissingReferences(text: string, names: readonly string[]): s
   return `${before}${before === "" ? "" : "\n\n"}${missing.map(reference).join("\n")}`;
 }
 
+/** `name` without the number the factory puts in front of a stored attachment (`01-sketch.png` → `sketch.png`); unchanged without one. */
+export function withoutStoredNumber(name: string): string {
+  return name.replace(/^\d{2,}-/, "");
+}
+
 /** The text to add a task with: no reference to `names`, nor the lines that leaves blank; the whole text when nothing else is left. */
 export function textForNaming(text: string, names: readonly string[]): string {
   const words = names.reduce(withoutReferences, text);

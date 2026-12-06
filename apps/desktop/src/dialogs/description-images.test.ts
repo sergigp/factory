@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { imageName, insertReferences, referencedImages, textForNaming, withMissingReferences, withoutReferences, withStoredNames } from "./description-images";
+import { imageName, insertReferences, referencedImages, textForNaming, withMissingReferences, withoutReferences, withoutStoredNumber, withStoredNames } from "./description-images";
 
 it("should name an image file-safe by its media type", () => {
   const files = [image("My Mockup (v2).JPEG", "image/jpeg"), image("!!!.png"), image(`${"a".repeat(60)}.png`)];
@@ -58,6 +58,10 @@ it("should point references at stored names and keep their alt text", () => {
   expect(withStoredNames("![The board](a.png) ![x](01-a.png)\n![again](a.png) a.png ![y](other.png)", stored)).toEqual(
     "![The board](01-a.png) ![x](02-01-a.png)\n![again](01-a.png) a.png ![y](other.png)",
   );
+});
+
+it("should drop the factory's number from a stored image's name", () => {
+  expect(["01-sketch.png", "12-a-b.png", "sketch.png", "1-sketch.png"].map(withoutStoredNumber)).toEqual(["sketch.png", "a-b.png", "sketch.png", "1-sketch.png"]);
 });
 
 it("should leave image references out of the text a task is named from", () => {
