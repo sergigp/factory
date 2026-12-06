@@ -64,7 +64,7 @@ it("should say why and since when a task needs you, by need", () => {
       secondary: { move: "review-plan", label: "Review plan" },
     },
     failed: {
-      line: "Agent stuck: building failed its checks 3 times (lint) · gave up 20 m ago",
+      line: "Agent stuck: building failed its checks 3 times · gave up 20 m ago",
       failure: true,
       longWait: false,
       primary: { move: "retry", label: "Retry" },
@@ -110,13 +110,23 @@ it("should say why and since when a task needs you, by need", () => {
 
 it("should say why an agent is stuck", () => {
   const stuck = (phase: "building" | "verification", failed_gates: number, failed_checks: string | null) =>
-    needsYouCard(aTask({ phase, blocked: "stopped after 3 failed runs", failed_gates, failed_checks, updated_at: minutesAgo(20) }), READY, NOW).line;
+    needsYouCard(aTask({ phase, blocked: `round cap reached in ${phase}; gate failed: lint`, failed_gates, failed_checks, updated_at: minutesAgo(20) }), READY, NOW).line;
 
   expect([stuck("building", 3, "lint"), stuck("verification", 2, null), stuck("building", 1, null), stuck("building", 0, null)]).toEqual([
     "Agent stuck: 3 failed builds (lint) · gave up 20 m ago",
     "Agent stuck: 2 failed rounds · gave up 20 m ago",
     "Agent stuck: 1 failed build · gave up 20 m ago",
-    "Agent stuck: stopped after 3 failed runs · gave up 20 m ago",
+    "Agent stuck: round cap reached in building; gate failed: lint · gave up 20 m ago",
+  ]);
+});
+
+it("should show the blocked reason when the block is not the round cap", () => {
+  const stuck = (blocked: string, failed_gates: number) =>
+    needsYouCard(aTask({ phase: "building", blocked, failed_gates, failed_checks: "lint", updated_at: minutesAgo(20) }), READY, NOW).line;
+
+  expect([stuck("need an API token", 1), stuck("the task's worktree is missing", 2)]).toEqual([
+    "Agent stuck: need an API token · gave up 20 m ago",
+    "Agent stuck: the task's worktree is missing · gave up 20 m ago",
   ]);
 });
 

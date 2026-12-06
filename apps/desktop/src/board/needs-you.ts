@@ -33,6 +33,8 @@ export interface NeedsYouCard {
 /** How long a task usually waits on a person in a phase, in hours; a longer wait is a warning. */
 export const USUAL_WAIT_HOURS: Partial<Record<Phase, number>> = { planning: 4, "ready-to-build": 24, review: 24 };
 const OTHER_USUAL_WAIT_HOURS = 8;
+/** What the factory writes first in `blocked` when a phase used up its rounds. */
+const ROUND_CAP_REACHED = "round cap reached";
 
 export function needsYouCard(task: Task, readiness: Readiness, now: Date): NeedsYouCard {
   const waiting = `waiting ${elapsed(task.updated_at, now)}`;
@@ -56,9 +58,8 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
         { move: "decide-plan-gap", label: "Decide" },
       ]);
     case "blocked": {
-      const checks = task.failed_checks ? ` (${task.failed_checks})` : "";
       return card(
-        `Agent stuck: ${stuckWhy(task)}${checks} · gave up ${ago(task.updated_at, now)}`,
+        `Agent stuck: ${stuckWhy(task)} · gave up ${ago(task.updated_at, now)}`,
         [
           { move: "retry", label: "Retry" },
           { move: "see-what-failed", label: "See what failed" },
@@ -88,12 +89,15 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
   }
 }
 
-/** "3 failed builds" or "2 failed rounds" by phase; the blocked reason when no gate failed. */
+/** "3 failed builds (lint)" or "2 failed rounds" by phase when the round cap
+ * blocked the task; otherwise the blocked reason, so another block after a
+ * failed gate is not read as a failed build. */
 function stuckWhy(task: Task): string {
-  if (task.failed_gates === 0) {
+  if (task.failed_gates === 0 || !task.blocked?.startsWith(ROUND_CAP_REACHED)) {
     return `${task.blocked}`;
   }
-  return count(task.failed_gates, task.phase === "building" ? "failed build" : "failed round");
+  const rounds = count(task.failed_gates, task.phase === "building" ? "failed build" : "failed round");
+  return task.failed_checks ? `${rounds} (${task.failed_checks})` : rounds;
 }
 
 /** Whether the task has waited longer than is usual in its phase. */
