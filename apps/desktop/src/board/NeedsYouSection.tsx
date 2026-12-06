@@ -9,6 +9,7 @@ import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import { needsYouCard, type NeedsYouMove } from "./needs-you";
 import { TaskTitle } from "./TaskTitle";
+import { ApproveButton } from "../task/PullRequestActions";
 
 interface Props {
   tasks: readonly Task[];
@@ -68,11 +69,15 @@ function NeedsYouCardView({ task, readiness, now }: { task: Task; readiness: Rea
         {card.longWait && <p className="long-wait-warning">Waiting longer than usual</p>}
       </div>
       <div className="actions">
-        {card.moves.map(({ move, label }, index) => (
-          <button key={move} type="button" className={`button${index === 0 ? " primary" : ""}`} onClick={() => makeMove(app, task, move)}>
-            {label}
-          </button>
-        ))}
+        {card.moves.map(({ move, label }, index) =>
+          move === "approve" ? (
+            <ApproveButton key={move} task={task} label={label} primary={index === 0} />
+          ) : (
+            <button key={move} type="button" className={`button${index === 0 ? " primary" : ""}`} onClick={() => makeMove(app, task, move)}>
+              {label}
+            </button>
+          ),
+        )}
       </div>
     </article>
   );
@@ -91,7 +96,6 @@ function makeMove(app: AppActions, task: Task, move: NeedsYouMove): void {
       void app.act(() => approvePlan(app.project, task.slug));
       return;
     case "approve":
-      void app.act(() => factory.approve(app.project, task.slug));
       return;
     case "open-pull-request":
       openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)));

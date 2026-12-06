@@ -8,6 +8,7 @@ import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { activityItems } from "./activity";
+import { NeedsYouSection } from "../board/NeedsYouSection";
 import { TaskAside } from "./TaskAside";
 
 const DUE_DATES = "Set a due date on a todo and see what is overdue.";
@@ -438,6 +439,21 @@ it("should approve a pull request waiting for approval", async () => {
   await waitFor(() => expect(moveLines()[0]).toEqual("In review"));
   expect(approve.mock.calls).toEqual([["todo-cli", SORT]]);
   expect(lines).toEqual(["Your move", "The pull request is green and needs a person's approval.", "Approve", "Open pull request"]);
+});
+
+it("should show approved on the task screen a task approved on the board", async () => {
+  theFake().setTask("todo-cli", SORT, { waits_on: "human", waiting_for: "approval" });
+  const detail = await theFake().task("todo-cli", SORT);
+  renderInApp(
+    <>
+      <NeedsYouSection tasks={[detail.task]} readiness={READY} elsewhere={[]} onProject={() => undefined} />
+      <TaskAside detail={detail} readiness={READY} activity={[]} onSeeActivity={() => {}} onDone={() => {}} />
+    </>,
+  );
+
+  await userEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
+
+  expect(await within(aside()).findByRole("button", { name: "Approved, merging soon" })).toBeDisabled();
 });
 
 it("should check a task in review now", async () => {

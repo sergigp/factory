@@ -3,6 +3,7 @@ import { factory } from "../api/current-factory";
 import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openOutside } from "../app/open-outside";
+import { approveLabel, useApproval } from "../app/useApproval";
 import { messageOf } from "../app/useBoard";
 
 /** "Open pull request", opening it outside the app. */
@@ -45,5 +46,15 @@ export function PublishedActions({ task }: { task: Task }) {
         {checking ? "Checking the pull request…" : "Close if merged"}
       </button>
     </>
+  );
+}
+
+/** Disabled once clicked: the merge waits for the next watch of the pull request. */
+export function ApproveButton({ task, label, primary }: { task: Task; label: string; primary: boolean }) {
+  const { state, approve } = useApproval(task);
+  return (
+    <button type="button" className={`button${primary ? " primary" : ""}`} disabled={state !== "idle"} onClick={() => void approve()}>
+      {approveLabel(state, label)}
+    </button>
   );
 }
