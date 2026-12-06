@@ -11,6 +11,7 @@
 - API: `sort` on `GET /projects/{p}/archive` and `factory list --archived --sort`; rows gain `cost_usd`, `agent_seconds`; new `GET /projects/{p}/archive/stats`; stored: `task.json` gains optional `usage`. Out of scope: usage in `factory status`/task view, a CLI stats verb, phase chip colours and the shared link style (task 28: the PR column keeps `PullRequestLink`).
 - Assumed: median agent time is over every ended task like median per task; rows keep the task number before the title (the artboard predates numbers); group count and cost are over the rows listed; switching project in the Archive stays on the Archive; the archived task screen is the normal task screen, so item 9 is a verification check, not code.
 - Risks: an agent still running from a previous server when a new one starts could end between the backfill and its own record and be missed; the e2e fake agent's new `result` line changes every e2e task's usage.
+- Decided in verification: the design now names what the code needed and the first design left out: `TaskRepository::slugs` (so unreadable records are backfilled and their error said, not skipped), a backfill that goes on past a failed task, a session with no log costing 0 rather than failing, and the project query on the stats route as on the archive route.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -239,7 +240,8 @@ impl TaskUsageRecorder {
 }
 
 pub trait TaskUsageRecorderApi: Send + Sync {
-    /// The project's tasks stored without usage.
+    /// The project's tasks stored without usage, and those whose record
+    /// cannot be read, so that backfilling them says why.
     fn unrecorded(&self) -> Result<Vec<TaskSlug>, TaskError>;
     /// Fills the task's usage from its logs unless it has one; the task as
     /// stored. The caller holds the task's lock.
@@ -248,10 +250,19 @@ pub trait TaskUsageRecorderApi: Send + Sync {
 ```
 
 ```rust
+// crates/factory-core/src/infrastructure/repositories/file_task_repository.rs
+pub trait TaskRepository {
+    // … existing methods …
+    /// The slug of every task directory, whether its record can be read or not.
+    fn slugs(&self) -> anyhow::Result<Vec<TaskSlug>>;
+}
+```
+
+```rust
 // crates/factory-core/src/domain/services/task_runner.rs
 impl TaskRunner {
     /// Under the task's lock, adds the ended session to the task's usage:
-    /// its log's result cost (none = 0) and `seconds`, in `started.phase`.
+    /// its log's result cost (none, or no log = 0) and `seconds`, in `started.phase`.
     fn record_usage(&self, started: &Task, log: &Path, seconds: u64) -> Result<(), TaskError>;
 }
 // log_session_end returns the seconds it logged: Result<u64, TaskError>.
@@ -277,6 +288,7 @@ pub enum Command {
 ```rust
 // crates/factory-core/src/api/commands.rs
 /// Backfills each unrecorded task under its own lock; answers the task list.
+/// One that fails does not stop the others; the first failure is the error.
 fn backfill_usage(services: &Services) -> Result<Reply, ApiError>;
 ```
 
@@ -394,6 +406,7 @@ pub struct RequestQuery {
 pub async fn archive_stats(
     State(factory): State<Factory>,
     Segments(project): Segments<String>,
+    Params(query): Params<RequestQuery>,
 ) -> Result<Json<Reply>, HttpError>;
 // http/mod.rs: .route("/projects/{project}/archive/stats", get(projects::archive_stats))
 ```
@@ -585,18 +598,18 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
 
 Session end:
 - `TaskRunner::run_phase` → `agents.run(&session)` → `log_session_end(&started, &session.log, exit, started_at)` → `seconds` → `record_usage(&started, &session.log, seconds)`
-  - `locks.acquire(slug)` → `finder.find(slug)` → `text_files::tail(log, USAGE_TAIL_BYTES)` → `SessionUsage::from_log_tail(&tail)` → `cost_micros` (none = 0)
+  - `locks.acquire(slug)` → `finder.find(slug)` → `text_files::tail(log, USAGE_TAIL_BYTES)` (no log: empty) → `SessionUsage::from_log_tail(&tail)` → `cost_micros` (none = 0)
   - `task.with_session_usage(started.phase, cost_micros, seconds)` → `TaskUsage::with_session` (no-op when `usage` is None) → `tasks.save(&task)`
 - then `settle(…)` as before.
 
 Backfill at start:
-- `server::start` → `factory.number_tasks()` → `factory.backfill_usage()` → per project `execute(&selector, Command::BackfillUsage)` → `commands::backfill_usage(services)` → `usage_recorder.unrecorded()` → per slug `services.lock(&slug)` → `usage_recorder.backfill(&slug)` → `timelines.find(&slug)` → `TaskUsage::from_timeline(&timeline)` → `task.with_usage(usage)` → `tasks.save`. Then the scheduler is spawned.
+- `server::start` → `factory.number_tasks()` → `factory.backfill_usage()` → per project `execute(&selector, Command::BackfillUsage)` → `commands::backfill_usage(services)` → `usage_recorder.unrecorded()` (`tasks.slugs()`, kept when `tasks.find` has no usage or fails) → per slug `services.lock(&slug)` → `usage_recorder.backfill(&slug)` → `timelines.find(&slug)` → `TaskUsage::from_timeline(&timeline)` → `task.with_usage(usage)` → `tasks.save`. Then the scheduler is spawned.
 
 Archived list:
 - `GET /projects/{p}/archive?sort=cost` / `factory list --archived --sort cost` → `Query::Archive { search, outcome, sort, offset, limit }` → `queries::archive` → `ArchivePage::new(…, sort.as_deref(), …)?` → `services.archive.find(&page)` → `Archive::of(tasks, today, &page)` (sort key from `task.usage`) → `ArchiveView::new(archive, page.offset(), page.sort())` → `ArchivedTaskView { cost_usd: usage.cost_micros(), agent_seconds: usage.seconds() }` (None usage = 0).
 
 Stats:
-- `GET /projects/{p}/archive/stats` → `projects::archive_stats` → `run_blocking` → `Query::ArchiveStats` → `queries::archive_stats` → `services.archive.stats()` → `ArchiveStats::of(&tasks.list()?, clock.start_of_today())` → `ArchiveStatsView::from`.
+- `GET /projects/{p}/archive/stats` → `projects::archive_stats` → `selector(project, &query)` → `run_blocking` → `Query::ArchiveStats` → `queries::archive_stats` → `services.archive.stats()` → `ArchiveStats::of(&tasks.list()?, clock.start_of_today())` → `ArchiveStatsView::from`.
 
 Archive screen:
 - `App` → `<ArchiveScreen projects onProject>` → header: "‹ Board", "Archive", hint, `<TopBarLinks>` (with `useScheduler`).
