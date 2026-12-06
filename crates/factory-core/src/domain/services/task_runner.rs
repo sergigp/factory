@@ -1047,6 +1047,59 @@ mod tests {
     }
 
     #[test]
+    fn it_should_check_the_project_is_ready_before_a_revise_agent_a_watch_asked_for() {
+        let dir = TestFactoryDir::new();
+        let reviewing = Task {
+            pull_request_url: Some(PULL_REQUEST.to_string()),
+            route: Some(Route {
+                kind: RouteKind::Auto,
+                reasons: vec![],
+                set_by_person: true,
+                basis: RouteBasis {
+                    head: REVIEW_HEAD.to_string(),
+                    reports: 0,
+                    ..RouteBasis::default()
+                },
+            }),
+            ..in_worktree(Phase::Review)
+        };
+        let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let reviews = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            PullRequestReview {
+                comments: vec![comment("r12")],
+                ..some_review()
+            },
+        ));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let config = FactoryConfig {
+            planning: PhaseConfig::default(),
+            ..declared()
+        };
+        let runner = task_runner_watching(
+            &dir,
+            tasks.clone(),
+            advancer,
+            agents.clone(),
+            &config,
+            reviews,
+        );
+
+        let response = run(&runner);
+
+        assert_eq!(
+            response,
+            Err(ApiError::new(
+                "project-not-ready",
+                "project 'repository' is not ready: no playbook declared for planning; set \
+                 `playbook` under [planning] in the config"
+            ))
+        );
+        assert_eq!(started(&agents), vec![]);
+    }
+
+    #[test]
     fn it_should_run_a_phase_with_set_playbooks() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);

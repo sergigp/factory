@@ -1467,6 +1467,45 @@ fn it_should_show_a_task() {
 }
 
 #[test]
+fn it_should_list_the_report_commands_of_an_agent_phase_with_the_risk_flags_where_asked() {
+    let building_dir = TestFactoryDir::new();
+    config_repository(&building_dir, &some_config());
+    task_repository(&building_dir, &[task_in(Phase::Building)]);
+    let revise_dir = TestFactoryDir::new();
+    config_repository(&revise_dir, &some_config());
+    task_repository(&revise_dir, &[task_in(Phase::Revise)]);
+
+    let responses = [&building_dir, &revise_dir].map(|dir| {
+        api(dir)
+            .query(&here(dir), Query::Status { task: task() })
+            .map(|reply| match reply {
+                Reply::Task(view) => view.next_steps,
+                other => panic!("not a task: {other:?}"),
+            })
+    });
+
+    assert_eq!(
+        responses,
+        [
+            Ok(vec![
+                "factory report add-due-dates done".to_string(),
+                "factory report add-due-dates plan-gap --reason \"<why>\"".to_string(),
+                "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+            ]),
+            Ok(vec![
+                "factory comment add-due-dates <comment-id> \
+                 <done|question|follow-up|finding> --note \"<one line>\""
+                    .to_string(),
+                "factory report add-due-dates done --complexity <low|medium|high> \
+                 --complexity-reason \"<why>\""
+                    .to_string(),
+                "factory report add-due-dates needs-human --reason \"<why>\"".to_string(),
+            ]),
+        ]
+    );
+}
+
+#[test]
 fn it_should_show_the_route_and_next_steps_of_a_task_in_review() {
     let human_dir = TestFactoryDir::new();
     config_repository(&human_dir, &some_config());
@@ -2670,6 +2709,73 @@ fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
     };
 
     let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_read_the_pull_request_with_the_project_s_bots_to_set_the_route_back_to_auto() {
+    let dir = TestFactoryDir::new();
+    let mut config = merging_alone(AutoMerge::High, &[]);
+    config.review.bots = vec!["coderabbit".to_string()];
+    config_repository(&dir, &config);
+    let reviewing = Task {
+        route: Some(forced_by_a_person()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    task_repository(&dir, &[reviewing]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        some_review(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+
+    api.execute(&here(&dir), route_command("auto")).unwrap();
+
+    assert_eq!(
+        pull_requests.review_bots(),
+        vec![vec!["coderabbit".to_string()]]
+    );
+}
+
+#[test]
+fn it_should_force_the_route_to_human_on_the_risks_reported_so_far() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let reviewing = Task {
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        ..task_in(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
+    let expected = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+            set_by_person: true,
+            basis: RouteBasis {
+                head: String::new(),
+                reports: 1,
+                ..RouteBasis::default()
+            },
+        }),
+        ..after(
+            reviewing,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("forced by a person"),
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), route_command("human"));
 
     assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
     assert_eq!(tasks.list().unwrap(), vec![expected]);

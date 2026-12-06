@@ -174,3 +174,43 @@ pub struct FindingInput {
     /// fix, leave or plan.
     pub recommendation: Option<String>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_name_the_task_of_a_command_only_if_it_has_one() {
+        let commands = [
+            Command::Init,
+            Command::Add {
+                description: "Add due dates".to_string(),
+                slug: None,
+            },
+            Command::Watch {
+                task: "add-due-dates".to_string(),
+            },
+            Command::Route {
+                task: "add-due-dates".to_string(),
+                route: "human".to_string(),
+                reason: None,
+            },
+            Command::Approve {
+                task: "add-due-dates".to_string(),
+            },
+        ];
+
+        let named = commands.each_ref().map(Command::task);
+
+        assert_eq!(
+            named,
+            [
+                None,
+                None,
+                Some("add-due-dates"),
+                Some("add-due-dates"),
+                Some("add-due-dates")
+            ]
+        );
+    }
+}

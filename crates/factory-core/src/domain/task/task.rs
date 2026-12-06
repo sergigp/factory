@@ -277,10 +277,7 @@ impl Task {
                 phase: self.phase,
             });
         }
-        Ok(Self {
-            blocked: None,
-            ..self.moved_to(Phase::Closed, "closed", None, now)
-        })
+        Ok(self.moved_to(Phase::Closed, "closed", None, now))
     }
 
     pub fn cancel(self, now: DateTime<Utc>) -> Result<Self, TaskError> {

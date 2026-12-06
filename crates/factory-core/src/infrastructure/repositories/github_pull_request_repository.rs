@@ -680,6 +680,8 @@ pub struct FakePullRequestRepository {
     /// What every read after the first of a task's review finds instead.
     later_reviews: std::sync::Mutex<Vec<(TaskSlug, PullRequestReview)>>,
     review_reads: std::sync::atomic::AtomicUsize,
+    /// The bots each read of a review was asked with, in order.
+    review_bots: std::sync::Mutex<Vec<Vec<String>>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -688,6 +690,7 @@ impl FakePullRequestRepository {
         Self {
             later_reviews: std::sync::Mutex::new(vec![]),
             review_reads: std::sync::atomic::AtomicUsize::new(0),
+            review_bots: std::sync::Mutex::new(vec![]),
             unreachable: None,
             failing_lookup: None,
             failing_close: None,
@@ -753,6 +756,11 @@ impl FakePullRequestRepository {
     }
 
     /// Every merge asked, in order.
+    /// The bots each read of a review was asked with, in order.
+    pub fn review_bots(&self) -> Vec<Vec<String>> {
+        self.review_bots.lock().unwrap().clone()
+    }
+
     pub fn merges(&self) -> Vec<(PullRequest, MergeMethod)> {
         self.merges.lock().unwrap().clone()
     }
@@ -851,11 +859,12 @@ impl PullRequestRepository for FakePullRequestRepository {
     fn find_review(
         &self,
         slug: &TaskSlug,
-        _bots: &[String],
+        bots: &[String],
     ) -> anyhow::Result<Option<PullRequestReview>> {
         if let Some(problem) = &self.failing_lookup {
             bail!("{problem}");
         }
+        self.review_bots.lock().unwrap().push(bots.to_vec());
         let read = self
             .review_reads
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1489,6 +1498,32 @@ echo '{{"squashMergeAllowed":{squash},"mergeCommitAllowed":{merge},"rebaseMergeA
         assert_eq!(
             std::fs::read_to_string(calls).unwrap(),
             "pr comment https://example.test/pr/1 --body /approve\n"
+        );
+    }
+
+    #[test]
+    fn it_should_leave_the_text_posted_out_of_a_failed_gh_command() {
+        let dir = TestFactoryDir::new();
+        let repository = repository(&dir, "[ $# -eq 0 ] && exit 0\necho 'HTTP 422' >&2; exit 1");
+
+        let failures = [
+            repository.comment(&headed(), "/approve"),
+            repository
+                .reply(&headed(), &commented("r12", "rename this"), "Renamed.")
+                .map(|_| ()),
+        ]
+        .map(|failed| failed.map_err(|problem| problem.to_string()));
+
+        assert_eq!(
+            failures,
+            [
+                Err("`gh pr comment https://example.test/pr/1` failed: HTTP 422".to_string()),
+                Err(
+                    "`gh api --method POST repos/{owner}/{repo}/pulls/1/comments/12/replies` \
+                     failed: HTTP 422"
+                        .to_string()
+                ),
+            ]
         );
     }
 

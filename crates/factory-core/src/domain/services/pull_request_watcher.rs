@@ -1335,6 +1335,41 @@ mod tests {
     }
 
     #[test]
+    fn it_should_merge_an_auto_route_whose_revise_finding_is_low() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[reviewing()]);
+        FileCommentRepository::new(dir.paths())
+            .insert(&slug(), &answered_with_finding("r15", "F4"))
+            .unwrap();
+        let low = Finding {
+            severity: Severity::Low,
+            ..finding("F4", FindingStatus::Left)
+        };
+        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+            &slug(),
+            auto_review().into(),
+        ));
+
+        let response = watch_found(
+            &dir,
+            &solo(),
+            pull_requests.clone(),
+            worktree(),
+            Arc::new(FakeCheckRunner::passing()),
+            &[low],
+        );
+
+        assert_eq!(
+            response.map(|task| (
+                task.route.map(|route| (route.kind, route.reasons)),
+                task.phase
+            )),
+            Ok((Some((RouteKind::Auto, vec![])), Phase::Closed))
+        );
+        assert_eq!(pull_requests.merges().len(), 1);
+    }
+
+    #[test]
     fn it_should_decide_the_route_again_after_a_needs_decision_finding_without_a_push() {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[reviewing()]);

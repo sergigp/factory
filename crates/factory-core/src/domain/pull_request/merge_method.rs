@@ -44,3 +44,42 @@ impl fmt::Display for MergeMethod {
         f.write_str(self.as_str())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_parse_every_merge_method() {
+        let parsed = ["squash", "merge", "rebase"].map(MergeMethod::parse);
+
+        assert_eq!(
+            parsed,
+            [
+                Ok(MergeMethod::Squash),
+                Ok(MergeMethod::Merge),
+                Ok(MergeMethod::Rebase)
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_the_merge_method_is_unknown() {
+        let parsed = MergeMethod::parse("fast-forward");
+
+        assert_eq!(
+            parsed,
+            Err(ValidationError(
+                "unknown merge method 'fast-forward'; expected one of: squash, merge, rebase"
+                    .to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_show_a_merge_method_as_gh_names_it() {
+        let shown = MergeMethod::PREFERRED.map(|method| method.to_string());
+
+        assert_eq!(shown, ["squash", "merge", "rebase"]);
+    }
+}
