@@ -70,10 +70,11 @@ export function withoutStoredNumber(name: string): string {
   return name.replace(/^\d{2,}-/, "");
 }
 
-/** The text to add a task with: no reference to `names`, nor the lines that leaves blank; the whole text when nothing else is left. */
+/** The text to add a task with: no reference to `names`, nor the lines that leaves blank; the whole text when no word is left. */
 export function textForNaming(text: string, names: readonly string[]): string {
   const words = names.reduce(withoutReferences, text);
-  return words.trim() === "" ? text : words;
+  // Markup alone (`- `, `## `) names nothing: the factory derives a name from letters and digits.
+  return /[\p{L}\p{N}]/u.test(words) ? words : text;
 }
 
 function reference(name: string): string {

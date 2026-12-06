@@ -124,6 +124,18 @@ it("should name the task from its images if the description has nothing else", a
   expect([await attachedNames("imageimagepng"), (await boardTask("imageimagepng")).description]).toEqual([["01-image.png"], "![image](01-image.png)"]);
 });
 
+it("should name the task from its images if the description has nothing else but markdown", async () => {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "New task" }));
+  await user.type(descriptionBox(), "- ");
+  fireEvent.paste(descriptionBox(), { clipboardData: carrying(image("image.png", "image/png")) });
+
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect([await attachedNames("imageimagepng"), (await boardTask("imageimagepng")).description]).toEqual([["01-image.png"], "- \n![image](01-image.png)"]);
+});
+
 it("should keep the task added and not plan it if its description cannot be edited", async () => {
   theFake().refuse("edit", new Refusal("cannot edit a task in planning"));
   const user = await renderApp();
