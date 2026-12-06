@@ -1,5 +1,5 @@
 import type { Phase, Readiness, Task } from "../api/factory";
-import { ago } from "../app/time";
+import { ago, elapsed } from "../app/time";
 import { count, needOf, phaseLabel } from "./task-text";
 
 export type NeedsYouMove =
@@ -28,7 +28,7 @@ export const USUAL_WAIT_HOURS: Partial<Record<Phase, number>> = { planning: 4, "
 const OTHER_USUAL_WAIT_HOURS = 8;
 
 export function needsYouCard(task: Task, readiness: Readiness, now: Date): NeedsYouCard {
-  const waiting = `waiting ${waited(task.updated_at, now)}`;
+  const waiting = `waiting ${elapsed(task.updated_at, now)}`;
   const longWait = isLongWait(task, now);
   const card = (line: string, moves: NeedsYouCard["moves"], failure = false): NeedsYouCard => ({ line, failure, longWait, moves });
   const number = pullRequestNumber(task.pull_request_url);
@@ -41,12 +41,12 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
       ]);
     }
     case "findings":
-      return card(`${count(task.findings_awaiting_decision, "finding")} from verification · ${waiting}`, [
+      return card(`${count(task.findings_awaiting_decision, "finding")} to decide · ${waiting}`, [
         { move: "decide-findings", label: `Decide ${count(task.findings_awaiting_decision, "finding")}` },
       ]);
     case "plan-gap":
-      return card(`Plan gap${task.plan_gap?.reason ? `: ${task.plan_gap.reason}` : ` from ${phaseLabel(task.plan_gap?.from ?? task.phase)}`} · ${waiting}`, [
-        { move: "decide-plan-gap", label: "Decide the plan gap" },
+      return card(`Sent back from ${phaseLabel(task.plan_gap?.from ?? task.phase)}: the plan must change · ${waiting}`, [
+        { move: "decide-plan-gap", label: "Decide" },
       ]);
     case "blocked": {
       const check = task.failed_checks ? ` (failed check: ${task.failed_checks})` : "";
@@ -60,7 +60,7 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
       );
     }
     case "plan":
-      return card(`The plan is written and needs your approval · ${waiting}`, [
+      return card(`The plan waits for your approval · ${waiting}`, [
         { move: "build", label: "Build" },
         { move: "review-plan", label: "Review plan" },
       ]);
@@ -70,12 +70,11 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
         ...(task.pull_request_url ? [{ move: "open-pull-request" as const, label: `Open PR${number ? ` #${number}` : ""} ↗` }] : []),
       ]);
     case "not-ready":
-      return card(`Ready for ${phaseLabel(task.phase).toLowerCase()}, but the project is not ready · ${waiting}`, []);
+      return card(`No agent starts until the project is ready · ${waiting}`, []);
     case "agent-idle":
       return card(
-        `Ready for ${phaseLabel(task.phase).toLowerCase()}, no agent is running${task.problem === null ? "" : `: ${task.problem}`} · ${waiting}`,
+        `No agent is running${task.problem === null ? "" : `: ${task.problem}`} · ${waiting}`,
         readiness.ready ? [{ move: "start-agent", label: "Start agent" }] : [],
-        task.problem !== null,
       );
     default:
       return card(`Waiting for you · ${waiting}`, []);

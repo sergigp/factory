@@ -34,7 +34,7 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
       <ol className="card rows queue-rows" aria-label="Queued tasks">
         {rows.map((row, index) => {
           const over = drag !== null && drag.over === index && drag.dragged !== index;
-          const note = [row.entry.paused ? "paused" : null, row.entry.problem].filter((part) => part !== null).join(" · ");
+          const note = [row.entry.paused ? "paused" : null, row.entry.problem === null ? null : `not started: ${row.entry.problem}`].filter((part) => part !== null).join(" · ");
           return (
             <li
               key={row.task.slug}

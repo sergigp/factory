@@ -36,7 +36,7 @@ test('the board follows an agent and another client without a reload', async ({ 
 
   await page.getByRole('button', { name: 'Board' }).click()
   const needsYou = page.getByRole('region', { name: 'Needs you' })
-  await expect(needsYou.getByText(/^The plan is written and needs your approval/)).toBeVisible()
+  await expect(needsYou.getByText(/^The plan waits for your approval/)).toBeVisible()
   await expect(needsYou.getByRole('button', { name: 'Build' })).toBeVisible()
   await expect(needsYou.getByRole('button', { name: 'Review plan' })).toBeVisible()
 

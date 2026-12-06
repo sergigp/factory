@@ -22,11 +22,11 @@ it("should say what each kind of entry did", () => {
     { at: AT, title: "Dark theme", what: "moved to", phase: "ready-to-build" },
     { at: AT, title: "Dark theme", what: "closed", phase: undefined },
     { at: AT, title: "Dark theme", what: "cancelled", phase: undefined },
-    { at: AT, title: "Dark theme", what: "You answered: Q1", phase: undefined },
+    { at: AT, title: "Dark theme", what: "You answered: Q1", phase: "planning" },
     { at: AT, title: "Dark theme", what: "agent started", phase: "building" },
     { at: AT, title: "Dark theme", what: "checks passed in", phase: "building" },
     { at: AT, title: "Dark theme", what: "checks failed in", phase: "building" },
-    { at: AT, title: "Dark theme", what: "run failed: no playbook", phase: undefined },
+    { at: AT, title: "Dark theme", what: "run failed: no playbook", phase: "planning" },
     { at: AT, title: "dark-theme", what: "checks passed in", phase: "building" },
   ]);
 });
@@ -40,6 +40,7 @@ it("should keep the entries each filter takes", () => {
     gatePassed: entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }),
     gateFailed: entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] }),
     runFailed: entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" }),
+    mergeFailed: history("merge failed", "planning", "planning"),
   };
   const kept = (filter: Parameters<typeof matchesFilter>[1]) =>
     Object.entries(entries)
@@ -53,9 +54,9 @@ it("should keep the entries each filter takes", () => {
     "phase-moves": kept("phase-moves"),
     failures: kept("failures"),
   }).toEqual({
-    all: ["move", "needsHuman", "planReady", "session", "gatePassed", "gateFailed", "runFailed"],
-    "needs-you": ["move", "needsHuman", "planReady", "runFailed"],
-    "phase-moves": ["move", "needsHuman", "planReady"],
+    all: ["move", "needsHuman", "planReady", "session", "gatePassed", "gateFailed", "runFailed", "mergeFailed"],
+    "needs-you": ["move", "needsHuman", "planReady"],
+    "phase-moves": ["move", "needsHuman", "planReady", "mergeFailed"],
     failures: ["gateFailed", "runFailed"],
   });
 });

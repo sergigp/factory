@@ -29,31 +29,31 @@ it("should say why and since when a task needs you, by need", () => {
 
   expect(cards).toEqual({
     questions: {
-      line: "5 questions from the planner · waiting 5 m",
+      line: "5 questions from the planner · waiting 5 min",
       failure: false,
       longWait: false,
       moves: [{ move: "answer", label: "Answer 5 questions" }],
     },
     "a single question in building": {
-      line: "1 question from the agent · waiting 1 m",
+      line: "1 question from the agent · waiting 1 min",
       failure: false,
       longWait: false,
       moves: [{ move: "answer", label: "Answer 1 question" }],
     },
     findings: {
-      line: "2 findings from verification · waiting 9 m",
+      line: "2 findings to decide · waiting 9 min",
       failure: false,
       longWait: false,
       moves: [{ move: "decide-findings", label: "Decide 2 findings" }],
     },
     "plan gap": {
-      line: "Plan gap: the task list lacks a migration · waiting 30 m",
+      line: "Sent back from Building: the plan must change · waiting 30 min",
       failure: false,
       longWait: false,
-      moves: [{ move: "decide-plan-gap", label: "Decide the plan gap" }],
+      moves: [{ move: "decide-plan-gap", label: "Decide" }],
     },
     plan: {
-      line: "The plan is written and needs your approval · waiting 1 h",
+      line: "The plan waits for your approval · waiting 1 h 30 min",
       failure: false,
       longWait: false,
       moves: [
@@ -80,7 +80,7 @@ it("should say why and since when a task needs you, by need", () => {
       ],
     },
     approval: {
-      line: "Pull request #42 waits for your approval · waiting 1 h",
+      line: "Pull request #42 waits for your approval · waiting 1 h 00 min",
       failure: false,
       longWait: false,
       moves: [
@@ -89,19 +89,19 @@ it("should say why and since when a task needs you, by need", () => {
       ],
     },
     "approval without a link": {
-      line: "Pull request waits for your approval · waiting 1 h",
+      line: "Pull request waits for your approval · waiting 1 h 00 min",
       failure: false,
       longWait: false,
       moves: [{ move: "approve", label: "Approve and merge" }],
     },
     idle: {
-      line: "Ready for building, no agent is running: no playbook · waiting 3 m",
-      failure: true,
+      line: "No agent is running: no playbook · waiting 3 min",
+      failure: false,
       longWait: false,
       moves: [{ move: "start-agent", label: "Start agent" }],
     },
     "idle in a project not ready": {
-      line: "Ready for building, but the project is not ready · waiting 3 m",
+      line: "No agent starts until the project is ready · waiting 3 min",
       failure: false,
       longWait: false,
       moves: [],

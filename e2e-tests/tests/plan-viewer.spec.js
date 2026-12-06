@@ -69,7 +69,7 @@ async function openRichPlan(page, factory, { beforeOpening = () => {} } = {}) {
   factory.cli('plan', 'light-theme')
   await page.goto('/')
   const waiting = page.getByRole('region', { name: 'Needs you' })
-  await expect(waiting.getByText(/^The plan is written and needs your approval/)).toBeVisible()
+  await expect(waiting.getByText(/^The plan waits for your approval/)).toBeVisible()
   beforeOpening()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
   await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByRole('heading', { name: 'Plan for light-theme' })).toBeVisible()

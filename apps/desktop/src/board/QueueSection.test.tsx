@@ -54,7 +54,7 @@ it("should note a paused or failed queued task and its wait", async () => {
   renderInApp(<QueueSection rows={await queueOf(queue)} />);
 
   const [first, , last] = rowsShown();
-  expect([within(first!).getByText("paused"), within(first!).getByText("12 m"), within(last!).getByText("no playbook declared for building")]).toHaveLength(3);
+  expect([within(first!).getByText("paused"), within(first!).getByText("12 m"), within(last!).getByText("not started: no playbook declared for building")]).toHaveLength(3);
 });
 
 it("should move a task by dragging it onto another", async () => {

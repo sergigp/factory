@@ -5,6 +5,7 @@ import { addedAgo, useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import { TaskTitle } from "./TaskTitle";
+import { isTitlePending } from "./task-text";
 
 /** The backlog: each task with when it was added and a "Plan" button. */
 export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]; readiness: Readiness }) {
@@ -24,15 +25,17 @@ export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]
               <TaskTitle task={task} />
             </div>
             <span className="row-aside">added {addedAgo(task.updated_at, now)}</span>
-            <button
-              type="button"
-              className="button compact"
-              disabled={!readiness.ready}
-              title={readiness.ready ? undefined : "The project is not ready"}
-              onClick={() => app.act(() => startPlanning(app.project, task.slug))}
-            >
-              Plan
-            </button>
+            {!isTitlePending(task) && (
+              <button
+                type="button"
+                className="button compact"
+                disabled={!readiness.ready}
+                title={readiness.ready ? undefined : "The project is not ready"}
+                onClick={() => app.act(() => startPlanning(app.project, task.slug))}
+              >
+                Plan
+              </button>
+            )}
           </li>
         ))}
       </ul>

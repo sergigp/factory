@@ -18,7 +18,7 @@ it("should offer to answer the questions of a task", async () => {
   const { asked } = await renderCards(["config-file-support"]);
 
   const config = card("Read defaults from a config file in the home directory.");
-  expect(within(config).getByText(/^3 questions from the planner · waiting \d+ m$/)).toBeInTheDocument();
+  expect(within(config).getByText(/^3 questions from the planner · waiting \d+ min$/)).toBeInTheDocument();
   await userEvent.click(within(config).getByRole("button", { name: "Answer 3 questions" }));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "config-file-support" }]);
@@ -37,8 +37,8 @@ it("should offer to decide a plan gap", async () => {
   theFake().setTask("todo-cli", "config-file-support", { open_questions: 0, plan_gap: { from: "building", reason: "the plan lacks a migration" } });
   const { asked } = await renderCards(["config-file-support"]);
 
-  expect(screen.getByText(/^Plan gap: the plan lacks a migration · waiting/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Decide the plan gap" }));
+  expect(screen.getByText(/^Sent back from Building: the plan must change · waiting/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Decide" }));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "config-file-support" }]);
 });
@@ -113,7 +113,7 @@ it("should offer no move on a task whose project is not ready", async () => {
   expect(within(idle).getAllByRole("button").map((button) => button.textContent)).toEqual([
     "Undo the last command, as long as nothing else changed the todo file since",
   ]);
-  expect(within(idle).getByText(/the project is not ready/)).toBeInTheDocument();
+  expect(within(idle).getByText(/^No agent starts until the project is ready · waiting/)).toBeInTheDocument();
 });
 
 it("should show a refused move in the refusal banner", async () => {

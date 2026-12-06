@@ -194,11 +194,13 @@ it("should show a skeleton while a title is made, and the title once made", asyn
   const project = { ...todo, tasks: [naming] };
   const { rerender } = renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
-  expect(within(screen.getByRole("region", { name: "Not started" })).getByText("Naming the task…")).toBeInTheDocument();
+  const notStarted = screen.getByRole("region", { name: "Not started" });
+  expect([within(notStarted).getByText("Naming the task…"), within(notStarted).queryByRole("button", { name: "Plan" })]).toEqual([expect.anything(), null]);
   const named = { ...project, tasks: [{ ...naming, title: "Archive done todos", title_pending: false }] };
   rerender(<Board projects={[named]} project={named} onProject={() => undefined} />);
 
   expect(within(screen.getByRole("region", { name: "Not started" })).getByRole("button", { name: "Archive done todos" })).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Not started" })).getByRole("button", { name: "Plan" })).toBeInTheDocument();
   expect(screen.queryByText("Naming the task…")).toBeNull();
 });
 

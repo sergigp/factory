@@ -36,7 +36,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(page.getByRole('status').filter({ hasText: 'Answers sent. An agent resumed planning.' })).toBeVisible()
 
   // Planning goes on with the answer, and the plan waits for a verdict.
-  await expect(waiting.getByText(/^The plan is written and needs your approval/)).toBeVisible()
+  await expect(waiting.getByText(/^The plan waits for your approval/)).toBeVisible()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
   const plan = page.getByRole('tabpanel', { name: 'Plan' })
   await expect(plan.getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()

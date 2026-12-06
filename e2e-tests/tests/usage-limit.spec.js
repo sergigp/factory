@@ -20,5 +20,5 @@ test('the factory waits for the usage limit and starts again when resumed', asyn
   factory.cliIn(factory.paths.root, ['scheduler', 'resume'])
 
   const needsYou = page.getByRole('region', { name: 'Needs you' })
-  await expect(needsYou.getByText(/^The plan is written and needs your approval/)).toBeVisible()
+  await expect(needsYou.getByText(/^The plan waits for your approval/)).toBeVisible()
 })

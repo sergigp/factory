@@ -20,7 +20,7 @@ export interface ActivityRow {
 }
 
 /** The history events that leave a task waiting on the human. */
-const LEFT_WAITING_ON_YOU = ["needs-human", "round cap reached", "reported plan-gap", "merge failed"];
+const LEFT_WAITING_ON_YOU = ["needs-human", "round cap reached", "reported plan-gap"];
 
 export function activityRow(activity: ActivityEntry): ActivityRow {
   const { entry } = activity;
@@ -32,13 +32,13 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
       }
       return entry.from !== entry.to
         ? { ...base, what: "moved to", phase: entry.to }
-        : { ...base, what: historySentence(entry).replace(/\.$/, ""), phase: undefined };
+        : { ...base, what: historySentence(entry).replace(/\.$/, ""), phase: entry.to };
     case "session":
       return { ...base, what: "agent started", phase: entry.phase };
     case "gate":
       return { ...base, what: entry.passed ? "checks passed in" : "checks failed in", phase: entry.phase };
     case "run-failed":
-      return { ...base, what: `run failed: ${entry.message}`, phase: undefined };
+      return { ...base, what: `run failed: ${entry.message}`, phase: entry.phase };
   }
 }
 
@@ -52,10 +52,7 @@ export function matchesFilter(activity: ActivityEntry, filter: ActivityFilter): 
     case "failures":
       return entry.kind === "run-failed" || (entry.kind === "gate" && !entry.passed);
     case "needs-you":
-      return (
-        entry.kind === "run-failed" ||
-        (entry.kind === "history" && (LEFT_WAITING_ON_YOU.includes(entry.event) || (entry.event === "done" && entry.to === "ready-to-build")))
-      );
+      return entry.kind === "history" && (LEFT_WAITING_ON_YOU.includes(entry.event) || (entry.event === "done" && entry.to === "ready-to-build"));
   }
 }
 

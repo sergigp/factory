@@ -43,6 +43,7 @@ export function useActivity(project: string): ActivityFeed {
         })
         .catch((error) => {
           if (current) {
+            pagedEarlier.current = false;
             setFeed({ project, loaded: { status: "failed", message: messageOf(error) }, hasEarlier: false });
           }
         }),
@@ -69,25 +70,42 @@ export function useActivity(project: string): ActivityFeed {
         pagedEarlier.current = true;
         setFeed((before) => {
           const shown = before.loaded.status === "loaded" ? before.loaded.value : [];
-          const keys = new Set(shown.map((each) => JSON.stringify(each)));
+          const keys = new Set(shown.map(identity));
           return {
             project,
             loaded: { status: "loaded", value: merged(shown, older) },
-            hasEarlier: older.length === ACTIVITY_PAGE && older.some((each) => !keys.has(JSON.stringify(each))),
+            hasEarlier: older.length === ACTIVITY_PAGE && older.some((each) => !keys.has(identity(each))),
           };
         });
       })
-      .catch((error) => setFeed({ project, loaded: { status: "failed", message: messageOf(error) }, hasEarlier: false }));
+      .catch((error) => {
+        pagedEarlier.current = false;
+        setFeed({ project, loaded: { status: "failed", message: messageOf(error) }, hasEarlier: false });
+      });
   }, [project, feed]);
 
   return feed.project === project ? { loaded: feed.loaded, hasEarlier: feed.hasEarlier, loadEarlier } : { loaded: { status: "loading" }, hasEarlier: false, loadEarlier };
 }
 
-/** What was read before and what is read now, newest first, each entry once. */
+/** What was read before and what is read now, newest first, each entry once, as last read. */
 function merged(before: readonly ActivityEntry[], read: readonly ActivityEntry[]): readonly ActivityEntry[] {
   const seen = new Map<string, ActivityEntry>();
   for (const entry of [...before, ...read]) {
-    seen.set(JSON.stringify(entry), entry);
+    seen.set(identity(entry), entry);
   }
   return [...seen.values()].sort((a, b) => Date.parse(b.entry.at) - Date.parse(a.entry.at));
+}
+
+/** What tells one event from another, leaving out what can change after it happened: a session's end and outcome, the task's title. */
+function identity({ task, entry }: ActivityEntry): string {
+  switch (entry.kind) {
+    case "history":
+      return JSON.stringify([task, entry.kind, entry.at, entry.event, entry.from, entry.to, entry.note]);
+    case "session":
+      return JSON.stringify([task, entry.kind, entry.at, entry.log]);
+    case "gate":
+      return JSON.stringify([task, entry.kind, entry.at, entry.phase, entry.passed]);
+    case "run-failed":
+      return JSON.stringify([task, entry.kind, entry.at, entry.message]);
+  }
 }
