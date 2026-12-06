@@ -123,32 +123,6 @@ impl fmt::Display for ArchiveView {
 mod tests {
     use super::*;
 
-    fn task(slug: &str, outcome: &str, url: Option<&str>, title: Option<&str>) -> ArchivedTaskView {
-        ArchivedTaskView {
-            slug: slug.to_string(),
-            number: None,
-            title: title.map(str::to_string),
-            description: "d".to_string(),
-            outcome: outcome.to_string(),
-            pull_request_url: url.map(str::to_string),
-            closed_at: "2026-12-01T10:00:00+00:00".to_string(),
-        }
-    }
-
-    fn view(tasks: Vec<ArchivedTaskView>, more: bool) -> ArchiveView {
-        ArchiveView {
-            tasks,
-            counts: ArchiveCountsView {
-                all: 0,
-                merged: 0,
-                closed: 0,
-                cancelled: 0,
-            },
-            more,
-            offset: 50,
-        }
-    }
-
     #[test]
     fn it_should_print_one_line_per_archived_task() {
         let view = view(
@@ -175,5 +149,31 @@ mod tests {
     #[test]
     fn it_should_say_there_are_no_archived_tasks_in_text() {
         assert_eq!(view(vec![], false).to_string(), "no archived tasks\n");
+    }
+
+    fn task(slug: &str, outcome: &str, url: Option<&str>, title: Option<&str>) -> ArchivedTaskView {
+        ArchivedTaskView {
+            slug: slug.to_string(),
+            number: None,
+            title: title.map(str::to_string),
+            description: "d".to_string(),
+            outcome: outcome.to_string(),
+            pull_request_url: url.map(str::to_string),
+            closed_at: "2026-12-01T10:00:00+00:00".to_string(),
+        }
+    }
+
+    fn view(tasks: Vec<ArchivedTaskView>, more: bool) -> ArchiveView {
+        ArchiveView {
+            tasks,
+            counts: ArchiveCountsView {
+                all: 0,
+                merged: 0,
+                closed: 0,
+                cancelled: 0,
+            },
+            more,
+            offset: 50,
+        }
     }
 }

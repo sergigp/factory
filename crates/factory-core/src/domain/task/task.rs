@@ -963,18 +963,6 @@ mod tests {
     use super::*;
     use crate::test_support::{now, task_in};
 
-    fn ended(event: &str, to: Phase, at: DateTime<Utc>) -> Task {
-        let mut task = task_in(to);
-        task.history.push(HistoryEntry {
-            at,
-            event: event.to_string(),
-            from: Phase::Review,
-            to,
-            note: None,
-        });
-        task
-    }
-
     #[test]
     fn it_should_end_at_the_latest_move_into_closed_or_cancelled() {
         let earlier = now() - chrono::Duration::days(3);
@@ -1038,5 +1026,17 @@ mod tests {
             ],
             [true, false, false]
         );
+    }
+
+    fn ended(event: &str, to: Phase, at: DateTime<Utc>) -> Task {
+        let mut task = task_in(to);
+        task.history.push(HistoryEntry {
+            at,
+            event: event.to_string(),
+            from: Phase::Review,
+            to,
+            note: None,
+        });
+        task
     }
 }
