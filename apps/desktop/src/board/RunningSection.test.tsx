@@ -1,0 +1,107 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { Refusal, type SchedulerStatus, type Task } from "../api/factory";
+import { boardTask, theFake } from "../test-support/fake-board";
+import { renderInApp } from "../test-support/render-in-app";
+import { RunningSection } from "./RunningSection";
+
+const SCHEDULER: SchedulerStatus = { max_agents: 3, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }, { project: "todo-cli", task: "search-todos", log: null }], queue: [], usage_limit_resets_at: null };
+
+async function runningTask(overrides: Partial<Task> = {}): Promise<Task> {
+  return { ...(await boardTask("export-list-as-json")), agent_started_at: new Date(Date.now() - 21 * 60_000 - 5_000).toISOString(), ...overrides };
+}
+
+const liveTail = () => screen.queryAllByRole("listitem").map((line) => line.textContent ?? "");
+
+it("should show a running task's progress, time and title", async () => {
+  const task = await runningTask({ plan_progress: { done: 5, total: 10 } });
+  renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
+
+  const card = screen.getByRole("article");
+  expect(within(card).getByText("Building")).toBeInTheDocument();
+  expect(within(card).getByText("plan task 6 of 10")).toBeInTheDocument();
+  expect(within(card).getByText("agent running")).toBeInTheDocument();
+  expect(within(card).getByText("21 min")).toBeInTheDocument();
+  expect(within(card).getByRole("button", { name: "A --json flag on the list command, for scripts." })).toBeInTheDocument();
+});
+
+it("should show the round of a task without plan progress", async () => {
+  renderInApp(<RunningSection tasks={[await runningTask({ phase: "planning", plan_progress: null, failed_gates: 0 })]} scheduler={SCHEDULER} />);
+
+  expect(screen.getByText("round 1")).toBeInTheDocument();
+});
+
+it("should say how many agent slots are busy", async () => {
+  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+
+  expect(screen.getByRole("region", { name: "Running" })).toHaveTextContent("2 of 3 agent slots busy");
+});
+
+it("should say the slots are busy while the scheduler is not known", async () => {
+  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={null} />);
+
+  expect(screen.getByRole("region", { name: "Running" })).toHaveTextContent("agent slots busy");
+});
+
+it("should show the last tool calls and messages of a running agent", async () => {
+  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+
+  await waitFor(() => expect(liveTail().slice(0, 1)).toEqual(["Building: reading the plan."]));
+  expect(liveTail().length).toBeGreaterThan(1);
+});
+
+it("should show no live tail if the log cannot be followed", async () => {
+  theFake().refuse("followLog", new Refusal("the connection dropped"));
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+
+  await new Promise((done) => setTimeout(done, 300));
+
+  expect([screen.queryByRole("list", { name: "Live tail" }), asked.notices, asked.refusals]).toEqual([null, [], []]);
+});
+
+it("should stop following the log once the agent stops", async () => {
+  const task = await runningTask();
+  const log = task.current_log ?? "";
+  const { rerender } = renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
+  await waitFor(() => expect(theFake().following("todo-cli", task.slug, log)).toEqual(1));
+
+  rerender(<RunningSection tasks={[]} scheduler={SCHEDULER} />);
+
+  expect([screen.queryByRole("list", { name: "Live tail" }), theFake().following("todo-cli", task.slug, log)]).toEqual([null, 0]);
+});
+
+it("should follow the new log when the current log changes", async () => {
+  const task = await runningTask();
+  const old = task.current_log ?? "";
+  const { rerender } = renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
+  await waitFor(() => expect(liveTail()[0]).toEqual("Building: reading the plan."));
+
+  rerender(<RunningSection tasks={[{ ...task, current_log: "logs/20261201T103200-planning.jsonl" }]} scheduler={SCHEDULER} />);
+
+  await waitFor(() => expect(liveTail()[0]).toEqual("Planning: reading the plan."));
+  expect(theFake().following("todo-cli", task.slug, old)).toEqual(0);
+});
+
+it("should open the full log", async () => {
+  const task = await runningTask();
+  const { asked } = renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Full log" }));
+
+  expect(asked.dialogs).toEqual([{ name: "log", slug: task.slug, log: task.current_log }]);
+});
+
+it("should open the task from its card", async () => {
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Open task" }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "export-list-as-json" }]);
+});
+
+it("should show nothing while no agent runs", () => {
+  const { container } = renderInApp(<RunningSection tasks={[]} scheduler={SCHEDULER} />);
+
+  expect(container).toBeEmptyDOMElement();
+});

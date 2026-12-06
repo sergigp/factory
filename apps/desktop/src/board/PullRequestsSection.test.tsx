@@ -1,0 +1,44 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { boardTask } from "../test-support/fake-board";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { renderInApp } from "../test-support/render-in-app";
+import { PullRequestsSection } from "./PullRequestsSection";
+
+it("should show a review's wait, checks, review state and link", async () => {
+  renderInApp(<PullRequestsSection tasks={[{ ...(await boardTask("sort-by-created-date")), waiting_for: "checks" }]} />);
+
+  const row = screen.getByRole("listitem");
+  expect(within(row).getByText("Review")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "A --sort created option on the list command." })).toBeInTheDocument();
+  expect(within(row).getByText("watching for CI and review comments")).toBeInTheDocument();
+  expect([within(row).getByText("✓ 2"), within(row).getByText("1 running"), within(row).getByText("no review yet")]).toHaveLength(3);
+  expect(within(row).getByRole("button", { name: "#14 ↗" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Pull requests" })).toHaveTextContent("the factory watches CI and reviews · no agent slot used");
+});
+
+it("should show a merging task's wait", async () => {
+  renderInApp(<PullRequestsSection tasks={[await boardTask("todo-stats")]} />);
+
+  const row = screen.getByRole("listitem");
+  expect(within(row).getByText("Merging")).toBeInTheDocument();
+  expect(within(row).getByText("merges when CI is green")).toBeInTheDocument();
+  expect([within(row).getByText("✓ 3"), within(row).getByText("approved")]).toHaveLength(2);
+});
+
+it("should show no checks if the pull request was not read yet", async () => {
+  renderInApp(<PullRequestsSection tasks={[{ ...(await boardTask("sort-by-created-date")), pull_request_status: null }]} />);
+
+  const row = screen.getByRole("listitem");
+  expect([within(row).queryByText(/✓|running|failed/), within(row).queryByText("no review yet")]).toEqual([null, null]);
+});
+
+it("should open the pull request outside the app", async () => {
+  const window = fakeDesktopWindow();
+  renderInApp(<PullRequestsSection tasks={[await boardTask("sort-by-created-date")]} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "#14 ↗" }));
+
+  await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/14"]));
+});

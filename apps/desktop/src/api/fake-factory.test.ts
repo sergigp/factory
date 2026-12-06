@@ -246,3 +246,19 @@ function summary(task: Task): string {
     .filter((part) => part !== "")
     .join(" ");
 }
+
+it("should say a review waiting for approval waits on the human", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const review = await find(factory, "todo-templates", "todo-cli");
+
+  expect([review.phase, review.waiting_for, review.waits_on]).toEqual(["review", "approval", "human"]);
+});
+
+it("should say a task in review or merging waits on its pull request", async () => {
+  const factory = createFakeFactory(() => NOW);
+
+  const [watched, merging] = [await find(factory, "sort-by-created-date", "todo-cli"), await find(factory, "todo-stats", "todo-cli")];
+
+  expect([watched.phase, watched.waits_on, merging.phase, merging.waits_on]).toEqual(["review", "pull-request", "merging", "pull-request"]);
+});

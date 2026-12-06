@@ -1,7 +1,7 @@
 import type { Readiness, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { startPlanning } from "../app/moves";
-import { ago, useNow } from "../app/time";
+import { addedAgo, useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import { TaskTitle } from "./TaskTitle";
@@ -23,7 +23,7 @@ export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]
             <div className="row-main">
               <TaskTitle task={task} />
             </div>
-            <span className="row-aside">added {ago(task.updated_at, now)}</span>
+            <span className="row-aside">added {addedAgo(task.updated_at, now)}</span>
             <button
               type="button"
               className="button compact"

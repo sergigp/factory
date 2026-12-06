@@ -1,0 +1,233 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import type { Phase, ProjectBoard, Task } from "../api/factory";
+import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { renderInApp } from "../test-support/render-in-app";
+import { Board } from "./Board";
+
+const REGIONS = ["Needs you", "Running", "Pull requests", "Queue", "Not started", "Done today"];
+
+it("should show the sections in order with their hints", async () => {
+  await renderBoard();
+
+  const sections = await sectionsShown();
+  expect(sections.map((section) => section.getAttribute("aria-label"))).toEqual(REGIONS);
+  expect(sections.map((section) => section.querySelector(".hint")?.textContent)).toEqual([
+    "nothing moves until you act",
+    expect.stringMatching(/^\d of 2 agent slots busy$/),
+    "the factory watches CI and reviews · no agent slot used",
+    "waiting for a free agent slot · drag to change the order",
+    "backlog",
+    "closed today",
+  ]);
+});
+
+it("should leave out a section with no task", async () => {
+  const todo = await boardProject("todo-cli");
+  const project = { ...todo, tasks: todo.tasks.filter((task) => task.phase !== "review" && task.phase !== "merging") };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  await sectionsShown();
+  expect([screen.queryByRole("region", { name: "Pull requests" }), screen.getByRole("region", { name: "Running" })]).toEqual([null, expect.anything()]);
+});
+
+it("should put each task in the section that takes it", async () => {
+  await renderBoard();
+  await sectionsShown();
+  await screen.findByRole("region", { name: "Queue" });
+
+  const bySection = Object.fromEntries(
+    REGIONS.map((name) => [name, within(screen.getByRole("region", { name })).queryAllByRole("button").filter((button) => button.classList.contains("card-title")).map((button) => button.textContent)]),
+  );
+
+  expect(bySection).toEqual({
+    "Needs you": [
+      "Read defaults from a config file in the home directory.",
+      "Set a due date on a todo and see what is overdue.",
+      "Generate shell completions for bash, zsh and fish.",
+      "Import todos from a CSV file.",
+      "Give each todo a priority and sort by it.",
+      "Start a todo from a saved template.",
+    ],
+    Running: ["Search the todos by text.", "A --json flag on the list command, for scripts."],
+    "Pull requests": ["Show statistics about the todos.", "A --sort created option on the list command."],
+    Queue: ["Undo the last command, as long as nothing else changed the todo file since"],
+    "Not started": ["Move finished todos out of the main list into an archive file.", "Colour output by priority: high in red, low in grey, when the terminal supports it."],
+    "Done today": ["Pin a todo to the top of the list.", "Remind me of what is due."],
+  });
+});
+
+it("should put a revise task in Running while its agent runs and in Queue while it waits", async () => {
+  const todo = await boardProject("todo-cli");
+  const revise = (running: boolean) => ({ ...todo, tasks: [{ ...todo.tasks[0]!, slug: "revising", title: "Revising", phase: "revise" as Phase, blocked: null, waits_on: "agent" as const, agent_running: running, current_log: running ? "log" : null }] });
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [{ project: "todo-cli", task: "revising", waiting_since: new Date().toISOString(), paused: false, problem: null }], usage_limit_resets_at: null });
+
+  const working = revise(true);
+  const { rerender } = renderInApp(<Board projects={[working]} project={working} onProject={() => undefined} />);
+  const before = [screen.queryByRole("region", { name: "Running" }) !== null, screen.queryByRole("region", { name: "Queue" }) !== null];
+  const waiting = revise(false);
+  rerender(<Board projects={[waiting]} project={waiting} onProject={() => undefined} />);
+
+  await screen.findByRole("region", { name: "Queue" });
+  expect([before, screen.queryByRole("region", { name: "Running" })]).toEqual([[true, false], null]);
+});
+
+it("should put a review waiting for approval in Needs you", async () => {
+  await renderBoard();
+
+  const needs = await screen.findByRole("region", { name: "Needs you" });
+  expect(within(needs).getByRole("button", { name: "Approve and merge" })).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Pull requests" })).queryByText("Start a todo from a saved template.")).toBeNull();
+});
+
+it("should put an agent's task with no agent and no queue entry in Needs you", async () => {
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null });
+  await renderBoard();
+
+  const needs = await screen.findByRole("region", { name: "Needs you" });
+  await waitFor(() => expect(within(needs).getByRole("button", { name: "Start agent" })).toBeInTheDocument());
+  expect(screen.queryByRole("region", { name: "Queue" })).toBeNull();
+});
+
+it("should show the counts in the top bar", async () => {
+  await renderBoard();
+
+  await waitFor(() => expect(within(screen.getByRole("banner")).getByText("6 need you")).toBeInTheDocument());
+  const bar = screen.getByRole("banner");
+  expect(within(bar).getByText("6 need you").tagName).toEqual("STRONG");
+  expect(bar).toHaveTextContent("6 need you· 2 agents running · 3 pull requests open · 1 queued · 2 done today");
+});
+
+it("should show the agents at work and the Claude usage in the top bar", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 4, 15, 20));
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: { percent: 64, resets_at: new Date(2026, 11, 4, 18, 0).toISOString() } });
+  const todo = await boardProject("todo-cli");
+  const project: ProjectBoard = {
+    ...todo,
+    tasks: [await atWork(todo, "Queue fix", "building", 12)],
+  };
+  const yarrtube: ProjectBoard = { ...(await boardProject("yarrtube")), tasks: [await atWork(todo, "Fix dates", "planning", 3)] };
+  renderInApp(<Board projects={[project, yarrtube]} project={project} onProject={() => undefined} />);
+
+  const bar = screen.getByRole("banner");
+  await waitFor(() => expect(within(bar).queryByText(/^Claude usage/)).not.toBeNull());
+  const usage = within(bar).queryByText(/^Claude usage/)?.textContent;
+  vi.useRealTimers();
+  expect([usage, within(within(bar).getByRole("list", { name: "Agents at work" })).getAllByRole("listitem").map((item) => item.textContent)]).toEqual([
+    "Claude usage: 64% · resets 18:00",
+    ["Queue fix · building · 12 min", "yarrtube: Fix dates · planning · 3 min"],
+  ]);
+});
+
+it("should say no agent is at work", async () => {
+  const todo = await boardProject("todo-cli");
+  const idle: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, agent_running: false, agent_started_at: null })) };
+  renderInApp(<Board projects={[idle]} project={idle} onProject={() => undefined} />);
+
+  expect(within(screen.getByRole("banner")).getByRole("list", { name: "Agents at work" })).toHaveTextContent("No agent at work");
+});
+
+it("should offer the project menu, Settings and New task and no Queue button", async () => {
+  await renderBoard();
+
+  const bar = screen.getByRole("banner");
+  const buttons = within(bar).getAllByRole("button");
+  expect(buttons.map((button) => button.textContent)).toEqual(["todo-cli", "Settings", "New task"]);
+  expect(within(bar).queryByRole("button", { name: /^Queue/ })).toBeNull();
+  expect(within(bar).queryByRole("button", { name: "Archive" })).toBeNull();
+});
+
+it("should open the settings and new task dialogs from the top bar", async () => {
+  const { asked } = await renderBoard();
+
+  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+  await userEvent.click(screen.getByRole("button", { name: "New task" }));
+
+  expect(asked.dialogs).toEqual([{ name: "settings" }, { name: "new-task" }]);
+});
+
+it("should switch to another project from the menu", async () => {
+  const chosen: string[] = [];
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[0]!} onProject={(name) => chosen.push(name)} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: /dotfiles/ }));
+
+  expect(chosen).toEqual(["dotfiles"]);
+});
+
+it("should show the project error and the not-ready notice above the sections", async () => {
+  const todo = await boardProject("todo-cli");
+  const broken: ProjectBoard = { ...todo, error: "config.toml: missing field `repository`", readiness: WITHOUT_PLAYBOOKS };
+  renderInApp(<Board projects={[broken]} project={broken} onProject={() => undefined} />);
+
+  const error = screen.getByText("Could not read this project: config.toml: missing field `repository`");
+  const notice = screen.getByRole("alert");
+  const sections = screen.getByRole("main");
+  expect([notice, sections].map((element) => error.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)).toEqual([
+    Node.DOCUMENT_POSITION_FOLLOWING,
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  ]);
+  expect(within(notice).getAllByRole("listitem").map((item) => item.textContent)).toEqual(WITHOUT_PLAYBOOKS.missing);
+});
+
+it("should not show the not-ready notice for a ready project", async () => {
+  await renderBoard();
+
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("should show the empty project in place of the sections", async () => {
+  const projects = await allProjects();
+  renderInApp(<Board projects={projects} project={projects[2]!} onProject={() => undefined} />, "dotfiles");
+
+  expect(screen.getByRole("heading", { name: "No tasks in dotfiles yet" })).toBeInTheDocument();
+  expect([screen.queryByRole("main"), screen.queryByRole("region", { name: "Activity" })]).toEqual([null, null]);
+});
+
+it("should show a skeleton while a title is made, and the title once made", async () => {
+  const todo = await boardProject("todo-cli");
+  const naming: Task = { ...(await boardTask("archive-done-todos")), title: null, title_pending: true };
+  const project = { ...todo, tasks: [naming] };
+  const { rerender } = renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  expect(within(screen.getByRole("region", { name: "Not started" })).getByText("Naming the task…")).toBeInTheDocument();
+  const named = { ...project, tasks: [{ ...naming, title: "Archive done todos", title_pending: false }] };
+  rerender(<Board projects={[named]} project={named} onProject={() => undefined} />);
+
+  expect(within(screen.getByRole("region", { name: "Not started" })).getByRole("button", { name: "Archive done todos" })).toBeInTheDocument();
+  expect(screen.queryByText("Naming the task…")).toBeNull();
+});
+
+async function allProjects(): Promise<ProjectBoard[]> {
+  return [await boardProject("todo-cli"), await boardProject("yarrtube"), await boardProject("dotfiles")];
+}
+
+async function renderBoard() {
+  const projects = await allProjects();
+  return renderInApp(<Board projects={projects} project={projects[0]!} onProject={() => undefined} />);
+}
+
+/** The sections shown, once the scheduler is read: the queue is the last one to come. */
+async function sectionsShown(): Promise<HTMLElement[]> {
+  await screen.findByRole("region", { name: "Queue" });
+  return within(screen.getByRole("main")).getAllByRole("region");
+}
+
+/** A task of `project`'s first task, with an agent at work in `phase` for `minutes`. */
+async function atWork(project: ProjectBoard, title: string, phase: Phase, minutes: number): Promise<Task> {
+  return {
+    ...project.tasks[0]!,
+    title,
+    phase,
+    blocked: null,
+    waits_on: "agent",
+    agent_running: true,
+    agent_started_at: new Date(Date.now() - minutes * 60_000 - 5_000).toISOString(),
+  };
+}
+
+void READY;

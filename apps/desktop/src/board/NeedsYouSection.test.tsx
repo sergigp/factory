@@ -1,0 +1,160 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import { Refusal, type Readiness, type Task } from "../api/factory";
+import { READY, WITHOUT_PLAYBOOKS, boardTask, theFake } from "../test-support/fake-board";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { renderInApp } from "../test-support/render-in-app";
+import { NeedsYouSection } from "./NeedsYouSection";
+
+async function renderCards(slugs: string[], readiness: Readiness = READY, elsewhere: { name: string; waiting: number }[] = [], onProject: (name: string) => void = () => undefined) {
+  const tasks: Task[] = await Promise.all(slugs.map((slug) => boardTask(slug)));
+  return renderInApp(<NeedsYouSection tasks={tasks} readiness={readiness} elsewhere={elsewhere} onProject={onProject} />);
+}
+
+const card = (title: string) => screen.getByText(title).closest("article") as HTMLElement;
+
+it("should offer to answer the questions of a task", async () => {
+  const { asked } = await renderCards(["config-file-support"]);
+
+  const config = card("Read defaults from a config file in the home directory.");
+  expect(within(config).getByText(/^3 questions from the planner · waiting \d+ m$/)).toBeInTheDocument();
+  await userEvent.click(within(config).getByRole("button", { name: "Answer 3 questions" }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "config-file-support" }]);
+  expect(screen.getByRole("region", { name: "Needs you" })).toHaveTextContent("nothing moves until you act");
+});
+
+it("should offer to decide the findings of a task", async () => {
+  const { asked } = await renderCards(["priority-levels"]);
+
+  await userEvent.click(screen.getByRole("button", { name: "Decide 2 findings" }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "priority-levels" }]);
+});
+
+it("should offer to decide a plan gap", async () => {
+  theFake().setTask("todo-cli", "config-file-support", { open_questions: 0, plan_gap: { from: "building", reason: "the plan lacks a migration" } });
+  const { asked } = await renderCards(["config-file-support"]);
+
+  expect(screen.getByText(/^Plan gap: the plan lacks a migration · waiting/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Decide the plan gap" }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "config-file-support" }]);
+});
+
+it("should build a task ready to build", async () => {
+  const { asked } = await renderCards(["add-due-dates"]);
+
+  await userEvent.click(screen.getByRole("button", { name: "Review plan" }));
+  await userEvent.click(screen.getByRole("button", { name: "Build" }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "add-due-dates" }]);
+  await waitFor(async () => expect((await boardTask("add-due-dates")).phase).toEqual("building"));
+});
+
+it("should approve a pull request waiting for approval", async () => {
+  const { asked } = await renderCards(["todo-templates"]);
+
+  expect(screen.getByText(/^Pull request #42 waits for your approval · waiting/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
+
+  await waitFor(async () => expect((await boardTask("todo-templates")).waits_on).toEqual("pull-request"));
+  expect(asked.refusals).toEqual([]);
+});
+
+it("should open the pull request of a review waiting for approval", async () => {
+  const window = fakeDesktopWindow();
+  await renderCards(["todo-templates"]);
+
+  await userEvent.click(screen.getByRole("button", { name: "Open PR #42 ↗" }));
+
+  await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/42"]));
+});
+
+it("should show a failed run as a failure with see what failed and retry", async () => {
+  const { asked } = await renderCards(["shell-completions"]);
+
+  const failed = card("Generate shell completions for bash, zsh and fish.");
+  expect(failed).toHaveClass("failure");
+  expect(within(failed).getByText(/^building failed its checks 3 times \(failed check: lint\) · gave up \d+ min ago$/)).toBeInTheDocument();
+  expect(within(failed).getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Generate shell completions for bash, zsh and fish.",
+    "See what failed",
+    "Retry",
+  ]);
+  await userEvent.click(within(failed).getByRole("button", { name: "See what failed" }));
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "shell-completions" }]);
+});
+
+it("should resume a failed run with nothing answered on retry", async () => {
+  const { asked } = await renderCards(["import-from-csv"]);
+
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+  await waitFor(async () => expect((await boardTask("import-from-csv")).blocked).toBeNull());
+  expect(asked.refusals).toEqual([]);
+});
+
+it("should start the agent of an idle task", async () => {
+  await renderCards(["undo-last-command"]);
+  theFake().setTask("todo-cli", "undo-last-command", { agent_running: false });
+
+  await userEvent.click(screen.getByRole("button", { name: "Start agent" }));
+
+  await waitFor(async () => expect((await boardTask("undo-last-command")).agent_running).toEqual(true));
+});
+
+it("should offer no move on a task whose project is not ready", async () => {
+  await renderCards(["undo-last-command"], WITHOUT_PLAYBOOKS);
+
+  const idle = card("Undo the last command, as long as nothing else changed the todo file since");
+  expect(within(idle).getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Undo the last command, as long as nothing else changed the todo file since",
+  ]);
+  expect(within(idle).getByText(/the project is not ready/)).toBeInTheDocument();
+});
+
+it("should show a refused move in the refusal banner", async () => {
+  theFake().refuse("approve", new Refusal("the pull request is not ready to merge"));
+  const { asked } = await renderCards(["todo-templates"]);
+
+  await userEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
+
+  await waitFor(() => expect(asked.refusals.map((refusal) => refusal.detail ?? refusal.title)).toEqual(["the pull request is not ready to merge"]));
+});
+
+it("should warn on a task waiting longer than usual", async () => {
+  const fresh = await boardTask("config-file-support");
+  const stale = { ...fresh, updated_at: new Date(Date.now() - 6 * 3_600_000).toISOString() };
+  renderInApp(<NeedsYouSection tasks={[stale]} readiness={READY} elsewhere={[]} onProject={() => undefined} />);
+
+  expect(card("Read defaults from a config file in the home directory.")).toHaveClass("long-wait");
+  expect(screen.getByText("Waiting longer than usual")).toBeInTheDocument();
+});
+
+it("should announce other projects' waiting tasks and switch to them", async () => {
+  const chosen: string[] = [];
+  await renderCards(["config-file-support"], READY, [{ name: "yarrtube", waiting: 2 }], (name) => chosen.push(name));
+
+  await userEvent.click(screen.getByRole("button", { name: "2 waiting in yarrtube" }));
+
+  expect(chosen).toEqual(["yarrtube"]);
+});
+
+it("should show only other projects' waiting tasks if nothing here needs you", async () => {
+  await renderCards([], READY, [{ name: "yarrtube", waiting: 1 }]);
+
+  expect([screen.queryByRole("heading", { name: "Needs you" }), screen.getByRole("button", { name: "1 waiting in yarrtube" }), screen.queryAllByRole("article")]).toEqual([
+    null,
+    expect.anything(),
+    [],
+  ]);
+});
+
+it("should show nothing if nothing waits here or elsewhere", async () => {
+  const { container } = await renderCards([]);
+
+  expect(container).toBeEmptyDOMElement();
+});

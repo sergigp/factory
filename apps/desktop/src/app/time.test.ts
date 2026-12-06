@@ -1,11 +1,20 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ago, clock, dayHeading, elapsed, shortDate, timeInPhase, timeOfDay, useNow } from "./time";
+import { addedAgo, ago, clock, dayHeading, elapsed, shortDate, timeInPhase, timeOfDay, useNow } from "./time";
 
 const NOW = new Date(2026, 11, 2, 12, 0);
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("should say days for a task added a day or more ago, a date after a week", () => {
+  expect([
+    addedAgo(minutesBefore(NOW, 90), NOW),
+    addedAgo(minutesBefore(NOW, 24 * 60), NOW),
+    addedAgo(minutesBefore(NOW, 3 * 24 * 60 + 30), NOW),
+    addedAgo(minutesBefore(NOW, 9 * 24 * 60), NOW),
+  ]).toEqual(["1 h ago", "yesterday", "3 d ago", "23 Nov"]);
 });
 
 it("should say just now for less than a minute ago", () => {

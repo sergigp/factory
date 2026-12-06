@@ -25,6 +25,18 @@ export function ago(iso: string, now: Date): string {
   return shortDate(iso);
 }
 
+/** "just now", "12 min ago", "3 h ago", "yesterday", "3 d ago", "28 Nov": like `ago`, with days said. */
+export function addedAgo(iso: string, now: Date): string {
+  const days = Math.floor((now.getTime() - new Date(iso).getTime()) / (24 * 60 * 60_000));
+  if (days < 1) {
+    return ago(iso, now);
+  }
+  if (days === 1) {
+    return "yesterday";
+  }
+  return days < 7 ? `${days} d ago` : shortDate(iso);
+}
+
 export function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
