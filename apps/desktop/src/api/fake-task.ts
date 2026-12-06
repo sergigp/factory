@@ -1,5 +1,6 @@
 import {
   Refusal,
+  type ActivityEntry,
   type AgentSession,
   type Answer,
   type Attachment,
@@ -335,6 +336,20 @@ export function problemOf(fake: FakeTask): string | null {
   return fake.run_failures[fake.run_failures.length - 1]?.message ?? null;
 }
 
+/** The task's activity entries, newest first, as the factory's activity
+ * says them. */
+export function activityOf(fake: FakeTask): ActivityEntry[] {
+  return timelineOf(fake)
+    .map((entry) => ({ task: fake.task.slug, title: fake.task.title, entry }))
+    .reverse();
+}
+
+/** The log of the session at work on the task; null when none is. */
+export function currentLogOf(fake: FakeTask): string | null {
+  const newest = fake.sessions[fake.sessions.length - 1];
+  return fake.task.agent_running && newest?.ended === null ? newest.log : null;
+}
+
 /** Fills in what the factory derives from the rest of the task. */
 export function settle(fake: FakeTask): FakeTask {
   const { phase, blocked } = fake.task;
@@ -348,6 +363,7 @@ export function settle(fake: FakeTask): FakeTask {
       open_questions: fake.questions.filter((question) => question.status === "open").length,
       findings_awaiting_decision: fake.findings.filter((finding) => finding.status === "needs-decision").length,
       plan_gap: planGapOf(fake),
+      current_log: currentLogOf(fake),
     },
   };
 }

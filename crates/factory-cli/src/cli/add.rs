@@ -83,6 +83,9 @@ mod tests {
                 waiting_for: None,
                 comments_waiting: 0,
                 follow_up_of: None,
+                pull_request_status: None,
+                changes: None,
+                current_log: None,
             })
         );
         assert_eq!(tasks.list().unwrap(), vec![some_task()]);

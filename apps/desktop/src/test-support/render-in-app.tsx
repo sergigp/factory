@@ -35,5 +35,8 @@ export function renderInApp(ui: ReactNode, project = "todo-cli"): RenderResult &
     dismissRefusal: () => undefined,
     notice: null,
   };
-  return { ...render(<AppContext.Provider value={app}>{ui}</AppContext.Provider>), asked };
+  const inApp = (node: ReactNode) => <AppContext.Provider value={app}>{node}</AppContext.Provider>;
+  const rendered = render(inApp(ui));
+  // Rendering again keeps the app around the screen.
+  return { ...rendered, rerender: (node: ReactNode) => rendered.rerender(inApp(node)), asked };
 }

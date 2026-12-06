@@ -9,8 +9,8 @@ import { WaitingStrip } from "./WaitingStrip";
 
 /** The scheduler of the sample board: one task queued for an agent. */
 const UNDO_QUEUED: SchedulerStatus = {
-  running: [{ project: "todo-cli", task: "export-list-as-json" }],
-  queue: [{ project: "todo-cli", task: "undo-last-command", paused: false, problem: null }],
+  max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }],
+  queue: [{ project: "todo-cli", task: "undo-last-command", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null }],
   usage_limit_resets_at: null,
 };
 
