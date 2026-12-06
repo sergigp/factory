@@ -1,11 +1,10 @@
-import { clock, elapsed, lasted, shortDate } from "../app/time";
+import { clock, elapsed, lasted } from "../app/time";
 import type {
   AgentSession,
   ClaudeUsage,
   HistoryEntry,
   Outcome,
   Phase,
-  PlanProgress,
   ProjectBoard,
   Question,
   Readiness,
@@ -79,11 +78,6 @@ export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
-/** "Closed <day> <Mon>" or "Cancelled <day> <Mon>" for a task the factory is done with; undefined otherwise. */
-export function endedLabel(task: Task): string | undefined {
-  return task.phase === "closed" || task.phase === "cancelled" ? `${phaseLabel(task.phase)} ${shortDate(task.updated_at)}` : undefined;
-}
-
 /** When the task entered `phase`: the `at` of the latest history entry that
  * moved it there (from another phase), or of its `created` entry for the
  * backlog; undefined when the history does not say. */
@@ -116,11 +110,6 @@ export function queueEntry(
         of: status.queue.length,
         usage_limit_resets_at: status.usage_limit_resets_at,
       };
-}
-
-/** "Queue · <n>", or "Queue" while the scheduler's status is not known. */
-export function queueLabel(status: SchedulerStatus | null): string {
-  return status === null ? "Queue" : `Queue · ${status.queue.length}`;
 }
 
 /** The title of a task of the board, or its slug when the board does not know it. */
@@ -281,30 +270,6 @@ export function statusOf(
   return { ...status, text: withTime(status.text, phaseTime(task, now)) };
 }
 
-/** Why the task waits on the human, as a full sentence for the strip. */
-export function waitingSentence(task: Task, readiness: Readiness): string {
-  switch (needOf(task, readiness)) {
-    case "questions":
-      return `The planner has ${count(task.open_questions, "question")} for you.`;
-    case "findings":
-      return `Verification found ${count(task.findings_awaiting_decision, "thing")} that ${task.findings_awaiting_decision === 1 ? "needs" : "need"} your decision.`;
-    case "plan-gap":
-      return `Sent back from ${phaseLabel(task.plan_gap?.from ?? task.phase)}: the plan must change.`;
-    case "plan":
-      return "The plan is written and needs your approval before anything is built.";
-    case "approve":
-      return "The pull request is green and needs a person's approval before it merges.";
-    case "not-ready":
-      return `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent starts until the project is ready.`;
-    case "agent-idle":
-      return task.problem === null
-        ? `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and no agent is running.`
-        : `It is ready for ${phaseLabel(task.phase).toLowerCase()}, and its last run did not go through: ${task.problem}.`;
-    default:
-      return `Stopped in ${phaseLabel(task.phase)}: ${task.blocked}.`;
-  }
-}
-
 /** "<title> · <phase> · <elapsed>" per task of every project with an agent running, oldest start first, "<project>: " before another project's. */
 export function agentsAtWork(projects: readonly ProjectBoard[], current: string, now: Date): string[] {
   return projects
@@ -340,11 +305,6 @@ export function claudeUsageText(usage: ClaudeUsage | null | undefined, now: Date
 /** Whether the card shows the skeleton: no title, and title_pending true. */
 export function isTitlePending(task: Task): boolean {
   return task.title === null && task.title_pending === true;
-}
-
-/** "<done> of <total> tasks done". */
-export function buildProgressText(progress: PlanProgress): string {
-  return `${progress.done} of ${progress.total} tasks done`;
 }
 
 /** Whether any task of the board is in building with an agent running. */

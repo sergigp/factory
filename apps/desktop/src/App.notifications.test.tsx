@@ -11,9 +11,9 @@ it("should open the task of a notification clicked, closing any dialog", async (
 
   act(() => notifications.click({ project: "yarrtube", task: "retry-failed-downloads" }));
 
-  expect(await screen.findByRole("heading", { name: "Activity" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Board" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByTitle("Retry a failed download three times before giving up.")).toBeInTheDocument();
+  expect(await screen.findByTitle("Retry a failed download three times before giving up.")).toBeInTheDocument();
 });
 
 it("should stay where it is if the notification's project is no longer on the board", async () => {
@@ -25,7 +25,7 @@ it("should stay where it is if the notification's project is no longer on the bo
 
   expect(await screen.findByRole("status")).toHaveTextContent("gone is no longer on the board.");
   expect(screen.getByRole("dialog", { name: "New task" })).toHaveTextContent("In todo-cli");
-  expect(screen.queryByRole("heading", { name: "Activity" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
 });
 
 it("should open a project's board from a readiness notification", async () => {
@@ -36,5 +36,5 @@ it("should open a project's board from a readiness notification", async () => {
   act(() => notifications.click({ project: "yarrtube", task: null }));
 
   expect(await screen.findByRole("button", { name: "yarrtube" })).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "Activity" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
 });

@@ -29,7 +29,7 @@ it("should add a task to the backlog", async () => {
   await user.click(screen.getByRole("button", { name: "Add to backlog" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(await within(screen.getByRole("region", { name: "Backlog" })).findByRole("button", { name: "Archive todos older than a year" })).toBeInTheDocument();
+  expect(await within(screen.getByRole("region", { name: "Not started" })).findByRole("button", { name: "Archive todos older than a year" })).toBeInTheDocument();
   expect((await boardTask("archive-todos-older-than-year")).phase).toEqual("backlog");
 });
 
@@ -223,7 +223,7 @@ it("should close without adding anything", async () => {
   await user.click(screen.getByRole("button", { name: "Cancel" }));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(within(screen.getByRole("region", { name: "Backlog" })).getAllByRole("article")).toHaveLength(2);
+  expect(within(screen.getByRole("region", { name: "Not started" })).getAllByRole("listitem")).toHaveLength(2);
 });
 
 it("should close on Escape", async () => {

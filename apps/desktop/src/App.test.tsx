@@ -15,7 +15,8 @@ it("should show the first project's board once loaded", async () => {
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "todo-cli" })).toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "Waiting on you · 5" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Needs you" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText(/need you$/)).toHaveTextContent("6 need you"));
 });
 
 it("should fail to show the board if the factory cannot be reached, with the settings at hand", async () => {
@@ -37,16 +38,17 @@ it("should go to a task and back to the board", async () => {
   await user.click(screen.getByRole("button", { name: "Board" }));
 
   expect(onTask).not.toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "Waiting on you · 5" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Needs you" })).toBeInTheDocument();
 });
 
 it("should switch project and show its board", async () => {
+  theFake().setScheduler(EMPTY_QUEUE);
   const user = await renderApp();
 
-  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+  await user.click(await screen.findByRole("button", { name: "1 waiting in yarrtube" }));
 
   expect(screen.getByRole("button", { name: "yarrtube" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Waiting on you · 1" })).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Needs you" })).getAllByRole("article")).toHaveLength(1);
 });
 
 it("should go back to the board when switching project from a task", async () => {
@@ -64,7 +66,7 @@ it("should say a refusal in the factory's words, until dismissed", async () => {
   theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
   const user = await renderApp();
 
-  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await user.click(within(notStarted()).getAllByRole("button", { name: "Plan" })[0]!);
   const alert = await screen.findByRole("alert");
 
   expect(Array.from(alert.querySelectorAll("p")).map((line) => line.textContent)).toEqual([
@@ -79,7 +81,7 @@ it("should copy the factory's words of a refusal", async () => {
   theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
   const user = await renderApp();
 
-  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await user.click(within(notStarted()).getAllByRole("button", { name: "Plan" })[0]!);
   await user.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Copy" }));
 
   expect(await navigator.clipboard.readText()).toEqual("project 'todo-cli' is paused");
@@ -87,8 +89,9 @@ it("should copy the factory's words of a refusal", async () => {
 
 it("should say a refusal it knows in its own words, with nothing to copy", async () => {
   theFake().refuse("run", new Refusal("the worktree has 1 uncommitted file(s)", "work-would-be-lost"));
+  theFake().setScheduler(EMPTY_QUEUE);
   const user = await renderApp();
-  await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
+  await user.click(await screen.findByRole("button", { name: "1 waiting in yarrtube" }));
 
   await user.click(screen.getByRole("button", { name: "Start agent" }));
   const alert = await screen.findByRole("alert");
@@ -100,11 +103,11 @@ it("should say a refusal it knows in its own words, with nothing to copy", async
 it("should forget a refusal once a move goes through", async () => {
   theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
   const user = await renderApp();
-  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await user.click(within(notStarted()).getAllByRole("button", { name: "Plan" })[0]!);
   await screen.findByRole("alert");
 
   theFake().reset();
-  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await user.click(within(notStarted()).getAllByRole("button", { name: "Plan" })[0]!);
 
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
 });
@@ -112,7 +115,7 @@ it("should forget a refusal once a move goes through", async () => {
 it("should not carry a refusal into a dialog", async () => {
   theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
   const user = await renderApp();
-  await user.click(within(backlog()).getAllByRole("button", { name: "Start planning" })[0]!);
+  await user.click(within(notStarted()).getAllByRole("button", { name: "Plan" })[0]!);
   await screen.findByRole("alert");
 
   await user.click(screen.getByRole("button", { name: "New task" }));
@@ -120,10 +123,10 @@ it("should not carry a refusal into a dialog", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-it("should open the queue dialog from the board's top bar", async () => {
+it("should open the queue dialog from the board's queue section", async () => {
   const user = await renderApp();
 
-  await user.click(await screen.findByRole("button", { name: /^Queue · \d+$/ }));
+  await user.click(await within(await screen.findByRole("region", { name: "Queue" })).findByRole("button", { name: "Whole queue" }));
 
   expect(screen.getByRole("dialog", { name: "Queue" })).toBeInTheDocument();
   expect(await within(screen.getByRole("dialog", { name: "Queue" })).findByRole("heading", { name: "Waiting" })).toBeInTheDocument();
@@ -156,10 +159,13 @@ it("should update the board when a task changes", async () => {
 
   await theFake().plan("todo-cli", "archive-done-todos");
 
-  await waitFor(() => expect(within(backlog()).getAllByRole("article")).toHaveLength(1));
+  await waitFor(() => expect(within(notStarted()).getAllByRole("listitem")).toHaveLength(1));
   expect((await boardTask("archive-done-todos")).phase).toEqual("planning");
 });
 
-function backlog(): HTMLElement {
-  return screen.getByRole("region", { name: "Backlog" });
+/** The scheduler with nobody waiting for an agent: the tasks it would queue wait on the human. */
+const EMPTY_QUEUE = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: null };
+
+function notStarted(): HTMLElement {
+  return screen.getByRole("region", { name: "Not started" });
 }

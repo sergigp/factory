@@ -1,0 +1,41 @@
+import type { Readiness, Task } from "../api/factory";
+import { useApp } from "../app/app-context";
+import { startPlanning } from "../app/moves";
+import { ago, useNow } from "../app/time";
+import { PhaseBadge } from "../ui/PhaseBadge";
+import { SectionHeader } from "../ui/SectionHeader";
+import { TaskTitle } from "./TaskTitle";
+
+/** The backlog: each task with when it was added and a "Plan" button. */
+export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]; readiness: Readiness }) {
+  const app = useApp();
+  const now = useNow();
+  if (tasks.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-label="Not started">
+      <SectionHeader title="Not started" hint="backlog" />
+      <ul className="card rows">
+        {tasks.map((task) => (
+          <li key={task.slug} className="row">
+            <PhaseBadge phase={task.phase} />
+            <div className="row-main">
+              <TaskTitle task={task} />
+            </div>
+            <span className="row-aside">added {ago(task.updated_at, now)}</span>
+            <button
+              type="button"
+              className="button compact"
+              disabled={!readiness.ready}
+              title={readiness.ready ? undefined : "The project is not ready"}
+              onClick={() => app.act(() => startPlanning(app.project, task.slug))}
+            >
+              Plan
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
