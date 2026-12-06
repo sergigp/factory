@@ -107,9 +107,7 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
             task,
             comment,
             outcome,
-        } => on_task(services, task, |slug| {
-            record_comment(services, slug, comment, outcome)
-        }),
+        } => comment_on(services, task, comment, outcome),
         Command::Route {
             task,
             route,
@@ -255,6 +253,20 @@ fn report(
 fn watch(services: &Services, task: String) -> Result<Reply, ApiError> {
     let slug = TaskSlug::new(task)?;
     Ok(shown(services, services.watcher.watch(&slug)?)?.into())
+}
+
+/// A follow-up outcome creates a task, so the creation lock is taken
+/// before the task's own, in the order `add` takes them.
+fn comment_on(
+    services: &Services,
+    task: String,
+    comment: String,
+    outcome: CommentOutcomeInput,
+) -> Result<Reply, ApiError> {
+    let _lock = services.lock_creation()?;
+    on_task(services, task, |slug| {
+        record_comment(services, slug, comment, outcome)
+    })
 }
 
 fn record_comment(

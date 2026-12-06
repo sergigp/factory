@@ -1080,7 +1080,7 @@ textarea.input {
   border-radius: 3px;
 }
 
-.usage-reset {
+.usage-reset-line {
   font-size: var(--font-size-s);
   color: var(--text-muted);
 }

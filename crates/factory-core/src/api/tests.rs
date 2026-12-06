@@ -2629,6 +2629,32 @@ fn it_should_create_a_linked_backlog_task_for_a_follow_up() {
 }
 
 #[test]
+fn it_should_create_a_follow_up_only_once_no_other_task_is_being_created() {
+    let dir = TestFactoryDir::new();
+    revising_with_waiting(&dir, "c7");
+    let creating = TaskLocks::new(dir.paths()).acquire_creation().unwrap();
+    let (sent, recorded) = std::sync::mpsc::channel();
+
+    std::thread::scope(|scope| {
+        let dir = &dir;
+        scope.spawn(move || {
+            let response = api(dir).execute(
+                &here(dir),
+                comment_command("c7", "follow-up", "Export todos as CSV"),
+            );
+            sent.send(response.is_ok()).unwrap();
+        });
+        let while_creating = recorded.recv_timeout(std::time::Duration::from_millis(300));
+        drop(creating);
+
+        assert_eq!(
+            (while_creating.ok(), recorded.recv().ok()),
+            (None, Some(true))
+        );
+    });
+}
+
+#[test]
 fn it_should_create_the_follow_up_once_if_its_outcome_is_recorded_again() {
     let dir = TestFactoryDir::new();
     revising_with_waiting(&dir, "c7");

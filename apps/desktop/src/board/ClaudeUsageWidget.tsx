@@ -21,7 +21,7 @@ export function ClaudeUsageWidget({ scheduler }: { scheduler: SchedulerStatus | 
                 <span className="usage-percent">{row.percent}</span>
               </div>
               <meter className="usage-bar" min={0} max={100} value={row.fill} aria-label={`${row.label} used`} />
-              <span className="usage-reset">{row.line}</span>
+              <span className="usage-reset-line">{row.line}</span>
             </div>
           ))}
           {widget.paused !== undefined && <p className="usage-paused">{widget.paused}</p>}
