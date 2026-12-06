@@ -183,7 +183,7 @@ code,
 }
 
 .pad {
-  padding: 28px 40px;
+  padding: var(--space-6) var(--space-6);
 }
 
 .tone-human {
@@ -220,9 +220,9 @@ code,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1);
   min-height: 32px;
-  padding: 0 14px;
+  padding: 0 var(--space-3);
   font-weight: var(--weight-medium);
   color: var(--text);
   background: var(--surface);
@@ -259,7 +259,7 @@ code,
 
 .button.tiny {
   min-height: 24px;
-  padding: 0 9px;
+  padding: 0 var(--space-2);
   font-size: var(--font-size-xs);
   border-radius: var(--radius-s);
 }
@@ -306,18 +306,18 @@ a.link {
 }
 
 .pill {
-  padding: 2px 10px;
+  padding: 2px var(--space-2);
   font-size: var(--font-size-s);
   font-weight: var(--weight-medium);
   color: var(--needs-text);
   background: var(--needs-ground);
   border: 1px solid var(--needs-border);
-  border-radius: 999px;
+  border-radius: var(--radius-m);
 }
 
 .input {
   width: 100%;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-m);
@@ -342,7 +342,7 @@ textarea.input {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .stack {
@@ -368,7 +368,7 @@ textarea.input {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  padding: 10px var(--space-5);
+  padding: var(--space-2) var(--space-5);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -393,7 +393,7 @@ textarea.input {
   align-items: center;
   gap: var(--space-2);
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   font-weight: var(--weight-medium);
   background: var(--ground);
   border: 1px solid var(--border);
@@ -408,7 +408,7 @@ textarea.input {
   display: flex;
   flex-direction: column;
   width: 300px;
-  padding: 6px;
+  padding: var(--space-1);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-l);
@@ -420,7 +420,7 @@ textarea.input {
   align-items: center;
   gap: var(--space-2);
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   text-align: left;
   background: none;
   border: 0;
@@ -440,8 +440,8 @@ textarea.input {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-bold);
   border-radius: var(--radius-s);
@@ -481,7 +481,7 @@ textarea.input {
 
 .tag {
   flex: none;
-  padding: 1px 6px;
+  padding: 1px var(--space-1);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-medium);
   color: var(--phase-backlog-text);
@@ -496,7 +496,7 @@ textarea.input {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2);
-  margin-bottom: 10px;
+  margin-bottom: var(--space-2);
 }
 
 .section-header h2 {
@@ -806,7 +806,7 @@ textarea.input {
 .running-card .agent-state {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   margin-left: auto;
   font-weight: var(--weight-medium);
   color: var(--running);
@@ -870,7 +870,7 @@ textarea.input {
   left: 0;
   height: 2px;
   content: "";
-  background: var(--phase-building-text);
+  background: var(--link);
 }
 
 .queue-rows .row.drop-before::before {
@@ -940,18 +940,18 @@ textarea.input {
 .filters {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: var(--space-1);
   margin-bottom: var(--space-3);
 }
 
 .filter {
-  padding: 3px 9px;
+  padding: var(--space-1) var(--space-2);
   font-size: var(--font-size-s);
   font-weight: var(--weight-regular);
   white-space: nowrap;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-m);
 }
 
 .filter[aria-pressed="true"] {
@@ -1033,7 +1033,7 @@ textarea.input {
 .usage-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .usage-line {
@@ -1053,26 +1053,26 @@ textarea.input {
   appearance: none;
   background: var(--border);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-s);
 }
 
 .usage-bar::-webkit-meter-bar {
   height: 6px;
   background: var(--border);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-s);
 }
 
 .usage-bar::-webkit-meter-optimum-value,
 .usage-bar::-webkit-meter-suboptimum-value,
 .usage-bar::-webkit-meter-even-less-good-value {
   background: var(--running);
-  border-radius: 3px;
+  border-radius: var(--radius-s);
 }
 
 .usage-bar::-moz-meter-bar {
   background: var(--running);
-  border-radius: 3px;
+  border-radius: var(--radius-s);
 }
 
 .usage-reset-line {
@@ -1119,7 +1119,7 @@ textarea.input {
   color: var(--failure);
   background: var(--failure-ground);
   border: 1px solid var(--failure-border);
-  border-radius: 6px;
+  border-radius: var(--radius-m);
 }
 
 /* Below about 1100 px the Activity column goes under the sections. */
@@ -1162,8 +1162,8 @@ textarea.input {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 32px var(--space-5);
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
   text-align: center;
 }
 
@@ -1174,7 +1174,7 @@ textarea.input {
 .who {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1);
   width: 100%;
   max-width: 1100px;
   margin-top: var(--space-6);
@@ -1186,7 +1186,7 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px var(--space-1);
+  padding: var(--space-2) var(--space-1);
   font-size: var(--font-size-s);
   border-radius: var(--radius-m);
 }
@@ -1236,8 +1236,8 @@ textarea.input {
 .move {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   background: var(--surface);
   border: 1px solid var(--needs-border);
   border-radius: var(--radius-l);
@@ -1275,7 +1275,7 @@ textarea.input {
 .usage {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
   padding: 0;
   list-style: none;
 }
@@ -1287,7 +1287,7 @@ textarea.input {
 
 .history li {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 /* An entry from another day says its date too: "3 Dec 14:50" in one line. */
@@ -1306,7 +1306,7 @@ textarea.input {
 }
 
 .activity-day h3 {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-1);
   font-size: var(--font-size-s);
   color: var(--text-muted);
 }
@@ -1314,7 +1314,7 @@ textarea.input {
 .activity-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
   padding: 0;
   list-style: none;
 }
@@ -1323,7 +1323,7 @@ textarea.input {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .activity-light {
@@ -1347,7 +1347,7 @@ textarea.input {
 
 .activity-attempts {
   width: 100%;
-  margin-top: 6px;
+  margin-top: var(--space-1);
   padding-left: var(--space-3);
   border-left: 2px solid var(--failure-border);
 }
@@ -1383,9 +1383,9 @@ textarea.input {
 .form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-4);
   max-width: 760px;
-  padding: 28px 40px;
+  padding: var(--space-6) var(--space-6);
 }
 
 .question {
@@ -1408,17 +1408,18 @@ textarea.input {
 .choice {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   min-height: 40px;
-  padding: 6px var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-m);
   cursor: pointer;
 }
 
+/* The outline thickens the border without moving what is inside. */
 .choice.chosen {
-  padding: 5px 11px;
-  border: 2px solid var(--text);
+  border-color: var(--text);
+  outline: 1px solid var(--text);
 }
 
 .choice input[type="radio"] {
@@ -1461,7 +1462,7 @@ textarea.input {
 }
 
 .table th {
-  padding: 6px var(--space-2) 6px 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
   font-weight: var(--weight-medium);
   color: var(--text-muted);
   text-align: left;
@@ -1478,7 +1479,7 @@ textarea.input {
 }
 
 .output {
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3);
   overflow-x: auto;
   font: var(--font-size-s)/1.5 var(--font-mono);
   background: var(--ground);
@@ -1504,7 +1505,7 @@ textarea.input {
 .transcript-entries {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1552,8 +1553,8 @@ textarea.input {
 .transcript-tool .tool-detail {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
 }
 
 .transcript-tool .tool-detail .output {
@@ -1592,7 +1593,7 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding-left: 18px;
+  padding-left: var(--space-4);
 }
 
 /* The Queue dialog: the tasks at work and the queue, whose rows are dragged
@@ -1607,7 +1608,7 @@ textarea.input {
 }
 
 .queue > li {
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-s);
   background: var(--surface);
@@ -1616,7 +1617,7 @@ textarea.input {
 .queue-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   cursor: grab;
 }
 
@@ -1641,7 +1642,7 @@ textarea.input {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-5);
-  padding: 0 40px;
+  padding: 0 var(--space-6);
   border-bottom: 1px solid var(--border);
 }
 
@@ -1681,7 +1682,7 @@ textarea.input {
 }
 
 .plan-file {
-  padding: 6px var(--space-4) 6px var(--space-6);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-6);
   overflow: hidden;
   font-size: var(--font-size-s);
   color: var(--text-muted);
@@ -1712,7 +1713,7 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) 40px;
+  padding: var(--space-2) var(--space-6);
   color: var(--text-muted);
   background: var(--surface-sunken);
   border-bottom: 1px solid var(--border-soft);
@@ -1721,9 +1722,9 @@ textarea.input {
 .markdown {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
   max-width: 760px;
-  padding: 28px 40px;
+  padding: var(--space-6) var(--space-6);
   font-size: var(--font-size-m);
   line-height: 1.55;
 }
@@ -1732,7 +1733,7 @@ textarea.input {
 .markdown h2,
 .markdown h3,
 .markdown h4 {
-  margin: 6px 0 0;
+  margin: var(--space-1) 0 0;
   font-weight: var(--weight-bold);
 }
 
@@ -1742,7 +1743,7 @@ textarea.input {
 
 /* A rule above each section sets it apart from the one before. */
 .markdown h2 {
-  padding-top: 14px;
+  padding-top: var(--space-3);
   font-size: var(--font-size-l);
   border-top: 1px solid var(--border);
 }
@@ -1776,7 +1777,7 @@ textarea.input {
 .markdown ol {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
   padding-left: var(--space-5);
 }
 
@@ -1785,7 +1786,7 @@ textarea.input {
 }
 
 .markdown pre {
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3);
   overflow-x: auto;
   background: var(--ground);
   border: 1px solid var(--border);
@@ -1808,7 +1809,7 @@ textarea.input {
 
 .markdown th,
 .markdown td {
-  padding: 6px 10px;
+  padding: var(--space-1) var(--space-2);
   text-align: left;
   vertical-align: top;
   border: 1px solid var(--border);
@@ -1824,7 +1825,7 @@ textarea.input {
   flex-direction: column;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
@@ -1832,7 +1833,7 @@ textarea.input {
 
 .markdown .diagram-tools {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1);
   justify-content: flex-end;
 }
 
@@ -1849,7 +1850,7 @@ textarea.input {
 .markdown .diagram-failed {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .markdown .diagram-reason {
@@ -1922,7 +1923,7 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 14px var(--space-5);
+  padding: var(--space-3) var(--space-5);
   background: var(--surface-sunken);
   border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius-l) var(--radius-l);
@@ -1945,7 +1946,7 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-l);
 }
@@ -1971,7 +1972,7 @@ textarea.input {
 
 .missing {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -1981,12 +1982,12 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 10px var(--space-5);
+  padding: var(--space-2) var(--space-5);
   border-width: 0 0 1px;
 }
 
 .dialog-box .refusal {
-  padding: 10px var(--space-5);
+  padding: var(--space-2) var(--space-5);
 }
 
 .refusal .strong {
@@ -1999,7 +2000,7 @@ textarea.input {
   left: 50%;
   z-index: 20;
   max-width: calc(100vw - 40px);
-  padding: var(--space-2) 14px;
+  padding: var(--space-2) var(--space-3);
   color: var(--on-dark);
   background: var(--text);
   border-radius: var(--radius-m);
@@ -2060,7 +2061,7 @@ textarea.input {
   line-height: 1;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-m);
 }
 
 .thumbnail-button {
@@ -2104,7 +2105,7 @@ textarea.input {
   .topbar {
     position: relative;
     gap: var(--space-2) var(--space-3);
-    padding: 10px var(--space-3);
+    padding: var(--space-2) var(--space-3);
   }
 
   .topbar .menu {
