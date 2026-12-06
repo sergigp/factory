@@ -14,9 +14,9 @@
 - [x] `it("should open a stream waiting to be opened again only once on a wake")`: a wake clears the pending 5 s retry.
 - [x] `it("should stop listening for wakes when nobody listens")`: wakes are heard only while something listens.
 - [x] `it("should hear wakes when the page becomes visible or goes online")`: `browserWakes` listens to `visibilitychange` (visible) and `online`.
-- [ ] `it("should fail a read the server does not answer in 20 seconds")` (`http-factory.test.ts`): GET requests abort after `READ_DEADLINE_MS` with "the factory server at <address> did not answer in 20 seconds".
-- [ ] `it("should send the next read after one timed out")`: a timed-out read leaves later reads free to run.
-- [ ] `it("should wait for a write however long it takes")`: writes are sent with no deadline.
+- [x] `it("should fail a read the server does not answer in 20 seconds")` (`http-factory.test.ts`): GET requests abort after `READ_DEADLINE_MS` with "the factory server at <address> did not answer in 20 seconds".
+- [x] `it("should send the next read after one timed out")`: a timed-out read leaves later reads free to run.
+- [x] `it("should wait for a write however long it takes")`: writes are sent with no deadline.
 
 ## End to end
 

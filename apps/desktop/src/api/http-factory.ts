@@ -250,6 +250,17 @@ function sessionOf(entry: TimelineEntry): AgentSession[] {
 /** Runs `read` with a signal aborted after `READ_DEADLINE_MS`; whatever
  * it fails with once aborted becomes "the factory server at <address>
  * did not answer in 20 seconds". */
-async function withinDeadline<T>(_address: string, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  return read(new AbortController().signal);
+async function withinDeadline<T>(address: string, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), READ_DEADLINE_MS);
+  try {
+    return await read(controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(`the factory server at ${address} did not answer in ${READ_DEADLINE_MS / 1000} seconds`, { cause: error });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
