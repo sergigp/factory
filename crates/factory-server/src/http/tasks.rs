@@ -389,6 +389,17 @@ pub async fn attach(
     change(factory, project, command).await
 }
 
+/// `DELETE …/attachments/{name}`.
+pub async fn detach(
+    State(factory): State<Factory>,
+    Segments((project, task, name)): Segments<(String, String, String)>,
+    Params(query): Params<RequestQuery>,
+) -> Answer {
+    let project = selector(project, &query)?;
+    let task = task_named(task, &query);
+    change(factory, project, Command::Detach { task, name }).await
+}
+
 /// `GET …/attachments/{name}`: the image's bytes, with its media type.
 pub async fn attachment(
     State(factory): State<Factory>,

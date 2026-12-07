@@ -27,11 +27,12 @@ test('the board follows an agent and another client without a reload', async ({ 
 
   // Its page waits for the agent too.
   await running.getByRole('button', { name: 'Add due dates' }).click()
-  await expect(page.getByRole('heading', { name: 'Agent is planning' })).toBeVisible()
-  await expect(page.getByText('This page updates when the agent is done.')).toBeVisible()
+  const atWork = page.getByRole('region', { name: 'Agent running' })
+  await expect(atWork.getByText(/^Planning agent running/)).toBeVisible()
+  await expect(atWork.getByText("You'll be asked if the planner has questions, then to approve the plan.")).toBeVisible()
 
   factory.release('planning')
-  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Proposal' }).getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approve plan, start building' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Board' }).click()

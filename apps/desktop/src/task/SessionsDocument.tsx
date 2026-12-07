@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Task, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
-import { useScheduler, useTimeline } from "../app/useBoard";
+import { useScheduler, type Loaded } from "../app/useBoard";
 import { historySentence, schedulerLine, sessionSentence } from "../board/task-text";
 import { CheckList } from "./ChecksPanel";
 import { When } from "./When";
@@ -11,10 +11,9 @@ import { TextLink } from "../ui/TextLink";
 /** What happened to the task and what the factory did with it, latest
  * first, under a line on where it stands with the scheduler. A scheduler
  * that cannot be read leaves no line: the timeline is shown all the same. */
-export function LogsTab({ task }: { task: Task }) {
+export function SessionsDocument({ task, timeline }: { task: Task; timeline: Loaded<TimelineEntry[]> }) {
   const app = useApp();
   const now = useNow();
-  const timeline = useTimeline(app.project, task.slug);
   const scheduler = useScheduler();
   const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug, task, now) : null;
   if (timeline.status === "loading") {
@@ -22,15 +21,14 @@ export function LogsTab({ task }: { task: Task }) {
   }
   if (timeline.status === "failed") {
     return (
-      <div className="form">
-        <p className="notice danger">{timeline.message}</p>
-      </div>
+      <p className="notice danger">{timeline.message}</p>
     );
   }
   const sessions = timeline.value.filter((entry) => entry.kind === "session");
   const newest = sessions[sessions.length - 1];
   return (
-    <div className="form">
+    <>
+      <h2>Sessions and logs</h2>
       {line && <p className={line.danger ? "notice danger" : "muted"}>{line.text}</p>}
       <ul className="rows" aria-label="Timeline">
         {[...timeline.value].reverse().map((entry, index) =>
@@ -51,13 +49,13 @@ export function LogsTab({ task }: { task: Task }) {
           ),
         )}
       </ul>
-    </div>
+    </>
   );
 }
 
 /** A gate round, closed when shown: opened, its checks and the output of
  * the ones that failed. */
-function GateRound({ round, now }: { round: Extract<TimelineEntry, { kind: "gate" }>; now: Date }) {
+export function GateRound({ round, now }: { round: Extract<TimelineEntry, { kind: "gate" }>; now: Date }) {
   const [open, setOpen] = useState(false);
   return (
     <>

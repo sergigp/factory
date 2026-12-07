@@ -4,12 +4,13 @@ import { useApp } from "../app/app-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
 import { count, phaseLabel } from "../board/task-text";
+import { TextLink } from "../ui/TextLink";
 
 const OWN = "__own__";
 
 /** The questions a task stopped on. The agent's recommendation is filled
  * in, so sending as it is accepts all of them. */
-export function QuestionsPanel({ task, questions, onDone }: { task: Task; questions: Question[]; onDone(): void }) {
+export function QuestionsPanel({ task, questions, onShowAnswers, onDone }: { task: Task; questions: Question[]; onShowAnswers(): void; onDone(): void }) {
   const app = useApp();
   const open = questions.filter((question) => question.status === "open");
   const earlier = questions.filter((question) => question.status === "answered");
@@ -22,6 +23,7 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
   const [comment, setComment] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
+  const [noting, setNoting] = useState(false);
 
   const missing = open.filter((question) => choices[question.id] === OWN && (words[question.id] ?? "").trim() === "");
 
@@ -46,16 +48,18 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
         void send();
       }}
     >
-      <div>
-        <h1>The agent has {count(open.length, "question")}</h1>
-        <p className="muted">Its recommendation is selected. Send it as it is to go with the recommendations.</p>
-      </div>
       {open.map((question) => (
         <fieldset key={question.id} className="question">
           <legend>
-            <span className="muted">{question.id}</span> · {question.question}
+            {open.length > 1 && <span className="muted">{question.id} · </span>}
+            {question.question}
           </legend>
-          {question.context && <p className="muted">{question.context}</p>}
+          {question.context && (
+            <details>
+              <summary>Agent's full context</summary>
+              <p className="muted">{question.context}</p>
+            </details>
+          )}
           {question.options.map((option) => (
             <label key={option.key} className={`choice${choices[question.id] === option.key ? " chosen" : ""}`}>
               <input
@@ -65,7 +69,7 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
                 onChange={() => setChoices({ ...choices, [question.id]: option.key })}
               />
               <span>
-                <span className="strong">{option.key})</span> {option.text}
+                {option.text}
                 {option.key === question.recommendation && <span className="muted"> · recommended</span>}
               </span>
             </label>
@@ -102,41 +106,29 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
           )}
         </fieldset>
       ))}
-      <div className="field divided">
-        <label htmlFor="answer-comment" className="strong">
-          Anything else for the agent? (optional)
-        </label>
-        <ImageDrop images={images} onAdd={(added) => setImages([...images, ...added])} onRemove={(removed) => setImages(images.filter((image) => image !== removed))} disabled={sending}>
-          <textarea id="answer-comment" className="input" rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
-        </ImageDrop>
-      </div>
+      {noting && (
+        <div className="field">
+          <label htmlFor="answer-comment" className="strong">
+            Anything else for the agent? (optional)
+          </label>
+          <ImageDrop images={images} onAdd={(added) => setImages([...images, ...added])} onRemove={(removed) => setImages(images.filter((image) => image !== removed))} disabled={sending}>
+            <textarea id="answer-comment" className="input" rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
+          </ImageDrop>
+        </div>
+      )}
       <div className="actions center">
         <button type="submit" className="button primary large" disabled={sending || missing.length > 0}>
-          {sending ? "Sending…" : `Send answers, resume ${phaseLabel(task.phase).toLowerCase()}`}
+          {sending ? "Sending…" : `Send ${open.length === 1 ? "answer" : "answers"}, resume ${phaseLabel(task.phase).toLowerCase()}`}
         </button>
-        <span className="muted">
-          {missing.length > 0
-            ? `Write your own answer for ${missing.map((question) => question.id).join(", ")}, or pick an option.`
-            : "A fresh agent starts with your answers."}
-        </span>
+        {!noting && (
+          <button type="button" className="button" onClick={() => setNoting(true)}>
+            Add a note or image
+          </button>
+        )}
+        {missing.length > 0 && <span className="muted">Write your own answer for {missing.map((question) => question.id).join(", ")}, or pick an option.</span>}
+        <span className="grow" />
+        {earlier.length > 0 && <TextLink onClick={onShowAnswers}>{count(earlier.length, "earlier answer")}</TextLink>}
       </div>
-      {earlier.length > 0 && (
-        <section className="field divided">
-          <h2>Answered earlier · {earlier.length}</h2>
-          <ul className="rows">
-            {earlier.map((question) => (
-              <li key={question.id}>
-                <span className="when muted">{question.id}</span>
-                <span className="grow">
-                  {question.question}
-                  <br />
-                  <span className="strong">{question.options.find((option) => option.key === question.answer)?.text ?? question.answer}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import type { UserEvent } from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { boardTask, theFake } from "../test-support/fake-board";
@@ -43,9 +43,8 @@ it("should say the agent at work is stopped", async () => {
 
 it("should name the task by its title in the subtitle", async () => {
   theFake().setTitle("todo-cli", "archive-done-todos", "Archive done todos");
-  const user = await renderApp();
-
-  const dialog = await askToCancel(user, "Archive done todos");
+  renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => undefined} />);
+  const dialog = screen.getByRole("dialog", { name: "Cancel this task?" });
 
   expect(dialog).toHaveTextContent("Archive done todos · in Backlog");
 });
@@ -62,22 +61,26 @@ it("should say what cancelling a task with a pull request does", async () => {
   ]);
 });
 
-it("should cancel a backlog task naming no branch", async () => {
-  const user = await renderApp();
-  const dialog = await askToCancel(user, "Move finished todos out of the main list into an archive file.");
+it("should cancel a task with no worktree naming no branch", async () => {
+  renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => undefined} />);
+  const dialog = screen.getByRole("dialog", { name: "Cancel this task?" });
 
   expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
     "It has no worktree yet, so nothing is removed.",
     "It has no pull request to close.",
   ]);
-  await user.click(within(dialog).getByRole("button", { name: "Cancel task" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancel task" }));
 
-  expect(await screen.findByRole("status")).toHaveTextContent(/^Cancelled\.$/);
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(
-    await within(screen.getByRole("region", { name: "Done today" })).findByRole("button", { name: /^#\d+ Move finished todos out of the main list into an archive file\.$/ }),
-  ).toBeInTheDocument();
-  expect((await boardTask("archive-done-todos")).phase).toEqual("cancelled");
+  await waitFor(async () => expect((await boardTask("archive-done-todos")).phase).toEqual("cancelled"));
+});
+
+it("should say a task with no branch is cancelled and close", async () => {
+  let closed = false;
+  const { asked } = renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => (closed = true)} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Cancel task" }));
+
+  await waitFor(() => expect([asked.notices, closed]).toEqual([["Cancelled."], true]));
 });
 
 it("should ask before discarding uncommitted work", async () => {
@@ -148,11 +151,9 @@ it("should say in the dialog if the system fails to open the worktree", async ()
 });
 
 it("should offer no worktree to open if the task has none", async () => {
-  const user = await renderApp();
+  renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => undefined} />);
 
-  const dialog = await askToCancel(user, "Move finished todos out of the main list into an archive file.");
-
-  expect(within(dialog).queryByRole("button", { name: "Open worktree" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Open worktree" })).not.toBeInTheDocument();
 });
 
 async function askToCancel(user: UserEvent, description: string): Promise<HTMLElement> {

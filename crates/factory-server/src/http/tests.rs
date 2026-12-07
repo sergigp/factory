@@ -15,6 +15,10 @@ use factory_core::api::Api;
 use factory_core::api::error::ApiError;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
+use factory_core::domain::attachment::attachment::Attachment;
+use factory_core::domain::attachment::attachment_name::AttachmentName;
+use factory_core::domain::attachment::image_bytes::ImageBytes;
+use factory_core::domain::attachment::media_type::MediaType;
 use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
 use factory_core::domain::task::outcome::Outcome;
@@ -1247,6 +1251,58 @@ fn it_should_attach_an_image_sent_as_its_bytes() {
     assert_eq!(response, (200, attached_view(&dir, "01-screenshot.png", 4)));
     assert_eq!(stored_image(&dir, "01-screenshot.png"), image(4));
     assert_eq!(next(&mut events, 1), vec![event(EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_detach_an_image_by_its_name() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    attachment_repository(&dir)
+        .insert(
+            &slug(),
+            &Attachment {
+                name: AttachmentName::numbered(1, "screenshot.png", MediaType::Png),
+                bytes: 4,
+            },
+            &ImageBytes::new(image(4)).unwrap(),
+        )
+        .unwrap();
+    let server = serve(api(&dir));
+    let mut events = listen(&server);
+
+    let response = remove_image(&server, &dir, "01-screenshot.png");
+
+    assert_eq!(response, (200, attached_view(&dir, "01-screenshot.png", 4)));
+    assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
+    assert_eq!(next(&mut events, 1), vec![event(EventKind::Changed)]);
+}
+
+#[test]
+fn it_should_fail_to_detach_past_the_backlog() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[Task {
+            phase: Phase::Planning,
+            ..some_task()
+        }],
+    );
+    let server = serve(api(&dir));
+
+    let response: (u16, ApiError) = remove_image(&server, &dir, "01-screenshot.png");
+
+    assert_eq!(
+        response,
+        (
+            409,
+            ApiError::new(
+                "illegal-move",
+                "cannot remove images from a task in planning"
+            )
+        )
+    );
 }
 
 #[test]
@@ -3398,6 +3454,15 @@ fn upload<T: DeserializeOwned>(
 /// An image of `size` bytes.
 fn image(size: usize) -> Vec<u8> {
     vec![0x89; size]
+}
+
+fn remove_image<T: DeserializeOwned>(
+    server: &RunningServer,
+    dir: &TestFactoryDir,
+    name: &str,
+) -> (u16, T) {
+    let path = format!("/projects/-/tasks/add-due-dates/attachments/{name}");
+    answer(with(ureq::delete(&url(server, &path)), &here(dir)).call())
 }
 
 fn attached_view(dir: &TestFactoryDir, name: &str, bytes: u64) -> AttachmentView {

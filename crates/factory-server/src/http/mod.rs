@@ -136,7 +136,7 @@ pub fn router(
         )
         .route(
             &format!("{task}/attachments/{{name}}"),
-            get(tasks::attachment),
+            get(tasks::attachment).delete(tasks::detach),
         )
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)

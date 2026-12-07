@@ -25,11 +25,10 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   await expect(usage).toContainText('45%')
   await expect(page.getByRole('banner')).not.toContainText('Claude usage')
 
-  // The task's plan reads proposal, design, then the task list with its progress.
+  // The task's documents list the plan as proposal, design, then the task list with its progress.
   await running.getByRole('button', { name: 'Add due dates' }).click()
-  await page.getByRole('tab', { name: 'Plan' }).click()
-  const plan = page.getByRole('tabpanel', { name: 'Plan' })
-  await expect(plan.getByRole('tab')).toHaveText(['proposal.md', 'design.md', 'tasks.md · 1/3'])
+  const documents = page.getByRole('navigation', { name: 'Documents' })
+  await expect(documents.getByRole('button', { name: /^(Proposal|Design|Tasks)/ })).toHaveText(['Proposal', 'Design', /^Tasks\s*1 of 3$/])
 
   // Released, the agent ticks the rest and the task leaves building.
   factory.release('building')

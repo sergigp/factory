@@ -1,0 +1,116 @@
+import type { PlanFile, TaskDetail, TimelineEntry } from "../api/factory";
+import { count, needWaitsOnYou, type Need } from "../board/task-text";
+import type { ActivityItem } from "./activity";
+import { planFileName, planFilesInOrder, taskListProgress } from "./plan-files";
+import { numberOf } from "./pull-request-facts";
+import { dollars, phaseUsage } from "./usage";
+
+export type TaskDocument =
+  | "request"
+  | "proposal"
+  | "design"
+  | "specs"
+  | "tasks"
+  | "questions"
+  | "findings"
+  | "checks"
+  | "changes"
+  | "pull-request"
+  | "usage"
+  | "sessions"
+  | "activity";
+
+export type DocumentGroup = "Request" | "Plan" | "Decisions" | "Proof" | "Usage" | "Agents";
+
+export type GateRound = Extract<TimelineEntry, { kind: "gate" }>;
+
+/** One row of the list "Documents": its label, its count or state, and the count's tone. */
+export interface DocumentRow {
+  readonly id: TaskDocument;
+  readonly group: DocumentGroup;
+  readonly label: string;
+  readonly count: string | undefined;
+  readonly tone: "human" | "running" | "failure" | "muted" | undefined;
+}
+
+/** The plan files with a document of their own. */
+export const OWN_PLAN_FILES = ["proposal.md", "design.md", "tasks.md"];
+
+/** The documents the task has, in list order, each with its count; `gates` are the timeline's gate rounds, undefined while unread. */
+export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[], gates: readonly GateRound[] | undefined): DocumentRow[] {
+  const { task, plan_files: files, questions, findings, sessions, attachments } = detail;
+  const named = (name: string) => files.find((file) => planFileName(file.path, task.plan) === name);
+  const row = (id: TaskDocument, group: DocumentGroup, label: string, said?: string, tone?: DocumentRow["tone"]): DocumentRow => ({ id, group, label, count: said, tone });
+
+  const planRows = () => {
+    const list = named("tasks.md");
+    const progress = list ? taskListProgress(list.markdown) : undefined;
+    const specs = specFiles(files, task.plan);
+    return [
+      named("proposal.md") && row("proposal", "Plan", "Proposal"),
+      named("design.md") && row("design", "Plan", "Design"),
+      specs.length > 0 && row("specs", "Plan", "Specs", String(specs.length)),
+      list && row("tasks", "Plan", "Tasks", progress && `${progress.done} of ${progress.total}`, progress && progress.done === progress.total ? "running" : undefined),
+    ];
+  };
+  const questionsRow = () => {
+    const open = questions.filter((question) => question.status === "open").length;
+    return open > 0
+      ? row("questions", "Decisions", "Questions", `${open} open · ${questions.length}`, "human")
+      : row("questions", "Decisions", "Questions", `${questions.length} answered`);
+  };
+  const findingsRow = () => {
+    const waiting = findings.filter((finding) => finding.status === "needs-decision").length;
+    if (waiting > 0) {
+      return row("findings", "Decisions", "Findings", `${findings.length} · ${waiting} to decide`, "human");
+    }
+    return row("findings", "Decisions", "Findings", `${findings.length} · ${task.phase === "verification" ? "live" : "all decided"}`);
+  };
+  const checksRow = () => {
+    const latest = gates?.[gates.length - 1];
+    if (latest === undefined) {
+      return row("checks", "Proof", "Checks", gates && "not run yet", "muted");
+    }
+    return latest.passed
+      ? row("checks", "Proof", "Checks", "passed")
+      : row("checks", "Proof", "Checks", `${latest.checks.filter((check) => !check.passed).length} failing`, "failure");
+  };
+  const usageRow = () => {
+    const rows = phaseUsage(sessions);
+    const total = rows[rows.length - 1];
+    return total && row("usage", "Usage", "Cost and tokens", `${dollars(total.costUsd)}${total.withoutCost > 0 ? "+" : ""}`);
+  };
+
+  return [
+    row("request", "Request", "Your request", attachments.length > 0 ? count(attachments.length, "image") : undefined),
+    ...planRows(),
+    questions.length > 0 && questionsRow(),
+    findings.length > 0 && findingsRow(),
+    task.worktree !== null && checksRow(),
+    task.changes && row("changes", "Proof", "Changes", count(task.changes.files, "file")),
+    task.pull_request_url !== null && row("pull-request", "Proof", "Pull request", numberOf(task.pull_request_url)),
+    usageRow(),
+    row("sessions", "Agents", "Sessions and logs", String(sessions.length)),
+    activity.length > 0 && row("activity", "Agents", "Activity"),
+  ].filter((candidate): candidate is DocumentRow => Boolean(candidate));
+}
+
+/** Proposal (else the first plan document) when the need is "plan" and the task has one; "request" otherwise. */
+export function openingDocument(need: Need, rows: readonly DocumentRow[]): TaskDocument {
+  return (need === "plan" ? rows.find((row) => row.group === "Plan")?.id : undefined) ?? "request";
+}
+
+/** The document after the task was read again: the opening one when the need changed to one that waits on
+ * the human other than "agent-idle" (it shows for a moment between two sessions), "request" when `selected`
+ * is gone, `selected` otherwise. */
+export function documentAfterUpdate(selected: TaskDocument, before: Need, after: Need, rows: readonly DocumentRow[]): TaskDocument {
+  if (after !== before && after !== "agent-idle" && needWaitsOnYou(after)) {
+    return openingDocument(after, rows);
+  }
+  return rows.some((row) => row.id === selected) ? selected : "request";
+}
+
+/** Plan files but proposal.md, design.md and tasks.md, in path order. */
+export function specFiles(files: readonly PlanFile[], folder: string | null): PlanFile[] {
+  return planFilesInOrder([...files], folder).filter((file) => !OWN_PLAN_FILES.includes(planFileName(file.path, folder)));
+}

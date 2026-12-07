@@ -383,7 +383,7 @@ it("should close without adding anything", async () => {
   await user.click(screen.getByRole("button", { name: "Cancel" }));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(within(screen.getByRole("region", { name: "Not started" })).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(screen.getByRole("region", { name: "Not started" })).getAllByRole("listitem")).toHaveLength(3);
 });
 
 it("should close on Escape", async () => {

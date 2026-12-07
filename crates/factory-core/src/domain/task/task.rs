@@ -679,6 +679,12 @@ impl Task {
         }
     }
 
+    /// Ok in the backlog; else `IllegalMove { action: "remove images
+    /// from", phase }`.
+    pub fn ensure_detachable(&self) -> Result<(), TaskError> {
+        self.ensure_phase(Phase::Backlog, "remove images from")
+    }
+
     /// Ok while the task waits on a human; else `IllegalMove { action:
     /// "attach images to", phase }`.
     pub fn ensure_attachable(&self) -> Result<(), TaskError> {
@@ -987,6 +993,18 @@ fn report_command(slug: &TaskSlug, phase: Phase, outcome: Outcome) -> String {
 mod tests {
     use super::*;
     use crate::test_support::{now, task_in};
+
+    #[test]
+    fn it_should_allow_detaching_only_in_the_backlog() {
+        assert!(task_in(Phase::Backlog).ensure_detachable().is_ok());
+        assert!(matches!(
+            task_in(Phase::Planning).ensure_detachable(),
+            Err(TaskError::IllegalMove {
+                action: "remove images from",
+                phase: Phase::Planning
+            })
+        ));
+    }
 
     #[test]
     fn it_should_end_at_the_latest_move_into_closed_or_cancelled() {

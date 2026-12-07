@@ -6,22 +6,24 @@ import { useObjectUrl } from "../app/useObjectUrl";
 import { messageOf } from "../app/useBoard";
 import { Dialog } from "../dialogs/Dialog";
 
-/** The task's images beside it; each opens at full size in a dialog. */
-export function TaskImages({ slug, attachments }: { slug: string; attachments: Attachment[] }) {
+/** The task's images; each opens at full size in a dialog, and with `onRemove` offers to remove it. */
+export function TaskImages({ slug, attachments, onRemove }: { slug: string; attachments: Attachment[]; onRemove?(name: string): void }) {
   if (attachments.length === 0) {
     return null;
   }
   return (
-    <section className="field">
-      <h2 className="label">Images</h2>
-      <ul className="thumbnails" aria-label="Images">
-        {attachments.map((attachment) => (
-          <li key={attachment.name}>
-            <TaskImage slug={slug} name={attachment.name} />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul className="thumbnails" aria-label="Images">
+      {attachments.map((attachment) => (
+        <li key={attachment.name}>
+          <TaskImage slug={slug} name={attachment.name} />
+          {onRemove && (
+            <button type="button" className="remove" aria-label={`Remove ${attachment.name}`} onClick={() => onRemove(attachment.name)}>
+              ×
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

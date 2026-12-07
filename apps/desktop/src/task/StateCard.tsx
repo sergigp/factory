@@ -1,0 +1,47 @@
+import type { Readiness, TaskDetail } from "../api/factory";
+import type { Autosave } from "../app/useAutosave";
+import type { Need, QueueEntry } from "../board/task-text";
+import { AgentRunningCard } from "./AgentRunningCard";
+import { NeedsYouCard } from "./NeedsYouCard";
+import { NotStartedCard } from "./NotStartedCard";
+import { StandingCard } from "./StandingCard";
+import type { TaskDocument } from "./task-documents";
+
+/** The one card on top of a task, chosen by what it needs. */
+export function StateCard({
+  detail,
+  readiness,
+  queued,
+  need,
+  request,
+  onShowDocument,
+  onDone,
+}: {
+  detail: TaskDetail;
+  readiness: Readiness;
+  queued: QueueEntry | null;
+  need: Need;
+  request: Autosave | undefined;
+  onShowDocument(document: TaskDocument): void;
+  onDone(): void;
+}) {
+  const standing = <StandingCard task={detail.task} readiness={readiness} queued={queued} need={need} />;
+  if (detail.task.archived === true) {
+    return standing;
+  }
+  switch (need) {
+    case "questions":
+    case "findings":
+    case "plan-gap":
+    case "blocked":
+    case "plan":
+    case "approve":
+      return <NeedsYouCard detail={detail} need={need} onShowDocument={onShowDocument} onDone={onDone} />;
+    case "agent":
+      return <AgentRunningCard task={detail.task} findings={detail.findings} />;
+    case "start":
+      return <NotStartedCard task={detail.task} readiness={readiness} request={request} />;
+    default:
+      return standing;
+  }
+}

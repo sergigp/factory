@@ -33,13 +33,14 @@ test('images added with a task, an answer and feedback reach its agent and its p
   // The planner asks; the answer goes with an image.
   const waiting = page.getByRole('region', { name: 'Needs you' })
   await waiting.getByRole('button', { name: 'Answer 1 question' }).click()
+  await page.getByRole('button', { name: 'Add a note or image' }).click()
   await page.getByLabel('Add images').setInputFiles(png('mockup.png'))
-  await page.getByRole('button', { name: 'Send answers, resume planning' }).click()
+  await page.getByRole('button', { name: 'Send answer, resume planning' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Answers sent. An agent resumed planning.' })).toBeVisible()
 
   // The plan lists both images.
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  const plan = page.getByRole('tabpanel', { name: 'Plan' })
+  const plan = page.getByRole('article', { name: 'Proposal' })
   await expect(plan.getByRole('heading', { name: 'Images' })).toBeVisible()
   await expect(plan.getByText('01-screenshot.png')).toBeVisible()
   await expect(plan.getByText('02-mockup.png')).toBeVisible()
@@ -50,10 +51,11 @@ test('images added with a task, an answer and feedback reach its agent and its p
   await page.getByRole('button', { name: 'Send feedback, plan again' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Feedback sent. The task is back in Planning.' })).toBeVisible()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
-  await expect(page.getByRole('tabpanel', { name: 'Plan' }).getByText('03-colours.png')).toBeVisible()
+  await expect(plan.getByText('03-colours.png')).toBeVisible()
 
-  // The task's side shows them, and each opens at full size.
-  const images = page.getByRole('complementary').getByRole('list', { name: 'Images', exact: true })
+  // The request shows them, and each opens at full size.
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: 'Your request 3 images' }).click()
+  const images = page.getByRole('article', { name: 'Your request' }).getByRole('list', { name: 'Images', exact: true })
   for (const name of ['01-screenshot.png', '02-mockup.png', '03-colours.png']) {
     await expect(images.getByRole('button', { name: `Open ${name}` })).toBeVisible()
   }

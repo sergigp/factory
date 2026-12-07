@@ -16,7 +16,7 @@ it("should show the first project's board once loaded", async () => {
   expect(screen.getByText("Loading…")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "todo-cli" })).toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Needs you" })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByText(/need you$/)).toHaveTextContent("6 need you"));
+  await waitFor(() => expect(screen.getByText(/need you$/)).toHaveTextContent("8 need you"));
 });
 
 it("should fail to show the board if the factory cannot be reached, with the settings at hand", async () => {
@@ -159,7 +159,7 @@ it("should update the board when a task changes", async () => {
 
   await theFake().plan("todo-cli", "archive-done-todos");
 
-  await waitFor(() => expect(within(notStarted()).getAllByRole("listitem")).toHaveLength(1));
+  await waitFor(() => expect(within(notStarted()).getAllByRole("listitem")).toHaveLength(2));
   expect((await boardTask("archive-done-todos")).phase).toEqual("planning");
 });
 

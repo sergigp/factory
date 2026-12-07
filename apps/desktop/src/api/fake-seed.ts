@@ -1,4 +1,4 @@
-import type { Finding, HistoryEntry, Phase, PlanFile, Question, Task } from "./factory";
+import type { Comment, Finding, HistoryEntry, Phase, PlanFile, Question, Task } from "./factory";
 import { settle, type FakeTask } from "./fake-task";
 
 export interface FakeProject {
@@ -275,6 +275,91 @@ export function seedProjects(now: Date): FakeProject[] {
     worked(pullRequestClosed("rewrite-in-go", "Rewrite the tool in Go.", "https://github.com/sample/todo-cli/pull/27", days(45)), ["planning", 1200, 8], ["building", 9000, 40]),
     cancelledAt("encrypted-storage", "Keep the todo file encrypted.", days(75)),
     worked(merged("first-release", "Prepare the first release.", "https://github.com/sample/todo-cli/pull/12", days(400)), ["building", 19800, 58]),
+    // One task for each state of the task screen the ones above do not show.
+    seeded(
+      { slug: "share-a-list", title: "Share a list", description: "## Why\n\nA list should be shareable with someone else.\n\n- A `share` command\n- A read-only copy", phase: "backlog", updated_at: days(1) },
+      { attachments: ["01-sketch.png", "02-flow.png"].map((name) => ({ name, media_type: "image/png", bytes: PIXEL.length, path: `~/.factory/tasks/share-a-list/attachments/${name}` })), images: { "01-sketch.png": pixel(), "02-flow.png": pixel() } },
+    ),
+    seeded(
+      {
+        slug: "recurring-todos",
+        description: "Repeat a todo every day, week or month.",
+        phase: "planning",
+        blocked: "plan gap: the plan does not say what happens to a missed repeat",
+        plan_gap: { from: "building", reason: "The plan does not say what happens to a missed repeat." },
+        plan: "openspec/changes/recurring-todos",
+        updated_at: ago(22),
+      },
+      {
+        asked: true,
+        plan_files: planOf("recurring-todos", "Some todos come back.", [["Repeat value object", true], ["Next occurrence", false]]),
+        history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(50), "approved", "ready-to-build", "building"), entry(ago(22), "plan-gap", "building", "planning", "the plan does not say what happens to a missed repeat")],
+      },
+    ),
+    {
+      ...worked(
+        seeded(
+          {
+            slug: "tag-todos",
+            description: "Tag a todo and list by tag.",
+            phase: "review",
+            plan: "openspec/changes/tag-todos",
+            pull_request_url: "https://github.com/sample/todo-cli/pull/48",
+            waiting_for: "checks",
+            pull_request_status: { state: "open", review: "none", up_to_date: true, checks: [{ name: "tests", result: "passed" }, { name: "ci green", result: "failed" }] },
+            changes: { files: 14, insertions: 220, deletions: 31 },
+            updated_at: ago(35),
+          },
+          {
+            asked: true,
+            audited: true,
+            plan_files: planOf("tag-todos", "Todos group by topic.", [["Tag value object", true], ["list --tag", true]]),
+            history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(300), "started", "backlog", "planning"), entry(ago(240), "approved", "ready-to-build", "building"), entry(ago(120), "done", "building", "verification"), entry(ago(60), "done", "verification", "publishing"), entry(ago(35), "done", "publishing", "review", "pull request open")],
+          },
+        ),
+        ["planning", 900, 3.2],
+        ["building", 5400, 22.4],
+        ["verification", 1500, 6.1],
+        ["publishing", 480, 1.9],
+      ),
+    },
+    worked(
+      seeded(
+        {
+          slug: "archive-by-month",
+          description: "Group the archived todos by month.",
+          phase: "publishing",
+          blocked: "publishing has a question",
+          plan: "openspec/changes/archive-by-month",
+          changes: { files: 3, insertions: 48, deletions: 5 },
+          updated_at: ago(18),
+        },
+        {
+          asked: true,
+          audited: true,
+          plan_files: planOf("archive-by-month", "Old todos are found by when they were done.", [["Month heading", true]]),
+          history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(60), "done", "verification", "publishing"), entry(ago(18), "needs-human", "publishing", "publishing", "publishing has a question")],
+          questions: [
+            { id: "Q1", phase: "planning", question: "Which date groups a todo?", context: null, options: [{ key: "a", text: "The day it was done." }], recommendation: "a", status: "answered", answer: "a" },
+            {
+              id: "Q2",
+              phase: "publishing",
+              question: "CI fails because the change is not archived. How do we finish?",
+              context: "Publishing may not archive the change itself.",
+              options: [
+                { key: "a", text: "You archive it by hand." },
+                { key: "b", text: "Publishing runs again." },
+              ],
+              recommendation: "a",
+              status: "open",
+              answer: null,
+            },
+          ],
+        },
+      ),
+      ["planning", 600, 2.1],
+      ["building", 1800, 7.4],
+    ),
   ];
 
   const yarrtube: FakeTask[] = [
@@ -304,6 +389,25 @@ export function seedProjects(now: Date): FakeProject[] {
     { name: "dotfiles", repository: "~/dotfiles", tasks: [] },
   ];
 }
+
+/** The review comments of the sample's pull requests. */
+export function seedComments(): { project: string; slug: string; said: readonly Comment[] }[] {
+  const at = new Date(0).toISOString();
+  return [
+    {
+      project: "todo-cli",
+      slug: "tag-todos",
+      said: [
+        { id: "C1", kind: "inline", author: "alex", bot: false, path: "src/cli/list.rs", line: 12, body: "Should the tag filter ignore case?", created_at: at },
+        { id: "C2", kind: "conversation", author: "ci-bot", bot: true, body: "The job `ci green` failed.", created_at: at },
+      ],
+    },
+  ];
+}
+
+/** A one-pixel PNG, the bytes of the sample's images. */
+const PIXEL = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (char) => char.charCodeAt(0));
+const pixel = () => new Blob([PIXEL], { type: "image/png" });
 
 const configQuestions: Question[] = [
   {

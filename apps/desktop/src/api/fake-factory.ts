@@ -1,6 +1,6 @@
 import { planFileName, taskListProgress } from "../task/plan-files";
 import { type Attachment, type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task } from "./factory";
-import { seedProjects, type FakeProject } from "./fake-seed";
+import { seedComments, seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
 
@@ -202,6 +202,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     refusals.clear();
     readiness.clear();
     projects = seedProjects(now());
+    seedComments().forEach(({ project, slug, said }) => comments.set(JSON.stringify([project, slug]), said));
     projects.forEach((project) =>
       project.tasks.filter((task) => task.task.agent_running).forEach((task) => drive(project.name, task.task.slug)),
     );
@@ -225,7 +226,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     task: (project, slug) =>
       answerLater("task", () => {
         const fake = find(project, slug);
-        return { ...fake, task: { ...fake.task, archived: fakeTask.isArchived(fake, now()) } };
+        return { ...fake, task: { ...fake.task, plan_progress: buildProgress(fake), archived: fakeTask.isArchived(fake, now()) } };
       }),
     add: (project, description, slug) =>
       answerLater("add", () => {
@@ -258,6 +259,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         const { attachments } = find(project, slug);
         return attachments[attachments.length - 1] as Attachment;
       }),
+    detach: (project, slug, name) => answerLater("detach", () => change(project, slug, (task) => fakeTask.detach(task, name))),
     attachment: (project, slug, name) =>
       answerLater("attachment", () => {
         const image = find(project, slug).images[name];

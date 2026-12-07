@@ -10,7 +10,7 @@ import { LogDialog } from "./LogDialog";
 it("should show the transcript of a session log", async () => {
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");
-  await user.click(screen.getByRole("tab", { name: "Activity" }));
+  await user.click(screen.getByRole("button", { name: "Activity" }));
 
   await user.click(screen.getAllByRole("button", { name: "Open log" })[0]!);
   const dialog = screen.getByRole("dialog", { name: "Agent session" });
@@ -124,7 +124,7 @@ it("should keep what was read when following fails", async () => {
 it("should close", async () => {
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");
-  await user.click(screen.getByRole("tab", { name: "Activity" }));
+  await user.click(screen.getByRole("button", { name: "Activity" }));
   await user.click(screen.getAllByRole("button", { name: "Open log" })[0]!);
 
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));

@@ -30,7 +30,8 @@ test('the board shows a task by the title the agent made', async ({ page, factor
 
   await backlog.getByRole('button', { name: '#1 Due dates and overdue filter' }).click()
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible()
-  await expect(page.getByText(DESCRIPTION, { exact: true }).and(page.locator('p'))).toBeVisible()
+  const request = page.getByRole('article', { name: 'Your request' })
+  await expect(request.getByText(DESCRIPTION, { exact: true }).and(page.locator('p'))).toBeVisible()
 })
 
 test('editing a backlog task gives it a new title', async ({ page, factory }) => {
@@ -46,11 +47,13 @@ test('editing a backlog task gives it a new title', async ({ page, factory }) =>
 
   factory.scriptTitle('Due dates and overdue filter')
   await backlog.getByRole('button', { name: '#1 Due dates', exact: true }).click()
-  await page.getByRole('button', { name: 'Edit description' }).click()
-  await page.getByLabel('Description').fill(edited)
-  await page.getByRole('button', { name: 'Save description' }).click()
+  const request = page.getByRole('article', { name: 'Your request' })
+  await request.getByRole('button', { name: 'Edit' }).click()
+  await request.getByRole('textbox', { name: 'Markdown' }).fill(edited)
+  await expect(request.getByRole('status')).toHaveText('● Saved')
+  await request.getByRole('button', { name: 'Read' }).click()
 
-  await expect(page.getByText(edited, { exact: true }).and(page.locator('p'))).toBeVisible()
+  await expect(request.getByText(edited, { exact: true }).and(page.locator('p'))).toBeVisible()
   await expect(page.getByRole('list', { name: 'Latest activity' }).getByText('You edited the description.')).toBeVisible()
   await page.getByRole('button', { name: 'Board' }).click()
   await expect(backlog.getByRole('button', { name: '#1 Due dates and overdue filter' })).toBeVisible()

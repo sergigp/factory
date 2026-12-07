@@ -413,6 +413,8 @@ export interface Factory {
   remove(project: string, slug: string): Promise<void>;
   /** Attaches an image to a task that waits on a human; answers what the factory stored. */
   attach(project: string, slug: string, image: File): Promise<Attachment>;
+  /** Removes an image of a backlog task. */
+  detach(project: string, slug: string, name: string): Promise<void>;
   /** The bytes of one of the task's images. */
   attachment(project: string, slug: string, name: string): Promise<Blob>;
   /** Starts the agent of a task now, as `factory run <task>` does, without

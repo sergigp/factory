@@ -121,6 +121,9 @@ export function createHttpFactory(
       }
       return (await response.json()) as Attachment;
     },
+    detach: async (project, slug, name) => {
+      await ask("DELETE", ofTask(project, slug, `/attachments/${encodeURIComponent(name)}`));
+    },
     attachment: (project, slug, name) =>
       withinDeadline(address, async (signal) => {
         const response = await reachWith(address, send, ofTask(project, slug, `/attachments/${encodeURIComponent(name)}`), {
