@@ -1619,6 +1619,34 @@ fn it_should_answer_the_board_with_task_costs() {
 }
 
 #[test]
+fn it_should_answer_task_costs_in_dollars() {
+    let dir = TestFactoryDir::new();
+    let task = Task {
+        usage: Some(TaskUsage {
+            planning: PhaseUsage {
+                cost_micros: 1_040_000,
+                seconds: 60,
+            },
+            building: PhaseUsage {
+                cost_micros: 8_360_000,
+                seconds: 600,
+            },
+            ..TaskUsage::default()
+        }),
+        ..first_task()
+    };
+    task_repository(&dir, &[task]);
+    let server = serve(api(&dir));
+
+    let (status, tasks) = get::<serde_json::Value>(&server, "/projects/-/tasks", &here(&dir));
+
+    assert_eq!(
+        (status, tasks[0]["cost_usd"].clone()),
+        (200, serde_json::json!(9.4))
+    );
+}
+
+#[test]
 fn it_should_answer_no_cost_for_a_task_without_usage() {
     let dir = TestFactoryDir::new();
     task_repository(
