@@ -1,5 +1,4 @@
-import type { ActivityEntry, Phase } from "../api/factory";
-import { historySentence } from "./task-text";
+import type { ActivityEntry, HistoryDetails, Phase } from "../api/factory";
 
 export type ActivityFilter = "all" | "needs-you" | "phase-moves" | "failures";
 
@@ -38,44 +37,77 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
     case "history":
       return { ...base, what: historyWhat(entry, said) };
     case "session":
-      return { ...base, what: said("Agent started") };
+      return { ...base, what: said("agent started") };
     case "gate":
-      return { ...base, what: entry.passed ? said("Checks passed") : said("Checks failed", "failure") };
+      return { ...base, what: entry.passed ? said("checks passed") : said("checks failed", "failure") };
     case "run-failed":
-      return { ...base, what: said(`Run failed: ${entry.message}`, "failure") };
+      return { ...base, what: said("run failed", "failure") };
   }
 }
 
 type Said = (text: string, tone?: ActivityTone) => ActivityWhat;
+type HistoryTimelineEntry = Extract<ActivityEntry["entry"], { kind: "history" }>;
 
-/** What a history entry says in a row: never its note, but how many questions or findings wait, or where the task went. */
-function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>, said: Said): ActivityWhat {
-  switch (entry.event) {
-    case "needs-human":
-      return said(stoppedText(entry.note), "needs");
-    case "reported plan-gap":
-      return said("Found a gap in the plan", "needs");
-    case "plan-gap":
-      return said("Back for a gap in the plan");
-    case "round cap reached":
-      return said("Too many rounds: stopped for you", "needs");
-    case "gate failed":
-      return said("Checks failed", "failure");
-  }
+/** What a history entry says in a row, in a few words: never its note. */
+function historyWhat(entry: HistoryTimelineEntry, said: Said): ActivityWhat {
   if (entry.from !== entry.to) {
     return { kind: "move", from: entry.from, to: entry.to, note: moveNote(entry), tone: entry.event === "merge failed" ? "failure" : "plain" };
   }
-  if (entry.to === "closed") {
-    return said("Closed");
+  switch (entry.event) {
+    case "needs-human":
+      return said(waitingText(entry), "needs");
+    case "reported done":
+      return said("agent done");
+    case "reported plan-gap":
+      return said("plan gap", "needs");
+    case "round cap reached":
+      return said("too many rounds", "needs");
+    case "gate failed":
+      return said("checks failed", "failure");
+    case "agent stalled":
+      return said(stalledText(entry.details), "failure");
+    case "worktree missing":
+      return said("worktree missing", "failure");
+    case "answered":
+      return said("you answered");
+    case "decided":
+      return said("you decided");
+    case "route auto":
+      return said("auto-merge");
+    case "route human":
+      return said("needs a person");
+    case "pull request closed":
+      return said("PR closed");
   }
-  if (entry.to === "cancelled") {
-    return said("Cancelled");
+  const comment = /^comment \S+ (\S+)$/.exec(entry.event);
+  return said(comment === null ? entry.event : `comment ${comment[1]}`);
+}
+
+/** How a stalled agent ended. */
+function stalledText(details: HistoryDetails | null | undefined): string {
+  if (details?.kind !== "agent-stalled") {
+    return "agent stalled";
   }
-  return said(historySentence({ ...entry, note: null }).replace(/\.$/, ""), entry.event === "merge failed" ? "failure" : "plain");
+  switch (details.exit) {
+    case "failed":
+      return "agent crashed";
+    case "killed":
+      return "agent killed";
+    case "timed-out":
+      return "agent timed out";
+    case "ended":
+      return "agent stalled";
+  }
+}
+
+/** What a task stopped for you waits on: from its details, or else from its note. */
+function waitingText({ details, note }: HistoryTimelineEntry): string {
+  const on = details?.kind === "waiting" ? details.on : /^\d+ question\(s\)/.test(note ?? "") ? "questions" : /^\d+ finding\(s\) need a decision/.test(note ?? "") ? "findings" : "other";
+  return on === "other" ? "stopped for you" : `${on} for you`;
 }
 
 /** The short word after a move, when its event says one. */
-function moveNote({ event, to }: Extract<ActivityEntry["entry"], { kind: "history" }>): string | undefined {
+function moveNote({ event, to }: HistoryTimelineEntry): string | undefined {
   switch (event) {
     case "merged":
     case "merged outside":
@@ -96,21 +128,6 @@ function moveNote({ event, to }: Extract<ActivityEntry["entry"], { kind: "histor
     default:
       return undefined;
   }
-}
-
-/** "2 questions for you", "7 findings need your decision", or "Stopped for you". */
-function stoppedText(note: string | null): string {
-  const questions = /^(\d+) question\(s\)/.exec(note ?? "");
-  if (questions) {
-    const count = Number(questions[1]);
-    return `${count} ${count === 1 ? "question" : "questions"} for you`;
-  }
-  const findings = /^(\d+) finding\(s\) need a decision/.exec(note ?? "");
-  if (findings) {
-    const count = Number(findings[1]);
-    return count === 1 ? "1 finding needs your decision" : `${count} findings need your decision`;
-  }
-  return "Stopped for you";
 }
 
 export function matchesFilter(activity: ActivityEntry, filter: ActivityFilter): boolean {

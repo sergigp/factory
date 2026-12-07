@@ -59,7 +59,8 @@ it("should show the number and what happened without the title", async () => {
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Run failed: exit 1$/);
+  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Building run failed$/);
+  expect(texts()[0]).not.toContain("exit 1");
   expect(texts()[0]).not.toContain("Attachments");
 });
 
@@ -97,7 +98,7 @@ it("should show only failures if filtered by failures", async () => {
 
   expect([failures.getAttribute("aria-pressed"), screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")]).toEqual(["true", "false"]);
   expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /Checks failed|Run failed/.test(text))).toBe(true);
+  expect(texts().every((text) => /checks failed|run failed/.test(text))).toBe(true);
 });
 
 it("should show only what left a task waiting on you if filtered by needs you", async () => {
@@ -107,7 +108,7 @@ it("should show only what left a task waiting on you if filtered by needs you", 
   await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
 
   expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /Stopped for you|questions? for you|findings? needs? your decision|Planning → Ready to build|gap in the plan|Too many rounds/.test(text))).toBe(true);
+  expect(texts().every((text) => /stopped for you|questions for you|findings for you|Planning → Ready to build|plan gap|too many rounds/.test(text))).toBe(true);
 });
 
 it("should show only history entries if filtered by phase moves", async () => {
@@ -119,7 +120,7 @@ it("should show only history entries if filtered by phase moves", async () => {
 
   expect(texts().length).toBeGreaterThan(0);
   expect(texts().length).toBeLessThan(all.length);
-  expect(texts().some((text) => /Checks passed|Run failed|Agent started/.test(text))).toBe(false);
+  expect(texts().some((text) => /checks passed|run failed|agent started/.test(text))).toBe(false);
 });
 
 it("should load earlier activity", async () => {
@@ -254,7 +255,7 @@ it("should not show a long note in an activity row", async () => {
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/Found a gap in the plan$/);
+  expect(texts()[0]).toMatch(/Verification plan gap$/);
   expect(texts()[0]).not.toContain("retry rules");
 });
 
@@ -269,14 +270,15 @@ it("should show a phase move as two phase badges and its note", async () => {
   expect([row.queryByText("Verification")?.classList.contains("badge-verification"), row.queryByText("Publishing")?.classList.contains("badge-publishing")]).toEqual([true, true]);
 });
 
-it("should show other events as text without a phase badge", async () => {
-  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]);
+it("should show the phase badge before the words of a text row", async () => {
+  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "gate", at: "2026-12-04T12:41:00Z", phase: "verification", passed: true, checks: [] } }]);
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(within(feed()[0]!).getByText("Run failed: exit 1")).toBeInTheDocument();
-  expect(feed()[0]!.querySelector(".badge-phase")).toBeNull();
+  const row = within(feed()[0]!);
+  expect(texts()[0]).toMatch(/#14 Verification checks passed$/);
+  expect(row.getByText("Verification").classList.contains("badge-verification")).toBe(true);
 });
 
 it("should open the task of an activity row with the keyboard", async () => {

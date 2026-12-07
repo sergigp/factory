@@ -1,73 +1,110 @@
 import { expect, it } from "vitest";
-import type { ActivityEntry, Phase, TimelineEntry } from "../api/factory";
+import type { ActivityEntry, HistoryDetails, Phase, TimelineEntry } from "../api/factory";
 import { ACTIVITY_FILTERS, activityRow, earlierPageBefore, matchesFilter, type ActivityWhat } from "./activity-rows";
 
 const AT = "2026-12-04T12:41:00Z";
-const said = (text: string, tone = "plain", phase: unknown = expect.any(String)) => ({ kind: "text", phase, text, tone });
+const said = (phase: Phase, text: string, tone = "plain") => ({ kind: "text", phase, text, tone });
 const entry = (timeline: TimelineEntry, title: string | null = "Dark theme"): ActivityEntry => ({ task: "dark-theme", number: 12, title, entry: timeline });
-const history = (event: string, from: Phase, to: Phase, note: string | null = null): ActivityEntry =>
-  entry({ kind: "history", at: AT, phase: from, event, from, to, note });
+const history = (event: string, from: Phase, to: Phase, note: string | null = null, details: HistoryDetails | null = null): ActivityEntry =>
+  entry({ kind: "history", at: AT, phase: from, event, from, to, note, details });
+const inPhase = (event: string, phase: Phase, note: string | null = null, details: HistoryDetails | null = null) => activityRow(history(event, phase, phase, note, details)).what;
 
 it("should say a phase move as where the task went", () => {
   const row = { at: AT, number: 12, title: "Dark theme" };
 
   expect([
     activityRow(history("done", "planning", "ready-to-build", "checks passed")),
-    activityRow(history("answered", "planning", "planning", "Q1")),
-    activityRow(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: null, seconds: null, outcome: null, usage: null })),
-    activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] })),
-    activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] })),
-    activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })),
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, null)),
   ]).toEqual([
     { ...row, what: { kind: "move", from: "planning", to: "ready-to-build", note: "waits for you", tone: "plain" } },
-    { ...row, what: said("You answered") },
-    { ...row, what: said("Agent started") },
-    { ...row, what: said("Checks passed") },
-    { ...row, what: said("Checks failed", "failure") },
-    { ...row, what: said("Run failed: no playbook", "failure") },
-    { ...row, title: "dark-theme", what: said("Checks passed") },
+    { ...row, title: "dark-theme", what: said("building", "checks passed") },
   ]);
 });
 
 it("should say closed and cancelled moves as moves", () => {
-  const row = { at: AT, number: 12, title: "Dark theme" };
-
-  expect([activityRow(history("merged", "merging", "closed")), activityRow(history("closed", "closed", "closed")), activityRow(history("cancelled", "planning", "cancelled"))]).toEqual([
-    { ...row, what: { kind: "move", from: "merging", to: "closed", note: "merged", tone: "plain" } },
-    { ...row, what: said("Closed") },
-    { ...row, what: { kind: "move", from: "planning", to: "cancelled", note: "by you", tone: "plain" } },
+  expect([activityRow(history("merged", "merging", "closed")).what, inPhase("closed", "closed"), activityRow(history("cancelled", "planning", "cancelled")).what]).toEqual([
+    { kind: "move", from: "merging", to: "closed", note: "merged", tone: "plain" },
+    said("closed", "closed"),
+    { kind: "move", from: "planning", to: "cancelled", note: "by you", tone: "plain" },
   ]);
 });
 
-it("should say how many findings need a decision", () => {
-  const stopped = (note: string) => activityRow(history("needs-human", "verification", "verification", note)).what;
+it("should say a gate, a session and a failed run with their phase", () => {
+  expect([
+    activityRow(entry({ kind: "gate", at: AT, phase: "verification", passed: true, checks: [] })).what,
+    activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] })).what,
+    activityRow(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: null, seconds: 120, outcome: "done", usage: null })).what,
+    activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })).what,
+  ]).toEqual([said("verification", "checks passed"), said("building", "checks failed", "failure"), said("building", "agent started"), said("planning", "run failed", "failure")]);
+});
 
-  expect([stopped("7 finding(s) need a decision: factory finding list board-redesign"), stopped("1 finding(s) need a decision: factory finding list x")]).toEqual([
-    said("7 findings need your decision", "needs"),
-    said("1 finding needs your decision", "needs"),
+it("should say a reported outcome with its phase", () => {
+  expect([inPhase("reported done", "building", "all green"), inPhase("reported plan-gap", "verification", "x".repeat(900))]).toEqual([
+    said("building", "agent done"),
+    said("verification", "plan gap", "needs"),
   ]);
 });
 
-it("should say how many questions wait", () => {
-  const stopped = (note: string) => activityRow(history("needs-human", "planning", "planning", note)).what;
+it("should say how a stalled agent ended", () => {
+  const stalled = (exit: "ended" | "failed" | "killed" | "timed-out" | null) =>
+    inPhase("agent stalled", "building", "the agent exited with status 1 without reporting an outcome; its log is /x", exit === null ? null : { kind: "agent-stalled", exit });
 
-  expect([stopped("2 question(s): factory question list add-due-dates --open"), stopped("1 question(s): factory question list x --open")]).toEqual([
-    said("2 questions for you", "needs"),
-    said("1 question for you", "needs"),
+  expect([stalled("failed"), stalled("killed"), stalled("timed-out"), stalled("ended"), stalled(null)]).toEqual([
+    said("building", "agent crashed", "failure"),
+    said("building", "agent killed", "failure"),
+    said("building", "agent timed out", "failure"),
+    said("building", "agent stalled", "failure"),
+    said("building", "agent stalled", "failure"),
   ]);
 });
 
-it("should say stopped for you for another reason", () => {
-  expect(activityRow(history("needs-human", "planning", "planning", "the planner has questions")).what).toEqual(said("Stopped for you", "needs"));
+it("should say what a stop for you waits on", () => {
+  const stopped = (on: "questions" | "findings" | "other") => inPhase("needs-human", "publishing", "CI check 'lint' is red", { kind: "waiting", on });
+
+  expect([stopped("questions"), stopped("findings"), stopped("other")]).toEqual([
+    said("publishing", "questions for you", "needs"),
+    said("publishing", "findings for you", "needs"),
+    said("publishing", "stopped for you", "needs"),
+  ]);
 });
 
-it("should never carry a long note", () => {
-  const long = "x".repeat(900);
+it("should say what a stop for you waits on from its note when it has no details", () => {
+  expect([
+    inPhase("needs-human", "planning", "2 question(s): factory question list add-due-dates --open"),
+    inPhase("needs-human", "verification", "7 finding(s) need a decision: factory finding list board-redesign"),
+    inPhase("needs-human", "planning", "the planner has questions"),
+  ]).toEqual([said("planning", "questions for you", "needs"), said("verification", "findings for you", "needs"), said("planning", "stopped for you", "needs")]);
+});
 
-  expect([activityRow(history("reported plan-gap", "verification", "verification", long)).what, activityRow(history("round cap reached", "revise", "revise", long)).what]).toEqual([
-    said("Found a gap in the plan", "needs"),
-    said("Too many rounds: stopped for you", "needs"),
+it("should say other events in a few words", () => {
+  expect([
+    inPhase("route auto", "review"),
+    inPhase("route human", "review", "finding F7 needed a decision"),
+    inPhase("answered", "planning", "Q1=a"),
+    inPhase("decided", "verification", "F1=fix"),
+    inPhase("created", "backlog"),
+    inPhase("edited", "backlog"),
+    inPhase("rebased", "review", "onto main"),
+    inPhase("round cap reached", "revise", "x".repeat(900)),
+    inPhase("gate failed", "building", "test"),
+    inPhase("worktree missing", "building"),
+    inPhase("pull request closed", "review"),
+    inPhase("comment r12 done", "revise", "fixed"),
+    inPhase("something new", "review", "x"),
+  ]).toEqual([
+    said("review", "auto-merge"),
+    said("review", "needs a person"),
+    said("planning", "you answered"),
+    said("verification", "you decided"),
+    said("backlog", "created"),
+    said("backlog", "edited"),
+    said("review", "rebased"),
+    said("revise", "too many rounds", "needs"),
+    said("building", "checks failed", "failure"),
+    said("building", "worktree missing", "failure"),
+    said("review", "PR closed"),
+    said("revise", "comment done"),
+    said("review", "something new"),
   ]);
 });
 

@@ -335,7 +335,8 @@ export function timelineOf(fake: FakeTask): TimelineEntry[] {
   const failures: TimelineEntry[] = fake.run_failures.map((failure) => ({ kind: "run-failed", ...failure }));
   const gates: TimelineEntry[] = fake.history.filter((entry) => entry.event === "gate failed").map(failedGate);
   const sessions: TimelineEntry[] = fake.sessions.map((session) => ({ kind: "session", ...session }));
-  const history: TimelineEntry[] = fake.history.map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
+  // As the factory does, `agent started` is left out: its session says it.
+  const history: TimelineEntry[] = fake.history.filter((entry) => entry.event !== "agent started").map((entry) => ({ kind: "history", phase: entry.from, ...entry }));
   return [...sessions, ...failures, ...gates, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 

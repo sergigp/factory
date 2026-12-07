@@ -3,6 +3,7 @@ import { useApp } from "../app/app-context";
 import { timeOfDay } from "../app/time";
 import { useActivity } from "../app/useActivity";
 import { ACTIVITY_FILTERS, activityRow, matchesFilter, type ActivityFilter } from "./activity-rows";
+import { PhaseBadge } from "../ui/PhaseBadge";
 import { PhaseMove } from "../ui/PhaseMove";
 import { TextLink } from "../ui/TextLink";
 
@@ -47,7 +48,9 @@ export function ActivityColumn({ project }: { project: string }) {
                         {row.what.note !== undefined && <span className={row.what.tone === "plain" ? "muted" : `feed-tone-${row.what.tone}`}> {row.what.note}</span>}
                       </>
                     ) : (
-                      <span className={`feed-tone-${row.what.tone}`}>{row.what.text}</span>
+                      <>
+                        <PhaseBadge phase={row.what.phase} /> <span className={`feed-tone-${row.what.tone}`}>{row.what.text}</span>
+                      </>
                     )}
                   </span>
                 </button>
