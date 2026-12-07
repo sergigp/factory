@@ -262,7 +262,7 @@ Done today SHALL show one row per task closed or cancelled today, latest first, 
 - **THEN** its row shows the "PR ↗" button and no outcome, never "✓ Merged" nor "✓ closed"
 
 ### Requirement: Pull request links
-Every pull request reference on the board SHALL be a small outlined button-look link (role `link`, `href` the pull request's URL) showing the GitHub mark (14px, not part of its name), "PR" and "↗", 26px tall, with the tooltip "Open the pull request on GitHub", and never the pull request's number; on the Needs you approval card it reads "Open PR ↗" at normal button height. The task screen and the Archive SHALL keep the text link "PR #<n> ↗" with the GitHub mark (see `desktop-board`, "Text links"). Either SHALL open the pull request outside the app, the way the app opens other outside links; a failure to open it SHALL be said as a notice.
+Every pull request reference on the board and in the Archive SHALL be a small outlined button-look link (role `link`, `href` the pull request's URL) showing the GitHub mark (14px, not part of its name), "PR" and "↗", 26px tall, with the tooltip "Open the pull request on GitHub", and never the pull request's number; on the Needs you approval card it reads "Open PR ↗" at normal button height. The task screen SHALL keep the text link "PR #<n> ↗" with the GitHub mark (see `desktop-board`, "Text links"). Either SHALL open the pull request outside the app, the way the app opens other outside links; a failure to open it SHALL be said as a notice.
 
 #### Scenario: Open from Done today
 - **WHEN** the user clicks "PR ↗" in Done today
@@ -272,9 +272,9 @@ Every pull request reference on the board SHALL be a small outlined button-look 
 - **WHEN** Pull requests shows a task with pull request #48
 - **THEN** its link is named "PR ↗", starts with the GitHub mark, has the tooltip "Open the pull request on GitHub", and no "#48" appears in it
 
-#### Scenario: Archive keeps the number
+#### Scenario: Archive uses the board's button
 - **WHEN** the Archive lists a task with pull request #48
-- **THEN** its link reads "PR #48 ↗"
+- **THEN** its link is the "PR ↗" button with the tooltip "Open the pull request on GitHub", and no "#48" appears in it
 
 ### Requirement: Done today points to the archive
 Done today's header SHALL read "Done today" with the hint "older tasks are in the archive". The board SHALL never show an archived task: the factory leaves them out of the board (see `task-lifecycle`).
