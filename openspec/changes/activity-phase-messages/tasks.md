@@ -21,8 +21,8 @@
 ## 3. Infrastructure adapters (TDD)
 
 ### Files
-- [ ] 3.1 `it_should_read_a_history_entry_stored_without_details`
-- [ ] 3.2 `it_should_store_history_details_only_when_set`
+- [x] 3.1 `it_should_read_a_history_entry_stored_without_details`
+- [x] 3.2 `it_should_store_history_details_only_when_set`
 
 ## 4. Verification
 
