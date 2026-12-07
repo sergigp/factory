@@ -36,11 +36,3 @@ pub trait RunObserver {
         true
     }
 }
-
-/// For whoever only wants the result.
-pub struct SilentObserver;
-
-impl RunObserver for SilentObserver {
-    fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, _log: &Path) {}
-    fn phase_ended(&self, _run: &PhaseRun) {}
-}

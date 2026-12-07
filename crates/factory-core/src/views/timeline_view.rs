@@ -7,7 +7,8 @@ use super::micro_dollars;
 use crate::domain::task::history_details::HistoryDetails;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::session_usage::SessionUsage;
-use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
+use crate::domain::task_log::timeline::Timeline;
+use crate::domain::task_log::timeline_entry::TimelineEntry;
 
 /// How far the detail of a failed check is indented, under its name.
 const DETAIL_INDENT: &str = "          ";

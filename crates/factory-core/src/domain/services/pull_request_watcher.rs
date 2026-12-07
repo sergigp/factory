@@ -361,7 +361,7 @@ mod tests {
     use crate::domain::task::complexity::Complexity;
     use crate::domain::task::review_wait::ReviewWait;
     use crate::domain::task::route::Route;
-    use crate::domain::task::route::RouteBasis;
+    use crate::domain::task::route_basis::RouteBasis;
     use crate::domain::task::route_reason::RouteReason;
     use crate::infrastructure::repositories::file_comment_repository::FileCommentRepository;
     use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;

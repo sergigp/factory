@@ -1,10 +1,7 @@
-use std::fs;
-
-use anyhow::Context;
-
 use crate::domain::question::question::Question;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::json_file;
 
 pub trait QuestionRepository: Send + Sync {
     /// Every question the task asked, in the order asked.
@@ -26,18 +23,9 @@ impl FileQuestionRepository {
 
 impl QuestionRepository for FileQuestionRepository {
     fn list(&self, slug: &TaskSlug) -> anyhow::Result<Vec<Question>> {
-        let path = self.paths.questions_file(slug);
-        if !path.exists() {
-            return Ok(vec![]);
-        }
-        let content = fs::read_to_string(&path)
-            .with_context(|| format!("could not read {}", path.display()))?;
-        serde_json::from_str(&content)
-            .with_context(|| format!("could not parse {}", path.display()))
+        Ok(json_file::read(&self.paths.questions_file(slug))?.unwrap_or_default())
     }
 
-    /// Writes to a temporary file and renames it, so a reader watching the
-    /// file never sees it half written.
     fn save(&self, slug: &TaskSlug, question: &Question) -> anyhow::Result<()> {
         let mut questions: Vec<Question> = self
             .list(slug)?
@@ -46,22 +34,14 @@ impl QuestionRepository for FileQuestionRepository {
             .chain([question.clone()])
             .collect();
         questions.sort_by_key(|question| question.id);
-
-        let dir = self.paths.task_dir(slug);
-        fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
-        let path = self.paths.questions_file(slug);
-        let temporary = path.with_extension("json.tmp");
-        let content =
-            serde_json::to_string_pretty(&questions).context("could not serialise questions")?;
-        fs::write(&temporary, content)
-            .with_context(|| format!("could not write {}", temporary.display()))?;
-        fs::rename(&temporary, &path)
-            .with_context(|| format!("could not replace {}", path.display()))
+        json_file::write_atomically(&self.paths.questions_file(slug), &questions, "questions")
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::domain::question::question_id::QuestionId;
     use crate::domain::question::question_option::QuestionOption;

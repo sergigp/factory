@@ -1,5 +1,10 @@
 pub mod activity;
+pub mod activity_entry;
 pub mod activity_page;
+pub mod logged_check;
+pub mod session_start;
 pub mod session_usage;
 pub mod task_log_entry;
+pub mod task_log_event;
 pub mod timeline;
+pub mod timeline_entry;

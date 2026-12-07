@@ -3,7 +3,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::timeline_view::TimelineEntryView;
-use crate::domain::task_log::activity::{Activity, ActivityEntry};
+use crate::domain::task_log::activity::Activity;
+use crate::domain::task_log::activity_entry::ActivityEntry;
 
 /// What happened to the tasks of a project, newest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

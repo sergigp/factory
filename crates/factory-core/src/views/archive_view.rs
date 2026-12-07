@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use super::micro_dollars::{self, dollars_text};
 use crate::domain::task::archive_sort::ArchiveSort;
 
-use crate::domain::task::archive::{Archive, ArchiveCounts};
+use crate::domain::task::archive::Archive;
+use crate::domain::task::archive_counts::ArchiveCounts;
 use crate::domain::task::task::Task;
 
 /// A page of the archived tasks, in the order asked for.

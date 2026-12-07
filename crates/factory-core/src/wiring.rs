@@ -221,6 +221,14 @@ impl Services {
                 clock.clone(),
             )
         };
+        let creator = || TaskCreator::new(tasks.clone(), configs.clone(), clock.clone());
+        let timeline_finder = || {
+            TimelineFinder::new(
+                TaskFinder::new(tasks.clone()),
+                task_log.clone(),
+                paths.clone(),
+            )
+        };
 
         let playbook_finder = PlaybookFinder::new(
             configs.clone(),
@@ -266,7 +274,7 @@ impl Services {
                 questions.clone(),
                 findings.clone(),
                 pull_requests.clone(),
-                TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
+                creator(),
                 clock.clone(),
             ),
             comment_finder: CommentFinder::new(tasks.clone(), comments.clone()),
@@ -282,7 +290,7 @@ impl Services {
             config_finder: ConfigFinder::new(configs.clone()),
             playbook_finder: playbook_finder.clone(),
             readiness: readiness.clone(),
-            creator: TaskCreator::new(tasks.clone(), configs.clone(), clock.clone()),
+            creator: creator(),
             editor: TaskEditor::new(tasks.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
             lister: TaskLister::new(
@@ -345,23 +353,9 @@ impl Services {
                 clock,
             ),
             changes_finder: BranchChangesFinder::new(configs, worktrees),
-            usage_recorder: TaskUsageRecorder::new(
-                tasks.clone(),
-                TimelineFinder::new(
-                    TaskFinder::new(tasks.clone()),
-                    task_log.clone(),
-                    paths.clone(),
-                ),
-            ),
-            activity: ActivityFinder::new(
-                tasks.clone(),
-                TimelineFinder::new(
-                    TaskFinder::new(tasks.clone()),
-                    task_log.clone(),
-                    paths.clone(),
-                ),
-            ),
-            timeline: TimelineFinder::new(TaskFinder::new(tasks.clone()), task_log, paths.clone()),
+            usage_recorder: TaskUsageRecorder::new(tasks.clone(), timeline_finder()),
+            activity: ActivityFinder::new(tasks.clone(), timeline_finder()),
+            timeline: timeline_finder(),
             numberer: TaskNumberer::new(tasks.clone()),
             titler: TaskTitler::new(tasks.clone(), app_agent),
             attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),
@@ -564,7 +558,7 @@ pub fn task_lister(paths: FactoryPaths, clock: Arc<dyn Clock>) -> TaskLister {
 }
 
 /// The project's name: the name of its home.
-fn project_name(paths: &FactoryPaths) -> String {
+pub(crate) fn project_name(paths: &FactoryPaths) -> String {
     paths
         .home()
         .file_name()

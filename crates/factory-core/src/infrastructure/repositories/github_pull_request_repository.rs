@@ -294,10 +294,6 @@ impl PullRequestRepository for GithubPullRequestRepository {
     }
 
     fn label(&self, pull_request: &PullRequest, route: RouteKind) -> anyhow::Result<()> {
-        let other = match route {
-            RouteKind::Auto => RouteKind::Human,
-            RouteKind::Human => RouteKind::Auto,
-        };
         self.gh(&["label", "create", route.label(), "--force"])?;
         let args = [
             "pr",
@@ -306,7 +302,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
             "--add-label",
             route.label(),
             "--remove-label",
-            other.label(),
+            route.other().label(),
         ];
         self.gh(&args).map(|_| ())
     }
@@ -403,6 +399,36 @@ impl GithubPullRequestRepository {
             bail!("`gh {}` failed: {}", shown_args(args), output.stderr.trim());
         }
         Ok(output.stdout)
+    }
+
+    /// Asks `gh` whether it is logged in to GitHub.
+    /// Asked from a folder no project owns: every project shares the
+    /// answer, so one whose repository is gone must not spoil it.
+    ///
+    /// `gh` saying no account is logged in is the one failure that asks the
+    /// user to log in; any other is told in `gh`'s own words.
+    fn ask_login(&self) -> anyhow::Result<()> {
+        let output = process::run_within(
+            &self.gh,
+            &["auth", "status"],
+            &std::env::temp_dir(),
+            self.login_timeout,
+        )
+        .context("`gh` is needed to open the pull request")?;
+        let Some(output) = output else {
+            bail!(
+                "could not check the `gh` login: `gh auth status` did not answer within {:?}",
+                self.login_timeout
+            );
+        };
+        if output.success {
+            return Ok(());
+        }
+        let said = format!("{}\n{}", output.stdout, output.stderr);
+        if said.to_lowercase().contains(NOT_LOGGED_IN) {
+            bail!("`gh` is not logged in to GitHub; run `gh auth login`");
+        }
+        bail!("could not check the `gh` login: {}", output.tail(1).trim())
     }
 }
 
@@ -628,52 +654,16 @@ fn quote(body: &str) -> String {
 /// The arguments of a `gh` command, as a failure names it: a body is long,
 /// and only the command matters.
 fn shown_args(args: &[&str]) -> String {
-    let mut shown = vec![];
-    let mut skip = false;
-    for arg in args {
-        if skip {
-            skip = false;
-            continue;
-        }
-        shown.push(*arg);
-        if *arg == "--body" || *arg == "-f" {
-            shown.pop();
-            skip = true;
-        }
-    }
-    shown.join(" ")
-}
-
-impl GithubPullRequestRepository {
-    /// Asks `gh` whether it is logged in to GitHub.
-    /// Asked from a folder no project owns: every project shares the
-    /// answer, so one whose repository is gone must not spoil it.
-    ///
-    /// `gh` saying no account is logged in is the one failure that asks the
-    /// user to log in; any other is told in `gh`'s own words.
-    fn ask_login(&self) -> anyhow::Result<()> {
-        let output = process::run_within(
-            &self.gh,
-            &["auth", "status"],
-            &std::env::temp_dir(),
-            self.login_timeout,
-        )
-        .context("`gh` is needed to open the pull request")?;
-        let Some(output) = output else {
-            bail!(
-                "could not check the `gh` login: `gh auth status` did not answer within {:?}",
-                self.login_timeout
-            );
-        };
-        if output.success {
-            return Ok(());
-        }
-        let said = format!("{}\n{}", output.stdout, output.stderr);
-        if said.to_lowercase().contains(NOT_LOGGED_IN) {
-            bail!("`gh` is not logged in to GitHub; run `gh auth login`");
-        }
-        bail!("could not check the `gh` login: {}", output.tail(1).trim())
-    }
+    let hides_next = |arg: &str| arg == "--body" || arg == "-f";
+    args.iter()
+        .scan(false, |skip, arg| {
+            let hidden = *skip || hides_next(arg);
+            *skip = !*skip && hides_next(arg);
+            Some((!hidden).then_some(*arg))
+        })
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn row_to_pull_request(json: &str) -> anyhow::Result<PullRequest> {

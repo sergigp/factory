@@ -3,7 +3,8 @@ use std::sync::Arc;
 use super::route_decider::{RouteDecider, RouteDeciderApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::route::{Route, RouteBasis};
+use crate::domain::task::route::Route;
+use crate::domain::task::route_basis::RouteBasis;
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -37,14 +38,6 @@ impl RouteSetter {
             decider,
             clock,
         }
-    }
-}
-
-impl RouteSetter {
-    /// The accounts the project counts as bots besides GitHub's own.
-    fn bots(&self) -> Result<Vec<String>, TaskError> {
-        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
-        Ok(config.review.bots)
     }
 }
 
@@ -92,5 +85,13 @@ impl RouteSetterApi for RouteSetter {
             self.pull_requests.label(&pull_request, route.kind)?;
         }
         Ok(routed)
+    }
+}
+
+impl RouteSetter {
+    /// The accounts the project counts as bots besides GitHub's own.
+    fn bots(&self) -> Result<Vec<String>, TaskError> {
+        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
+        Ok(config.review.bots)
     }
 }

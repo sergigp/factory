@@ -137,30 +137,6 @@ impl CommentRecorderApi for CommentRecorder {
     }
 }
 
-/// Every outcome says in a line what was done.
-fn ensure_noted(note: &str) -> Result<(), ValidationError> {
-    match note.trim().is_empty() {
-        true => Err(ValidationError(
-            "a comment outcome needs a note that is not blank".to_string(),
-        )),
-        false => Ok(()),
-    }
-}
-
-/// Only a revise agent at work answers comments.
-fn ensure_revising(task: &Task) -> Result<(), TaskError> {
-    if task.phase != Phase::Revise {
-        return Err(TaskError::IllegalMove {
-            action: "comment",
-            phase: task.phase,
-        });
-    }
-    match &task.blocked {
-        Some(reason) => Err(TaskError::Blocked(reason.clone())),
-        None => Ok(()),
-    }
-}
-
 impl CommentRecorder {
     /// A question outcome names a question of the task, and a finding
     /// outcome a finding of it.
@@ -262,5 +238,29 @@ impl CommentRecorder {
         );
         self.comments.insert(slug, &posted)?;
         Ok(id)
+    }
+}
+
+/// Every outcome says in a line what was done.
+fn ensure_noted(note: &str) -> Result<(), ValidationError> {
+    match note.trim().is_empty() {
+        true => Err(ValidationError(
+            "a comment outcome needs a note that is not blank".to_string(),
+        )),
+        false => Ok(()),
+    }
+}
+
+/// Only a revise agent at work answers comments.
+fn ensure_revising(task: &Task) -> Result<(), TaskError> {
+    if task.phase != Phase::Revise {
+        return Err(TaskError::IllegalMove {
+            action: "comment",
+            phase: task.phase,
+        });
+    }
+    match &task.blocked {
+        Some(reason) => Err(TaskError::Blocked(reason.clone())),
+        None => Ok(()),
     }
 }

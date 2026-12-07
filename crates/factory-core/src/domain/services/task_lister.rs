@@ -60,6 +60,11 @@ pub trait TaskListerApi: Send + Sync {
     fn find(&self, slug: &TaskSlug) -> Result<TaskSummary, TaskError>;
     /// What a board shows next to a task a caller already holds, such as
     /// one a command just changed.
+    ///
+    /// Whether an agent runs the task is asked first, and a task that
+    /// waits on an agent while none runs it is read again: read before a
+    /// run ended and asked about after, it would look left to nobody at a
+    /// moment when the run had in fact moved it.
     fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError>;
 }
 
@@ -80,10 +85,6 @@ impl TaskListerApi for TaskLister {
         self.summarise(self.finder.find(slug)?)
     }
 
-    /// Whether an agent runs the task is asked first, and a task that
-    /// waits on an agent while none runs it is read again: read before a
-    /// run ended and asked about after, it would look left to nobody at a
-    /// moment when the run had in fact moved it.
     fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError> {
         let agent_running = self.locks.is_running(&task.slug)?;
         let task = if !agent_running && task.waits_on_agent() {

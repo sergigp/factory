@@ -18,13 +18,14 @@ use crate::domain::agent::run_observer::RunObserver;
 use crate::domain::agent::task_run::TaskRun;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::history_details::StallExit;
 use crate::domain::task::phase::Phase;
+use crate::domain::task::stall_exit::StallExit;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_start::LOG_TIMESTAMP;
 use crate::domain::task_log::session_usage::{SessionUsage, USAGE_TAIL_BYTES};
-use crate::domain::task_log::task_log_entry::{TaskLogEntry, TaskLogEvent};
-use crate::domain::task_log::timeline::LOG_TIMESTAMP;
+use crate::domain::task_log::task_log_entry::TaskLogEntry;
+use crate::domain::task_log::task_log_event::TaskLogEvent;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
@@ -427,7 +428,7 @@ mod tests {
     use crate::api::error::ApiError;
     use crate::domain::agent::agent_exit::AgentExit;
     use crate::domain::agent::mcp_server::McpServer;
-    use crate::domain::agent::run_observer::SilentObserver;
+    use crate::domain::agent::silent_observer::SilentObserver;
     use crate::domain::config::agent_config::AgentConfig;
     use crate::domain::config::factory_config::FactoryConfig;
     use crate::domain::config::phase_agent_config::PhaseAgentConfig;
@@ -449,13 +450,15 @@ mod tests {
     use crate::domain::services::task_advancer::{TaskAdvancer, TaskAdvancerApi};
     use crate::domain::services::task_closer::TaskCloser;
     use crate::domain::task::complexity::Complexity;
-    use crate::domain::task::history_details::{HistoryDetails, WaitingOn};
+    use crate::domain::task::history_details::HistoryDetails;
     use crate::domain::task::outcome::Outcome;
     use crate::domain::task::review_wait::ReviewWait;
     use crate::domain::task::risk_report::RiskReport;
-    use crate::domain::task::route::{Route, RouteBasis};
+    use crate::domain::task::route::Route;
+    use crate::domain::task::route_basis::RouteBasis;
     use crate::domain::task::route_kind::RouteKind;
     use crate::domain::task::route_reason::RouteReason;
+    use crate::domain::task::waiting_on::WaitingOn;
     use crate::domain::worktree::worktree::Worktree;
     use crate::infrastructure::repositories::claude_agent_runner::{
         AgentScript, InMemoryAgentRunner,

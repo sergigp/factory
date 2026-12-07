@@ -95,6 +95,11 @@ impl FactoryPaths {
         self.task_dir(slug).join("findings.json")
     }
 
+    /// The task's pull request comments, next to its record.
+    pub fn comments_file(&self, slug: &TaskSlug) -> PathBuf {
+        self.task_dir(slug).join("comments.json")
+    }
+
     /// What the task asked a human, and the answers, next to its record.
     pub fn questions_file(&self, slug: &TaskSlug) -> PathBuf {
         self.task_dir(slug).join("questions.json")

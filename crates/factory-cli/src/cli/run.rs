@@ -77,7 +77,8 @@ mod tests {
     use factory_core::domain::task::complexity::Complexity;
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
-    use factory_core::domain::task::route::{Route, RouteBasis};
+    use factory_core::domain::task::route::Route;
+    use factory_core::domain::task::route_basis::RouteBasis;
     use factory_core::domain::task::route_kind::RouteKind;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_number::TaskNumber;

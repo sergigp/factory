@@ -1,18 +1,7 @@
+use super::activity_entry::ActivityEntry;
 use super::activity_page::ActivityPage;
-use super::timeline::{Timeline, TimelineEntry};
+use super::timeline::Timeline;
 use crate::domain::task::task::Task;
-use crate::domain::task::task_number::TaskNumber;
-use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::task::task_title::TaskTitle;
-
-/// One timeline entry with the task it belongs to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActivityEntry {
-    pub task: TaskSlug,
-    pub number: Option<TaskNumber>,
-    pub title: Option<TaskTitle>,
-    pub entry: TimelineEntry,
-}
 
 /// Every task's timeline entries, newest first.
 #[derive(Debug, Clone, PartialEq, Eq)]

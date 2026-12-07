@@ -4,6 +4,8 @@ pub mod claude_usage;
 pub mod mcp_server;
 pub mod phase_run;
 pub mod run_observer;
+#[cfg(test)]
+pub mod silent_observer;
 pub mod task_run;
 pub mod usage_window;
 pub mod window_status;

@@ -23,7 +23,8 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use factory_core::domain::task::history_details::{HistoryDetails, WaitingOn};
+    use factory_core::domain::task::history_details::HistoryDetails;
+    use factory_core::domain::task::waiting_on::WaitingOn;
 
     /// Reports without any risk flag, as every phase but publishing does.
     fn run(

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::task::task::Task;
-use crate::domain::task_log::task_log_entry::LoggedCheck;
+use crate::domain::task_log::logged_check::LoggedCheck;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateCheckView {

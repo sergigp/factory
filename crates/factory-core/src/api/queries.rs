@@ -88,49 +88,6 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
     }
 }
 
-fn activity(
-    services: &Services,
-    before: Option<String>,
-    limit: Option<u32>,
-) -> Result<ActivityView, ApiError> {
-    let page = ActivityPage::new(before.as_deref(), limit)?;
-    Ok(services.activity.find(&page)?.into())
-}
-
-fn archive(
-    services: &Services,
-    search: Option<String>,
-    outcome: Option<String>,
-    sort: Option<String>,
-    offset: Option<u32>,
-    limit: Option<u32>,
-) -> Result<ArchiveView, ApiError> {
-    let page = ArchivePage::new(
-        search.as_deref(),
-        outcome.as_deref(),
-        sort.as_deref(),
-        offset,
-        limit,
-    )?;
-    Ok(ArchiveView::new(
-        services.archive.find(&page)?,
-        page.offset(),
-        page.sort(),
-    ))
-}
-
-fn archive_stats(services: &Services) -> Result<ArchiveStatsView, ApiError> {
-    Ok(services.archive.stats()?.into())
-}
-
-fn comments(services: &Services, task: String) -> Result<CommentListView, ApiError> {
-    let slug = TaskSlug::new(task)?;
-    Ok(CommentListView::new(
-        &slug,
-        services.comment_finder.list(&slug)?,
-    ))
-}
-
 /// Every project, with its readiness.
 pub(super) fn projects(
     projects: &ProjectFinder,
@@ -174,11 +131,53 @@ pub(super) fn list_all(
     })
 }
 
+fn activity(
+    services: &Services,
+    before: Option<String>,
+    limit: Option<u32>,
+) -> Result<ActivityView, ApiError> {
+    let page = ActivityPage::new(before.as_deref(), limit)?;
+    Ok(services.activity.find(&page)?.into())
+}
+
+fn archive(
+    services: &Services,
+    search: Option<String>,
+    outcome: Option<String>,
+    sort: Option<String>,
+    offset: Option<u32>,
+    limit: Option<u32>,
+) -> Result<ArchiveView, ApiError> {
+    let page = ArchivePage::new(
+        search.as_deref(),
+        outcome.as_deref(),
+        sort.as_deref(),
+        offset,
+        limit,
+    )?;
+    Ok(ArchiveView::new(
+        services.archive.find(&page)?,
+        page.offset(),
+        page.sort(),
+    ))
+}
+
+fn archive_stats(services: &Services) -> Result<ArchiveStatsView, ApiError> {
+    Ok(services.archive.stats()?.into())
+}
+
+fn comments(services: &Services, task: String) -> Result<CommentListView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(CommentListView::new(
+        &slug,
+        services.comment_finder.list(&slug)?,
+    ))
+}
+
 fn list(lister: &TaskLister, waiting: bool) -> Result<TaskListView, ApiError> {
-    Ok(if waiting {
-        TaskListView::waiting(lister.list_waiting_on_human()?)
-    } else {
-        TaskListView::all(lister.list()?)
+    Ok(TaskListView {
+        waiting_only: waiting,
+        ..TaskListView::all(read(lister, waiting)?)
     })
 }
 

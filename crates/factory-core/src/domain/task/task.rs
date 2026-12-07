@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::complexity::Complexity;
 use super::ending::Ending;
 use super::errors::TaskError;
-use super::history_details::{HistoryDetails, StallExit, WaitingOn};
+use super::history_details::HistoryDetails;
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
 use super::phase::Phase;
@@ -19,11 +19,13 @@ use super::revise_reason::ReviseReason;
 use super::risk_report::RiskReport;
 use super::route::Route;
 use super::route_kind::RouteKind;
+use super::stall_exit::StallExit;
 use super::task_description::TaskDescription;
 use super::task_number::TaskNumber;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use super::task_usage::TaskUsage;
+use super::waiting_on::WaitingOn;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -706,6 +708,13 @@ impl Task {
         }
     }
 
+    pub fn ensure_blocked(&self) -> Result<(), TaskError> {
+        match self.blocked {
+            Some(_) => Ok(()),
+            None => Err(TaskError::NotBlocked),
+        }
+    }
+
     /// Whether `advance` needs the phase's gate checked first.
     pub fn requires_gate(&self) -> bool {
         self.blocked.is_none()
@@ -766,13 +775,6 @@ impl Task {
                 action,
                 phase: self.phase,
             })
-        }
-    }
-
-    pub fn ensure_blocked(&self) -> Result<(), TaskError> {
-        match self.blocked {
-            Some(_) => Ok(()),
-            None => Err(TaskError::NotBlocked),
         }
     }
 

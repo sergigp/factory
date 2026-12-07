@@ -53,13 +53,10 @@ impl AppAgent for ClaudeAppAgent {
             process::run_within(&self.command, &arguments, &env::temp_dir(), self.timeout)?;
         match output {
             Some(output) if !output.success => {
-                bail!("the title agent failed: {}", output.tail(LAST_LINES))
+                bail!("the app agent failed: {}", output.tail(LAST_LINES))
             }
             Some(output) => Ok(output.stdout),
-            None => bail!(
-                "the title agent was stopped: it ran past {:?}",
-                self.timeout
-            ),
+            None => bail!("the app agent was stopped: it ran past {:?}", self.timeout),
         }
     }
 }
@@ -157,7 +154,7 @@ mod tests {
 
         assert_eq!(
             answer.map_err(|error| error.to_string()),
-            Err("the title agent failed: broken".to_string())
+            Err("the app agent failed: broken".to_string())
         );
     }
 
@@ -172,7 +169,7 @@ mod tests {
 
         assert_eq!(
             answer.map_err(|error| error.to_string()),
-            Err("the title agent was stopped: it ran past 50ms".to_string())
+            Err("the app agent was stopped: it ran past 50ms".to_string())
         );
     }
 

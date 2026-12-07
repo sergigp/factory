@@ -108,11 +108,7 @@ impl Api {
     pub fn project_name(&self, project: &ProjectSelector) -> Result<String, ApiError> {
         match &project.project {
             Some(name) => Ok(name.clone()),
-            None => {
-                let services = self.open_repository(project)?;
-                let name = services.paths.home().file_name().unwrap_or_default();
-                Ok(name.to_string_lossy().into_owned())
-            }
+            None => Ok(wiring::project_name(&self.open_repository(project)?.paths)),
         }
     }
 
