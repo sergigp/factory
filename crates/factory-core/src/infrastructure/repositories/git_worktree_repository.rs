@@ -453,7 +453,12 @@ mod tests {
         let repository = GitWorktreeRepository::new(dir.paths());
         repository.create(&worktree()).unwrap();
 
-        assert!(repository.create(&worktree()).is_ok());
+        assert_eq!(
+            repository
+                .create(&worktree())
+                .map_err(|error| error.to_string()),
+            Ok(())
+        );
     }
 
     #[test]
@@ -620,7 +625,12 @@ mod tests {
         let dir = repository_dir();
         let repository = GitWorktreeRepository::new(dir.paths());
 
-        assert!(repository.delete(&slug()).is_ok());
+        assert_eq!(
+            repository
+                .delete(&slug())
+                .map_err(|error| error.to_string()),
+            Ok(())
+        );
     }
 
     #[test]

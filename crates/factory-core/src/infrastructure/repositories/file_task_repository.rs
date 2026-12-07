@@ -177,7 +177,15 @@ mod tests {
         repository.save(&broken).unwrap();
         fs::write(dir.paths().task_file(&broken.slug), "{").unwrap();
 
-        assert!(repository.find(&broken.slug).is_err());
+        assert_eq!(
+            repository
+                .find(&broken.slug)
+                .map_err(|error| error.to_string()),
+            Err(format!(
+                "could not parse {}",
+                dir.paths().task_file(&broken.slug).display()
+            ))
+        );
     }
 
     #[test]

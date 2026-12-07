@@ -75,9 +75,20 @@ mod tests {
             ],
         );
 
-        let response = run_all(&client_outside(home.path(), None), false).unwrap();
+        let response = run_all(&client_outside(home.path(), None), false);
 
-        assert_eq!(response.projects[0].tasks, vec![TaskView::from(backlog)]);
+        assert_eq!(
+            response,
+            Ok(ProjectBoardListView {
+                projects: vec![board(
+                    "todo-cli",
+                    "/code/todo-cli",
+                    vec![TaskView::from(backlog)],
+                    None
+                )],
+                waiting_only: false,
+            })
+        );
     }
 
     #[test]

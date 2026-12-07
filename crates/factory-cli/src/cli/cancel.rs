@@ -393,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_change_nothing_if_the_pull_request_cannot_be_looked_up() {
+    fn it_should_fail_to_cancel_if_the_pull_request_cannot_be_looked_up() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
         let worktrees = Arc::new(InMemoryWorktreeRepository::with(worktree(), 0, 2));

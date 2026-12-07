@@ -510,21 +510,21 @@ mod tests {
             merged_pr().into(),
         ));
 
-        let response = watch(&dir, pull_requests, worktree(), &[]).unwrap();
+        let response = watch(&dir, pull_requests, worktree(), &[]);
 
-        let stored = tasks.list().unwrap();
-        assert_eq!(
-            (
-                response.phase,
-                response.pull_request_status.map(|status| status.state),
-                stored[0].pull_request_status.as_ref().map(|s| s.state)
-            ),
-            (
+        let expected = Task {
+            phase: Phase::Closed,
+            worktree_path: None,
+            ..after(
+                read_as(reviewing(), merged_pr()),
+                "merged outside",
+                Phase::Review,
                 Phase::Closed,
-                Some(PullRequestState::Merged),
-                Some(PullRequestState::Merged)
+                None,
             )
-        );
+        };
+        assert_eq!(response, Ok(expected.clone()));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
     }
 
     #[test]
@@ -1215,8 +1215,14 @@ mod tests {
         };
         assert_eq!(response, Ok(expected.clone()));
         assert_eq!(
-            (tasks.list().unwrap(), pull_requests.merges().len()),
-            (vec![expected], 1)
+            (tasks.list().unwrap(), pull_requests.merges()),
+            (
+                vec![expected],
+                vec![(
+                    PullRequestReview::from(auto_review()).pull_request,
+                    MergeMethod::Squash
+                )]
+            )
         );
     }
 
@@ -1349,13 +1355,19 @@ mod tests {
 
         let merging = ready(reviewing(), "route auto");
         assert_eq!(
+            (response, worktrees.branches()),
             (
-                response.map(|task| (task.phase, task.blocked.is_some())),
-                worktrees.branches()
-            ),
-            (Ok((Phase::Merging, true)), vec![slug()])
+                Ok(Task {
+                    blocked: Some(
+                        "the task's worktree has 1 uncommitted file(s) that would be lost; \
+                         commit or delete them, then close again"
+                            .to_string()
+                    ),
+                    ..merging
+                }),
+                vec![slug()]
+            )
         );
-        assert_eq!(merging.phase, Phase::Merging);
     }
 
     #[test]
@@ -1500,8 +1512,14 @@ mod tests {
             ))
         );
         assert_eq!(
-            (pull_requests.merges(), pull_requests.labels().len()),
-            (vec![], 1)
+            (pull_requests.merges(), pull_requests.labels()),
+            (
+                vec![],
+                vec![(
+                    PullRequestReview::from(auto_review()).pull_request,
+                    RouteKind::Human
+                )]
+            )
         );
     }
 
@@ -1537,7 +1555,13 @@ mod tests {
             )),
             Ok((Some((RouteKind::Auto, vec![])), Phase::Closed))
         );
-        assert_eq!(pull_requests.merges().len(), 1);
+        assert_eq!(
+            pull_requests.merges(),
+            vec![(
+                PullRequestReview::from(auto_review()).pull_request,
+                MergeMethod::Squash
+            )]
+        );
     }
 
     #[test]
@@ -1704,7 +1728,7 @@ mod tests {
     }
 
     #[test]
-    fn it_should_fail_a_watch_and_change_nothing_if_gh_fails() {
+    fn it_should_fail_a_watch_if_gh_fails() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[reviewing()]);
         let pull_requests = Arc::new(

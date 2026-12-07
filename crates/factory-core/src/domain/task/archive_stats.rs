@@ -80,6 +80,15 @@ mod tests {
 
         let stats = ArchiveStats::of(&[on_the_edge, a_second_before], start_of_today);
 
-        assert_eq!(stats.tasks_merged, 1);
+        assert_eq!(
+            stats,
+            ArchiveStats {
+                tasks_merged: 1,
+                spent_micros: 0,
+                median_seconds: Some(0),
+                median_cost_micros: Some(0),
+                by_phase: TaskUsage::default(),
+            }
+        );
     }
 }

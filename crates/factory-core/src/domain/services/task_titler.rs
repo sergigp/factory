@@ -118,9 +118,9 @@ mod tests {
 
         let response = titler.give(&slug(), made);
 
-        assert!(
-            matches!(&response, Ok(task) if *task == edited),
-            "{response:?}"
+        assert_eq!(
+            response.map_err(|error| error.to_string()),
+            Ok(edited.clone())
         );
         assert_eq!(tasks.list().unwrap(), vec![edited]);
     }

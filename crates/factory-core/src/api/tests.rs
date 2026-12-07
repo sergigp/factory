@@ -53,6 +53,7 @@ use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::phase_usage::PhaseUsage;
+use crate::domain::task::report::Report;
 use crate::domain::task::reported_risk::ReportedRisk;
 use crate::domain::task::review_wait::ReviewWait;
 use crate::domain::task::revise_reason::ReviseReason;
@@ -238,9 +239,9 @@ fn it_should_number_the_first_task_of_a_project_one() {
 
     let response = api(&dir).execute(&here(&dir), add_command());
 
-    assert!(
-        matches!(&response, Ok(Reply::Task(task)) if task.number == Some(1)),
-        "{response:?}"
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView::from(numbered(new_one(), 1))))
     );
 }
 
@@ -258,9 +259,9 @@ fn it_should_number_a_new_task_after_the_highest() {
 
     let response = api(&dir).execute(&here(&dir), add_command());
 
-    assert!(
-        matches!(&response, Ok(Reply::Task(task)) if task.number == Some(4)),
-        "{response:?}"
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView::from(numbered(new_one(), 4))))
     );
 }
 
@@ -275,9 +276,9 @@ fn it_should_number_unnumbered_tasks_before_adding_one() {
 
     let response = api(&dir).execute(&here(&dir), add_command());
 
-    assert!(
-        matches!(&response, Ok(Reply::Task(task)) if task.number == Some(3)),
-        "{response:?}"
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView::from(numbered(new_one(), 3))))
     );
     assert_eq!(
         numbers_of(&tasks)[1..],
@@ -303,7 +304,14 @@ fn it_should_number_unnumbered_tasks_by_creation_date() {
 
     let response = api(&dir).execute(&here(&dir), Command::NumberTasks);
 
-    assert_eq!(numbers_replied(response).len(), 3);
+    assert_eq!(
+        response,
+        Ok(Reply::Tasks(TaskListView::all(vec![
+            idle(numbered(unnumbered_task("a-oldest", 1), 1)),
+            idle(numbered(unnumbered_task("b-middle", 5), 2)),
+            idle(numbered(unnumbered_task("c-newest", 9), 3)),
+        ])))
+    );
     assert_eq!(
         numbers_of(&tasks),
         vec![
@@ -1108,10 +1116,22 @@ fn it_should_store_the_risk_reported_with_done_once_the_gate_passes() {
     api.execute(&here(&dir), report).unwrap();
     let response = api.execute(&here(&dir), Command::Advance { task: task() });
 
-    assert!(matches!(
+    assert_eq!(
         response,
-        Ok(Reply::Advance(AdvanceView { moved: true, .. }))
-    ));
+        Ok(Reply::Advance(AdvanceView {
+            slug: "add-due-dates".to_string(),
+            from: "publishing".to_string(),
+            to: "review".to_string(),
+            moved: true,
+            blocked: None,
+            waits_on: "pull-request".to_string(),
+            checks: vec![
+                check("questions answered", "no questions"),
+                check("pull request open", "https://example.test/pr/1"),
+            ],
+            next_steps: vec!["factory route add-due-dates human".to_string()],
+        }))
+    );
     assert_eq!(tasks.list().unwrap(), vec![expected]);
 }
 
@@ -1156,6 +1176,12 @@ fn it_should_move_a_task_back_to_review_when_revise_is_done() {
     let tasks = task_repository(&dir, std::slice::from_ref(&revising));
     let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
     let risk = risk_input(Some("high"), Some("reworked the scheduler"), false);
+    let high = RiskReport {
+        complexity: Complexity::High,
+        reason: "reworked the scheduler".to_string(),
+        deploy_steps: false,
+        manual_rollback: false,
+    };
     let reported = after(
         revising,
         "reported done",
@@ -1170,25 +1196,45 @@ fn it_should_move_a_task_back_to_review_when_revise_is_done() {
             ReportedRisk {
                 at: now(),
                 phase: Phase::Revise,
-                risk: RiskReport {
-                    complexity: Complexity::High,
-                    reason: "reworked the scheduler".to_string(),
-                    deploy_steps: false,
-                    manual_rollback: false,
-                },
+                risk: high.clone(),
             },
         ],
-        ..after(reported, "done", Phase::Revise, Phase::Review, None)
+        ..after(reported.clone(), "done", Phase::Revise, Phase::Review, None)
+    };
+    let answered = Task {
+        reported: Some(Report {
+            outcome: Outcome::Done,
+            note: None,
+            risk: Some(high),
+        }),
+        ..reported
     };
 
     let reporting = api.execute(&here(&dir), report_done(risk));
     let response = api.execute(&here(&dir), Command::Advance { task: task() });
 
-    assert!(reporting.is_ok(), "{reporting:?}");
-    assert!(matches!(
+    assert_eq!(reporting, Ok(Reply::Task(TaskView::from(answered))));
+    assert_eq!(
         response,
-        Ok(Reply::Advance(AdvanceView { moved: true, .. }))
-    ));
+        Ok(Reply::Advance(AdvanceView {
+            slug: "add-due-dates".to_string(),
+            from: "revise".to_string(),
+            to: "review".to_string(),
+            moved: true,
+            blocked: None,
+            waits_on: "pull-request".to_string(),
+            checks: vec![
+                check("questions answered", "no questions"),
+                check("work pushed", "0a1b2c3 pushed"),
+                check("comments answered", "no comments this round"),
+                check("findings settled", "no findings"),
+                check("build", "cargo build"),
+                check("test", "cargo test"),
+                check("lint", "cargo clippy"),
+            ],
+            next_steps: vec!["factory route add-due-dates human".to_string()],
+        }))
+    );
     assert_eq!(tasks.list().unwrap(), vec![expected]);
 }
 
@@ -5506,20 +5552,21 @@ fn it_should_sum_what_the_tasks_ended_in_the_last_30_days_spent() {
 
     let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
 
-    let stats = ArchiveStatsView::try_from(response.unwrap()).unwrap();
     assert_eq!(
-        (stats.tasks_merged, stats.spent_usd, stats.cost_by_phase),
-        (
-            3,
-            60_000_000,
-            CostByPhaseView {
+        response,
+        Ok(Reply::ArchiveStats(ArchiveStatsView {
+            tasks_merged: 3,
+            spent_usd: 60_000_000,
+            median_agent_seconds: Some(0),
+            median_cost_usd: Some(13_000_000),
+            cost_by_phase: CostByPhaseView {
                 planning: 3_000_000,
                 building: 56_000_000,
                 verification: 0,
                 publishing: 0,
                 review: 1_000_000,
-            }
-        )
+            },
+        }))
     );
 }
 
@@ -5536,16 +5583,32 @@ fn it_should_take_the_median_agent_time_and_cost_of_ended_tasks() {
     .map(|tasks| {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &tasks);
-        let response = api(&dir).query(&here(&dir), Query::ArchiveStats);
-        let stats = ArchiveStatsView::try_from(response.unwrap()).unwrap();
-        (stats.median_agent_seconds, stats.median_cost_usd)
+        api(&dir).query(&here(&dir), Query::ArchiveStats)
     });
 
     assert_eq!(
         medians,
         [
-            (Some(3_000), Some(12_000_000)),
-            (Some(1_800), Some(8_500_000)),
+            Ok(Reply::ArchiveStats(ArchiveStatsView {
+                tasks_merged: 3,
+                spent_usd: 57_000_000,
+                median_agent_seconds: Some(3_000),
+                median_cost_usd: Some(12_000_000),
+                cost_by_phase: CostByPhaseView {
+                    building: 57_000_000,
+                    ..no_cost()
+                },
+            })),
+            Ok(Reply::ArchiveStats(ArchiveStatsView {
+                tasks_merged: 2,
+                spent_usd: 17_000_000,
+                median_agent_seconds: Some(1_800),
+                median_cost_usd: Some(8_500_000),
+                cost_by_phase: CostByPhaseView {
+                    building: 17_000_000,
+                    ..no_cost()
+                },
+            })),
         ]
     );
 }
@@ -5583,20 +5646,20 @@ fn it_should_list_a_task_whose_pull_request_was_closed_as_closed() {
         &[ended("dropped", Phase::Closed, "pull request closed", 2)],
     );
 
-    let view = ArchiveView::try_from(
-        api(&dir)
-            .query(&here(&dir), archive(None, None, None, None))
-            .unwrap(),
-    )
-    .unwrap();
+    let response = api(&dir).query(&here(&dir), archive(None, None, None, None));
 
     assert_eq!(
-        (
-            view.tasks[0].outcome.as_str(),
-            view.counts.closed,
-            view.counts.merged
-        ),
-        ("closed", 1, 0)
+        response,
+        Ok(Reply::Archive(ArchiveView {
+            tasks: vec![archived_task("dropped", "closed", 2)],
+            counts: ArchiveCountsView {
+                all: 1,
+                merged: 0,
+                closed: 1,
+                cancelled: 0
+            },
+            ..no_archive()
+        }))
     );
 }
 
@@ -5619,18 +5682,20 @@ fn it_should_keep_an_archived_task_ended_as_it_was_if_its_route_changes() {
     )
     .unwrap();
 
-    let view = ArchiveView::try_from(
-        api.query(&here(&dir), archive(None, None, None, None))
-            .unwrap(),
-    )
-    .unwrap();
+    let response = api.query(&here(&dir), archive(None, None, None, None));
 
     assert_eq!(
-        (
-            view.tasks[0].outcome.as_str(),
-            view.tasks[0].closed_at.as_str()
-        ),
-        ("closed", "2025-12-30T00:00:00+00:00")
+        response,
+        Ok(Reply::Archive(ArchiveView {
+            tasks: vec![archived_task(SLUG, "closed", 2)],
+            counts: ArchiveCountsView {
+                all: 1,
+                merged: 0,
+                closed: 1,
+                cancelled: 0
+            },
+            ..no_archive()
+        }))
     );
 }
 
@@ -5655,23 +5720,27 @@ fn it_should_list_only_the_archived_tasks_that_match_the_search() {
         ],
     );
 
-    let view = ArchiveView::try_from(
-        api(&dir)
-            .query(&here(&dir), archive(Some(" DUE "), None, None, None))
-            .unwrap(),
-    )
-    .unwrap();
+    let response = api(&dir).query(&here(&dir), archive(Some(" DUE "), None, None, None));
 
     assert_eq!(
-        (
-            view.tasks
-                .iter()
-                .map(|task| task.slug.as_str())
-                .collect::<Vec<_>>(),
-            view.counts.all,
-            view.counts.cancelled
-        ),
-        (vec!["by-description", "by-title"], 2, 1)
+        response,
+        Ok(Reply::Archive(ArchiveView {
+            tasks: vec![
+                archived_task("by-description", "cancelled", 2),
+                ArchivedTaskView {
+                    title: Some("Due dates".to_string()),
+                    description: "Something else".to_string(),
+                    ..archived_task("by-title", "merged", 3)
+                },
+            ],
+            counts: ArchiveCountsView {
+                all: 2,
+                merged: 1,
+                closed: 0,
+                cancelled: 1
+            },
+            ..no_archive()
+        }))
     );
 }
 
@@ -5687,30 +5756,20 @@ fn it_should_list_only_the_archived_tasks_of_an_outcome() {
         ],
     );
 
-    let view = ArchiveView::try_from(
-        api(&dir)
-            .query(&here(&dir), archive(None, Some("cancelled"), None, None))
-            .unwrap(),
-    )
-    .unwrap();
+    let response = api(&dir).query(&here(&dir), archive(None, Some("cancelled"), None, None));
 
     assert_eq!(
-        (
-            view.tasks
-                .iter()
-                .map(|task| task.slug.as_str())
-                .collect::<Vec<_>>(),
-            view.counts
-        ),
-        (
-            vec!["one"],
-            ArchiveCountsView {
+        response,
+        Ok(Reply::Archive(ArchiveView {
+            tasks: vec![archived_task("one", "cancelled", 2)],
+            counts: ArchiveCountsView {
                 all: 3,
                 merged: 2,
                 closed: 0,
                 cancelled: 1
-            }
-        )
+            },
+            ..no_archive()
+        }))
     );
 }
 
@@ -5725,19 +5784,32 @@ fn it_should_page_the_archived_tasks() {
             ended("oldest", Phase::Closed, "closed", 3),
         ],
     );
-    let page = |offset| {
-        let view = ArchiveView::try_from(
-            api(&dir)
-                .query(&here(&dir), archive(None, None, Some(offset), Some(1)))
-                .unwrap(),
-        )
-        .unwrap();
-        (view.tasks[0].slug.clone(), view.more)
+    let page = |offset| api(&dir).query(&here(&dir), archive(None, None, Some(offset), Some(1)));
+    let counts = ArchiveCountsView {
+        all: 3,
+        merged: 3,
+        closed: 0,
+        cancelled: 0,
     };
 
     assert_eq!(
         [page(1), page(2)],
-        [("middle".to_string(), true), ("oldest".to_string(), false)]
+        [
+            Ok(Reply::Archive(ArchiveView {
+                tasks: vec![archived_task("middle", "merged", 2)],
+                counts,
+                more: true,
+                offset: 1,
+                ..no_archive()
+            })),
+            Ok(Reply::Archive(ArchiveView {
+                tasks: vec![archived_task("oldest", "merged", 3)],
+                counts,
+                more: false,
+                offset: 2,
+                ..no_archive()
+            })),
+        ]
     );
 }
 
@@ -5799,14 +5871,59 @@ fn it_should_show_an_archived_task_with_its_status() {
     config_repository(&dir, &some_config());
     task_repository(&dir, &[ended(SLUG, Phase::Cancelled, "cancelled", 7)]);
 
-    let view = TaskView::try_from(
-        api(&dir)
-            .query(&here(&dir), Query::Status { task: task() })
-            .unwrap(),
-    )
-    .unwrap();
+    let response = api(&dir).query(&here(&dir), Query::Status { task: task() });
 
-    assert_eq!((view.archived, view.phase.as_str()), (true, "cancelled"));
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
+            attachments: Some(vec![]),
+            archived: true,
+            ..TaskView::from(ended(SLUG, Phase::Cancelled, "cancelled", 7))
+        }))
+    );
+}
+
+/// The archived task `slug` ended with `outcome` `days` days before
+/// `now()`, with nothing spent.
+fn archived_task(slug: &str, outcome: &str, days: i64) -> ArchivedTaskView {
+    ArchivedTaskView {
+        slug: slug.to_string(),
+        number: None,
+        title: None,
+        description: "Add due dates".to_string(),
+        outcome: outcome.to_string(),
+        pull_request_url: None,
+        closed_at: (now() - chrono::Duration::days(days)).to_rfc3339(),
+        cost_usd: 0,
+        agent_seconds: 0,
+    }
+}
+
+/// An empty first page of the archive, newest first.
+fn no_archive() -> ArchiveView {
+    ArchiveView {
+        tasks: vec![],
+        counts: ArchiveCountsView {
+            all: 0,
+            merged: 0,
+            closed: 0,
+            cancelled: 0,
+        },
+        more: false,
+        offset: 0,
+        sort: "newest".to_string(),
+    }
+}
+
+fn no_cost() -> CostByPhaseView {
+    CostByPhaseView {
+        planning: 0,
+        building: 0,
+        verification: 0,
+        publishing: 0,
+        review: 0,
+    }
 }
 
 fn archive(
@@ -6838,20 +6955,16 @@ fn numbers_of(tasks: &FileTaskRepository) -> Vec<(String, Option<u32>)> {
         .collect()
 }
 
+fn new_one() -> Task {
+    Task {
+        slug: TaskSlug::new("new-one").unwrap(),
+        ..some_task()
+    }
+}
+
 fn add_command() -> Command {
     Command::Add {
         description: "Add due dates".to_string(),
         slug: Some("new-one".to_string()),
-    }
-}
-
-fn numbers_replied(response: Result<Reply, ApiError>) -> Vec<(String, Option<u32>)> {
-    match response {
-        Ok(Reply::Tasks(list)) => list
-            .tasks
-            .into_iter()
-            .map(|task| (task.slug, task.number))
-            .collect(),
-        other => panic!("{other:?}"),
     }
 }

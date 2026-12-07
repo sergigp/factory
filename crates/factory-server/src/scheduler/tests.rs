@@ -157,7 +157,9 @@ fn it_should_run_no_more_agents_at_once_than_max_agents() {
         })
     );
     assert!(scheduler.wait_idle(LONG));
-    assert_eq!(started(&agents).len(), 3);
+    let mut ran = started(&agents);
+    ran.sort();
+    assert_eq!(ran, vec!["a-newest", "b-oldest", "c-older"]);
 }
 
 #[test]
@@ -401,7 +403,7 @@ fn it_should_record_no_problem_when_a_run_finds_its_project_not_ready() {
 }
 
 #[test]
-fn it_should_not_publish_run_failed_when_the_project_is_not_ready() {
+fn it_should_skip_reporting_a_failed_run_if_the_project_is_not_ready() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[waiting(SLUG, 0)]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
@@ -752,7 +754,7 @@ fn it_should_fail_to_run_a_task_that_waits_for_an_answer() {
 }
 
 #[test]
-fn it_should_not_publish_run_failed_for_a_run_asked_for_that_never_held_its_task() {
+fn it_should_skip_reporting_a_failed_run_if_the_run_never_held_its_task() {
     let dir = TestFactoryDir::new();
     let asked = Task {
         blocked: Some("a question".to_string()),
@@ -839,7 +841,7 @@ fn it_should_leave_a_task_it_cannot_start_and_go_on_with_the_next() {
 }
 
 #[test]
-fn it_should_publish_run_failed_after_changed_when_a_run_fails() {
+fn it_should_report_a_failed_run_after_the_task_changes() {
     let dir = TestFactoryDir::new();
     project(
         &dir,
@@ -1065,12 +1067,29 @@ fn it_should_go_on_scheduling_while_a_run_is_getting_ready() {
 
     scheduler.schedule();
     preflight.wait_for(2);
-    let both = scheduler.resume(None).map(|view| view.running.len());
+    let both = scheduler.resume(None);
     preflight.release(2);
 
-    assert_eq!(both, Ok(2));
+    assert_eq!(
+        both,
+        Ok(SchedulerView {
+            running: vec![
+                RunningTaskView {
+                    log: None,
+                    ..running("a-first")
+                },
+                RunningTaskView {
+                    log: None,
+                    ..running("b-second")
+                },
+            ],
+            ..idle(3)
+        })
+    );
     assert!(scheduler.wait_idle(LONG));
-    assert_eq!(started(&agents).len(), 2);
+    let mut ran = started(&agents);
+    ran.sort();
+    assert_eq!(ran, vec!["a-first", "b-second"]);
 }
 
 #[test]

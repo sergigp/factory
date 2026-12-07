@@ -1031,14 +1031,19 @@ mod tests {
 
     #[test]
     fn it_should_allow_detaching_only_in_the_backlog() {
-        assert!(task_in(Phase::Backlog).ensure_detachable().is_ok());
-        assert!(matches!(
-            task_in(Phase::Planning).ensure_detachable(),
-            Err(TaskError::IllegalMove {
-                action: "remove images from",
-                phase: Phase::Planning
-            })
-        ));
+        let detached = [Phase::Backlog, Phase::Planning].map(|phase| {
+            task_in(phase)
+                .ensure_detachable()
+                .map_err(|error| error.to_string())
+        });
+
+        assert_eq!(
+            detached,
+            [
+                Ok(()),
+                Err("cannot remove images from a task in planning".to_string())
+            ]
+        );
     }
 
     #[test]

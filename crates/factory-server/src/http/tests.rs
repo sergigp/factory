@@ -2418,7 +2418,7 @@ fn it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused() {
 }
 
 #[test]
-fn it_should_stream_run_failed_as_its_kind() {
+fn it_should_tell_listeners_that_a_run_failed() {
     let dir = TestFactoryDir::new();
     project(
         &dir,
