@@ -188,7 +188,7 @@ The e2e suite SHALL drive the factory from the board, as a user, against the rea
 
 #### Scenario: Live updates and refusals
 - **WHEN** `live-updates.spec.js` and `refusals.spec.js` run
-- **THEN** the board follows an agent and another client without a reload; a gate that keeps failing, a refused agent start, a cancel with uncommitted work and a taken short name are each shown in words the user can act on
+- **THEN** the board follows an agent and another client without a reload; a gate that keeps failing, a refused agent start and a cancel with uncommitted work are each shown in words the user can act on, and a task whose derived name is taken is added under the next free name
 
 #### Scenario: Spec files
 - **WHEN** the suite runs
