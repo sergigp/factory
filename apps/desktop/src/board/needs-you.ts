@@ -26,7 +26,7 @@ export interface NeedsYouCard {
   readonly longWait: boolean;
   /** The card's one primary button. */
   readonly primary: NeedsYouAction | undefined;
-  /** A text link. */
+  /** A text link, or the pull request button. */
   readonly secondary: NeedsYouAction | undefined;
 }
 
@@ -75,7 +75,7 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
     case "approve":
       return card(`Pull request${number ? ` #${number}` : ""} waits for your approval · ${waiting}`, [
         { move: "approve", label: "Approve and merge" },
-        ...(task.pull_request_url ? [{ move: "open-pull-request" as const, label: `Open PR${number ? ` #${number}` : ""} ↗` }] : []),
+        ...(task.pull_request_url ? [{ move: "open-pull-request" as const, label: "Open PR ↗" }] : []),
       ]);
     case "not-ready":
       return card(`No agent starts until the project is ready · ${waiting}`, []);

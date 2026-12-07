@@ -3,7 +3,7 @@ import { useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import { waited } from "./needs-you";
-import { PullRequestLink } from "./PullRequestLink";
+import { PullRequestButton } from "./PullRequestButton";
 import { checksSummary, pullRequestWaitLine, reviewStateText } from "./pull-request-text";
 import { TaskTitle } from "./TaskTitle";
 
@@ -33,7 +33,9 @@ export function PullRequestsSection({ tasks }: { tasks: readonly Task[] }) {
                 </span>
               ))}
               {review !== undefined && <span className={review === "approved" ? "review-approved" : "row-aside"}>{review}</span>}
-              <PullRequestLink url={task.pull_request_url} />
+              <span className="row-pr">
+                <PullRequestButton url={task.pull_request_url} size="row" />
+              </span>
               <span className="row-time">{waited(task.updated_at, now)}</span>
             </li>
           );

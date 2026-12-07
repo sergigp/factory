@@ -82,7 +82,7 @@ it("should say why and since when a task needs you, by need", () => {
       failure: false,
       longWait: false,
       primary: { move: "approve", label: "Approve and merge" },
-      secondary: { move: "open-pull-request", label: "Open PR #42 ↗" },
+      secondary: { move: "open-pull-request", label: "Open PR ↗" },
     },
     "approval without a link": {
       line: "Pull request waits for your approval · waiting 1 h 0 m",

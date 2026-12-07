@@ -97,12 +97,12 @@ it("should let approve be clicked again once the task changed", async () => {
   expect(screen.getByRole("button", { name: "Approve and merge" })).toBeEnabled();
 });
 
-it("should open the pull request of a review waiting for approval", async () => {
+it("should offer to open the pull request of a review waiting for approval", async () => {
   const window = fakeDesktopWindow();
   await renderCards(["todo-templates"]);
 
-  const open = screen.getByRole("button", { name: "Open PR #42 ↗" });
-  expect(open).toHaveClass("link");
+  const open = screen.getByRole("link", { name: "Open PR ↗" });
+  expect(open).not.toHaveTextContent("#42");
   expect(primaryButtons()).toEqual(["Approve and merge"]);
   await userEvent.click(open);
 

@@ -2,13 +2,12 @@ import { factory } from "../api/current-factory";
 import type { Readiness, Task } from "../api/factory";
 import { useApp, type AppActions } from "../app/app-context";
 import { approvePlan, sendAnswer } from "../app/moves";
-import { openOutside } from "../app/open-outside";
 import { useNow } from "../app/time";
-import { messageOf } from "../app/useBoard";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import { TextLink } from "../ui/TextLink";
 import { needsYouCard, type NeedsYouAction, type NeedsYouMove } from "./needs-you";
+import { PullRequestButton } from "./PullRequestButton";
 import { TaskTitle } from "./TaskTitle";
 import { ApproveButton } from "../task/PullRequestActions";
 
@@ -90,6 +89,9 @@ function PrimaryMove({ task, action }: { task: Task; action: NeedsYouAction }) {
 
 function SecondaryMove({ task, action }: { task: Task; action: NeedsYouAction }) {
   const app = useApp();
+  if (action.move === "open-pull-request") {
+    return <PullRequestButton url={task.pull_request_url} size="card" />;
+  }
   return <TextLink onClick={() => makeMove(app, task, action.move)}>{action.label}</TextLink>;
 }
 
@@ -106,9 +108,7 @@ function makeMove(app: AppActions, task: Task, move: NeedsYouMove): void {
       void app.act(() => approvePlan(app.project, task.slug));
       return;
     case "approve":
-      return;
     case "open-pull-request":
-      openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)));
       return;
     case "retry":
       void app.act(() => sendAnswer(app.project, task.slug, { questions: {}, findings: {}, comment: "" }));

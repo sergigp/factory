@@ -1,9 +1,10 @@
 import type { Task } from "../api/factory";
 import { timeOfDay } from "../app/time";
+import { OutcomeBadge } from "../ui/OutcomeBadge";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
-import { wasMerged } from "./ended-text";
-import { PullRequestLink } from "./PullRequestLink";
+import { doneOutcome } from "./ended-text";
+import { PullRequestButton } from "./PullRequestButton";
 import { TaskTitle } from "./TaskTitle";
 
 /** The tasks closed or cancelled today, and how each ended. */
@@ -15,17 +16,22 @@ export function DoneTodaySection({ tasks }: { tasks: readonly Task[] }) {
     <section aria-label="Done today">
       <SectionHeader title="Done today" hint="older tasks are in the archive" />
       <ul className="card rows">
-        {tasks.map((task) => (
-          <li key={task.slug} className="row">
-            <PhaseBadge phase={task.phase} />
-            <div className="row-main">
-              <TaskTitle task={task} />
-            </div>
-            {task.phase === "closed" && wasMerged(task) && <span className="merged-label">Merged</span>}
-            <PullRequestLink url={task.pull_request_url} />
-            <span className="row-time">{timeOfDay(task.updated_at)}</span>
-          </li>
-        ))}
+        {tasks.map((task) => {
+          const outcome = doneOutcome(task);
+          return (
+            <li key={task.slug} className="row">
+              <PhaseBadge phase={task.phase} />
+              <div className="row-main">
+                <TaskTitle task={task} />
+              </div>
+              <span className="row-outcome">{outcome && <OutcomeBadge outcome={outcome} />}</span>
+              <span className="row-pr">
+                <PullRequestButton url={task.pull_request_url} size="row" />
+              </span>
+              <span className="row-time">{timeOfDay(task.updated_at)}</span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

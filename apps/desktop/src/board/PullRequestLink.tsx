@@ -1,8 +1,7 @@
 import { useApp } from "../app/app-context";
-import { openOutside } from "../app/open-outside";
-import { messageOf } from "../app/useBoard";
 import { GitHubMark } from "../ui/GitHubMark";
 import { pullRequestNumber } from "./needs-you";
+import { openingOutside } from "./opening-outside";
 
 /** "PR #53 ↗", a link that opens the pull request outside the app; nothing for a task with no pull request. */
 export function PullRequestLink({ url }: { url: string | null }) {
@@ -15,10 +14,7 @@ export function PullRequestLink({ url }: { url: string | null }) {
     <a
       className="link"
       href={url}
-      onClick={(event) => {
-        event.preventDefault();
-        openOutside(url).catch((error) => app.notify(messageOf(error)));
-      }}
+      onClick={openingOutside(app, url)}
     >
       <GitHubMark />
       {number === undefined ? "PR ↗" : `PR #${number} ↗`}

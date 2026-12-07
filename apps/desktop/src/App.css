@@ -967,25 +967,30 @@ textarea.input {
   color: var(--failure);
 }
 
-.ended {
+/* The pull request as a button: an anchor with the button's look. */
+.pr-button {
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.button.pr-button.row-size {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 var(--space-2);
   font-size: var(--font-size-s);
-  color: var(--text-muted);
+  border-radius: var(--radius-row);
 }
 
-.ended.merged {
-  font-weight: var(--weight-medium);
-  color: var(--running);
-}
-
-.merged-label {
+/* Columns of a row: as wide in one that leaves them empty. */
+.row .row-pr {
   flex: none;
-  padding: 1px var(--space-2);
-  font-size: var(--font-size-xs);
-  font-weight: var(--weight-bold);
-  color: var(--text-muted);
-  background: var(--ground);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-s);
+  width: 76px;
+}
+
+.row .row-outcome {
+  flex: none;
+  width: 96px;
+  font-size: var(--font-size-s);
 }
 
 /* The Activity column */
