@@ -5,6 +5,7 @@ import { elapsed, useNow } from "../app/time";
 import { LogBox } from "../ui/LogBox";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
+import { spentText } from "./cost-text";
 import { LiveTail } from "./LiveTail";
 import { runningProgress } from "./running-progress";
 import { taskHeading } from "./task-text";
@@ -35,13 +36,14 @@ function RunningCard({ task }: { task: Task }) {
   const started = task.agent_started_at;
   const running = started && !Number.isNaN(new Date(started).getTime()) ? elapsed(started, now) : undefined;
   const log = task.current_log;
+  const spent = spentText(running, task.cost_usd);
   return (
     <article className="card running-card" style={{ "--phase-edge": `var(--phase-${task.phase}-text)` } as CSSProperties}>
       <div className="running-head">
         <PhaseBadge phase={task.phase} />
         <span>{runningProgress(task)}</span>
         <span className="agent-state">agent running</span>
-        {running !== undefined && <span>{running}</span>}
+        {spent && <span className="running-spent">{spent}</span>}
       </div>
       <TaskTitle task={task} />
       <LogBox label={`Log of ${taskHeading(task)}`}>{log && <LiveTail key={log} project={app.project} slug={task.slug} log={log} />}</LogBox>

@@ -22,7 +22,7 @@ test('a task whose agent is at work is cancelled from its screen and shows in Cl
   const done = page.getByRole('region', { name: 'Done today' }).getByRole('listitem')
   await expect(done.getByRole('button', { name: 'Add due dates' })).toBeVisible()
   await expect(done.getByText('Cancelled', { exact: true })).toBeVisible()
-  await expect(done.getByText('✕ cancelled')).toHaveCount(0)
+  await expect(done.getByText('✕ Cancelled', { exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Running' })).toHaveCount(0)
   expect(factory.status('add-due-dates')).toMatchObject({ phase: 'cancelled', agent_running: false })
 })

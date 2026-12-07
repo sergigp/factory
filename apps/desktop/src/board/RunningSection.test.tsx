@@ -105,3 +105,18 @@ it("should show nothing while no agent runs", () => {
 
   expect(container).toBeEmptyDOMElement();
 });
+
+it("should show the cost beside the agent's time", async () => {
+  renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: 9.4 })]} scheduler={SCHEDULER} />);
+
+  expect(within(screen.getByRole("article")).getByText("21 m · $9.40")).toBeInTheDocument();
+});
+
+it("should show only the time if the cost is not known", async () => {
+  const started = new Date(Date.now() - 5 * 60_000 - 5_000).toISOString();
+  renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: null, agent_started_at: started })]} scheduler={SCHEDULER} />);
+
+  const card = within(screen.getByRole("article"));
+  expect(card.getByText("5 m")).toBeInTheDocument();
+  expect(card.queryByText(/\$/)).toBeNull();
+});

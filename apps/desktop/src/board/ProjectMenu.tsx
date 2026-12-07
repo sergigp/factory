@@ -36,10 +36,13 @@ export function ProjectMenu({ projects, current, scheduler, onSelect }: Props) {
   return (
     <div className="menu" ref={root}>
       <button type="button" className="menu-button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="project-mark" aria-hidden="true">
+          {current.charAt(0)}
+        </span>
         {current}
-        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6">
-          <path d="M2 3.5l3 3 3-3" />
-        </svg>
+        <span className="muted" aria-hidden="true">
+          ▾
+        </span>
       </button>
       {open && (
         <div className="menu-list" role="menu">

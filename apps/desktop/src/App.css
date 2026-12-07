@@ -65,12 +65,14 @@
   --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.3);
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.25);
   --shadow-drag: 0 6px 18px rgba(0, 0, 0, 0.18);
+  --shadow-tab: 0 1px 2px rgba(0, 0, 0, 0.08);
   --backdrop: rgba(26, 26, 29, 0.45);
 
   /* Radii and spacing */
   --radius-s: 4px;
   --radius-m: 8px;
   --radius-l: 12px;
+  --radius-row: 6px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -395,9 +397,28 @@ textarea.input {
   min-height: 32px;
   padding: 0 var(--space-2);
   font-weight: var(--weight-medium);
-  background: var(--ground);
-  border: 1px solid var(--border);
+  background: none;
+  border: 1px solid transparent;
   border-radius: var(--radius-m);
+}
+
+.menu-button:hover,
+.menu-button[aria-expanded="true"] {
+  background: var(--ground);
+}
+
+.project-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  font-size: var(--font-size-s);
+  font-weight: var(--weight-bold);
+  color: var(--on-dark);
+  background: var(--text);
+  border-radius: var(--radius-row);
 }
 
 .menu-list {
@@ -430,6 +451,67 @@ textarea.input {
 .menu-item:hover,
 .menu-item[aria-checked="true"] {
   background: var(--ground);
+}
+
+/* The board's top bar */
+
+.board-topbar .menu-list {
+  right: auto;
+  left: 0;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+
+/* Segmented control: a grey track, the current tab raised on it. */
+.screen-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--border-soft);
+  border-radius: var(--radius-m);
+}
+
+.screen-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-row);
+}
+
+.screen-tab[aria-current="page"] {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-tab);
+}
+
+.screen-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-bold);
+  color: var(--needs-text);
+  background: var(--needs-ground);
+  border: 1px solid var(--needs-border);
+  border-radius: var(--radius-l);
+}
+
+.button.icon {
+  width: 32px;
+  padding: 0;
 }
 
 /* Building blocks of the design library */
@@ -540,11 +622,29 @@ textarea.input {
 
 .card.needs.failure {
   border-color: var(--failure-border);
-  border-left: 4px solid var(--failure);
 }
 
+/* The accent edge is drawn over the card, not as a wider border, so the
+   labels and titles of every card line up. */
+.card.needs.failure,
 .card.needs.long-wait {
-  border-left: 4px solid var(--needs-text);
+  position: relative;
+  overflow: hidden;
+}
+
+.card.needs.failure::before,
+.card.needs.long-wait::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  content: "";
+  background: var(--needs-text);
+}
+
+.card.needs.failure::before {
+  background: var(--failure);
 }
 
 .card.rows {
@@ -569,9 +669,25 @@ textarea.input {
   min-height: 48px;
 }
 
-/* The phase label is a column: one width, so the titles of a section line up. */
-.row > .badge-phase {
-  width: 120px;
+/* The phase label's column: one width, so the titles of a section line up. */
+.phase-column {
+  display: flex;
+  flex: none;
+  justify-content: flex-start;
+  width: 104px;
+}
+
+/* The board's phase label: no dot, as wide as its text. */
+.board .badge.badge-phase {
+  height: 20px;
+  padding: 0 var(--space-2);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.board .badge.badge-phase::before {
+  content: none;
 }
 
 .row .row-main {
@@ -725,17 +841,6 @@ textarea.input {
 }
 
 /* The board */
-
-.topbar .counts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-}
-
-.topbar .counts strong {
-  font-weight: var(--weight-bold);
-}
 
 .board {
   display: grid;
@@ -896,25 +1001,43 @@ textarea.input {
   color: var(--failure);
 }
 
-.ended {
+/* The pull request as a button: an anchor with the button's look. */
+.pr-button {
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.button.pr-button.row-size {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-s);
+  border-radius: var(--radius-row);
+}
+
+/* Columns of a row: as wide in one that leaves them empty. */
+.row .row-pr {
+  flex: none;
+  width: 76px;
+}
+
+.row .row-cost {
+  flex: none;
+  width: 64px;
   font-size: var(--font-size-s);
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
-.ended.merged {
-  font-weight: var(--weight-medium);
-  color: var(--running);
+.running-spent {
+  font-variant-numeric: tabular-nums;
 }
 
-.merged-label {
+.row .row-outcome {
   flex: none;
-  padding: 1px var(--space-2);
-  font-size: var(--font-size-xs);
-  font-weight: var(--weight-bold);
-  color: var(--text-muted);
-  background: var(--ground);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-s);
+  width: 96px;
+  font-size: var(--font-size-s);
 }
 
 /* The Activity column */
@@ -967,42 +1090,67 @@ textarea.input {
   list-style: none;
 }
 
-.feed li {
-  border-bottom: 1px solid var(--border-soft);
-}
-
-/* One line: time, number, phase and what happened, cut with "…". */
+/* One line: time, number and what happened, cut with "…". Its ground, on
+   hover, reaches a little past the column's text on both sides. */
 .feed-row {
+  position: relative;
+  left: calc(-1 * var(--space-2));
   display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-2) 0;
+  align-items: center;
+  gap: var(--space-3);
+  width: calc(100% + 2 * var(--space-2));
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
   font-weight: var(--weight-regular);
   text-align: left;
   background: none;
   border: 0;
+  border-radius: var(--radius-row);
+}
+
+.feed-row::after {
+  flex: none;
+  color: var(--text-muted);
+  content: "›";
+  visibility: hidden;
+}
+
+.feed-row:hover {
+  background: var(--ground);
+}
+
+.feed-row:hover::after {
+  visibility: visible;
 }
 
 .feed .feed-time {
   flex: none;
-  font-size: var(--font-size-s);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .feed .feed-number {
   flex: none;
-  color: var(--text-muted);
+  width: 36px;
+  font-weight: var(--weight-medium);
+  color: var(--link);
+  font-variant-numeric: tabular-nums;
 }
 
 .feed .feed-text {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.feed-tone-needs {
+  color: var(--needs-text);
+}
+
+.feed-tone-failure {
+  color: var(--failure);
 }
 
 /* The Claude usage widget */
@@ -2304,6 +2452,11 @@ textarea.input {
   .topbar .menu-list {
     right: 12px;
     max-width: calc(100vw - 24px);
+  }
+
+  .board-topbar .menu-list {
+    right: auto;
+    left: var(--space-3);
   }
 
   .split-aside {

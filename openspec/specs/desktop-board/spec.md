@@ -24,27 +24,35 @@ In place of the board the app SHALL show "Loading…" while loading, "Could not 
 - **THEN** the app tells the user to run `factory init` in a repository, with a Settings button
 
 ### Requirement: Top bar
-The board's top bar SHALL show, on the left, "<n> need you · <n> agents running · <n> pull requests open · <n> queued · <n> done today", its first part in bold; on the right the project menu, an "Archive" link, a "Settings" link and a "+ New task" button. The counts SHALL be, for the project on screen, the tasks in Needs you, the tasks with an agent running, the tasks in review, revise or merging, the tasks in Queue and the tasks in Done today (see `desktop-board-sections`). It SHALL NOT show the brand "Factory", a Queue button, the agents at work, a count or a link for cancelled tasks, nor the Claude usage (the sidebar shows it, see `desktop-claude-usage`). The project menu's list SHALL open aligned to the right edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's right edge, so it never overflows the viewport.
+The board's top bar SHALL show, from left to right: the project menu; a thin vertical divider; a navigation region (`nav`) holding "Board" and "Archive" as a segmented control (a light grey track, the current tab white with a small shadow and `aria-current="page"`; on the board "Board" is current); a spacer; a "Settings" icon button; and the "+ New task" primary button. The "Board" tab SHALL carry a small amber badge with the number of tasks in Needs you for the project on screen (see `desktop-board-sections`), and no badge when that number is 0. The "Settings" button SHALL be a 32px square bordered button showing "⚙" with the accessible name "Settings". The top bar SHALL NOT show a counts sentence ("<n> need you · <n> agents running · …"), the brand "Factory", a Queue button, the agents at work, a count or a link for cancelled tasks, nor the Claude usage (the sidebar shows it, see `desktop-claude-usage`). The project menu's list SHALL open aligned to the left edge of its button; on screens 600px wide or narrower it SHALL instead open below the top bar, aligned to the top bar's left edge, so it never overflows the viewport.
 
 #### Scenario: Project menu on a narrow screen
 - **WHEN** the user opens the project menu on a screen 600px wide or narrower
-- **THEN** the menu list opens below the top bar, aligned to its right edge, and lies wholly inside the viewport
+- **THEN** the menu list opens below the top bar, aligned to its left edge, and lies wholly inside the viewport
+
+#### Scenario: Needs you badge
+- **WHEN** the project on screen has 3 tasks in Needs you
+- **THEN** the "Board" tab shows the badge "3" and is marked as the current page
+
+#### Scenario: Nothing needs you
+- **WHEN** the project on screen has no task in Needs you
+- **THEN** the "Board" tab shows no badge
 
 #### Scenario: Counts
-- **WHEN** the project has 3 tasks needing the human, 2 agents running, 2 tasks in review or merging, 3 queued tasks and 2 tasks done today
-- **THEN** the top bar reads "3 need you · 2 agents running · 2 pull requests open · 3 queued · 2 done today", "3 need you" in bold
+- **WHEN** the project has tasks in Needs you, Running, Pull requests, Queue and Done today
+- **THEN** the top bar shows no "need you", "agents running", "pull requests open", "queued" or "done today" text
 
 #### Scenario: Nothing in progress
 - **WHEN** a project has tasks but no agent is at work in any project
-- **THEN** the top bar shows "0 agents running" and no "No agent at work"
+- **THEN** the top bar shows no "0 agents running" and no "No agent at work"
 
 #### Scenario: Layout
 - **WHEN** the board of a project is shown, an agent is at work and the Claude usage is known
-- **THEN** the top bar has no "Factory" brand, no Queue button, no "Agents at work" list and no "Claude usage", starts with the counts, and ends with the project menu, "Archive", "Settings" and "+ New task", in that order
+- **THEN** the top bar has no "Factory" brand, no Queue button, no "Agents at work" list and no "Claude usage", and shows the project menu, the "Board" and "Archive" tabs, "Settings" and "+ New task", in that order
 
 #### Scenario: Queue button
 - **WHEN** three tasks of two projects wait in the scheduler's queue, one of them of the project on screen
-- **THEN** the top bar shows no Queue button and reads "1 queued"
+- **THEN** the top bar shows no Queue button
 
 #### Scenario: Top bar actions
 - **WHEN** the user clicks "Archive", "Settings" or "+ New task"
@@ -151,7 +159,11 @@ The app SHALL say a past time as "just now" under a minute, "<n> m ago" under an
 - **THEN** its card says "Added 28 Nov"
 
 ### Requirement: Project menu
-The project menu SHALL show the current project's name and, when opened, list every project as a radio item (the current one checked) with a summary: "<n> waiting on you" (emphasised) when tasks wait on the human, else "<n> open task(s)" counting tasks not closed or cancelled, else "No open tasks". Selecting a project SHALL close the menu and show its board, also from a task screen. The menu SHALL close on Escape, a click outside, or a second click of its button, and stay open on a click inside.
+The project menu's button SHALL show, with no border at rest, a small square mark holding the current project's first letter, the project's name and "▾"; the mark is decoration, so the button's accessible name starts with the project's name. When opened, the menu SHALL list every project as a radio item (the current one checked) with a summary: "<n> waiting on you" (emphasised) when tasks wait on the human, else "<n> open task(s)" counting tasks not closed or cancelled, else "No open tasks". Selecting a project SHALL close the menu and show its board, also from a task screen. The menu SHALL close on Escape, a click outside, or a second click of its button, and stay open on a click inside.
+
+#### Scenario: Mark
+- **WHEN** the board of project `factory` is shown
+- **THEN** the project menu's button shows the mark "f", then "factory" and "▾"
 
 #### Scenario: Summaries
 - **WHEN** the menu is opened over projects with 4 waiting, 0 open and 1 open backlog task
@@ -401,19 +413,19 @@ Every screen SHALL use one look: the Inter font shipped with the app, the colour
 - **THEN** its title is in regular weight and the section's header in bold
 
 ### Requirement: Text links
-Every text link of the board, the task screen and the Archive (pull request links, "Open task", "Full log", "See what failed", "Open PR #<n> ↗", "Review plan", "Earlier activity ▸", "Whole queue", "Archive", "Settings", …) SHALL look the same: the link colour, 12px, regular weight, no underline until hovered, the same spacing. A link that cancels or removes something SHALL be in the failure red instead.
+Every text link of the board, the task screen and the Archive (pull request links of the task screen and the Archive, "Open task", "Full log", "See what failed", "Review plan", "Earlier activity ▸", "Whole queue", …) SHALL look the same: the link colour, 12px, regular weight, no underline until hovered, the same spacing. A link that cancels or removes something SHALL be in the failure red instead. The board's top bar tabs, its Settings button and its pull request buttons are not text links.
 
 #### Scenario: Danger link
 - **WHEN** the task screen shows "Cancel task"
 - **THEN** it is in the failure red, 12px, regular weight and not underlined until hovered
 
 #### Scenario: Pull request link
-- **WHEN** the board shows "PR #53 ↗" in Pull requests and in Done today
-- **THEN** both are in the link colour, 12px, regular weight and not underlined, and are underlined while hovered
+- **WHEN** the Archive shows "PR #53 ↗"
+- **THEN** it is in the link colour, 12px, regular weight and not underlined, and is underlined while hovered
 
 #### Scenario: Links alike
 - **WHEN** the board shows "Open task" and "Full log" on a Running card, "Earlier activity ▸" under Activity and "Whole queue" in the Queue header
-- **THEN** each has the same colour, size, weight and underline as "PR #53 ↗"
+- **THEN** each has the same colour, size, weight and underline
 
 ### Requirement: Design tokens only
 Outside the design library, every colour, type size, font weight, radius, shadow and spacing the app draws SHALL come from the design library's tokens. Spacing of 1 or 2 px (hairline offsets) MAY stay as it is.

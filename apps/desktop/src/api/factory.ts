@@ -153,6 +153,8 @@ export interface Task {
   changes?: BranchChanges | null;
   /** The name of the log of the session at work on the task; null when none. */
   current_log?: string | null;
+  /** What its agents cost, in dollars; null without recorded usage, absent from older servers. */
+  readonly cost_usd?: number | null;
   /** Closed or cancelled before today; absent from older servers. */
   archived?: boolean;
 }

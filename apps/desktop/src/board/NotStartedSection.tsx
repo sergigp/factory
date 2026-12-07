@@ -20,7 +20,9 @@ export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]
       <ul className="card rows">
         {tasks.map((task) => (
           <li key={task.slug} className="row">
-            <PhaseBadge phase={task.phase} />
+            <span className="phase-column">
+              <PhaseBadge phase={task.phase} />
+            </span>
             <div className="row-main">
               <TaskTitle task={task} />
             </div>

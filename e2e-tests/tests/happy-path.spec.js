@@ -55,8 +55,8 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   // request is low, so it merges alone once the factory sees it green.
   const closed = page.getByRole('region', { name: 'Done today' })
   await expect(closed.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
-  await expect(closed.getByRole('listitem').getByText('Merged', { exact: true })).toBeVisible()
-  await expect(closed.getByRole('link', { name: /^PR #\d+ ↗$/ })).toBeVisible()
+  await expect(closed.getByRole('listitem').getByText('✓ Merged', { exact: true })).toBeVisible()
+  await expect(closed.getByRole('link', { name: 'PR ↗' })).toBeVisible()
   await expect(waiting).toBeHidden()
   const pull = factory.pullRequest('add-due-dates-tasks')
   expect(pull).toMatchObject({ state: 'MERGED', title: 'Add due dates to tasks', merged_with: 'squash', labels: ['route:auto'] })

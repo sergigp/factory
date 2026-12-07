@@ -26,3 +26,9 @@ it("should not start planning while the project is not ready", async () => {
 
   expect([plan.hasAttribute("disabled"), plan.title, (await boardTask("archive-done-todos")).phase, asked.refusals]).toEqual([true, "The project is not ready", "backlog", []]);
 });
+
+it("should not show a backlog task's cost", async () => {
+  renderInApp(<NotStartedSection tasks={[{ ...(await boardTask("archive-done-todos")), cost_usd: 1.5 }]} readiness={READY} />);
+
+  expect(screen.getByRole("listitem")).not.toHaveTextContent("$");
+});

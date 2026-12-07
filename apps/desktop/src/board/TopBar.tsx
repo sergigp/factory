@@ -1,26 +1,30 @@
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
-import { countsText, type BoardCounts } from "./board-sections";
-import { TopBarLinks } from "./TopBarLinks";
+import { useApp } from "../app/app-context";
+import { BoardTabs } from "./BoardTabs";
+import { NewTaskButton } from "./NewTaskButton";
+import { ProjectMenu } from "./ProjectMenu";
 
 interface Props {
   projects: ProjectBoard[];
   project: ProjectBoard;
-  counts: BoardCounts;
+  needYou: number;
   scheduler: SchedulerStatus | null;
   onProject(name: string): void;
 }
 
-/** The counts on the left; the project menu, Archive, Settings and New task on the right. */
-export function TopBar({ projects, project, counts, scheduler, onProject }: Props) {
-  const [lead, rest] = countsText(counts);
+/** The project menu and the screen tabs on the left; Settings and New task on the right. */
+export function TopBar({ projects, project, needYou, scheduler, onProject }: Props) {
+  const app = useApp();
   return (
-    <header className="topbar">
-      <p className="counts">
-        <strong>{lead}</strong>
-        <span className="muted">· {rest}</span>
-      </p>
+    <header className="topbar board-topbar">
+      <ProjectMenu projects={projects} current={project.name} scheduler={scheduler} onSelect={onProject} />
+      <span className="topbar-divider" aria-hidden="true" />
+      <BoardTabs needYou={needYou} />
       <span className="grow" />
-      <TopBarLinks projects={projects} current={project.name} scheduler={scheduler} onProject={onProject} />
+      <button type="button" className="button icon" aria-label="Settings" onClick={() => app.show({ name: "settings" })}>
+        ⚙
+      </button>
+      <NewTaskButton />
     </header>
   );
 }

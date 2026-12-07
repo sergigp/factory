@@ -3,7 +3,7 @@ import { useNow } from "../app/time";
 import { useScheduler } from "../app/useBoard";
 import { ActivityColumn } from "./ActivityColumn";
 import { ClaudeUsageWidget } from "./ClaudeUsageWidget";
-import { boardCounts, boardSections, waitingElsewhere } from "./board-sections";
+import { boardSections, waitingElsewhere } from "./board-sections";
 import { DoneTodaySection } from "./DoneTodaySection";
 import { EmptyProject } from "./EmptyProject";
 import { NeedsYouSection } from "./NeedsYouSection";
@@ -30,7 +30,7 @@ export function Board({ projects, project, onProject }: Props) {
 
   return (
     <div className="screen">
-      <TopBar projects={projects} project={project} counts={boardCounts(sections, tasks)} scheduler={status} onProject={onProject} />
+      <TopBar projects={projects} project={project} needYou={sections.needsYou.length} scheduler={status} onProject={onProject} />
       {project.error && <p className="notice danger">Could not read this project: {project.error}</p>}
       <ProjectNotReady readiness={project.readiness} />
       {tasks.length === 0 ? (

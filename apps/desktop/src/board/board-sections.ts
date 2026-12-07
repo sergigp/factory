@@ -24,14 +24,6 @@ export interface BoardSections {
   readonly doneToday: readonly Task[];
 }
 
-export interface BoardCounts {
-  readonly needYou: number;
-  readonly agentsRunning: number;
-  readonly pullRequestsOpen: number;
-  readonly queued: number;
-  readonly doneToday: number;
-}
-
 /** The section that takes the task, or undefined when none does (closed before today, or nobody's move).
  * `queued` is whether the scheduler's queue holds it. */
 export function sectionOf(task: Task, queued: boolean, now: Date): SectionName | undefined {
@@ -77,31 +69,6 @@ export function boardSections(tasks: readonly Task[], project: string, scheduler
     notStarted: latestFirst(inSection("not-started")),
     doneToday: latestFirst(inSection("done-today")),
   };
-}
-
-/** pullRequestsOpen counts tasks in review, revise or merging. */
-export function boardCounts(sections: BoardSections, tasks: readonly Task[]): BoardCounts {
-  return {
-    needYou: sections.needsYou.length,
-    agentsRunning: sections.running.length,
-    pullRequestsOpen: tasks.filter((task) => task.phase === "review" || task.phase === "revise" || task.phase === "merging").length,
-    queued: sections.queue.length,
-    doneToday: sections.doneToday.length,
-  };
-}
-
-/** ["3 need you", "2 agents running · 2 pull requests open · 3 queued · 2 done today"]. */
-export function countsText(counts: BoardCounts): readonly [lead: string, rest: string] {
-  const plural = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? "" : "s"}`;
-  return [
-    `${counts.needYou} need you`,
-    [
-      `${plural(counts.agentsRunning, "agent")} running`,
-      `${plural(counts.pullRequestsOpen, "pull request")} open`,
-      `${counts.queued} queued`,
-      `${counts.doneToday} done today`,
-    ].join(" · "),
-  ];
 }
 
 /** Each other project with tasks in its Needs you, and how many. */

@@ -5,6 +5,7 @@ import { useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import type { QueueRow } from "./board-sections";
+import { costText } from "./cost-text";
 import { waited } from "./needs-you";
 import { dropLineSide, moveDownPosition, moveUpPosition } from "./queue-moves";
 import { taskHeading } from "./task-text";
@@ -65,11 +66,14 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
                 ⋮⋮
               </span>
               <span className="queue-place">{row.position + 1}</span>
-              <PhaseBadge phase={row.task.phase} />
+              <span className="phase-column">
+                <PhaseBadge phase={row.task.phase} />
+              </span>
               <div className="row-main">
                 <TaskTitle task={row.task} />
                 {note !== "" && <span className={`queue-note${row.entry.problem === null ? "" : " problem"}`}>{note}</span>}
               </div>
+              <span className="row-cost">{costText(row.task.cost_usd)}</span>
               <span className="row-time">{waited(row.entry.waiting_since, now)}</span>
               <span className="move-buttons">
                 <button
