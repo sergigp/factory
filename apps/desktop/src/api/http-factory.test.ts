@@ -1,10 +1,14 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { Refusal, type ProjectBoard, type Task } from "./factory";
 import { READ_DEADLINE_MS, createHttpFactory, type LogStream } from "./http-factory";
 import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
 import { READY } from "../test-support/fake-board";
 
 const SERVER = "http://lab:7777";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it("should fail a read the server does not answer in 20 seconds", async () => {
   vi.useFakeTimers();
@@ -23,7 +27,6 @@ it("should fail a read the server does not answer in 20 seconds", async () => {
     "still waiting",
     "the factory server at http://lab:7777 did not answer in 20 seconds",
   ]);
-  vi.useRealTimers();
 });
 
 it("should send the next read after one timed out", async () => {
@@ -41,7 +44,6 @@ it("should send the next read after one timed out", async () => {
     "http://lab:7777/api/v1/tasks",
     "http://lab:7777/api/v1/tasks",
   ]);
-  vi.useRealTimers();
 });
 
 it("should fail a read whose answer stops halfway in 20 seconds", async () => {
@@ -56,7 +58,6 @@ it("should fail a read whose answer stops halfway in 20 seconds", async () => {
   await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
 
   expect(await failed).toEqual("the factory server at http://lab:7777 did not answer in 20 seconds");
-  vi.useRealTimers();
 });
 
 it("should fail an attachment the server does not send in 20 seconds", async () => {
@@ -71,7 +72,6 @@ it("should fail an attachment the server does not send in 20 seconds", async () 
   await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
 
   expect(await failed).toEqual("the factory server at http://lab:7777 did not answer in 20 seconds");
-  vi.useRealTimers();
 });
 
 it("should wait for a write however long it takes", async () => {
@@ -85,7 +85,6 @@ it("should wait for a write however long it takes", async () => {
   await planned;
 
   expect(server.signals).toEqual([undefined]);
-  vi.useRealTimers();
 });
 
 it("should list every project with its tasks", async () => {

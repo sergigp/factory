@@ -242,6 +242,7 @@ it("should answer a blocked task with the images picked", async () => {
 
 it("should keep the comment and the images if an image is refused", async () => {
   theFake().refuse("attach", new Refusal("cannot attach images to a task in building"));
+  const { blocked } = await boardTask("shell-completions");
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
 
@@ -251,10 +252,10 @@ it("should keep the comment and the images if an image is refused", async () => 
 
   expect(await screen.findByRole("alert")).toHaveTextContent("cannot attach images to a task in building");
   expect([
-    screen.getByLabelText("Comment for the agent (optional)"),
+    (screen.getByLabelText("Comment for the agent (optional)") as HTMLTextAreaElement).value,
     within(needsYou()).getAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt")),
     (await boardTask("shell-completions")).blocked,
-  ]).toEqual([expect.objectContaining({ value: "See the error" }), ["error.png"], expect.any(String)]);
+  ]).toEqual(["See the error", ["error.png"], blocked]);
 });
 
 it("should fail to answer a blocked task if the factory refuses", async () => {

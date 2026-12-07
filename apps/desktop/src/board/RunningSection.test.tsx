@@ -35,7 +35,7 @@ it("should say how many agent slots are busy", async () => {
 it("should say the slots are busy while the scheduler is not known", async () => {
   renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={null} />);
 
-  expect(screen.getByRole("region", { name: "Running" })).toHaveTextContent("agent slots busy");
+  expect(screen.getByRole("region", { name: "Running" }).querySelector(".hint")?.textContent).toEqual("agent slots busy");
 });
 
 it("should show the last tool calls and messages of a running agent", async () => {

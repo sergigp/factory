@@ -1,11 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Phase, ProjectBoard, Task } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { aTask } from "../test-support/task-builder";
 import { Board } from "./Board";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const REGIONS = ["Needs you", "Running", "Pull requests", "Queue", "Not started", "Done today"];
 

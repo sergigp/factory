@@ -58,6 +58,14 @@ Setup goes through the server's API and the command line, never through the task
 | `findings.spec.js` | A finding decided on the board: fixed, then the pull request waits for a person in Review, since a finding that needed a decision forces the `human` route; or sent back to planning as a gap in the plan. |
 | `review.spec.js` | The review loop through the fake `gh`: a review comment sends the pull request to revise, the agent answers it, and it merges after; and a pull request that needs a person merges once approved from the task screen. |
 | `plan-viewer.spec.js` | A plan as the board shows it, drawn by the real diagram library: a GFM table, a diagram with its source and full size, a diagram that cannot be drawn shown as its source with the reason, a diagram that cannot run a script or navigate, and the library loaded only once a plan has a diagram. |
+| `archive.spec.js` | A task cancelled before today leaves the board for the Archive, opens there read-only and is copied into a new backlog task; an archived task shows its cost and agent time in its row, the archive totals and the cost by phase, and sorts by most expensive. |
+| `attachments.spec.js` | Images added with a task, with an answer and with feedback on its plan reach the planning agent (listed in its plan), are stored with the task and open at full size from its request. |
+| `build-progress.spec.js` | A build ticking its plan's tasks: the Running card shows how far it has got and the agent at work, the sidebar the Claude usage it printed, the task's documents the task list's progress, all without a reload. |
+| `live-tail.spec.js` | A Running card shows the last tool calls of its agent's log, and no live tail once the agent is done. |
+| `queue.spec.js` | A queued task dragged to the front of the board's Queue takes its place there, in the whole queue of every project and in the scheduler's order. |
+| `request-editor.spec.js` | A backlog task's request edited in place saves by itself, an image is removed from it, and planning then starts. |
+| `titles.spec.js` | A task added shows "Naming the task…" until the title agent names it, then its number and title; editing a backlog task's request gives it a new title. |
+| `usage-limit.spec.js` | A task held in the Queue by Claude's usage limit, without counting the attempt as a stall, that is planned once the scheduler is resumed. |
 
 ```bash
 cargo build -p factory-cli --features web-ui

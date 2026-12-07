@@ -182,14 +182,17 @@ it("should open a diagram at full size", async () => {
 it("should draw diagrams with the strict security level", async () => {
   document.documentElement.style.setProperty("--text", "#111111");
   document.documentElement.style.setProperty("--border-strong", "#222222");
+  document.documentElement.style.setProperty("font-family", "Inter");
   await renderMarkdown(MODULES_TOUCHED, createMermaidDiagramRenderer(() => import("mermaid")));
 
   await screen.findByRole("figure", { name: "Modules touched" });
-  expect(fakeMermaid.config).toMatchObject({
+  expect(fakeMermaid.config).toEqual({
     startOnLoad: false,
     securityLevel: "strict",
+    htmlLabels: false,
     theme: "base",
-    themeVariables: { primaryTextColor: "#111111", primaryBorderColor: "#222222" },
+    fontFamily: "Inter",
+    themeVariables: { fontSize: "13px", primaryTextColor: "#111111", textColor: "#111111", primaryBorderColor: "#222222" },
   });
   document.documentElement.removeAttribute("style");
 });
