@@ -1,5 +1,8 @@
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
-import { TopBarLinks } from "./TopBarLinks";
+import { useApp } from "../app/app-context";
+import { BoardTabs } from "./BoardTabs";
+import { NewTaskButton } from "./NewTaskButton";
+import { ProjectMenu } from "./ProjectMenu";
 
 interface Props {
   projects: ProjectBoard[];
@@ -9,12 +12,19 @@ interface Props {
   onProject(name: string): void;
 }
 
-/** The project menu, Archive, Settings and New task. */
+/** The project menu and the screen tabs on the left; Settings and New task on the right. */
 export function TopBar({ projects, project, needYou, scheduler, onProject }: Props) {
+  const app = useApp();
   return (
-    <header className="topbar">
+    <header className="topbar board-topbar">
+      <ProjectMenu projects={projects} current={project.name} scheduler={scheduler} onSelect={onProject} />
+      <span className="topbar-divider" aria-hidden="true" />
+      <BoardTabs needYou={needYou} />
       <span className="grow" />
-      <TopBarLinks projects={projects} current={project.name} scheduler={scheduler} onProject={onProject} />
+      <button type="button" className="button icon" aria-label="Settings" onClick={() => app.show({ name: "settings" })}>
+        ⚙
+      </button>
+      <NewTaskButton />
     </header>
   );
 }

@@ -397,9 +397,28 @@ textarea.input {
   min-height: 32px;
   padding: 0 var(--space-2);
   font-weight: var(--weight-medium);
-  background: var(--ground);
-  border: 1px solid var(--border);
+  background: none;
+  border: 1px solid transparent;
   border-radius: var(--radius-m);
+}
+
+.menu-button:hover,
+.menu-button[aria-expanded="true"] {
+  background: var(--ground);
+}
+
+.project-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  font-size: var(--font-size-s);
+  font-weight: var(--weight-bold);
+  color: var(--on-dark);
+  background: var(--text);
+  border-radius: var(--radius-row);
 }
 
 .menu-list {
@@ -432,6 +451,67 @@ textarea.input {
 .menu-item:hover,
 .menu-item[aria-checked="true"] {
   background: var(--ground);
+}
+
+/* The board's top bar */
+
+.board-topbar .menu-list {
+  right: auto;
+  left: 0;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+
+/* Segmented control: a grey track, the current tab raised on it. */
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--border-soft);
+  border-radius: var(--radius-m);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-row);
+}
+
+.tab[aria-current="page"] {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-tab);
+}
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-bold);
+  color: var(--needs-text);
+  background: var(--needs-ground);
+  border: 1px solid var(--needs-border);
+  border-radius: var(--radius-l);
+}
+
+.button.icon {
+  width: 32px;
+  padding: 0;
 }
 
 /* Building blocks of the design library */
@@ -2295,6 +2375,11 @@ textarea.input {
   .topbar .menu-list {
     right: 12px;
     max-width: calc(100vw - 24px);
+  }
+
+  .board-topbar .menu-list {
+    right: auto;
+    left: 12px;
   }
 
   .split-aside {

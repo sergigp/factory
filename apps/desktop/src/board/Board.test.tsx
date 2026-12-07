@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { Phase, ProjectBoard, Task } from "../api/factory";
 import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
+import { aTask } from "../test-support/task-builder";
 import { Board } from "./Board";
 
 const REGIONS = ["Needs you", "Running", "Pull requests", "Queue", "Not started", "Done today"];
@@ -90,6 +91,55 @@ it("should put an agent's task with no agent and no queue entry in Needs you", a
   const needs = await screen.findByRole("region", { name: "Needs you" });
   await waitFor(() => expect(within(needs).getAllByRole("button", { name: "Start agent" })).toHaveLength(2));
   expect(screen.queryByRole("region", { name: "Queue" })).toBeNull();
+});
+
+it("should show the board and archive tabs with the board current", async () => {
+  await renderBoard();
+
+  const tabs = within(within(screen.getByRole("banner")).getByRole("navigation"));
+
+  expect(tabs.queryAllByRole("button").map((tab) => [tab.textContent?.replace(/\d+$/, "").trim(), tab.getAttribute("aria-current")])).toEqual([
+    ["Board", "page"],
+    ["Archive", null],
+  ]);
+});
+
+it("should badge the board tab with the tasks that need you", async () => {
+  const todo = await boardProject("todo-cli");
+  const waiting = ["a", "b", "c"].map((slug) => aTask({ slug, phase: "ready-to-build" }));
+  const project = { ...todo, tasks: waiting };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  const board = within(screen.getByRole("banner")).queryByRole("button", { name: /^Board/ });
+
+  expect(board?.textContent).toBe("Board3");
+});
+
+it("should show no badge on the board tab if nothing needs you", async () => {
+  const todo = await boardProject("todo-cli");
+  const project = { ...todo, tasks: [aTask({ phase: "backlog" })] };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  const board = within(screen.getByRole("banner")).queryByRole("button", { name: /^Board/ });
+
+  expect(board?.textContent).toBe("Board");
+});
+
+it("should not show the counts in the top bar", async () => {
+  await renderBoard();
+  await sectionsShown();
+
+  expect(screen.getByRole("banner")).not.toHaveTextContent(/need you|agents? running|pull requests? open|queued|done today/);
+});
+
+it("should open the settings dialog from its icon button", async () => {
+  const { asked } = await renderBoard();
+
+  const settings = screen.getByRole("button", { name: "Settings" });
+  expect(settings.textContent).toBe("⚙");
+  await userEvent.click(settings);
+
+  expect(asked.dialogs).toEqual([{ name: "settings" }]);
 });
 
 it("should not list the agents at work in the top bar", async () => {
@@ -202,7 +252,7 @@ it("should offer the project menu, Settings and New task and no Queue button", a
 
   const bar = screen.getByRole("banner");
   const buttons = within(bar).getAllByRole("button");
-  expect(buttons.map((button) => button.textContent)).toEqual(["todo-cli", "Archive", "Settings", "New task"]);
+  expect(buttons.map((button) => button.textContent)).toEqual(["ttodo-cli▾", expect.stringMatching(/^Board/), "Archive", "⚙", "New task"]);
   expect(within(bar).queryByRole("button", { name: /^Queue/ })).toBeNull();
 });
 

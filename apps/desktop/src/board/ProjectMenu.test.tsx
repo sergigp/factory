@@ -12,6 +12,15 @@ it("should show the current project, closed", async () => {
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });
 
+it("should show the project's first letter before its name", async () => {
+  const factory: ProjectBoard = { name: "factory", repository: "~/factory", tasks: [], error: null, readiness: READY };
+  render(<ProjectMenu scheduler={null} projects={[factory]} current="factory" onSelect={() => undefined} />);
+
+  const button = screen.getByRole("button", { name: /^factory/ });
+
+  expect(button.textContent).toBe("ffactory▾");
+});
+
 it("should list every project with how much waits there", async () => {
   const quiet: ProjectBoard = { name: "quiet", repository: "~/quiet", tasks: [await boardTask("export-list-as-json")], error: null, readiness: READY };
   render(<ProjectMenu scheduler={null} projects={[...(await allProjects()), quiet]} current="todo-cli" onSelect={() => undefined} />);
