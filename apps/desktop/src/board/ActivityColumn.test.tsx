@@ -53,13 +53,13 @@ it("should show a new entry when the factory changes", async () => {
   expect(texts().some((text) => /#\d+ Planning Backlog → Planning$/.test(text))).toBe(true);
 });
 
-it("should show the number, phase and what happened without the title", async () => {
+it("should show the number and what happened without the title", async () => {
   theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]);
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Building Run failed: exit 1$/);
+  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 {2}Run failed: exit 1$/);
   expect(texts()[0]).not.toContain("Attachments");
 });
 
@@ -248,7 +248,7 @@ it("should open the task of an activity row", async () => {
   onTestFinished(() => spy.mockRestore());
   const { asked } = renderInApp(<ActivityColumn project="todo-cli" />);
 
-  await userEvent.click(await screen.findByRole("button", { name: /#14 Building/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /#14/ }));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "attachments" }]);
 });
@@ -265,7 +265,7 @@ it("should not show a long note in an activity row", async () => {
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/Verification Found a gap in the plan$/);
+  expect(texts()[0]).toMatch(/Found a gap in the plan$/);
   expect(texts()[0]).not.toContain("retry rules");
 });
 

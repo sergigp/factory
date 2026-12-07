@@ -3,7 +3,7 @@ import type { ActivityEntry, TimelineEntry } from "../api/factory";
 import { ACTIVITY_FILTERS, activityRow, earlierPageBefore, matchesFilter } from "./activity-rows";
 
 const AT = "2026-12-04T12:41:00Z";
-const said = (text: string) => ({ kind: "text", text });
+const said = (text: string) => ({ kind: "text", text, tone: "plain" });
 const entry = (timeline: TimelineEntry, title: string | null = "Dark theme"): ActivityEntry => ({ task: "dark-theme", number: 12, title, entry: timeline });
 const history = (event: string, from: "planning" | "building" | "closed" | "verification" | "revise" | "merging", to: "planning" | "building" | "closed" | "cancelled" | "ready-to-build" | "verification" | "revise", note: string | null = null): ActivityEntry =>
   entry({ kind: "history", at: AT, phase: from, event, from, to, note });
@@ -20,13 +20,13 @@ it("should say a phase move as where the task went", () => {
     activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })),
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, null)),
   ]).toEqual([
-    { ...row, what: { kind: "move", from: "planning", to: "ready-to-build" }, phase: "ready-to-build" },
-    { ...row, what: said("You answered"), phase: "planning" },
-    { ...row, what: said("Agent started"), phase: "building" },
-    { ...row, what: said("Checks passed"), phase: "building" },
-    { ...row, what: said("Checks failed"), phase: "building" },
-    { ...row, what: said("Run failed: no playbook"), phase: "planning" },
-    { ...row, title: "dark-theme", what: said("Checks passed"), phase: "building" },
+    { ...row, what: { kind: "move", from: "planning", to: "ready-to-build", note: undefined } },
+    { ...row, what: said("You answered") },
+    { ...row, what: said("Agent started") },
+    { ...row, what: said("Checks passed") },
+    { ...row, what: said("Checks failed") },
+    { ...row, what: said("Run failed: no playbook") },
+    { ...row, title: "dark-theme", what: said("Checks passed") },
   ]);
 });
 
@@ -34,9 +34,9 @@ it("should say closed and cancelled moves as moves", () => {
   const row = { at: AT, number: 12, title: "Dark theme" };
 
   expect([activityRow(history("merged", "merging", "closed")), activityRow(history("closed", "closed", "closed")), activityRow(history("cancelled", "planning", "cancelled"))]).toEqual([
-    { ...row, what: { kind: "move", from: "merging", to: "closed" }, phase: "closed" },
-    { ...row, what: { kind: "text", text: "Closed" }, phase: "closed" },
-    { ...row, what: { kind: "move", from: "planning", to: "cancelled" }, phase: "cancelled" },
+    { ...row, what: { kind: "move", from: "merging", to: "closed", note: undefined } },
+    { ...row, what: said("Closed") },
+    { ...row, what: { kind: "move", from: "planning", to: "cancelled", note: undefined } },
   ]);
 });
 

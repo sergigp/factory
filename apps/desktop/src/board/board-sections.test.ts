@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { SchedulerStatus } from "../api/factory";
 import { aTask } from "../test-support/task-builder";
-import { boardCounts, boardSections, countsText, sectionOf, waitingElsewhere } from "./board-sections";
+import { boardSections, sectionOf, waitingElsewhere } from "./board-sections";
 
 /** Midday, 4 December 2026, local time. */
 const NOW = new Date(2026, 11, 4, 12, 0);
@@ -45,29 +45,6 @@ it("should number queue rows by their place in the whole queue", () => {
   expect(queue.map((row) => [row.task.slug, row.position])).toEqual([
     ["second", 1],
     ["first", 3],
-  ]);
-});
-
-it("should count the top bar from the sections", () => {
-  const tasks = [
-    aTask({ slug: "needs", phase: "planning", blocked: "the planner has questions" }),
-    aTask({ slug: "approval", phase: "review", waiting_for: "approval" }),
-    aTask({ slug: "working", phase: "building", waits_on: "agent", agent_running: true }),
-    aTask({ slug: "revising", phase: "revise", waits_on: "agent", agent_running: true }),
-    aTask({ slug: "checks", phase: "review", waits_on: "pull-request" }),
-    aTask({ slug: "merging", phase: "merging", waits_on: "pull-request" }),
-    aTask({ slug: "queued", phase: "building", waits_on: "agent" }),
-    aTask({ slug: "backlog", phase: "backlog" }),
-    aTask({ slug: "done", phase: "closed", waits_on: "nobody", updated_at: EARLIER_TODAY }),
-  ];
-
-  const counts = boardCounts(boardSections(tasks, "todo-cli", scheduler([queueEntry("todo-cli", "queued")]), NOW), tasks);
-
-  expect(counts).toEqual({ needYou: 2, agentsRunning: 2, pullRequestsOpen: 4, queued: 1, doneToday: 1 });
-  expect(countsText(counts)).toEqual(["2 need you", "2 agents running · 4 pull requests open · 1 queued · 1 done today"]);
-  expect(countsText({ needYou: 0, agentsRunning: 1, pullRequestsOpen: 1, queued: 0, doneToday: 0 })).toEqual([
-    "0 need you",
-    "1 agent running · 1 pull request open · 0 queued · 0 done today",
   ]);
 });
 

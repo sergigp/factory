@@ -6,6 +6,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::views::attachment_view::AttachmentView;
 use crate::views::branch_changes_view::BranchChangesView;
+use crate::views::micro_dollars;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
@@ -126,6 +127,9 @@ pub struct TaskView {
     /// otherwise.
     #[serde(default)]
     pub current_log: Option<String>,
+    /// The task's cost in dollars; null while its record has no usage.
+    #[serde(default, with = "micro_dollars::option")]
+    pub cost_usd: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +166,7 @@ impl From<Task> for TaskView {
                 .map(PullRequestStatusView::from),
             changes: None,
             current_log: None,
+            cost_usd: None,
             next_steps: task.next_steps(),
             failed_checks: task.failed_checks(),
             problem: None,

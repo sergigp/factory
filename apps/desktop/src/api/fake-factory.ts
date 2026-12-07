@@ -219,7 +219,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           readiness: readiness.get(project.name) ?? { ready: true, missing: [] },
           tasks: project.tasks
             .filter((task) => !fakeTask.isArchived(task, now()))
-            .map((task) => ({ ...task.task, plan_progress: buildProgress(task), archived: false })),
+            .map((task) => ({ ...task.task, plan_progress: buildProgress(task), archived: false, cost_usd: null })),
           error: null,
         })),
       ),

@@ -45,6 +45,7 @@ mod tests {
         assert_eq!(
             response,
             Ok(TaskView {
+                cost_usd: None,
                 slug: "add-due-dates".to_string(),
                 number: Some(1),
                 title: None,

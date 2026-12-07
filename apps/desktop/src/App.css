@@ -65,12 +65,14 @@
   --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.3);
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.25);
   --shadow-drag: 0 6px 18px rgba(0, 0, 0, 0.18);
+  --shadow-tab: 0 1px 2px rgba(0, 0, 0, 0.08);
   --backdrop: rgba(26, 26, 29, 0.45);
 
   /* Radii and spacing */
   --radius-s: 4px;
   --radius-m: 8px;
   --radius-l: 12px;
+  --radius-row: 6px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -725,17 +727,6 @@ textarea.input {
 }
 
 /* The board */
-
-.topbar .counts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-}
-
-.topbar .counts strong {
-  font-weight: var(--weight-bold);
-}
 
 .board {
   display: grid;

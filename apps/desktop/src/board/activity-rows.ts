@@ -10,9 +10,12 @@ export const ACTIVITY_FILTERS: readonly { filter: ActivityFilter; label: string 
   { filter: "failures", label: "Failures" },
 ];
 
+/** The colour of a text row: amber for what waits on the human, red for failures. */
+export type ActivityTone = "needs" | "failure" | "plain";
+
 export type ActivityWhat =
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "move"; readonly from: Phase; readonly to: Phase };
+  | { readonly kind: "text"; readonly text: string; readonly tone: ActivityTone }
+  | { readonly kind: "move"; readonly from: Phase; readonly to: Phase; readonly note: string | undefined };
 
 export interface ActivityRow {
   readonly at: string;
@@ -20,8 +23,6 @@ export interface ActivityRow {
   readonly number: number | undefined;
   /** The task's title, or its slug: the row's tooltip, never shown in the row. */
   readonly title: string;
-  /** The phase the entry is about, shown as a badge. */
-  readonly phase: Phase;
   /** What happened, short: the full notes live on the task screen. */
   readonly what: ActivityWhat;
 }
@@ -34,18 +35,18 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
   const base = { at: entry.at, number: activity.number ?? undefined, title: activity.title ?? activity.task };
   switch (entry.kind) {
     case "history":
-      return { ...base, what: historyWhat(entry), phase: entry.to };
+      return { ...base, what: historyWhat(entry) };
     case "session":
-      return { ...base, what: said("Agent started"), phase: entry.phase };
+      return { ...base, what: said("Agent started") };
     case "gate":
-      return { ...base, what: said(entry.passed ? "Checks passed" : "Checks failed"), phase: entry.phase };
+      return { ...base, what: said(entry.passed ? "Checks passed" : "Checks failed") };
     case "run-failed":
-      return { ...base, what: said(`Run failed: ${entry.message}`), phase: entry.phase };
+      return { ...base, what: said(`Run failed: ${entry.message}`) };
   }
 }
 
 function said(text: string): ActivityWhat {
-  return { kind: "text", text };
+  return { kind: "text", text, tone: "plain" };
 }
 
 /** What a history entry says in a row: never its note, but how many questions or findings wait, or where the task went. */
@@ -63,7 +64,7 @@ function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>
       return said("Checks failed");
   }
   if (entry.from !== entry.to) {
-    return { kind: "move", from: entry.from, to: entry.to };
+    return { kind: "move", from: entry.from, to: entry.to, note: undefined };
   }
   if (entry.to === "closed") {
     return said("Closed");

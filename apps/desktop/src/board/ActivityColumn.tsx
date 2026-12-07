@@ -44,7 +44,7 @@ export function ActivityColumn({ project }: { project: string }) {
                       <span className="feed-number">#{row.number}</span>{" "}
                     </>
                   )}
-                  <PhaseBadge phase={row.phase} />{" "}
+                  {row.what.kind === "move" && <PhaseBadge phase={row.what.to} />}{" "}
                   <span className="feed-text">{row.what.kind === "move" ? <PhaseMove from={row.what.from} to={row.what.to} /> : row.what.text}</span>
                 </button>
               </li>
