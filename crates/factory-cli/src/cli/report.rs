@@ -139,7 +139,7 @@ mod tests {
                     Some("which date format?"),
                 ),
                 HistoryDetails::Waiting {
-                    on: WaitingOn::Other,
+                    on: WaitingOn::Questions,
                 },
             )
         };

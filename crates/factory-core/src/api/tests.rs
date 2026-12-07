@@ -48,6 +48,7 @@ use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::complexity::Complexity;
+use crate::domain::task::history_details::{HistoryDetails, WaitingOn};
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
@@ -3097,6 +3098,68 @@ fn it_should_keep_the_reasons_of_a_human_route_a_person_forces() {
 
     assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
     assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_record_that_a_needs_human_report_waits_on_questions() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+    question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+
+    let _ = api(&dir).execute(&here(&dir), needs_human("2 question(s)"));
+
+    assert_eq!(
+        latest_details(&tasks),
+        Some(HistoryDetails::Waiting {
+            on: WaitingOn::Questions
+        })
+    );
+}
+
+#[test]
+fn it_should_record_that_a_needs_human_report_waits_on_findings() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+    question_repository(&dir, &[question("Q1", QuestionStatus::Answered)]);
+    finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
+
+    let _ = api(&dir).execute(&here(&dir), needs_human("1 finding(s) need a decision"));
+
+    assert_eq!(
+        latest_details(&tasks),
+        Some(HistoryDetails::Waiting {
+            on: WaitingOn::Findings
+        })
+    );
+}
+
+#[test]
+fn it_should_record_that_a_needs_human_report_waits_on_something_else() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+    finding_repository(&dir, &[finding("F1", FindingStatus::ToFix)]);
+
+    let _ = api(&dir).execute(&here(&dir), needs_human("CI check 'lint' is red"));
+
+    assert_eq!(
+        latest_details(&tasks),
+        Some(HistoryDetails::Waiting {
+            on: WaitingOn::Other
+        })
+    );
+}
+
+fn needs_human(reason: &str) -> Command {
+    Command::Report {
+        task: task(),
+        outcome: "needs-human".to_string(),
+        reason: Some(reason.to_string()),
+        risk: RiskInput::default(),
+    }
+}
+
+fn latest_details(tasks: &Arc<FileTaskRepository>) -> Option<HistoryDetails> {
+    tasks.list().unwrap()[0].history.last().unwrap().details
 }
 
 #[test]

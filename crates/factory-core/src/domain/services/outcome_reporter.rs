@@ -37,8 +37,14 @@ impl OutcomeReporter {
     }
 
     /// What a needs-human report waits on; nothing to read for another outcome.
-    fn waiting_on(&self, _slug: &TaskSlug, _outcome: Outcome) -> Result<WaitingOn, TaskError> {
-        Ok(WaitingOn::Other)
+    fn waiting_on(&self, slug: &TaskSlug, outcome: Outcome) -> Result<WaitingOn, TaskError> {
+        if outcome != Outcome::NeedsHuman {
+            return Ok(WaitingOn::Other);
+        }
+        Ok(WaitingOn::of(
+            &self.questions.list(slug)?,
+            &self.findings.list(slug)?,
+        ))
     }
 }
 
