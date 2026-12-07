@@ -21,7 +21,9 @@ export function DoneTodaySection({ tasks }: { tasks: readonly Task[] }) {
           const outcome = doneOutcome(task);
           return (
             <li key={task.slug} className="row">
-              <PhaseBadge phase={task.phase} />
+              <span className="phase-column">
+                <PhaseBadge phase={task.phase} />
+              </span>
               <div className="row-main">
                 <TaskTitle task={task} />
               </div>

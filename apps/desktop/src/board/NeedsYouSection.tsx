@@ -61,7 +61,9 @@ function NeedsYouCardView({ task, readiness, now }: { task: Task; readiness: Rea
   const card = needsYouCard(task, readiness, now);
   return (
     <article className={`card needs${card.failure ? " failure" : ""}${card.longWait ? " long-wait" : ""}`}>
-      <PhaseBadge phase={task.phase} />
+      <span className="phase-column">
+        <PhaseBadge phase={task.phase} />
+      </span>
       <div className="card-main">
         <TaskTitle task={task} />
         <p className="needs-line">{card.line}</p>

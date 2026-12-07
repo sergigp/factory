@@ -651,9 +651,25 @@ textarea.input {
   min-height: 48px;
 }
 
-/* The phase label is a column: one width, so the titles of a section line up. */
-.row > .badge-phase {
-  width: 120px;
+/* The phase label's column: one width, so the titles of a section line up. */
+.phase-column {
+  display: flex;
+  flex: none;
+  justify-content: flex-start;
+  width: 104px;
+}
+
+/* The board's phase label: no dot, as wide as its text. */
+.board .badge.badge-phase {
+  height: 20px;
+  padding: 0 var(--space-2);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.board .badge.badge-phase::before {
+  content: none;
 }
 
 .row .row-main {

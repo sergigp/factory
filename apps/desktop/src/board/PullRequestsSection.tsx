@@ -23,7 +23,9 @@ export function PullRequestsSection({ tasks }: { tasks: readonly Task[] }) {
           const review = reviewStateText(status);
           return (
             <li key={task.slug} className="row">
-              <PhaseBadge phase={task.phase} />
+              <span className="phase-column">
+                <PhaseBadge phase={task.phase} />
+              </span>
               <div className="row-main">
                 <TaskTitle task={task} />
                 <span className="row-line">{pullRequestWaitLine(task)}</span>

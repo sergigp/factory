@@ -66,7 +66,9 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
                 ⋮⋮
               </span>
               <span className="queue-place">{row.position + 1}</span>
-              <PhaseBadge phase={row.task.phase} />
+              <span className="phase-column">
+                <PhaseBadge phase={row.task.phase} />
+              </span>
               <div className="row-main">
                 <TaskTitle task={row.task} />
                 {note !== "" && <span className={`queue-note${row.entry.problem === null ? "" : " problem"}`}>{note}</span>}

@@ -369,3 +369,13 @@ async function atWork(project: ProjectBoard, title: string, phase: Phase, minute
 }
 
 void READY;
+
+it("should show the number apart from the title", async () => {
+  const todo = await boardProject("todo-cli");
+  const project = { ...todo, tasks: [aTask({ number: 53, title: "Board redesign" })] };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  const title = screen.getByRole("button", { name: "#53 Board redesign" });
+
+  expect(Array.from(title.children, (part) => part.textContent)).toEqual(["#53"]);
+});
