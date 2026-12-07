@@ -336,6 +336,16 @@ it("should show a skeleton while a title is made, and the title once made", asyn
   expect(screen.queryByText("Naming the task…")).toBeNull();
 });
 
+it("should show the number apart from the title", async () => {
+  const todo = await boardProject("todo-cli");
+  const project = { ...todo, tasks: [aTask({ number: 53, title: "Board redesign" })] };
+  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
+
+  const title = screen.getByRole("button", { name: "#53 Board redesign" });
+
+  expect(Array.from(title.children, (part) => part.textContent)).toEqual(["#53"]);
+});
+
 function at(day: number, hour: number, minute = 0): string {
   return new Date(2026, 11, day, hour, minute).toISOString();
 }
@@ -369,13 +379,3 @@ async function atWork(project: ProjectBoard, title: string, phase: Phase, minute
 }
 
 void READY;
-
-it("should show the number apart from the title", async () => {
-  const todo = await boardProject("todo-cli");
-  const project = { ...todo, tasks: [aTask({ number: 53, title: "Board redesign" })] };
-  renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
-
-  const title = screen.getByRole("button", { name: "#53 Board redesign" });
-
-  expect(Array.from(title.children, (part) => part.textContent)).toEqual(["#53"]);
-});

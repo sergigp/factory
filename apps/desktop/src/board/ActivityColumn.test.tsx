@@ -258,12 +258,6 @@ it("should not show a long note in an activity row", async () => {
   expect(texts()[0]).not.toContain("retry rules");
 });
 
-/** The factory's activity is `entries`, with nothing earlier. */
-function theActivity(entries: ActivityEntry[]): void {
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => (page?.before === undefined ? entries : []));
-  onTestFinished(() => spy.mockRestore());
-}
-
 it("should show a phase move as two phase badges and its note", async () => {
   theActivity([{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:33:00Z", phase: "verification", event: "done", from: "verification", to: "publishing", note: "checks passed" } }]);
   renderInApp(<ActivityColumn project="todo-cli" />);
@@ -297,3 +291,9 @@ it("should open the task of an activity row with the keyboard", async () => {
 
   expect(asked.routes).toEqual([{ name: "task", slug: "attachments" }]);
 });
+
+/** The factory's activity is `entries`, with nothing earlier. */
+function theActivity(entries: ActivityEntry[]): void {
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => (page?.before === undefined ? entries : []));
+  onTestFinished(() => spy.mockRestore());
+}

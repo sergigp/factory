@@ -1094,11 +1094,11 @@ textarea.input {
    hover, reaches a little past the column's text on both sides. */
 .feed-row {
   position: relative;
-  left: -8px;
+  left: calc(-1 * var(--space-2));
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  width: calc(100% + 16px);
+  width: calc(100% + 2 * var(--space-2));
   min-height: 36px;
   padding: var(--space-1) var(--space-2);
   font-weight: var(--weight-regular);
@@ -2456,7 +2456,7 @@ textarea.input {
 
   .board-topbar .menu-list {
     right: auto;
-    left: 12px;
+    left: var(--space-3);
   }
 
   .split-aside {
