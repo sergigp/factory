@@ -65,7 +65,7 @@ Reading a factory log SHALL skip any line that is not a JSON object of a known k
 - **THEN** the timeline has the gate round and nothing for the truncated line
 
 ### Requirement: Timeline query
-`factory log <task>` (`timeline`) SHALL return `{slug, entries}`: the task's history entries and its factory log merged, oldest first, by `at`, a factory log entry first on a tie (it is written before the move it explains). It SHALL fail with `not-found` for a missing task. Each entry SHALL have `at`, `phase` and `kind`: `history` (`event`, `from`, `to`, `note`), `session`, `gate` (`passed`, `checks`) or `run-failed` (`message`).
+`factory log <task>` (`timeline`) SHALL return `{slug, entries}`: the task's history entries and its factory log merged, oldest first, by `at`, a factory log entry first on a tie (it is written before the move it explains). It SHALL fail with `not-found` for a missing task. Each entry SHALL have `at`, `phase` and `kind`: `history` (`event`, `from`, `to`, `note`, `details`: the entry's details, see `task-lifecycle` "History details", null when it has none), `session`, `gate` (`passed`, `checks`) or `run-failed` (`message`).
 
 #### Scenario: Merged by time
 - **WHEN** a task was started at 11:49, its run failed at 11:50, and its building gate failed at 12:04
@@ -74,6 +74,10 @@ Reading a factory log SHALL skip any line that is not a JSON object of a known k
 #### Scenario: Missing task
 - **WHEN** no task has that slug
 - **THEN** the timeline fails with code `not-found` and "task 'ghost' not found"
+
+#### Scenario: Details in the timeline
+- **WHEN** a task's building agent exited with status 1 without reporting an outcome
+- **THEN** its timeline has the `history` entry `agent stalled` with `details` `{"kind": "agent-stalled", "exit": "failed"}`, and its `started` entry has `details` null
 
 ### Requirement: Sessions in the timeline
 Each agent session log of the task SHALL be one `session` entry at the time its log name says it started, with `log`, `ended` and `seconds` from its `session-ended` entry (both null without one), and `outcome`. History entries `agent started` SHALL NOT be listed: the session stands for them.
