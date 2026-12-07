@@ -26,6 +26,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui`
-- [ ] 4.2 Manual (agent): `npm run dev:fake` in `apps/desktop` and check the Activity column with the Playwright MCP browser: text rows show a phase badge then short words; screenshot
+- [x] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui`
+- [x] 4.2 Manual (agent): `npm run dev:fake` in `apps/desktop` and check the Activity column with the Playwright MCP browser: text rows show a phase badge then short words; screenshot
 - [ ] 4.3 Manual (human): watch the Activity column in the Tauri window during a real agent run (stall and needs-human rows)
