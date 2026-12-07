@@ -101,6 +101,12 @@ export function TaskScreen({ slug, project, from }: Props) {
             />
             <div className={backlog ? "task-documents alone" : "task-documents"}>
               {!backlog && <DocumentList rows={rows} selected={current.document} onSelect={show} />}
+              {/* The backlog has no list: a document opened from the side replaces the request, so this brings it back. */}
+              {backlog && current.document !== "request" && (
+                <div>
+                  <TextLink onClick={() => show("request")}>‹ Your request</TextLink>
+                </div>
+              )}
               <TaskDocumentView
                 document={current.document}
                 detail={loaded}

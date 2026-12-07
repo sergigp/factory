@@ -372,6 +372,21 @@ it("should not start planning while the project is not ready", async () => {
   ]).toEqual([true, WITHOUT_PLAYBOOKS.missing, null]);
 });
 
+it("should bring back the request of a backlog task after all activity", async () => {
+  const user = await renderApp();
+  await openTask(user, ARCHIVE);
+  await user.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
+  const opened = within(screen.getByRole("main")).queryByRole("heading", { name: "Activity" }) !== null;
+
+  await user.click(screen.getByRole("button", { name: "‹ Your request" }));
+
+  expect([
+    opened,
+    within(screen.getByRole("main")).queryByRole("heading", { name: "Your request" }) !== null,
+    screen.queryByRole("button", { name: "‹ Your request" }),
+  ]).toEqual([true, true, null]);
+});
+
 it("should start the agent of an idle task", async () => {
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
