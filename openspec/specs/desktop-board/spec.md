@@ -254,16 +254,16 @@ The app SHALL say for how long something has lasted as "<1 m" under a minute, "<
 - **THEN** its elapsed time reads "<1 m"
 
 #### Scenario: Start not known
-- **WHEN** an agent runs a building task whose `phase_clock` is null
-- **THEN** its status on the task screen reads "Agent is building"
+- **WHEN** an agent runs a building task whose `agent_started_at` is null
+- **THEN** its Agent running card on the task screen reads "Building agent running" with no time
 
 #### Scenario: Server older than the phase clock
 - **WHEN** an agent runs a building task and the factory's task JSON has neither `phase_clock` nor `agent_started_at`
-- **THEN** its Running card shows no time and the Logs tab starts with "An agent is at work."
+- **THEN** its Running card shows no time and Sessions and logs starts with "An agent is at work."
 
 #### Scenario: Not a valid time
 - **WHEN** an agent runs a building task whose `phase_clock.since` and `agent_started_at` are "not a time"
-- **THEN** its Running card shows no time and the Logs tab's scheduler line reads "An agent is at work."
+- **THEN** its Running card shows no time and the scheduler line of Sessions and logs reads "An agent is at work."
 
 ### Requirement: Board follows a build
 While any task of the board is in building with an agent running, the app SHALL read the board again every 5 seconds, on top of reading it whenever the factory changes, so build progress moves without the factory sending an event. When no agent builds, it SHALL stop reading on a timer.

@@ -45,7 +45,7 @@ A row's badge SHALL be the entry's phase: the phase moved to for a history entry
 - `reported plan-gap`: "Found a gap in the plan"; `plan-gap`: "Back for a gap in the plan"; `round cap reached`: "Too many rounds: stopped for you"; `gate failed`: "Checks failed";
 - another history entry whose `from` differs from its `to`: the move "<From> → <To>", each phase named as its badge names it and in its phase's text colour;
 - a history entry to closed or cancelled that does not change phase: "Closed" or "Cancelled";
-- another history entry: its sentence as the task's Activity tab says it with no note, without its final ".";
+- another history entry: its sentence as the task's Activity document says it with no note, without its final ".";
 - an agent session: "Agent started"; a gate: "Checks passed" or "Checks failed"; a failed run: "Run failed: <message>".
 
 #### Scenario: Phase move
