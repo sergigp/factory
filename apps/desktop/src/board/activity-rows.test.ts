@@ -3,7 +3,12 @@ import type { ActivityEntry, HistoryDetails, Phase, TimelineEntry } from "../api
 import { ACTIVITY_FILTERS, activityRow, earlierPageBefore, matchesFilter, type ActivityWhat } from "./activity-rows";
 
 const AT = "2026-12-04T12:41:00Z";
-const said = (phase: Phase, text: string, tone = "plain") => ({ kind: "text", phase, text, tone });
+/** A text row from a sentence whose "[phase]" marks a phase badge. */
+const said = (sentence: string, tone = "plain") => ({
+  kind: "text",
+  parts: sentence.split(/(\[[a-z-]+\])/).filter((part) => part !== "").map((part) => (/^\[[a-z-]+\]$/.test(part) ? { phase: part.slice(1, -1) } : part)),
+  tone,
+});
 const entry = (timeline: TimelineEntry, title: string | null = "Dark theme"): ActivityEntry => ({ task: "dark-theme", number: 12, title, entry: timeline });
 const history = (event: string, from: Phase, to: Phase, note: string | null = null, details: HistoryDetails | null = null): ActivityEntry =>
   entry({ kind: "history", at: AT, phase: from, event, from, to, note, details });
@@ -17,14 +22,14 @@ it("should say a phase move as where the task went", () => {
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, null)),
   ]).toEqual([
     { ...row, what: { kind: "move", from: "planning", to: "ready-to-build", note: "waits for you", tone: "plain" } },
-    { ...row, title: "dark-theme", what: said("building", "checks passed") },
+    { ...row, title: "dark-theme", what: said("[building] checks passed") },
   ]);
 });
 
 it("should say closed and cancelled moves as moves", () => {
   expect([activityRow(history("merged", "merging", "closed")).what, inPhase("closed", "closed"), activityRow(history("cancelled", "planning", "cancelled")).what]).toEqual([
     { kind: "move", from: "merging", to: "closed", note: "merged", tone: "plain" },
-    said("closed", "closed"),
+    said("Closed"),
     { kind: "move", from: "planning", to: "cancelled", note: "by you", tone: "plain" },
   ]);
 });
@@ -35,13 +40,13 @@ it("should say a gate, a session and a failed run with their phase", () => {
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] })).what,
     activityRow(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: null, seconds: 120, outcome: "done", usage: null })).what,
     activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })).what,
-  ]).toEqual([said("verification", "checks passed"), said("building", "checks failed", "failure"), said("building", "agent started"), said("planning", "run failed", "failure")]);
+  ]).toEqual([said("[verification] checks passed"), said("[building] checks failed", "failure"), said("[building] agent started"), said("Couldn't run [planning]", "failure")]);
 });
 
 it("should say a reported outcome with its phase", () => {
   expect([inPhase("reported done", "building", "all green"), inPhase("reported plan-gap", "verification", "x".repeat(900))]).toEqual([
-    said("building", "agent done"),
-    said("verification", "plan gap", "needs"),
+    said("[building] agent finished"),
+    said("Found a gap in the plan", "needs"),
   ]);
 });
 
@@ -50,11 +55,11 @@ it("should say how a stalled agent ended", () => {
     inPhase("agent stalled", "building", "the agent exited with status 1 without reporting an outcome; its log is /x", exit === null ? null : { kind: "agent-stalled", exit });
 
   expect([stalled("failed"), stalled("killed"), stalled("timed-out"), stalled("ended"), stalled(null)]).toEqual([
-    said("building", "agent crashed", "failure"),
-    said("building", "agent killed", "failure"),
-    said("building", "agent timed out", "failure"),
-    said("building", "agent stalled", "failure"),
-    said("building", "agent stalled", "failure"),
+    said("[building] agent crashed", "failure"),
+    said("[building] agent was killed", "failure"),
+    said("[building] agent timed out", "failure"),
+    said("[building] agent gave up", "failure"),
+    said("[building] agent gave up", "failure"),
   ]);
 });
 
@@ -62,9 +67,9 @@ it("should say what a stop for you waits on", () => {
   const stopped = (on: "questions" | "findings" | "other") => inPhase("needs-human", "publishing", "CI check 'lint' is red", { kind: "waiting", on });
 
   expect([stopped("questions"), stopped("findings"), stopped("other")]).toEqual([
-    said("publishing", "questions for you", "needs"),
-    said("publishing", "findings for you", "needs"),
-    said("publishing", "stopped for you", "needs"),
+    said("Questions for you in [publishing]", "needs"),
+    said("Findings to decide in [publishing]", "needs"),
+    said("Stopped in [publishing], needs you", "needs"),
   ]);
 });
 
@@ -73,7 +78,7 @@ it("should say what a stop for you waits on from its note when it has no details
     inPhase("needs-human", "planning", "2 question(s): factory question list add-due-dates --open"),
     inPhase("needs-human", "verification", "7 finding(s) need a decision: factory finding list board-redesign"),
     inPhase("needs-human", "planning", "the planner has questions"),
-  ]).toEqual([said("planning", "questions for you", "needs"), said("verification", "findings for you", "needs"), said("planning", "stopped for you", "needs")]);
+  ]).toEqual([said("Questions for you in [planning]", "needs"), said("Findings to decide in [verification]", "needs"), said("Stopped in [planning], needs you", "needs")]);
 });
 
 it("should say other events in a few words", () => {
@@ -92,19 +97,19 @@ it("should say other events in a few words", () => {
     inPhase("comment r12 done", "revise", "fixed"),
     inPhase("something new", "review", "x"),
   ]).toEqual([
-    said("review", "auto-merge"),
-    said("review", "needs a person"),
-    said("planning", "you answered"),
-    said("verification", "you decided"),
-    said("backlog", "created"),
-    said("backlog", "edited"),
-    said("review", "rebased"),
-    said("revise", "too many rounds", "needs"),
-    said("building", "checks failed", "failure"),
-    said("building", "worktree missing", "failure"),
-    said("review", "PR closed"),
-    said("revise", "comment done"),
-    said("review", "something new"),
+    said("Will merge on its own"),
+    said("Needs a person to merge"),
+    said("You answered"),
+    said("You decided"),
+    said("Added to the backlog"),
+    said("You edited the request"),
+    said("Branch rebased"),
+    said("Too many rounds in [revise]", "needs"),
+    said("[building] checks failed", "failure"),
+    said("Worktree missing", "failure"),
+    said("Pull request closed"),
+    said("Comment done"),
+    said("Something new"),
   ]);
 });
 

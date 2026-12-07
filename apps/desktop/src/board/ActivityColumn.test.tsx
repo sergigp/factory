@@ -59,7 +59,7 @@ it("should show the number and what happened without the title", async () => {
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Building run failed$/);
+  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Couldn't run Building$/);
   expect(texts()[0]).not.toContain("exit 1");
   expect(texts()[0]).not.toContain("Attachments");
 });
@@ -108,7 +108,7 @@ it("should show only what left a task waiting on you if filtered by needs you", 
   await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
 
   expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /stopped for you|questions for you|findings for you|Planning → Ready to build|plan gap|too many rounds/.test(text))).toBe(true);
+  expect(texts().every((text) => /needs you|Questions for you|Findings to decide|Planning → Ready to build|gap in the plan|Too many rounds/.test(text))).toBe(true);
 });
 
 it("should show only history entries if filtered by phase moves", async () => {
@@ -255,7 +255,7 @@ it("should not show a long note in an activity row", async () => {
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/Verification plan gap$/);
+  expect(texts()[0]).toMatch(/Found a gap in the plan$/);
   expect(texts()[0]).not.toContain("retry rules");
 });
 

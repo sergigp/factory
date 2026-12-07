@@ -49,7 +49,9 @@ export function ActivityColumn({ project }: { project: string }) {
                       </>
                     ) : (
                       <>
-                        <PhaseBadge phase={row.what.phase} /> <span className={`feed-tone-${row.what.tone}`}>{row.what.text}</span>
+                        <span className={`feed-tone-${row.what.tone}`}>
+                        {row.what.parts.map((part, index) => (typeof part === "string" ? part : <PhaseBadge key={index} phase={part.phase} />))}
+                      </span>
                       </>
                     )}
                   </span>
