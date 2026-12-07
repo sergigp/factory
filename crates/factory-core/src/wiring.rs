@@ -303,7 +303,12 @@ impl Services {
                 clock.clone(),
             ),
             reviewer: PlanReviewer::new(tasks.clone(), readiness.clone(), clock.clone()),
-            reporter: OutcomeReporter::new(tasks.clone(), clock.clone()),
+            reporter: OutcomeReporter::new(
+                tasks.clone(),
+                questions.clone(),
+                findings.clone(),
+                clock.clone(),
+            ),
             advancer: advancer.clone(),
             runner: TaskRunner::new(
                 tasks.clone(),

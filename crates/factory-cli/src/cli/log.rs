@@ -32,6 +32,7 @@ mod tests {
                     from: "backlog".to_string(),
                     to: "backlog".to_string(),
                     note: None,
+                    details: None,
                 }],
             })
         );

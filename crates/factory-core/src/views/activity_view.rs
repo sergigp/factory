@@ -72,6 +72,7 @@ mod tests {
                 from: "backlog".to_string(),
                 to: "planning".to_string(),
                 note: None,
+                details: None,
             },
         };
         let view = ActivityView {

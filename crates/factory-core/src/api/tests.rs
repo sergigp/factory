@@ -45,7 +45,7 @@ use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_outcome::CommentOutcome;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::review_comment::review_comment::ReviewComment;
-use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
@@ -98,9 +98,10 @@ use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir}
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
     SLUG, after, attachment_repository, clock, config_repository, ended, finding,
-    finding_repository, idle, initialise_project, now, playbook, playbook_repository, question,
-    question_repository, ready_for_agents, reported_in, reported_risk, slug, some_config,
-    some_review, some_task, task_in, task_log_repository, task_repository, without_playbooks,
+    finding_repository, idle, initialise_project, now, outcome_reporter, playbook,
+    playbook_repository, question, question_repository, ready_for_agents, reported_in,
+    reported_risk, slug, some_config, some_review, some_task, task_in, task_log_repository,
+    task_repository, without_playbooks,
 };
 use crate::views::activity_view::{ActivityEntryView, ActivityView};
 use crate::views::advance_view::AdvanceView;
@@ -802,6 +803,7 @@ fn it_should_edit_a_backlog_task() {
         history: [
             some_task().history,
             vec![HistoryEntry {
+                details: None,
                 at: later,
                 event: "edited".to_string(),
                 from: Phase::Backlog,
@@ -4600,6 +4602,7 @@ fn it_should_put_the_gate_round_before_its_history_entry() {
                     from: "planning".to_string(),
                     to: "ready-to-build".to_string(),
                     note: None,
+                    details: None,
                 },
             ],
         }))
@@ -4980,6 +4983,7 @@ fn it_should_merge_gates_and_failed_runs_into_the_activity() {
         from: "backlog".to_string(),
         to: "backlog".to_string(),
         note: None,
+        details: None,
     };
     assert_eq!(
         response,
@@ -6389,7 +6393,7 @@ fn at_its_last_round(phase: Phase) -> Task {
 fn reports(tasks: Arc<FileTaskRepository>, outcome: Outcome) -> AgentScript {
     Box::new(move |session| {
         writes_its_log(session);
-        OutcomeReporter::new(tasks.clone(), an_hour_later())
+        outcome_reporter(&tasks, an_hour_later())
             .report(&session.slug, outcome, None, None)
             .unwrap();
         AgentExit::Completed
@@ -6479,6 +6483,7 @@ fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEnt
         from: from.to_string(),
         to: to.to_string(),
         note: note.map(String::from),
+        details: None,
     }
 }
 
@@ -6514,6 +6519,7 @@ fn files_in(dir: &Path) -> Vec<String> {
 /// agent started on the task in building.
 fn agent_started_at(seconds: i64) -> HistoryEntry {
     HistoryEntry {
+        details: None,
         at: now() + chrono::Duration::seconds(seconds),
         event: "agent started".to_string(),
         from: Phase::Building,
@@ -6611,6 +6617,7 @@ fn phase_clock(seconds: u64, since: Option<&str>) -> PhaseClockView {
 /// moving the task from `from` to `to`.
 fn happened_at(seconds: i64, event: &str, from: Phase, to: Phase) -> HistoryEntry {
     HistoryEntry {
+        details: None,
         at: now() + chrono::Duration::seconds(seconds),
         event: event.to_string(),
         from,
@@ -6623,6 +6630,7 @@ fn happened_at(seconds: i64, event: &str, from: Phase, to: Phase) -> HistoryEntr
 /// agent reported `outcome` in building.
 fn reported_at(seconds: i64, outcome: Outcome) -> HistoryEntry {
     HistoryEntry {
+        details: None,
         at: now() + chrono::Duration::seconds(seconds),
         event: format!("reported {outcome}"),
         from: Phase::Building,

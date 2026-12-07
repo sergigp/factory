@@ -1,0 +1,47 @@
+use serde::{Deserialize, Serialize};
+
+use crate::domain::agent::agent_exit::AgentExit;
+use crate::domain::finding::finding::Finding;
+use crate::domain::question::question::Question;
+
+/// What a history entry means beyond its event, for the events whose
+/// meaning is more than their name: how a stalled agent ended, and what a
+/// task stopped for a human waits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum HistoryDetails {
+    AgentStalled { exit: StallExit },
+    Waiting { on: WaitingOn },
+}
+
+/// How the session of an agent that stalled ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StallExit {
+    Ended,
+    Failed,
+    Killed,
+    TimedOut,
+}
+
+/// What a task stopped for a human waits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WaitingOn {
+    Questions,
+    Findings,
+    Other,
+}
+
+impl From<AgentExit> for StallExit {
+    fn from(_exit: AgentExit) -> Self {
+        StallExit::Ended
+    }
+}
+
+impl WaitingOn {
+    /// Open questions first, then findings awaiting a decision.
+    pub fn of(_questions: &[Question], _findings: &[Finding]) -> Self {
+        WaitingOn::Other
+    }
+}

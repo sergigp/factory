@@ -1,6 +1,6 @@
 ## 1. Walking skeleton
 
-- [ ] 1.1 Add `HistoryDetails`, `StallExit`, `WaitingOn` (`domain/task/history_details.rs`), `HistoryEntry.details`, the new `Task::stall`/`Task::report` parameters, `OutcomeReporter::new(tasks, questions, findings, clock)` (update wiring, CLI and test support), `TimelineEntryView::History.details`, the TS `HistoryDetails` type and timeline field, and `ActivityWhat` text `phase` rendered as a `PhaseBadge` in `ActivityColumn`. Bodies record no details yet (`None`, `WaitingOn::Other`, `StallExit::Ended`). Workspace builds; existing tests pass (update their literals for the new field/params only).
+- [x] 1.1 Add `HistoryDetails`, `StallExit`, `WaitingOn` (`domain/task/history_details.rs`), `HistoryEntry.details`, the new `Task::stall`/`Task::report` parameters, `OutcomeReporter::new(tasks, questions, findings, clock)` (update wiring, CLI and test support), `TimelineEntryView::History.details`, the TS `HistoryDetails` type and timeline field, and `ActivityWhat` text `phase` (not rendered yet). Bodies record no details yet (`None`, `WaitingOn::Other`, `StallExit::Ended`). Workspace builds; existing tests pass (update their literals for the new field/params only).
 
 ## 2. Behaviour (TDD)
 

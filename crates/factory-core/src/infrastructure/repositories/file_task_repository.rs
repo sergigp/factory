@@ -26,6 +26,11 @@ impl FileTaskRepository {
     pub fn new(paths: FactoryPaths) -> Self {
         Self { paths }
     }
+
+    /// Where it keeps the tasks: the other files of a task live there too.
+    pub fn paths(&self) -> FactoryPaths {
+        self.paths.clone()
+    }
 }
 
 impl TaskRepository for FileTaskRepository {
@@ -103,6 +108,7 @@ mod tests {
     use chrono::{DateTime, Duration, Utc};
 
     use super::*;
+    use crate::domain::task::history_details::WaitingOn;
     use crate::domain::task::outcome::Outcome;
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task_description::TaskDescription;
@@ -119,6 +125,7 @@ mod tests {
                 Outcome::NeedsHuman,
                 Some("which format?".to_string()),
                 None,
+                WaitingOn::Other,
                 now(),
             )
             .unwrap()

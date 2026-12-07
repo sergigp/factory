@@ -14,7 +14,7 @@ export const ACTIVITY_FILTERS: readonly { filter: ActivityFilter; label: string 
 export type ActivityTone = "needs" | "failure" | "plain";
 
 export type ActivityWhat =
-  | { readonly kind: "text"; readonly text: string; readonly tone: ActivityTone }
+  | { readonly kind: "text"; readonly phase: Phase; readonly text: string; readonly tone: ActivityTone }
   | { readonly kind: "move"; readonly from: Phase; readonly to: Phase; readonly note: string | undefined; readonly tone: ActivityTone };
 
 export interface ActivityRow {
@@ -33,9 +33,10 @@ const LEFT_WAITING_ON_YOU = ["needs-human", "round cap reached", "reported plan-
 export function activityRow(activity: ActivityEntry): ActivityRow {
   const { entry } = activity;
   const base = { at: entry.at, number: activity.number ?? undefined, title: activity.title ?? activity.task };
+  const said = (text: string, tone: ActivityTone = "plain"): ActivityWhat => ({ kind: "text", phase: entry.phase, text, tone });
   switch (entry.kind) {
     case "history":
-      return { ...base, what: historyWhat(entry) };
+      return { ...base, what: historyWhat(entry, said) };
     case "session":
       return { ...base, what: said("Agent started") };
     case "gate":
@@ -45,12 +46,10 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
   }
 }
 
-function said(text: string, tone: ActivityTone = "plain"): ActivityWhat {
-  return { kind: "text", text, tone };
-}
+type Said = (text: string, tone?: ActivityTone) => ActivityWhat;
 
 /** What a history entry says in a row: never its note, but how many questions or findings wait, or where the task went. */
-function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>): ActivityWhat {
+function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>, said: Said): ActivityWhat {
   switch (entry.event) {
     case "needs-human":
       return said(stoppedText(entry.note), "needs");

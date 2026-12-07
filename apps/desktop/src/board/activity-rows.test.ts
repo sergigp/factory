@@ -3,7 +3,7 @@ import type { ActivityEntry, Phase, TimelineEntry } from "../api/factory";
 import { ACTIVITY_FILTERS, activityRow, earlierPageBefore, matchesFilter, type ActivityWhat } from "./activity-rows";
 
 const AT = "2026-12-04T12:41:00Z";
-const said = (text: string, tone = "plain") => ({ kind: "text", text, tone });
+const said = (text: string, tone = "plain", phase: unknown = expect.any(String)) => ({ kind: "text", phase, text, tone });
 const entry = (timeline: TimelineEntry, title: string | null = "Dark theme"): ActivityEntry => ({ task: "dark-theme", number: 12, title, entry: timeline });
 const history = (event: string, from: Phase, to: Phase, note: string | null = null): ActivityEntry =>
   entry({ kind: "history", at: AT, phase: from, event, from, to, note });

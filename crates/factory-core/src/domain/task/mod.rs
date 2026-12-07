@@ -5,6 +5,7 @@ pub mod archive_stats;
 pub mod complexity;
 pub mod ending;
 pub mod errors;
+pub mod history_details;
 pub mod history_entry;
 pub mod outcome;
 pub mod phase;

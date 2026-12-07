@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::history_details::HistoryDetails;
 use super::outcome::Outcome;
 use super::phase::Phase;
 use super::task::{AGENT_STARTED, REPORTED_PREFIX};
@@ -14,6 +15,9 @@ pub struct HistoryEntry {
     pub from: Phase,
     pub to: Phase,
     pub note: Option<String>,
+    /// What the entry means beyond its event, for the few events that need it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<HistoryDetails>,
 }
 
 impl HistoryEntry {
