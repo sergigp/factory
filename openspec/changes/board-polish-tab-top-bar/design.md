@@ -10,6 +10,8 @@
 - API: task views gain `cost_usd` (additive, null without usage); storage and CLI text unchanged.
 - Out of scope: task screen, Archive, New task dialog, section order/contents, icons beyond the GitHub mark, Activity wording ("5 questions for you" stays; the design's "Asked 5 questions" is illustrative).
 - Assumptions: cost 0 is shown as nothing (no session reported a cost yet); a running card's cost is the ended sessions' sum (the live session counts once it ends); a closed task whose PR closed unmerged shows no outcome; move notes are derived from the history event (table in the spec); the Board tab badge counts this project's Needs you only.
+- Decided while building: the task screen's pull request card ("Pull request #<n>", "Open on GitHub ↗") is left as it is, not given a "PR #<n> ↗" link, since it has had none since its redesign; only the Archive shows that link.
+- Decided while building: the project menu's letter mark and borderless look also show on the Archive's top bar (one `ProjectMenu`), not a board-only variant; the red and long-wait edge of a Needs you card is drawn over the card, not as a wider border, so titles line up.
 - Risks: wide UI churn breaks many existing assertions (badges in Activity, "PR #n" names, top bar counts); the e2e happy path must change with it.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 

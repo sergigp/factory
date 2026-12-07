@@ -4,12 +4,12 @@ import { useApp } from "../app/app-context";
 export function BoardTabs({ needYou }: { needYou: number }) {
   const app = useApp();
   return (
-    <nav className="tabs" aria-label="Screens">
-      <button type="button" className="tab" aria-current="page">
+    <nav className="screen-tabs" aria-label="Screens">
+      <button type="button" className="screen-tab" aria-current="page">
         Board
-        {needYou > 0 && <span className="tab-badge">{needYou}</span>}
+        {needYou > 0 && <span className="screen-tab-badge">{needYou}</span>}
       </button>
-      <button type="button" className="tab" onClick={() => app.go({ name: "archive" })}>
+      <button type="button" className="screen-tab" onClick={() => app.go({ name: "archive" })}>
         Archive
       </button>
     </nav>

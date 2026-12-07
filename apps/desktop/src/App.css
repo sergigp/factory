@@ -467,7 +467,7 @@ textarea.input {
 }
 
 /* Segmented control: a grey track, the current tab raised on it. */
-.tabs {
+.screen-tabs {
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -475,7 +475,7 @@ textarea.input {
   border-radius: var(--radius-m);
 }
 
-.tab {
+.screen-tab {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -487,14 +487,14 @@ textarea.input {
   border-radius: var(--radius-row);
 }
 
-.tab[aria-current="page"] {
+.screen-tab[aria-current="page"] {
   font-weight: var(--weight-medium);
   color: var(--text);
   background: var(--surface);
   box-shadow: var(--shadow-tab);
 }
 
-.tab-badge {
+.screen-tab-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -622,11 +622,29 @@ textarea.input {
 
 .card.needs.failure {
   border-color: var(--failure-border);
-  border-left: 4px solid var(--failure);
 }
 
+/* The accent edge is drawn over the card, not as a wider border, so the
+   labels and titles of every card line up. */
+.card.needs.failure,
 .card.needs.long-wait {
-  border-left: 4px solid var(--needs-text);
+  position: relative;
+  overflow: hidden;
+}
+
+.card.needs.failure::before,
+.card.needs.long-wait::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  content: "";
+  background: var(--needs-text);
+}
+
+.card.needs.failure::before {
+  background: var(--failure);
 }
 
 .card.rows {

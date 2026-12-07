@@ -17,8 +17,8 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --lint`, and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
-- [ ] Give the fake sample (`apps/desktop/src/api/fake-seed.ts`) session usage on a running, a pull request, a queued and a done-today task so the costs show, then start `npm run dev:fake` in `apps/desktop` and drive it with the Playwright MCP browser at 1440 px wide:
+- [x] Run `cargo build`, `scripts/run-tests.sh --lint`, and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
+- [x] Give the fake sample (`apps/desktop/src/api/fake-seed.ts`) session usage on a running, a pull request, a queued and a done-today task so the costs show, then start `npm run dev:fake` in `apps/desktop` and drive it with the Playwright MCP browser at 1440 px wide:
   - top bar: no counts sentence; order mark+project ▾ · divider · Board|Archive · ⚙ · + New task; Board has `aria-current="page"` and the amber badge equal to the Needs you card count; screenshot.
   - phase badges: in every section and Activity, `getComputedStyle(badge, '::before').content` is `none`/empty, badge height 20px, badge width < 104px and the titles of a section start at the same x; screenshot.
   - Pull requests, Queue, Done today rows show "$x.yy" right-aligned before the time; Running card reads "<t> · $x.yy"; Not started rows show no "$".
@@ -26,4 +26,4 @@
   - Done today: merged row "✓ Merged" in the `--running` colour, cancelled row "Cancelled" badge and "✕ Cancelled" in muted grey.
   - Activity: a move row holds two badges and a grey note; a needs-you row's text is `--needs-text`, a failure row's `--failure`; hovering a row gives background `--ground`, radius 6px and a visible "›"; Tab to a row and Enter opens the task screen.
   - the task screen and the Archive still show "PR #<n> ↗" and their old badge look (unchanged).
-- [ ] Serve the real server: `factory serve --listen 127.0.0.1:<free port>` with FACTORY_HOME in a temporary directory holding a task whose `task.json` has `usage`; `curl` the project's task list (`GET /projects/<project>/tasks`) and assert its `cost_usd` is the sum in dollars, and a task without `usage` gives `null`; stop the server and delete the temporary FACTORY_HOME.
+- [x] Serve the real server: `factory serve --listen 127.0.0.1:<free port>` with FACTORY_HOME in a temporary directory holding a task whose `task.json` has `usage`; `curl` the project's task list (`GET /projects/<project>/tasks`) and assert its `cost_usd` is the sum in dollars, and a task without `usage` gives `null`; stop the server and delete the temporary FACTORY_HOME.
