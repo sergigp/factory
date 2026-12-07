@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::complexity::Complexity;
 use super::ending::Ending;
 use super::errors::TaskError;
+use super::history_details::{HistoryDetails, StallExit, WaitingOn};
 use super::history_entry::HistoryEntry;
 use super::outcome::Outcome;
 use super::phase::Phase;
@@ -125,6 +126,7 @@ impl Task {
             note: None,
             comment: None,
             history: vec![HistoryEntry {
+                details: None,
                 at: now,
                 event: "created".to_string(),
                 from: Phase::Backlog,
@@ -243,6 +245,7 @@ impl Task {
         outcome: Outcome,
         note: Option<String>,
         risk: Option<RiskReport>,
+        waiting_on: WaitingOn,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
@@ -250,7 +253,7 @@ impl Task {
             return Err(TaskError::RiskNotReportable(self.phase));
         }
         match outcome {
-            Outcome::NeedsHuman => self.block(note, now),
+            Outcome::NeedsHuman => self.block(note, waiting_on, now),
             _ => self.record_report(outcome, note, risk, now),
         }
     }
@@ -332,7 +335,7 @@ impl Task {
     /// The phase's agent ended and left nothing for the factory to act on.
     /// It counts as a round, like a failed gate; past the cap the task is
     /// blocked.
-    pub fn stall(self, reason: String, now: DateTime<Utc>) -> Self {
+    pub fn stall(self, reason: String, exit: StallExit, now: DateTime<Utc>) -> Self {
         let phase = self.phase;
         let failed_gates = self.failed_gates + 1;
         let blocked = phase
@@ -343,7 +346,12 @@ impl Task {
             failed_gates,
             reported: None,
             ..self
-                .recorded(AGENT_STALLED, Some(reason), now)
+                .recorded_with(
+                    AGENT_STALLED,
+                    Some(reason),
+                    HistoryDetails::AgentStalled { exit },
+                    now,
+                )
                 .blocked_by(blocked)
         }
     }
@@ -800,7 +808,12 @@ impl Task {
         })
     }
 
-    fn block(self, reason: Option<String>, now: DateTime<Utc>) -> Result<Self, TaskError> {
+    fn block(
+        self,
+        reason: Option<String>,
+        waiting_on: WaitingOn,
+        now: DateTime<Utc>,
+    ) -> Result<Self, TaskError> {
         if !self.phase.accepts_needs_human() {
             return Err(TaskError::InvalidOutcome {
                 outcome: Outcome::NeedsHuman,
@@ -811,7 +824,12 @@ impl Task {
         Ok(Self {
             reported: None,
             ..self
-                .recorded(Outcome::NeedsHuman.as_str(), Some(reason.clone()), now)
+                .recorded_with(
+                    Outcome::NeedsHuman.as_str(),
+                    Some(reason.clone()),
+                    HistoryDetails::Waiting { on: waiting_on },
+                    now,
+                )
                 .blocked_by(Some(reason))
         })
     }
@@ -909,14 +927,27 @@ impl Task {
             note: note.clone(),
             comment: None,
             worktree_path: self.worktree_path.clone().filter(|_| to.has_worktree()),
-            ..self.with_history(event, from, to, note, now)
+            ..self.with_history(event, from, to, note, None, now)
         }
     }
 
     /// Records something that happened without leaving the phase.
     fn recorded(self, event: &str, note: Option<String>, now: DateTime<Utc>) -> Self {
         let phase = self.phase;
-        self.with_history(event, phase, phase, note, now)
+        self.with_history(event, phase, phase, note, None, now)
+    }
+
+    /// Records something that happened without leaving the phase, with
+    /// what it means beyond its event.
+    fn recorded_with(
+        self,
+        event: &str,
+        note: Option<String>,
+        details: HistoryDetails,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let phase = self.phase;
+        self.with_history(event, phase, phase, note, Some(details), now)
     }
 
     fn with_history(
@@ -925,9 +956,11 @@ impl Task {
         from: Phase,
         to: Phase,
         note: Option<String>,
+        details: Option<HistoryDetails>,
         now: DateTime<Utc>,
     ) -> Self {
         let entry = HistoryEntry {
+            details,
             at: now,
             event: event.to_string(),
             from,
@@ -1014,6 +1047,7 @@ mod tests {
         task.history.insert(
             0,
             HistoryEntry {
+                details: None,
                 at: earlier,
                 event: "cancelled".to_string(),
                 from: Phase::Review,
@@ -1074,6 +1108,7 @@ mod tests {
     fn ended(event: &str, to: Phase, at: DateTime<Utc>) -> Task {
         let mut task = task_in(to);
         task.history.push(HistoryEntry {
+            details: None,
             at,
             event: event.to_string(),
             from: Phase::Review,

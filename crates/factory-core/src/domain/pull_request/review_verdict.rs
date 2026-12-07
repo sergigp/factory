@@ -186,6 +186,7 @@ mod tests {
                 basis: RouteBasis::default(),
             }),
             history: vec![HistoryEntry {
+                details: None,
                 at: now() + Duration::minutes(10),
                 event: "done".to_string(),
                 from: Phase::Revise,
@@ -229,6 +230,7 @@ mod tests {
             }),
             history: vec![
                 HistoryEntry {
+                    details: None,
                     at: now() + Duration::minutes(10),
                     event: "done".to_string(),
                     from: Phase::Revise,
@@ -236,6 +238,7 @@ mod tests {
                     note: None,
                 },
                 HistoryEntry {
+                    details: None,
                     at: now() + Duration::minutes(20),
                     event: "route human".to_string(),
                     from: Phase::Review,

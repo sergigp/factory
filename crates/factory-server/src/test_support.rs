@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use chrono::Duration as Ago;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
-use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use factory_core::domain::services::outcome_reporter::OutcomeReporterApi;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
@@ -20,7 +20,9 @@ use factory_core::infrastructure::repositories::claude_agent_runner::{
 use factory_core::infrastructure::repositories::file_task_repository::FileTaskRepository;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
-use factory_core::test_support::{clock, now, ready_for_agents, task_in, task_repository};
+use factory_core::test_support::{
+    clock, now, outcome_reporter, ready_for_agents, task_in, task_repository,
+};
 
 /// A project named `repository`, set up so that an agent can be started
 /// in every phase, with these tasks.
@@ -65,7 +67,7 @@ pub fn report(
     outcome: Outcome,
     reason: Option<&str>,
 ) {
-    OutcomeReporter::new(tasks.clone(), clock())
+    outcome_reporter(tasks, clock())
         .report(slug, outcome, reason.map(String::from), None)
         .unwrap();
 }

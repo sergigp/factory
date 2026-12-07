@@ -26,6 +26,11 @@ impl FileTaskRepository {
     pub fn new(paths: FactoryPaths) -> Self {
         Self { paths }
     }
+
+    /// Where it keeps the tasks: the other files of a task live there too.
+    pub fn paths(&self) -> FactoryPaths {
+        self.paths.clone()
+    }
 }
 
 impl TaskRepository for FileTaskRepository {
@@ -103,6 +108,7 @@ mod tests {
     use chrono::{DateTime, Duration, Utc};
 
     use super::*;
+    use crate::domain::task::history_details::WaitingOn;
     use crate::domain::task::outcome::Outcome;
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task_description::TaskDescription;
@@ -119,6 +125,7 @@ mod tests {
                 Outcome::NeedsHuman,
                 Some("which format?".to_string()),
                 None,
+                WaitingOn::Other,
                 now(),
             )
             .unwrap()
@@ -226,6 +233,61 @@ mod tests {
         fs::write(&file, before).unwrap();
 
         assert_eq!(repository.list().unwrap(), vec![saved]);
+    }
+
+    #[test]
+    fn it_should_read_a_history_entry_stored_without_details() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let created = task("add-due-dates", now());
+        repository.save(&created).unwrap();
+        let file = dir.paths().task_file(&created.slug);
+        let mut record: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        record["history"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("details");
+        fs::write(&file, record.to_string()).unwrap();
+
+        assert_eq!(repository.list().unwrap(), vec![created]);
+    }
+
+    #[test]
+    fn it_should_store_history_details_only_when_set() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let stopped = task("add-due-dates", now())
+            .plan(now())
+            .unwrap()
+            .report(
+                Outcome::NeedsHuman,
+                Some("2 question(s)".to_string()),
+                None,
+                WaitingOn::Questions,
+                now(),
+            )
+            .unwrap();
+        repository.save(&stopped).unwrap();
+        let record: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(dir.paths().task_file(&stopped.slug)).unwrap(),
+        )
+        .unwrap();
+
+        let details: Vec<Option<&serde_json::Value>> = record["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry.get("details"))
+            .collect();
+        assert_eq!(
+            details,
+            vec![
+                None,
+                None,
+                Some(&serde_json::json!({"kind": "waiting", "on": "questions"}))
+            ]
+        );
     }
 
     #[test]

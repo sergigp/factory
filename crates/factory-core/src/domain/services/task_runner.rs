@@ -18,6 +18,7 @@ use crate::domain::agent::run_observer::RunObserver;
 use crate::domain::agent::task_run::TaskRun;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::errors::TaskError;
+use crate::domain::task::history_details::StallExit;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -380,7 +381,7 @@ impl TaskRunner {
             "{exit} without reporting an outcome; its log is {}",
             log.display()
         );
-        let stalled = task.stall(reason, self.clock.now());
+        let stalled = task.stall(reason, StallExit::from(exit), self.clock.now());
         self.tasks.save(&stalled)?;
         Ok(stalled)
     }
@@ -442,12 +443,13 @@ mod tests {
     use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
     use crate::domain::review_comment::review_comment::ReviewComment;
     use crate::domain::services::gate_checker::GateChecker;
-    use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+    use crate::domain::services::outcome_reporter::OutcomeReporterApi;
     use crate::domain::services::playbook_finder::PlaybookFinder;
     use crate::domain::services::route_decider::RouteDecider;
     use crate::domain::services::task_advancer::{TaskAdvancer, TaskAdvancerApi};
     use crate::domain::services::task_closer::TaskCloser;
     use crate::domain::task::complexity::Complexity;
+    use crate::domain::task::history_details::{HistoryDetails, WaitingOn};
     use crate::domain::task::outcome::Outcome;
     use crate::domain::task::review_wait::ReviewWait;
     use crate::domain::task::risk_report::RiskReport;
@@ -474,9 +476,10 @@ mod tests {
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
-        REVIEW_HEAD, after, clock, config_repository, finding_repository, playbook,
-        playbook_repository, playbooks_for_every_phase, question_repository, readiness_checker,
-        reported_in, slug, some_config, some_review, task_in, task_log_repository, task_repository,
+        REVIEW_HEAD, after, clock, config_repository, detailed, finding_repository,
+        outcome_reporter, playbook, playbook_repository, playbooks_for_every_phase,
+        question_repository, readiness_checker, reported_in, slug, some_config, some_review,
+        task_in, task_log_repository, task_repository,
     };
 
     const WORKTREE: &str = "/worktrees/add-due-dates";
@@ -755,12 +758,17 @@ mod tests {
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &declared());
         let waiting = Task {
             blocked: Some("2 question(s)".to_string()),
-            ..after(
-                agent_started(in_worktree(Phase::Planning), Phase::Planning),
-                "needs-human",
-                Phase::Planning,
-                Phase::Planning,
-                Some("2 question(s)"),
+            ..detailed(
+                after(
+                    agent_started(in_worktree(Phase::Planning), Phase::Planning),
+                    "needs-human",
+                    Phase::Planning,
+                    Phase::Planning,
+                    Some("2 question(s)"),
+                ),
+                HistoryDetails::Waiting {
+                    on: WaitingOn::Other,
+                },
             )
         };
 
@@ -853,6 +861,56 @@ mod tests {
     }
 
     #[test]
+    fn it_should_record_how_a_stalled_agent_exited() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Failed(
+            Some(1),
+        ))]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents, &declared());
+
+        let _ = run(&runner);
+
+        let stalls: Vec<_> = tasks.list().unwrap()[0]
+            .history
+            .iter()
+            .filter(|entry| entry.event == "agent stalled")
+            .map(|entry| entry.details)
+            .collect();
+        assert_eq!(
+            stalls,
+            vec![Some(HistoryDetails::AgentStalled {
+                exit: StallExit::Failed
+            })]
+        );
+    }
+
+    #[test]
+    fn it_should_record_a_timed_out_stall() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::TimedOut)]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents, &declared());
+
+        let _ = run(&runner);
+
+        let stalls: Vec<_> = tasks.list().unwrap()[0]
+            .history
+            .iter()
+            .filter(|entry| entry.event == "agent stalled")
+            .map(|entry| entry.details)
+            .collect();
+        assert_eq!(
+            stalls,
+            vec![Some(HistoryDetails::AgentStalled {
+                exit: StallExit::TimedOut
+            })]
+        );
+    }
+
+    #[test]
     fn it_should_count_a_round_if_the_agent_reports_nothing() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
@@ -872,23 +930,33 @@ mod tests {
         );
         let stalled_once = Task {
             failed_gates: 1,
-            ..after(
-                agent_started(in_worktree(Phase::Publishing), Phase::Publishing),
-                "agent stalled",
-                Phase::Publishing,
-                Phase::Publishing,
-                Some(&timed_out),
+            ..detailed(
+                after(
+                    agent_started(in_worktree(Phase::Publishing), Phase::Publishing),
+                    "agent stalled",
+                    Phase::Publishing,
+                    Phase::Publishing,
+                    Some(&timed_out),
+                ),
+                HistoryDetails::AgentStalled {
+                    exit: StallExit::TimedOut,
+                },
             )
         };
         let stalled_twice = Task {
             failed_gates: 2,
             blocked: Some(format!("round cap reached in publishing; {failed}")),
-            ..after(
-                agent_started(stalled_once.clone(), Phase::Publishing),
-                "agent stalled",
-                Phase::Publishing,
-                Phase::Publishing,
-                Some(&failed),
+            ..detailed(
+                after(
+                    agent_started(stalled_once.clone(), Phase::Publishing),
+                    "agent stalled",
+                    Phase::Publishing,
+                    Phase::Publishing,
+                    Some(&failed),
+                ),
+                HistoryDetails::AgentStalled {
+                    exit: StallExit::Failed,
+                },
             )
         };
 
@@ -975,7 +1043,7 @@ mod tests {
         let reports_then_hits_the_limit: AgentScript = {
             let tasks = tasks.clone();
             Box::new(move |session| {
-                OutcomeReporter::new(tasks.clone(), clock())
+                outcome_reporter(&tasks, clock())
                     .report(&session.slug, Outcome::Done, None, None)
                     .unwrap();
                 AgentExit::UsageLimited(None)
@@ -1029,12 +1097,17 @@ mod tests {
             failed_gates: 2,
             comment: None,
             blocked: Some(format!("round cap reached in publishing; {failed}")),
-            ..after(
-                agent_started(stalled_once, Phase::Publishing),
-                "agent stalled",
-                Phase::Publishing,
-                Phase::Publishing,
-                Some(&failed),
+            ..detailed(
+                after(
+                    agent_started(stalled_once, Phase::Publishing),
+                    "agent stalled",
+                    Phase::Publishing,
+                    Phase::Publishing,
+                    Some(&failed),
+                ),
+                HistoryDetails::AgentStalled {
+                    exit: StallExit::Failed,
+                },
             )
         };
 
@@ -1151,12 +1224,17 @@ mod tests {
         let runner = task_runner(&dir, tasks.clone(), advancer, agents.clone(), &config);
         let waiting = Task {
             blocked: Some("1 question(s)".to_string()),
-            ..after(
-                agent_started(in_worktree(Phase::Building), Phase::Building),
-                "needs-human",
-                Phase::Building,
-                Phase::Building,
-                Some("1 question(s)"),
+            ..detailed(
+                after(
+                    agent_started(in_worktree(Phase::Building), Phase::Building),
+                    "needs-human",
+                    Phase::Building,
+                    Phase::Building,
+                    Some("1 question(s)"),
+                ),
+                HistoryDetails::Waiting {
+                    on: WaitingOn::Other,
+                },
             )
         };
 
@@ -1875,7 +1953,7 @@ mod tests {
     /// leaves the factory nothing to act on.
     fn advances_by_hand(tasks: Arc<FileTaskRepository>, advancer: TaskAdvancer) -> AgentScript {
         Box::new(move |session| {
-            OutcomeReporter::new(tasks.clone(), clock())
+            outcome_reporter(&tasks, clock())
                 .report(&session.slug, Outcome::Done, None, None)
                 .unwrap();
             advancer.advance(&session.slug).unwrap();
@@ -1891,7 +1969,7 @@ mod tests {
         reason: Option<&'static str>,
     ) -> AgentScript {
         Box::new(move |session| {
-            OutcomeReporter::new(tasks.clone(), clock())
+            outcome_reporter(&tasks, clock())
                 .report(&session.slug, outcome, reason.map(String::from), None)
                 .unwrap();
             AgentExit::Completed
@@ -1929,7 +2007,7 @@ mod tests {
                 deploy_steps: false,
                 manual_rollback: false,
             };
-            OutcomeReporter::new(tasks.clone(), clock())
+            outcome_reporter(&tasks, clock())
                 .report(&session.slug, Outcome::Done, None, Some(risk))
                 .unwrap();
             let merged = PullRequestReview {

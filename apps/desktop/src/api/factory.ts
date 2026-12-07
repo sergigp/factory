@@ -284,9 +284,14 @@ export interface SessionUsage {
   cache_write_tokens: number;
 }
 
+/** What a history entry means beyond its event: how a stalled agent ended, or what a task stopped for you waits on. */
+export type HistoryDetails =
+  | { kind: "agent-stalled"; exit: "ended" | "failed" | "killed" | "timed-out" }
+  | { kind: "waiting"; on: "questions" | "findings" | "other" };
+
 /** One thing that happened to a task, or that the factory did with it. */
 export type TimelineEntry =
-  | { kind: "history"; at: string; phase: Phase; event: string; from: Phase; to: Phase; note: string | null }
+  | { kind: "history"; at: string; phase: Phase; event: string; from: Phase; to: Phase; note: string | null; details?: HistoryDetails | null }
   | { kind: "session"; at: string; phase: Phase; log: string; ended: string | null; seconds: number | null; outcome: Outcome | null; usage: SessionUsage | null }
   | { kind: "gate"; at: string; phase: Phase; passed: boolean; checks: GateCheck[] }
   | { kind: "run-failed"; at: string; phase: Phase; message: string };

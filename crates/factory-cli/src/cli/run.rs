@@ -73,7 +73,7 @@ mod tests {
     use factory_core::domain::review_comment::comment_outcome::CommentOutcome;
     use factory_core::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
     use factory_core::domain::review_comment::review_comment::ReviewComment;
-    use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+    use factory_core::domain::services::outcome_reporter::OutcomeReporterApi;
     use factory_core::domain::task::complexity::Complexity;
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
@@ -93,6 +93,7 @@ mod tests {
     use factory_core::infrastructure::repositories::git_worktree_repository::FAKE_HEAD;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::test_support::outcome_reporter;
     use factory_server::server::RunningServer;
 
     const LONG: Duration = Duration::from_secs(10);
@@ -405,7 +406,7 @@ mod tests {
                 };
                 comments.save(&session.slug, &answered).unwrap();
             }
-            OutcomeReporter::new(tasks.clone(), clock())
+            outcome_reporter(&tasks, clock())
                 .report(
                     &session.slug,
                     Outcome::Done,

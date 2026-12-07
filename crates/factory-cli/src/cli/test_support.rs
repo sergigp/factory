@@ -12,7 +12,7 @@ use super::server_address::{AddressSource, ServerAddress};
 use factory_core::api::Api;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::domain::agent::agent_exit::AgentExit;
-use factory_core::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use factory_core::domain::services::outcome_reporter::OutcomeReporterApi;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
@@ -165,7 +165,7 @@ pub fn waiting_on_an_agent() -> Task {
 pub fn asks_a_human(tasks: &Arc<FileTaskRepository>) -> AgentScript {
     let tasks = tasks.clone();
     Box::new(move |session| {
-        OutcomeReporter::new(tasks.clone(), clock())
+        outcome_reporter(&tasks, clock())
             .report(
                 &session.slug,
                 Outcome::NeedsHuman,

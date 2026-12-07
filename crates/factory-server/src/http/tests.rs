@@ -1701,6 +1701,7 @@ fn it_should_answer_the_activity_of_a_project() {
                         from: "backlog".to_string(),
                         to: "backlog".to_string(),
                         note: None,
+                        details: None,
                     },
                 }],
             }
@@ -2103,6 +2104,7 @@ fn it_should_answer_the_timeline_of_a_task() {
                     from: "backlog".to_string(),
                     to: "backlog".to_string(),
                     note: None,
+                    details: None,
                 }],
             }
         )
@@ -2163,6 +2165,7 @@ fn it_should_answer_the_timeline_with_the_usage_of_each_session() {
                     "from": "backlog",
                     "to": "backlog",
                     "note": null,
+                    "details": null,
                 },
                 session(
                     "2026-01-01T00:00:01+00:00",

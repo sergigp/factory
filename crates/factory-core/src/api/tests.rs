@@ -45,9 +45,10 @@ use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_outcome::CommentOutcome;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::review_comment::review_comment::ReviewComment;
-use crate::domain::services::outcome_reporter::{OutcomeReporter, OutcomeReporterApi};
+use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::complexity::Complexity;
+use crate::domain::task::history_details::{HistoryDetails, StallExit, WaitingOn};
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
@@ -97,10 +98,11 @@ use crate::infrastructure::shared::clock::MovingClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
-    SLUG, after, attachment_repository, clock, config_repository, ended, finding,
-    finding_repository, idle, initialise_project, now, playbook, playbook_repository, question,
-    question_repository, ready_for_agents, reported_in, reported_risk, slug, some_config,
-    some_review, some_task, task_in, task_log_repository, task_repository, without_playbooks,
+    SLUG, after, attachment_repository, clock, config_repository, detailed, ended, finding,
+    finding_repository, idle, initialise_project, now, outcome_reporter, playbook,
+    playbook_repository, question, question_repository, ready_for_agents, reported_in,
+    reported_risk, slug, some_config, some_review, some_task, task_in, task_log_repository,
+    task_repository, without_playbooks,
 };
 use crate::views::activity_view::{ActivityEntryView, ActivityView};
 use crate::views::advance_view::AdvanceView;
@@ -802,6 +804,7 @@ fn it_should_edit_a_backlog_task() {
         history: [
             some_task().history,
             vec![HistoryEntry {
+                details: None,
                 at: later,
                 event: "edited".to_string(),
                 from: Phase::Backlog,
@@ -3098,6 +3101,68 @@ fn it_should_keep_the_reasons_of_a_human_route_a_person_forces() {
 }
 
 #[test]
+fn it_should_record_that_a_needs_human_report_waits_on_questions() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Planning)]);
+    question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+
+    let _ = api(&dir).execute(&here(&dir), needs_human("2 question(s)"));
+
+    assert_eq!(
+        latest_details(&tasks),
+        Some(HistoryDetails::Waiting {
+            on: WaitingOn::Questions
+        })
+    );
+}
+
+#[test]
+fn it_should_record_that_a_needs_human_report_waits_on_findings() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+    question_repository(&dir, &[question("Q1", QuestionStatus::Answered)]);
+    finding_repository(&dir, &[finding("F1", FindingStatus::NeedsDecision)]);
+
+    let _ = api(&dir).execute(&here(&dir), needs_human("1 finding(s) need a decision"));
+
+    assert_eq!(
+        latest_details(&tasks),
+        Some(HistoryDetails::Waiting {
+            on: WaitingOn::Findings
+        })
+    );
+}
+
+#[test]
+fn it_should_record_that_a_needs_human_report_waits_on_something_else() {
+    let dir = TestFactoryDir::new();
+    let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+    finding_repository(&dir, &[finding("F1", FindingStatus::ToFix)]);
+
+    let _ = api(&dir).execute(&here(&dir), needs_human("CI check 'lint' is red"));
+
+    assert_eq!(
+        latest_details(&tasks),
+        Some(HistoryDetails::Waiting {
+            on: WaitingOn::Other
+        })
+    );
+}
+
+fn needs_human(reason: &str) -> Command {
+    Command::Report {
+        task: task(),
+        outcome: "needs-human".to_string(),
+        reason: Some(reason.to_string()),
+        risk: RiskInput::default(),
+    }
+}
+
+fn latest_details(tasks: &Arc<FileTaskRepository>) -> Option<HistoryDetails> {
+    tasks.list().unwrap()[0].history.last().unwrap().details
+}
+
+#[test]
 fn it_should_fail_to_report_needs_human_in_review() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[task_in(Phase::Review)]);
@@ -4529,6 +4594,52 @@ fn it_should_log_a_failed_gate_round_with_every_check() {
 }
 
 #[test]
+fn it_should_carry_history_details_in_the_timeline() {
+    let dir = TestFactoryDir::new();
+    let stalled = detailed(
+        after(
+            task_in(Phase::Building),
+            "agent stalled",
+            Phase::Building,
+            Phase::Building,
+            Some("the agent exited with status 1"),
+        ),
+        HistoryDetails::AgentStalled {
+            exit: StallExit::Failed,
+        },
+    );
+    task_repository(&dir, &[stalled]);
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    let details: Vec<_> = match response {
+        Ok(Reply::Timeline(timeline)) => timeline
+            .entries
+            .into_iter()
+            .filter_map(|entry| match entry {
+                TimelineEntryView::History { event, details, .. } => Some((event, details)),
+                _ => None,
+            })
+            .collect(),
+        other => panic!("not a timeline: {other:?}"),
+    };
+    assert_eq!(
+        details.last(),
+        Some(&(
+            "agent stalled".to_string(),
+            Some(HistoryDetails::AgentStalled {
+                exit: StallExit::Failed
+            })
+        ))
+    );
+    assert!(
+        details[..details.len() - 1]
+            .iter()
+            .all(|(_, details)| details.is_none())
+    );
+}
+
+#[test]
 fn it_should_log_a_passing_gate_round() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
@@ -4600,6 +4711,7 @@ fn it_should_put_the_gate_round_before_its_history_entry() {
                     from: "planning".to_string(),
                     to: "ready-to-build".to_string(),
                     note: None,
+                    details: None,
                 },
             ],
         }))
@@ -4980,6 +5092,7 @@ fn it_should_merge_gates_and_failed_runs_into_the_activity() {
         from: "backlog".to_string(),
         to: "backlog".to_string(),
         note: None,
+        details: None,
     };
     assert_eq!(
         response,
@@ -6389,7 +6502,7 @@ fn at_its_last_round(phase: Phase) -> Task {
 fn reports(tasks: Arc<FileTaskRepository>, outcome: Outcome) -> AgentScript {
     Box::new(move |session| {
         writes_its_log(session);
-        OutcomeReporter::new(tasks.clone(), an_hour_later())
+        outcome_reporter(&tasks, an_hour_later())
             .report(&session.slug, outcome, None, None)
             .unwrap();
         AgentExit::Completed
@@ -6479,6 +6592,7 @@ fn history(event: &str, from: &str, to: &str, note: Option<&str>) -> TimelineEnt
         from: from.to_string(),
         to: to.to_string(),
         note: note.map(String::from),
+        details: None,
     }
 }
 
@@ -6514,6 +6628,7 @@ fn files_in(dir: &Path) -> Vec<String> {
 /// agent started on the task in building.
 fn agent_started_at(seconds: i64) -> HistoryEntry {
     HistoryEntry {
+        details: None,
         at: now() + chrono::Duration::seconds(seconds),
         event: "agent started".to_string(),
         from: Phase::Building,
@@ -6611,6 +6726,7 @@ fn phase_clock(seconds: u64, since: Option<&str>) -> PhaseClockView {
 /// moving the task from `from` to `to`.
 fn happened_at(seconds: i64, event: &str, from: Phase, to: Phase) -> HistoryEntry {
     HistoryEntry {
+        details: None,
         at: now() + chrono::Duration::seconds(seconds),
         event: event.to_string(),
         from,
@@ -6623,6 +6739,7 @@ fn happened_at(seconds: i64, event: &str, from: Phase, to: Phase) -> HistoryEntr
 /// agent reported `outcome` in building.
 fn reported_at(seconds: i64, outcome: Outcome) -> HistoryEntry {
     HistoryEntry {
+        details: None,
         at: now() + chrono::Duration::seconds(seconds),
         event: format!("reported {outcome}"),
         from: Phase::Building,

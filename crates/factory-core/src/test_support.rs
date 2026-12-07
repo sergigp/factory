@@ -31,6 +31,7 @@ use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_option::QuestionOption;
 use crate::domain::question::question_status::QuestionStatus;
+use crate::domain::services::outcome_reporter::OutcomeReporter;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::task_lister::TaskLister;
@@ -112,6 +113,7 @@ pub fn ended(slug: &str, phase: Phase, event: &str, days: i64) -> Task {
         ..some_task()
     };
     task.history.push(HistoryEntry {
+        details: None,
         at,
         event: event.to_string(),
         from: Phase::Review,
@@ -136,6 +138,7 @@ pub fn reported_in(phase: Phase, outcome: Outcome, note: Option<&str>) -> Task {
 /// leaves its note on the task.
 pub fn after(task: Task, event: &str, from: Phase, to: Phase, note: Option<&str>) -> Task {
     let entry = HistoryEntry {
+        details: None,
         at: now(),
         event: event.to_string(),
         from,
@@ -446,4 +449,27 @@ pub fn without_playbooks() -> ReadinessView {
         })
         .to_vec(),
     }
+}
+
+/// An outcome reporter over the task repository's home, as `factory report`
+/// builds it.
+pub fn outcome_reporter(
+    tasks: &Arc<FileTaskRepository>,
+    clock: Arc<dyn crate::infrastructure::shared::clock::Clock>,
+) -> OutcomeReporter {
+    OutcomeReporter::new(
+        tasks.clone(),
+        Arc::new(FileQuestionRepository::new(tasks.paths())),
+        Arc::new(FileFindingRepository::new(tasks.paths())),
+        clock,
+    )
+}
+
+/// The task with `details` on its latest history entry.
+pub fn detailed(task: Task, details: crate::domain::task::history_details::HistoryDetails) -> Task {
+    let mut history = task.history;
+    if let Some(last) = history.last_mut() {
+        last.details = Some(details);
+    }
+    Task { history, ..task }
 }

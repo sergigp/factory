@@ -23,6 +23,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use factory_core::domain::task::history_details::{HistoryDetails, WaitingOn};
 
     /// Reports without any risk flag, as every phase but publishing does.
     fn run(
@@ -34,8 +35,8 @@ mod tests {
         super::run(client, task, outcome, reason, RiskInput::default())
     }
     use crate::cli::test_support::{
-        SLUG, after, client, idle, question, question_repository, reported_in, reported_risk,
-        task_in, task_repository,
+        SLUG, after, client, detailed, idle, question, question_repository, reported_in,
+        reported_risk, task_in, task_repository,
     };
     use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::task::complexity::Complexity;
@@ -129,12 +130,17 @@ mod tests {
         question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
         let expected = Task {
             blocked: Some("which date format?".to_string()),
-            ..after(
-                task_in(Phase::Building),
-                "needs-human",
-                Phase::Building,
-                Phase::Building,
-                Some("which date format?"),
+            ..detailed(
+                after(
+                    task_in(Phase::Building),
+                    "needs-human",
+                    Phase::Building,
+                    Phase::Building,
+                    Some("which date format?"),
+                ),
+                HistoryDetails::Waiting {
+                    on: WaitingOn::Questions,
+                },
             )
         };
 
@@ -165,12 +171,17 @@ mod tests {
         let tasks = task_repository(&dir, &[resumed]);
         let expected = Task {
             blocked: Some("which date format?".to_string()),
-            ..after(
-                task_in(Phase::Building),
-                "needs-human",
-                Phase::Building,
-                Phase::Building,
-                Some("which date format?"),
+            ..detailed(
+                after(
+                    task_in(Phase::Building),
+                    "needs-human",
+                    Phase::Building,
+                    Phase::Building,
+                    Some("which date format?"),
+                ),
+                HistoryDetails::Waiting {
+                    on: WaitingOn::Other,
+                },
             )
         };
 
@@ -191,12 +202,17 @@ mod tests {
         let tasks = task_repository(&dir, &[reported_in(Phase::Building, Outcome::Done, None)]);
         let expected = Task {
             blocked: Some("the tests need a database".to_string()),
-            ..after(
-                task_in(Phase::Building),
-                "needs-human",
-                Phase::Building,
-                Phase::Building,
-                Some("the tests need a database"),
+            ..detailed(
+                after(
+                    task_in(Phase::Building),
+                    "needs-human",
+                    Phase::Building,
+                    Phase::Building,
+                    Some("the tests need a database"),
+                ),
+                HistoryDetails::Waiting {
+                    on: WaitingOn::Other,
+                },
             )
         };
 

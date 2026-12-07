@@ -10,7 +10,7 @@ Next to the sections, under the Claude usage widget, the board SHALL show a regi
 
 #### Scenario: Rows
 - **WHEN** at 12:20 the factory moved "Traceability" (#12) from ready to build to building and at 12:41 a run of "Attachments" (#14) failed with "exit 1" in building
-- **THEN** the column lists "12:41 #14" and "Run failed: exit 1" with no phase badge, then "12:20 #12" with a "Ready to build" badge, "→" and a "Building" badge, and neither row shows "Attachments" or "Traceability"
+- **THEN** the column lists "12:41 #14" and "Couldn't run" with a "Building" badge, then "12:20 #12" with a "Ready to build" badge, "→" and a "Building" badge, and no row shows "exit 1", "Attachments" or "Traceability"
 
 #### Scenario: Title as tooltip
 - **WHEN** the user hovers the row of task #14 "Attachments"
@@ -26,7 +26,7 @@ Next to the sections, under the Claude usage widget, the board SHALL show a regi
 
 #### Scenario: Long note
 - **WHEN** an entry is a plan gap reported in verification whose note is 900 characters long
-- **THEN** its row is one line reading "Found a gap in the plan" with no phase badge, and no part of the note is shown
+- **THEN** its row is one line reading "Found a gap in the plan", and no part of the note is shown
 
 ### Requirement: Activity follows the factory
 The Activity column SHALL be read when the board opens and again whenever the factory changes. It SHALL say "No activity yet." when the project has none, and "Could not read the activity: <message>" when it cannot be read.
@@ -44,14 +44,19 @@ The Activity column SHALL be read when the board opens and again whenever the fa
 - **THEN** the column says "Could not read the activity: <message>"
 
 ### Requirement: What an activity row says
-A history entry whose `from` differs from its `to`, other than the events named below, SHALL be a phase move: the two phases as phase badges, "<From> → <To>", followed by a short grey note when its event says one: "merged" for `merged` and `merged outside`; "by you" for `approved`, `started`, `feedback`, `closed` and `cancelled`; "waits for you" for a `done` move to ready to build; "queued" for a `done` move to building, verification or publishing; no note otherwise. Every other entry SHALL be text only, with no phase badge, with no history note shown:
-- `needs-human`: "<n> questions for you" ("1 question for you") when its note starts "<n> question(s)", "<n> findings need your decision" ("1 finding needs your decision") when it starts "<n> finding(s) need a decision", else "Stopped for you";
-- `reported plan-gap`: "Found a gap in the plan"; `plan-gap`: "Back for a gap in the plan"; `round cap reached`: "Too many rounds: stopped for you"; `gate failed`: "Checks failed";
-- a history entry to closed or cancelled that does not change phase: "Closed" or "Cancelled";
-- another history entry that does not change phase: its sentence as the task's Activity document says it with no note, without its final ".";
-- an agent session: "Agent started"; a gate: "Checks passed" or "Checks failed"; a failed run: "Run failed: <message>".
+A row SHALL say what happened as a short, natural sentence, never a note, a message, a count or a duration: the task screen has them. A phase named in a row SHALL be shown as its phase badge, where it falls in the sentence; a row SHALL name a phase only where the sentence needs it, and SHALL start with a phase only when it is a phase move.
 
-A text row SHALL be in amber for what left the task waiting on the human (`needs-human`, `round cap reached`, `reported plan-gap`), in the failure red for failures (a failed run, a failed gate, `gate failed`, `merge failed`), and in the default text colour otherwise.
+A history entry whose `from` differs from its `to` SHALL be a phase move: the two phases as phase badges, "<From> → <To>", followed by a short grey note when its event says one: "merged" for `merged` and `merged outside`; "merge failed" for `merge failed`; "by you" for `approved`, `started`, `feedback`, `closed` and `cancelled`; "waits for you" for a `done` move to ready to build; "queued" for a `done` move to building, verification or publishing; no note otherwise.
+
+Every other entry SHALL read, `[Phase]` being its phase (a history entry's `from`) as a badge:
+- an agent session: "Agent started [Phase]"; a gate: "Checks passed on [Phase]" or "Checks failed on [Phase]"; a failed run: "Couldn't run [Phase]";
+- `reported done`: "Agent finished [Phase]"; `reported plan-gap`: "Found a gap in the plan"; `round cap reached`: "Too many rounds in [Phase]"; `gate failed`: "Checks failed on [Phase]";
+- `agent stalled`, by its details' `exit`: "Agent crashed on [Phase]" (`failed`), "Agent was killed on [Phase]" (`killed`), "Agent timed out on [Phase]" (`timed-out`), else "Agent gave up on [Phase]";
+- `needs-human`, by its details' `on`: "Questions for you in [Phase]" (`questions`), "Findings to decide in [Phase]" (`findings`), "Stopped in [Phase], needs you" (`other`); an entry without details reads as `questions` when its note starts "<n> question(s)", as `findings` when it starts "<n> finding(s) need a decision", else as `other`;
+- `answered`: "You answered"; `decided`: "You decided"; `created`: "Added to the backlog"; `edited`: "You edited the request"; `route auto`: "Will merge on its own"; `route human`: "Needs a person to merge"; `rebased`: "Branch rebased"; `worktree missing`: "Worktree missing"; `pull request closed`: "Pull request closed"; `comment <id> <outcome>`: "Comment <outcome>"; `closed`: "Closed"; `cancelled`: "Cancelled";
+- any other event: the event's name, capitalised.
+
+The words SHALL be in amber for what left the task waiting on the human (`needs-human`, `round cap reached`, `reported plan-gap`), in the failure red for failures (a failed run, a failed gate, `gate failed`, `agent stalled`, `worktree missing`, and the note of a `merge failed` move), and in the default text colour otherwise.
 
 #### Scenario: Phase move
 - **WHEN** an entry is a `done` history entry from verification to publishing
@@ -73,25 +78,49 @@ A text row SHALL be in amber for what left the task waiting on the human (`needs
 - **WHEN** an entry is a `revise` history entry from review to revise
 - **THEN** its row shows a "Review" badge, "→" and a "Revise" badge, and no note
 
-#### Scenario: Gate failed
-- **WHEN** an entry is a gate in verification that failed
-- **THEN** its row reads "Checks failed" in the failure red, with no phase badge
+#### Scenario: Checks passed
+- **WHEN** an entry is a gate in verification that passed
+- **THEN** its row reads "Checks passed on" then a "Verification" badge, in the default text colour
 
-#### Scenario: Findings waiting
-- **WHEN** an entry is a `needs-human` history entry in verification noted "7 finding(s) need a decision: factory finding list board-redesign"
-- **THEN** its row reads "7 findings need your decision" in amber, with no phase badge
+#### Scenario: Gate failed
+- **WHEN** an entry is a gate in building that failed
+- **THEN** its row reads "Checks failed on" then a "Building" badge, in the failure red
+
+#### Scenario: Agent finished
+- **WHEN** an entry is a `reported done` history entry in building
+- **THEN** its row reads "Agent finished" then a "Building" badge
+
+#### Scenario: Agent crashed
+- **WHEN** an entry is an `agent stalled` history entry in building with details `exit` `failed`
+- **THEN** its row reads "Agent crashed on" then a "Building" badge, in the failure red, and no part of its note
+
+#### Scenario: Agent timed out
+- **WHEN** an entry is an `agent stalled` history entry in verification with details `exit` `timed-out`
+- **THEN** its row reads "Agent timed out on" then a "Verification" badge
+
+#### Scenario: Stalled before details
+- **WHEN** an entry is an `agent stalled` history entry in building with no details
+- **THEN** its row reads "Agent gave up on" then a "Building" badge
 
 #### Scenario: Questions waiting
-- **WHEN** an entry is a `needs-human` history entry in planning noted "2 question(s): factory question list add-due-dates --open"
-- **THEN** its row reads "2 questions for you" in amber
+- **WHEN** an entry is a `needs-human` history entry in planning with details `on` `questions`
+- **THEN** its row reads "Questions for you in" then a "Planning" badge, in amber
+
+#### Scenario: Findings waiting
+- **WHEN** an entry is a `needs-human` history entry in verification with no details, noted "7 finding(s) need a decision: factory finding list board-redesign"
+- **THEN** its row reads "Findings to decide in" then a "Verification" badge, in amber
 
 #### Scenario: Stopped for you
-- **WHEN** an entry is a `needs-human` history entry in planning noted "the planner has questions"
-- **THEN** its row reads "Stopped for you" in amber
+- **WHEN** an entry is a `needs-human` history entry in publishing with details `on` `other`
+- **THEN** its row reads "Stopped in", a "Publishing" badge, then ", needs you", in amber
+
+#### Scenario: Route
+- **WHEN** an entry is a `route human` history entry in review noted "finding F7 needed a decision"
+- **THEN** its row reads "Needs a person to merge", with no badge and no "F7"
 
 #### Scenario: Plain event
 - **WHEN** an entry is an agent session in building
-- **THEN** its row reads "Agent started" in the default text colour, with no phase badge
+- **THEN** its row reads "Agent started" then a "Building" badge, in the default text colour
 
 ### Requirement: Activity filters
 The column SHALL offer the filters "All", "Needs you", "Phase moves" and "Failures" as buttons, the chosen one pressed (`aria-pressed`), "All" at first. A pressed filter SHALL differ from the others only in its background and text colour, never in font weight or size, and the four SHALL fit on one line at the sidebar's width whichever is pressed. "Needs you" SHALL keep the history entries that left the task waiting on the human (`needs-human`, `round cap reached`, a plan gap, a move to ready to build); "Phase moves" every history entry; "Failures" the failed runs and the gates that failed.

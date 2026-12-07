@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::gate_view::GateCheckView;
 use super::micro_dollars;
+use crate::domain::task::history_details::HistoryDetails;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::session_usage::SessionUsage;
 use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
@@ -28,6 +29,8 @@ pub enum TimelineEntryView {
         from: String,
         to: String,
         note: Option<String>,
+        #[serde(default)]
+        details: Option<HistoryDetails>,
     },
     Session {
         at: String,
@@ -84,6 +87,7 @@ impl From<TimelineEntry> for TimelineEntryView {
                 from: entry.from.to_string(),
                 to: entry.to.to_string(),
                 note: entry.note,
+                details: entry.details,
             },
             TimelineEntry::Session {
                 at,
@@ -283,6 +287,7 @@ mod tests {
             from: from.to_string(),
             to: to.to_string(),
             note: None,
+            details: None,
         };
         let view = TimelineView {
             slug: "add-due-dates".to_string(),
