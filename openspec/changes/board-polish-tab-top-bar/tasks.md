@@ -13,7 +13,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/happy-path.spec.js`: the Done today step expects "✓ Merged" and `getByRole('link', { name: 'PR ↗' })` in place of "Merged" and `/^PR #\d+ ↗$/`.
+- [x] `e2e-tests/tests/happy-path.spec.js`: the Done today step expects "✓ Merged" and `getByRole('link', { name: 'PR ↗' })` in place of "Merged" and `/^PR #\d+ ↗$/`.
 
 ## Verification
 
