@@ -166,7 +166,7 @@ impl From<Task> for TaskView {
                 .map(PullRequestStatusView::from),
             changes: None,
             current_log: None,
-            cost_usd: None,
+            cost_usd: task.usage.map(|usage| usage.cost_micros()),
             next_steps: task.next_steps(),
             failed_checks: task.failed_checks(),
             problem: None,

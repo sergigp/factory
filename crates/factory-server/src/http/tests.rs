@@ -1584,6 +1584,68 @@ fn it_should_answer_the_board_with_task_numbers() {
 }
 
 #[test]
+fn it_should_answer_the_board_with_task_costs() {
+    let dir = TestFactoryDir::new();
+    let task = Task {
+        usage: Some(TaskUsage {
+            planning: PhaseUsage {
+                cost_micros: 1_040_000,
+                seconds: 60,
+            },
+            building: PhaseUsage {
+                cost_micros: 8_360_000,
+                seconds: 600,
+            },
+            ..TaskUsage::default()
+        }),
+        ..first_task()
+    };
+    task_repository(&dir, &[task]);
+    let server = serve(api(&dir));
+
+    let (status, tasks) = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+
+    assert_eq!(
+        (
+            status,
+            tasks
+                .tasks
+                .iter()
+                .map(|task| task.cost_usd)
+                .collect::<Vec<_>>()
+        ),
+        (200, vec![Some(9_400_000)])
+    );
+}
+
+#[test]
+fn it_should_answer_no_cost_for_a_task_without_usage() {
+    let dir = TestFactoryDir::new();
+    task_repository(
+        &dir,
+        &[Task {
+            usage: None,
+            ..first_task()
+        }],
+    );
+    let server = serve(api(&dir));
+
+    let (status, tasks) = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
+
+    assert_eq!(
+        (
+            status,
+            tasks
+                .tasks
+                .iter()
+                .map(|task| task.cost_usd)
+                .collect::<Vec<_>>()
+        ),
+        (200, vec![None])
+    );
+}
+
+#[test]
 fn it_should_answer_the_activity_of_a_project() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
