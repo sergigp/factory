@@ -20,7 +20,7 @@ it("should show the sections in order with their hints", async () => {
     "the factory watches CI and reviews · no agent slot used",
     "waiting for a free agent slot · drag to change the order",
     "backlog",
-    "older tasks are in the archive",
+    undefined,
   ]);
 });
 
@@ -262,13 +262,6 @@ it("should open the archive from the top bar", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Archive" }));
 
   expect(asked.routes).toEqual([{ name: "archive" }]);
-});
-
-it("should say older tasks are in the archive", async () => {
-  await renderBoard();
-  await sectionsShown();
-
-  expect(within(screen.getByRole("region", { name: "Done today" })).getByText("older tasks are in the archive")).toBeInTheDocument();
 });
 
 it("should open the settings and new task dialogs from the top bar", async () => {

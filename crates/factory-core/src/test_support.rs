@@ -394,6 +394,7 @@ pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
         Arc::new(FilePlanRepository::new(Arc::new(
             TomlConfigRepository::new(dir.paths()),
         ))),
+        Arc::new(FileAttachmentRepository::new(dir.paths())),
         TaskLocks::new(dir.paths()),
         clock(),
     )
@@ -419,6 +420,7 @@ pub fn idle(task: Task) -> TaskSummary {
         findings_awaiting_decision: 0,
         plan_progress: None,
         archived: false,
+        attachments: Vec::new(),
     }
 }
 

@@ -137,6 +137,9 @@ export interface Task {
   /** The images a human attached, in the order attached. Only the task's
    * status carries them. */
   attachments?: Attachment[];
+  /** The names of the images a human attached, in the order attached. Absent
+   * when there are none, and from a server older than the field. */
+  attachment_names?: string[];
   /** Whether the task's pull request merges alone or needs a person; absent until decided. */
   readonly route?: Route;
   /** How complex the agent declared the work. */

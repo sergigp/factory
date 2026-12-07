@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 
 use super::plan_progress::PlanProgress;
 use super::task::Task;
+use crate::domain::attachment::attachment_name::AttachmentName;
 
 /// A task with what a board shows next to it, read from the task's files
 /// and locks only.
@@ -21,4 +22,6 @@ pub struct TaskSummary {
     pub plan_progress: Option<PlanProgress>,
     /// Closed or cancelled before today.
     pub archived: bool,
+    /// The images a human attached, in the order attached.
+    pub attachments: Vec<AttachmentName>,
 }
