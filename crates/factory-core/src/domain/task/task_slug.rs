@@ -95,7 +95,7 @@ impl TaskSlug {
             telling
         };
 
-        Self::new(fitted(&chosen)).map_err(|_| {
+        Self::new(fitted(&without_leading_number(&chosen))).map_err(|_| {
             ValidationError(format!(
                 "cannot derive a slug from '{description}'; pass --slug"
             ))
@@ -114,6 +114,25 @@ impl TaskSlug {
             && value.chars().all(|character| {
                 character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
             })
+    }
+}
+
+/// The words from the first one with a letter, its leading digits dropped,
+/// since a slug starts with a letter: "404 settings page" is "settings-page",
+/// "2fa login" is "fa-login".
+fn without_leading_number<'a>(words: &[&'a str]) -> Vec<&'a str> {
+    let from_letters: Vec<&str> = words
+        .iter()
+        .copied()
+        .skip_while(|word| !word.contains(|character: char| character.is_ascii_lowercase()))
+        .collect();
+    match from_letters.split_first() {
+        Some((first, rest)) => {
+            std::iter::once(first.trim_start_matches(|character: char| character.is_ascii_digit()))
+                .chain(rest.iter().copied())
+                .collect()
+        }
+        None => Vec::new(),
     }
 }
 
@@ -282,6 +301,29 @@ mod tests {
         assert_eq!(
             TaskSlug::from_description(&description),
             TaskSlug::new("a".repeat(50))
+        );
+    }
+
+    #[test]
+    fn it_should_derive_a_slug_without_the_number_a_description_starts_with() {
+        let slugs: Vec<Result<TaskSlug, ValidationError>> = [
+            "404 on the settings page",
+            "2FA login broken",
+            "1 2 3 go",
+            "Fix 404 on settings",
+        ]
+        .into_iter()
+        .map(|text| TaskSlug::from_description(&TaskDescription::new(text).unwrap()))
+        .collect();
+
+        assert_eq!(
+            slugs,
+            vec![
+                TaskSlug::new("settings-page"),
+                TaskSlug::new("fa-login-broken"),
+                TaskSlug::new("go"),
+                TaskSlug::new("fix-404-settings"),
+            ]
         );
     }
 
