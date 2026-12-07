@@ -1072,42 +1072,67 @@ textarea.input {
   list-style: none;
 }
 
-.feed li {
-  border-bottom: 1px solid var(--border-soft);
-}
-
-/* One line: time, number, phase and what happened, cut with "…". */
+/* One line: time, number and what happened, cut with "…". Its ground, on
+   hover, reaches a little past the column's text on both sides. */
 .feed-row {
+  position: relative;
+  left: -8px;
   display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-2) 0;
+  align-items: center;
+  gap: var(--space-3);
+  width: calc(100% + 16px);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
   font-weight: var(--weight-regular);
   text-align: left;
   background: none;
   border: 0;
+  border-radius: var(--radius-row);
+}
+
+.feed-row::after {
+  flex: none;
+  color: var(--text-muted);
+  content: "›";
+  visibility: hidden;
+}
+
+.feed-row:hover {
+  background: var(--ground);
+}
+
+.feed-row:hover::after {
+  visibility: visible;
 }
 
 .feed .feed-time {
   flex: none;
-  font-size: var(--font-size-s);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .feed .feed-number {
   flex: none;
-  color: var(--text-muted);
+  width: 36px;
+  font-weight: var(--weight-medium);
+  color: var(--link);
+  font-variant-numeric: tabular-nums;
 }
 
 .feed .feed-text {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.feed-tone-needs {
+  color: var(--needs-text);
+}
+
+.feed-tone-failure {
+  color: var(--failure);
 }
 
 /* The Claude usage widget */

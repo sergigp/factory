@@ -50,7 +50,7 @@ it("should show a new entry when the factory changes", async () => {
   });
 
   await waitFor(() => expect(texts().length).toBeGreaterThan(before));
-  expect(texts().some((text) => /#\d+ Planning Backlog → Planning$/.test(text))).toBe(true);
+  expect(texts().some((text) => /#\d+ Backlog → Planning( by you)?$/.test(text))).toBe(true);
 });
 
 it("should show the number and what happened without the title", async () => {
@@ -59,7 +59,7 @@ it("should show the number and what happened without the title", async () => {
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 {2}Run failed: exit 1$/);
+  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Run failed: exit 1$/);
   expect(texts()[0]).not.toContain("Attachments");
 });
 
@@ -73,17 +73,6 @@ it("should show the task's title as the row's tooltip", async () => {
   expect(tooltips()).toEqual(["Attachments", "dark-theme"]);
 });
 
-it("should show a phase move in each phase's colour", async () => {
-  theActivity([{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:20:00Z", phase: "ready-to-build", event: "approved", from: "ready-to-build", to: "building", note: null } }]);
-  renderInApp(<ActivityColumn project="todo-cli" />);
-
-  await screen.findByRole("list", { name: "Activity feed" });
-
-  const row = within(feed()[0]!);
-  expect(texts()[0]).toContain("Ready to build → Building");
-  expect(row.getByText("Ready to build")).toHaveClass("phase-text-ready-to-build");
-  expect(row.getByText("Building", { selector: ".phase-text-building" })).toBeInTheDocument();
-});
 
 it("should say there is no activity", async () => {
   renderInApp(<ActivityColumn project="dotfiles" />);
@@ -274,3 +263,37 @@ function theActivity(entries: ActivityEntry[]): void {
   const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => (page?.before === undefined ? entries : []));
   onTestFinished(() => spy.mockRestore());
 }
+
+it("should show a phase move as two phase badges and its note", async () => {
+  theActivity([{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:33:00Z", phase: "verification", event: "done", from: "verification", to: "publishing", note: "checks passed" } }]);
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(texts()[0]).toMatch(/#12 Verification → Publishing queued$/);
+  const row = within(feed()[0]!);
+  expect([row.queryByText("Verification")?.classList.contains("badge-verification"), row.queryByText("Publishing")?.classList.contains("badge-publishing")]).toEqual([true, true]);
+});
+
+it("should show other events as text without a phase badge", async () => {
+  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]);
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(within(feed()[0]!).getByText("Run failed: exit 1")).toBeInTheDocument();
+  expect(feed()[0]!.querySelector(".badge-phase")).toBeNull();
+});
+
+it("should open the task of an activity row with the keyboard", async () => {
+  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]);
+  const { asked } = renderInApp(<ActivityColumn project="todo-cli" />);
+  const row = await screen.findByRole("button", { name: /#14/ });
+
+  while (document.activeElement !== row) {
+    await userEvent.tab();
+  }
+  await userEvent.keyboard("{Enter}");
+
+  expect(asked.routes).toEqual([{ name: "task", slug: "attachments" }]);
+});

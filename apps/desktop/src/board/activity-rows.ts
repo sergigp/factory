@@ -39,32 +39,32 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
     case "session":
       return { ...base, what: said("Agent started") };
     case "gate":
-      return { ...base, what: said(entry.passed ? "Checks passed" : "Checks failed") };
+      return { ...base, what: entry.passed ? said("Checks passed") : said("Checks failed", "failure") };
     case "run-failed":
-      return { ...base, what: said(`Run failed: ${entry.message}`) };
+      return { ...base, what: said(`Run failed: ${entry.message}`, "failure") };
   }
 }
 
-function said(text: string): ActivityWhat {
-  return { kind: "text", text, tone: "plain" };
+function said(text: string, tone: ActivityTone = "plain"): ActivityWhat {
+  return { kind: "text", text, tone };
 }
 
 /** What a history entry says in a row: never its note, but how many questions or findings wait, or where the task went. */
 function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>): ActivityWhat {
   switch (entry.event) {
     case "needs-human":
-      return said(stoppedText(entry.note));
+      return said(stoppedText(entry.note), "needs");
     case "reported plan-gap":
-      return said("Found a gap in the plan");
+      return said("Found a gap in the plan", "needs");
     case "plan-gap":
       return said("Back for a gap in the plan");
     case "round cap reached":
-      return said("Too many rounds: stopped for you");
+      return said("Too many rounds: stopped for you", "needs");
     case "gate failed":
-      return said("Checks failed");
+      return said("Checks failed", "failure");
   }
   if (entry.from !== entry.to) {
-    return { kind: "move", from: entry.from, to: entry.to, note: undefined };
+    return { kind: "move", from: entry.from, to: entry.to, note: moveNote(entry) };
   }
   if (entry.to === "closed") {
     return said("Closed");
@@ -72,7 +72,29 @@ function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>
   if (entry.to === "cancelled") {
     return said("Cancelled");
   }
-  return said(historySentence({ ...entry, note: null }).replace(/\.$/, ""));
+  return said(historySentence({ ...entry, note: null }).replace(/\.$/, ""), entry.event === "merge failed" ? "failure" : "plain");
+}
+
+/** The short word after a move, when its event says one. */
+function moveNote({ event, to }: Extract<ActivityEntry["entry"], { kind: "history" }>): string | undefined {
+  switch (event) {
+    case "merged":
+    case "merged outside":
+      return "merged";
+    case "approved":
+    case "started":
+    case "feedback":
+    case "closed":
+    case "cancelled":
+      return "by you";
+    case "done":
+      if (to === "ready-to-build") {
+        return "waits for you";
+      }
+      return to === "building" || to === "verification" || to === "publishing" ? "queued" : undefined;
+    default:
+      return undefined;
+  }
 }
 
 /** "2 questions for you", "7 findings need your decision", or "Stopped for you". */

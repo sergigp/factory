@@ -3,7 +3,6 @@ import { useApp } from "../app/app-context";
 import { timeOfDay } from "../app/time";
 import { useActivity } from "../app/useActivity";
 import { ACTIVITY_FILTERS, activityRow, matchesFilter, type ActivityFilter } from "./activity-rows";
-import { PhaseBadge } from "../ui/PhaseBadge";
 import { PhaseMove } from "../ui/PhaseMove";
 import { TextLink } from "../ui/TextLink";
 
@@ -39,13 +38,18 @@ export function ActivityColumn({ project }: { project: string }) {
               <li key={JSON.stringify(entry)}>
                 <button type="button" className="feed-row" title={row.title} onClick={() => app.go({ name: "task", slug: entry.task })}>
                   <span className="feed-time">{timeOfDay(row.at)}</span>{" "}
-                  {row.number !== undefined && (
-                    <>
-                      <span className="feed-number">#{row.number}</span>{" "}
-                    </>
-                  )}
-                  {row.what.kind === "move" && <PhaseBadge phase={row.what.to} />}{" "}
-                  <span className="feed-text">{row.what.kind === "move" ? <PhaseMove from={row.what.from} to={row.what.to} /> : row.what.text}</span>
+                  <span className="feed-number">{row.number !== undefined && `#${row.number}`}</span>
+                  {row.number !== undefined && " "}
+                  <span className="feed-text">
+                    {row.what.kind === "move" ? (
+                      <>
+                        <PhaseMove from={row.what.from} to={row.what.to} />
+                        {row.what.note !== undefined && <span className="muted"> {row.what.note}</span>}
+                      </>
+                    ) : (
+                      <span className={`feed-tone-${row.what.tone}`}>{row.what.text}</span>
+                    )}
+                  </span>
                 </button>
               </li>
             );
