@@ -3,7 +3,7 @@ import { factory } from "../api/current-factory";
 import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openInEditor } from "../app/open-outside";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../app/error-message";
 import { phaseLabel, taskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
 import { TextLink } from "../ui/TextLink";

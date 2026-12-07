@@ -5,7 +5,7 @@ import { useApp } from "../app/app-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { attachImages } from "../app/moves";
 import { shortDate } from "../app/time";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../app/error-message";
 import type { Autosave } from "../app/useAutosave";
 import { PlanMarkdown } from "./PlanMarkdown";
 import { TaskImages } from "./TaskImages";

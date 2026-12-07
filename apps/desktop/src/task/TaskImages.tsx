@@ -3,7 +3,7 @@ import { factory } from "../api/current-factory";
 import type { Attachment } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useObjectUrl } from "../app/useObjectUrl";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../app/error-message";
 import { Dialog } from "../dialogs/Dialog";
 
 /** The task's images; each opens at full size in a dialog, and with `onRemove` offers to remove it. */

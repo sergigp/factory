@@ -1,7 +1,7 @@
 import type { PlanFile, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openInEditor, planFilePath } from "../app/open-outside";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../app/error-message";
 import { taskChecklist } from "./task-checklist";
 
 /** The plan's task list: how far it is, and its checklist by section. */

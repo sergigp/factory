@@ -10,7 +10,8 @@ it("should start planning a backlog task", async () => {
   const { asked } = renderInApp(<NotStartedSection tasks={tasks} readiness={READY} />);
 
   const [first] = screen.getAllByRole("listitem");
-  expect([within(first!).getByText("Backlog"), within(first!).getByText("added yesterday")]).toHaveLength(2);
+  expect(within(first!).getByText("Backlog")).toBeInTheDocument();
+  expect(within(first!).getByText("added yesterday")).toBeInTheDocument();
   expect(within(screen.getAllByRole("listitem")[1]!).getByText("added 2 d ago")).toBeInTheDocument();
   await userEvent.click(within(first!).getByRole("button", { name: "Plan" }));
 

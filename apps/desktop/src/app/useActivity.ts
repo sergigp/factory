@@ -3,7 +3,8 @@ import { factory } from "../api/current-factory";
 import type { ActivityEntry } from "../api/factory";
 import { earlierPageBefore } from "../board/activity-rows";
 import { coalesced } from "./coalesced";
-import { messageOf, type Loaded } from "./useBoard";
+import { messageOf } from "./error-message";
+import { type Loaded } from "./useBoard";
 
 export const ACTIVITY_PAGE = 30;
 
@@ -89,10 +90,7 @@ export function useActivity(project: string): ActivityFeed {
 
 /** What was read before and what is read now, newest first, each entry once, as last read. */
 function merged(before: readonly ActivityEntry[], read: readonly ActivityEntry[]): readonly ActivityEntry[] {
-  const seen = new Map<string, ActivityEntry>();
-  for (const entry of [...before, ...read]) {
-    seen.set(identity(entry), entry);
-  }
+  const seen = new Map([...before, ...read].map((entry) => [identity(entry), entry]));
   return [...seen.values()].sort((a, b) => Date.parse(b.entry.at) - Date.parse(a.entry.at));
 }
 

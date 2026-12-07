@@ -49,25 +49,25 @@ export function createServerEvents(
   wakes: Wakes = browserWakes,
 ): ServerEvents {
   const listeners = new Set<EventListener>();
-  let stream: EventStream | null = null;
-  let retry: ReturnType<typeof setTimeout> | null = null;
-  let watchdog: ReturnType<typeof setTimeout> | null = null;
-  let stopWakes: (() => void) | null = null;
+  let stream: EventStream | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let stopWakes: (() => void) | undefined;
 
   const clearTimers = () => {
-    if (retry !== null) {
+    if (retry !== undefined) {
       clearTimeout(retry);
-      retry = null;
+      retry = undefined;
     }
-    if (watchdog !== null) {
+    if (watchdog !== undefined) {
       clearTimeout(watchdog);
-      watchdog = null;
+      watchdog = undefined;
     }
   };
 
   /** Hears something: the stream is alive for another `SILENT_FOR_MS`. */
   const heard = () => {
-    if (watchdog !== null) {
+    if (watchdog !== undefined) {
       clearTimeout(watchdog);
     }
     watchdog = setTimeout(replace, SILENT_FOR_MS);
@@ -106,15 +106,15 @@ export function createServerEvents(
   const disconnect = () => {
     clearTimers();
     stopWakes?.();
-    stopWakes = null;
+    stopWakes = undefined;
     stream?.close();
-    stream = null;
+    stream = undefined;
   };
 
   return {
     subscribe: (listener) => {
       listeners.add(listener);
-      if (stream === null) {
+      if (stream === undefined) {
         connect();
         stopWakes = wakes(replace);
       }
@@ -128,12 +128,12 @@ export function createServerEvents(
   };
 }
 
-function parse(data: string): ServerEvent | null {
+function parse(data: string): ServerEvent | undefined {
   try {
     const event = JSON.parse(data) as ServerEvent;
-    return typeof event.kind === "string" ? event : null;
+    return typeof event.kind === "string" ? event : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 

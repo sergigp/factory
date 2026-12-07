@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { factory } from "../api/current-factory";
 import type { ArchiveStats } from "../api/factory";
-import { messageOf, type Loaded } from "./useBoard";
+import { messageOf } from "./error-message";
+import { type Loaded } from "./useBoard";
 
 /** Reads the project's archive stats once per project. */
 export function useArchiveStats(project: string): Loaded<ArchiveStats> {

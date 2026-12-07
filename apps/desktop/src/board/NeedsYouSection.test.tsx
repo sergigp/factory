@@ -8,14 +8,6 @@ import { titled } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { NeedsYouSection } from "./NeedsYouSection";
 
-async function renderCards(slugs: string[], readiness: Readiness = READY, elsewhere: { name: string; waiting: number }[] = [], onProject: (name: string) => void = () => undefined) {
-  const tasks: Task[] = await Promise.all(slugs.map((slug) => boardTask(slug)));
-  return renderInApp(<NeedsYouSection tasks={tasks} readiness={readiness} elsewhere={elsewhere} onProject={onProject} />);
-}
-
-const card = (title: string) => screen.getByText(titled(title)).closest("article") as HTMLElement;
-const primaryButtons = () => screen.getAllByRole("button").filter((button) => button.classList.contains("primary")).map((button) => button.textContent);
-
 it("should offer to answer the questions of a task", async () => {
   const { asked } = await renderCards(["config-file-support"]);
 
@@ -193,3 +185,11 @@ it("should show nothing if nothing waits here or elsewhere", async () => {
 
   expect(container).toBeEmptyDOMElement();
 });
+
+async function renderCards(slugs: string[], readiness: Readiness = READY, elsewhere: { name: string; waiting: number }[] = [], onProject: (name: string) => void = () => undefined) {
+  const tasks: Task[] = await Promise.all(slugs.map((slug) => boardTask(slug)));
+  return renderInApp(<NeedsYouSection tasks={tasks} readiness={readiness} elsewhere={elsewhere} onProject={onProject} />);
+}
+
+const card = (title: string) => screen.getByText(titled(title)).closest("article") as HTMLElement;
+const primaryButtons = () => screen.getAllByRole("button").filter((button) => button.classList.contains("primary")).map((button) => button.textContent);

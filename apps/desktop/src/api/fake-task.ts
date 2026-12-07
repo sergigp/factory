@@ -296,8 +296,18 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
       return fake.audited ? verified(stopped, now) : findingsRaised(stopped, now);
     case "publishing":
       return published(stopped, now);
-    default:
+    case "backlog":
+    case "ready-to-build":
+    case "review":
+    case "revise":
+    case "merging":
+    case "closed":
+    case "cancelled":
       return settle(stopped);
+    default: {
+      const unknown: never = fake.task.phase;
+      return unknown;
+    }
   }
 }
 
@@ -340,16 +350,6 @@ export function timelineOf(fake: FakeTask): TimelineEntry[] {
   return [...sessions, ...failures, ...gates, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** The gate round a `gate failed` entry records: the checks its note
- * names failed, the others passed. */
-function failedGate(entry: HistoryEntry): TimelineEntry {
-  const failed = entry.note?.split(", ") ?? [];
-  const checks = GATE_CHECKS.map((name) =>
-    failed.includes(name) ? { name, passed: false, detail: LINT_OUTPUT } : { name, passed: true, detail: `cargo ${name}` },
-  );
-  return { kind: "gate", at: entry.at, phase: entry.from, passed: false, checks };
-}
-
 /** Why the factory starts no agent for the task, if it waits on one: what
  * its last run failed on. */
 export function problemOf(fake: FakeTask): string | null {
@@ -388,6 +388,68 @@ export function settle(fake: FakeTask): FakeTask {
       current_log: currentLogOf(fake),
     },
   };
+}
+
+/** Closed or cancelled before the local day of `now` began. */
+export function isArchived(fake: FakeTask, now: Date): boolean {
+  const ended = endedEntry(fake);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return ended !== undefined && Date.parse(ended.at) < startOfToday;
+}
+
+/** Cost and agent seconds by bucket, summed from the fake's sessions; revise counts as review. */
+export function usageOf(fake: FakeTask): { costUsd: number; agentSeconds: number; byPhase: CostByPhase } {
+  return {
+    costUsd: dollarSum(fake.sessions.map((session) => session.usage?.cost_usd ?? 0)),
+    agentSeconds: fake.sessions.reduce((sum, session) => sum + (session.seconds ?? 0), 0),
+    byPhase: byPhase((bucket) => dollarSum(fake.sessions.filter((session) => bucketOf(session.phase) === bucket).map((session) => session.usage?.cost_usd ?? 0))),
+  };
+}
+
+/** The stats of the tasks ended in the 30 local days up to `now`. */
+export function archiveStatsOf(tasks: readonly FakeTask[], now: Date): ArchiveStats {
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
+  const ended = tasks.filter((fake) => {
+    const entry = endedEntry(fake);
+    return entry !== undefined && Date.parse(entry.at) >= since;
+  });
+  const usages = ended.map((fake) => usageOf(fake));
+  return {
+    tasks_merged: ended.filter((fake) => archived(fake).outcome === "merged").length,
+    spent_usd: dollarSum(usages.map((usage) => usage.costUsd)),
+    median_agent_seconds: floored(median(usages.map((usage) => usage.agentSeconds))),
+    median_cost_usd: median(usages.map((usage) => usage.costUsd)),
+    cost_by_phase: byPhase((bucket) => dollarSum(usages.map((usage) => usage.byPhase[bucket]))),
+  };
+}
+
+/** The archived list of `tasks` as the factory answers it, sorted by `query.sort`. */
+export function archiveOf(tasks: readonly FakeTask[], query: ArchiveQuery, now: Date): Archive {
+  const search = query.search?.trim().toLowerCase() ?? "";
+  const matching = tasks
+    .filter((fake) => isArchived(fake, now))
+    .filter(({ task }) => search === "" || task.description.toLowerCase().includes(search) || (task.title ?? "").toLowerCase().includes(search))
+    .map((fake) => archived(fake))
+    .sort((a, b) => rank(b, query.sort) - rank(a, query.sort) || Date.parse(b.closed_at) - Date.parse(a.closed_at) || a.slug.localeCompare(b.slug));
+  const counting = (outcome: ArchiveOutcome) => matching.filter((task) => task.outcome === outcome).length;
+  const wanted = matching.filter((task) => query.outcome === undefined || task.outcome === query.outcome);
+  const offset = query.offset ?? 0;
+  const limit = query.limit ?? 50;
+  return {
+    tasks: wanted.slice(offset, offset + limit),
+    counts: { all: matching.length, merged: counting("merged"), closed: counting("closed"), cancelled: counting("cancelled") },
+    more: wanted.length > offset + limit,
+  };
+}
+
+/** The gate round a `gate failed` entry records: the checks its note
+ * names failed, the others passed. */
+function failedGate(entry: HistoryEntry): TimelineEntry {
+  const failed = entry.note?.split(", ") ?? [];
+  const checks = GATE_CHECKS.map((name) =>
+    failed.includes(name) ? { name, passed: false, detail: LINT_OUTPUT } : { name, passed: true, detail: `cargo ${name}` },
+  );
+  return { kind: "gate", at: entry.at, phase: entry.from, passed: false, checks };
 }
 
 function requirePhase(fake: FakeTask, action: string, phases: Phase[]): void {
@@ -622,39 +684,6 @@ function endedEntry(fake: FakeTask): HistoryEntry | undefined {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
 }
 
-/** Closed or cancelled before the local day of `now` began. */
-export function isArchived(fake: FakeTask, now: Date): boolean {
-  const ended = endedEntry(fake);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return ended !== undefined && Date.parse(ended.at) < startOfToday;
-}
-
-/** Cost and agent seconds by bucket, summed from the fake's sessions; revise counts as review. */
-export function usageOf(fake: FakeTask): { costUsd: number; agentSeconds: number; byPhase: CostByPhase } {
-  return {
-    costUsd: dollarSum(fake.sessions.map((session) => session.usage?.cost_usd ?? 0)),
-    agentSeconds: fake.sessions.reduce((sum, session) => sum + (session.seconds ?? 0), 0),
-    byPhase: byPhase((bucket) => dollarSum(fake.sessions.filter((session) => bucketOf(session.phase) === bucket).map((session) => session.usage?.cost_usd ?? 0))),
-  };
-}
-
-/** The stats of the tasks ended in the 30 local days up to `now`. */
-export function archiveStatsOf(tasks: readonly FakeTask[], now: Date): ArchiveStats {
-  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
-  const ended = tasks.filter((fake) => {
-    const entry = endedEntry(fake);
-    return entry !== undefined && Date.parse(entry.at) >= since;
-  });
-  const usages = ended.map((fake) => usageOf(fake));
-  return {
-    tasks_merged: ended.filter((fake) => archived(fake).outcome === "merged").length,
-    spent_usd: dollarSum(usages.map((usage) => usage.costUsd)),
-    median_agent_seconds: floored(median(usages.map((usage) => usage.agentSeconds))),
-    median_cost_usd: median(usages.map((usage) => usage.costUsd)),
-    cost_by_phase: byPhase((bucket) => dollarSum(usages.map((usage) => usage.byPhase[bucket]))),
-  };
-}
-
 /** Dollars summed in micro-dollars, as the factory keeps them. */
 function dollarSum(amounts: number[]): number {
   return amounts.reduce((sum, usd) => sum + Math.round(usd * 1_000_000), 0) / 1_000_000;
@@ -678,25 +707,6 @@ function median(values: number[]): number | null {
 
 function floored(value: number | null): number | null {
   return value === null ? null : Math.floor(value);
-}
-
-/** The archived list of `tasks` as the factory answers it, sorted by `query.sort`. */
-export function archiveOf(tasks: readonly FakeTask[], query: ArchiveQuery, now: Date): Archive {
-  const search = query.search?.trim().toLowerCase() ?? "";
-  const matching = tasks
-    .filter((fake) => isArchived(fake, now))
-    .filter(({ task }) => search === "" || task.description.toLowerCase().includes(search) || (task.title ?? "").toLowerCase().includes(search))
-    .map((fake) => archived(fake))
-    .sort((a, b) => rank(b, query.sort) - rank(a, query.sort) || Date.parse(b.closed_at) - Date.parse(a.closed_at) || a.slug.localeCompare(b.slug));
-  const counting = (outcome: ArchiveOutcome) => matching.filter((task) => task.outcome === outcome).length;
-  const wanted = matching.filter((task) => query.outcome === undefined || task.outcome === query.outcome);
-  const offset = query.offset ?? 0;
-  const limit = query.limit ?? 50;
-  return {
-    tasks: wanted.slice(offset, offset + limit),
-    counts: { all: matching.length, merged: counting("merged"), closed: counting("closed"), cancelled: counting("cancelled") },
-    more: wanted.length > offset + limit,
-  };
 }
 
 function archived(fake: FakeTask): ArchivedTask {

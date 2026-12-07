@@ -37,7 +37,11 @@ it("should show merged and the pull request button for a merged task", async () 
 
   const row = within(screen.getAllByRole("listitem")[0]!);
 
-  expect([row.getByText("Closed"), row.getByText("✓ Merged"), row.getByText(/^\d\d:\d\d$/)]).toHaveLength(3);
+  expect(row.getByText("Closed")).toBeInTheDocument();
+
+  expect(row.getByText("✓ Merged")).toBeInTheDocument();
+
+  expect(row.getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
   expect(row.getByRole("link", { name: "PR ↗" }).querySelector("svg")).not.toBeNull();
   expect(row.queryByText("Merged")).toBeNull();
 });
@@ -48,7 +52,9 @@ it("should show cancelled and the cancelled badge for a cancelled task", async (
 
   const row = within(screen.getAllByRole("listitem")[1]!);
 
-  expect([row.getByText("Cancelled"), row.getByText("✕ Cancelled")]).toHaveLength(2);
+  expect(row.getByText("Cancelled")).toBeInTheDocument();
+
+  expect(row.getByText("✕ Cancelled")).toBeInTheDocument();
   expect(row.queryByRole("link")).toBeNull();
 });
 

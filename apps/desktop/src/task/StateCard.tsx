@@ -41,7 +41,18 @@ export function StateCard({
       return <AgentRunningCard task={detail.task} findings={detail.findings} />;
     case "start":
       return <NotStartedCard task={detail.task} readiness={readiness} request={request} />;
-    default:
+    case "not-ready":
+    case "agent-idle":
+    case "review":
+    case "merging":
+    case "queued":
+    case "paused":
+    case "limited":
+    case "nothing":
       return standing;
+    default: {
+      const unknown: never = need;
+      return unknown;
+    }
   }
 }

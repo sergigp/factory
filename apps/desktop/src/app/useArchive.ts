@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { factory } from "../api/current-factory";
 import type { Archive, ArchiveOutcome, ArchiveSort } from "../api/factory";
-import { messageOf, type Loaded } from "./useBoard";
+import { messageOf } from "./error-message";
+import { type Loaded } from "./useBoard";
 
 export const ARCHIVE_PAGE = 50;
 

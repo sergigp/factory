@@ -33,12 +33,13 @@ export function claudeUsageWidget(usage: ClaudeUsage | null, queued: number, now
   ];
   const rows = windows.map(({ label, window, time }) => row(label, window, time, now));
   const limited = windows
-    .filter(({ window }) => window !== null && window.status === "rejected" && isLater(window.resets_at, now))
-    .sort((a, b) => Date.parse(b.window!.resets_at) - Date.parse(a.window!.resets_at))[0];
+    .flatMap((entry) => (entry.window === null ? [] : [{ ...entry, window: entry.window }]))
+    .filter(({ window }) => window.status === "rejected" && isLater(window.resets_at, now))
+    .sort((a, b) => Date.parse(b.window.resets_at) - Date.parse(a.window.resets_at))[0];
   return {
     asOf: usage?.as_of ? clock(usage.as_of, now) : undefined,
     rows,
-    paused: limited === undefined ? undefined : pausedLine(limited.short, limited.time(limited.window!.resets_at), queued),
+    paused: limited === undefined ? undefined : pausedLine(limited.short, limited.time(limited.window.resets_at), queued),
   };
 }
 

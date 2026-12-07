@@ -1,9 +1,9 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { Refusal, type ProjectBoard, type TaskDetail } from "../api/factory";
+import type { ProjectBoard, TaskDetail } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
 import { startPlanning } from "./moves";
-import { messageOf, useBoard, useScheduler, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
+import { useBoard, useScheduler, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
 
 /** Long enough for the fake to answer a read. */
 const ANSWERED = 200;
@@ -133,10 +133,6 @@ it("should not read the scheduler on a timer while no agent is at work", async (
   await vi.advanceTimersByTimeAsync(3 * (WATCH_EVERY_MS + ANSWERED));
 
   expect(reads).toHaveBeenCalledTimes(1);
-});
-
-it("should say an error by its message, and anything else as it is", () => {
-  expect([messageOf(new Refusal("refused")), messageOf("text"), messageOf(42)]).toEqual(["refused", "text", "42"]);
 });
 
 /** Time is the test's own until it ends; what is mounted is unmounted

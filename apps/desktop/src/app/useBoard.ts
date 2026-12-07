@@ -3,6 +3,7 @@ import { factory } from "../api/current-factory";
 import type { Comment, ProjectBoard, SchedulerStatus, TaskDetail, TimelineEntry } from "../api/factory";
 import { anyAgentBuilding } from "../board/task-text";
 import { coalesced } from "./coalesced";
+import { messageOf } from "./error-message";
 
 export type Loaded<T> = { status: "loading" } | { status: "failed"; message: string } | { status: "loaded"; value: T };
 
@@ -44,10 +45,6 @@ export function useComments(project: string, slug: string): Loaded<readonly Comm
  * Claude usage its agents say moves. */
 export function useScheduler(): Loaded<SchedulerStatus> {
   return useFactory(readScheduler, anyAtWork);
-}
-
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function readBoard(): Promise<ProjectBoard[]> {

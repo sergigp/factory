@@ -9,11 +9,11 @@ type Gate = Extract<TimelineEntry, { kind: "gate" }>;
  * failed since (that has its own notification). The session is the newest
  * one with an end: another may have started since. */
 export function phaseEndedNotification(task: Task, timeline: TimelineEntry[]): string | null {
-  const at = newestEnded(timeline);
-  if (at < 0 || timeline[timeline.length - 1].kind === "run-failed") {
+  const newest = newestEnded(timeline);
+  if (newest === undefined || timeline[timeline.length - 1].kind === "run-failed") {
     return null;
   }
-  const session = timeline[at] as Session;
+  const { at, session } = newest;
   const gate = timeline.slice(at + 1).find((entry): entry is Gate => entry.kind === "gate");
   const took = duration(session.seconds);
   const finished = `${phaseLabel(session.phase)} agent finished${took === null ? "" : ` after ${took}`}`;
@@ -31,13 +31,10 @@ export function phaseEndedNotification(task: Task, timeline: TimelineEntry[]): s
   return `${finished}.`;
 }
 
-/** Where the newest session with an end is, or -1. */
-function newestEnded(timeline: TimelineEntry[]): number {
-  for (let at = timeline.length - 1; at >= 0; at -= 1) {
-    const entry = timeline[at];
-    if (entry.kind === "session" && entry.ended !== null) {
-      return at;
-    }
-  }
-  return -1;
+/** The newest session with an end and where it is, or undefined. */
+function newestEnded(timeline: TimelineEntry[]): { at: number; session: Session } | undefined {
+  return timeline.reduce<{ at: number; session: Session } | undefined>(
+    (newest, entry, at) => (entry.kind === "session" && entry.ended !== null ? { at, session: entry } : newest),
+    undefined,
+  );
 }

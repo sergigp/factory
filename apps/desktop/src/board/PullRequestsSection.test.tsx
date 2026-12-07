@@ -13,7 +13,9 @@ it("should show a review's wait, checks, review state and pull request", async (
   expect(within(row).getByText("Review")).toBeInTheDocument();
   expect(within(row).getByRole("button", { name: /^#\d+ A --sort created option on the list command\.$/ })).toBeInTheDocument();
   expect(within(row).getByText("watching for CI and review comments")).toBeInTheDocument();
-  expect([within(row).getByText("✓ 2"), within(row).getByText("1 running"), within(row).getByText("no review yet")]).toHaveLength(3);
+  expect(within(row).getByText("✓ 2")).toBeInTheDocument();
+  expect(within(row).getByText("1 running")).toBeInTheDocument();
+  expect(within(row).getByText("no review yet")).toBeInTheDocument();
   expect(within(row).getByRole("link", { name: "PR ↗" })).toHaveAttribute("href", "https://github.com/sample/todo-cli/pull/14");
   expect(screen.getByRole("region", { name: "Pull requests" })).toHaveTextContent("the factory watches CI and reviews · no agent slot used");
 });
@@ -24,7 +26,8 @@ it("should show a merging task's wait", async () => {
   const row = screen.getByRole("listitem");
   expect(within(row).getByText("Merging")).toBeInTheDocument();
   expect(within(row).getByText("merges when CI is green")).toBeInTheDocument();
-  expect([within(row).getByText("✓ 3"), within(row).getByText("approved")]).toHaveLength(2);
+  expect(within(row).getByText("✓ 3")).toBeInTheDocument();
+  expect(within(row).getByText("approved")).toBeInTheDocument();
 });
 
 it("should show no checks if the pull request was not read yet", async () => {

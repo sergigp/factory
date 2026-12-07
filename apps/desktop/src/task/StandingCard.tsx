@@ -74,7 +74,19 @@ export function StandingCard({ task, readiness, queued, need }: { task: Task; re
       return card("Waiting for the scheduler", <p>The scheduler is paused: no agent starts until it resumes.</p>);
     case "limited":
       return card("Waiting for the usage limit", <p>No agent starts until the Claude usage limit resets at {clock(queued?.usage_limit_resets_at ?? "", now)}.</p>);
-    default:
+    case "start":
+    case "questions":
+    case "findings":
+    case "plan-gap":
+    case "blocked":
+    case "plan":
+    case "agent":
+    case "approve":
+    case "nothing":
       return standing();
+    default: {
+      const unknown: never = need;
+      return unknown;
+    }
   }
 }

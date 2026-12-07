@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import App from "./App";
+import { App } from "./App";
 import { Refusal } from "./api/factory";
 import { boardTask, theFake } from "./test-support/fake-board";
 import { openTask, renderApp } from "./test-support/render-app";

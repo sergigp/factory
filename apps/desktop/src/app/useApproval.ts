@@ -11,20 +11,6 @@ import { useApp } from "./app-context";
 const approvals = new Map<string, "sending" | "sent">();
 const listeners = new Set<() => void>();
 
-function set(key: string, state: "sending" | "sent" | null): void {
-  if (state === null) {
-    approvals.delete(key);
-  } else {
-    approvals.set(key, state);
-  }
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 /** What happened to the approval of the task, and the move that sends it. */
 export function useApproval(task: Task): { state: "idle" | "sending" | "sent"; approve(): Promise<void> } {
   const app = useApp();
@@ -61,4 +47,18 @@ export function approveLabel(state: "idle" | "sending" | "sent", idle: string): 
 /** Tests only: forgets every approval. */
 export function forgetApprovals(): void {
   approvals.clear();
+}
+
+function set(key: string, state: "sending" | "sent" | null): void {
+  if (state === null) {
+    approvals.delete(key);
+  } else {
+    approvals.set(key, state);
+  }
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }

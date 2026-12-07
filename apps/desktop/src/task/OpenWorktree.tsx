@@ -1,7 +1,7 @@
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openInEditor } from "../app/open-outside";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../app/error-message";
 
 /** "Open worktree in VS Code"; nothing for a task without a worktree. */
 export function OpenWorktree({ task }: { task: Task }) {

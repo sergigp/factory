@@ -4,7 +4,7 @@ import type { GateCheck, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../app/error-message";
 import { phaseLabel } from "../board/task-text";
 
 type Checks =

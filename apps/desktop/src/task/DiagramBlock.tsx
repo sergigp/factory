@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from "react";
+import { messageOf } from "../app/error-message";
 import { DiagramRendererContext } from "../app/mermaid-diagram-renderer";
 import { DiagramDialog } from "../dialogs/DiagramDialog";
 import { diagramTitle } from "./diagram-title";
@@ -16,7 +17,7 @@ export function DiagramBlock({ source }: { source: string }) {
     let current = true;
     renderer.draw(source).then(
       (svg) => current && setDrawing({ state: "drawn", svg }),
-      (error: unknown) => current && setDrawing({ state: "failed", reason: reasonOf(error) }),
+      (error: unknown) => current && setDrawing({ state: "failed", reason: messageOf(error) }),
     );
     return () => {
       current = false;
@@ -62,8 +63,4 @@ function Source({ source }: { source: string }) {
       <code className="language-mermaid">{source}</code>
     </pre>
   );
-}
-
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

@@ -1,4 +1,4 @@
-import { PHASES, type Phase } from "../api/factory";
+import { PHASES } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { phaseLabel, type Tone } from "./task-text";
 
@@ -28,10 +28,10 @@ export function EmptyProject({ project }: { project: string }) {
         Add the first task
       </button>
       <ol className="who">
-        {PHASES.map((phase: Phase) => (
-          <li key={phase} className={`who-step soft-${WHO[phase as (typeof PHASES)[number]].tone}`}>
+        {PHASES.map((phase) => (
+          <li key={phase} className={`who-step soft-${WHO[phase].tone}`}>
             <span className="strong">{phaseLabel(phase)}</span>
-            <span className={`tone-${WHO[phase as (typeof PHASES)[number]].tone}`}>{WHO[phase as (typeof PHASES)[number]].text}</span>
+            <span className={`tone-${WHO[phase].tone}`}>{WHO[phase].text}</span>
           </li>
         ))}
       </ol>

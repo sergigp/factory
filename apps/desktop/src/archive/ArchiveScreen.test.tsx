@@ -10,74 +10,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Wednesday 9 December 2026, noon, before the fake's sample data is made. */
-function onWednesday(): void {
-  vi.useFakeTimers({ now: new Date(2026, 11, 9, 12, 0), toFake: ["Date"] });
-  theFake().reset();
-}
-
-/** Noon of a local day; `month` is 0-based. */
-function closedOn(year: number, month: number, day: number): string {
-  return new Date(year, month, day, 12, 0).toISOString();
-}
-
-function archivedTask(task: Partial<ArchivedTask> & Pick<ArchivedTask, "slug">): ArchivedTask {
-  return {
-    number: 1,
-    title: task.slug,
-    description: "d",
-    outcome: "merged",
-    pull_request_url: null,
-    closed_at: closedOn(2026, 10, 20),
-    cost_usd: 0,
-    agent_seconds: 0,
-    ...task,
-  };
-}
-
-function listed(...tasks: ArchivedTask[]): Archive {
-  return { tasks, counts: { all: tasks.length, merged: tasks.length, closed: 0, cancelled: 0 }, more: false };
-}
-
-/** The cells of each task row, group headers left out. */
-function taskRows(): (string | null)[][] {
-  return screen
-    .queryAllByRole("row")
-    .map((row) => within(row).queryAllByRole("cell").map((cell) => cell.textContent))
-    .filter((cells) => cells.length > 0);
-}
-
-/** The heading of each group of the table, in order. */
-function groupHeaders(): (string | null)[] {
-  return screen.queryAllByRole("rowheader").map((header) => header.textContent);
-}
-
-function stats(over: Partial<ArchiveStats>): ArchiveStats {
-  return {
-    tasks_merged: 0,
-    spent_usd: 0,
-    median_agent_seconds: null,
-    median_cost_usd: null,
-    cost_by_phase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 },
-    ...over,
-  };
-}
-
-/** The text of each "Last 30 days" tile, once read. */
-async function tiles(): Promise<(string | null)[]> {
-  const list = await screen.findByRole("list", { name: "Last 30 days" });
-  return within(list)
-    .getAllByRole("listitem")
-    .map((tile) => tile.textContent);
-}
-
-async function openArchive(): Promise<ReturnType<typeof userEvent.setup>> {
-  const user = await renderApp();
-  await user.click(screen.getByRole("button", { name: "Archive" }));
-  await screen.findByRole("heading", { name: "Archive" });
-  return user;
-}
-
 it("should list each archived task with what it took and cost", async () => {
   onWednesday();
   vi.spyOn(theFake(), "archive").mockResolvedValue(
@@ -379,3 +311,71 @@ it("should say the archive could not be read", async () => {
   expect(await screen.findByText("Could not read the archive: boom")).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "How it works" })).toBeInTheDocument();
 });
+
+/** Wednesday 9 December 2026, noon, before the fake's sample data is made. */
+function onWednesday(): void {
+  vi.useFakeTimers({ now: new Date(2026, 11, 9, 12, 0), toFake: ["Date"] });
+  theFake().reset();
+}
+
+/** Noon of a local day; `month` is 0-based. */
+function closedOn(year: number, month: number, day: number): string {
+  return new Date(year, month, day, 12, 0).toISOString();
+}
+
+function archivedTask(task: Partial<ArchivedTask> & Pick<ArchivedTask, "slug">): ArchivedTask {
+  return {
+    number: 1,
+    title: task.slug,
+    description: "d",
+    outcome: "merged",
+    pull_request_url: null,
+    closed_at: closedOn(2026, 10, 20),
+    cost_usd: 0,
+    agent_seconds: 0,
+    ...task,
+  };
+}
+
+function listed(...tasks: ArchivedTask[]): Archive {
+  return { tasks, counts: { all: tasks.length, merged: tasks.length, closed: 0, cancelled: 0 }, more: false };
+}
+
+/** The cells of each task row, group headers left out. */
+function taskRows(): (string | null)[][] {
+  return screen
+    .queryAllByRole("row")
+    .map((row) => within(row).queryAllByRole("cell").map((cell) => cell.textContent))
+    .filter((cells) => cells.length > 0);
+}
+
+/** The heading of each group of the table, in order. */
+function groupHeaders(): (string | null)[] {
+  return screen.queryAllByRole("rowheader").map((header) => header.textContent);
+}
+
+function stats(over: Partial<ArchiveStats>): ArchiveStats {
+  return {
+    tasks_merged: 0,
+    spent_usd: 0,
+    median_agent_seconds: null,
+    median_cost_usd: null,
+    cost_by_phase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 },
+    ...over,
+  };
+}
+
+/** The text of each "Last 30 days" tile, once read. */
+async function tiles(): Promise<(string | null)[]> {
+  const list = await screen.findByRole("list", { name: "Last 30 days" });
+  return within(list)
+    .getAllByRole("listitem")
+    .map((tile) => tile.textContent);
+}
+
+async function openArchive(): Promise<ReturnType<typeof userEvent.setup>> {
+  const user = await renderApp();
+  await user.click(screen.getByRole("button", { name: "Archive" }));
+  await screen.findByRole("heading", { name: "Archive" });
+  return user;
+}

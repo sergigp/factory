@@ -67,6 +67,25 @@ const AGENT_WORK: Partial<Record<Phase, string>> = {
  * with no agent waits on them either way (not-ready or agent-idle). */
 const READY: Readiness = { ready: true, missing: [] };
 
+const MOVE_TONES: Record<Need, Tone> = {
+  start: "human",
+  questions: "human",
+  findings: "human",
+  "plan-gap": "human",
+  blocked: "human",
+  plan: "human",
+  agent: "agent",
+  "not-ready": "human",
+  "agent-idle": "human",
+  review: "neutral",
+  approve: "human",
+  merging: "neutral",
+  queued: "neutral",
+  paused: "neutral",
+  limited: "neutral",
+  nothing: "neutral",
+};
+
 /** What a task is called on screen: its title, or its description while it
  * has none, with trailing whitespace, ",", ":" and ";" trimmed. */
 export function taskHeading(task: Task): string {
@@ -221,25 +240,6 @@ export function moveTone(need: Need): Tone {
   return MOVE_TONES[need];
 }
 
-const MOVE_TONES: Record<Need, Tone> = {
-  start: "human",
-  questions: "human",
-  findings: "human",
-  "plan-gap": "human",
-  blocked: "human",
-  plan: "human",
-  agent: "agent",
-  "not-ready": "human",
-  "agent-idle": "human",
-  review: "neutral",
-  approve: "human",
-  merging: "neutral",
-  queued: "neutral",
-  paused: "neutral",
-  limited: "neutral",
-  nothing: "neutral",
-};
-
 /** "<slug>", followed by " · branch <branch>" only when the branch is named otherwise. */
 export function slugAndBranch(slug: string, branch: string | null): string {
   return branch && branch !== slug ? `${slug} · branch ${branch}` : slug;
@@ -354,12 +354,6 @@ export function historySentence(entry: HistoryEntry): string {
   }
 }
 
-/** "Comment <id>: <outcome><note>." for a `comment <id> <outcome>` event; undefined for any other. */
-function commentSentence(event: string, note: string): string | undefined {
-  const comment = /^comment (\S+) (\S+)$/.exec(event);
-  return comment === null ? undefined : `Comment ${comment[1]}: ${comment[2]}${note}.`;
-}
-
 /** A session as "<Phase> agent: <how it ended>, <duration>, <reported
  * outcome>". One with no end recorded is at work when `running`, and
  * otherwise was cut short, as by a server that stopped. */
@@ -409,7 +403,7 @@ export function schedulerLine(
   if (status.running.some(isTask)) {
     const time = agentElapsed(task, now);
     const text =
-      time === null
+      time === undefined
         ? "An agent is at work."
         : `An agent has been at work for ${time}.`;
     return { text, danger: false };
@@ -442,6 +436,12 @@ export function duration(seconds: number | null): string | null {
   return seconds === null
     ? null
     : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+/** "Comment <id>: <outcome><note>." for a `comment <id> <outcome>` event; undefined for any other. */
+function commentSentence(event: string, note: string): string | undefined {
+  const comment = /^comment (\S+) (\S+)$/.exec(event);
+  return comment === null ? undefined : `Comment ${comment[1]}: ${comment[2]}${note}.`;
 }
 
 /** Where the task stands according to its need, without its phase time. */
@@ -508,35 +508,35 @@ function usageLimitWait(resetsAt: string, now: Date): string {
 }
 
 /** The task's phase time, or null when not known: phase_clock null or absent, or since not a valid time. */
-function phaseTime(task: Task, now: Date): string | null {
+function phaseTime(task: Task, now: Date): string | undefined {
   const clock = task.phase_clock;
   if (clock === null || clock === undefined) {
-    return null;
+    return undefined;
   }
   if (clock.since === null) {
     return lasted(clock.seconds);
   }
   const since = instant(clock.since);
-  return since === null
-    ? null
+  return since === undefined
+    ? undefined
     : lasted(clock.seconds + (now.getTime() - since) / 1000);
 }
 
-/** For how long the agent at work has run, or null when its start is null, absent or not a valid time. */
-function agentElapsed(task: Task, now: Date): string | null {
+/** For how long the agent at work has run, or undefined when its start is null, absent or not a valid time. */
+function agentElapsed(task: Task, now: Date): string | undefined {
   const started = task.agent_started_at;
-  return started === null || started === undefined || instant(started) === null
-    ? null
+  return started === null || started === undefined || instant(started) === undefined
+    ? undefined
     : elapsed(started, now);
 }
 
-/** The time `iso` says, in milliseconds, or null when it is not a valid time. */
-function instant(iso: string): number | null {
+/** The time `iso` says, in milliseconds, or undefined when it is not a valid time. */
+function instant(iso: string): number | undefined {
   const time = new Date(iso).getTime();
-  return Number.isNaN(time) ? null : time;
+  return Number.isNaN(time) ? undefined : time;
 }
 
 /** `text`, followed by " · <time>" when the time is known. */
-function withTime(text: string, time: string | null): string {
-  return time === null ? text : `${text} · ${time}`;
+function withTime(text: string, time: string | undefined): string {
+  return time === undefined ? text : `${text} · ${time}`;
 }

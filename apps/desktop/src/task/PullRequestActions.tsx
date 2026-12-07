@@ -4,7 +4,7 @@ import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openOutside } from "../app/open-outside";
 import { approveLabel, useApproval } from "../app/useApproval";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../app/error-message";
 
 /** "Open pull request", opening it outside the app. */
 export function OpenPullRequest({ task }: { task: Task }) {

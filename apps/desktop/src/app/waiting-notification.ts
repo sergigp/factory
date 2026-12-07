@@ -29,8 +29,20 @@ function reasonOf(task: Task): string {
       return "The plan is ready for you to judge.";
     case "backlog":
       return "Not started: it waits for you to start planning.";
-    default:
+    case "planning":
+    case "building":
+    case "verification":
+    case "publishing":
+    case "review":
+    case "revise":
+    case "merging":
+    case "closed":
+    case "cancelled":
       return WAITING;
+    default: {
+      const unknown: never = task.phase;
+      return unknown;
+    }
   }
 }
 

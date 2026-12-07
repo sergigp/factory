@@ -20,7 +20,7 @@ const NOTICE_MS = 4000;
 
 /** The app. `notifier` tells of tasks waiting on the human: the desktop
  * app's own by default, none in a browser. */
-function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null }) {
+export function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null }) {
   const board = useBoard();
   /** The board as last rendered, for the notification clicks: their
    * listener is registered once. */
@@ -150,5 +150,3 @@ function NoBoard({ board, onSettings }: { board: Loaded<ProjectBoard[]>; onSetti
     </div>
   );
 }
-
-export default App;

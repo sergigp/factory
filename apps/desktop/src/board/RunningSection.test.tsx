@@ -8,12 +8,6 @@ import { RunningSection } from "./RunningSection";
 
 const SCHEDULER: SchedulerStatus = { max_agents: 3, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }, { project: "todo-cli", task: "search-todos", log: null }], queue: [], usage_limit_resets_at: null };
 
-async function runningTask(overrides: Partial<Task> = {}): Promise<Task> {
-  return { ...(await boardTask("export-list-as-json")), agent_started_at: new Date(Date.now() - 21 * 60_000 - 5_000).toISOString(), ...overrides };
-}
-
-const liveTail = () => screen.queryAllByRole("listitem").map((line) => line.textContent ?? "");
-
 it("should show a running task's progress, time and title", async () => {
   const task = await runningTask({ plan_progress: { done: 5, total: 10 } });
   renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
@@ -48,7 +42,7 @@ it("should show the last tool calls and messages of a running agent", async () =
   renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
 
   await waitFor(() => expect(liveTail().slice(0, 1)).toEqual(["Building: reading the plan."]));
-  expect(liveTail().length).toBeGreaterThan(1);
+  expect(liveTail().slice(0, 2)).toEqual(["Building: reading the plan.", "Read openspec/changes/export-list-as-json/tasks.md"]);
 });
 
 it("should show no live tail if the log cannot be followed", async () => {
@@ -120,3 +114,9 @@ it("should show only the time if the cost is not known", async () => {
   expect(card.getByText("5 m")).toBeInTheDocument();
   expect(card.queryByText(/\$/)).toBeNull();
 });
+
+async function runningTask(overrides: Partial<Task> = {}): Promise<Task> {
+  return { ...(await boardTask("export-list-as-json")), agent_started_at: new Date(Date.now() - 21 * 60_000 - 5_000).toISOString(), ...overrides };
+}
+
+const liveTail = () => screen.queryAllByRole("listitem").map((line) => line.textContent ?? "");

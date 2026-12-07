@@ -316,41 +316,6 @@ it("should mark an archived fake task in its view", async () => {
   expect([archived.task.archived, today.task.archived]).toEqual([true, false]);
 });
 
-async function settled<T>(work: Promise<T>): Promise<T> {
-  await vi.advanceTimersByTimeAsync(200);
-  return work;
-}
-
-async function failure(work: Promise<unknown>): Promise<Refusal> {
-  const caught = work.then(
-    () => new Refusal("it went through"),
-    (error: Refusal) => error,
-  );
-  await vi.advanceTimersByTimeAsync(200);
-  return caught;
-}
-
-async function find(factory: Factory, slug: string, project = "dotfiles"): Promise<Task> {
-  const board = await settled(factory.board());
-  const task = board.find((each) => each.name === project)?.tasks.find((each) => each.slug === slug);
-  if (!task) {
-    throw new Error(`no task ${slug}`);
-  }
-  return task;
-}
-
-function summary(task: Task): string {
-  return [
-    task.phase,
-    task.agent_running ? "agent" : "",
-    task.blocked ? "blocked" : "",
-    task.open_questions ? `questions=${task.open_questions}` : "",
-    task.findings_awaiting_decision ? `findings=${task.findings_awaiting_decision}` : "",
-  ]
-    .filter((part) => part !== "")
-    .join(" ");
-}
-
 it("should remove an image of a fake backlog task", async () => {
   const factory = createFakeFactory(() => NOW);
 
@@ -396,3 +361,38 @@ it("should say a task in review or merging waits on its pull request", async () 
 
   expect([watched.phase, watched.waits_on, merging.phase, merging.waits_on]).toEqual(["review", "pull-request", "merging", "pull-request"]);
 });
+
+async function settled<T>(work: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(200);
+  return work;
+}
+
+async function failure(work: Promise<unknown>): Promise<Refusal> {
+  const caught = work.then(
+    () => new Refusal("it went through"),
+    (error: Refusal) => error,
+  );
+  await vi.advanceTimersByTimeAsync(200);
+  return caught;
+}
+
+async function find(factory: Factory, slug: string, project = "dotfiles"): Promise<Task> {
+  const board = await settled(factory.board());
+  const task = board.find((each) => each.name === project)?.tasks.find((each) => each.slug === slug);
+  if (!task) {
+    throw new Error(`no task ${slug}`);
+  }
+  return task;
+}
+
+function summary(task: Task): string {
+  return [
+    task.phase,
+    task.agent_running ? "agent" : "",
+    task.blocked ? "blocked" : "",
+    task.open_questions ? `questions=${task.open_questions}` : "",
+    task.findings_awaiting_decision ? `findings=${task.findings_awaiting_decision}` : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+}

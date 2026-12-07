@@ -8,33 +8,6 @@ import { boardSections } from "./board-sections";
 import { QueueSection } from "./QueueSection";
 
 type Entry = SchedulerStatus["queue"][number];
-const entry = (project: string, task: string, extra: Partial<Entry> = {}): Entry => ({ project, task, waiting_since: new Date(Date.now() - 12 * 60_000).toISOString(), paused: false, problem: null, ...extra });
-
-/** Three of todo-cli's tasks wait for an agent, with a yarrtube one between the first two and the last. */
-async function queueOf(queue: Entry[]) {
-  theFake().setTask("todo-cli", "archive-done-todos", { phase: "planning", waits_on: "agent" });
-  theFake().setTask("todo-cli", "colour-output-by-priority", { phase: "building", waits_on: "agent" });
-  theFake().setScheduler({ max_agents: 2, running: [], queue, usage_limit_resets_at: null });
-  return readRows();
-}
-
-async function readRows() {
-  const project = await boardProject("todo-cli");
-  return boardSections(project.tasks, "todo-cli", await theFake().scheduler(), new Date()).queue;
-}
-
-const THREE = () => [
-  entry("todo-cli", "undo-last-command"),
-  entry("yarrtube", "retry-failed-downloads"),
-  entry("todo-cli", "archive-done-todos"),
-  entry("todo-cli", "colour-output-by-priority"),
-];
-
-const rowsShown = () =>
-  within(screen.getByRole("list", { name: "Queued tasks" }))
-    .getAllByRole("listitem");
-const titles = () => rowsShown().map((row) => within(row).getAllByRole("button")[0]?.textContent?.replace(/^#\d+ /, ""));
-const fakeOrder = async () => (await theFake().scheduler()).queue.map((each) => each.task);
 
 it("should number this project's queued tasks by their place in the whole queue", async () => {
   renderInApp(<QueueSection rows={await queueOf(THREE())} />);
@@ -54,7 +27,9 @@ it("should note a paused or failed queued task and its wait", async () => {
   renderInApp(<QueueSection rows={await queueOf(queue)} />);
 
   const [first, , last] = rowsShown();
-  expect([within(first!).getByText("paused"), within(first!).getByText("12 m"), within(last!).getByText("not started: no playbook declared for building")]).toHaveLength(3);
+  expect(within(first!).getByText("paused")).toBeInTheDocument();
+  expect(within(first!).getByText("12 m")).toBeInTheDocument();
+  expect(within(last!).getByText("not started: no playbook declared for building")).toBeInTheDocument();
 });
 
 it("should move a task by dragging it onto another", async () => {
@@ -150,3 +125,31 @@ it("should show a queued task's cost", async () => {
 
   expect(rowsShown()[0]).toHaveTextContent("$3.80");
 });
+
+const entry = (project: string, task: string, extra: Partial<Entry> = {}): Entry => ({ project, task, waiting_since: new Date(Date.now() - 12 * 60_000).toISOString(), paused: false, problem: null, ...extra });
+
+/** Three of todo-cli's tasks wait for an agent, with a yarrtube one between the first two and the last. */
+async function queueOf(queue: Entry[]) {
+  theFake().setTask("todo-cli", "archive-done-todos", { phase: "planning", waits_on: "agent" });
+  theFake().setTask("todo-cli", "colour-output-by-priority", { phase: "building", waits_on: "agent" });
+  theFake().setScheduler({ max_agents: 2, running: [], queue, usage_limit_resets_at: null });
+  return readRows();
+}
+
+async function readRows() {
+  const project = await boardProject("todo-cli");
+  return boardSections(project.tasks, "todo-cli", await theFake().scheduler(), new Date()).queue;
+}
+
+const THREE = () => [
+  entry("todo-cli", "undo-last-command"),
+  entry("yarrtube", "retry-failed-downloads"),
+  entry("todo-cli", "archive-done-todos"),
+  entry("todo-cli", "colour-output-by-priority"),
+];
+
+const rowsShown = () =>
+  within(screen.getByRole("list", { name: "Queued tasks" }))
+    .getAllByRole("listitem");
+const titles = () => rowsShown().map((row) => within(row).getAllByRole("button")[0]?.textContent?.replace(/^#\d+ /, ""));
+const fakeOrder = async () => (await theFake().scheduler()).queue.map((each) => each.task);

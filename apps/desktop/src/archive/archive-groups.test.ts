@@ -5,20 +5,6 @@ import { archiveGroups, archivedHeading, closedDate, outcomeText } from "./archi
 /** Wednesday 9 December 2026, noon. */
 const NOW = new Date(2026, 11, 9, 12, 0);
 
-function closedOn(slug: string, year: number, month: number, day: number): ArchivedTask {
-  return {
-    slug,
-    number: null,
-    title: null,
-    description: slug,
-    outcome: "merged",
-    pull_request_url: null,
-    closed_at: new Date(year, month - 1, day, 10, 0).toISOString(),
-    cost_usd: 0,
-    agent_seconds: 0,
-  };
-}
-
 it("should group by this week, last week and month", () => {
   const tasks = [closedOn("a", 2026, 12, 8), closedOn("b", 2026, 12, 2), closedOn("c", 2026, 10, 20), closedOn("d", 2026, 10, 3)];
 
@@ -84,3 +70,17 @@ it("should date a row of this week or last with its weekday", () => {
 it("should date a task with its year only when it is not this year's", () => {
   expect([closedDate(closedOn("a", 2026, 11, 28).closed_at, NOW), closedDate(closedOn("b", 2025, 11, 4).closed_at, NOW)]).toEqual(["28 Nov", "4 Nov 2025"]);
 });
+
+function closedOn(slug: string, year: number, month: number, day: number): ArchivedTask {
+  return {
+    slug,
+    number: null,
+    title: null,
+    description: slug,
+    outcome: "merged",
+    pull_request_url: null,
+    closed_at: new Date(year, month - 1, day, 10, 0).toISOString(),
+    cost_usd: 0,
+    agent_seconds: 0,
+  };
+}

@@ -32,6 +32,9 @@ export interface ActivityRow {
 /** The history events that leave a task waiting on the human. */
 const LEFT_WAITING_ON_YOU = ["needs-human", "round cap reached", "reported plan-gap"];
 
+type Said = (parts: ActivityPart[], tone?: ActivityTone) => ActivityWhat;
+type HistoryTimelineEntry = Extract<ActivityEntry["entry"], { kind: "history" }>;
+
 export function activityRow(activity: ActivityEntry): ActivityRow {
   const { entry } = activity;
   const base = { at: entry.at, number: activity.number ?? undefined, title: activity.title ?? activity.task };
@@ -49,8 +52,24 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
   }
 }
 
-type Said = (parts: ActivityPart[], tone?: ActivityTone) => ActivityWhat;
-type HistoryTimelineEntry = Extract<ActivityEntry["entry"], { kind: "history" }>;
+export function matchesFilter(activity: ActivityEntry, filter: ActivityFilter): boolean {
+  const { entry } = activity;
+  switch (filter) {
+    case "all":
+      return true;
+    case "phase-moves":
+      return entry.kind === "history";
+    case "failures":
+      return entry.kind === "run-failed" || (entry.kind === "gate" && !entry.passed);
+    case "needs-you":
+      return entry.kind === "history" && (LEFT_WAITING_ON_YOU.includes(entry.event) || (entry.event === "done" && entry.to === "ready-to-build"));
+  }
+}
+
+/** The `before` that reads the page after the oldest entry shown: a millisecond later, so entries sharing its time are read again, not lost. */
+export function earlierPageBefore(oldest: ActivityEntry): string {
+  return new Date(Date.parse(oldest.entry.at) + 1).toISOString();
+}
 
 /** What a history entry says in a row, as a short sentence: never its note. */
 function historyWhat(entry: HistoryTimelineEntry, phase: ActivityPart, said: Said): ActivityWhat {
@@ -103,15 +122,20 @@ function capitalised(text: string): string {
 
 /** How a stalled agent ended. */
 function stalledText(details: HistoryDetails | null | undefined): string {
-  switch (details?.kind === "agent-stalled" ? details.exit : "ended") {
+  const exit = details?.kind === "agent-stalled" ? details.exit : "ended";
+  switch (exit) {
     case "failed":
       return "Agent crashed";
     case "killed":
       return "Agent was killed";
     case "timed-out":
       return "Agent timed out";
-    default:
+    case "ended":
       return "Agent gave up";
+    default: {
+      const unknown: never = exit;
+      return unknown;
+    }
   }
 }
 
@@ -150,23 +174,4 @@ function moveNote({ event, to }: HistoryTimelineEntry): string | undefined {
     default:
       return undefined;
   }
-}
-
-export function matchesFilter(activity: ActivityEntry, filter: ActivityFilter): boolean {
-  const { entry } = activity;
-  switch (filter) {
-    case "all":
-      return true;
-    case "phase-moves":
-      return entry.kind === "history";
-    case "failures":
-      return entry.kind === "run-failed" || (entry.kind === "gate" && !entry.passed);
-    case "needs-you":
-      return entry.kind === "history" && (LEFT_WAITING_ON_YOU.includes(entry.event) || (entry.event === "done" && entry.to === "ready-to-build"));
-  }
-}
-
-/** The `before` that reads the page after the oldest entry shown: a millisecond later, so entries sharing its time are read again, not lost. */
-export function earlierPageBefore(oldest: ActivityEntry): string {
-  return new Date(Date.parse(oldest.entry.at) + 1).toISOString();
 }

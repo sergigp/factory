@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import App from "../App";
+import { App } from "../App";
 import type { WaitingNotifier } from "../app/waiting-notifier";
 
 /** The whole app on the fake factory, once its board is on screen, with
