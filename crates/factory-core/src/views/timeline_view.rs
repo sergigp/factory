@@ -87,7 +87,7 @@ impl From<TimelineEntry> for TimelineEntryView {
                 from: entry.from.to_string(),
                 to: entry.to.to_string(),
                 note: entry.note,
-                details: None,
+                details: entry.details,
             },
             TimelineEntry::Session {
                 at,

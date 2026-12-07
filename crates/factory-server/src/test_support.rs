@@ -67,7 +67,7 @@ pub fn report(
     outcome: Outcome,
     reason: Option<&str>,
 ) {
-    outcome_reporter(&tasks, clock())
+    outcome_reporter(tasks, clock())
         .report(slug, outcome, reason.map(String::from), None)
         .unwrap();
 }

@@ -9,7 +9,7 @@
 - [x] 2.3 `it_should_record_that_a_needs_human_report_waits_on_questions`: open question → `Waiting{Questions}`
 - [x] 2.4 `it_should_record_that_a_needs_human_report_waits_on_findings`: finding awaiting a decision → `Waiting{Findings}`
 - [x] 2.5 `it_should_record_that_a_needs_human_report_waits_on_something_else`: neither → `Waiting{Other}`
-- [ ] 2.6 `it_should_carry_history_details_in_the_timeline`: timeline JSON carries `details`, null when none
+- [x] 2.6 `it_should_carry_history_details_in_the_timeline`: timeline JSON carries `details`, null when none
 - [ ] 2.7 `should say a gate, a session and a failed run with their phase`
 - [ ] 2.8 `should say a reported outcome with its phase`
 - [ ] 2.9 `should say how a stalled agent ended`

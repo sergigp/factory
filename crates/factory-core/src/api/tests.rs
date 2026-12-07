@@ -48,7 +48,7 @@ use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::services::task_runner::TaskRunnerApi;
 use crate::domain::task::complexity::Complexity;
-use crate::domain::task::history_details::{HistoryDetails, WaitingOn};
+use crate::domain::task::history_details::{HistoryDetails, StallExit, WaitingOn};
 use crate::domain::task::history_entry::HistoryEntry;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
@@ -98,7 +98,7 @@ use crate::infrastructure::shared::clock::MovingClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::infrastructure::shared::task_lock::TaskLocks;
 use crate::test_support::{
-    SLUG, after, attachment_repository, clock, config_repository, ended, finding,
+    SLUG, after, attachment_repository, clock, config_repository, detailed, ended, finding,
     finding_repository, idle, initialise_project, now, outcome_reporter, playbook,
     playbook_repository, question, question_repository, ready_for_agents, reported_in,
     reported_risk, slug, some_config, some_review, some_task, task_in, task_log_repository,
@@ -4590,6 +4590,52 @@ fn it_should_log_a_failed_gate_round_with_every_check() {
                 },
             ],
         }]
+    );
+}
+
+#[test]
+fn it_should_carry_history_details_in_the_timeline() {
+    let dir = TestFactoryDir::new();
+    let stalled = detailed(
+        after(
+            task_in(Phase::Building),
+            "agent stalled",
+            Phase::Building,
+            Phase::Building,
+            Some("the agent exited with status 1"),
+        ),
+        HistoryDetails::AgentStalled {
+            exit: StallExit::Failed,
+        },
+    );
+    task_repository(&dir, &[stalled]);
+
+    let response = api(&dir).query(&here(&dir), Query::Timeline { task: task() });
+
+    let details: Vec<_> = match response {
+        Ok(Reply::Timeline(timeline)) => timeline
+            .entries
+            .into_iter()
+            .filter_map(|entry| match entry {
+                TimelineEntryView::History { event, details, .. } => Some((event, details)),
+                _ => None,
+            })
+            .collect(),
+        other => panic!("not a timeline: {other:?}"),
+    };
+    assert_eq!(
+        details.last(),
+        Some(&(
+            "agent stalled".to_string(),
+            Some(HistoryDetails::AgentStalled {
+                exit: StallExit::Failed
+            })
+        ))
+    );
+    assert!(
+        details[..details.len() - 1]
+            .iter()
+            .all(|(_, details)| details.is_none())
     );
 }
 
