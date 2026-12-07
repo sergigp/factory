@@ -20,7 +20,7 @@ it("should say a phase move as where the task went", () => {
     activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })),
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, null)),
   ]).toEqual([
-    { ...row, what: { kind: "move", from: "planning", to: "ready-to-build", note: "waits for you" } },
+    { ...row, what: { kind: "move", from: "planning", to: "ready-to-build", note: "waits for you", tone: "plain" } },
     { ...row, what: said("You answered") },
     { ...row, what: said("Agent started") },
     { ...row, what: said("Checks passed") },
@@ -34,9 +34,9 @@ it("should say closed and cancelled moves as moves", () => {
   const row = { at: AT, number: 12, title: "Dark theme" };
 
   expect([activityRow(history("merged", "merging", "closed")), activityRow(history("closed", "closed", "closed")), activityRow(history("cancelled", "planning", "cancelled"))]).toEqual([
-    { ...row, what: { kind: "move", from: "merging", to: "closed", note: "merged" } },
+    { ...row, what: { kind: "move", from: "merging", to: "closed", note: "merged", tone: "plain" } },
     { ...row, what: said("Closed") },
-    { ...row, what: { kind: "move", from: "planning", to: "cancelled", note: "by you" } },
+    { ...row, what: { kind: "move", from: "planning", to: "cancelled", note: "by you", tone: "plain" } },
   ]);
 });
 
@@ -123,6 +123,10 @@ it("should note a merge, a move by you, a plan waiting for you and a queued move
   ]).toEqual(["merged", "merged", "by you", "by you", "by you", "by you", "by you", "waits for you", "queued", "queued", "queued"]);
 });
 
+it("should note a failed merge in red", () => {
+  expect(activityRow(history("merge failed", "merging", "review")).what).toEqual({ kind: "move", from: "merging", to: "review", note: "merge failed", tone: "failure" });
+});
+
 it("should leave a move without a note", () => {
   expect([moveNoteOf(activityRow(history("revise", "review", "revise")).what), moveNoteOf(activityRow(history("done", "publishing", "review")).what)]).toEqual([undefined, undefined]);
 });
@@ -135,7 +139,7 @@ it("should tone what left a task waiting amber and failures red", () => {
     tone(history("round cap reached", "building", "building")),
     tone(history("reported plan-gap", "verification", "verification")),
     tone(history("gate failed", "building", "building")),
-    tone(history("merge failed", "merging", "merging")),
+    tone(history("merge failed", "merging", "review")),
     tone(entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] })),
     tone(entry({ kind: "run-failed", at: AT, phase: "planning", message: "x" })),
   ]).toEqual(["needs", "needs", "needs", "failure", "failure", "failure", "failure"]);
@@ -157,5 +161,5 @@ function moveNoteOf(what: ActivityWhat) {
 }
 
 function toneOf(what: ActivityWhat) {
-  return what.kind === "text" ? what.tone : "not text";
+  return what.tone;
 }

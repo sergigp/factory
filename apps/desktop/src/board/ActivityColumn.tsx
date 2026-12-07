@@ -44,7 +44,7 @@ export function ActivityColumn({ project }: { project: string }) {
                     {row.what.kind === "move" ? (
                       <>
                         <PhaseMove from={row.what.from} to={row.what.to} />
-                        {row.what.note !== undefined && <span className="muted"> {row.what.note}</span>}
+                        {row.what.note !== undefined && <span className={row.what.tone === "plain" ? "muted" : `feed-tone-${row.what.tone}`}> {row.what.note}</span>}
                       </>
                     ) : (
                       <span className={`feed-tone-${row.what.tone}`}>{row.what.text}</span>

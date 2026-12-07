@@ -15,7 +15,7 @@ export type ActivityTone = "needs" | "failure" | "plain";
 
 export type ActivityWhat =
   | { readonly kind: "text"; readonly text: string; readonly tone: ActivityTone }
-  | { readonly kind: "move"; readonly from: Phase; readonly to: Phase; readonly note: string | undefined };
+  | { readonly kind: "move"; readonly from: Phase; readonly to: Phase; readonly note: string | undefined; readonly tone: ActivityTone };
 
 export interface ActivityRow {
   readonly at: string;
@@ -64,7 +64,7 @@ function historyWhat(entry: Extract<ActivityEntry["entry"], { kind: "history" }>
       return said("Checks failed", "failure");
   }
   if (entry.from !== entry.to) {
-    return { kind: "move", from: entry.from, to: entry.to, note: moveNote(entry) };
+    return { kind: "move", from: entry.from, to: entry.to, note: moveNote(entry), tone: entry.event === "merge failed" ? "failure" : "plain" };
   }
   if (entry.to === "closed") {
     return said("Closed");
@@ -81,6 +81,8 @@ function moveNote({ event, to }: Extract<ActivityEntry["entry"], { kind: "histor
     case "merged":
     case "merged outside":
       return "merged";
+    case "merge failed":
+      return "merge failed";
     case "approved":
     case "started":
     case "feedback":
