@@ -59,6 +59,7 @@ mod tests {
                 branch: Some("add-due-dates".to_string()),
                 task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
                 attachments: Some(vec![]),
+                attachment_names: vec![],
                 playbook: Some(rust_build.path.display().to_string()),
                 playbook_problem: None,
                 plan: None,

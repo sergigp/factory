@@ -28,7 +28,7 @@ export function TaskImages({ slug, attachments, onRemove }: { slug: string; atta
 }
 
 /** One image of the task, read from the factory: a thumbnail that opens it. */
-function TaskImage({ slug, name }: { slug: string; name: string }) {
+export function TaskImage({ slug, name }: { slug: string; name: string }) {
   const { project, notify } = useApp();
   const [blob, setBlob] = useState<Blob>();
   const [open, setOpen] = useState(false);

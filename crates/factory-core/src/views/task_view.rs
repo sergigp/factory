@@ -45,6 +45,10 @@ pub struct TaskView {
     /// fills it in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<AttachmentView>>,
+    /// The names of the task's images, in the order attached. `factory
+    /// list` and `factory status` fill it in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachment_names: Vec<String>,
     /// The file with the instructions the phase's agent follows. Only
     /// `factory status` fills it in, for a phase where an agent works.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -173,6 +177,7 @@ impl From<Task> for TaskView {
             branch: task.branch(),
             task_dir: None,
             attachments: None,
+            attachment_names: Vec::new(),
             playbook: None,
             playbook_problem: None,
             plan: None,
@@ -213,6 +218,11 @@ impl From<TaskSummary> for TaskView {
             findings_awaiting_decision: summary.findings_awaiting_decision,
             plan_progress: summary.plan_progress.map(PlanProgressView::from),
             archived: summary.archived,
+            attachment_names: summary
+                .attachments
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             ..summary.task.into()
         }
     }

@@ -251,15 +251,19 @@ Not started SHALL show one row per backlog task, latest update first, with the p
 - **THEN** its row shows no "$"
 
 ### Requirement: Done today rows
-Done today SHALL show one row per task closed or cancelled today, latest first, with the phase badge, the title, its outcome ("✓ Merged" in green for a closed task whose `pull_request_status.state` is `merged`, "✕ Cancelled" in grey for a cancelled task, nothing otherwise), the task's cost (see "Task cost"), the pull request button in its own column when it has a pull request (see "Pull request links"), and the time of day it ended. It SHALL NOT show a "Merged" label in a badge.
+Done today SHALL show one row per task closed or cancelled today, latest first, with the phase badge, the title right after it, then on the right the task's cost (see "Task cost"), how and when it ended ("✓ Merged at <hh:mm>" in green for a closed task whose `pull_request_status.state` is `merged`, "✕ Cancelled at <hh:mm>" in grey for a cancelled task, "Closed at <hh:mm>" in grey otherwise) and the pull request button when it has a pull request (see "Pull request links"). The rows' columns SHALL line up, each as wide as its widest cell. It SHALL NOT show a "Merged" label in a badge, nor the time of day on its own.
 
 #### Scenario: Merged and cancelled
 - **WHEN** one task closed at 11:30 today with pull request #41 in state `merged` and cost 18.8, and one was cancelled at 09:12 today with no pull request and cost 1.5
-- **THEN** Done today lists the first with a "Closed" badge, "✓ Merged", "$18.80", the "PR ↗" button and "11:30", then the second with a "Cancelled" badge, "✕ Cancelled", "$1.50" and "09:12", and no pull request button
+- **THEN** Done today lists the first with a "Closed" badge, "$18.80", "✓ Merged at 11:30" and the "PR ↗" button, then the second with a "Cancelled" badge, "$1.50" and "✕ Cancelled at 09:12", and no pull request button
 
 #### Scenario: Closed without a merge
 - **WHEN** a task closed today has pull request #53 whose `pull_request_status.state` is `closed`, or has no `pull_request_status`
-- **THEN** its row shows the "PR ↗" button and no outcome, never "✓ Merged" nor "✓ closed"
+- **THEN** its row shows "Closed at <hh:mm>" and the "PR ↗" button, never "✓ Merged" nor "✓ closed"
+
+#### Scenario: Images beside the title
+- **WHEN** a task on the board has images attached (`attachment_names` in the board's listing)
+- **THEN** a 28px thumbnail of each follows its title, in the order attached, and clicking one opens it at full size in a dialog named after the image
 
 ### Requirement: Pull request links
 Every pull request reference on the board and in the Archive SHALL be a small outlined button-look link (role `link`, `href` the pull request's URL) showing the GitHub mark (14px, not part of its name), "PR" and "↗", 26px tall, with the tooltip "Open the pull request on GitHub", and never the pull request's number; on the Needs you approval card it reads "Open PR ↗" at normal button height. The task screen SHALL keep the text link "PR #<n> ↗" with the GitHub mark (see `desktop-board`, "Text links"). Either SHALL open the pull request outside the app, the way the app opens other outside links; a failure to open it SHALL be said as a notice.
@@ -276,12 +280,12 @@ Every pull request reference on the board and in the Archive SHALL be a small ou
 - **WHEN** the Archive lists a task with pull request #48
 - **THEN** its link is the "PR ↗" button with the tooltip "Open the pull request on GitHub", and no "#48" appears in it
 
-### Requirement: Done today points to the archive
-Done today's header SHALL read "Done today" with the hint "older tasks are in the archive". The board SHALL never show an archived task: the factory leaves them out of the board (see `task-lifecycle`).
+### Requirement: Done today leaves archived tasks out
+Done today's header SHALL read "Done today", with no hint. The board SHALL never show an archived task: the factory leaves them out of the board (see `task-lifecycle`).
 
 #### Scenario: Header
 - **WHEN** a task was closed today
-- **THEN** Done today's header reads "Done today" and "older tasks are in the archive"
+- **THEN** Done today's header reads "Done today" with no hint
 
 #### Scenario: Cancelled last week
 - **WHEN** a task was cancelled last week

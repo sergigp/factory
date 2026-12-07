@@ -178,6 +178,7 @@ mod tests {
             findings_awaiting_decision: 0,
             plan_progress: None,
             archived: false,
+            attachments: Vec::new(),
         }
     }
 }
