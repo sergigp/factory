@@ -143,3 +143,10 @@ it("should show nothing while no task is queued", () => {
 
   expect(container).toBeEmptyDOMElement();
 });
+
+it("should show a queued task's cost", async () => {
+  const rows = await queueOf(THREE());
+  renderInApp(<QueueSection rows={rows.map((row) => ({ ...row, task: { ...row.task, cost_usd: 3.8 } }))} />);
+
+  expect(rowsShown()[0]).toHaveTextContent("$3.80");
+});

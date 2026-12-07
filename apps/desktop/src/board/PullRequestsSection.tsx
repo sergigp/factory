@@ -2,6 +2,7 @@ import type { Task } from "../api/factory";
 import { useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
+import { costText } from "./cost-text";
 import { waited } from "./needs-you";
 import { PullRequestButton } from "./PullRequestButton";
 import { checksSummary, pullRequestWaitLine, reviewStateText } from "./pull-request-text";
@@ -33,6 +34,7 @@ export function PullRequestsSection({ tasks }: { tasks: readonly Task[] }) {
                 </span>
               ))}
               {review !== undefined && <span className={review === "approved" ? "review-approved" : "row-aside"}>{review}</span>}
+              <span className="row-cost">{costText(task.cost_usd)}</span>
               <span className="row-pr">
                 <PullRequestButton url={task.pull_request_url} size="row" />
               </span>

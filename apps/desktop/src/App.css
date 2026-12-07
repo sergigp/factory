@@ -987,6 +987,19 @@ textarea.input {
   width: 76px;
 }
 
+.row .row-cost {
+  flex: none;
+  width: 64px;
+  font-size: var(--font-size-s);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.running-spent {
+  font-variant-numeric: tabular-nums;
+}
+
 .row .row-outcome {
   flex: none;
   width: 96px;

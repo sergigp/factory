@@ -3,6 +3,7 @@ import { timeOfDay } from "../app/time";
 import { OutcomeBadge } from "../ui/OutcomeBadge";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
+import { costText } from "./cost-text";
 import { doneOutcome } from "./ended-text";
 import { PullRequestButton } from "./PullRequestButton";
 import { TaskTitle } from "./TaskTitle";
@@ -25,6 +26,7 @@ export function DoneTodaySection({ tasks }: { tasks: readonly Task[] }) {
                 <TaskTitle task={task} />
               </div>
               <span className="row-outcome">{outcome && <OutcomeBadge outcome={outcome} />}</span>
+              <span className="row-cost">{costText(task.cost_usd)}</span>
               <span className="row-pr">
                 <PullRequestButton url={task.pull_request_url} size="row" />
               </span>

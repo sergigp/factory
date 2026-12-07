@@ -52,3 +52,10 @@ it("should show the pull request button without its number", async () => {
   expect([link.firstElementChild?.tagName, link.firstElementChild?.getAttribute("aria-hidden")]).toEqual(["svg", "true"]);
   expect(screen.getByRole("listitem")).not.toHaveTextContent("#48");
 });
+
+it("should show a pull request's cost before its time", async () => {
+  const updated = new Date(Date.now() - 12 * 60_000 - 5_000).toISOString();
+  renderInApp(<PullRequestsSection tasks={[{ ...(await boardTask("sort-by-created-date")), cost_usd: 25.24, updated_at: updated }]} />);
+
+  expect(screen.getByRole("listitem")).toHaveTextContent(/\$25\.24.*12 m/);
+});
