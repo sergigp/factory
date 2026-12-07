@@ -277,6 +277,17 @@ it("should attach an image as its bytes", async () => {
   ]);
 });
 
+it("should attach an image and answer what the factory stored", async () => {
+  const stored = { name: "01-bug.png", media_type: "image/png", bytes: 4, path: "/srv/01-bug.png" };
+  const server = stubServer([answer(200, stored)]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+  const image = new File([new Uint8Array([137, 80, 78, 71])], "bug.png", { type: "image/png" });
+
+  const attached = await factory.attach("todo-cli", "add-due-dates", image);
+
+  expect([attached, server.requests]).toEqual([stored, [{ method: "POST", url: "http://lab:7777/api/v1/projects/todo-cli/tasks/add-due-dates/attachments?name=bug.png", body: image }]]);
+});
+
 it("should read an attachment as a blob", async () => {
   const server = stubServer([new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "content-type": "image/png" } })]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());

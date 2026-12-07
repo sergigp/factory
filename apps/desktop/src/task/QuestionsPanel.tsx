@@ -106,7 +106,7 @@ export function QuestionsPanel({ task, questions, onDone }: { task: Task; questi
         <label htmlFor="answer-comment" className="strong">
           Anything else for the agent? (optional)
         </label>
-        <ImageDrop images={images} onChange={setImages} disabled={sending}>
+        <ImageDrop images={images} onAdd={(added) => setImages([...images, ...added])} onRemove={(removed) => setImages(images.filter((image) => image !== removed))} disabled={sending}>
           <textarea id="answer-comment" className="input" rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
         </ImageDrop>
       </div>

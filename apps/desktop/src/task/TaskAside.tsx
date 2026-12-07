@@ -326,7 +326,7 @@ function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
       <label htmlFor="verdict-feedback" className="strong">
         Or send it back
       </label>
-      <ImageDrop images={images} onChange={setImages} disabled={busy}>
+      <ImageDrop images={images} onAdd={(added) => setImages([...images, ...added])} onRemove={(removed) => setImages(images.filter((image) => image !== removed))} disabled={busy}>
         <textarea
           id="verdict-feedback"
           className="input"

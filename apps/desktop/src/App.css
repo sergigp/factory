@@ -2024,6 +2024,11 @@ textarea.input {
   align-self: flex-start;
 }
 
+/* Only the markdown editor lays its images out as a strip of its own. */
+.image-strip {
+  display: contents;
+}
+
 .image-problem {
   color: var(--failure);
 }
@@ -2339,4 +2344,158 @@ textarea.input {
     border-left: 0;
     border-top: 1px solid var(--border);
   }
+}
+
+/* The New task dialog's markdown editor */
+
+.dialog:has(.markdown-editor) {
+  width: min(860px, calc(100vw - 40px));
+}
+
+.dialog:has(.markdown-editor) .dialog-body {
+  max-height: calc(100vh - 180px);
+}
+
+.markdown-editor {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+}
+
+.markdown-editor:focus-within {
+  border-color: var(--link);
+  outline: 1px solid var(--link);
+}
+
+.editor-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-m) var(--radius-m) 0 0;
+}
+
+.editor-tabs,
+.editor-tools {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.editor-tabs {
+  padding-right: var(--space-2);
+  border-right: 1px solid var(--border);
+}
+
+.editor-bar button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+}
+
+.editor-bar button[aria-selected="true"] {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.editor-bar button:disabled {
+  opacity: 0.45;
+}
+
+.editor-bar .tool-bold {
+  font-weight: var(--weight-bold);
+}
+
+.editor-bar .tool-italic {
+  font-style: italic;
+}
+
+.markdown-editor .image-drop {
+  gap: 0;
+}
+
+.editor-text {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--surface);
+  border: 0;
+  outline: none;
+  resize: vertical;
+}
+
+.markdown.editor-preview {
+  max-width: none;
+  min-height: 260px;
+  padding: var(--space-3) var(--space-4);
+}
+
+.editor-preview img {
+  max-width: min(100%, 520px);
+}
+
+.markdown-editor .image-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-sunken);
+  border-top: 1px dashed var(--border);
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+}
+
+.markdown-editor .thumbnails {
+  margin: 0;
+  gap: var(--space-3);
+}
+
+.markdown-editor .thumbnails li {
+  width: 120px;
+}
+
+.markdown-editor .thumbnails li::after {
+  display: block;
+  overflow: hidden;
+  content: attr(data-name);
+  font-size: var(--font-size-s);
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markdown-editor .thumbnail {
+  width: 120px;
+  height: 80px;
+}
+
+.markdown-editor .image-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 80px;
+  align-self: flex-start;
+  border-style: dashed;
+}
+
+.markdown-editor .image-hint {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+  align-self: flex-end;
+}
+
+.markdown-editor .image-problem {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
 }

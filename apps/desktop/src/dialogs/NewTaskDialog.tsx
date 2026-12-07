@@ -1,37 +1,69 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { ImageDrop } from "../app/ImageDrop";
-import { addTask, attachImages, startPlanning } from "../app/moves";
+import { addTask, attachImages, editDescription, startPlanning } from "../app/moves";
+import { isMacPlatform, isSubmitShortcut, submitShortcutLabel } from "../app/submit-shortcut";
+import { imageName, referencedImages, renamed, textForNaming, withMissingReferences, withoutStoredNumber, withStoredNames } from "./description-images";
 import { Dialog } from "./Dialog";
 import { TextLink } from "../ui/TextLink";
+import { MarkdownEditor } from "./MarkdownEditor";
 
-/** Captures a task: what is wanted, and optionally its short name. A task
- * added whose planning is refused stays here, added, to start planning it. */
+type Missed = "planning" | "images" | "references";
+
+const MISSED: Record<Missed, string> = {
+  planning: "Planning did not start.",
+  images: "Not every image was attached.",
+  references: "Its description does not point at its images.",
+};
+
+/** Captures a task: what is wanted. A task added whose images, references or
+ * planning were refused stays here, added, to start planning it. */
 export function NewTaskDialog({ copy, onClose }: { copy?: { description: string; images: File[] }; onClose(): void }) {
   const app = useApp();
-  const [description, setDescription] = useState(copy?.description ?? "");
-  const [slug, setSlug] = useState("");
-  const [images, setImages] = useState<File[]>(copy?.images ?? []);
+  const [copied] = useState(() => copyForDialog(copy));
+  const [description, setDescription] = useState(copied.description);
+  const [images, setImages] = useState<readonly File[]>(copied.images);
   const [busy, setBusy] = useState(false);
-  /** The task added whose images or planning were refused; null until then. */
-  const [added, setAdded] = useState<{ task: Task; missed: "planning" | "images" } | null>(null);
+  /** The task added whose images, references or planning were refused; null until then. */
+  const [added, setAdded] = useState<{ task: Task; missed: Missed } | null>(null);
   const empty = description.trim() === "";
   const locked = added !== null;
+  const mac = isMacPlatform(`${navigator.platform} ${navigator.userAgent}`);
+
+  const form = useRef<HTMLFormElement>(null);
+
+  // On the window, not the form: a button disabled while it works drops the focus out of the dialog.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSubmitShortcut(event, mac)) {
+        return;
+      }
+      event.preventDefault();
+      if (!busy && (locked || !empty)) {
+        form.current?.requestSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mac, busy, locked, empty]);
 
   const add = async (start: boolean) => {
     setBusy(true);
     const done = await app.act(async () => {
-      const task = await addTask(app.project, description, slug.trim() || null);
-      await attachImages(app.project, task.slug, images).catch((error: unknown) => {
-        setAdded({ task, missed: "images" });
+      const referenced = referencedImages(description, images);
+      const names = referenced.map((image) => image.name);
+      const task = await addTask(app.project, textForNaming(description, names));
+      const missing = (missed: Missed) => (error: unknown) => {
+        setAdded({ task, missed });
         throw error;
-      });
+      };
+      const stored = await attachImages(app.project, task.slug, referenced).catch(missing("images"));
+      if (stored.length > 0) {
+        const storedNames = new Map(stored.map((attachment, index) => [names[index] ?? "", attachment.name]));
+        await editDescription(app.project, task.slug, withStoredNames(description, storedNames)).catch(missing("references"));
+      }
       if (start) {
-        await startPlanning(app.project, task.slug).catch((error: unknown) => {
-          setAdded({ task, missed: "planning" });
-          throw error;
-        });
+        await startPlanning(app.project, task.slug).catch(missing("planning"));
       }
     });
     setBusy(false);
@@ -60,6 +92,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
             {added ? "Close" : "Cancel"}
           </TextLink>
           <span className="grow" />
+          {!added && <span className="small muted">{submitShortcutLabel(mac)} adds and plans</span>}
           {added ? (
             <button type="submit" form="new-task" className="button primary" disabled={busy}>
               Start planning
@@ -78,6 +111,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
       }
     >
       <form
+        ref={form}
         id="new-task"
         className="stack"
         onSubmit={(event) => {
@@ -87,41 +121,38 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
       >
         {added && (
           <p className="strong">
-            Added to the backlog as {added.task.slug}. {added.missed === "images" ? "Not every image was attached." : "Planning did not start."}
+            Added to the backlog as {added.task.slug}. {MISSED[added.missed]}
           </p>
         )}
         <div className="field">
           <label htmlFor="new-description" className="strong">
             What do you want?
           </label>
-          <ImageDrop images={images} onChange={setImages} disabled={locked}>
-            <textarea
-              id="new-description"
-              className="input"
-              rows={5}
-              autoFocus
-              readOnly={locked}
-              placeholder="In your own words. The planner asks if something is unclear. Paste or drop screenshots here."
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </ImageDrop>
-        </div>
-        <div className="field">
-          <label htmlFor="new-slug" className="strong">
-            Short name (optional)
-          </label>
-          <input
-            id="new-slug"
-            className="input mono"
-            readOnly={locked}
-            placeholder="derived from the description"
-            value={slug}
-            onChange={(event) => setSlug(event.target.value)}
+          <MarkdownEditor
+            id="new-description"
+            value={description}
+            images={images}
+            locked={locked}
+            hint={`Paste (${mac ? "⌘V" : "Ctrl+V"}) or drop a screenshot: it goes in where your cursor is. Removing one here also takes it out of the text.`}
+            onChange={(value, taken) => {
+              setDescription(value);
+              setImages(taken);
+            }}
           />
-          <p className="small muted">Names the task, its branch and its plan. Lowercase letters, digits and dashes.</p>
         </div>
       </form>
     </Dialog>
   );
+}
+
+/** A copy's images under the dialog's names, without the factory's number, each referenced by its description so that it is attached. */
+function copyForDialog(copy: { description: string; images: File[] } | undefined): { description: string; images: File[] } {
+  const originals = copy?.images ?? [];
+  const images = originals.reduce<File[]>((all, file) => {
+    const name = imageName(renamed(file, withoutStoredNumber(file.name)), all.map((image) => image.name));
+    return [...all, renamed(file, name)];
+  }, []);
+  const names = images.map((image) => image.name);
+  const description = withStoredNames(copy?.description ?? "", new Map(originals.map((file, index) => [file.name, names[index] ?? file.name])));
+  return { description: withMissingReferences(description, names), images };
 }

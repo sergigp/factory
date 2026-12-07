@@ -1,5 +1,5 @@
 import { planFileName, taskListProgress } from "../task/plan-files";
-import { type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task } from "./factory";
+import { type Attachment, type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task } from "./factory";
 import { seedProjects, type FakeProject } from "./fake-seed";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
@@ -252,7 +252,12 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         fakeTask.ensureRemovable(find(project, slug));
         replaceTasks(project, (tasks) => tasks.filter((task) => task.task.slug !== slug));
       }),
-    attach: (project, slug, image) => answerLater("attach", () => change(project, slug, (task) => fakeTask.attach(task, image))),
+    attach: (project, slug, image) =>
+      answerLater("attach", () => {
+        change(project, slug, (task) => fakeTask.attach(task, image));
+        const { attachments } = find(project, slug);
+        return attachments[attachments.length - 1] as Attachment;
+      }),
     attachment: (project, slug, name) =>
       answerLater("attachment", () => {
         const image = find(project, slug).images[name];

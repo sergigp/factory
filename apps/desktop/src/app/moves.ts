@@ -1,11 +1,19 @@
 import { factory } from "../api/current-factory";
-import type { Answer, Task, TaskDetail } from "../api/factory";
+import type { Answer, Attachment, Task, TaskDetail } from "../api/factory";
+import { MAX_SUFFIX, slugWithSuffix, takenSlug } from "./task-slugs";
 
 /** The human's moves. Each one changes the task; when that leaves the next
  * move to an agent, the factory starts it by itself. */
 
-export function addTask(project: string, description: string, slug: string | null): Promise<Task> {
-  return factory.add(project, description, slug);
+/** Adds the task under its derived name, or the next free `<name>-<n>` when taken. */
+export function addTask(project: string, description: string): Promise<Task> {
+  return factory.add(project, description, null).catch((error: unknown) => {
+    const taken = takenSlug(error);
+    if (taken === undefined) {
+      throw error;
+    }
+    return addSuffixed(project, description, taken, 2);
+  });
 }
 
 export function startPlanning(project: string, slug: string): Promise<void> {
@@ -16,11 +24,17 @@ export function approvePlan(project: string, slug: string): Promise<void> {
   return factory.build(project, slug);
 }
 
-/** Attaches each image in order, stopping at the first refusal. */
-export async function attachImages(project: string, slug: string, images: File[]): Promise<void> {
+/** Attaches each image in order, stopping at the first refusal; answers what was stored. */
+export async function attachImages(project: string, slug: string, images: readonly File[]): Promise<Attachment[]> {
+  const stored: Attachment[] = [];
   for (const image of images) {
-    await factory.attach(project, slug, image);
+    stored.push(await factory.attach(project, slug, image));
   }
+  return stored;
+}
+
+export function editDescription(project: string, slug: string, description: string): Promise<void> {
+  return factory.edit(project, slug, description);
 }
 
 /** The images first: a refused one sends nothing more. */
@@ -47,4 +61,13 @@ export async function copyOfTask(project: string, detail: TaskDetail): Promise<{
   );
   const images = read.filter((image): image is File => image !== null);
   return { description: detail.task.description, images, missed: images.length < read.length };
+}
+
+function addSuffixed(project: string, description: string, taken: string, n: number): Promise<Task> {
+  return factory.add(project, description, slugWithSuffix(taken, n)).catch((error: unknown) => {
+    if (takenSlug(error) === undefined || n >= MAX_SUFFIX) {
+      throw error;
+    }
+    return addSuffixed(project, description, taken, n + 1);
+  });
 }

@@ -13,7 +13,6 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await page.getByRole('button', { name: 'Add the first task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New task' })
   await dialog.getByLabel('What do you want?').fill('Add due dates to tasks')
-  await dialog.getByLabel('Short name (optional)').fill('add-due-dates')
   await dialog.getByRole('button', { name: 'Add to backlog' }).click()
   await expect(dialog).toBeHidden()
 
@@ -47,7 +46,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(waiting.getByText(/^The plan waits for your approval/)).toBeVisible()
   await waiting.getByRole('button', { name: 'Review plan' }).click()
   const plan = page.getByRole('tabpanel', { name: 'Plan' })
-  await expect(plan.getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
+  await expect(plan.getByRole('heading', { name: 'Plan for add-due-dates-tasks' })).toBeVisible()
   await expect(plan.getByText('Where should due dates be stored? In a table of their own')).toBeVisible()
   await page.getByRole('button', { name: 'Approve plan, start building' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Plan approved. An agent started building.' })).toBeVisible()
@@ -59,14 +58,14 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(closed.getByRole('listitem').getByText('Merged', { exact: true })).toBeVisible()
   await expect(closed.getByRole('link', { name: /^PR #\d+ ↗$/ })).toBeVisible()
   await expect(waiting).toBeHidden()
-  const pull = factory.pullRequest('add-due-dates')
+  const pull = factory.pullRequest('add-due-dates-tasks')
   expect(pull).toMatchObject({ state: 'MERGED', title: 'Add due dates to tasks', merged_with: 'squash', labels: ['route:auto'] })
-  expect(factory.status('add-due-dates')).toMatchObject({ phase: 'closed', worktree: null })
+  expect(factory.status('add-due-dates-tasks')).toMatchObject({ phase: 'closed', worktree: null })
 
   // Building's agent was started with its own settings, planning's with none.
   expect(factory.agentArguments('building').slice(-5)).toEqual(['--model', 'sonnet', '--effort', 'medium', '--strict-mcp-config'])
   expect(factory.agentArguments('planning')).not.toContain('--model')
-  expect(factory.sessionRecords('add-due-dates', 'building')[0]).toEqual({
+  expect(factory.sessionRecords('add-due-dates-tasks', 'building')[0]).toEqual({
     type: 'factory_session',
     phase: 'building',
     model: 'sonnet',

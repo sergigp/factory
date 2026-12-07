@@ -3367,7 +3367,7 @@ fn it_should_post_no_reply_if_the_follow_up_cannot_be_named_after_the_note() {
         comment: "r12".to_string(),
         outcome: CommentOutcomeInput {
             outcome: "follow-up".to_string(),
-            note: "2FA for login".to_string(),
+            note: "123 !!!".to_string(),
             reply: Some("Left for later.".to_string()),
             finding: None,
             question: None,
@@ -3388,7 +3388,7 @@ fn it_should_post_no_reply_if_the_follow_up_cannot_be_named_after_the_note() {
         (
             Err(ApiError::new(
                 "invalid-input",
-                "cannot derive a slug from '2FA for login'; pass --slug"
+                "cannot derive a slug from '123 !!!'; pass --slug"
             )),
             vec![],
             vec![revising],

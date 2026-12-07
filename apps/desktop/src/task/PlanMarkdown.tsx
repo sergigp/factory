@@ -1,14 +1,23 @@
-import type { ReactNode } from "react";
-import Markdown, { type ExtraProps } from "react-markdown";
+import { useMemo, type ReactNode } from "react";
+import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useObjectUrl } from "../app/useObjectUrl";
 import { DiagramBlock } from "./DiagramBlock";
 
 const PLUGINS = [remarkGfm];
 
-/** A plan file as GitHub-flavoured markdown; ```mermaid blocks drawn. */
-export function PlanMarkdown({ markdown }: { markdown: string }) {
+/** Markdown as GitHub flavours it; ```mermaid blocks drawn. `images`: references to these names are drawn as the image. */
+export function PlanMarkdown({ markdown, images }: { markdown: string; images?: readonly File[] }) {
+  const components = useMemo<Components>(
+    () => ({
+      pre: CodeBlock,
+      table: ScrollingTable,
+      ...(images && { img: ({ src, alt }) => <ReferencedImage images={images} src={typeof src === "string" ? src : ""} alt={alt ?? ""} /> }),
+    }),
+    [images],
+  );
   return (
-    <Markdown remarkPlugins={PLUGINS} components={{ pre: CodeBlock, table: ScrollingTable }}>
+    <Markdown remarkPlugins={PLUGINS} components={components}>
       {markdown}
     </Markdown>
   );
@@ -21,6 +30,16 @@ function CodeBlock({ node, children }: { children?: ReactNode } & ExtraProps) {
     return <DiagramBlock source={textOf(code).replace(/\n$/, "")} />;
   }
   return <pre>{children}</pre>;
+}
+
+/** The image of the name referenced; its alt text when there is none of that name. A URL is drawn as it is. */
+function ReferencedImage({ images, src, alt }: { images: readonly File[]; src: string; alt: string }) {
+  const image = images.find((candidate) => candidate.name === src);
+  const url = useObjectUrl(image);
+  if (image) {
+    return <img src={url} alt={alt} />;
+  }
+  return /^[a-z][a-z0-9+.-]*:/i.test(src) ? <img src={src} alt={alt} /> : <>{alt}</>;
 }
 
 /** A table that scrolls on its own when wider than the column. */

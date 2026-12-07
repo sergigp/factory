@@ -1,4 +1,5 @@
 import {
+  type Attachment,
   REFUSAL_CODES,
   Refusal,
   type ActivityEntry,
@@ -118,6 +119,7 @@ export function createHttpFactory(
       if (!response.ok) {
         throw await refusal(response);
       }
+      return (await response.json()) as Attachment;
     },
     attachment: (project, slug, name) =>
       withinDeadline(address, async (signal) => {
