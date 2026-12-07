@@ -41,9 +41,9 @@ export function activityRow(activity: ActivityEntry): ActivityRow {
     case "history":
       return { ...base, what: historyWhat(entry, phase, said) };
     case "session":
-      return { ...base, what: said([phase, " agent started"]) };
+      return { ...base, what: said(["Agent started ", phase]) };
     case "gate":
-      return { ...base, what: entry.passed ? said([phase, " checks passed"]) : said([phase, " checks failed"], "failure") };
+      return { ...base, what: entry.passed ? said(["Checks passed on ", phase]) : said(["Checks failed on ", phase], "failure") };
     case "run-failed":
       return { ...base, what: said(["Couldn't run ", phase], "failure") };
   }
@@ -61,15 +61,15 @@ function historyWhat(entry: HistoryTimelineEntry, phase: ActivityPart, said: Sai
     case "needs-human":
       return said(waitingParts(entry, phase), "needs");
     case "reported done":
-      return said([phase, " agent finished"]);
+      return said(["Agent finished ", phase]);
     case "reported plan-gap":
       return said(["Found a gap in the plan"], "needs");
     case "round cap reached":
       return said(["Too many rounds in ", phase], "needs");
     case "gate failed":
-      return said([phase, " checks failed"], "failure");
+      return said(["Checks failed on ", phase], "failure");
     case "agent stalled":
-      return said([phase, ` ${stalledText(entry.details)}`], "failure");
+      return said([`${stalledText(entry.details)} on `, phase], "failure");
     case "worktree missing":
       return said(["Worktree missing"], "failure");
     case "answered":
@@ -105,13 +105,13 @@ function capitalised(text: string): string {
 function stalledText(details: HistoryDetails | null | undefined): string {
   switch (details?.kind === "agent-stalled" ? details.exit : "ended") {
     case "failed":
-      return "agent crashed";
+      return "Agent crashed";
     case "killed":
-      return "agent was killed";
+      return "Agent was killed";
     case "timed-out":
-      return "agent timed out";
+      return "Agent timed out";
     default:
-      return "agent gave up";
+      return "Agent gave up";
   }
 }
 

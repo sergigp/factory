@@ -22,7 +22,7 @@ it("should say a phase move as where the task went", () => {
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, null)),
   ]).toEqual([
     { ...row, what: { kind: "move", from: "planning", to: "ready-to-build", note: "waits for you", tone: "plain" } },
-    { ...row, title: "dark-theme", what: said("[building] checks passed") },
+    { ...row, title: "dark-theme", what: said("Checks passed on [building]") },
   ]);
 });
 
@@ -40,12 +40,12 @@ it("should say a gate, a session and a failed run with their phase", () => {
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] })).what,
     activityRow(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: null, seconds: 120, outcome: "done", usage: null })).what,
     activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })).what,
-  ]).toEqual([said("[verification] checks passed"), said("[building] checks failed", "failure"), said("[building] agent started"), said("Couldn't run [planning]", "failure")]);
+  ]).toEqual([said("Checks passed on [verification]"), said("Checks failed on [building]", "failure"), said("Agent started [building]"), said("Couldn't run [planning]", "failure")]);
 });
 
 it("should say a reported outcome with its phase", () => {
   expect([inPhase("reported done", "building", "all green"), inPhase("reported plan-gap", "verification", "x".repeat(900))]).toEqual([
-    said("[building] agent finished"),
+    said("Agent finished [building]"),
     said("Found a gap in the plan", "needs"),
   ]);
 });
@@ -55,11 +55,11 @@ it("should say how a stalled agent ended", () => {
     inPhase("agent stalled", "building", "the agent exited with status 1 without reporting an outcome; its log is /x", exit === null ? null : { kind: "agent-stalled", exit });
 
   expect([stalled("failed"), stalled("killed"), stalled("timed-out"), stalled("ended"), stalled(null)]).toEqual([
-    said("[building] agent crashed", "failure"),
-    said("[building] agent was killed", "failure"),
-    said("[building] agent timed out", "failure"),
-    said("[building] agent gave up", "failure"),
-    said("[building] agent gave up", "failure"),
+    said("Agent crashed on [building]", "failure"),
+    said("Agent was killed on [building]", "failure"),
+    said("Agent timed out on [building]", "failure"),
+    said("Agent gave up on [building]", "failure"),
+    said("Agent gave up on [building]", "failure"),
   ]);
 });
 
@@ -105,7 +105,7 @@ it("should say other events in a few words", () => {
     said("You edited the request"),
     said("Branch rebased"),
     said("Too many rounds in [revise]", "needs"),
-    said("[building] checks failed", "failure"),
+    said("Checks failed on [building]", "failure"),
     said("Worktree missing", "failure"),
     said("Pull request closed"),
     said("Comment done"),

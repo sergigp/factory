@@ -98,7 +98,7 @@ it("should show only failures if filtered by failures", async () => {
 
   expect([failures.getAttribute("aria-pressed"), screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")]).toEqual(["true", "false"]);
   expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /checks failed|run failed/.test(text))).toBe(true);
+  expect(texts().every((text) => /Checks failed|Couldn't run/.test(text))).toBe(true);
 });
 
 it("should show only what left a task waiting on you if filtered by needs you", async () => {
@@ -120,7 +120,7 @@ it("should show only history entries if filtered by phase moves", async () => {
 
   expect(texts().length).toBeGreaterThan(0);
   expect(texts().length).toBeLessThan(all.length);
-  expect(texts().some((text) => /checks passed|run failed|agent started/.test(text))).toBe(false);
+  expect(texts().some((text) => /Checks passed|Couldn't run|Agent started/.test(text))).toBe(false);
 });
 
 it("should load earlier activity", async () => {
@@ -277,7 +277,7 @@ it("should show the phase badge before the words of a text row", async () => {
   await screen.findByRole("list", { name: "Activity feed" });
 
   const row = within(feed()[0]!);
-  expect(texts()[0]).toMatch(/#14 Verification checks passed$/);
+  expect(texts()[0]).toMatch(/#14 Checks passed on Verification$/);
   expect(row.getByText("Verification").classList.contains("badge-verification")).toBe(true);
 });
 
