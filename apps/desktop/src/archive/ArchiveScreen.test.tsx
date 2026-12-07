@@ -92,10 +92,10 @@ it("should list each archived task with what it took and cost", async () => {
   const table = within(await screen.findByRole("table", { name: "Archived tasks" }));
   expect(table.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Task", "Outcome", "PR", "Took", "Cost", "Closed"]);
   expect(taskRows()).toEqual([
-    ["#12 Pin todos", "✓ Merged", "PR #41 ↗", "3 h 10 m", "$31.20", "Thu 3 Dec"],
+    ["#12 Pin todos", "✓ Merged", "PR ↗", "3 h 10 m", "$31.20", "Thu 3 Dec"],
     ["#7 Remote sync", "✕ Cancelled", "—", "—", "$0.00", "18 Nov"],
   ]);
-  expect(table.getByRole("link", { name: "PR #41 ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
+  expect(table.getByRole("link", { name: "PR ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
 });
 
 it("should head each group with its count and cost", async () => {
