@@ -34,8 +34,14 @@ pub enum WaitingOn {
 }
 
 impl From<AgentExit> for StallExit {
-    fn from(_exit: AgentExit) -> Self {
-        StallExit::Ended
+    /// A usage-limited session never stalls: it reads as ended.
+    fn from(exit: AgentExit) -> Self {
+        match exit {
+            AgentExit::Failed(Some(_)) => StallExit::Failed,
+            AgentExit::Failed(None) => StallExit::Killed,
+            AgentExit::TimedOut => StallExit::TimedOut,
+            AgentExit::Completed | AgentExit::UsageLimited(_) => StallExit::Ended,
+        }
     }
 }
 

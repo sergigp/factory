@@ -861,6 +861,56 @@ mod tests {
     }
 
     #[test]
+    fn it_should_record_how_a_stalled_agent_exited() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Failed(
+            Some(1),
+        ))]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents, &declared());
+
+        let _ = run(&runner);
+
+        let stalls: Vec<_> = tasks.list().unwrap()[0]
+            .history
+            .iter()
+            .filter(|entry| entry.event == "agent stalled")
+            .map(|entry| entry.details)
+            .collect();
+        assert_eq!(
+            stalls,
+            vec![Some(HistoryDetails::AgentStalled {
+                exit: StallExit::Failed
+            })]
+        );
+    }
+
+    #[test]
+    fn it_should_record_a_timed_out_stall() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+        let advancer = task_advancer(&dir, tasks.clone(), FakeCheckRunner::passing());
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::TimedOut)]));
+        let runner = task_runner(&dir, tasks.clone(), advancer, agents, &declared());
+
+        let _ = run(&runner);
+
+        let stalls: Vec<_> = tasks.list().unwrap()[0]
+            .history
+            .iter()
+            .filter(|entry| entry.event == "agent stalled")
+            .map(|entry| entry.details)
+            .collect();
+        assert_eq!(
+            stalls,
+            vec![Some(HistoryDetails::AgentStalled {
+                exit: StallExit::TimedOut
+            })]
+        );
+    }
+
+    #[test]
     fn it_should_count_a_round_if_the_agent_reports_nothing() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
@@ -889,7 +939,7 @@ mod tests {
                     Some(&timed_out),
                 ),
                 HistoryDetails::AgentStalled {
-                    exit: StallExit::Ended,
+                    exit: StallExit::TimedOut,
                 },
             )
         };
@@ -905,7 +955,7 @@ mod tests {
                     Some(&failed),
                 ),
                 HistoryDetails::AgentStalled {
-                    exit: StallExit::Ended,
+                    exit: StallExit::Failed,
                 },
             )
         };
@@ -1056,7 +1106,7 @@ mod tests {
                     Some(&failed),
                 ),
                 HistoryDetails::AgentStalled {
-                    exit: StallExit::Ended,
+                    exit: StallExit::Failed,
                 },
             )
         };
