@@ -35,6 +35,7 @@ use factory_core::domain::services::task_finder::TaskFinderApi;
 use factory_core::domain::services::task_runner::TaskRunnerApi;
 use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 use factory_core::domain::task::errors::TaskError;
+use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::Clock;
@@ -58,8 +59,6 @@ use run_events::RunEvents;
 
 const AGENT: &str = "agent";
 const HUMAN: &str = "human";
-/// The phases whose pull request the scheduler watches.
-const WATCHED_PHASES: [&str; 2] = ["review", "merging"];
 const ALREADY_RUNNING: &str = "already-running";
 const NOT_FOUND: &str = "not-found";
 const PROJECT_NOT_READY: &str = "project-not-ready";
@@ -332,7 +331,10 @@ impl Scheduler {
         };
         for project in board.projects {
             let watched: Vec<TaskView> = (project.tasks.into_iter())
-                .filter(|task| WATCHED_PHASES.contains(&task.phase.as_str()) && !task.agent_running)
+                .filter(|task| {
+                    Phase::parse(&task.phase).is_some_and(Phase::watches_pull_request)
+                        && !task.agent_running
+                })
                 .collect();
             if watched.is_empty() {
                 continue;
@@ -467,7 +469,9 @@ impl Scheduler {
         let watched: Vec<(TaskKey, String)> = (board.projects.iter())
             .flat_map(|project| {
                 (project.tasks.iter())
-                    .filter(|task| WATCHED_PHASES.contains(&task.phase.as_str()))
+                    .filter(|task| {
+                        Phase::parse(&task.phase).is_some_and(Phase::watches_pull_request)
+                    })
                     .map(|task| (key(&project.name, &task.slug), task.updated_at.clone()))
             })
             .collect();

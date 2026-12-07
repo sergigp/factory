@@ -3,15 +3,21 @@
 //! `{ "error", "code" }` with the status of its code. Outside `/api` is
 //! the web UI's.
 
+mod attachments;
 mod blocking;
+mod comments;
 pub mod dto;
 pub mod error;
 mod events;
 mod extract;
+mod findings;
 pub mod hosts;
 mod log_stream;
+mod logs;
 pub mod origins;
 mod projects;
+mod questions;
+mod reply;
 mod scheduler;
 mod tasks;
 #[cfg(test)]
@@ -111,32 +117,32 @@ pub fn router(
             &format!("{task}/plan"),
             get(tasks::plan).post(tasks::start_planning),
         )
-        .route(&format!("{task}/logs"), get(tasks::logs))
+        .route(&format!("{task}/logs"), get(logs::show))
         .route(&format!("{task}/timeline"), get(tasks::timeline))
         .route(
             &format!("{task}/questions"),
-            get(tasks::questions).post(tasks::ask_question),
+            get(questions::list).post(questions::add),
         )
         .route(
             &format!("{task}/findings"),
-            get(tasks::findings).post(tasks::record_finding),
+            get(findings::list).post(findings::record),
         )
-        .route(&format!("{task}/findings/fixed"), post(tasks::fix_findings))
-        .route(&format!("{task}/comments"), get(tasks::comments))
+        .route(&format!("{task}/findings/fixed"), post(findings::fix))
+        .route(&format!("{task}/comments"), get(comments::list))
         .route(
             &format!("{task}/comments/{{comment}}"),
-            post(tasks::record_comment),
+            post(comments::record),
         )
         .route(&format!("{task}/events"), get(events::stream_of_task))
         .route(&format!("{task}/run"), post(tasks::run))
         .route(&format!("{task}/cancel"), post(tasks::cancel))
         .route(
             &format!("{task}/attachments"),
-            post(tasks::attach).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+            post(attachments::attach).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
         )
         .route(
             &format!("{task}/attachments/{{name}}"),
-            get(tasks::attachment).delete(tasks::detach),
+            get(attachments::show).delete(attachments::detach),
         )
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)

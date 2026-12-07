@@ -22,6 +22,8 @@ mod tests {
     use crate::cli::test_support::{SLUG, client, now, slug, task_in, task_repository};
     use factory_core::domain::review_comment::comment_author::CommentAuthor;
     use factory_core::domain::review_comment::comment_id::CommentId;
+    use factory_core::domain::review_comment::comment_outcome::CommentOutcome;
+    use factory_core::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
     use factory_core::domain::review_comment::review_comment::ReviewComment;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
@@ -65,12 +67,21 @@ mod tests {
             follow_up: None,
             reply: None,
         };
+        let stored = handed("r12").answered(CommentOutcome {
+            kind: CommentOutcomeKind::Done,
+            note: "renamed".to_string(),
+            finding: None,
+            question: None,
+            follow_up: None,
+            reply: None,
+            at: now(),
+        });
         assert_eq!(
             (
                 response.map(|view| view.outcome),
-                comments.list(&slug()).unwrap().len()
+                comments.list(&slug()).unwrap()
             ),
-            (Ok(Some(outcome)), 1)
+            (Ok(Some(outcome)), vec![stored])
         );
     }
 

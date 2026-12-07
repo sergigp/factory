@@ -2512,7 +2512,7 @@ fn it_should_fail_to_run_a_task_no_agent_works_on() {
 }
 
 #[test]
-fn it_should_answer_project_not_ready_with_409() {
+fn it_should_fail_to_plan_if_project_not_ready() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[some_task()]);
