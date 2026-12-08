@@ -2,9 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::task::task_slug::TaskSlug;
 
-/// The one library of playbooks, shared by every project, in the factory's
-/// home. No project may take its name.
-pub const PLAYBOOKS_DIR: &str = "playbooks";
+pub use crate::domain::project::project::PLAYBOOKS_DIR;
 
 /// How the factory lays out a project's files on disk.
 pub trait FactoryLayout: Send + Sync {

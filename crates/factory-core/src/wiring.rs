@@ -210,7 +210,8 @@ impl Services {
             Arc::new(FileCommentRepository::new(paths.clone()));
         let session_logs: Arc<dyn SessionLogRepository> =
             Arc::new(ClaudeSessionLogRepository::new(paths.clone()));
-        let plans: Arc<dyn PlanRepository> = Arc::new(FilePlanRepository::new(configs.clone()));
+        let plans: Arc<dyn PlanRepository> =
+            Arc::new(FilePlanRepository::new(configs.clone(), paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
@@ -469,6 +470,7 @@ impl Wiring for MachineWiring {
             .find()
             .ok()
             .flatten()
+            .filter(|config| config.ensure_project(paths.root(), paths.home()).is_ok())
             .map(|config| config.agent)
             .unwrap_or_default();
         Ports {
@@ -621,9 +623,10 @@ pub fn task_lister(paths: FactoryPaths, clock: Arc<dyn Clock>) -> TaskLister {
         Arc::new(FileTaskRepository::new(paths.clone())),
         Arc::new(FileQuestionRepository::new(paths.clone())),
         Arc::new(FileFindingRepository::new(paths.clone())),
-        Arc::new(FilePlanRepository::new(Arc::new(
-            TomlConfigRepository::new(paths.clone()),
-        ))),
+        Arc::new(FilePlanRepository::new(
+            Arc::new(TomlConfigRepository::new(paths.clone())),
+            paths.clone(),
+        )),
         Arc::new(FileAttachmentRepository::new(paths.clone())),
         Arc::new(TaskLocks::new(paths)),
         clock,
@@ -640,9 +643,15 @@ pub(crate) fn project_name(paths: &FactoryPaths) -> String {
         .into_owned()
 }
 
-/// Applies the worktrees directory the project configured, if any.
+/// Applies the worktrees directory the project configured, if any. Fails
+/// if the paths are no project's, or the configuration in its home is
+/// another repository's.
 fn locate(paths: FactoryPaths) -> anyhow::Result<FactoryPaths> {
+    Project::ensure_home(paths.home())?;
     let config = TomlConfigRepository::new(paths.clone()).find()?;
+    if let Some(config) = &config {
+        config.ensure_belongs_to(paths.root(), paths.home())?;
+    }
     Ok(match config.and_then(|config| config.worktrees_dir) {
         Some(configured) => paths.with_worktrees_dir(&configured)?,
         None => paths,

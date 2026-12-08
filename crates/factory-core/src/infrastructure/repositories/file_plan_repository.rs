@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::plan_file::PlanFile;
 use crate::domain::task::task::Task;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
+use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::text_files;
 
 pub trait PlanRepository: Send + Sync {
@@ -22,11 +24,12 @@ pub trait PlanRepository: Send + Sync {
 /// link: this is the one place that rule is kept.
 pub struct FilePlanRepository {
     configs: Arc<dyn ConfigRepository>,
+    paths: FactoryPaths,
 }
 
 impl FilePlanRepository {
-    pub fn new(configs: Arc<dyn ConfigRepository>) -> Self {
-        Self { configs }
+    pub fn new(configs: Arc<dyn ConfigRepository>, paths: FactoryPaths) -> Self {
+        Self { configs, paths }
     }
 }
 
@@ -61,10 +64,18 @@ impl PlanRepository for FilePlanRepository {
 impl FilePlanRepository {
     /// The task's worktree and its plan folder in it, while the task has a
     /// worktree and the project says where its plans go. A configuration
-    /// that cannot be read names no plan folder.
+    /// that cannot be read, or is no project's, names no plan folder.
     fn plan_folder(&self, task: &Task) -> Option<(PathBuf, PathBuf)> {
         let worktree = Path::new(task.worktree_path.as_deref()?);
-        let plan = self.configs.find().ok().flatten()?.plan_path(&task.slug)?;
+        let plan = self.project_config()?.plan_path(&task.slug)?;
         Some((worktree.to_path_buf(), worktree.join(plan)))
+    }
+
+    fn project_config(&self) -> Option<FactoryConfig> {
+        self.configs.find().ok().flatten().filter(|config| {
+            config
+                .ensure_project(self.paths.root(), self.paths.home())
+                .is_ok()
+        })
     }
 }

@@ -47,8 +47,8 @@ pub trait PullRequestRepository: Send + Sync {
         slug: &TaskSlug,
         bots: &[String],
     ) -> anyhow::Result<Option<PullRequestReview>>;
-    /// The first merge method the repository allows, in `MergeMethod::PREFERRED` order.
-    fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>>;
+    /// Every merge method the repository allows, in `MergeMethod::PREFERRED` order.
+    fn find_merge_methods(&self) -> anyhow::Result<Vec<MergeMethod>>;
     /// `gh pr merge <url> --<method> --match-head-commit <head>`.
     fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()>;
     /// Creates the label if missing (`gh label create --force`), adds it,
@@ -263,7 +263,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
         }))
     }
 
-    fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>> {
+    fn find_merge_methods(&self) -> anyhow::Result<Vec<MergeMethod>> {
         let args = [
             "repo",
             "view",
@@ -273,11 +273,12 @@ impl PullRequestRepository for GithubPullRequestRepository {
         let allowed: MergeMethodsRow = parse(&self.gh(&args)?, "gh repo view")?;
         Ok(MergeMethod::PREFERRED
             .into_iter()
-            .find(|method| match method {
+            .filter(|method| match method {
                 MergeMethod::Squash => allowed.squash_merge_allowed,
                 MergeMethod::Merge => allowed.merge_commit_allowed,
                 MergeMethod::Rebase => allowed.rebase_merge_allowed,
-            }))
+            })
+            .collect())
     }
 
     fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()> {
@@ -908,8 +909,8 @@ impl PullRequestRepository for FakePullRequestRepository {
             .map(|(_, review)| review.clone()))
     }
 
-    fn find_merge_method(&self) -> anyhow::Result<Option<MergeMethod>> {
-        Ok(self.merge_method)
+    fn find_merge_methods(&self) -> anyhow::Result<Vec<MergeMethod>> {
+        Ok(self.merge_method.into_iter().collect())
     }
 
     fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()> {
@@ -1457,7 +1458,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
     }
 
     #[test]
-    fn it_should_find_the_first_merge_method_the_repository_allows() {
+    fn it_should_find_every_merge_method_the_repository_allows() {
         let dir = TestFactoryDir::new();
         let allowing = |squash: bool, merge: bool| {
             repository(
@@ -1467,7 +1468,7 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
 echo '{{"squashMergeAllowed":{squash},"mergeCommitAllowed":{merge},"rebaseMergeAllowed":true}}'"#
                 ),
             )
-            .find_merge_method()
+            .find_merge_methods()
             .unwrap()
         };
 
@@ -1478,9 +1479,9 @@ echo '{{"squashMergeAllowed":{squash},"mergeCommitAllowed":{merge},"rebaseMergeA
                 allowing(false, false)
             ],
             [
-                Some(MergeMethod::Squash),
-                Some(MergeMethod::Merge),
-                Some(MergeMethod::Rebase)
+                vec![MergeMethod::Squash, MergeMethod::Merge, MergeMethod::Rebase],
+                vec![MergeMethod::Merge, MergeMethod::Rebase],
+                vec![MergeMethod::Rebase]
             ]
         );
     }

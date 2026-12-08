@@ -391,9 +391,10 @@ pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
         task_repository(dir, tasks),
         Arc::new(FileQuestionRepository::new(dir.paths())),
         Arc::new(FileFindingRepository::new(dir.paths())),
-        Arc::new(FilePlanRepository::new(Arc::new(
-            TomlConfigRepository::new(dir.paths()),
-        ))),
+        Arc::new(FilePlanRepository::new(
+            Arc::new(TomlConfigRepository::new(dir.paths())),
+            dir.paths(),
+        )),
         Arc::new(FileAttachmentRepository::new(dir.paths())),
         Arc::new(TaskLocks::new(dir.paths())),
         clock(),

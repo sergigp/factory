@@ -301,10 +301,10 @@ impl PullRequestWatcher {
     fn merge_method(&self, config: &FactoryConfig) -> Result<MergeMethod, TaskError> {
         match config.merging.method {
             Some(method) => Ok(method),
-            None => Ok(self
-                .pull_requests
-                .find_merge_method()?
-                .unwrap_or(MergeMethod::Squash)),
+            None => {
+                let allowed = self.pull_requests.find_merge_methods()?;
+                Ok(MergeMethod::preferred(&allowed).unwrap_or(MergeMethod::Squash))
+            }
         }
     }
 }
