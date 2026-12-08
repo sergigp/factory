@@ -265,14 +265,14 @@ export function seedProjects(now: Date): FakeProject[] {
       },
     ), ["planning", 360, 1.4], ["building", 1140, 6.2], ["verification", 1800, 3.1], ["publishing", 480, 0.75]),
     worked(seeded(
-      { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", branch: "todo-reminders", updated_at: today(40) },
+      { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", kept_branch: "todo-reminders", updated_at: today(40) },
       { history: [entry(days(1), "created", "backlog", "backlog"), entry(today(40), "cancelled", "planning", "cancelled")] },
     ), ["planning", 100, 0.5]),
     worked(closed("add-done-command", "Add a done command.", days(3)), ["planning", 420, 2], ["building", 1900, 7.5], ["verification", 600, 2.2], ["publishing", 180, 0.8]),
     worked(closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)), ["planning", 300, 1.4], ["building", 1100, 4.2]),
     worked(closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)), ["building", 120, 1.1], ["publishing", 60, 0.5]),
-    worked(seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }), ["planning", 720, 1.1]),
-    worked(seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }), ["planning", 700, 3], ["building", 2100, 9]),
+    worked(seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", kept_branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }), ["planning", 720, 1.1]),
+    worked(seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", kept_branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }), ["planning", 700, 3], ["building", 2100, 9]),
     // Older tasks, which only the Archive lists: this week, last week and earlier months.
     worked(merged("export-to-markdown", "Export the todos as a markdown checklist.", "https://github.com/sample/todo-cli/pull/38", days(1)), ["planning", 600, 2.4], ["building", 3000, 12.6], ["verification", 900, 3.1], ["publishing", 240, 1.2], ["revise", 180, 0.9]),
     worked(cancelledAt("sync-with-calendar", "Show due todos in the system calendar.", days(2)), ["planning", 2400, 6.3]),

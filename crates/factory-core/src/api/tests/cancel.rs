@@ -141,6 +141,57 @@ fn it_should_record_no_problem_if_a_refused_cancel_stopped_no_agent() {
     );
 }
 
+#[test]
+fn it_should_say_the_branch_a_cancel_kept() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let command = Command::Cancel {
+        task: task(),
+        force: false,
+    };
+    let expected = Task {
+        phase: Phase::Cancelled,
+        ..after(
+            task_in(Phase::Building),
+            "cancelled",
+            Phase::Building,
+            Phase::Cancelled,
+            None,
+        )
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            kept_branch: Some(SLUG.to_string()),
+            worktree: None,
+            branch: None,
+            ..TaskView::from(expected)
+        }))
+    );
+}
+
+#[test]
+fn it_should_keep_no_branch_if_cancelled_in_the_backlog() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[some_task()]);
+    let command = Command::Cancel {
+        task: task(),
+        force: false,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        TaskView::try_from(response.unwrap()).unwrap().kept_branch,
+        None
+    );
+}
+
 /// A factory whose task's worktree has 3 uncommitted files.
 fn with_uncommitted_work(dir: &TestFactoryDir) -> Ports {
     Ports {

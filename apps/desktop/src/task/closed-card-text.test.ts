@@ -53,8 +53,8 @@ function aClosed(event: string, note?: string): TaskDetail {
   return aDetail(aTask({ phase: "closed", updated_at: ENDED }), { at: ENDED, event, from: "merging", to: "closed", note });
 }
 
-function aCancelled(branch: string | undefined): TaskDetail {
-  return aDetail(aTask({ phase: "cancelled", branch, updated_at: ENDED }), { at: ENDED, event: "cancelled", from: "building", to: "cancelled" });
+function aCancelled(kept_branch: string | undefined): TaskDetail {
+  return aDetail(aTask({ phase: "cancelled", kept_branch, updated_at: ENDED }), { at: ENDED, event: "cancelled", from: "building", to: "cancelled" });
 }
 
 function aDetail(task: TaskDetail["task"], ending: HistoryEntry): TaskDetail {

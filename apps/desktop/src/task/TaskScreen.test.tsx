@@ -499,7 +499,7 @@ it("should show a cancelled task's outcome", async () => {
   onTheDay(
     6,
     aFakeTask(
-      { slug: "pin-todos", description: PINS, phase: "cancelled", branch: "pin-todos", updated_at: at(6, 10) },
+      { slug: "pin-todos", description: PINS, phase: "cancelled", kept_branch: "pin-todos", updated_at: at(6, 10) },
       { history: [entry(at(6, 9), "created", "backlog", "backlog"), entry(at(6, 10), "cancelled", "building", "cancelled")] },
     ),
   );
@@ -509,6 +509,24 @@ it("should show a cancelled task's outcome", async () => {
 
   const card = outcome();
   expect([within(card).queryByText("✕ Cancelled") !== null, within(card).queryByText("by you · 6 Dec · branch kept") !== null, within(card).queryByRole("link")]).toEqual([true, true, null]);
+});
+
+it("should say branch kept for a task cancelled at work", async () => {
+  onTheDay(6, aCancelledTask({ kept_branch: "pin-todos" }, "building"));
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  expect(within(outcome()).queryByText("by you · 6 Dec · branch kept")).not.toBeNull();
+});
+
+it("should not say branch kept for a task cancelled in the backlog", async () => {
+  onTheDay(6, aCancelledTask({}, "backlog"));
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  expect([within(outcome()).queryByText("by you · 6 Dec") !== null, within(outcome()).queryByText(/branch kept/)]).toEqual([true, null]);
 });
 
 it("should open the pull request from the closed card", async () => {
@@ -1044,6 +1062,13 @@ function at(day: number, hours: number, minutes = 0): string {
 }
 
 /** A task squashed into main on 7 December at 16:30, its plan read from the archive. */
+function aCancelledTask(kept: { kept_branch?: string }, from: "backlog" | "building"): FakeTask {
+  return aFakeTask(
+    { slug: "pin-todos", description: PINS, phase: "cancelled", updated_at: at(6, 10), ...kept },
+    { history: [entry(at(6, 9), "created", "backlog", "backlog"), entry(at(6, 10), "cancelled", from, "cancelled")] },
+  );
+}
+
 function aMergedTask(extra: Partial<Omit<FakeTask, "task">> = {}): FakeTask {
   return aFakeTask(
     { slug: "pin-todos", description: PINS, phase: "closed", plan: "openspec/changes/pin-todos", pull_request_url: "https://github.com/sample/todo-cli/pull/31", updated_at: at(7, 16, 30) },

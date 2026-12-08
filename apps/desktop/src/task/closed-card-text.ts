@@ -41,7 +41,7 @@ export function closedOutcome(detail: TaskDetail, source: PlanSource | undefined
   const ending = endEntry(history, task.phase);
   const at = ending?.at ?? task.updated_at;
   if (task.phase === "cancelled") {
-    const kept = task.branch ? " · branch kept" : "";
+    const kept = task.kept_branch ? " · branch kept" : "";
     return { kind: "cancelled", title: "✕ Cancelled", line: `by you · ${shortDate(at)}${kept}` };
   }
   const when = `${shortDate(at)} ${timeOfDay(at)}`;

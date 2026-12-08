@@ -166,7 +166,9 @@ impl Task {
     /// The task's branch, kept by its cancel: Some(slug) when its closing
     /// entry moved it to cancelled from a phase that has a worktree.
     pub fn kept_branch(&self) -> Option<String> {
-        None
+        self.closing_entry()
+            .filter(|entry| entry.to == Phase::Cancelled && entry.from.has_worktree())
+            .map(|_| self.slug.to_string())
     }
 
     /// Cancelled; PullRequestClosed when the closing entry is `pull request
