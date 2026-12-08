@@ -165,8 +165,6 @@ export interface Task {
   current_log?: string;
   /** What its agents cost, in dollars; absent without recorded usage and from older servers. */
   readonly cost_usd?: number;
-  /** Seconds its agents spent on it; absent without recorded usage and from older servers. */
-  readonly agent_seconds?: number;
   /** Closed or cancelled before the last 3 days; absent from older servers. */
   archived?: boolean;
 }

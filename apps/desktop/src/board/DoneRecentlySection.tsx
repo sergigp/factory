@@ -20,7 +20,6 @@ export function DoneRecentlySection({ tasks }: { tasks: readonly Task[] }) {
             key={task.slug}
             phase={task.phase}
             title={<TaskTitle task={task} />}
-            agentSeconds={task.agent_seconds}
             costUsd={task.cost_usd}
             outcome={doneOutcome(task)}
             endedAt={task.updated_at}

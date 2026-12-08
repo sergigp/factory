@@ -23,19 +23,19 @@ it("should list each archived task with what it took and cost", async () => {
   const list = within(await archiveList());
   expect(list.queryByRole("columnheader")).toBeNull();
   expect(taskRows()).toEqual([
-    ["Closed", "#12 Pin todos", "3 h 10 m", "$31.20", "✓ Merged on Dec 3rd at 12:00", "PR ↗"],
-    ["Cancelled", "#7 Remote sync", "", "", "✕ Cancelled on Nov 18th at 12:00", ""],
+    ["Closed", "#12 Pin todos", "$31.20", "✓ Merged on Dec 3rd at 12:00", "PR ↗"],
+    ["Cancelled", "#7 Remote sync", "", "✕ Cancelled on Nov 18th at 12:00", ""],
   ]);
   expect(list.getByRole("link", { name: "PR ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
 });
 
-it("should name the agent time and the cost of a row under the pointer", async () => {
+it("should name the cost of a row under the pointer and leave its agent time out", async () => {
   onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 3), cost_usd: 31.2, agent_seconds: 11400 }));
 
   await openArchive();
 
   const list = within(await archiveList());
-  expect([list.getByText("3 h 10 m").title, list.getByText("$31.20").title]).toEqual(["Agent time", "Cost"]);
+  expect([list.getByText("$31.20").title, list.queryByText("3 h 10 m")]).toEqual(["Cost", null]);
 });
 
 it("should head each group with its count and cost", async () => {
@@ -219,7 +219,7 @@ it("should filter the archive by outcome", async () => {
 
   await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
 
-  await waitFor(() => expect(taskRows().map((cells) => cells[4])).toEqual(["✕ Cancelled on Nov 18th at 12:00", "✕ Cancelled on Oct 1st at 12:00"]));
+  await waitFor(() => expect(taskRows().map((cells) => cells[3])).toEqual(["✕ Cancelled on Nov 18th at 12:00", "✕ Cancelled on Oct 1st at 12:00"]));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ outcome: "cancelled" })]);
   expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 5", "Merged 2", "Cancelled 2"]);
   expect(chips.getByRole("button", { name: /^Cancelled/ })).toHaveAttribute("aria-pressed", "true");
@@ -236,7 +236,7 @@ it("should sort the archive by cost and by agent time", async () => {
   await archiveList();
   const sort = screen.getByRole("combobox", { name: "Sort" });
   expect(within(sort).getAllByRole("option").map((option) => option.textContent)).toEqual(["Newest first", "Most expensive", "Longest"]);
-  const costs = () => taskRows().map((cells) => cells[3]);
+  const costs = () => taskRows().map((cells) => cells[2]);
 
   await user.selectOptions(sort, "Most expensive");
 
@@ -246,7 +246,7 @@ it("should sort the archive by cost and by agent time", async () => {
 
   await user.selectOptions(sort, "Longest");
 
-  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[2])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 30 m"]));
+  await waitFor(() => expect(costs().slice(0, 3)).toEqual(["$58.00", "$46.00", "$48.00"]));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ sort: "longest" })]);
 
   await user.selectOptions(sort, "Newest first");
@@ -423,7 +423,7 @@ function archiveList(): Promise<HTMLElement> {
   return screen.findByRole("region", { name: "Archived tasks" });
 }
 
-/** The text of each column of each task row: phase, title, agent time, cost, how it ended, pull request. */
+/** The text of each column of each task row: phase, title, cost, how it ended, pull request. */
 function taskRows(): string[][] {
   const list = screen.queryByRole("region", { name: "Archived tasks" });
   if (list === null) {

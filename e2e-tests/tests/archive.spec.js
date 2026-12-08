@@ -38,14 +38,12 @@ test('an archived task leaves the board and opens read-only from the archive', a
   await expect(notStarted.getByRole('button', { name: /Sync todos with a remote server/ })).toBeVisible()
 })
 
-test('an archived task shows what its agents spent and took', async ({ page, factory }) => {
+test('an archived task shows what its agents spent', async ({ page, factory }) => {
   factory.scriptAgent({ planning: ['tools-and-hold'] })
   factory.cli('add', 'Add due dates', '--slug', 'add-due-dates')
   factory.cli('plan', 'add-due-dates')
   await page.goto('/')
   await expect(page.getByRole('list', { name: 'Live tail' })).toBeVisible()
-  // Agent time is counted in whole seconds: the session must last one.
-  await page.waitForTimeout(1100)
   factory.release('planning')
   await expect.poll(() => factory.status('add-due-dates').phase).toBe('ready-to-build')
   factory.cli('cancel', 'add-due-dates')
@@ -57,7 +55,6 @@ test('an archived task shows what its agents spent and took', async ({ page, fac
   const list = page.getByRole('region', { name: 'Archived tasks' })
   const row = list.getByRole('listitem').filter({ hasText: 'Add due dates' })
   await expect(row.getByTitle('Cost')).toHaveText('$1.50')
-  await expect(row.getByTitle('Agent time')).toHaveText('<1 m')
   await expect(list.getByRole('heading')).toHaveText(/· 1 task · \$2$/)
   const aside = page.getByRole('complementary', { name: 'Archive summary' })
   await expect(aside.getByRole('listitem').filter({ hasText: 'spent' })).toHaveText('$2 spent')

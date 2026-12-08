@@ -49,7 +49,6 @@ export function ArchiveScreen({ projects, project, onProject }: { projects: Proj
       key={task.slug}
       phase={task.outcome === "cancelled" ? "cancelled" : "closed"}
       title={<ArchivedTitle task={task} onOpen={() => app.go({ name: "task", slug: task.slug, from: "archive" })} />}
-      agentSeconds={task.agent_seconds}
       costUsd={task.cost_usd}
       outcome={task.outcome}
       endedAt={task.closed_at}

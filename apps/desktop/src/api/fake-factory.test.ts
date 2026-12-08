@@ -31,7 +31,7 @@ it("should hold only the board it is given", async () => {
       name: "todo-cli",
       repository: "~/dev/personal/todo-cli",
       readiness: { ready: true, missing: [] },
-      tasks: [{ ...aTask({ slug: "pin-todos" }), plan_gap: undefined, current_log: undefined, archived: false, comments_waiting: 0, cost_usd: 0, agent_seconds: 0 }],
+      tasks: [{ ...aTask({ slug: "pin-todos" }), plan_gap: undefined, current_log: undefined, archived: false, comments_waiting: 0, cost_usd: 0 }],
       error: undefined,
     },
   ]);

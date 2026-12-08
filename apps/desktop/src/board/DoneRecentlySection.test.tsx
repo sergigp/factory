@@ -81,13 +81,13 @@ it("should leave out tasks closed before the last three days", async () => {
   expect(project.tasks.filter((task) => task.phase === "closed" || task.phase === "cancelled")).toHaveLength(2);
 });
 
-it("should show the agent time and cost of a task done recently, as the archive does", async () => {
+it("should show the cost of a task done recently, as the archive does", async () => {
   seed(anArchivedFakeTask({ slug: "add-done-command", closed_at: minutesAgo(30) }, [aPaidSession("building", 4, 1500)]));
   renderInApp(<DoneRecentlySection tasks={await doneRecently()} />);
 
   const row = within(screen.getAllByRole("listitem")[0]!);
 
-  expect([row.getByTitle("Agent time").textContent, row.getByTitle("Cost").textContent]).toEqual(["25 m", "$4.00"]);
+  expect([row.getByTitle("Cost").textContent, row.queryByText("25 m")]).toEqual(["$4.00", null]);
 });
 
 const PIN = "Pin a todo to the top of the list.";

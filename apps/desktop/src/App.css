@@ -1047,13 +1047,13 @@ textarea.input {
 
 /* Done recently and the Archive: one grid, so every row's columns line up
    while each column is only as wide as its widest cell. The title sits right
-   after the phase label; the agent time, cost, how it ended and the pull
-   request are on the right. In the Archive the grid is the card, and each
+   after the phase label; the cost, how it ended and the pull request are on
+   the right. In the Archive the grid is the card, and each
    group and its rows take its columns. */
 .card.rows.done-rows,
 .card.done-groups {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: max-content minmax(0, 1fr) auto auto auto;
 }
 
 .card.done-groups {
@@ -1104,15 +1104,6 @@ textarea.input {
 
 .done-group-heading strong {
   color: var(--text);
-}
-
-.row .row-took {
-  flex: none;
-  font-size: var(--font-size-s);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
 }
 
 .done-rows .phase-column,
