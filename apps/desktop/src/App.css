@@ -681,7 +681,8 @@ textarea.input {
 }
 
 /* The board's phase label: no dot, as wide as its text. */
-.board .badge.badge-phase {
+.board .badge.badge-phase,
+.done-rows .badge.badge-phase {
   height: 20px;
   padding: 0 var(--space-2);
   font-weight: var(--weight-medium);
@@ -689,7 +690,8 @@ textarea.input {
   white-space: nowrap;
 }
 
-.board .badge.badge-phase::before {
+.board .badge.badge-phase::before,
+.done-rows .badge.badge-phase::before {
   content: none;
 }
 
@@ -1043,19 +1045,65 @@ textarea.input {
   white-space: nowrap;
 }
 
-/* Done today: one grid, so every row's columns line up while each column is
-   only as wide as its widest cell. The title sits right after the phase label,
-   and the cost, how it ended and the pull request are on the right. */
-.card.rows.done-rows {
+/* Done recently and the Archive: one grid, so every row's columns line up
+   while each column is only as wide as its widest cell. The title sits right
+   after the phase label; the cost, how it ended and the pull request are on
+   the right. In the Archive the grid is the card, and each
+   group and its rows take its columns. */
+.card.rows.done-rows,
+.card.done-groups {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) auto auto auto;
 }
 
-.card.rows.done-rows > .row {
+.card.done-groups {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.done-group,
+.done-groups .done-rows {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.done-groups .done-rows {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.done-rows > .row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   gap: var(--space-3);
+}
+
+.done-groups .done-rows > .row {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.done-groups .done-group:last-child .done-rows > .row:last-child {
+  border-bottom: 0;
+}
+
+.done-group-heading {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-5) var(--space-4) var(--space-3);
+  font-size: var(--font-size-m);
+  font-weight: var(--weight-regular);
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.done-group-heading strong {
+  color: var(--text);
 }
 
 .done-rows .phase-column,
@@ -2522,96 +2570,11 @@ textarea.input {
   }
 }
 
-/* Design library: search field, grouped table, outcome badge, stat tiles and cost bar */
+/* Design library: search field, outcome, stat tiles and cost bar */
 
 .input.search-field {
   flex: 1 1 240px;
   max-width: 360px;
-}
-
-.card.grouped-table {
-  flex: none;
-  gap: 0;
-  padding: 0;
-  overflow-x: auto;
-}
-
-.grouped-table table {
-  width: 100%;
-  /* Narrower than this, the table scrolls instead of squeezing the title away. */
-  min-width: 800px;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-
-.grouped-table th,
-.grouped-table td {
-  padding: var(--space-3) var(--space-4);
-  text-align: left;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.grouped-table td:first-child {
-  font-weight: var(--weight-medium);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* The narrow column of the "›". */
-.grouped-table thead th:last-child,
-.grouped-table td:last-child {
-  padding-right: var(--space-3);
-  padding-left: 0;
-}
-
-.grouped-table tr.openable {
-  cursor: pointer;
-}
-
-.grouped-table tr.openable:hover {
-  background: var(--ground);
-}
-
-.grouped-table tr.openable:focus-visible {
-  outline-offset: -2px;
-}
-
-.grouped-table tr.openable:hover td:last-child::after {
-  content: "›";
-  color: var(--text-muted);
-}
-
-.grouped-table tr.muted-row td:first-child {
-  color: var(--text-muted);
-}
-
-.grouped-table thead th {
-  font-size: var(--font-size-xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.grouped-table th.end,
-.grouped-table td.end {
-  text-align: right;
-}
-
-.grouped-table .group-row th {
-  padding-top: var(--space-5);
-  font-weight: var(--weight-regular);
-  color: var(--text-muted);
-  background: var(--surface-sunken);
-}
-
-.grouped-table .group-row strong {
-  color: var(--text);
-}
-
-.grouped-table tbody:last-child tr:last-child td {
-  border-bottom: 0;
 }
 
 .outcome {
@@ -2728,6 +2691,22 @@ textarea.input {
   gap: var(--space-2);
   margin-left: auto;
   font-size: var(--font-size-s);
+}
+
+/* A select with the button's look, and a chevron of its own. */
+.button.select {
+  padding-right: var(--space-6);
+  font-weight: var(--weight-regular);
+  cursor: pointer;
+  appearance: none;
+}
+
+/* After the hover's `background`, which would drop the chevron. */
+.button.select,
+.button.select:hover:not(:disabled) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-2) center;
 }
 
 .archive-aside {

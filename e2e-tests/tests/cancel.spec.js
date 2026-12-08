@@ -1,7 +1,7 @@
 import { test, expect } from '../helpers/fixtures.js'
 
 // A task can be cancelled at any moment, also while its agent is at work:
-// the agent is stopped first, and the task ends up in Done today.
+// the agent is stopped first, and the task ends up in Done recently.
 
 test('a task whose agent is at work is cancelled from its screen and shows in Closed', async ({ page, factory }) => {
   factory.scriptAgent({ planning: ['hold'] })
@@ -19,7 +19,7 @@ test('a task whose agent is at work is cancelled from its screen and shows in Cl
 
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('status').filter({ hasText: 'Cancelled. The branch add-due-dates is kept.' })).toBeVisible()
-  const done = page.getByRole('region', { name: 'Done today' }).getByRole('listitem')
+  const done = page.getByRole('region', { name: 'Done recently' }).getByRole('listitem')
   await expect(done.getByRole('button', { name: 'Add due dates' })).toBeVisible()
   await expect(done.getByText('Cancelled', { exact: true })).toBeVisible()
   await expect(done.getByText(/^✕ Cancelled at \d\d:\d\d$/)).toBeVisible()

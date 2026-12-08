@@ -25,7 +25,7 @@ test('a review comment sends the pull request to revise and it merges after', as
   factory.passCi('add-due-dates')
 
   // The revise agent answers the comment, and the pull request merges alone.
-  const closed = page.getByRole('region', { name: 'Done today' })
+  const closed = page.getByRole('region', { name: 'Done recently' })
   await expect(closed.getByRole('button', { name: 'Add due dates' })).toBeVisible({ timeout: 30_000 })
   expect(factory.pullRequest('add-due-dates')).toMatchObject({ state: 'MERGED' })
   await closed.getByRole('button', { name: 'Add due dates' }).click()

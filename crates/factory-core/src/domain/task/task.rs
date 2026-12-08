@@ -38,6 +38,9 @@ use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
+/// Days an ended task stays on the board, today included, before the archive takes it.
+pub const BOARD_DAYS: i64 = 3;
+
 pub(crate) const GATE_FAILED: &str = "gate failed";
 pub(crate) const AGENT_STARTED: &str = "agent started";
 pub(crate) const REPORTED_PREFIX: &str = "reported ";
@@ -170,9 +173,10 @@ impl Task {
         })
     }
 
-    /// Ended before `start_of_today`.
+    /// Ended before the board's days: before `start_of_today` - (BOARD_DAYS - 1) days.
     pub fn is_archived(&self, start_of_today: DateTime<Utc>) -> bool {
-        self.ended_at().is_some_and(|ended| ended < start_of_today)
+        let board_start = start_of_today - chrono::Duration::days(BOARD_DAYS - 1);
+        self.ended_at().is_some_and(|ended| ended < board_start)
     }
 
     /// Not a move. Adds a session to its phase; a task with no usage yet
@@ -1126,14 +1130,15 @@ mod tests {
     }
 
     #[test]
-    fn it_should_archive_a_task_ended_before_today_only() {
+    fn it_should_archive_a_task_ended_before_the_last_three_days_only() {
         let start = now();
         let archived = |at| ended("closed", Phase::Closed, at).is_archived(start);
+        let board_start = start - chrono::Duration::days(2);
 
         assert_eq!(
             [
-                archived(start - chrono::Duration::seconds(1)),
-                archived(start),
+                archived(board_start - chrono::Duration::seconds(1)),
+                archived(board_start),
                 archived(start + chrono::Duration::hours(3)),
             ],
             [true, false, false]

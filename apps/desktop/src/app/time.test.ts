@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { startNewFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
 import { withFactory } from "../test-support/render-with-factory";
-import { addedAgo, ago, clock, dayHeading, elapsed, shortDate, timeInPhase, timeOfDay, untilText, useNow, weekdayTime } from "./time";
+import { addedAgo, ago, clock, dayHeading, elapsed, endedDay, shortDate, timeInPhase, timeOfDay, untilText, useNow, weekdayTime } from "./time";
 
 const NOW = new Date(2026, 11, 2, 12, 0);
 
@@ -122,3 +122,19 @@ it("should say how long until a reset", () => {
 function minutesBefore(now: Date, minutes: number): string {
   return new Date(now.getTime() - minutes * 60_000).toISOString();
 }
+
+it("should say the day something ended as today, yesterday or on its ordinal date", () => {
+  const now = new Date(2026, 11, 8, 12, 0);
+  const on = (month: number, day: number, year = 2026) => new Date(year, month, day, 10, 0).toISOString();
+
+  expect([on(11, 8), on(11, 7), on(11, 1), on(11, 2), on(11, 3), on(10, 11), on(10, 22), on(10, 4, 2025)].map((iso) => endedDay(iso, now))).toEqual([
+    "today",
+    "yesterday",
+    "on Dec 1st",
+    "on Dec 2nd",
+    "on Dec 3rd",
+    "on Nov 11th",
+    "on Nov 22nd",
+    "on Nov 4th, 2025",
+  ]);
+});

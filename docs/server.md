@@ -73,7 +73,7 @@ JSON over HTTP, under `/api/v1` (left out below), so the web UI can have `/`. Th
 - `GET /projects/{p}/config`: the project's config.
 - `GET /tasks?waiting=true`: the tasks of every project (`list --all [--waiting]`).
 - `GET /projects/{p}/tasks`, `POST /projects/{p}/tasks` `{description, slug?}`: list a project's tasks (archived ones left out); add one.
-- `GET /projects/{p}/archive`, `GET /projects/{p}/archive/stats`: the tasks closed or cancelled before today, searched, filtered, sorted and paged; the last 30 days' totals.
+- `GET /projects/{p}/archive`, `GET /projects/{p}/archive/stats`: the tasks closed or cancelled before the last 3 days, searched, filtered, sorted and paged; the last 30 days' totals.
 - `GET /projects/{p}/activity?before=&limit=`: the timeline entries of every task of the project, newest first, paged.
 - `GET …`, `DELETE …`: a task's status; remove its record.
 - `GET …/history`, `GET …/timeline`: its history; its timeline (history, agent sessions, failed runs and gate rounds).

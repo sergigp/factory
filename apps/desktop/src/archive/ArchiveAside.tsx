@@ -5,7 +5,7 @@ import { StatTile } from "../ui/StatTile";
 import { tookText, wholeDollars } from "./archive-text";
 import { costShares } from "./cost-shares";
 
-/** "Last 30 days" tiles, "Where the money went" and "How it works". */
+/** "Last 30 days" tiles and "Where the money went". */
 export function ArchiveAside({ project }: { project: string }) {
   const stats = useArchiveStats(project);
   return (
@@ -13,12 +13,6 @@ export function ArchiveAside({ project }: { project: string }) {
       {stats.status === "loading" && <p className="muted">Loading…</p>}
       {stats.status === "failed" && <p className="notice danger">Could not read the last 30 days: {stats.message}</p>}
       {stats.status === "loaded" && <Spending stats={stats.value} />}
-      <section aria-label="How it works">
-        <h2 className="aside-heading">How it works</h2>
-        <p className="small muted">
-          Tasks move here the day after they&apos;re closed or cancelled. Open one to read its request, plan, decisions and cost.
-        </p>
-      </section>
     </aside>
   );
 }

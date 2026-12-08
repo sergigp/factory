@@ -4,7 +4,7 @@ import { useScheduler } from "../app/use-scheduler";
 import { ActivityColumn } from "./ActivityColumn";
 import { ClaudeUsageWidget } from "./ClaudeUsageWidget";
 import { boardSections, waitingElsewhere } from "./board-sections";
-import { DoneTodaySection } from "./DoneTodaySection";
+import { DoneRecentlySection } from "./DoneRecentlySection";
 import { EmptyProject } from "./EmptyProject";
 import { NeedsYouSection } from "./NeedsYouSection";
 import { NotStartedSection } from "./NotStartedSection";
@@ -50,7 +50,7 @@ export function Board({ projects, project, onProject }: Props) {
             <QueueSection rows={sections.queue} />
             <NotStartedSection tasks={sections.notStarted} readiness={project.readiness} />
             <OtherSection tasks={sections.other} />
-            <DoneTodaySection tasks={sections.doneToday} />
+            <DoneRecentlySection tasks={sections.doneRecently} />
           </main>
           <aside className="board-sidebar">
             <ClaudeUsageWidget scheduler={status} />

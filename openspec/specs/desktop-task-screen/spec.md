@@ -447,7 +447,7 @@ A task whose view says `archived` SHALL open in the normal task screen with ever
 - **THEN** its documents and its pull request card with "Open on GitHub ↗" are shown, and no button switches its route or removes it
 
 #### Scenario: Closed today
-- **WHEN** a task closed today is opened from Done today
+- **WHEN** a task closed today is opened from Done recently
 - **THEN** "Remove record" is offered as before
 
 ### Requirement: Back to the Archive

@@ -493,7 +493,7 @@ it("should leave archived fake tasks out of the board", async () => {
 
 it("should list the fake archive newest first with counts", async () => {
   const archived: ArchivedTask[] = [
-    { slug: "export-to-markdown", number: 3, title: "Export to markdown", description: "Export the todos as markdown.", outcome: "merged", pull_request_url: "https://github.com/o/r/pull/38", closed_at: daysAgo(1), cost_usd: 20.2, agent_seconds: 4920 },
+    { slug: "export-to-markdown", number: 3, title: "Export to markdown", description: "Export the todos as markdown.", outcome: "merged", pull_request_url: "https://github.com/o/r/pull/38", closed_at: daysAgo(3), cost_usd: 20.2, agent_seconds: 4920 },
     { slug: "remote-sync", number: 2, title: "Remote sync", description: "Sync todos with a remote server.", outcome: "cancelled", pull_request_url: undefined, closed_at: daysAgo(4), cost_usd: 6.3, agent_seconds: 2400 },
     { slug: "rewrite-in-go", number: 1, title: "Rewrite in Go", description: "Rewrite the tool in Go.", outcome: "closed", pull_request_url: "https://github.com/o/r/pull/27", closed_at: daysAgo(45), cost_usd: 48, agent_seconds: 10200 },
   ];
@@ -509,7 +509,7 @@ it("should list the fake archive newest first with counts", async () => {
 it("should sort the fake archive by cost and agent time", async () => {
   const factory = createFakeFactory(
     onABoardOf(
-      anArchivedFakeTask({ slug: "export-to-markdown", closed_at: daysAgo(1), cost_usd: 20.2, agent_seconds: 4920 }),
+      anArchivedFakeTask({ slug: "export-to-markdown", closed_at: daysAgo(3), cost_usd: 20.2, agent_seconds: 4920 }),
       anArchivedFakeTask({ slug: "remote-sync", outcome: "cancelled", closed_at: daysAgo(4), cost_usd: 1.1, agent_seconds: 720 }),
       anArchivedFakeTask({ slug: "sort-by-priority", closed_at: daysAgo(9), cost_usd: 46, agent_seconds: 14100 }),
       anArchivedFakeTask({ slug: "rewrite-in-go", outcome: "closed", closed_at: daysAgo(45), cost_usd: 48, agent_seconds: 10200 }),
@@ -549,11 +549,11 @@ it("should answer the fake archive stats", async () => {
 it("should search, filter and page the fake archive", async () => {
   const factory = createFakeFactory(
     onABoardOf(
-      anArchivedFakeTask({ slug: "pin-todos", closed_at: daysAgo(1) }),
+      anArchivedFakeTask({ slug: "pin-todos", closed_at: daysAgo(3) }),
       ...["web-dashboard", "remote-sync", "interactive-mode", "encrypted-storage", "dark-theme"].map((slug, index) =>
-        anArchivedFakeTask({ slug, outcome: "cancelled", closed_at: daysAgo(index + 2), ...(slug === "remote-sync" && { description: "Sync todos with a remote server." }) }),
+        anArchivedFakeTask({ slug, outcome: "cancelled", closed_at: daysAgo(index + 4), ...(slug === "remote-sync" && { description: "Sync todos with a remote server." }) }),
       ),
-      anArchivedFakeTask({ slug: "rewrite-in-go", outcome: "closed", closed_at: daysAgo(8) }),
+      anArchivedFakeTask({ slug: "rewrite-in-go", outcome: "closed", closed_at: daysAgo(10) }),
     ),
   );
 

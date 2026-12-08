@@ -79,7 +79,7 @@ test('a task whose worktree has uncommitted work is only cancelled once the user
   await dialog.getByRole('button', { name: 'Cancel task' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('status').filter({ hasText: 'Cancelled. The branch add-due-dates is kept.' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Done today' }).getByRole('button', { name: 'Add due dates' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Done recently' }).getByRole('button', { name: 'Add due dates' })).toBeVisible()
   expect(factory.status('add-due-dates')).toMatchObject({ phase: 'cancelled', worktree: null })
 })
 

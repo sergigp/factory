@@ -1,6 +1,7 @@
 import type { ProjectBoard, SchedulerStatus, Task } from "../api/factory";
+import { boardStart } from "../shared/board-days";
 
-export type SectionName = "needs-you" | "running" | "pull-requests" | "queue" | "not-started" | "other" | "done-today";
+export type SectionName = "needs-you" | "running" | "pull-requests" | "queue" | "not-started" | "other" | "done-recently";
 
 /** A queued task of the project, with its entry and its 0-based place in the whole queue. */
 export interface QueueRow {
@@ -23,10 +24,10 @@ export interface BoardSections {
   /** In a phase, or waiting on someone, the app does not know; latest update first. */
   readonly other: readonly Task[];
   /** Latest update first. */
-  readonly doneToday: readonly Task[];
+  readonly doneRecently: readonly Task[];
 }
 
-/** The section that takes the task, or undefined when none does (closed before today, or nobody's move).
+/** The section that takes the task, or undefined when none does (closed before the board's days, or nobody's move).
  * A task in a phase the app does not know goes to "other", whatever else it says: each other section offers
  * moves by phase. `queued` is whether the scheduler's queue holds it. */
 export function sectionOf(task: Task, queued: boolean, now: Date): SectionName | undefined {
@@ -34,7 +35,7 @@ export function sectionOf(task: Task, queued: boolean, now: Date): SectionName |
     return "other";
   }
   if (task.phase === "closed" || task.phase === "cancelled") {
-    return sameDay(task.updated_at, now) ? "done-today" : undefined;
+    return Date.parse(task.updated_at) >= boardStart(now).getTime() ? "done-recently" : undefined;
   }
   if (task.phase === "backlog") {
     return "not-started";
@@ -77,7 +78,7 @@ export function boardSections(tasks: readonly Task[], project: string, scheduler
     queue: rows,
     notStarted: latestFirst(inSection("not-started")),
     other: latestFirst(inSection("other")),
-    doneToday: latestFirst(inSection("done-today")),
+    doneRecently: latestFirst(inSection("done-recently")),
   };
 }
 
@@ -92,10 +93,6 @@ export function waitingElsewhere(
     .filter((project) => project.name !== current)
     .map((project) => ({ name: project.name, waiting: boardSections(project.tasks, project.name, scheduler, now).needsYou.length }))
     .filter((project) => project.waiting > 0);
-}
-
-function sameDay(iso: string, now: Date): boolean {
-  return new Date(iso).toDateString() === now.toDateString();
 }
 
 /** When the task's agent started, in milliseconds; one whose start is not known sorts last. */
