@@ -30,11 +30,9 @@ cargo mutants --test-package factory-core --test-package factory-cli --test-pack
   -e 'crates/factory-core/src/domain/gate/**'
 ```
 
-`-j` is the number of copies built and tested at once; about half the cores works. Each scope takes 2 to 5 minutes on 20 cores. Results go to `mutants.out/` (ignored by git): `missed.txt` is what to read. Add `--in-diff <(git diff main)` to test only the mutants in what a branch changed: that is the usual run. The whole scopes above are for a wider look.
+`-j` is the number of copies built and tested at once; about half the cores works. Results go to `mutants.out/` (ignored by git): `missed.txt` is what to read. Add `--in-diff <(git diff main)` to test only the mutants in what a branch changed: that is the usual run. The whole scopes above are for a wider look; their paths follow the crates' layout, so check them when it changes.
 
-## Scores
-
-The score is the share of viable mutants the tests catch; a mutant that makes the tests hang (`timeout`) counts as caught, and an unviable one (the change does not compile) is left out. No scores are kept here: they go stale with every change. They are measured with `--in-diff` on the code being changed, and a pull request that changes the rules says what it found.
+The score is the share of viable mutants the tests catch; a mutant that makes the tests hang (`timeout`) counts as caught, and an unviable one (the change does not compile) is left out. No scores are kept here, since they go stale with every change: they are measured with `--in-diff` on the code being changed, and a pull request that changes the rules says what it found.
 
 ## When changing the domain
 
