@@ -21,6 +21,7 @@ use factory_core::domain::attachment::image_bytes::ImageBytes;
 use factory_core::domain::attachment::media_type::MediaType;
 use factory_core::domain::config::factory_config::FactoryConfig;
 use factory_core::domain::config::phase_config::PhaseConfig;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::phase_usage::PhaseUsage;
@@ -1072,7 +1073,7 @@ fn it_should_answer_an_advance_that_did_not_move_the_task_with_its_view() {
                 to: "building".to_string(),
                 moved: false,
                 blocked: None,
-                waits_on: "agent".to_string(),
+                waits_on: NextMover::Agent,
                 checks: vec![
                     check("questions answered", true, "no questions"),
                     check("work committed", true, "1 commit(s) ahead of main"),

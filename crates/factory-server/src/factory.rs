@@ -314,7 +314,7 @@ fn is_untitled_and_open(task: &TaskView) -> bool {
 fn shown_task(reply: &Reply) -> (Option<String>, Option<&str>) {
     match reply {
         Reply::Task(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
-        Reply::Advance(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
+        Reply::Advance(view) => (Some(view.slug.clone()), Some(view.waits_on.as_str())),
         _ => (None, None),
     }
 }

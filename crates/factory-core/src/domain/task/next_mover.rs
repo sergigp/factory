@@ -1,9 +1,12 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 /// Who makes a task's next move: a human answering or deciding, an agent
 /// doing the phase's work, the factory watching the pull request, or
 /// nobody once the task is over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum NextMover {
     Human,
     Agent,

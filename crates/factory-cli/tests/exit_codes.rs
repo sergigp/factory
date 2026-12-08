@@ -8,6 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
@@ -112,7 +113,7 @@ fn it_should_print_the_view_of_an_advance_that_did_not_move_as_json() {
                 to: "planning".to_string(),
                 moved: false,
                 blocked: None,
-                waits_on: "agent".to_string(),
+                waits_on: NextMover::Agent,
                 checks: vec![
                     GateCheckView {
                         name: "questions answered".to_string(),
