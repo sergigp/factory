@@ -28,6 +28,8 @@ test('a merged task the factory could not clean up is closed from its screen', a
 
   await page.goto('/')
   await page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: 'Add due dates' }).click()
+  // The factory merged it: its pull request reads merged while the task waits.
+  await expect(page.getByRole('region', { name: /^Pull request/ }).locator('.tag')).toHaveText('Merged')
   const card = page.getByRole('region', { name: 'Needs you' })
   const refused = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/tasks/add-due-dates/close'))
   await card.getByRole('button', { name: 'Close if merged' }).click()
