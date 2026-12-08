@@ -2,19 +2,21 @@
 
 - Brings the task screen to the four designs and keeps a merged task's plan: opening #31, merged yesterday, shows the board's top bar (Board current), "‹ Board / #31", the closed card "✓ Merged · 7 Dec 16:30 · squashed into main · worktree and branch removed" with Open PR, and Tasks "12 of 12" read from `openspec/changes/archive/2026-12-07-board-polish/` on main.
 - Decided: route and its switch in a Route document under Decisions (Q1); no Actions on closed/cancelled tasks, "Copy into a new task", "Remove record" and `copyOfTask` dropped (Q2); no files-changed figure, no server change for it (Q3).
-- The archived plan comes from `GET …/plan` (new optional `source: {folder, branch?}`), not a new route; worktree archive via `PlanRepository::find_archived`, base/task branch via a new git port `CommittedPlanRepository`, run only for closed/cancelled tasks without a worktree; a failing git read gives no plan, not an error, so the screen still opens.
+- The archived plan comes from `GET …/plan` (new optional `source: {folder, branch?}`), not a new route; worktree archive via `PlanRepository::find_archived`, base/task branch via a new git port `CommittedPlanRepository`, run only for closed/cancelled tasks without a worktree; when no local reference has it, it fetches `origin <base>` and looks again (a merge the main checkout has not fetched), not a fetch on every read nor a copy kept before the branch is deleted; a failing git read or fetch gives no plan, not an error, so the screen still opens.
 - "into <branch>" is the plan's source branch, not a new base-branch field the UI lacks.
+- "branch kept" comes from a new task field `kept_branch` (the slug when the task was cancelled from a phase with a worktree, read from its history), not from `branch`, which the server only sends while a worktree exists.
 - Spacing with no token gets named `:root` tokens (`--space-page-x`, `--space-page-bottom`, `--space-doc-x`, `--space-card-y`, `--space-head`, `--text-faint`, `--font-size-title`), and the token test accepts any `--space-*` name, not only `--space-<digit>`.
-- New/changed types: Rust `Plan`, `PlanSource`, `CommittedPlanRepository`, `PlanRepository::find_archived`, `PlanFinderApi::find`, `PlanView.source`, `Ports.committed_plans`; TS `PlanSource`, `TaskDetail.plan_source`, `DocumentRow`, `PhaseTime`, `TaskScreen` props, `ClosedCard`, `RouteDocument`, `TaskActions`, `TaskBreadcrumb`. Storage and CLI: none.
+- New/changed types: Rust `Plan`, `PlanSource`, `CommittedPlanRepository`, `PlanRepository::find_archived`, `PlanFinderApi::find`, `PlanView.source`, `Ports.committed_plans`, `Task::kept_branch`, `TaskView.kept_branch`; TS `Task.kept_branch`, `PlanSource`, `TaskDetail.plan_source`, `DocumentRow`, `PhaseTime`, `TaskScreen` props, `ClosedCard`, `RouteDocument`, `TaskActions`, `TaskBreadcrumb`. Storage and CLI: none.
 - Out of scope: board, archive, New task dialog, other document contents, `factory plan`'s CLI output.
-- Assumptions: "‹ Archive / #n" from the Archive; no side PR card on ended tasks; ended tasks list only phases reached; every cancel is "by you"; "branch kept" when the view has a `branch`; placeholders are greyed non-selectable rows; "Open on GitHub" is `<repo>/blob/<branch>/<folder>/<file>` from the PR URL; the backlog shows the document list, as its design does.
-- Risks: `origin/<base>` may lag right after a merge (local `<base>` tried next); 2–4 `git` calls per read of a closed task's detail; Playwright's "Board" matches "‹ Board" too, so e2e scopes to the Screens navigation.
+- Assumptions: "‹ Archive / #n" from the Archive; no side PR card on ended tasks; ended tasks list only phases reached; every cancel is "by you"; placeholders are greyed non-selectable rows; "Open on GitHub" is `<repo>/blob/<branch>/<folder>/<file>` from the PR URL; the backlog shows the document list, as its design does.
+- Risks: a closed task whose plan is nowhere costs one `git fetch` per detail read (ended tasks are not polled); 2–4 `git` calls per read of a closed task's detail; Playwright's "Board" matches "‹ Board" too, so e2e scopes to the Screens navigation.
 - Decided while building: the side's Activity shows phase labels for the factory's `done` moves; other moves keep their sentence ("You approved the plan"), as the designs do.
 - Decided while building: `asideStatus` takes a `merged` flag, so the side and the closed card agree on a merge.
 - Decided while building: "Open on GitHub" lives in `PlanDocument.tsx` and "Open in VS Code" in `OpenWorktree.tsx`, so no new module calls the system's opener (the lint rule landed after planning).
 - Decided while building: the current Board tab now goes to the board (it did nothing, which on the task screen left the tab dead); Checks stays listed on an ended task that has gate rounds; Sessions and logs is left out only for a task never started.
 - Decided in verification: the design now says `asideStatus` takes `merged`, the task-branch read needs no `git rev-parse` (a missing branch lists nothing), and "Open on GitHub" is a link through `openingOutside`, as the code does.
 - Left as is: `NewTaskDialog`'s `copy` input has no caller now (the dialog is out of scope). The running design's "Stop agent" button does not exist in the app and was not added.
+- Revised after verification: F1 (a just-merged task's plan read as "not found" without a fetch) and F2 (a cancelled task never said "branch kept") are the two items above on the fetch and `kept_branch`.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -117,10 +119,11 @@ pub trait PlanRepository: Send + Sync {
 pub trait CommittedPlanRepository: Send + Sync {
     /// The task's change as committed in the main checkout: the newest
     /// `archive/<date>-<slug>/` beside the plan path on `origin/<base>`, else
-    /// on `<base>`, else the plan path on the branch named after the task.
-    /// `branch` is reported without a remote prefix. None when none has it,
-    /// or the project names no plan path. A ref that does not exist is None,
-    /// not an error.
+    /// on `<base>`, else the plan path on the branch named after the task;
+    /// when none has it, `git fetch origin <base>` and the archive on
+    /// `origin/<base>` again. `branch` is reported without a remote prefix.
+    /// None when none has it, or the project names no plan path. A ref that
+    /// does not exist, or a fetch that fails, is None, not an error.
     fn find(&self, task: &Task) -> anyhow::Result<Option<Plan>>;
 }
 
@@ -138,6 +141,24 @@ impl InMemoryCommittedPlanRepository {
     pub fn failing() -> Self;
     /// The slugs `find` was called for, to assert no read happened.
     pub fn asked(&self) -> Vec<TaskSlug>;
+}
+```
+
+```rust
+// crates/factory-core/src/domain/task/task.rs
+impl Task {
+    /// The task's branch, kept by its cancel: Some(slug) when its closing
+    /// entry moved it to cancelled from a phase that has a worktree.
+    pub fn kept_branch(&self) -> Option<String>;
+}
+```
+
+```rust
+// crates/factory-core/src/views/task_view.rs
+pub struct TaskView {
+    // … existing fields
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_branch: Option<String>,
 }
 ```
 
@@ -199,6 +220,20 @@ export interface TaskDetail {
   /** Absent for a plan read from the worktree's plan folder, or no plan. */
   plan_source?: PlanSource;
 }
+```
+
+```ts
+// apps/desktop/src/api/factory.ts
+export interface Task {
+  // … existing fields
+  /** The branch a cancel kept; absent unless cancelled from a phase with a worktree. */
+  kept_branch?: string;
+}
+```
+
+```ts
+// apps/desktop/src/api/wire/task.ts
+kept_branch: absentWhenNull(z.string()),
 ```
 
 ```ts
@@ -337,8 +372,12 @@ Plan read (`GET …/plan`):
   - `configs.find()` → `plan_path(&task.slug)` (e.g. `openspec/changes/<slug>`), `base_branch`; parent `openspec/changes`
   - for `reference` in [`origin/<base>`, `<base>`]: `git ls-tree --name-only <reference> <parent>/archive/` in `paths.root()` → newest name ending `-<slug>` → `read_folder(reference, folder)` → `Plan { source: Folder { folder, branch: Some(<base>) }, files }`
   - else `read_folder(refs/heads/<slug>, plan_path)` (a missing branch lists nothing) → `Folder { folder: plan_path, branch: Some(<slug>) }`
+  - else `git fetch --quiet origin <base>` in `paths.root()` (not successful → `Ok(None)`) → the archive on `refs/remotes/origin/<base>` again, as above → plan or `Ok(None)`
   - `read_folder`: `git ls-tree -r --name-only <ref> -- <folder>/` → per file `git show <ref>:<folder>/<file>` → `PlanFile { path: <file>, content }`
 - Wiring: `MachineWiring::ports` → `committed_plans: Arc::new(GitCommittedPlanRepository::new(configs, paths))`; `Ports::fake` → `InMemoryCommittedPlanRepository::empty()`; `Services` → `PlanFinder::new(TaskFinder::new(tasks), plans, ports.committed_plans)`
+
+Kept branch (every task answer):
+- `TaskView::from(task)` → `kept_branch: task.kept_branch()` → `closing_entry()` with `to == Cancelled` and `from.has_worktree()` → `Some(slug)`
 
 Task detail on the desktop:
 - `httpFactory.detail(project, slug)` → `get(ofTask(…, "/plan"), WirePlan)` → `plan_files`, `plan_source: plan.source`
@@ -346,7 +385,7 @@ Task detail on the desktop:
   - `TopBar({ projects, project, needYou: boardSections(project.tasks, project.name, status, now).needsYou.length, scheduler: status, screen: "board", onProject })`
   - `main.task-main` → `TaskBreadcrumb({ task, from })` → `StateCard(...)` → `div.task-documents` → `DocumentList({ rows, selected, onSelect })` + `TaskDocumentView(...)`
   - `TaskAside({ detail, readiness, queued, activity, onShowDocument })` → header (`#n`, `h1`, `PhaseBadge` + `asideStatus`) → `PullRequestCard` (live tasks only) → `PhasesSection` → Cost ("so far" | "total") → Activity (`PhaseMove` for a phase move) → `TaskActions({ task })`
-- `StateCard` → `task.phase` is `closed` | `cancelled` → `ClosedCard({ detail, source: detail.plan_source })` → `closedOutcome`, `closedFigures`, `PullRequestButton`/`OpenPullRequest` "Open PR"
+- `StateCard` → `task.phase` is `closed` | `cancelled` → `ClosedCard({ detail, source: detail.plan_source })` → `closedOutcome` (cancelled: " · branch kept" when `task.kept_branch`), `closedFigures`, `PullRequestButton`/`OpenPullRequest` "Open PR"
 - `documentsOf(detail, activity, gates)` → placeholder rows (`selectable: false`): Proposal "after planning" (backlog, planning, no plan file); Proposal/Design/Specs/Tasks "not found" (closed/cancelled, history left planning, no plan file); `route` row when `task.route`
 - `TaskDocumentView` → `"route"` → `RouteDocument({ task })` → `RouteSection` + `factory.setRoute(...)` (moved from `TaskAside`)
 - `PlanDocument`/`TasksDocument({ task, files, source })` → `planSourceLine(source)` when `source`; `task.worktree` ? "Open in VS Code" : `planFileUrl(task, source, path)` ? "Open on GitHub", a link → `openingOutside(app, url)`
@@ -394,6 +433,14 @@ Task detail on the desktop:
    - Plan of an ended task (TaskScreen.test.tsx)
      - `it("should read a merged task's tasks from the archive")`: detail with `plan_source` → Tasks "12 of 12", "Read from openspec/changes/archive/2026-12-07-board-polish/ on main.", "Open on GitHub" opens the blob URL.
      - `it("should list the plan as not found if a merged task has none")`: Proposal, Design, Specs, Tasks greyed "not found", disabled.
+   - Branch a cancel kept (Rust: `api/tests/cancel.rs`, `api/tests/status.rs`; desktop: `http-factory.test.ts`, `TaskScreen.test.tsx`)
+     - `it_should_say_the_branch_a_cancel_kept` (cancel.rs): a building task with a worktree cancelled → reply `TaskView { kept_branch: Some("add-due-dates"), ..TaskView::from(expected) }`, `worktree` and `branch` None.
+     - `it_should_keep_no_branch_if_cancelled_in_the_backlog` (cancel.rs): backlog task cancelled → `kept_branch: None`.
+     - `it_should_show_the_branch_a_cancelled_task_kept` (status.rs): seeded task cancelled from building (history) → status `kept_branch: Some(..)`.
+     - `it_should_show_no_kept_branch_for_a_closed_task` (status.rs): seeded closed task → `kept_branch: None`.
+     - `it("should read the branch a cancel kept")` (http-factory.test.ts): task JSON with `kept_branch` → on the task; `null` or absent → absent.
+     - `it("should say branch kept for a task cancelled at work")` (TaskScreen.test.tsx): cancelled task with `kept_branch` and no `branch` → "by you · 6 Dec · branch kept".
+     - `it("should not say branch kept for a task cancelled in the backlog")` (TaskScreen.test.tsx): no `kept_branch` → "by you · 6 Dec", no "branch kept".
 
 2. Real adapters
    - `GitCommittedPlanRepository` (infrastructure tests in `git_committed_plan_repository.rs`, real `git` in a temp repo)
@@ -402,13 +449,15 @@ Task detail on the desktop:
      - `it_should_pick_the_newest_archive_of_the_task`: two dated folders → the newest.
      - `it_should_find_the_change_on_the_task_branch`: no archive, branch `add-due-dates` with the plan folder → `branch: Some("add-due-dates")`.
      - `it_should_find_nothing_if_no_branch_has_it`: → `None`.
+     - `it_should_fetch_the_base_branch_if_no_reference_has_the_plan`: clone with `origin`; the archive is committed on the remote's `main` after the clone's last fetch, the task branch absent → found, `branch: Some("main")`.
+     - `it_should_find_nothing_if_the_base_branch_cannot_be_fetched`: repository without `origin`, nothing local → `Ok(None)`.
    - `FilePlanRepository` (infrastructure tests in `file_plan_repository.rs`)
      - `it_should_find_the_archive_beside_the_plan_folder`.
      - `it_should_not_find_an_archive_outside_the_worktree`: archive folder a link outside → `None`.
 
 3. Below the entry point
    - `apps/desktop/src/task/closed-card-text.test.ts` (supports Closed state)
-     - `it("should say a squash merge into the source branch")`, `it("should leave out the branch if unknown")`, `it("should say rebased and merged by their method")`, `it("should say closed without a merged pull request")`, `it("should say a cancelled task kept its branch")`, `it("should leave out the branch kept without a branch")`, `it("should sum agent time and cost")`, `it("should leave out findings if none")`.
+     - `it("should say a squash merge into the source branch")`, `it("should leave out the branch if unknown")`, `it("should say rebased and merged by their method")`, `it("should say closed without a merged pull request")`, `it("should say a cancelled task kept its branch")`, `it("should leave out the branch kept without a branch")`, `it("should sum agent time and cost")`, `it("should leave out findings if none")`. The two "branch kept" tests take `kept_branch` as their input, not `branch`.
    - `apps/desktop/src/task/task-actions.test.ts` (supports Actions)
      - `it("should offer vs code and cancel on a live task with a worktree")`, `it("should offer cancel alone without a worktree")`, `it("should offer delete alone in the backlog")`, `it("should offer nothing on an ended, archived or unknown task")`.
    - `apps/desktop/src/task/plan-source.test.ts` (supports Plan of an ended task)
@@ -423,6 +472,7 @@ Task detail on the desktop:
 
 4. End to end
    - `e2e-tests/tests/happy-path.spec.js`, `a task goes from the board to a pull request the factory merges, and is closed` (updated): after the merge, commit `plan/archive/2026-12-08-add-due-dates-tasks/proposal.md` on `main` with a new `factory.commitOnMain(path, content)` helper, open the task: the Screens "Board" tab is current, the closed card reads "✓ Merged", Proposal shows "Read from plan/archive/2026-12-08-add-due-dates-tasks/ on main."; the pull request is opened from the closed card's "Open PR" (in place of the side's card); Phases has no `aria-current` and ends with "Closed".
+   - `e2e-tests/tests/cancel.spec.js`, `a task whose agent is at work is cancelled from its screen and shows in Closed` (updated): after the cancel, the task's closed card reads "✕ Cancelled" and a line ending "branch kept".
    - `e2e-tests/tests/route.spec.js`, both tests (updated): the route is read and switched in the Route document (Decisions › Route), not the side.
    - `e2e-tests/tests/delete.spec.js`, `the record of a task cancelled today is removed from its screen`: deleted (feature dropped).
    - `e2e-tests/tests/cancel.spec.js` and any spec clicking "‹ Board" in the old bar or "Open worktree in VS Code" (updated to the breadcrumb / "Open in VS Code").

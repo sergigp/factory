@@ -305,15 +305,19 @@ A closed or cancelled task SHALL show the closed card, with a 4px top border in 
 - **THEN** the card reads "✓ Merged", "7 Dec 16:30 · squashed into main · worktree and branch removed", "Open PR", then "1 h 16 m" agent time, "$11.45" cost and "9 findings" "all decided"
 
 ### Requirement: Outcome line of a closed task
-The closed card's first line SHALL read "✓ Merged" (15px, 700, green) when the pull request merged, else "Closed"; then muted "<day month> <time> · <squashed|merged|rebased> into <branch> · worktree and branch removed", " into <branch>" only when the plan's source branch is known; then "Open PR" on the right when there is a pull request. A cancelled task's SHALL read "✕ Cancelled" muted, then "by you · <day month>", plus " · branch kept" with a branch.
+The closed card's first line SHALL read "✓ Merged" (15px, 700, green) when the pull request merged, else "Closed"; then muted "<day month> <time> · <squashed|merged|rebased> into <branch> · worktree and branch removed", " into <branch>" only when the plan's source branch is known; then "Open PR" on the right when there is a pull request. A cancelled task's SHALL read "✕ Cancelled" muted, then "by you · <day month>", plus " · branch kept" when the task says its cancel kept its branch (`kept_branch`, see `http-api`).
 
 #### Scenario: Merge base unknown
 - **WHEN** a task merged with `squash` on 7 December at 16:30 whose plan was not found is opened
 - **THEN** the line reads "7 Dec 16:30 · squashed · worktree and branch removed"
 
 #### Scenario: Cancelled task
-- **WHEN** a task with a branch cancelled on 6 December, with no pull request, is opened
+- **WHEN** a task cancelled from building on 6 December (`kept_branch` set), with no pull request, is opened
 - **THEN** the card reads "✕ Cancelled", "by you · 6 Dec · branch kept", no "Open PR", and its agent time and cost
+
+#### Scenario: Cancelled in the backlog
+- **WHEN** a task cancelled in the backlog on 6 December (no `kept_branch`) is opened
+- **THEN** the card reads "by you · 6 Dec", without "branch kept"
 
 #### Scenario: Open PR
 - **WHEN** the user clicks "Open PR" on the closed card

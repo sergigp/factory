@@ -32,3 +32,29 @@ For a closed or cancelled task without a worktree, `GET …/plan` SHALL read, wi
 #### Scenario: Backlog task
 - **WHEN** a client reads `…/plan` of a backlog task without a worktree
 - **THEN** the answer is `files: []` and no git command is run
+
+### Requirement: Fetch for a task merged since the last fetch
+When none of the references read for an ended task's committed plan has it, `GET …/plan` SHALL fetch `origin <base>` in the main checkout and look for the archive on `origin/<base>` again; a fetch that fails (no `origin`, no network) SHALL count as nothing found.
+
+#### Scenario: Merged since the last fetch
+- **WHEN** a closed task without a worktree and without its branch is read, `origin`'s `main` has `openspec/changes/archive/2026-12-07-add-due-dates/tasks.md` but the main checkout has not fetched it yet
+- **THEN** the answer lists `tasks.md` with `"source": {"folder": "openspec/changes/archive/2026-12-07-add-due-dates", "branch": "main"}`
+
+#### Scenario: No remote to fetch
+- **WHEN** a closed task's change is on no local reference and the main checkout has no `origin`
+- **THEN** the answer is `files: []` without `source`, not an error
+
+### Requirement: Branch a cancel kept
+A task as the API answers it (`GET …/tasks/{t}`, the task list, and a command's answer) SHALL carry `kept_branch`, the name of the task's branch, when the task is cancelled and its cancel removed its worktree and kept its branch: it was cancelled from a phase that has a worktree. Otherwise `kept_branch` SHALL be absent. It SHALL be read from the task's history, so a task cancelled before this field existed has it too.
+
+#### Scenario: Cancelled while building
+- **WHEN** a client reads a task that was cancelled from building
+- **THEN** the task has `"kept_branch": "add-due-dates"` while its `worktree` and `branch` are null
+
+#### Scenario: Cancelled in the backlog
+- **WHEN** a client reads a task that was cancelled from the backlog
+- **THEN** the task has no `kept_branch`
+
+#### Scenario: Merged task
+- **WHEN** a client reads a closed task
+- **THEN** the task has no `kept_branch`
