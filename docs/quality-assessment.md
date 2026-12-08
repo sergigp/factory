@@ -30,62 +30,69 @@ An audit of the backend (Rust), the desktop app (TypeScript) and the tests again
 
 Rust has 25.7k lines of production code and 38.1k of tests. TypeScript has 11.4k of production code (2.2k of it the fake and its seed) and 10.7k of tests.
 
-## Needing a decision
+## What was done
 
-### Rust domain
+Every finding marked "do it" or "fix it" in the review of this file was applied in PR #65, through three branches merged into `code-quality`:
 
-- **File access from the domain.** `TimelineFinder` and `TaskRunner` call `infrastructure::shared::text_files` directly, and services take the concrete `TaskLocks` and `FactoryPaths`. A session-log port would make these fakeable.
-- **Claude Code's log format is parsed in the domain** (`agent/claude_usage.rs`, `agent/usage_window.rs`, `task_log/session_usage.rs`, `task_log/timeline.rs`). It belongs in an adapter behind that same port.
-- **CLI wording in entities and errors.** `Task::next_steps` and `report_command` build `factory …` command lines, and errors name verbs and flags. This is probably intended product wording.
-- **`Task::waits_on()` returns a `&'static str`.** It should be an enum. The server re-declares `HUMAN`/`AGENT`/`PULL_REQUEST` in 4 files because views expose it as a `String`.
-- **Behaviour tests where acceptance tests should be.** There are 52 on `PullRequestWatcher`, 32 on `TaskRunner` and 10 on `ReadinessChecker`, and they assert on `api::error::ApiError`. At minimum, assert on `TaskError`.
-- **Long public operations.** `CommentRecorder::record` is about 50 lines, `RouteSetter::set` about 27 and `TaskAnswerer::answer` about 21.
-- **Entity guards repeated in services.** `comment_recorder::ensure_revising` re-implements `Task`'s phase and waiting checks.
+- **Rust:**
+  - `WaitingFor` and `ErrorCode` enums, mapped exhaustively.
+  - A session-log port with Claude's log parsing in its adapter, and queries through ports.
+  - `TaskStatusFinder`, plus the cancel, followed-log and re-titling decisions, in core.
+  - Project invariants, missing worktrees and the merge method decided in the domain.
+  - Services use `Task`'s guards, and next steps are a `NextStep` enum.
+  - The add, number, backfill and title flows live in domain services, and `CommentRecorder::record` reads as steps.
+  - The behaviour tests now enter through the API.
+  - `api/tests` is split per verb group, and the scheduler is split per concern while staying in the server.
+  - Handlers return typed views, with one query struct per route.
+  - The test helper chains are gone, and an `eventually` helper replaces the polling sleeps.
+  - New direct tests cover the archive stats display, `process` and `agent_host`.
+- **Desktop:**
+  - Strict index access, the ES2023 lib and type-aware lint rules.
+  - The port is injected through a `FactoryContext`, so the fake stays out of the production bundle.
+  - The fake can be seeded, failed and timed per test, so no spies or module mocks remain.
+  - `undefined` for absence internally.
+  - One concept per file, with kebab-case hooks.
+  - Wire types are validated with Zod, and a contract suite runs against the fake and the real server.
+  - New tests cover the missing modules, and end-to-end specs cover every route the app calls.
+- **Docs:** dev notes removed, one home per topic, and stale facts fixed.
 
-### Rust infrastructure and API
+Kept on purpose:
+- The scheduler stays in the server.
+- The projections in `cli/run.rs` stay, because the agent timing fields are nondeterministic.
+- `RouteSetter::set` and `TaskAnswerer::answer` stay as they are.
 
-- **`api/queries.rs` `status()` holds rules.** It applies the review-round cap, counts waiting comments and decides the next step. This belongs in a domain service.
-- **Queries that skip ports.** `plan`, `logs` and `log` read files through `text_files`. The path-safety rule is duplicated with `FilePlanRepository`.
-- **`api/commands.rs` orchestrates.** `add` with `number_unnumbered`, `backfill_usage` and `title` each run several steps, because the lock methods are public on `Services`.
-- **Rules inside adapters:**
-  - `TomlConfigRepository::find` enforces project invariants.
-  - `ShellCheckRunner` decides that a missing worktree means a failed check.
-  - The GitHub adapter decides the overall checks state, which logins are bots and the merge method.
-  - `RebaseStopped` is downcast by the watcher.
-- **`GithubPullRequestRepository::find_review`** is 108 lines with the mapping inline.
-- **`api/tests.rs` is 6.8k lines** with helpers mixed between the tests. It should be split per verb group.
+## Still open
 
-### Server and command line
+### Rust
 
-- **The scheduler's rules live in the server.** Queue order, admission, pauses, the usage limit and problems all sit in `scheduler/mod.rs` (1.1k lines), and `Pauses` and `QueueOrder` are domain types in the server crate. Move them to the core, or at least split the file into queue, problems, pull_request_watch and run.
-- **Orchestration in handlers.** The `cancel` handler halts, cancels and records a problem. `followed()` chooses which log to follow. `factory.rs` decides which events re-title a task.
-- **Error mapping matches code strings.** `http/error.rs` uses `ends_with("not-found")` with a catch-all `_ => 409`, so any new core code silently becomes 409. Core should export the codes as an enum or as constants.
-- **Loosely typed handler shapes.** Handlers return `Json<Reply>` (an untagged enum), not the concrete view, and one 15-field `RequestQuery` serves every route.
-- **Test helpers that chain.** `scheduler_over` → `scheduler_hosted` and `serve` → `serve_scheduling` → `serve_with` look like the builder chains the conventions forbid, or the allowed constructor helper.
-- **Fixed sleeps.** `http/tests.rs` sleeps for 600 ms and 300 ms.
-- **Projections instead of whole values.** `cli/run.rs` and the `blocked()`/`phases()` helpers compare projected fields. The whole `TaskView` carries fields that depend on agent timing.
+- **GitHub adapter, partly done.** Only the merge method moved to the domain. Three rules remain in the adapter: the overall `ChecksState`, which logins are bots, and which reviews become comments.
+  - Moving them exactly needs GitHub's raw check vocabulary in the domain, and changes about 29 test constructions.
+  - `checks_of` and `result_of` disagree on edge cases: an unknown conclusion, an empty row, in-progress with a failed conclusion, and an empty name.
+- **`RebaseStopped` downcast, kept.** No state is left for a later read to return as an entity. An outcome type would go against the port conventions.
+- **Two sleeps in `http/tests.rs`, kept.**
+  - The 600 ms one waits for the follower's first read. Removing it needs a hook in `log_stream::follow`.
+  - The 300 ms one proves that nothing more happens.
+- **CLI hints still in the domain:**
+  - `CANCEL_REMEDY` ("pass --force"), which is also recorded as the supervisor problem.
+  - The `--slug` and `--complexity` hints inside `ValidationError`, which would need typed variants.
+- **Lock methods still public on `Services`.** `on_task` wraps about 15 commands in a task lock, `comment_on` takes the creation lock, and `remove` calls `forget_lock`.
+- **The session-log port is not fully entity-shaped.** `SessionLogRepository::locate` returns a `PathBuf`, and the scheduler still calls the adapter's `find_claude_usage(path)` directly.
+- **Bug: `whose()` in `views/advance_view.rs`.** It matches `"reviewer"`/`"factory"`, which are never produced, and has no pull-request case, so a task waiting on its pull request reads "nobody's". The fix is to take `WaitingFor`, which changes the output.
+- **Naming.** `WaitingFor` (who moves next) sits next to `WaitingOn` and `Task.waiting_for: Option<ReviewWait>`.
+- **Wording.** The `not-in-verification` error message still says findings belong to verification only, but revise records them too.
 
-### Desktop app
+### Desktop
 
-- **The port is a module singleton** (`current-factory.ts`). About 20 UI files import it, and the production bundle ships the fake with its 616-line seed. A `FactoryContext` would inject it.
-- **Tests spy on our own fake.** 41 `vi.spyOn`/`mockResolvedValue` calls, plus `vi.fn` and `toHaveBeenCalledTimes`. Removing them needs a fake that can be seeded per test, made to fail, and records its calls.
-- **`vi.mock("mermaid")` in `test-setup.ts`.** The `MermaidLibrary` seam already exists, so it could be injected instead.
-- **The fake runs on real time.** It answers after 150 ms (1.5 s for checks), uses the real clock, and is shared with demo mode.
-- **The compiler and linter are not strict enough.** `tsconfig` has no `noUncheckedIndexedAccess`, and lib is ES2020, so `toSorted` and `at` are unavailable. ESLint has no type-aware rules such as `no-floating-promises` or `switch-exhaustiveness-check`.
-- **Internal code uses `null` alongside `undefined`.** The wire DTOs legitimately use `null`; the internal `null` reaches public types such as `Refusal.code` and `SessionSummary`.
-- **File organisation:**
-  - `board/task-text.ts` (542 lines) mixes concepts.
-  - `useBoard.ts` holds 5 hooks.
-  - Hook files are camelCase.
-  - `fake-factory` imports `task/plan-files`, so an adapter depends on the UI.
-  - `http-factory` and `fake-factory` keep their own `messageOf`, because `api/` must not import `app/`.
-- **Wire types are cast with `as T`.** There is no contract test that the fake behaves like the server.
+- **Unknown enum values fail loudly.** A phase or status the app doesn't know makes the read fail, so a newer server would break an older app instead of degrading.
+- **The contract suite covers only moves that need no agent.** Answers, findings, merge, route, gate, logs and comments are covered by end-to-end specs only.
+- **The fake's `phase_clock`** doesn't pause while blocked, as the server's does.
+- **`usage.ts`:** sessions of a cancelled phase add to the total but get no row. A test pins this.
+- **Weak tests.**
+  - The `use-archive` stale-answer test doesn't prove the guard.
+  - Two `App.notifications` tests depend on the Board tab carrying a count.
+- **Possible bug.** The pull request card still says "Open" after the factory merged the pull request and got blocked cleaning up.
+- **Exports only tests use.** `phaseEnteredAt` and `planFileLabel` are exported but used only by their tests.
 
-### Tests and docs
+### Tests
 
-- **Missing direct tests:**
-  - `archive_stats_view` Display is 46% covered.
-  - `process.rs` and `agent_host.rs` have no tests of their own.
-  - On the TS side: `usage.ts`, `MarkdownEditor`, `ImageDrop` and the `useActivity`, `useArchive` and `useApproval` hooks.
-- **Stale mutation scores.** The scores in `docs/mutation-testing.md` need a fresh `cargo mutants` run on `domain/task_log` and readiness.
-- **Unchecked e2e coverage of routes.** Nobody has checked that every route the UI calls is exercised by an e2e spec.
+- **Mutation scores** are measured again with `cargo mutants --in-diff` on the next change to the domain.
