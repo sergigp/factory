@@ -96,6 +96,7 @@ mod tests {
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task_description::TaskDescription;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::now;
 
     #[test]
     fn it_should_find_a_saved_task_with_all_its_state() {
@@ -385,11 +386,5 @@ mod tests {
             TaskDescription::new("Add due dates").unwrap(),
             at,
         )
-    }
-
-    fn now() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc)
     }
 }

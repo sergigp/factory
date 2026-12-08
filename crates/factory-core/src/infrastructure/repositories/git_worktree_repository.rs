@@ -543,6 +543,7 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
 mod tests {
     use super::*;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::slug;
 
     #[test]
     fn it_should_create_a_worktree_on_a_new_branch() {
@@ -1002,10 +1003,6 @@ mod tests {
             commit_all(&root);
         }
         git_in(&root, &["push", "--quiet", "origin", "main"]).unwrap();
-    }
-
-    fn slug() -> TaskSlug {
-        TaskSlug::new("add-due-dates").unwrap()
     }
 
     fn worktree() -> Worktree {

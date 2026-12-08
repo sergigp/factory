@@ -8,6 +8,7 @@
 mod domain_typed_errors;
 mod json_file_helper;
 mod source;
+mod test_support_fixtures;
 
 #[test]
 fn it_should_follow_domain_typed_errors() {
@@ -16,6 +17,21 @@ fn it_should_follow_domain_typed_errors() {
         .flat_map(domain_typed_errors::violations)
         .collect();
     source::assert_follows(domain_typed_errors::RULE, violations);
+}
+
+#[test]
+fn it_should_follow_test_support_fixtures() {
+    let files = source::workspace();
+    let test_support = files
+        .iter()
+        .find(|file| file.path == test_support_fixtures::TEST_SUPPORT)
+        .unwrap();
+    let fixtures = test_support_fixtures::fixtures(test_support);
+    let violations = files
+        .iter()
+        .flat_map(|file| test_support_fixtures::violations(file, &fixtures))
+        .collect();
+    source::assert_follows(test_support_fixtures::RULE, violations);
 }
 
 #[test]
@@ -124,6 +140,9 @@ fn it_should_scan_paths_macros_functions_and_traits_with_their_unit_and_test_fla
         r#"
 use serde_json::{from_str, to_string as text};
 trait Port {}
+fn find(id: &str) -> Task {
+    todo!()
+}
 impl Repo {
     fn find(&self) { let _ = format!("{}", serde_json::to_vec(&1)); }
 }
@@ -140,7 +159,7 @@ mod tests {
             let node = match &found.node {
                 source::Node::Path(path) => format!("path {}", path.join("::")),
                 source::Node::Macro(path) => format!("macro {}", path.join("::")),
-                source::Node::Fn(name) => format!("fn {name}"),
+                source::Node::Fn { name, signature } => format!("fn {name}{signature}"),
                 source::Node::Trait(name) => format!("trait {name}"),
             };
             format!("{node} {} {} {}", found.unit, found.line, found.test)
@@ -152,10 +171,11 @@ mod tests {
             "path serde_json::from_str - 2 false",
             "path serde_json::to_string - 2 false",
             "trait Port - 3 false",
-            "fn find Repo 5 false",
-            "macro format Repo::find 5 false",
-            "path serde_json::to_vec Repo::find 5 false",
-            "fn slug tests 9 true",
+            "fn find(& str) -> Task - 4 false",
+            "macro todo find 5 false",
+            "macro format Repo::find 8 false",
+            "path serde_json::to_vec Repo::find 8 false",
+            "fn slug() tests 12 true",
         ]
     );
 }

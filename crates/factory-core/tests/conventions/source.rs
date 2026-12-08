@@ -242,8 +242,9 @@ pub enum Node {
     Path(Vec<String>),
     /// A macro call, by its path's segments (`anyhow::bail`).
     Macro(Vec<String>),
-    /// A function or a method with a body.
-    Fn(String),
+    /// A free function (not a method), with its signature's types:
+    /// `(& str , Phase) -> Task`.
+    Fn { name: String, signature: String },
     /// A trait declared.
     Trait(String),
 }
@@ -298,6 +299,21 @@ impl Scanner {
     }
 }
 
+fn signature(sig: &syn::Signature) -> String {
+    use quote::ToTokens;
+    let inputs: Vec<String> = sig
+        .inputs
+        .iter()
+        .map(|input| match input {
+            syn::FnArg::Receiver(receiver) => receiver.to_token_stream().to_string(),
+            syn::FnArg::Typed(typed) => typed.ty.to_token_stream().to_string(),
+        })
+        .collect();
+    format!("({}) {}", inputs.join(", "), sig.output.to_token_stream())
+        .trim_end()
+        .to_string()
+}
+
 fn segments(path: &syn::Path) -> Vec<String> {
     path.segments
         .iter()
@@ -347,19 +363,19 @@ impl<'ast> syn::visit::Visit<'ast> for Scanner {
     }
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
         let name = item.sig.ident.to_string();
+        let node = Node::Fn {
+            name: name.clone(),
+            signature: signature(&item.sig),
+        };
         self.within(None, &item.attrs, |this| {
-            this.add(Node::Fn(name.clone()), line(item.sig.ident.span()))
+            this.add(node, line(item.sig.ident.span()))
         });
         self.within(Some(name), &item.attrs, |this| {
             syn::visit::visit_item_fn(this, item)
         });
     }
     fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
-        let name = item.sig.ident.to_string();
-        self.within(None, &item.attrs, |this| {
-            this.add(Node::Fn(name.clone()), line(item.sig.ident.span()))
-        });
-        self.within(Some(name), &item.attrs, |this| {
+        self.within(Some(item.sig.ident.to_string()), &item.attrs, |this| {
             syn::visit::visit_impl_item_fn(this, item)
         });
     }
