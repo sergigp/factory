@@ -184,7 +184,9 @@ export function createHttpFactory(
         ...(page?.before === undefined ? {} : { before: page.before }),
         ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
       };
-      return (await get({ ...route, query }, WireActivity)).entries;
+      const { entries, sent } = await get({ ...route, query }, WireActivity);
+      const full = sent !== undefined && page?.limit !== undefined && sent.count >= page.limit;
+      return { entries, earlierFrom: full ? (sent.oldestAt ?? entries.at(-1)?.entry.at) : undefined };
     },
     archive: async (project, page) => {
       const route = ofProject(project, "/archive");

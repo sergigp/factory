@@ -411,11 +411,13 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
       answerLater({ verb: "activity", args: [project, page] }, () => {
         const before = page?.before === undefined ? Infinity : Date.parse(page.before);
         const tasks = projects.find((candidate) => candidate.name === project)?.tasks ?? [];
-        return tasks
+        const entries = tasks
           .flatMap(fakeTask.activityOf)
           .filter((activity) => Date.parse(activity.entry.at) < before)
           .sort((a, b) => Date.parse(b.entry.at) - Date.parse(a.entry.at) || a.task.localeCompare(b.task))
           .slice(0, page?.limit ?? 50);
+        const full = page?.limit !== undefined && entries.length === page.limit;
+        return { entries, earlierFrom: full ? entries.at(-1)?.entry.at : undefined };
       }),
     scheduler: () => answerLater({ verb: "scheduler", args: [] }, schedulerStatus),
     moveInQueue: (project, task, position) =>

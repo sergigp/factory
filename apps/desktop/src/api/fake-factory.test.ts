@@ -380,7 +380,7 @@ it("should give a running fake task its current log", async () => {
   expect([before, working, after]).toEqual([undefined, expect.stringMatching(/-planning\.jsonl$/), undefined]);
 });
 
-it("should list the fake activity of a project newest first", async () => {
+it("should list the fake activity of a project newest first, from where a full page ends", async () => {
   const factory = createFakeFactory(
     onABoardOf(
       aFakeTask({ slug: "pin-todos" }, { history: [moved(daysAgo(4), "created", "backlog"), moved(daysAgo(1), "started", "planning")] }),
@@ -388,20 +388,30 @@ it("should list the fake activity of a project newest first", async () => {
     ),
   );
 
-  const all = await settled(factory.activity("todo-cli"));
-  const older = await settled(factory.activity("todo-cli", { before: daysAgo(1), limit: 2 }));
+  const pages = [
+    await settled(factory.activity("todo-cli")),
+    await settled(factory.activity("todo-cli", { before: daysAgo(1), limit: 2 })),
+    await settled(factory.activity("todo-cli", { before: daysAgo(3), limit: 2 })),
+  ];
 
-  expect([all.map((each) => [each.task, each.entry.at]), older.map((each) => [each.task, each.entry.at])]).toEqual([
-    [
-      ["pin-todos", daysAgo(1)],
-      ["tag-todos", daysAgo(2)],
-      ["tag-todos", daysAgo(3)],
-      ["pin-todos", daysAgo(4)],
-    ],
-    [
-      ["tag-todos", daysAgo(2)],
-      ["tag-todos", daysAgo(3)],
-    ],
+  expect(pages.map(({ entries, earlierFrom }) => ({ entries: entries.map((each) => [each.task, each.entry.at]), earlierFrom }))).toEqual([
+    {
+      entries: [
+        ["pin-todos", daysAgo(1)],
+        ["tag-todos", daysAgo(2)],
+        ["tag-todos", daysAgo(3)],
+        ["pin-todos", daysAgo(4)],
+      ],
+      earlierFrom: undefined,
+    },
+    {
+      entries: [
+        ["tag-todos", daysAgo(2)],
+        ["tag-todos", daysAgo(3)],
+      ],
+      earlierFrom: daysAgo(3),
+    },
+    { entries: [["pin-todos", daysAgo(4)]], earlierFrom: undefined },
   ]);
 });
 

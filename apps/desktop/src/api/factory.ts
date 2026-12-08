@@ -340,6 +340,16 @@ export interface ActivityEntry {
   entry: TimelineEntry;
 }
 
+/** A page of a project's activity, newest first. */
+export interface ActivityPage {
+  /** The page's entries the app can read. */
+  entries: ActivityEntry[];
+  /** The time of the oldest entry the server sent, when it sent as many as
+   * asked for (`limit`): earlier entries may be left, from that time back.
+   * Undefined when the page was the last one, or no `limit` was asked. */
+  earlierFrom: string | undefined;
+}
+
 /** What the server's scheduler is doing: the tasks at work and the ones
  * that wait for an agent, in the order they will be started. */
 export interface SchedulerStatus {
@@ -457,7 +467,7 @@ export interface Factory {
   followLog(project: string, slug: string, name: string, listener: LogListener, tail?: number): () => void;
   /** The project's activity, newest first: only entries before a time,
    * at most `limit` of them. */
-  activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityEntry[]>;
+  activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityPage>;
   /** The project's archived tasks, newest closed first, a page at a time. */
   archive(project: string, query?: ArchiveQuery): Promise<Archive>;
   /** The project's archive stats over the last 30 days. */

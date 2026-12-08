@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
-import type { ActivityEntry, HistoryEntry } from "../api/factory";
+import type { ActivityEntry, Factory, HistoryEntry } from "../api/factory";
 import type { FakeProject } from "../api/fake-project";
 import { startNewFake, TEST_NOW, theFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
@@ -50,6 +50,22 @@ it("should add the earlier activity, the entry at the oldest time read again onc
   expect(theFake().calls("activity").map((call) => call.args[1])).toEqual([
     { limit: ACTIVITY_PAGE },
     { before: new Date(Date.parse(at(ACTIVITY_PAGE)) + 1).toISOString(), limit: ACTIVITY_PAGE },
+  ]);
+});
+
+it("should offer the earlier activity after a full page the server sent, one entry of it left out, and read on from that page's oldest", async () => {
+  const history = edits(...minutes(ACTIVITY_PAGE + 5));
+  onTheBoard(aFakeProject([aFakeTask({ slug: "fix-typo" }, { history })]));
+  const { result } = renderActivity(withoutOldestRead(theFake()));
+  await waitFor(() => expect(result.current.loaded.status).toEqual("loaded"));
+  const first = shown(result.current);
+
+  act(() => result.current.loadEarlier());
+
+  await waitFor(() => expect(theFake().calls("activity")).toHaveLength(2));
+  expect([first, theFake().calls("activity").map((call) => call.args[1])]).toEqual([
+    { loaded: { status: "loaded", value: history.slice(0, ACTIVITY_PAGE - 1).map((entry) => activity("fix-typo", entry)) }, hasEarlier: true },
+    [{ limit: ACTIVITY_PAGE }, { before: new Date(Date.parse(at(ACTIVITY_PAGE)) + 1).toISOString(), limit: ACTIVITY_PAGE }],
   ]);
 });
 
@@ -135,9 +151,15 @@ function onTheBoard(...projects: FakeProject[]): void {
   startNewFake({ projects, clock: fakeClock(TEST_NOW) });
 }
 
-/** The activity of `project` (todo-cli unless a rerender changes it). */
-function renderActivity() {
-  return renderHook(({ project }: { project: string }) => useActivity(project), { initialProps: { project: "todo-cli" }, wrapper: withFactory() });
+/** The activity of `project` (todo-cli unless a rerender changes it), read from `factory` (the test's fake unless given). */
+function renderActivity(factory: Factory = theFake()) {
+  return renderHook(({ project }: { project: string }) => useActivity(project), { initialProps: { project: "todo-cli" }, wrapper: withFactory(factory) });
+}
+
+/** `factory`, but each page of activity it reads leaves out its oldest
+ * entry, as the app leaves out one of a kind it does not know. */
+function withoutOldestRead(factory: Factory): Factory {
+  return { ...factory, activity: async (project, page) => factory.activity(project, page).then((read) => ({ ...read, entries: read.entries.slice(0, -1) })) };
 }
 
 /** 1, 2, … `count`. */

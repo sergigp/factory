@@ -417,7 +417,10 @@ it("should read the activity of a project", async () => {
 
   const activity = await factory.activity("todo-cli");
 
-  expect(activity).toEqual([{ task: "add-tags", title: "Add tags", entry: { kind: "history", at: "2026-12-01T10:15:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog" } }]);
+  expect(activity).toEqual({
+    entries: [{ task: "add-tags", title: "Add tags", entry: { kind: "history", at: "2026-12-01T10:15:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog" } }],
+    earlierFrom: undefined,
+  });
   expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/activity", body: undefined }]);
 });
 
@@ -557,7 +560,27 @@ it("should leave out of the timeline and the activity the entries of a kind the 
   const read = [await factory.timeline("todo-cli", "add-tags"), await factory.activity("todo-cli")];
 
   const kept = { kind: "history", at: "2026-12-01T10:00:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog" };
-  expect(read).toEqual([[kept], [{ task: "add-tags", entry: kept }]]);
+  expect(read).toEqual([[kept], { entries: [{ task: "add-tags", entry: kept }], earlierFrom: undefined }]);
+});
+
+it("should say where earlier activity starts from the page the server sent, an entry of a kind the app does not know included", async () => {
+  const edited = (minute: number) => ({
+    task: "add-tags",
+    title: null,
+    entry: { kind: "history", at: `2026-12-01T10:${String(59 - minute).padStart(2, "0")}:00Z`, phase: "backlog", event: "edited", from: "backlog", to: "backlog", note: null },
+  });
+  const noted = (at: string) => ({ task: "add-tags", title: null, entry: { kind: "note", at, text: "a newer server's entry" } });
+  const known = Array.from({ length: 29 }, (_, minute) => edited(minute));
+  const server = stubServer([answer(200, { entries: [...known.slice(0, 10), noted("2026-12-01T10:49:30Z"), ...known.slice(10)] }), answer(200, { entries: [...known, noted("2026-12-01T10:00:00Z")] })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const pages = [await factory.activity("todo-cli", { limit: 30 }), await factory.activity("todo-cli", { limit: 30 })];
+
+  const read = known.map((each) => ({ task: each.task, entry: { kind: "history", at: each.entry.at, phase: "backlog", event: "edited", from: "backlog", to: "backlog" } }));
+  expect(pages).toEqual([
+    { entries: read, earlierFrom: "2026-12-01T10:31:00Z" },
+    { entries: read, earlierFrom: "2026-12-01T10:00:00Z" },
+  ]);
 });
 
 it("should still fail a timeline entry of a known kind the app cannot read", async () => {

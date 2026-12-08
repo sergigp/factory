@@ -113,7 +113,16 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
       const activity = await factory.activity(project);
 
       const created = { kind: "history", at: "<time>", phase: "backlog", event: "created", from: "backlog", to: "backlog" };
-      expect(sameEveryRun([timeline, activity])).toEqual([[created], [{ task: "add-tags", number: 1, entry: created }]]);
+      expect(sameEveryRun([timeline, activity])).toEqual([[created], { entries: [{ task: "add-tags", number: 1, entry: created }], earlierFrom: undefined }]);
+    });
+
+    it("should say where earlier activity starts only for a page as full as asked", async () => {
+      const { factory, project } = subject;
+      await factory.add(project, "Add tags to todos", "add-tags");
+
+      const pages = [await factory.activity(project, { limit: 1 }), await factory.activity(project, { limit: 2 })];
+
+      expect(sameEveryRun(pages.map((page) => page.earlierFrom))).toEqual(["<time>", undefined]);
     });
 
     it("should edit the description of a backlog task", async () => {
