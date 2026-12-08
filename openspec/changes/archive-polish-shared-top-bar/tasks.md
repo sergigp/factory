@@ -12,7 +12,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/archive.spec.js`, `an archived task leaves the board and opens read-only from the archive`: assert the "Archive" tab of `getByRole('navigation', { name: 'Screens' })` has `aria-current="page"`; open the task with `row.click()` in place of the title button; go back with the "Board" tab of the "Screens" navigation.
+- [x] `e2e-tests/tests/archive.spec.js`, `an archived task leaves the board and opens read-only from the archive`: assert the "Archive" tab of `getByRole('navigation', { name: 'Screens' })` has `aria-current="page"`; open the task with `row.click()` in place of the title button; go back with the "Board" tab of the "Screens" navigation.
 
 ## Verification
 

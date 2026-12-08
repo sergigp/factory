@@ -14,11 +14,13 @@ test('an archived task leaves the board and opens read-only from the archive', a
 
   await page.getByRole('button', { name: 'Archive' }).click()
   await expect(page.getByRole('heading', { name: 'Archive' })).toBeVisible()
+  const screens = page.getByRole('navigation', { name: 'Screens' })
+  await expect(screens.getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-current', 'page')
   const row = page.getByRole('row').filter({ hasText: 'Sync todos with a remote server' })
   await expect(row.getByText('✕ Cancelled', { exact: true })).toBeVisible()
   expect(factory.status('remote-sync')).toMatchObject({ phase: 'cancelled', archived: true })
 
-  await row.getByRole('button', { name: /Sync todos with a remote server/ }).click()
+  await row.click()
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remove record' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Cancel task' })).toHaveCount(0)
@@ -31,7 +33,7 @@ test('an archived task leaves the board and opens read-only from the archive', a
   await expect(dialog).toBeHidden()
   expect(factory.status('sync-todos-remote-server')).toMatchObject({ phase: 'backlog' })
   await page.getByRole('button', { name: 'Archive' }).click()
-  await page.getByRole('button', { name: 'Board' }).click()
+  await screens.getByRole('button', { name: 'Board' }).click()
   const notStarted = page.getByRole('region', { name: 'Not started' })
   await expect(notStarted.getByRole('button', { name: /Sync todos with a remote server/ })).toBeVisible()
 })
