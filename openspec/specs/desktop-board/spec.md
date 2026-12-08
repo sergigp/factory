@@ -39,8 +39,8 @@ The board's top bar SHALL show, from left to right: the project menu; a thin ver
 - **THEN** the "Board" tab shows no badge
 
 #### Scenario: Counts
-- **WHEN** the project has tasks in Needs you, Running, Pull requests, Queue and Done today
-- **THEN** the top bar shows no "need you", "agents running", "pull requests open", "queued" or "done today" text
+- **WHEN** the project has tasks in Needs you, Running, Pull requests, Queue and Done recently
+- **THEN** the top bar shows no "need you", "agents running", "pull requests open", "queued" or "done recently" text
 
 #### Scenario: Nothing in progress
 - **WHEN** a project has tasks but no agent is at work in any project

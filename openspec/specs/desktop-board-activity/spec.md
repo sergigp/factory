@@ -153,4 +153,4 @@ The sidebar SHALL be 400 px wide on the right of the sections; on a window narro
 
 #### Scenario: Narrow window
 - **WHEN** the window is 1000 px wide
-- **THEN** the Claude usage and Activity regions are below the Done today section and the sections span the window's width
+- **THEN** the Claude usage and Activity regions are below the Done recently section and the sections span the window's width
