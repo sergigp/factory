@@ -24,9 +24,12 @@ export interface BoardSections {
   readonly doneToday: readonly Task[];
 }
 
-/** The section that takes the task, or undefined when none does (closed before today, or nobody's move).
- * `queued` is whether the scheduler's queue holds it. */
+/** The section that takes the task, or undefined when none does (closed before today, nobody's move, or
+ * a phase the app does not know: each section offers moves by phase). `queued` is whether the scheduler's queue holds it. */
 export function sectionOf(task: Task, queued: boolean, now: Date): SectionName | undefined {
+  if (task.phase === "unknown") {
+    return undefined;
+  }
   if (task.phase === "closed" || task.phase === "cancelled") {
     return sameDay(task.updated_at, now) ? "done-today" : undefined;
   }

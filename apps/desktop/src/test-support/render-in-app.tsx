@@ -1,5 +1,6 @@
 import { render, type RenderResult } from "@testing-library/react";
 import type { ReactNode } from "react";
+import type { Factory } from "../api/factory";
 import { AppContext, type AppActions, type DialogRequest, type RefusalNotice, type Route } from "../app/app-context";
 import { refusalNotice } from "../app/refusal-notice";
 import { withFactory } from "./render-with-factory";
@@ -15,9 +16,9 @@ export interface AskedOfApp {
 /** Renders `ui` inside an app that only writes down what it is asked: where
  * to go, which dialog to show, what to say. A move it is handed is made,
  * and a refusal written down as the app would say it. For a component on
- * its own, on the test's fake factory; the whole app's behaviour is
- * App's tests. */
-export function renderInApp(ui: ReactNode, project = "todo-cli"): RenderResult & { asked: AskedOfApp } {
+ * its own, on `factory` (the test's fake unless given); the whole app's
+ * behaviour is App's tests. */
+export function renderInApp(ui: ReactNode, project = "todo-cli", factory?: Factory): RenderResult & { asked: AskedOfApp } {
   const asked: AskedOfApp = { routes: [], dialogs: [], notices: [], refusals: [] };
   const app: AppActions = {
     project,
@@ -38,7 +39,7 @@ export function renderInApp(ui: ReactNode, project = "todo-cli"): RenderResult &
     notice: undefined,
   };
   const inApp = (node: ReactNode) => <AppContext.Provider value={app}>{node}</AppContext.Provider>;
-  const rendered = render(inApp(ui), { wrapper: withFactory() });
+  const rendered = render(inApp(ui), { wrapper: withFactory(factory) });
   // Rendering again keeps the app around the screen.
   return { ...rendered, rerender: (node: ReactNode) => rendered.rerender(inApp(node)), asked };
 }

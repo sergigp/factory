@@ -505,6 +505,15 @@ it("should offer no move on an archived task", async () => {
   expect(within(card).queryAllByRole("button")).toEqual([]);
 });
 
+it("should show a task in a phase the app does not know where it stands, with no move, even stopped on questions", async () => {
+  onABoardWith(aFakeTask({ slug: "triaged", phase: "unknown", waits_on: "human", blocked: "1 question(s) for you", open_questions: 1 }));
+  renderInApp(<TaskScreen slug="triaged" project={emptyProject()} />);
+
+  const card = await screen.findByRole("region", { name: "Where it stands" });
+
+  expect([within(card).getByRole("heading").textContent, within(card).queryAllByRole("button"), screen.queryByRole("region", { name: "Needs you" })]).toEqual(["Unknown", [], null]);
+});
+
 it("should list only the documents a task has with their counts", async () => {
   onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();

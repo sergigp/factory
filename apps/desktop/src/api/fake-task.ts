@@ -320,6 +320,7 @@ export function endAgent(fake: FakeTask, now: Date): FakeTask {
     case "merging":
     case "closed":
     case "cancelled":
+    case "unknown":
       return settle(stopped);
     default: {
       const unknown: never = fake.task.phase;

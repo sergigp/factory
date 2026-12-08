@@ -44,6 +44,20 @@ it("should show the findings already settled", async () => {
   ]);
 });
 
+it("should show a finding of a status the app does not know as settled, with nothing to decide on it", async () => {
+  const odd: Finding = { id: "F6", severity: "unknown", category: "unknown", location: "src/a.rs:1", summary: "Something new", status: "unknown", risk: undefined, recommendation: undefined };
+  startNewFake({ projects: [aFakeProject([{ ...aTaskWithFindingsToDecide(), findings: [...FINDINGS, odd] }])], clock: fakeClock(TEST_NOW) });
+  const user = await renderApp();
+
+  await openTask(user, PRIORITY);
+
+  const settled = screen.getByRole("heading", { name: "Already settled · 4" }).closest("section");
+  expect([decisions().map(([summary]) => summary), within(settled!).getAllByRole("row").at(-1)?.textContent]).toEqual([
+    ["F2 · Two todos with the same priority change order between runs", "F4 · The flag is --priority, the plan says --prio"],
+    "F6UnknownUnknownsrc/a.rs:1Something newUnknown",
+  ]);
+});
+
 it("should send the decisions and resume verification", async () => {
   const user = await renderApp();
   await openTask(user, PRIORITY);

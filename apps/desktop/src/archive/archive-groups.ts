@@ -1,4 +1,4 @@
-import type { ArchiveOutcome, ArchivedTask } from "../api/factory";
+import type { ArchivedTask } from "../api/factory";
 import { count } from "../board/count";
 import { wholeDollars } from "./archive-text";
 
@@ -30,8 +30,8 @@ export function groupHeading(group: ArchiveGroup): string {
   return `${group.heading} · ${count(group.tasks.length, "task")} · ${wholeDollars(group.costUsd)}`;
 }
 
-/** "✓ Merged" | "✕ Cancelled" | "✕ PR closed". */
-export function outcomeText(outcome: ArchiveOutcome): string {
+/** "✓ Merged" | "✕ Cancelled" | "✕ PR closed" | "Unknown". */
+export function outcomeText(outcome: ArchivedTask["outcome"]): string {
   switch (outcome) {
     case "merged":
       return "✓ Merged";
@@ -39,6 +39,8 @@ export function outcomeText(outcome: ArchiveOutcome): string {
       return "✕ Cancelled";
     case "closed":
       return "✕ PR closed";
+    case "unknown":
+      return "Unknown";
   }
 }
 

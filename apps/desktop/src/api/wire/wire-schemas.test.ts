@@ -28,7 +28,7 @@ import type { WireQuestion } from "./question";
 import type { WireSchedulerStatus } from "./scheduler-status";
 import type { WireServerEvent } from "./server-event";
 import type { WireTask } from "./task";
-import type { WireTimelineEntry } from "./timeline-entry";
+import type { TIMELINE_KINDS, WireTimelineEntry } from "./timeline-entry";
 
 // Checked by tsc: a body read with a schema is the app's own type, with no cast.
 it("should read every body as the app's own type", () => {
@@ -46,4 +46,9 @@ it("should read every body as the app's own type", () => {
   expectTypeOf<WireSchedulerStatus>().toExtend<SchedulerStatus>();
   expectTypeOf<WireComment>().toExtend<Comment>();
   expectTypeOf<WireServerEvent>().toExtend<ServerEvent>();
+});
+
+// Checked by tsc: the timeline's entries of a kind not in the list are left out, so the list is every kind.
+it("should know every kind of timeline entry", () => {
+  expectTypeOf<(typeof TIMELINE_KINDS)[number]>().toEqualTypeOf<TimelineEntry["kind"]>();
 });

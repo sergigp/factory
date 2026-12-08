@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { absentWhenNull } from "./absent-when-null";
+import { knownOr } from "./known-or";
 
 const CommentOutcome = z.object({
-  kind: z.enum(["done", "question", "follow-up", "finding"]),
+  kind: knownOr(["done", "question", "follow-up", "finding"], "unknown"),
   note: z.string(),
   finding: absentWhenNull(z.string()),
   question: absentWhenNull(z.string()),
@@ -12,7 +13,7 @@ const CommentOutcome = z.object({
 /** The server's JSON for a review comment, read as a `Comment`. */
 export const WireComment = z.object({
   id: z.string(),
-  kind: z.enum(["inline", "conversation", "review"]),
+  kind: knownOr(["inline", "conversation", "review"], "unknown"),
   author: z.string(),
   bot: z.boolean(),
   path: absentWhenNull(z.string()),

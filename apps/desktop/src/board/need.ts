@@ -46,7 +46,8 @@ export function needOf(
   readiness: Readiness,
   queued?: QueueEntry,
 ): Need {
-  if (task.phase === "closed" || task.phase === "cancelled") {
+  // A phase the app does not know: no move is offered on it.
+  if (task.phase === "closed" || task.phase === "cancelled" || task.phase === "unknown") {
     return "nothing";
   }
   if (task.blocked !== undefined) {

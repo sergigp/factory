@@ -30,6 +30,10 @@ it("should say the review state", () => {
   ]);
 });
 
+it("should say a review state the app does not know as unknown", () => {
+  expect(reviewStateText(status([], "unknown"))).toEqual("review unknown");
+});
+
 it("should say what the factory waits for", () => {
   expect([
     pullRequestWaitLine(aTask({ phase: "review", waiting_for: "checks" })),

@@ -548,6 +548,8 @@ textarea.input {
 .badge-merging { color: var(--phase-merging-text); background: var(--phase-merging-ground); }
 .badge-closed { color: var(--phase-closed-text); background: var(--phase-closed-ground); }
 .badge-cancelled { color: var(--phase-cancelled-text); background: var(--phase-cancelled-ground); }
+/* A phase the app does not know (a newer server's): neutral. */
+.badge-unknown { color: var(--text-muted); background: var(--ground); }
 
 .phase-text-backlog { color: var(--phase-backlog-text); }
 .phase-text-planning { color: var(--phase-planning-text); }
@@ -1816,7 +1818,8 @@ textarea.input {
 .badge.severity-critical,
 .badge.severity-high,
 .badge.severity-medium,
-.badge.severity-low {
+.badge.severity-low,
+.badge.severity-unknown {
   padding: 1px var(--space-2);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-medium);

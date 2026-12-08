@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { absentWhenNull } from "./absent-when-null";
+import { knownOr } from "./known-or";
 
-const ArchiveOutcome = z.enum(["merged", "closed", "cancelled"]);
+const ArchiveOutcome = knownOr(["merged", "closed", "cancelled"], "unknown");
 
 const ArchivedTask = z.object({
   slug: z.string(),

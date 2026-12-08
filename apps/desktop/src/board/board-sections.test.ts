@@ -36,6 +36,23 @@ it("should put a task whose agent runs in running whatever its phase", () => {
   expect(phases.map((phase) => sectionOf(aTask({ phase, waits_on: "agent", agent_running: true }), false, NOW))).toEqual(Array(5).fill("running"));
 });
 
+it("should put a task in a phase the app does not know in no section, whatever it waits on", () => {
+  const tasks = [
+    aTask({ phase: "unknown", waits_on: "human" }),
+    aTask({ phase: "unknown", waits_on: "agent" }),
+    aTask({ phase: "unknown", waits_on: "agent", agent_running: true }),
+    aTask({ phase: "unknown", waits_on: "nobody", updated_at: EARLIER_TODAY }),
+  ];
+
+  expect(tasks.map((task) => sectionOf(task, true, NOW))).toEqual([undefined, undefined, undefined, undefined]);
+});
+
+it("should put a task that waits on what the app does not know in no section of a move", () => {
+  const tasks = [aTask({ phase: "building", waits_on: "unknown" }), aTask({ phase: "building", waits_on: "unknown", agent_running: true })];
+
+  expect(tasks.map((task) => sectionOf(task, true, NOW))).toEqual([undefined, "running"]);
+});
+
 it("should number queue rows by their place in the whole queue", () => {
   const tasks = [aTask({ slug: "first", phase: "building", waits_on: "agent" }), aTask({ slug: "second", phase: "planning", waits_on: "agent" })];
   const whole = scheduler([queueEntry("yarrtube", "other"), queueEntry("todo-cli", "second"), queueEntry("yarrtube", "another"), queueEntry("todo-cli", "first")]);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Refusal, type Readiness, type Route, type Task, type TaskDetail } from "../api/factory";
+import { Refusal, type Readiness, type RouteKind, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
 import { copyOfTask } from "../app/moves";
@@ -84,12 +84,13 @@ export function TaskAside({
   );
 }
 
-/** The route, the worktree, a copy, and the one way to end or drop the task. */
+/** The route, the worktree, a copy, and the one way to end or drop the task. None of the moves
+ * for a task in a phase the app does not know: it cannot tell which the factory takes. */
 function Actions({ detail }: { detail: TaskDetail }) {
   const app = useApp();
   const factory = useFactory();
   const { task } = detail;
-  const readOnly = task.archived === true;
+  const readOnly = task.archived === true || task.phase === "unknown";
   const ended = task.phase === "closed" || task.phase === "cancelled";
   const backlog = task.phase === "backlog";
 
@@ -139,7 +140,7 @@ function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
   const factory = useFactory();
   const [busy, setBusy] = useState(false);
 
-  const setRoute = async (kind: Route["kind"]) => {
+  const setRoute = async (kind: RouteKind) => {
     setBusy(true);
     try {
       await factory.setRoute(app.project, task.slug, kind);

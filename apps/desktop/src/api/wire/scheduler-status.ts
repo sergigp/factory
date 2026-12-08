@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { absentWhenNull } from "./absent-when-null";
+import { knownOr } from "./known-or";
 
 const UsageWindow = z.object({
   percent: z.number(),
   resets_at: z.string(),
-  status: z.enum(["allowed", "allowed_warning", "rejected"]),
+  status: knownOr(["allowed", "allowed_warning", "rejected"], "unknown"),
 });
 
 const ClaudeUsage = z.object({

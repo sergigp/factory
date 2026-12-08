@@ -55,6 +55,10 @@ it("should say how a task ended", () => {
   expect([outcomeText("merged"), outcomeText("cancelled"), outcomeText("closed")]).toEqual(["✓ Merged", "✕ Cancelled", "✕ PR closed"]);
 });
 
+it("should say an outcome the app does not know as unknown", () => {
+  expect(outcomeText("unknown")).toEqual("Unknown");
+});
+
 it("should head a row with its number and title, or its request", () => {
   const task = closedOn("pin", 2026, 12, 8);
 

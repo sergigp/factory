@@ -1,9 +1,9 @@
-import type { AgentSession, ArchivedTask, HistoryEntry, Phase } from "../api/factory";
+import type { AgentSession, ArchivedTask, ArchiveOutcome, HistoryEntry, Phase } from "../api/factory";
 import type { FakeTask } from "../api/fake-task";
 import { aFakeTask, aSession } from "./fake-task-builder";
 
 /** What ends a task the way the archive says it ended. */
-const ENDINGS: Record<ArchivedTask["outcome"], { event: string; to: Phase }> = {
+const ENDINGS: Record<ArchiveOutcome, { event: string; to: Phase }> = {
   merged: { event: "closed", to: "closed" },
   closed: { event: "pull request closed", to: "closed" },
   cancelled: { event: "cancelled", to: "cancelled" },
@@ -19,6 +19,9 @@ export function anArchivedFakeTask(archived: Partial<ArchivedTask> & Pick<Archiv
   // Given as undefined, a number or a title is left out: no default for it.
   const number = "number" in archived ? archived.number : 1;
   const title = "title" in archived ? archived.title : slug;
+  if (outcome === "unknown") {
+    throw new Error("the fake factory ends no task in an outcome the app does not know");
+  }
   const { event, to } = ENDINGS[outcome];
   const ended: HistoryEntry = { at: closed_at, event, from: "review", to };
   const worked = cost_usd > 0 || agent_seconds > 0 ? [aBuildingSession(closed_at, cost_usd, agent_seconds)] : [];

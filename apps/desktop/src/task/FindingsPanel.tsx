@@ -12,6 +12,7 @@ const DECISIONS: { value: Decision; label: string }[] = [
 ];
 
 const STATUS_LABELS: Record<Finding["status"], string> = {
+  unknown: "Unknown",
   fixed: "Fixed",
   "needs-decision": "Needs your decision",
   "to-fix": "To fix",

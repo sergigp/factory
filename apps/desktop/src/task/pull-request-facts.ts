@@ -3,7 +3,7 @@ import type { CheckResult, PullRequestStatus, Task } from "../api/factory";
 
 export interface PullRequestFacts {
   readonly number: string | undefined;
-  /** "Open" | "Merged" | "Closed"; undefined without a status. */
+  /** "Open" | "Merged" | "Closed" | "Unknown"; undefined without a status. */
   readonly state: string | undefined;
   /** "✓ tests", "✕ ci green", "○ lint". */
   readonly checks: readonly string[];
@@ -12,9 +12,14 @@ export interface PullRequestFacts {
   readonly branch: string | undefined;
 }
 
-const STATES: Record<PullRequestStatus["state"], string> = { open: "Open", merged: "Merged", closed: "Closed" };
-const REVIEWS: Record<PullRequestStatus["review"], string> = { none: "No review yet", approved: "Approved", "changes-requested": "Changes requested" };
-const MARKS: Record<CheckResult, string> = { passed: "✓", failed: "✕", pending: "○", skipped: "○" };
+const STATES: Record<PullRequestStatus["state"], string> = { open: "Open", merged: "Merged", closed: "Closed", unknown: "Unknown" };
+const REVIEWS: Record<PullRequestStatus["review"], string> = {
+  none: "No review yet",
+  approved: "Approved",
+  "changes-requested": "Changes requested",
+  unknown: "Review unknown",
+};
+const MARKS: Record<CheckResult, string> = { passed: "✓", failed: "✕", pending: "○", skipped: "○", unknown: "?" };
 
 /** Undefined without a pull request. */
 export function pullRequestFacts(task: Task): PullRequestFacts | undefined {
