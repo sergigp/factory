@@ -190,11 +190,11 @@ impl AgentRunner for StoppableAgents {
     }
 
     fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
-        if self.host.stops_session(&session.log) {
+        if self.host.stops_session(&session.log.path) {
             anyhow::bail!("the agent was not started: its task was cancelled");
         }
         let exit = self.agents.run(session)?;
-        if self.host.stops_session(&session.log) {
+        if self.host.stops_session(&session.log.path) {
             anyhow::bail!("the agent was stopped: its task was cancelled");
         }
         Ok(exit)
@@ -211,7 +211,7 @@ pub fn works_until_stopped(host: &AgentHost, started: Sender<()>) -> AgentScript
     let host = host.clone();
     Box::new(move |session| {
         let _ = started.send(());
-        eventually(LONG, || host.stops_session(&session.log));
+        eventually(LONG, || host.stops_session(&session.log.path));
         AgentExit::Completed
     })
 }

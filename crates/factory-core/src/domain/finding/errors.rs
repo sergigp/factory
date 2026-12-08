@@ -7,7 +7,7 @@ use crate::domain::task::phase::Phase;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FindingError {
-    #[error("findings belong to verification; the task is in {0}")]
+    #[error("findings belong to verification or revise; the task is in {0}")]
     NotInVerification(Phase),
     #[error("finding '{0}' not found")]
     NotFound(FindingId),

@@ -16,16 +16,18 @@ use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::merging_config::MergingConfig;
 use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::config::review_config::ReviewConfig;
-use crate::domain::pull_request::checks_state::ChecksState;
-use crate::domain::pull_request::ci_check::CiCheck;
+use crate::domain::pull_request::account::Account;
+use crate::domain::pull_request::check_run::CheckRun;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::mergeability::Mergeability;
+use crate::domain::pull_request::posted_comment::PostedComment;
 use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_activity::PullRequestActivity;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::pull_request::pull_request_status::PullRequestStatus;
-use crate::domain::pull_request::review_decision::ReviewDecision;
-use crate::domain::pull_request::review_decision_kind::ReviewDecisionKind;
+use crate::domain::pull_request::submitted_review::SubmittedReview;
+use crate::domain::pull_request::submitted_review_state::SubmittedReviewState;
 use crate::domain::review_comment::comment_author::CommentAuthor;
 use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_outcome::CommentOutcome;
@@ -56,8 +58,8 @@ use crate::infrastructure::repositories::github_pull_request_repository::FakePul
 use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::test_support::{
-    REVIEW_HEAD, SLUG, after, clock, now, outcome_reporter, reported_risk, slug, some_config,
-    some_review, some_task, task_in, with_playbooks,
+    REVIEW_HEAD, SLUG, after, clock, now, outcome_reporter, reported_risk, slug, some_activity,
+    some_config, some_task, task_in, with_playbooks,
 };
 use crate::views::gate_view::GateCheckView;
 use crate::views::task_view::{TaskListView, TaskView};
@@ -267,8 +269,8 @@ pub(super) fn ends(exit: AgentExit) -> AgentScript {
 
 /// What every agent leaves, as the real one does.
 pub(super) fn writes_its_log(session: &AgentSession) {
-    std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
-    std::fs::write(&session.log, "{}\n").unwrap();
+    std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+    std::fs::write(&session.log.path, "{}\n").unwrap();
 }
 
 /// Every entry of a timeline.
@@ -435,7 +437,7 @@ pub(super) fn started(agents: &InMemoryAgentRunner) -> Vec<Started> {
                 session.task_dir,
                 session.allowed_tools,
                 session.timeout,
-                session.log,
+                session.log.path,
             )
         })
         .collect()
@@ -476,33 +478,36 @@ pub(super) struct ReviewPr {
     pub(super) state: PullRequestState,
     pub(super) mergeability: Mergeability,
     pub(super) behind_base: u32,
-    pub(super) checks: ChecksState,
+    pub(super) checks: Vec<CheckRun>,
     pub(super) files: Vec<String>,
     pub(super) labels: Vec<String>,
-    pub(super) decisions: Vec<ReviewDecision>,
-    pub(super) comments: Vec<ReviewComment>,
-    pub(super) check_runs: Vec<CiCheck>,
+    pub(super) reviews: Vec<SubmittedReview>,
+    pub(super) comments: Vec<PostedComment>,
 }
 
-impl From<ReviewPr> for PullRequestReview {
+impl From<ReviewPr> for PullRequestActivity {
     fn from(pr: ReviewPr) -> Self {
-        let review = some_review();
-        PullRequestReview {
+        let activity = some_activity();
+        PullRequestActivity {
             pull_request: PullRequest {
                 state: pr.state,
-                ..review.pull_request
+                ..activity.pull_request
             },
             mergeability: pr.mergeability,
             behind_base: pr.behind_base,
             checks: pr.checks,
             files: pr.files,
             labels: pr.labels,
-            decisions: pr.decisions,
+            reviews: pr.reviews,
             comments: pr.comments,
-            check_runs: pr.check_runs,
-            ..review
+            ..activity
         }
     }
+}
+
+/// What a watch reads of `pr`, in a project without configured bots.
+pub(super) fn read(pr: ReviewPr) -> PullRequestReview {
+    PullRequestReview::of(pr.into(), &[])
 }
 
 /// An open, green, mergeable pull request, labelled `route:auto`.
@@ -511,12 +516,11 @@ pub(super) fn auto_review() -> ReviewPr {
         state: PullRequestState::Open,
         mergeability: Mergeability::Mergeable,
         behind_base: 0,
-        checks: ChecksState::Passed,
+        checks: vec![],
         files: vec!["src/todo.rs".to_string()],
         labels: vec!["route:auto".to_string()],
-        decisions: vec![],
+        reviews: vec![],
         comments: vec![],
-        check_runs: vec![],
     }
 }
 
@@ -550,13 +554,13 @@ pub(super) fn decided_auto() -> Route {
 /// What a watch reads of `auto_review`: open, no decision, up to date, no
 /// check runs.
 pub(super) fn open_status() -> PullRequestStatus {
-    PullRequestStatus::of(&auto_review().into())
+    PullRequestStatus::of(&read(auto_review()))
 }
 
 /// The task as a watch that read `pr` leaves its status.
 pub(super) fn read_as(task: Task, pr: ReviewPr) -> Task {
     Task {
-        pull_request_status: Some(PullRequestStatus::of(&pr.into())),
+        pull_request_status: Some(PullRequestStatus::of(&read(pr))),
         ..task
     }
 }
@@ -607,6 +611,21 @@ pub(super) fn clean_worktree() -> Arc<InMemoryWorktreeRepository> {
     )
 }
 
+/// A comment as GitHub reports it, by a person.
+pub(super) fn posted(id: &str, login: &str) -> PostedComment {
+    PostedComment {
+        id: CommentId::new(id).unwrap(),
+        author: Account {
+            login: login.to_string(),
+            bot: false,
+        },
+        path: None,
+        line: None,
+        body: "rename this".to_string(),
+        created_at: now(),
+    }
+}
+
 /// A comment as a watch reads it: no outcome, round or reply.
 pub(super) fn observed(id: &str, login: &str) -> ReviewComment {
     ReviewComment {
@@ -637,26 +656,29 @@ pub(super) fn answered(id: &str) -> ReviewComment {
     })
 }
 
-pub(super) fn approval(login: &str, bot: bool, commit: &str) -> ReviewDecision {
-    decision(login, bot, ReviewDecisionKind::Approved, commit, 0)
+pub(super) fn approval(login: &str, bot: bool, commit: &str) -> SubmittedReview {
+    review(login, bot, SubmittedReviewState::Approved, commit, 0)
 }
 
-/// A submitted review `minutes` after the tasks were made.
-pub(super) fn decision(
+/// A review submitted `minutes` after the tasks were made, without a
+/// body, its id `v9<minutes>`; `bot` as GitHub's type says.
+pub(super) fn review(
     login: &str,
     bot: bool,
-    kind: ReviewDecisionKind,
+    state: SubmittedReviewState,
     commit: &str,
     minutes: i64,
-) -> ReviewDecision {
-    ReviewDecision {
-        author: CommentAuthor {
+) -> SubmittedReview {
+    SubmittedReview {
+        id: CommentId::new(format!("v9{minutes}")).unwrap(),
+        author: Account {
             login: login.to_string(),
             bot,
         },
-        kind,
-        commit: commit.to_string(),
-        at: now() + chrono::Duration::minutes(minutes),
+        state,
+        body: String::new(),
+        commit: Some(commit.to_string()),
+        submitted_at: Some(now() + chrono::Duration::minutes(minutes)),
     }
 }
 

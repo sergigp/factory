@@ -12,12 +12,14 @@ use crate::domain::agent::phase_run::PhaseRun;
 use crate::domain::agent::task_run::TaskRun;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
-use crate::domain::pull_request::checks_state::ChecksState;
+use crate::domain::pull_request::account::Account;
+use crate::domain::pull_request::check_result::CheckResult;
+use crate::domain::pull_request::posted_comment::PostedComment;
 use crate::domain::pull_request::pull_request::PullRequest;
+use crate::domain::pull_request::pull_request_activity::PullRequestActivity;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::pull_request::pull_request_status::PullRequestStatus;
-use crate::domain::review_comment::comment_author::CommentAuthor;
 use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_outcome::CommentOutcome;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
@@ -26,6 +28,7 @@ use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_details::HistoryDetails;
+use crate::domain::task::human_wait::HumanWait;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::review_wait::ReviewWait;
@@ -36,7 +39,6 @@ use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::route_reason::RouteReason;
 use crate::domain::task::stall_exit::StallExit;
 use crate::domain::task::task::Task;
-use crate::domain::task::waiting_on::WaitingOn;
 use crate::domain::task_log::task_log_entry::TaskLogEntry;
 use crate::domain::task_log::task_log_event::TaskLogEvent;
 use crate::infrastructure::repositories::claude_agent_runner::{
@@ -54,9 +56,9 @@ use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use crate::test_support::{
-    REVIEW_HEAD, after, clock, config_repository, detailed, now, outcome_reporter, playbook,
-    playbook_repository, playbooks_for_every_phase, reported_in, slug, some_config, some_review,
-    task_in, task_log_repository, task_repository,
+    REVIEW_HEAD, after, check_run, clock, config_repository, detailed, now, outcome_reporter,
+    playbook, playbook_repository, playbooks_for_every_phase, reported_in, slug, some_activity,
+    some_config, task_in, task_log_repository, task_repository,
 };
 use crate::views::timeline_view::{TimelineEntryView, TimelineView};
 use crate::wiring::Ports;
@@ -134,11 +136,11 @@ fn it_should_run_every_phase_until_the_pull_request_is_open() {
         reports_as_told(tasks.clone(), Outcome::Done, None),
         reports_as_told(tasks.clone(), Outcome::Done, None),
     ]));
-    let reviews = Arc::new(FakePullRequestRepository::with_review(
+    let reviews = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
-        PullRequestReview {
-            checks: ChecksState::Pending,
-            ..some_review()
+        PullRequestActivity {
+            checks: vec![check_run("test", CheckResult::Pending)],
+            ..some_activity()
         },
     ));
     let api = api_over(
@@ -159,11 +161,14 @@ fn it_should_run_every_phase_until_the_pull_request_is_open() {
         ..passed(verified.clone(), Phase::Publishing, Phase::Review)
     };
     let watched = Task {
-        waiting_for: Some(ReviewWait::Checks),
-        pull_request_status: Some(PullRequestStatus::of(&PullRequestReview {
-            checks: ChecksState::Pending,
-            ..some_review()
-        })),
+        review_wait: Some(ReviewWait::Checks),
+        pull_request_status: Some(PullRequestStatus::of(&PullRequestReview::of(
+            PullRequestActivity {
+                checks: vec![check_run("test", CheckResult::Pending)],
+                ..some_activity()
+            },
+            &[],
+        ))),
         ..published.clone().with_route(never_merges_alone(), now())
     };
 
@@ -184,7 +189,7 @@ fn it_should_run_every_phase_until_the_pull_request_is_open() {
         (tasks.list().unwrap(), reviews.labels()),
         (
             vec![watched],
-            vec![(some_review().pull_request, RouteKind::Human)]
+            vec![(some_activity().pull_request, RouteKind::Human)]
         )
     );
     assert_eq!(
@@ -208,11 +213,11 @@ fn it_should_watch_a_task_in_review_and_run_its_revise_agent() {
         ..in_worktree(Phase::Review)
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
-    let reviews = Arc::new(FakePullRequestRepository::with_review(
+    let reviews = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
-        PullRequestReview {
+        PullRequestActivity {
             comments: vec![alices_comment("r12")],
-            ..some_review()
+            ..some_activity()
         },
     ));
     let agents = Arc::new(InMemoryAgentRunner::with(vec![revises(
@@ -417,7 +422,7 @@ fn it_should_stop_a_run_if_the_agent_needs_a_human() {
                 Some("2 question(s)"),
             ),
             HistoryDetails::Waiting {
-                on: WaitingOn::Other,
+                on: HumanWait::Other,
             },
         )
     };
@@ -835,11 +840,11 @@ fn it_should_check_the_project_is_ready_before_a_revise_agent_a_watch_asked_for(
             ..in_worktree(Phase::Review)
         }],
     );
-    let reviews = Arc::new(FakePullRequestRepository::with_review(
+    let reviews = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
-        PullRequestReview {
+        PullRequestActivity {
             comments: vec![alices_comment("r12")],
-            ..some_review()
+            ..some_activity()
         },
     ));
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
@@ -911,7 +916,7 @@ fn it_should_run_a_phase_with_set_playbooks() {
                 Some("1 question(s)"),
             ),
             HistoryDetails::Waiting {
-                on: WaitingOn::Other,
+                on: HumanWait::Other,
             },
         )
     };
@@ -1128,23 +1133,23 @@ fn revises(
         outcome_reporter(&tasks, clock())
             .report(&session.slug, Outcome::Done, None, Some(risk))
             .unwrap();
-        let merged = PullRequestReview {
+        let merged = PullRequestActivity {
             pull_request: PullRequest {
                 state: PullRequestState::Merged,
-                ..some_review().pull_request
+                ..some_activity().pull_request
             },
-            ..some_review()
+            ..some_activity()
         };
-        reviews.change_review(&session.slug, merged);
+        reviews.change_activity(&session.slug, merged);
         AgentExit::Completed
     })
 }
 
 /// A comment of alice on the pull request, waiting for an outcome.
-fn alices_comment(id: &str) -> ReviewComment {
-    ReviewComment {
+fn alices_comment(id: &str) -> PostedComment {
+    PostedComment {
         id: CommentId::new(id).unwrap(),
-        author: CommentAuthor {
+        author: Account {
             login: "alice".to_string(),
             bot: false,
         },
@@ -1152,9 +1157,6 @@ fn alices_comment(id: &str) -> ReviewComment {
         line: None,
         body: "rename this".to_string(),
         created_at: now(),
-        from_factory: false,
-        round: None,
-        outcome: None,
     }
 }
 

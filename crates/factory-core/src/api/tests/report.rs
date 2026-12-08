@@ -7,9 +7,9 @@ use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::question::question_status::QuestionStatus;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::task::history_details::HistoryDetails;
+use crate::domain::task::human_wait::HumanWait;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
-use crate::domain::task::waiting_on::WaitingOn;
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
@@ -111,7 +111,7 @@ fn it_should_record_that_a_needs_human_report_waits_on_questions() {
     assert_eq!(
         latest_details(&tasks),
         Some(HistoryDetails::Waiting {
-            on: WaitingOn::Questions
+            on: HumanWait::Questions
         })
     );
 }
@@ -128,7 +128,7 @@ fn it_should_record_that_a_needs_human_report_waits_on_findings() {
     assert_eq!(
         latest_details(&tasks),
         Some(HistoryDetails::Waiting {
-            on: WaitingOn::Findings
+            on: HumanWait::Findings
         })
     );
 }
@@ -144,7 +144,7 @@ fn it_should_record_that_a_needs_human_report_waits_on_something_else() {
     assert_eq!(
         latest_details(&tasks),
         Some(HistoryDetails::Waiting {
-            on: WaitingOn::Other
+            on: HumanWait::Other
         })
     );
 }

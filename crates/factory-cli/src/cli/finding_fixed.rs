@@ -99,7 +99,7 @@ mod tests {
             run(&client(&dir), SLUG.to_string(), vec!["F1".to_string()]),
             Err(CliError::new(
                 ErrorCode::NotInVerification,
-                "findings belong to verification; the task is in publishing"
+                "findings belong to verification or revise; the task is in publishing"
             ))
         );
     }

@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
@@ -8,6 +7,7 @@ use factory_core::domain::services::task_finder::TaskFinderApi;
 use factory_core::domain::services::task_runner::TaskRunnerApi;
 use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::domain::task_log::session_log_location::SessionLogLocation;
 use factory_core::views::scheduler_view::QueuedTaskView;
 
 use super::run_events::RunEvents;
@@ -76,7 +76,7 @@ impl Scheduler {
 
     /// Notes the log of the session that started for a task: the run is
     /// no longer about to start an agent, it did.
-    pub(super) fn session_started(&self, key: &TaskKey, log: PathBuf) {
+    pub(super) fn session_started(&self, key: &TaskKey, log: SessionLogLocation) {
         self.set_session(key, Some(log));
         self.inner.moved.notify_all();
     }
@@ -86,7 +86,7 @@ impl Scheduler {
     pub(super) fn session_ended(&self, key: &TaskKey) -> bool {
         let log = self.set_session(key, None);
         if let Some(log) = &log {
-            self.note_claude_usage(std::slice::from_ref(log));
+            self.note_claude_usage(&[(key.clone(), log.clone())]);
         }
         self.inner.moved.notify_all();
         log.is_some()
@@ -149,7 +149,11 @@ impl Scheduler {
         self.wake();
     }
 
-    fn set_session(&self, key: &TaskKey, log: Option<PathBuf>) -> Option<PathBuf> {
+    fn set_session(
+        &self,
+        key: &TaskKey,
+        log: Option<SessionLogLocation>,
+    ) -> Option<SessionLogLocation> {
         let mut state = self.state();
         let run = state.runs.iter_mut().find(|run| run.key == *key)?;
         run.starting = false;

@@ -8,6 +8,8 @@ use super::ending::Ending;
 use super::errors::TaskError;
 use super::history_details::HistoryDetails;
 use super::history_entry::HistoryEntry;
+use super::human_wait::HumanWait;
+use super::next_mover::NextMover;
 use super::next_step::NextStep;
 use super::outcome::Outcome;
 use super::phase::Phase;
@@ -26,8 +28,6 @@ use super::task_number::TaskNumber;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use super::task_usage::TaskUsage;
-use super::waiting_for::WaitingFor;
-use super::waiting_on::WaitingOn;
 use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::gate::gate_report::GateReport;
@@ -103,7 +103,8 @@ pub struct Task {
     pub revise_reasons: Vec<ReviseReason>,
     /// What a task in review waits for before it can merge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waiting_for: Option<ReviewWait>,
+    #[serde(rename = "waiting_for")]
+    pub review_wait: Option<ReviewWait>,
     /// The task whose pull request comment this one follows up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_up_of: Option<TaskSlug>,
@@ -146,7 +147,7 @@ impl Task {
             revise_rounds: 0,
             revise_round: 0,
             revise_reasons: vec![],
-            waiting_for: None,
+            review_wait: None,
             follow_up_of: None,
             pull_request_status: None,
             usage: Some(TaskUsage::default()),
@@ -251,7 +252,7 @@ impl Task {
         outcome: Outcome,
         note: Option<String>,
         risk: Option<RiskReport>,
-        waiting_on: WaitingOn,
+        human_wait: HumanWait,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
@@ -259,7 +260,7 @@ impl Task {
             return Err(TaskError::RiskNotReportable(self.phase));
         }
         match outcome {
-            Outcome::NeedsHuman => self.block(note, waiting_on, now),
+            Outcome::NeedsHuman => self.block(note, human_wait, now),
             _ => self.record_report(outcome, note, risk, now),
         }
     }
@@ -402,7 +403,7 @@ impl Task {
                 self.revise_rounds
             );
             return Self {
-                waiting_for: None,
+                review_wait: None,
                 ..self
                     .recorded(ROUND_CAP_REACHED, Some(said), now)
                     .blocked_by(Some(blocked))
@@ -414,7 +415,7 @@ impl Task {
             revise_rounds,
             revise_round,
             revise_reasons: reasons,
-            waiting_for: None,
+            review_wait: None,
             ..self.moved_to(Phase::Revise, "revise", Some(said), now)
         }
     }
@@ -447,7 +448,7 @@ impl Task {
     /// `updated_at`.
     pub fn await_review(self, wait: Option<ReviewWait>) -> Self {
         Self {
-            waiting_for: wait,
+            review_wait: wait,
             ..self
         }
     }
@@ -456,7 +457,7 @@ impl Task {
     pub fn start_merging(self, note: String, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_phase(Phase::Review, "merge")?;
         Ok(Self {
-            waiting_for: None,
+            review_wait: None,
             ..self.moved_to(Phase::Merging, "ready to merge", Some(note), now)
         })
     }
@@ -546,7 +547,7 @@ impl Task {
 
     /// Whether the next move is the factory's watch of the pull request.
     pub fn waits_on_pull_request(&self) -> bool {
-        self.waits_on() == WaitingFor::PullRequest
+        self.next_mover() == NextMover::PullRequest
     }
 
     /// Ok when a run has something to do: an agent's work, or a pull
@@ -593,25 +594,25 @@ impl Task {
     pub fn waits_on_human(&self) -> bool {
         self.is_blocked()
             || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
-            || (self.phase == Phase::Review && self.waiting_for == Some(ReviewWait::Approval))
+            || (self.phase == Phase::Review && self.review_wait == Some(ReviewWait::Approval))
     }
 
     /// Who makes the next move: a human answering or deciding, an agent
     /// doing the phase's work, the factory watching the pull request, or
     /// nobody once the task is over.
-    pub fn waits_on(&self) -> WaitingFor {
+    pub fn next_mover(&self) -> NextMover {
         match self.phase {
-            phase if phase.is_terminal() => WaitingFor::Nobody,
-            _ if self.waits_on_human() => WaitingFor::Human,
-            Phase::Review | Phase::Merging => WaitingFor::PullRequest,
-            _ => WaitingFor::Agent,
+            phase if phase.is_terminal() => NextMover::Nobody,
+            _ if self.waits_on_human() => NextMover::Human,
+            Phase::Review | Phase::Merging => NextMover::PullRequest,
+            _ => NextMover::Agent,
         }
     }
 
     /// Whether the next move is an agent's: the phase has work to do and
     /// nothing waits on a human.
     pub fn waits_on_agent(&self) -> bool {
-        self.waits_on() == WaitingFor::Agent
+        self.next_mover() == NextMover::Agent
     }
 
     /// The time of the latest `agent started` history entry.
@@ -702,7 +703,7 @@ impl Task {
     /// Ok while the task waits on a human; else `IllegalMove { action:
     /// "attach images to", phase }`.
     pub fn ensure_attachable(&self) -> Result<(), TaskError> {
-        if self.waits_on() == WaitingFor::Human {
+        if self.next_mover() == NextMover::Human {
             Ok(())
         } else {
             Err(TaskError::IllegalMove {
@@ -853,7 +854,7 @@ impl Task {
     fn block(
         self,
         reason: Option<String>,
-        waiting_on: WaitingOn,
+        human_wait: HumanWait,
         now: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
         if !self.phase.accepts_needs_human() {
@@ -869,7 +870,7 @@ impl Task {
                 .recorded_with(
                     Outcome::NeedsHuman.as_str(),
                     Some(reason.clone()),
-                    HistoryDetails::Waiting { on: waiting_on },
+                    HistoryDetails::Waiting { on: human_wait },
                     now,
                 )
                 .blocked_by(Some(reason))

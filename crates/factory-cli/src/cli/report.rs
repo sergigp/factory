@@ -25,7 +25,7 @@ mod tests {
     use super::*;
     use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::history_details::HistoryDetails;
-    use factory_core::domain::task::waiting_on::WaitingOn;
+    use factory_core::domain::task::human_wait::HumanWait;
 
     /// Reports without any risk flag, as every phase but publishing does.
     fn run(
@@ -141,7 +141,7 @@ mod tests {
                     Some("which date format?"),
                 ),
                 HistoryDetails::Waiting {
-                    on: WaitingOn::Questions,
+                    on: HumanWait::Questions,
                 },
             )
         };
@@ -182,7 +182,7 @@ mod tests {
                     Some("which date format?"),
                 ),
                 HistoryDetails::Waiting {
-                    on: WaitingOn::Other,
+                    on: HumanWait::Other,
                 },
             )
         };
@@ -213,7 +213,7 @@ mod tests {
                     Some("the tests need a database"),
                 ),
                 HistoryDetails::Waiting {
-                    on: WaitingOn::Other,
+                    on: HumanWait::Other,
                 },
             )
         };

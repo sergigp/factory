@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::human_wait::HumanWait;
 use super::stall_exit::StallExit;
-use super::waiting_on::WaitingOn;
 
 /// What a history entry means beyond its event, for the events whose
 /// meaning is more than their name: how a stalled agent ended, and what a
@@ -10,5 +10,5 @@ use super::waiting_on::WaitingOn;
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum HistoryDetails {
     AgentStalled { exit: StallExit },
-    Waiting { on: WaitingOn },
+    Waiting { on: HumanWait },
 }

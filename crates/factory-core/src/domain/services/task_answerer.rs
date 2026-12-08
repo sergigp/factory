@@ -19,12 +19,14 @@ use crate::infrastructure::repositories::file_finding_repository::FindingReposit
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct TaskAnswerer {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
     questions: Arc<dyn QuestionRepository>,
     findings: Arc<dyn FindingRepository>,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -33,6 +35,7 @@ impl TaskAnswerer {
         tasks: Arc<dyn TaskRepository>,
         questions: Arc<dyn QuestionRepository>,
         findings: Arc<dyn FindingRepository>,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -40,6 +43,7 @@ impl TaskAnswerer {
             tasks,
             questions,
             findings,
+            locks,
             clock,
         }
     }
@@ -74,6 +78,7 @@ impl TaskAnswererApi for TaskAnswerer {
         decisions: &[(FindingId, Decision)],
         comment: Option<String>,
     ) -> Result<Task, AnswerError> {
+        let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
         ensure_blocked_for(&task, answers)?;
         ensure_said_once(answers, decisions)?;

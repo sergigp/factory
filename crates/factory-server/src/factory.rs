@@ -9,8 +9,8 @@ use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::domain::task::phase::Phase;
-use factory_core::domain::task::waiting_for::WaitingFor;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::task_view::{TaskListView, TaskView};
 
@@ -273,7 +273,7 @@ impl Factory {
             return;
         };
         let (shown, waits_on) = shown_task(reply);
-        let waited_on_other = waited_on.is_some_and(|before| before != WaitingFor::Human.as_str());
+        let waited_on_other = waited_on.is_some_and(|before| before != NextMover::Human.as_str());
         let task = named.or(shown);
         self.events.publish(Event {
             project: project.clone(),
@@ -283,10 +283,10 @@ impl Factory {
         let Some(task) = task else {
             return;
         };
-        if waited_on_other || waits_on.is_some_and(|now| now != WaitingFor::Human.as_str()) {
+        if waited_on_other || waits_on.is_some_and(|now| now != NextMover::Human.as_str()) {
             self.events.wait_on_human_ended(&project, &task);
         }
-        if waited_on_other && waits_on == Some(WaitingFor::Human.as_str()) {
+        if waited_on_other && waits_on == Some(NextMover::Human.as_str()) {
             self.events.publish_wait_on_human(&project, &task);
         }
     }
@@ -314,7 +314,7 @@ fn is_untitled_and_open(task: &TaskView) -> bool {
 fn shown_task(reply: &Reply) -> (Option<String>, Option<&str>) {
     match reply {
         Reply::Task(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
-        Reply::Advance(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
+        Reply::Advance(view) => (Some(view.slug.clone()), Some(view.waits_on.as_str())),
         _ => (None, None),
     }
 }

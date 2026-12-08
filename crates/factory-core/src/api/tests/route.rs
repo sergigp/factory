@@ -8,7 +8,7 @@ use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::human_path::HumanPath;
 use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::pull_request::pull_request::PullRequest;
-use crate::domain::pull_request::pull_request_review::PullRequestReview;
+use crate::domain::pull_request::pull_request_activity::PullRequestActivity;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::task::complexity::Complexity;
@@ -23,7 +23,7 @@ use crate::infrastructure::repositories::git_worktree_repository::FAKE_HEAD;
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::test_support::{
-    after, config_repository, reported_risk, slug, some_config, some_review, task_in,
+    after, config_repository, reported_risk, slug, some_activity, some_config, task_in,
     task_repository,
 };
 use crate::views::task_view::TaskView;
@@ -121,38 +121,6 @@ fn it_should_set_the_route_back_to_auto_if_no_rule_applies() {
 }
 
 #[test]
-fn it_should_read_the_pull_request_with_the_project_s_bots_to_set_the_route_back_to_auto() {
-    let dir = TestFactoryDir::new();
-    let mut config = merging_alone(AutoMerge::High, &[]);
-    config.review.bots = vec!["coderabbit".to_string()];
-    config_repository(&dir, &config);
-    let reviewing = Task {
-        route: Some(forced_by_a_person()),
-        reported_risks: vec![reported_risk(Complexity::Low)],
-        ..task_in(Phase::Review)
-    };
-    task_repository(&dir, &[reviewing]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
-        &slug(),
-        some_review(),
-    ));
-    let api = api_over(
-        &dir,
-        Ports {
-            pull_requests: pull_requests.clone(),
-            ..ports(&dir)
-        },
-    );
-
-    api.execute(&here(&dir), route_command("auto")).unwrap();
-
-    assert_eq!(
-        pull_requests.review_bots(),
-        vec![vec!["coderabbit".to_string()]]
-    );
-}
-
-#[test]
 fn it_should_force_the_route_to_human_on_the_risks_reported_so_far() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
@@ -197,14 +165,14 @@ fn it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies() {
         ..task_in(Phase::Review)
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&forced));
-    let review = PullRequestReview {
+    let review = PullRequestActivity {
         files: vec![
             "migrations/0042_due_dates.sql".to_string(),
             "src/todo.rs".to_string(),
         ],
-        ..some_review()
+        ..some_activity()
     };
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(&slug(), review));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(&slug(), review));
     let api = api_over(
         &dir,
         Ports {

@@ -19,6 +19,10 @@ use crate::infrastructure::shared::task_lock::TaskLockRepository;
 /// problem, before the refusal.
 const REFUSED_CANCEL: &str = "the agent was stopped for a cancel that was refused";
 
+/// A refusal as the human who cancelled reads it: the adapter that knows
+/// how they cancel adds what overrides it.
+pub type RefusalMessage = fn(&TaskError) -> String;
+
 pub struct TaskCanceller {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
@@ -31,6 +35,7 @@ pub struct TaskCanceller {
     /// The name of the project whose tasks it cancels, as the supervisor
     /// knows it.
     project: String,
+    refusal_message: RefusalMessage,
 }
 
 impl TaskCanceller {
@@ -44,6 +49,7 @@ impl TaskCanceller {
         locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
         project: String,
+        refusal_message: RefusalMessage,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks.clone()),
@@ -55,6 +61,7 @@ impl TaskCanceller {
             locks,
             clock,
             project,
+            refusal_message,
         }
     }
 }
@@ -72,7 +79,8 @@ pub trait TaskCancellerApi: Send + Sync {
     /// The agent at work on the task, if one is supervised, is stopped
     /// first, and no run starts for the task until the cancel answers. A
     /// refused cancel that stopped an agent leaves the task the problem
-    /// "<REFUSED_CANCEL>: <refusal>", so it is not started again behind the
+    /// "<REFUSED_CANCEL>: <refusal>", the refusal as `refusal_message`
+    /// renders it, so it is not started again behind the
     /// human's back.
     fn cancel(&self, slug: &TaskSlug, discard_work: bool) -> Result<Task, TaskError>;
 }
@@ -122,7 +130,7 @@ impl TaskCanceller {
         {
             return Ok(());
         }
-        let problem = format!("{REFUSED_CANCEL}: {refusal:#}");
+        let problem = format!("{REFUSED_CANCEL}: {}", (self.refusal_message)(refusal));
         Ok(self
             .supervisor
             .record_problem(&self.project, slug, &problem)?)

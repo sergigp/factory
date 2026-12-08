@@ -17,7 +17,6 @@ use crate::domain::task::revise_reason::ReviseReason;
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::worktree::rebase_stopped::RebaseStopped;
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -82,7 +81,7 @@ impl PullRequestWatcherApi for PullRequestWatcher {
             return Ok(task);
         }
         let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
-        let Some(review) = self.pull_requests.find_review(slug, &config.review.bots)? else {
+        let Some(review) = self.read_review(slug, &config)? else {
             return Ok(task);
         };
         self.store_unseen(slug, &review)?;
@@ -98,6 +97,17 @@ impl PullRequestWatcherApi for PullRequestWatcher {
 }
 
 impl PullRequestWatcher {
+    /// What a watch reads of the task's pull request, the project's bots
+    /// counted as bots; None when the task has none.
+    fn read_review(
+        &self,
+        slug: &TaskSlug,
+        config: &FactoryConfig,
+    ) -> Result<Option<PullRequestReview>, TaskError> {
+        Ok((self.pull_requests.find_activity(slug)?)
+            .map(|activity| PullRequestReview::of(activity, &config.review.bots)))
+    }
+
     /// What the watch does with the task, given its pull request.
     fn act(
         &self,
@@ -209,26 +219,44 @@ impl PullRequestWatcher {
     /// fails the watch.
     fn bring_up_to_date(&self, task: Task, config: &FactoryConfig) -> Result<Task, TaskError> {
         let worktree = Worktree::for_task(&task.slug, &config.base_branch);
-        let rebased = self
-            .worktrees
-            .rebase(&worktree)
-            .and_then(|_| self.worktrees.push(&worktree));
-        match rebased {
-            Ok(()) => Ok(task.rebased(&config.base_branch, self.clock.now())),
-            Err(stopped) if stopped.is::<RebaseStopped>() => {
-                self.send_to_revise(task, vec![ReviseReason::Rebase], config)
-            }
-            Err(failed) => Err(failed.into()),
+        if self.rebase_stopped(&worktree)? || self.push_refused(&worktree)? {
+            return self.send_to_revise(task, vec![ReviseReason::Rebase], config);
+        }
+        Ok(task.rebased(&config.base_branch, self.clock.now()))
+    }
+
+    /// Rebases the branch onto its fetched base; true if it could not:
+    /// the worktree has uncommitted files, or the rebase stopped on a
+    /// conflict, and was aborted.
+    fn rebase_stopped(&self, worktree: &Worktree) -> Result<bool, TaskError> {
+        if (self.worktrees.find(worktree)?).is_some_and(|state| !state.is_clean()) {
+            return Ok(true);
+        }
+        self.worktrees.rebase(worktree)?;
+        if self.worktrees.find_rebase_in_progress(worktree)?.is_none() {
+            return Ok(false);
+        }
+        self.worktrees.abort_rebase(worktree)?;
+        Ok(true)
+    }
+
+    /// Pushes the branch; true if `origin` refused it because the branch
+    /// moved there since the worktree last saw it. Any other failed push
+    /// fails with its own error.
+    fn push_refused(&self, worktree: &Worktree) -> Result<bool, TaskError> {
+        let Err(failed) = self.worktrees.push(worktree) else {
+            return Ok(false);
+        };
+        match self.worktrees.find_remote_branch(worktree) {
+            Ok(Some(branch)) if branch.has_moved() => Ok(true),
+            _ => Err(failed.into()),
         }
     }
 
     /// Merges a task in merging, after checking again that it is ready.
     fn merge(&self, task: Task, config: &FactoryConfig) -> Result<Task, TaskError> {
         let now = self.clock.now();
-        let Some(review) = self
-            .pull_requests
-            .find_review(&task.slug, &config.review.bots)?
-        else {
+        let Some(review) = self.read_review(&task.slug, config)? else {
             return Ok(task.postpone_merge("the pull request is gone".to_string(), now));
         };
         self.store_unseen(&task.slug, &review)?;
@@ -241,7 +269,12 @@ impl PullRequestWatcher {
         let method = self.merge_method(config)?;
         match self.pull_requests.merge(&review.pull_request, method) {
             Err(error) => Ok(task.fail_merge(format!("{error:#}"), now)),
-            Ok(()) => self.cleaned_up(task, &review, config, |task| task.merged(method, now)),
+            Ok(()) => {
+                // Merged now, whatever the watch read before: a blocked
+                // clean-up must not leave the task showing it open.
+                let merged = task.with_pull_request_state(PullRequestState::Merged);
+                self.cleaned_up(merged, &review, config, |task| task.merged(method, now))
+            }
         }
     }
 

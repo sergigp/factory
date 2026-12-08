@@ -8,17 +8,24 @@ use crate::domain::finding::finding_id::FindingId;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct FindingRecorder {
     finder: TaskFinder,
     findings: Arc<dyn FindingRepository>,
+    locks: Arc<dyn TaskLockRepository>,
 }
 
 impl FindingRecorder {
-    pub fn new(tasks: Arc<dyn TaskRepository>, findings: Arc<dyn FindingRepository>) -> Self {
+    pub fn new(
+        tasks: Arc<dyn TaskRepository>,
+        findings: Arc<dyn FindingRepository>,
+        locks: Arc<dyn TaskLockRepository>,
+    ) -> Self {
         Self {
             finder: TaskFinder::new(tasks),
             findings,
+            locks,
         }
     }
 }
@@ -31,6 +38,7 @@ pub trait FindingRecorderApi: Send + Sync {
 
 impl FindingRecorderApi for FindingRecorder {
     fn record(&self, slug: &TaskSlug, draft: FindingDraft) -> Result<Finding, FindingError> {
+        let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
         Finding::ensure_phase(task.phase)?;
         let taken = self.findings.list(slug)?.into_iter().map(|found| found.id);

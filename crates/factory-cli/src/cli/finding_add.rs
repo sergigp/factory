@@ -82,7 +82,7 @@ mod tests {
             response,
             Err(CliError::new(
                 ErrorCode::NotInVerification,
-                "findings belong to verification; the task is in building"
+                "findings belong to verification or revise; the task is in building"
             ))
         );
         assert_eq!(findings.list(&slug()).unwrap(), vec![]);

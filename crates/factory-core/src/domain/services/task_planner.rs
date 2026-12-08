@@ -11,6 +11,7 @@ use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct TaskPlanner {
     finder: TaskFinder,
@@ -18,6 +19,7 @@ pub struct TaskPlanner {
     configs: Arc<dyn ConfigRepository>,
     worktrees: Arc<dyn WorktreeRepository>,
     readiness: ReadinessChecker,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -27,6 +29,7 @@ impl TaskPlanner {
         configs: Arc<dyn ConfigRepository>,
         worktrees: Arc<dyn WorktreeRepository>,
         readiness: ReadinessChecker,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -35,6 +38,7 @@ impl TaskPlanner {
             configs,
             worktrees,
             readiness,
+            locks,
             clock,
         }
     }
@@ -49,6 +53,7 @@ pub trait TaskPlannerApi: Send + Sync {
 
 impl TaskPlannerApi for TaskPlanner {
     fn plan(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
         let config = self.find_config()?;
         let planned = self.finder.find(slug)?.plan(self.clock.now())?;
         self.readiness.ensure_ready()?;

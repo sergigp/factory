@@ -26,6 +26,7 @@ mod tests {
     use factory_core::views::next_step_view::next_step_commands;
     use factory_core::wiring::Ports;
 
+    use factory_core::domain::task::next_mover::NextMover;
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
@@ -69,7 +70,7 @@ mod tests {
                 to: "ready-to-build".to_string(),
                 moved: true,
                 blocked: None,
-                waits_on: "human".to_string(),
+                waits_on: NextMover::Human,
                 checks: vec![
                     check("questions answered", true, "no questions"),
                     check("plan validates", true, "openspec validate add-due-dates")
@@ -330,7 +331,7 @@ mod tests {
                 to: "building".to_string(),
                 moved: false,
                 blocked: Some("round cap reached in building; gate failed: test".to_string()),
-                waits_on: "human".to_string(),
+                waits_on: NextMover::Human,
                 checks: vec![
                     check("questions answered", true, "no questions"),
                     check("work committed", true, "1 commit(s) ahead of main"),
@@ -774,7 +775,7 @@ mod tests {
             to: task.phase.to_string(),
             moved: from != task.phase,
             blocked: task.blocked.clone(),
-            waits_on: task.waits_on().to_string(),
+            waits_on: task.next_mover(),
             checks,
             next_steps: next_step_commands(&task.next_steps()),
         }

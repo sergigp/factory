@@ -15,16 +15,15 @@ use factory_core::api::reply::Reply;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
 use factory_core::domain::agent::session_at_work::SessionAtWork;
+use factory_core::domain::pull_request::account::Account;
 use factory_core::domain::pull_request::check_result::CheckResult;
-use factory_core::domain::pull_request::checks_state::ChecksState;
-use factory_core::domain::pull_request::ci_check::CiCheck;
+use factory_core::domain::pull_request::posted_comment::PostedComment;
 use factory_core::domain::pull_request::pull_request::PullRequest;
+use factory_core::domain::pull_request::pull_request_activity::PullRequestActivity;
 use factory_core::domain::pull_request::pull_request_review::PullRequestReview;
 use factory_core::domain::pull_request::pull_request_state::PullRequestState;
 use factory_core::domain::pull_request::pull_request_status::PullRequestStatus;
-use factory_core::domain::review_comment::comment_author::CommentAuthor;
 use factory_core::domain::review_comment::comment_id::CommentId;
-use factory_core::domain::review_comment::review_comment::ReviewComment;
 use factory_core::domain::task::outcome::Outcome;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::review_wait::ReviewWait;
@@ -52,8 +51,8 @@ use factory_core::infrastructure::shared::clock::{FixedClock, MovingClock};
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use factory_core::test_support::{
-    REVIEW_HEAD, SLUG, clock, initialise_project, now, slug, some_review, task_in, with_playbooks,
-    without_playbooks,
+    REVIEW_HEAD, SLUG, check_run, clock, initialise_project, now, slug, some_activity, task_in,
+    with_playbooks, without_playbooks,
 };
 use factory_core::views::claude_usage_view::{ClaudeUsageView, UsageWindowView};
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
@@ -1551,7 +1550,7 @@ fn it_should_stop_the_session_of_a_task_it_halts() {
 
     assert_eq!(at_work, None);
     assert!(idle_again);
-    assert!(host.stops_session(&agents.sessions()[0].log));
+    assert!(host.stops_session(&agents.sessions()[0].log.path));
     assert_eq!(
         status,
         Ok(SchedulerView {
@@ -1708,7 +1707,7 @@ fn it_should_not_start_again_a_task_whose_cancel_was_refused() {
     assert_eq!(
         stopped,
         Some(SessionAtWork {
-            log: agents.sessions()[0].log.clone()
+            log: agents.sessions()[0].log.path.clone()
         })
     );
     assert_eq!(
@@ -2314,7 +2313,7 @@ async fn it_should_make_a_pass_only_once_one_is_asked_for() {
 fn it_should_watch_a_task_in_review_when_its_watch_is_due() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[reviewing()]);
-    let reviews = Arc::new(FakePullRequestRepository::with_review(
+    let reviews = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ci_running(),
     ));
@@ -2330,7 +2329,7 @@ fn it_should_watch_a_task_in_review_when_its_watch_is_due() {
     )
     .unwrap();
     scheduler.watch_pull_requests();
-    reviews.change_review(&slug(), commented());
+    reviews.change_activity(&slug(), commented());
     clock.advance(Ago::seconds(61));
 
     scheduler.watch_pull_requests();
@@ -2342,7 +2341,7 @@ fn it_should_watch_a_task_in_review_when_its_watch_is_due() {
 fn it_should_not_watch_a_task_watched_less_than_poll_secs_ago() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[reviewing()]);
-    let reviews = Arc::new(FakePullRequestRepository::with_review(
+    let reviews = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ci_running(),
     ));
@@ -2358,7 +2357,7 @@ fn it_should_not_watch_a_task_watched_less_than_poll_secs_ago() {
     )
     .unwrap();
     scheduler.watch_pull_requests();
-    reviews.change_review(&slug(), commented());
+    reviews.change_activity(&slug(), commented());
     clock.advance(Ago::seconds(10));
 
     scheduler.watch_pull_requests();
@@ -2377,7 +2376,10 @@ fn it_should_start_a_revise_agent_after_a_watch_sends_a_task_to_revise() {
         api(
             &dir,
             agents.clone(),
-            Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+            Arc::new(FakePullRequestRepository::with_activity(
+                &slug(),
+                commented(),
+            )),
         ),
         events,
         Arc::new(FilePauseRepository::new(dir.home())),
@@ -2418,7 +2420,7 @@ fn it_should_record_a_failed_watch_as_the_task_s_problem() {
             &dir,
             no_agents(),
             Arc::new(
-                FakePullRequestRepository::with_review(&slug(), commented())
+                FakePullRequestRepository::with_activity(&slug(), commented())
                     .failing_lookup("gh: could not resolve host"),
             ),
         ),
@@ -2460,7 +2462,10 @@ fn it_should_watch_pull_requests_while_paused() {
         api(
             &dir,
             agents.clone(),
-            Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+            Arc::new(FakePullRequestRepository::with_activity(
+                &slug(),
+                commented(),
+            )),
         ),
         EventBus::new(),
         Arc::new(FilePauseRepository::new(dir.home())),
@@ -2492,7 +2497,7 @@ fn it_should_say_nothing_of_a_watch_that_changes_nothing() {
         api(
             &dir,
             no_agents(),
-            Arc::new(FakePullRequestRepository::with_review(
+            Arc::new(FakePullRequestRepository::with_activity(
                 &slug(),
                 ci_running(),
             )),
@@ -2524,13 +2529,13 @@ fn it_should_say_a_watch_that_only_changes_the_pull_request_status() {
         api(
             &dir,
             no_agents(),
-            Arc::new(FakePullRequestRepository::with_review(
+            Arc::new(FakePullRequestRepository::with_activity(
                 &slug(),
-                PullRequestReview {
-                    check_runs: vec![CiCheck {
-                        name: "lint".to_string(),
-                        result: CheckResult::Passed,
-                    }],
+                PullRequestActivity {
+                    checks: vec![
+                        check_run("lint", CheckResult::Passed),
+                        check_run("test", CheckResult::Pending),
+                    ],
                     ..ci_running()
                 },
             )),
@@ -2573,7 +2578,7 @@ fn it_should_say_a_watch_that_only_leaves_the_task_waiting_for_approval() {
                 ..RouteBasis::default()
             },
         }),
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..reviewing()
     };
     project(&dir, &[human]);
@@ -2583,9 +2588,9 @@ fn it_should_say_a_watch_that_only_leaves_the_task_waiting_for_approval() {
         api(
             &dir,
             no_agents(),
-            Arc::new(FakePullRequestRepository::with_review(
+            Arc::new(FakePullRequestRepository::with_activity(
                 &slug(),
-                some_review(),
+                some_activity(),
             )),
         ),
         events,
@@ -2622,7 +2627,7 @@ async fn it_should_not_ask_for_a_pass_after_a_watch_that_leaves_the_task_to_a_pe
                 ..RouteBasis::default()
             },
         }),
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..reviewing()
     };
     project(&dir, &[human]);
@@ -2630,9 +2635,9 @@ async fn it_should_not_ask_for_a_pass_after_a_watch_that_leaves_the_task_to_a_pe
         api(
             &dir,
             no_agents(),
-            Arc::new(FakePullRequestRepository::with_review(
+            Arc::new(FakePullRequestRepository::with_activity(
                 &slug(),
-                some_review(),
+                some_activity(),
             )),
         ),
         EventBus::new(),
@@ -2673,9 +2678,9 @@ fn it_should_say_a_run_whose_watch_leaves_the_task_waiting_on_a_human() {
         api(
             &dir,
             no_agents(),
-            Arc::new(FakePullRequestRepository::with_review(
+            Arc::new(FakePullRequestRepository::with_activity(
                 &slug(),
-                some_review(),
+                some_activity(),
             )),
         ),
         events,
@@ -2746,25 +2751,28 @@ fn reviewing() -> Task {
 /// The task in review as a watch of `ci_running` leaves it.
 fn watched_while_ci_runs() -> Task {
     Task {
-        pull_request_status: Some(PullRequestStatus::of(&ci_running())),
+        pull_request_status: Some(PullRequestStatus::of(&PullRequestReview::of(
+            ci_running(),
+            &[],
+        ))),
         ..reviewing()
     }
 }
 
 /// Its pull request while CI runs.
-fn ci_running() -> PullRequestReview {
-    PullRequestReview {
-        checks: ChecksState::Pending,
-        ..some_review()
+fn ci_running() -> PullRequestActivity {
+    PullRequestActivity {
+        checks: vec![check_run("test", CheckResult::Pending)],
+        ..some_activity()
     }
 }
 
 /// Its pull request with a comment of alice waiting for an outcome.
-fn commented() -> PullRequestReview {
-    PullRequestReview {
-        comments: vec![ReviewComment {
+fn commented() -> PullRequestActivity {
+    PullRequestActivity {
+        comments: vec![PostedComment {
             id: CommentId::new("r12").unwrap(),
-            author: CommentAuthor {
+            author: Account {
                 login: "alice".to_string(),
                 bot: false,
             },
@@ -2772,11 +2780,8 @@ fn commented() -> PullRequestReview {
             line: None,
             body: "rename this".to_string(),
             created_at: now(),
-            from_factory: false,
-            round: None,
-            outcome: None,
         }],
-        ..some_review()
+        ..some_activity()
     }
 }
 
@@ -2842,11 +2847,11 @@ fn waits_for_the_usage_limit(scheduler: &Scheduler) -> bool {
 fn prints(lines: &[&str], then: AgentScript) -> AgentScript {
     let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
     Box::new(move |session| {
-        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
         let mut log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&session.log)
+            .open(&session.log.path)
             .unwrap();
         std::io::Write::write_all(&mut log, text.as_bytes()).unwrap();
         then(session)

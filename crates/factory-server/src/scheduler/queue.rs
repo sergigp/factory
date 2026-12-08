@@ -5,9 +5,9 @@ use factory_core::api::error::ApiError;
 use factory_core::api::query::Query;
 use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::domain::task::errors::TaskError;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
-use factory_core::domain::task::waiting_for::WaitingFor;
 use factory_core::views::project_board_view::ProjectBoardListView;
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::QueuedTaskView;
@@ -72,7 +72,7 @@ impl Scheduler {
                     .tasks
                     .into_iter()
                     .filter(|task| {
-                        task.waits_on == WaitingFor::Agent.as_str() && !task.agent_running
+                        task.waits_on == NextMover::Agent.as_str() && !task.agent_running
                     })
                     .map(move |task| (key(&name, &task.slug), task.updated_at))
             })

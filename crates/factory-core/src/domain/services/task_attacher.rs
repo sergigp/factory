@@ -8,21 +8,31 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct TaskAttacher {
     tasks: Arc<dyn TaskRepository>,
     attachments: Arc<dyn AttachmentRepository>,
+    locks: Arc<dyn TaskLockRepository>,
 }
 
 impl TaskAttacher {
-    pub fn new(tasks: Arc<dyn TaskRepository>, attachments: Arc<dyn AttachmentRepository>) -> Self {
-        Self { tasks, attachments }
+    pub fn new(
+        tasks: Arc<dyn TaskRepository>,
+        attachments: Arc<dyn AttachmentRepository>,
+        locks: Arc<dyn TaskLockRepository>,
+    ) -> Self {
+        Self {
+            tasks,
+            attachments,
+            locks,
+        }
     }
 }
 
 pub trait TaskAttacherApi: Send + Sync {
     /// Attaches the image under the next number, if the task waits on a
-    /// human. The caller holds the task's lock.
+    /// human. Holds the task's lock.
     fn attach(
         &self,
         slug: &TaskSlug,
@@ -40,6 +50,7 @@ impl TaskAttacherApi for TaskAttacher {
         media_type: MediaType,
         content: ImageBytes,
     ) -> Result<Attachment, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
         self.tasks
             .find(slug)?
             .ok_or_else(|| TaskError::NotFound(slug.clone()))?

@@ -915,7 +915,7 @@ mod tests {
             ),
             Err(CliError::new(
                 ErrorCode::NotInVerification,
-                "findings belong to verification; the task is in publishing"
+                "findings belong to verification or revise; the task is in publishing"
             ))
         );
     }

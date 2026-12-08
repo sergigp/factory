@@ -1,5 +1,5 @@
-//! What each command does: validate what was typed, take the lock, call the
-//! service and show the result.
+//! What each command does: validate what was typed, call the service and
+//! show the result. The services take the locks they need.
 
 use super::command::{
     Command, CommentOutcomeInput, FindingDecision, FindingInput, QuestionAnswer, QuestionInput,
@@ -46,6 +46,7 @@ use crate::domain::services::task_remover::TaskRemoverApi;
 use crate::domain::services::task_titler::TaskTitlerApi;
 use crate::domain::services::task_usage_recorder::TaskUsageRecorderApi;
 use crate::domain::shared::errors::ValidationError;
+use crate::domain::task::complexity::Complexity;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::route_kind::RouteKind;
@@ -63,44 +64,43 @@ use crate::views::task_view::{TaskListView, TaskView};
 use crate::wiring::Services;
 
 const MISSING_FEEDBACK: &str = "feedback must not be empty";
+const RISK_WITHOUT_COMPLEXITY: &str =
+    "--complexity-reason, --deploy-steps and --manual-rollback go with --complexity";
+const MISSING_COMPLEXITY_REASON: &str = "--complexity needs --complexity-reason";
 
-/// Runs a command on the project whose services are given. Every command
+/// Runs a command on the project whose services are given. Every service
 /// that changes a task holds the task's lock while it reads, changes and
 /// saves it.
 pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, ApiError> {
     match command {
         Command::Init => init(services),
         Command::Add { description, slug } => add(services, description, slug),
-        Command::Plan { task } => on_task(services, task, |slug| {
-            shown(services, services.planner.plan(slug)?)
-        }),
-        Command::Build { task } => on_task(services, task, |slug| {
-            shown(services, services.reviewer.build(slug)?)
-        }),
-        Command::Feedback { task, text } => {
-            on_task(services, task, |slug| feedback(services, slug, text))
+        Command::Plan { task } => {
+            on_task(task, |slug| shown(services, services.planner.plan(slug)?))
         }
+        Command::Build { task } => {
+            on_task(task, |slug| shown(services, services.reviewer.build(slug)?))
+        }
+        Command::Feedback { task, text } => on_task(task, |slug| feedback(services, slug, text)),
         Command::Answer {
             task,
             answers,
             decisions,
             comment,
-        } => on_task(services, task, |slug| {
+        } => on_task(task, |slug| {
             answer(services, slug, answers, decisions, comment)
         }),
-        Command::Close { task } => on_task(services, task, |slug| {
-            shown(services, services.closer.close(slug)?)
-        }),
+        Command::Close { task } => {
+            on_task(task, |slug| shown(services, services.closer.close(slug)?))
+        }
         Command::Cancel { task, force } => cancel(services, task, force),
-        Command::Remove { task } => on_task(services, task, |slug| remove(services, slug)),
+        Command::Remove { task } => on_task(task, |slug| remove(services, slug)),
         Command::Report {
             task,
             outcome,
             reason,
             risk,
-        } => on_task(services, task, |slug| {
-            report(services, slug, outcome, reason, risk)
-        }),
+        } => on_task(task, |slug| report(services, slug, outcome, reason, risk)),
         Command::Watch { task } => watch(services, task),
         Command::Comment {
             task,
@@ -111,39 +111,35 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
             task,
             route,
             reason,
-        } => on_task(services, task, |slug| {
-            set_route(services, slug, route, reason)
-        }),
-        Command::Approve { task } => on_task(services, task, |slug| {
+        } => on_task(task, |slug| set_route(services, slug, route, reason)),
+        Command::Approve { task } => on_task(task, |slug| {
             shown(services, services.approver.approve(slug)?)
         }),
-        Command::Advance { task } => on_task(services, task, |slug| {
+        Command::Advance { task } => on_task(task, |slug| {
             Ok(AdvanceView::from(services.advancer.advance(slug)?))
         }),
         Command::QuestionAdd { task, question } => {
-            on_task(services, task, |slug| ask(services, slug, question))
+            on_task(task, |slug| ask(services, slug, question))
         }
         Command::FindingAdd { task, finding } => {
-            on_task(services, task, |slug| record(services, slug, finding))
+            on_task(task, |slug| record(services, slug, finding))
         }
         Command::FindingFixed { task, ids } => {
-            on_task(services, task, |slug| mark_fixed(services, slug, ids))
+            on_task(task, |slug| mark_fixed(services, slug, ids))
         }
         Command::NumberTasks => number_tasks(services),
         Command::BackfillUsage => backfill_usage(services),
         Command::Title { task } => title(services, task),
         Command::Edit { task, description } => {
-            on_task(services, task, |slug| edit(services, slug, description))
+            on_task(task, |slug| edit(services, slug, description))
         }
-        Command::Detach { task, name } => {
-            on_task(services, task, |slug| detach(services, slug, name))
-        }
+        Command::Detach { task, name } => on_task(task, |slug| detach(services, slug, name)),
         Command::Attach {
             task,
             name,
             media_type,
             content,
-        } => on_task(services, task, |slug| {
+        } => on_task(task, |slug| {
             attach(services, slug, name, media_type, content)
         }),
     }
@@ -161,7 +157,8 @@ fn add(services: &Services, description: String, slug: Option<String>) -> Result
     let description = TaskDescription::new(description)?;
     let slug = match slug {
         Some(slug) => TaskSlug::new(slug)?,
-        None => TaskSlug::from_description(&description)?,
+        None => TaskSlug::from_description(&description)
+            .map_err(|error| ValidationError(format!("{error}; pass --slug")))?,
     };
     let task = services.creator.add(slug, description)?;
     Ok(shown(services, task)?.into())
@@ -218,11 +215,8 @@ fn answer(
     shown(services, task)
 }
 
-/// The lock of a removed task is forgotten with its record.
 fn remove(services: &Services, slug: &TaskSlug) -> Result<RemoveView, ApiError> {
-    let removed = services.remover.remove(slug)?;
-    services.forget_lock(slug)?;
-    Ok(removed.into())
+    Ok(services.remover.remove(slug)?.into())
 }
 
 fn report(
@@ -233,16 +227,29 @@ fn report(
     risk: RiskInput,
 ) -> Result<TaskView, ApiError> {
     let outcome = Outcome::parse(&outcome)?;
-    let risk = RiskReport::from_flags(
-        risk.complexity,
-        risk.complexity_reason,
-        risk.deploy_steps,
-        risk.manual_rollback,
-    )?;
+    let risk = risk_report(risk)?;
     shown(
         services,
         services.reporter.report(slug, outcome, reason, risk)?,
     )
+}
+
+/// None when no risk flag is given; fails on flags without a complexity,
+/// or a complexity without a reason.
+fn risk_report(risk: RiskInput) -> Result<Option<RiskReport>, ValidationError> {
+    let Some(complexity) = risk.complexity else {
+        return match risk.complexity_reason.is_some() || risk.deploy_steps || risk.manual_rollback {
+            true => Err(ValidationError(RISK_WITHOUT_COMPLEXITY.to_string())),
+            false => Ok(None),
+        };
+    };
+    let complexity = Complexity::parse(&complexity)?;
+    let reason = risk
+        .complexity_reason
+        .filter(|reason| !reason.trim().is_empty())
+        .ok_or_else(|| ValidationError(MISSING_COMPLEXITY_REASON.to_string()))?;
+    let report = RiskReport::new(complexity, &reason, risk.deploy_steps, risk.manual_rollback)?;
+    Ok(Some(report))
 }
 
 /// The watch takes the task's lock itself, around what it reads and saves.
@@ -251,16 +258,15 @@ fn watch(services: &Services, task: String) -> Result<Reply, ApiError> {
     Ok(shown(services, services.watcher.watch(&slug)?)?.into())
 }
 
-/// A follow-up outcome creates a task, so the creation lock is taken
-/// before the task's own, in the order `add` takes them.
+/// The recorder takes the creation lock before the task's own, since a
+/// follow-up outcome creates a task.
 fn comment_on(
     services: &Services,
     task: String,
     comment: String,
     outcome: CommentOutcomeInput,
 ) -> Result<Reply, ApiError> {
-    let _lock = services.lock_creation()?;
-    on_task(services, task, |slug| {
+    on_task(task, |slug| {
         record_comment(services, slug, comment, outcome)
     })
 }
@@ -379,14 +385,12 @@ fn detach(services: &Services, slug: &TaskSlug, name: String) -> Result<Attachme
     ))
 }
 
-/// Changes a task while holding its lock.
+/// Changes the task the command names.
 fn on_task<T: Into<Reply>>(
-    services: &Services,
     task: String,
     change: impl FnOnce(&TaskSlug) -> Result<T, ApiError>,
 ) -> Result<Reply, ApiError> {
     let slug = TaskSlug::new(task)?;
-    let _lock = services.lock(&slug)?;
     Ok(change(&slug)?.into())
 }
 
