@@ -44,7 +44,7 @@ it("should go to a task and back to the board", async () => {
 
   await openTask(user, planned.task.description);
   const onTask = screen.getByRole("heading", { level: 2, name: "Your verdict" });
-  await user.click(screen.getByRole("button", { name: "Board" }));
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
 
   expect(onTask).not.toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Needs you" })).toBeInTheDocument();
@@ -66,7 +66,7 @@ it("should go back to the board when switching project from a task", async () =>
   startNewFake(onTheBoard([aFakeProject([planned]), aFakeProject([], { name: "dotfiles", repository: "~/dev/personal/dotfiles" })]));
   const user = await renderApp();
   await openTask(user, planned.task.description);
-  await user.click(screen.getByRole("button", { name: "Board" }));
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
 
   await user.click(screen.getByRole("button", { name: "todo-cli" }));
   await user.click(screen.getByRole("menuitemradio", { name: /dotfiles/ }));

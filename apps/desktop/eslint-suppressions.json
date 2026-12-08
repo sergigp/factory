@@ -48,10 +48,5 @@
     "no-restricted-properties": {
       "count": 4
     }
-  },
-  "src/task/TasksDocument.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
   }
 }

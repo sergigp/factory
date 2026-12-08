@@ -51,6 +51,7 @@ test('a pull request that needs a person merges once approved from the task scre
   await expect(waiting.getByRole('button', { name: 'Approve and merge' })).toBeVisible()
   await waiting.getByRole('button', { name: 'Add due dates' }).click()
 
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Route/ }).click()
   const route = page.getByRole('region', { name: 'Route' })
   await expect(route.getByText('Needs a person', { exact: true })).toBeVisible()
   await expect(route.getByText('Complexity: medium')).toBeVisible()

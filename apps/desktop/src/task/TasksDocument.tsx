@@ -1,32 +1,26 @@
-import type { PlanFile, Task } from "../api/factory";
-import { useApp } from "../app/app-context";
-import { openInEditor, planFilePath } from "../app/open-outside";
-import { messageOf } from "../shared/error-message";
+import type { PlanFile, PlanSource, Task } from "../api/factory";
+import { PlanFileOpener } from "./PlanDocument";
+import { planSourceLine } from "./plan-source";
 import { taskChecklist } from "./task-checklist";
 
 /** The plan's task list: how far it is, and its checklist by section. */
-export function TasksDocument({ task, file }: { task: Task; file: PlanFile | undefined }) {
-  const app = useApp();
+export function TasksDocument({ task, file, source }: { task: Task; file: PlanFile | undefined; source?: PlanSource }) {
   if (!file) {
     return null;
   }
   const groups = taskChecklist(file.markdown);
   const items = groups.flatMap((group) => group.items);
+  const done = items.filter((item) => item.done).length;
   return (
     <>
       <div className="document-head">
         <h2>Tasks</h2>
-        <span className="small muted mono">tasks.md</span>
+        <span className="small muted">{`tasks.md · ${done} of ${items.length} done`}</span>
         <span className="grow" />
-        <button
-          type="button"
-          className="button compact"
-          onClick={() => void openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
-        >
-          Open in VS Code
-        </button>
+        <PlanFileOpener task={task} source={source} path={file.path} />
       </div>
-      <progress className="task-progress" aria-label="Tasks done" max={items.length} value={items.filter((item) => item.done).length} />
+      {source && <p className="small muted">{planSourceLine(source)}</p>}
+      <progress className={done === items.length ? "task-progress done" : "task-progress"} aria-label="Tasks done" max={items.length} value={done} />
       {groups.map((group, index) => (
         <section key={index} className="field" aria-label={group.heading ?? "Tasks"}>
           {group.heading !== undefined && <h3 className="label">{group.heading}</h3>}

@@ -105,6 +105,7 @@ export function createHttpFactory(
         findings,
         history,
         plan_files: plan.files.map((file) => ({ path: file.path, markdown: file.content })),
+        ...(plan.source && { plan_source: plan.source }),
         sessions: entries.flatMap(sessionOf),
         attachments: task.attachments ?? [],
       };

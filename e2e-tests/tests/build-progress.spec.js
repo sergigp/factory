@@ -33,6 +33,6 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   // Released, the agent ticks the rest and the task leaves building.
   factory.release('building')
   await expect.poll(() => factory.status('add-due-dates').phase).not.toBe('building')
-  await page.getByRole('button', { name: 'Board' }).click()
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: '‹ Board' }).click()
   await expect(page.getByText(/^plan task /)).toHaveCount(0)
 })

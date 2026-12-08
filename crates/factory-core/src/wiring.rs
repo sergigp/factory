@@ -82,6 +82,9 @@ use crate::infrastructure::repositories::file_task_log_repository::{
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
+use crate::infrastructure::repositories::git_committed_plan_repository::{
+    CommittedPlanRepository, GitCommittedPlanRepository,
+};
 use crate::infrastructure::repositories::git_worktree_repository::{
     GitWorktreeRepository, WorktreeRepository,
 };
@@ -178,6 +181,7 @@ impl Services {
             app_agent,
             mcp_servers,
             supervisor,
+            committed_plans,
         } = ports;
         let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
@@ -402,7 +406,11 @@ impl Services {
             attacher: TaskAttacher::new(tasks.clone(), attachments.clone(), locks.clone()),
             detacher: TaskDetacher::new(tasks.clone(), attachments.clone(), locks.clone()),
             attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),
-            plan_finder: PlanFinder::new(TaskFinder::new(tasks.clone()), plans.clone()),
+            plan_finder: PlanFinder::new(
+                TaskFinder::new(tasks.clone()),
+                plans.clone(),
+                committed_plans,
+            ),
             log_finder: SessionLogFinder::new(TaskFinder::new(tasks.clone()), session_logs.clone()),
             log_follower: SessionLogFollower::new(
                 SessionLogFinder::new(TaskFinder::new(tasks.clone()), session_logs.clone()),
@@ -433,6 +441,8 @@ pub struct Ports {
     pub mcp_servers: Arc<dyn McpServerRepository>,
     /// Whoever drives the agents on its own, such as a server's scheduler.
     pub supervisor: Arc<dyn AgentSupervisor>,
+    /// A task's plan as committed in the main checkout.
+    pub committed_plans: Arc<dyn CommittedPlanRepository>,
 }
 
 /// What the services are built on: where the factory keeps its files, how a
@@ -497,6 +507,10 @@ impl Wiring for MachineWiring {
                 paths.root().to_path_buf(),
             )),
             supervisor: Arc::new(NoAgentSupervisor),
+            committed_plans: Arc::new(GitCommittedPlanRepository::new(
+                Arc::new(TomlConfigRepository::new(paths.clone())),
+                paths.clone(),
+            )),
         }
     }
 }
@@ -578,6 +592,7 @@ impl Ports {
         use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
         use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
         use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
+        use crate::infrastructure::repositories::git_committed_plan_repository::InMemoryCommittedPlanRepository;
         use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
         use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
         use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
@@ -594,6 +609,7 @@ impl Ports {
             app_agent: Arc::new(InMemoryAppAgent::failing("no title agent")),
             mcp_servers: Arc::new(FakeMcpServerRepository::empty()),
             supervisor: Arc::new(NoAgentSupervisor),
+            committed_plans: Arc::new(InMemoryCommittedPlanRepository::empty()),
         }
     }
 }

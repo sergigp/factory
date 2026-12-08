@@ -21,7 +21,7 @@ it("should open the task of a notification clicked, closing any dialog", async (
 
   expect(await screen.findByTitle(waiting.task.description)).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screenShown()).toEqual({ boardTabs: false, backToBoard: true });
+  expect(screenShown()).toEqual({ boardTabs: true, backToBoard: true });
 });
 
 it("should stay where it is if the notification's project is no longer on the board", async () => {
@@ -65,6 +65,6 @@ function onTodoCliAndYarrtube(...tasks: FakeTask[]): FakeFactoryOptions {
 function screenShown(): { boardTabs: boolean; backToBoard: boolean } {
   return {
     boardTabs: screen.queryByRole("navigation", { name: "Screens" }) !== null,
-    backToBoard: screen.queryByRole("button", { name: "Board", current: false }) !== null,
+    backToBoard: screen.queryByRole("button", { name: "‹ Board" }) !== null,
   };
 }

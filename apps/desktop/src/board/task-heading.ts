@@ -21,8 +21,3 @@ export function queuedTaskHeading(projects: readonly ProjectBoard[], project: st
 export function isTitlePending(task: Task): boolean {
   return task.title === undefined && task.title_pending === true;
 }
-
-/** "<slug>", followed by " · branch <branch>" only when the branch is named otherwise. */
-export function slugAndBranch(slug: string, branch: string | undefined): string {
-  return branch && branch !== slug ? `${slug} · branch ${branch}` : slug;
-}

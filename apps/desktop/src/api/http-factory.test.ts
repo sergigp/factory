@@ -145,6 +145,42 @@ it("should show a task with its questions, findings, history, plan and sessions"
   ]);
 });
 
+it("should read where the plan was read from", async () => {
+  const source = { folder: "openspec/changes/archive/2026-12-07-add-tags", branch: "main" };
+  const reads = (plan: object) =>
+    stubServer([
+      answer(200, wireTask("add-tags")),
+      answer(200, { slug: "add-tags", open: 0, questions: [] }),
+      answer(200, { slug: "add-tags", open: 0, findings: [] }),
+      answer(200, []),
+      answer(200, plan),
+      answer(200, { slug: "add-tags", entries: [] }),
+    ]);
+  const read = async (plan: object) => (await createHttpFactory(SERVER, reads(plan).fetch, noEvents()).task("todo-cli", "add-tags")).plan_source;
+
+  const sources = [await read({ slug: "add-tags", files: [], source }), await read({ slug: "add-tags", files: [] })];
+
+  expect(sources).toEqual([source, undefined]);
+});
+
+it("should read the branch a cancel kept", async () => {
+  const read = async (fields: object) => {
+    const server = stubServer([
+      answer(200, { ...wireTask("add-tags"), ...fields }),
+      answer(200, { slug: "add-tags", open: 0, questions: [] }),
+      answer(200, { slug: "add-tags", open: 0, findings: [] }),
+      answer(200, []),
+      answer(200, { slug: "add-tags", files: [] }),
+      answer(200, { slug: "add-tags", entries: [] }),
+    ]);
+    return (await createHttpFactory(SERVER, server.fetch, noEvents()).task("todo-cli", "add-tags")).task.kept_branch;
+  };
+
+  const kept = [await read({ kept_branch: "add-tags" }), await read({ kept_branch: null }), await read({})];
+
+  expect(kept).toEqual(["add-tags", undefined, undefined]);
+});
+
 it("should read the sessions from the timeline", async () => {
   const server = stubServer([
     answer(200, wireTask("add-tags")),

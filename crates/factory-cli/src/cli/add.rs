@@ -60,6 +60,7 @@ mod tests {
                 pull_request_url: None,
                 worktree: None,
                 branch: None,
+                kept_branch: None,
                 task_dir: None,
                 attachments: None,
                 attachment_names: vec![],

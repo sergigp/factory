@@ -58,6 +58,7 @@ mod tests {
                 pull_request_url: Some("https://example.test/pr/1".to_string()),
                 worktree: None,
                 branch: Some("add-due-dates".to_string()),
+                kept_branch: None,
                 task_dir: Some(dir.paths().task_dir(&slug()).display().to_string()),
                 attachments: Some(vec![]),
                 attachment_names: vec![],

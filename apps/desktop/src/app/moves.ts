@@ -1,4 +1,4 @@
-import type { Answer, Attachment, Factory, Task, TaskDetail } from "../api/factory";
+import type { Answer, Attachment, Factory, Task } from "../api/factory";
 import { MAX_SUFFIX, slugWithSuffix, takenSlug } from "./task-slugs";
 
 /** The human's moves, made in `factory`. Each one changes the task; when
@@ -46,20 +46,6 @@ export async function sendFeedback(factory: Factory, project: string, slug: stri
 export async function sendAnswer(factory: Factory, project: string, slug: string, answer: Answer, images: File[] = []): Promise<void> {
   await attachImages(factory, project, slug, images);
   await factory.answer(project, slug, answer);
-}
-
-/** The description and the images of a task that could be read, and whether any could not: an image gone is left out. */
-export async function copyOfTask(factory: Factory, project: string, detail: TaskDetail): Promise<{ description: string; images: File[]; missed: boolean }> {
-  const read = await Promise.all(
-    detail.attachments.map((attachment) =>
-      factory.attachment(project, detail.task.slug, attachment.name).then(
-        (blob) => new File([blob], attachment.name, { type: attachment.media_type }),
-        () => undefined,
-      ),
-    ),
-  );
-  const images = read.filter((image): image is File => image !== undefined);
-  return { description: detail.task.description, images, missed: images.length < read.length };
 }
 
 function addSuffixed(factory: Factory, project: string, description: string, taken: string, n: number): Promise<Task> {

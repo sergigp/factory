@@ -167,6 +167,8 @@ export interface Task {
   readonly cost_usd?: number;
   /** Closed or cancelled before the last 3 days; absent from older servers. */
   archived?: boolean;
+  /** The branch a cancel kept; absent unless cancelled from a phase with a worktree. */
+  kept_branch?: string;
 }
 
 /** Whether a task's pull request merges alone or needs a person. */
@@ -388,6 +390,13 @@ export interface GateCheck {
   detail: string;
 }
 
+/** Where a plan read elsewhere than the worktree's plan folder was read. */
+export interface PlanSource {
+  folder: string;
+  /** Absent when read in the worktree. */
+  branch?: string;
+}
+
 /** Everything the task screen shows beyond the card. */
 export interface TaskDetail {
   task: Task;
@@ -395,6 +404,8 @@ export interface TaskDetail {
   findings: Finding[];
   history: HistoryEntry[];
   plan_files: PlanFile[];
+  /** Absent for a plan read from the worktree's plan folder, or no plan. */
+  plan_source?: PlanSource;
   sessions: AgentSession[];
   /** The images a human attached, in the order attached. */
   attachments: Attachment[];

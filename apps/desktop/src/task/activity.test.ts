@@ -38,7 +38,7 @@ it("should pair a session with the agent events of its run", () => {
     entry("15:59:01", "done", "building", "verification"),
   ];
 
-  expect(activityOf(history, [building], false)).toEqual([item("15:59:01", "Moved to Verification."), sessionItem(building)]);
+  expect(activityOf(history, [building], false)).toEqual([item("15:59:01", "Moved to Verification.", { move: { from: "building", to: "verification" } }), sessionItem(building)]);
 });
 
 it("should pair sessions of the same second in order", () => {

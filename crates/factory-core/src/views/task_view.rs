@@ -38,6 +38,10 @@ pub struct TaskView {
     pub pull_request_url: Option<String>,
     pub worktree: Option<String>,
     pub branch: Option<String>,
+    /// The branch a cancel kept; absent unless cancelled from a phase with a
+    /// worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_branch: Option<String>,
     /// Where the task's record, questions and verification report live.
     /// Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -177,6 +181,7 @@ impl From<Task> for TaskView {
             failed_checks: task.failed_checks(),
             problem: None,
             branch: task.branch(),
+            kept_branch: task.kept_branch(),
             task_dir: None,
             attachments: None,
             attachment_names: Vec::new(),

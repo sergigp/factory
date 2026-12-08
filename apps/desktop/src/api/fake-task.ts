@@ -239,7 +239,7 @@ export function cancel(fake: FakeTask, discardWork: boolean, now: Date): FakeTas
   const cancelled = {
     ...fake,
     uncommitted_files: 0,
-    task: { ...fake.task, worktree: undefined, blocked: undefined, agent_running: false },
+    task: { ...fake.task, worktree: undefined, branch: undefined, kept_branch: fake.task.worktree ? fake.task.slug : undefined, blocked: undefined, agent_running: false },
   };
   return record(cancelled, "cancelled", "cancelled", undefined, now);
 }

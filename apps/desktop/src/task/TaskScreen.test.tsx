@@ -7,6 +7,8 @@ import type { FakeTask } from "../api/fake-task";
 import { anArchivedFakeTask } from "../test-support/archived-fake-task-builder";
 import { READY, TEST_NOW, WITHOUT_PLAYBOOKS, boardProject, boardTask, startNewFake, theFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { aPaidSession } from "../test-support/archived-fake-task-builder";
 import { aFakeProject } from "../test-support/fake-project-builder";
 import { aFakeTask } from "../test-support/fake-task-builder";
 import { openTask, renderApp } from "../test-support/render-app";
@@ -37,7 +39,7 @@ it("should show the state card, the documents and the side", async () => {
     screen.getByRole("region", { name: "Agent running" }) !== null,
     current(),
     within(aside()).getByRole("heading", { level: 1 }).textContent,
-  ]).toEqual([true, "Your request", expect.stringMatching(/^#\d+ Set a due date/)]);
+  ]).toEqual([true, "Your request", expect.stringMatching(/^Set a due date/)]);
 });
 
 it("should not say where the task stands in the top bar", async () => {
@@ -45,58 +47,60 @@ it("should not say where the task stands in the top bar", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
   const waiting = screen.getByRole("banner").textContent;
-  await user.click(screen.getByRole("button", { name: "Board" }));
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
   await openTask(user, JSON_FLAG);
   const building = screen.getByRole("banner").textContent;
 
   expect([waiting, building].map((text) => /Agent is building|Waiting on you|Waiting for an agent/.test(text ?? ""))).toEqual([false, false]);
 });
 
-it("should walk through what waits on you", async () => {
-  const waiting = [aTaskWithOpenQuestions(), aPlannedTask(), aTaskStoppedByLint(), aTaskWithFindingsToDecide()];
-  onABoardWith(...waiting, aTaskBeingBuilt());
+it("should show the board's top bar with the board current", async () => {
+  onABoardWith(aTaskWithOpenQuestions(), aPlannedTask(), aTaskBeingBuilt());
   const user = await renderApp();
+
   await openTask(user, CONFIG);
-  const steps = [screen.getByText(/waiting on you$/, { selector: "header span" }).textContent];
 
-  for (let step = 0; step < waiting.length; step += 1) {
-    await user.click(screen.getByRole("button", { name: "Next ›" }));
-    await screen.findByRole("heading", { name: "Activity" });
-    steps.push(screen.getByText(/waiting on you$/, { selector: "header span" }).textContent);
-  }
-
-  expect(steps).toEqual([1, 2, 3, 4, 1].map((place) => `${place} of ${waiting.length} waiting on you`));
+  const tab = within(screen.getByRole("navigation", { name: "Screens" })).getByRole("button", { name: /^Board/ });
+  expect([tab.getAttribute("aria-current"), tab.textContent, screen.queryByRole("button", { name: /^Next/ }), screen.queryByText(/of \d+ waiting on you/)]).toEqual(["page", "Board2", null, null]);
 });
 
-it("should offer the next task from one that does not wait", async () => {
-  onABoardWith(aTaskWithOpenQuestions(), aTaskBeingBuilt());
-  const user = await renderApp();
-  await openTask(user, JSON_FLAG);
-
-  await user.click(screen.getByRole("button", { name: "Next task ›" }));
-
-  expect(await screen.findByTitle(CONFIG)).toBeInTheDocument();
-});
-
-it("should hide next if no other task waits", async () => {
+it("should go back to the board from the breadcrumb", async () => {
   onABoardWith(aPlannedTask());
-  const onlyThis = { ...emptyProject(), tasks: [await boardTask("add-due-dates")] };
-  const only = renderInApp(<TaskScreen slug="add-due-dates" project={onlyThis} />);
-  await screen.findByRole("heading", { name: "Activity" });
-  const shown = [screen.getByRole("banner").textContent?.includes("1 of 1 waiting on you"), screen.queryByRole("button", { name: /^Next/ })];
-  only.unmount();
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+  const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+  const said = crumbs.textContent;
 
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
-  await screen.findByRole("heading", { name: "Activity" });
+  await user.click(within(crumbs).getByRole("button", { name: "‹ Board" }));
 
-  expect([...shown, screen.queryByRole("button", { name: /^Next/ })]).toEqual([true, null, null]);
+  expect([said, screen.queryByRole("navigation", { name: "Breadcrumb" }), screen.queryByRole("button", { name: (name) => name.endsWith(DUE_DATES) })]).toEqual([expect.stringMatching(/^‹ Board\/#\d+$/), null, expect.anything()]);
+});
+
+it("should go back to the board from the board tab", async () => {
+  onABoardWith(aPlannedTask());
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+
+  await user.click(within(screen.getByRole("navigation", { name: "Screens" })).getByRole("button", { name: /^Board/ }));
+
+  expect([screen.queryByRole("navigation", { name: "Breadcrumb" }), screen.queryByRole("button", { name: (name) => name.endsWith(DUE_DATES) })]).toEqual([null, expect.anything()]);
+});
+
+it("should show the document list on a backlog task", async () => {
+  onABoardWith(aBacklogTask());
+  const user = await renderApp();
+
+  await openTask(user, ARCHIVE);
+
+  const proposal = within(documents()).getByRole("button", { name: /^Proposal/ });
+  expect([documentRows(), current(), proposal.hasAttribute("disabled")]).toEqual([["Your request", "Proposal after planning", "Activity"], "Your request", true]);
 });
 
 it("should go back to the archive from an archived task", async () => {
   onABoardWith(anArchivedTask());
-  const { asked } = renderInApp(<TaskScreen slug="add-done-command" project={emptyProject()} from="archive" />);
+  const { asked } = renderInApp(<TaskScreen slug="add-done-command" projects={[emptyProject()]} project={emptyProject()} from="archive" onProject={() => {}} />);
 
-  await userEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await userEvent.click(within(await screen.findByRole("navigation", { name: "Breadcrumb" })).getByRole("button", { name: "‹ Archive" }));
 
   expect(asked.routes).toEqual([{ name: "archive" }]);
 });
@@ -238,7 +242,7 @@ it("should close a task blocked in merging if merged", async () => {
     ],
     clock: fakeClock(TEST_NOW),
   });
-  const { asked } = renderInApp(<TaskScreen slug="cache-channel-thumbnails" project={await boardProject("yarrtube")} />, "yarrtube");
+  const { asked } = renderInApp(<TaskScreen slug="cache-channel-thumbnails" projects={[]} project={await boardProject("yarrtube")} onProject={() => {}} />, "yarrtube");
 
   await userEvent.click(await screen.findByRole("button", { name: "Close if merged" }));
 
@@ -412,8 +416,7 @@ it("should not start planning while the project is not ready", async () => {
   expect([
     within(card).getByRole("button", { name: "Start planning" }).hasAttribute("disabled"),
     within(card).getAllByRole("listitem").map((item) => item.textContent),
-    screen.queryByRole("navigation", { name: "Documents" }),
-  ]).toEqual([true, WITHOUT_PLAYBOOKS.missing, null]);
+  ]).toEqual([true, WITHOUT_PLAYBOOKS.missing]);
 });
 
 it("should bring back the request of a backlog task after all activity", async () => {
@@ -423,13 +426,9 @@ it("should bring back the request of a backlog task after all activity", async (
   await user.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
   const opened = within(screen.getByRole("main")).queryByRole("heading", { name: "Activity" }) !== null;
 
-  await user.click(screen.getByRole("button", { name: "‹ Your request" }));
+  await select(user, "Your request");
 
-  expect([
-    opened,
-    within(screen.getByRole("main")).queryByRole("heading", { name: "Your request" }) !== null,
-    screen.queryByRole("button", { name: "‹ Your request" }),
-  ]).toEqual([true, true, null]);
+  expect([opened, within(screen.getByRole("main")).queryByRole("heading", { name: "Your request" }) !== null]).toEqual([true, true]);
 });
 
 it("should start the agent of an idle task", async () => {
@@ -468,46 +467,118 @@ it("should say where a queued task waits", async () => {
   );
   const entry = (task: string) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined });
   theFake().setScheduler({ max_agents: 1, running: [], queue: [entry("todo-notes"), entry("undo-last-command")], usage_limit_resets_at: undefined });
-  renderInApp(<TaskScreen slug="undo-last-command" project={await boardProject("todo-cli")} />);
+  renderInApp(<TaskScreen slug="undo-last-command" projects={[]} project={await boardProject("todo-cli")} onProject={() => {}} />);
 
   expect(await screen.findByText("2 of 2 in the queue. An agent starts on it when one is free.")).toBeInTheDocument();
 });
 
 it("should check a task in review now", async () => {
   onABoardWith(aTaskInReview());
-  renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
+  renderInApp(<TaskScreen slug="sort-by-created-date" projects={[]} project={await boardProject("todo-cli")} onProject={() => {}} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Check now" }));
 
   await waitFor(() => expect(theFake().calls()).toEqual([{ verb: "run", args: ["todo-cli", "sort-by-created-date"] }]));
 });
 
-it("should say where a closed task stands", async () => {
-  onABoardWith(
+it("should show a merged task's outcome and figures", async () => {
+  onTheDay(7, aMergedTask());
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  const card = outcome();
+  expect([
+    ["✓ Merged", "7 Dec 16:30 · squashed into main · worktree and branch removed", "1 h 16 m", "$11.45", "9 findings", "all decided"].map((text) => within(card).queryByText(text) !== null),
+    within(card).queryByRole("link", { name: /^Open PR/ }) !== null,
+    screen.getByRole("main").textContent?.match(/Closed/g)?.length ?? 0,
+  ]).toEqual([[true, true, true, true, true, true], true, 0]);
+});
+
+it("should show a cancelled task's outcome", async () => {
+  onTheDay(
+    6,
     aFakeTask(
-      { slug: "pin-todos", description: PINS, phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", updated_at: ago(20) },
-      { history: [entry(ago(20), "closed", "review", "closed")], pull_request_merged: true },
+      { slug: "pin-todos", description: PINS, phase: "cancelled", kept_branch: "pin-todos", updated_at: at(6, 10) },
+      { history: [entry(at(6, 9), "created", "backlog", "backlog"), entry(at(6, 10), "cancelled", "building", "cancelled")] },
     ),
   );
   const user = await renderApp();
 
   await openTask(user, PINS);
 
-  expect(standing().querySelector("p")?.textContent).toMatch(/^Closed/);
+  const card = outcome();
+  expect([within(card).queryByText("✕ Cancelled") !== null, within(card).queryByText("by you · 6 Dec · branch kept") !== null, within(card).queryByRole("link")]).toEqual([true, true, null]);
+});
+
+it("should say branch kept for a task cancelled at work", async () => {
+  onTheDay(6, aCancelledTask({ kept_branch: "pin-todos" }, "building"));
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  expect(within(outcome()).queryByText("by you · 6 Dec · branch kept")).not.toBeNull();
+});
+
+it("should not say branch kept for a task cancelled in the backlog", async () => {
+  onTheDay(6, aCancelledTask({}, "backlog"));
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  expect([within(outcome()).queryByText("by you · 6 Dec") !== null, within(outcome()).queryByText(/branch kept/)]).toEqual([true, null]);
+});
+
+it("should open the pull request from the closed card", async () => {
+  onTheDay(7, aMergedTask());
+  const window = fakeDesktopWindow();
+  const user = await renderApp();
+  await openTask(user, PINS);
+
+  await user.click(within(outcome()).getByRole("link", { name: /^Open PR/ }));
+
+  await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/31"]));
+});
+
+it("should read a merged task's tasks from the archive", async () => {
+  onTheDay(7, aMergedTask());
+  const window = fakeDesktopWindow();
+  const user = await renderApp();
+  await openTask(user, PINS);
+
+  await select(user, "Tasks 2 of 2");
+
+  const shown = shownDocument("Tasks");
+  expect([
+    within(shown).queryByText("Read from openspec/changes/archive/2026-12-07-pin-todos/ on main.") !== null,
+    within(shown).queryByText("tasks.md · 2 of 2 done") !== null,
+  ]).toEqual([true, true]);
+  await user.click(within(shown).getByRole("link", { name: "Open on GitHub" }));
+  await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/blob/main/openspec/changes/archive/2026-12-07-pin-todos/tasks.md"]));
+});
+
+it("should list the plan as not found if a merged task has none", async () => {
+  onTheDay(7, aMergedTask({ plan_files: [], plan_source: undefined }));
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  const rows = ["Proposal", "Design", "Specs", "Tasks"].map((label) => within(documents()).getByRole("button", { name: new RegExp(`^${label}`) }));
+  expect(rows.map((row) => [row.textContent, row.hasAttribute("disabled")])).toEqual(["Proposal", "Design", "Specs", "Tasks"].map((label) => [`${label} not found`, true]));
 });
 
 it("should offer no move on an archived task", async () => {
   onABoardWith(anArchivedTask());
-  renderInApp(<TaskScreen slug="add-done-command" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-done-command" projects={[]} project={emptyProject()} onProject={() => {}} />);
 
-  const card = await screen.findByRole("region", { name: "Where it stands" });
+  const card = await screen.findByRole("region", { name: "Outcome" });
 
   expect(within(card).queryAllByRole("button")).toEqual([]);
 });
 
 it("should show a task in a phase the app does not know where it stands, with no move, even stopped on questions", async () => {
   onABoardWith(aFakeTask({ slug: "triaged", phase: "unknown", waits_on: "human", blocked: "1 question(s) for you", open_questions: 1 }));
-  renderInApp(<TaskScreen slug="triaged" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="triaged" projects={[]} project={emptyProject()} onProject={() => {}} />);
 
   const card = await screen.findByRole("region", { name: "Where it stands" });
 
@@ -521,8 +592,28 @@ it("should list only the documents a task has with their counts", async () => {
   await openTask(user, JSON_FLAG);
 
   await waitFor(() =>
-    expect(documentRows()).toEqual(["Your request", "Proposal", "Design", "Specs 1", "Tasks 2 of 5", "Checks not run yet", expect.stringMatching(/^Cost and tokens /), "Sessions and logs 2", "Activity"]),
+    expect(documentRows()).toEqual(["Your request", "Proposal", "Design", "Specs 1", "Tasks 2 of 5", "Questions none", "Findings none yet", "Checks not run yet", expect.stringMatching(/^Cost and tokens /), "Sessions and logs 2", "Activity"]),
   );
+});
+
+it("should mark the selected document and grey placeholders", async () => {
+  onABoardWith(aTaskBeingBuilt(), aTaskWithOpenQuestions());
+  const user = await renderApp();
+  await openTask(user, JSON_FLAG);
+  const muted = ["Questions", "Findings"].map((label) => within(documents()).getByRole("button", { name: new RegExp(`^${label}`) }).lastElementChild?.className);
+
+  await select(user, "Tasks 2 of 5");
+  const selected = current();
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
+  await openTask(user, CONFIG);
+  const open = within(documents()).getByRole("button", { name: /^Questions/ }).lastElementChild;
+
+  expect([muted, selected, open?.textContent?.trim(), open?.className]).toEqual([
+    ["small document-count tone-muted", "small document-count tone-muted"],
+    "Tasks",
+    expect.stringMatching(/^\d+ open · \d+$/),
+    "small document-count tone-human",
+  ]);
 });
 
 it("should open on the proposal of a plan waiting for approval", async () => {
@@ -656,7 +747,7 @@ it("should list gate rounds in checks and say not run yet", async () => {
   await openTask(user, JSON_FLAG);
   await select(user, /^Checks/);
   const none = within(shownDocument("Checks")).getByText("The checks have not run yet.") !== null;
-  await user.click(screen.getByRole("button", { name: "Board" }));
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
 
   await openTask(user, COMPLETIONS);
   await select(user, /^Checks/);
@@ -705,7 +796,7 @@ it("should list the comments of the pull request with their outcomes", async () 
 it("should open the follow-up task of a comment", async () => {
   onABoardWith(aTaskInReview());
   theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
-  const { asked } = renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
+  const { asked } = renderInApp(<TaskScreen slug="sort-by-created-date" projects={[]} project={await boardProject("todo-cli")} onProject={() => {}} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Pull request #14" }));
   await userEvent.click(await screen.findByRole("button", { name: "Follow-up export-todos-csv: split later" }));
@@ -725,7 +816,7 @@ it("should show cost and tokens per phase", async () => {
     usage: cost === undefined ? undefined : { cost_usd: cost, output_tokens: 60_000, cache_write_tokens: 1_250_000 },
   });
   theFake().setDetail("todo-cli", "add-due-dates", { sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, undefined)] });
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Cost and tokens $11.63+" }));
 
@@ -869,7 +960,7 @@ it("should open the log a note names", async () => {
 
 it("should show the task loading", () => {
   onABoardWith(aPlannedTask());
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
 });
@@ -878,16 +969,16 @@ it("should fail to show a task the factory cannot read", async () => {
   onABoardWith(aPlannedTask());
   theFake().refuse("task", new Refusal("task 'add-due-dates' has a broken task.toml"));
 
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
   expect(await screen.findByText("task 'add-due-dates' has a broken task.toml")).toBeInTheDocument();
 });
 
-it("should go back to the board", () => {
+it("should go back to the board", async () => {
   onABoardWith(aPlannedTask());
-  const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  const { asked } = renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
-  getByRole("button", { name: "Board" }).click();
+  await userEvent.click(await screen.findByRole("button", { name: "‹ Board" }));
 
   expect(asked.routes).toEqual([{ name: "board" }]);
 });
@@ -959,6 +1050,44 @@ function newestLog(sessions: readonly AgentSession[]): string {
 
 function image(name: string): File {
   return new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+}
+
+function outcome(): HTMLElement {
+  return screen.getByRole("region", { name: "Outcome" });
+}
+
+/** A day of December 2026 at `hours`, local time. */
+function at(day: number, hours: number, minutes = 0): string {
+  return new Date(2026, 11, day, hours, minutes).toISOString();
+}
+
+/** A task cancelled from `from` on 6 December at 10:00. */
+function aCancelledTask(kept: { kept_branch?: string }, from: "backlog" | "building"): FakeTask {
+  return aFakeTask(
+    { slug: "pin-todos", description: PINS, phase: "cancelled", updated_at: at(6, 10), ...kept },
+    { history: [entry(at(6, 9), "created", "backlog", "backlog"), entry(at(6, 10), "cancelled", from, "cancelled")] },
+  );
+}
+
+/** A task squashed into main on 7 December at 16:30, its plan read from the archive. */
+function aMergedTask(extra: Partial<Omit<FakeTask, "task">> = {}): FakeTask {
+  return aFakeTask(
+    { slug: "pin-todos", description: PINS, phase: "closed", plan: "openspec/changes/pin-todos", pull_request_url: "https://github.com/sample/todo-cli/pull/31", updated_at: at(7, 16, 30) },
+    {
+      history: [entry(at(7, 14), "created", "backlog", "backlog"), entry(at(7, 15), "done", "planning", "ready-to-build"), entry(at(7, 16, 30), "merged", "merging", "closed", "squash")],
+      sessions: [{ ...aPaidSession("building", 11.45), seconds: 4560 }],
+      findings: Array.from({ length: 9 }, (_, index) => ({ id: `F${index + 1}`, status: "fixed", category: "tests", summary: "A finding.", detail: "", risk: "" }) as unknown as Finding),
+      plan_files: [{ path: "tasks.md", markdown: "- [x] one\n- [x] two" }],
+      plan_source: { folder: "openspec/changes/archive/2026-12-07-pin-todos", branch: "main" },
+      pull_request_merged: true,
+      ...extra,
+    },
+  );
+}
+
+/** The board on the evening of a day of December 2026. */
+function onTheDay(day: number, ...tasks: FakeTask[]): void {
+  startNewFake({ projects: [aFakeProject(tasks)], clock: fakeClock(new Date(2026, 11, day, 18, 0)) });
 }
 
 function emptyProject(): ProjectBoard {

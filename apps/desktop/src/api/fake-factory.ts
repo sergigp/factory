@@ -290,8 +290,8 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
     task: (project, slug) =>
       answerLater({ verb: "task", args: [project, slug] }, () => {
         const fake = find(project, slug);
-        const { questions, findings, history, plan_files, sessions, attachments } = fake;
-        return { task: { ...viewOf(fake, now()), attachments }, questions, findings, history, plan_files, sessions, attachments };
+        const { questions, findings, history, plan_files, plan_source, sessions, attachments } = fake;
+        return { task: { ...viewOf(fake, now()), attachments }, questions, findings, history, plan_files, ...(plan_source && { plan_source }), sessions, attachments };
       }),
     add: (project, description, slug) =>
       answerLater({ verb: "add", args: [project, description, slug] }, () => {

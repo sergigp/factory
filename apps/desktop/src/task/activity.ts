@@ -28,6 +28,8 @@ export type HistoryItem = {
   readonly full: string | undefined;
   /** The log the note names, by its last path segment; undefined otherwise. */
   readonly log: string | undefined;
+  /** Where the task went, for a move the factory made when a phase was done. */
+  readonly move?: { readonly from: Phase; readonly to: Phase };
 };
 
 export type ActivityEntry = HistoryItem | SessionEntry;
@@ -245,6 +247,7 @@ function historyItem(entry: HistoryEntry): HistoryItem {
     sentence: historySentence(cut ? { ...said, note: `${note.slice(0, NOTE_LIMIT)}…` } : said),
     full: cut ? historySentence(said) : undefined,
     log,
+    ...(entry.event === "done" && entry.from !== entry.to && { move: { from: entry.from, to: entry.to } }),
   };
 }
 

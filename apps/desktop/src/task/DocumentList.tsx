@@ -13,7 +13,13 @@ export function DocumentList({ rows, selected, onSelect }: { rows: readonly Docu
               .filter((row) => row.group === group)
               .map((row) => (
                 <li key={row.id}>
-                  <button type="button" className="document-row" aria-current={row.id === selected ? "true" : undefined} onClick={() => onSelect(row.id)}>
+                  <button
+                    type="button"
+                    className="document-row"
+                    aria-current={row.id === selected ? "true" : undefined}
+                    disabled={!row.selectable}
+                    onClick={() => onSelect(row.id)}
+                  >
                     <span>{row.label}</span>
                     {row.count !== undefined && <span className={`small document-count tone-${row.tone ?? "muted"}`}> {row.count}</span>}
                   </button>

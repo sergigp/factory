@@ -25,7 +25,7 @@ test('a pull request whose CI passed merges once the user checks it now', async 
   await standing.getByRole('button', { name: 'Check now' }).click()
   await checked
 
-  await expect(standing.getByRole('heading', { name: 'Closed' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Outcome' }).getByText('✓ Merged')).toBeVisible()
   expect(factory.status('add-due-dates').phase).toBe('closed')
   expect(factory.pullRequest('add-due-dates')).toMatchObject({ state: 'MERGED' })
 })

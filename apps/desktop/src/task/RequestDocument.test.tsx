@@ -155,7 +155,7 @@ function aPixel(): Blob {
 }
 
 async function open(slug: string) {
-  const { asked } = renderInApp(<TaskScreen slug={slug} project={PROJECT} />);
+  const { asked } = renderInApp(<TaskScreen slug={slug} projects={[]} project={PROJECT} onProject={() => {}} />);
   await screen.findByRole("heading", { name: "Your request" });
   return asked;
 }

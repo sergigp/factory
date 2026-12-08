@@ -9,7 +9,7 @@ export function RouteSection({ task, onSetRoute, busy, readOnly = false }: { tas
   const move = routeMove(task.route);
   return (
     <section className="field" aria-label="Route">
-      <h2 className="label">Route</h2>
+      <h2>Route</h2>
       <p className="strong">{routeHeading(task.route)}</p>
       {task.route.reasons.length > 0 && (
         <ul className="small">

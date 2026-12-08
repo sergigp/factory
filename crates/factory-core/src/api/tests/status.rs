@@ -31,8 +31,8 @@ use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::test_support::{
-    config_repository, playbook, playbook_repository, ready_for_agents, reported_in, reported_risk,
-    slug, some_config, task_in, task_repository,
+    SLUG, after, config_repository, playbook, playbook_repository, ready_for_agents, reported_in,
+    reported_risk, slug, some_config, task_in, task_repository,
 };
 use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::plan_gap_view::PlanGapView;
@@ -418,6 +418,52 @@ fn it_should_show_the_pull_request_status_of_a_watched_task() {
                 },
             ],
         })
+    );
+}
+
+#[test]
+fn it_should_show_the_branch_a_cancelled_task_kept() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[after(
+            task_in(Phase::Cancelled),
+            "cancelled",
+            Phase::Building,
+            Phase::Cancelled,
+            None,
+        )],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        TaskView::try_from(response.unwrap()).unwrap().kept_branch,
+        Some(SLUG.to_string())
+    );
+}
+
+#[test]
+fn it_should_show_no_kept_branch_for_a_closed_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(
+        &dir,
+        &[after(
+            task_in(Phase::Closed),
+            "merged",
+            Phase::Merging,
+            Phase::Closed,
+            None,
+        )],
+    );
+
+    let response = api(&dir).query(&here(&dir), Query::Status { task: task() });
+
+    assert_eq!(
+        TaskView::try_from(response.unwrap()).unwrap().kept_branch,
+        None
     );
 }
 

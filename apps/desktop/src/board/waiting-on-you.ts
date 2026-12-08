@@ -34,13 +34,3 @@ export function needWaitsOnYou(need: Need): boolean {
     "agent-idle",
   ].includes(need);
 }
-
-/** The task "Next waiting" opens from `slug`: the next waiting one after it,
- * wrapping to the first; undefined when no other task waits. */
-export function nextWaiting(waiting: readonly Task[], slug: string): Task | undefined {
-  const position = waiting.findIndex((task) => task.slug === slug);
-  return (
-    waiting.find((task, index) => task.slug !== slug && index > position) ??
-    waiting.find((task) => task.slug !== slug)
-  );
-}

@@ -249,19 +249,30 @@ export function seedProjects(now: Date): FakeProject[] {
       },
       { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(30), "ready to merge", "review", "merging")] },
     ),
-    seeded(
-      { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, updated_at: today(20) },
-      { history: [entry(today(20), "closed", "review", "closed")] },
-    ),
     worked(seeded(
-      { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", branch: "todo-reminders", updated_at: today(40) },
+      { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, plan: "openspec/changes/pin-todos", updated_at: today(20) },
+      {
+        history: [
+          entry(days(1), "created", "backlog", "backlog"),
+          entry(today(300), "started", "backlog", "planning"),
+          entry(today(280), "done", "planning", "ready-to-build"),
+          entry(today(275), "approved", "ready-to-build", "building"),
+          entry(today(60), "done", "publishing", "review"),
+          entry(today(20), "merged", "merging", "closed", "squash"),
+        ],
+        plan_files: planOf("pin-todos", "Some todos stay on top.", [["Pin flag", true], ["list order", true]]).map((file) => ({ ...file, path: file.path.replace("openspec/changes/pin-todos/", "") })),
+        plan_source: { folder: "openspec/changes/archive/2026-12-07-pin-todos", branch: "main" },
+      },
+    ), ["planning", 360, 1.4], ["building", 1140, 6.2], ["verification", 1800, 3.1], ["publishing", 480, 0.75]),
+    worked(seeded(
+      { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", kept_branch: "todo-reminders", updated_at: today(40) },
       { history: [entry(days(1), "created", "backlog", "backlog"), entry(today(40), "cancelled", "planning", "cancelled")] },
     ), ["planning", 100, 0.5]),
     worked(closed("add-done-command", "Add a done command.", days(3)), ["planning", 420, 2], ["building", 1900, 7.5], ["verification", 600, 2.2], ["publishing", 180, 0.8]),
     worked(closed("show-count-in-prompt", "Show a count of open todos for the shell prompt.", days(5)), ["planning", 300, 1.4], ["building", 1100, 4.2]),
     worked(closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)), ["building", 120, 1.1], ["publishing", 60, 0.5]),
-    worked(seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }), ["planning", 720, 1.1]),
-    worked(seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }), ["planning", 700, 3], ["building", 2100, 9]),
+    worked(seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", kept_branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }), ["planning", 720, 1.1]),
+    worked(seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", kept_branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }), ["planning", 700, 3], ["building", 2100, 9]),
     // Older tasks, which only the Archive lists: this week, last week and earlier months.
     worked(merged("export-to-markdown", "Export the todos as a markdown checklist.", "https://github.com/sample/todo-cli/pull/38", days(1)), ["planning", 600, 2.4], ["building", 3000, 12.6], ["verification", 900, 3.1], ["publishing", 240, 1.2], ["revise", 180, 0.9]),
     worked(cancelledAt("sync-with-calendar", "Show due todos in the system calendar.", days(2)), ["planning", 2400, 6.3]),
