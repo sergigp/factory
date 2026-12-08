@@ -31,6 +31,7 @@ pub mod task;
 pub mod task_description;
 pub mod task_number;
 pub mod task_slug;
+pub mod task_status;
 pub mod task_summary;
 pub mod task_title;
 pub mod task_usage;

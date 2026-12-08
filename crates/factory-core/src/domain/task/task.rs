@@ -27,6 +27,7 @@ use super::task_title::TaskTitle;
 use super::task_usage::TaskUsage;
 use super::waiting_for::WaitingFor;
 use super::waiting_on::WaitingOn;
+use crate::domain::finding::finding::Finding;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -754,6 +755,27 @@ impl Task {
                 comment.into_iter().chain(reports).collect()
             }
         }
+    }
+
+    /// Whether the task is blocked in verification, where findings may
+    /// wait for a human's decision.
+    pub fn awaits_finding_decisions(&self) -> bool {
+        self.blocked.is_some() && self.phase == Phase::Verification
+    }
+
+    /// The answer that resumes a task blocked in verification because
+    /// findings wait for a decision: it names each of them. None for any
+    /// other task, or once none waits.
+    pub fn decision_step(&self, findings: &[Finding]) -> Option<String> {
+        if !self.awaits_finding_decisions() {
+            return None;
+        }
+        let waiting: Vec<String> = findings
+            .iter()
+            .filter(|finding| finding.awaits_decision())
+            .map(|finding| format!("{}=<fix|leave|plan>", finding.id))
+            .collect();
+        (!waiting.is_empty()).then(|| format!("factory answer {} {}", self.slug, waiting.join(" ")))
     }
 
     /// In review a person approves a human route, or changes the route.

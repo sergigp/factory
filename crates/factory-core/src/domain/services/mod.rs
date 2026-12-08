@@ -38,6 +38,7 @@ pub mod task_numberer;
 pub mod task_planner;
 pub mod task_remover;
 pub mod task_runner;
+pub mod task_status_finder;
 pub mod task_titler;
 pub mod task_usage_recorder;
 pub mod timeline_finder;

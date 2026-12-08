@@ -45,6 +45,7 @@ use crate::domain::services::task_numberer::TaskNumberer;
 use crate::domain::services::task_planner::TaskPlanner;
 use crate::domain::services::task_remover::TaskRemover;
 use crate::domain::services::task_runner::TaskRunner;
+use crate::domain::services::task_status_finder::TaskStatusFinder;
 use crate::domain::services::task_titler::TaskTitler;
 use crate::domain::services::task_usage_recorder::TaskUsageRecorder;
 use crate::domain::services::timeline_finder::TimelineFinder;
@@ -102,11 +103,11 @@ pub struct Services {
     pub paths: FactoryPaths,
     pub initialiser: FactoryInitialiser,
     pub config_finder: ConfigFinder,
-    pub playbook_finder: PlaybookFinder,
     pub readiness: ReadinessChecker,
     pub creator: TaskCreator,
     pub finder: TaskFinder,
     pub lister: TaskLister,
+    pub status_finder: TaskStatusFinder,
     pub archive: ArchiveFinder,
     pub instructions: PhaseInstructions,
     pub planner: TaskPlanner,
@@ -126,7 +127,6 @@ pub struct Services {
     pub finding_fixer: FindingFixer,
     pub timeline: TimelineFinder,
     pub activity: ActivityFinder,
-    pub changes_finder: BranchChangesFinder,
     pub numberer: TaskNumberer,
     pub titler: TaskTitler,
     pub editor: TaskEditor,
@@ -264,6 +264,17 @@ impl Services {
             clock.clone(),
         );
         let locks: Arc<dyn TaskLockRepository> = Arc::new(TaskLocks::new(paths.clone()));
+        let lister = || {
+            TaskLister::new(
+                tasks.clone(),
+                questions.clone(),
+                findings.clone(),
+                plans.clone(),
+                attachments.clone(),
+                locks.clone(),
+                clock.clone(),
+            )
+        };
         let watcher = || {
             PullRequestWatcher::new(
                 tasks.clone(),
@@ -300,19 +311,19 @@ impl Services {
             approver: TaskApprover::new(tasks.clone(), pull_requests.clone()),
             initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
             config_finder: ConfigFinder::new(configs.clone()),
-            playbook_finder: playbook_finder.clone(),
             readiness: readiness.clone(),
             creator: creator(),
             editor: TaskEditor::new(tasks.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
-            lister: TaskLister::new(
-                tasks.clone(),
-                questions.clone(),
+            lister: lister(),
+            status_finder: TaskStatusFinder::new(
+                lister(),
+                playbook_finder.clone(),
+                BranchChangesFinder::new(configs.clone(), worktrees.clone()),
+                configs.clone(),
                 findings.clone(),
-                plans.clone(),
                 attachments.clone(),
-                locks.clone(),
-                clock.clone(),
+                comments.clone(),
             ),
             archive: ArchiveFinder::new(tasks.clone(), clock.clone()),
             instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone()), comments.clone()),
@@ -366,7 +377,6 @@ impl Services {
                 worktrees.clone(),
                 clock,
             ),
-            changes_finder: BranchChangesFinder::new(configs, worktrees),
             usage_recorder: TaskUsageRecorder::new(tasks.clone(), timeline_finder()),
             activity: ActivityFinder::new(tasks.clone(), timeline_finder()),
             timeline: timeline_finder(),

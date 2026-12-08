@@ -1,8 +1,6 @@
 //! What each query does: validate what was typed, call the service and
 //! show the result.
 
-use std::path::Path;
-
 use super::error::ApiError;
 use super::query::Query;
 use super::reply::Reply;
@@ -12,25 +10,22 @@ use crate::domain::project::project::Project;
 use crate::domain::services::activity_finder::ActivityFinderApi;
 use crate::domain::services::archive_finder::ArchiveFinderApi;
 use crate::domain::services::attachment_finder::AttachmentFinderApi;
-use crate::domain::services::branch_changes_finder::BranchChangesFinderApi;
 use crate::domain::services::comment_finder::CommentFinderApi;
 use crate::domain::services::config_finder::ConfigFinderApi;
 use crate::domain::services::finding_finder::FindingFinderApi;
 use crate::domain::services::gate_checker::GateCheckerApi;
 use crate::domain::services::phase_instructions::PhaseInstructionsApi;
 use crate::domain::services::plan_finder::PlanFinderApi;
-use crate::domain::services::playbook_finder::PlaybookFinderApi;
 use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use crate::domain::services::question_finder::QuestionFinderApi;
 use crate::domain::services::session_log_finder::SessionLogFinderApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::{TaskLister, TaskListerApi};
+use crate::domain::services::task_status_finder::TaskStatusFinderApi;
 use crate::domain::services::timeline_finder::TimelineFinderApi;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::archive_page::ArchivePage;
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::phase::Phase;
-use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task_log::activity_page::ActivityPage;
@@ -184,43 +179,26 @@ fn list(lister: &TaskLister, waiting: bool) -> Result<TaskListView, ApiError> {
 
 fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    let summary = services.lister.find(&slug)?;
-    let (playbook, playbook_problem) =
-        shown_playbook(services.playbook_finder.find(summary.task.phase));
-    let decide = decide_step(services, &summary.task)?;
+    let status = services.status_finder.find(&slug)?;
+    let (playbook, playbook_problem) = shown_playbook(status.playbook);
     let attachments_dir = services.paths.attachments_dir(&slug);
-    let attachments = services
-        .attachment_finder
-        .list(&slug)?
+    let attachments = status
+        .attachments
         .into_iter()
         .map(|attachment| AttachmentView::new(attachment, &attachments_dir))
         .collect();
-    let review_round_cap = match summary.task.phase {
-        Phase::Review | Phase::Revise => Some(services.config_finder.find()?.review.max_rounds),
-        _ => None,
-    };
-    let comments_waiting = services
-        .comment_finder
-        .list(&slug)?
-        .iter()
-        .filter(|comment| comment.waits())
-        .count();
-    let changes = services
-        .changes_finder
-        .find(&summary.task)?
-        .map(BranchChangesView::from);
     let view = TaskView {
-        changes,
+        changes: status.changes.map(BranchChangesView::from),
         task_dir: Some(services.paths.task_dir(&slug).display().to_string()),
         attachments: Some(attachments),
-        plan: plan_in_worktree(services, &summary.task),
+        plan: status.plan,
         playbook,
         playbook_problem,
-        review_round_cap,
-        comments_waiting,
-        ..summary.into()
+        review_round_cap: status.review_round_cap,
+        comments_waiting: status.comments_waiting,
+        ..status.summary.into()
     };
-    Ok(match decide {
+    Ok(match status.decision_step {
         Some(step) => TaskView {
             next_steps: vec![step],
             ..view
@@ -310,33 +288,6 @@ fn read(lister: &TaskLister, waiting: bool) -> Result<Vec<TaskSummary>, TaskErro
     } else {
         lister.list()
     }
-}
-
-/// A task that is blocked because findings wait for a decision resumes
-/// once each of them is decided: the next step names them.
-fn decide_step(services: &Services, task: &Task) -> Result<Option<String>, ApiError> {
-    if task.blocked.is_none() || task.phase != Phase::Verification {
-        return Ok(None);
-    }
-    let waiting: Vec<String> = services
-        .finding_finder
-        .list(&task.slug)?
-        .iter()
-        .filter(|finding| finding.awaits_decision())
-        .map(|finding| format!("{}=<fix|leave|plan>", finding.id))
-        .collect();
-    Ok(
-        (!waiting.is_empty())
-            .then(|| format!("factory answer {} {}", task.slug, waiting.join(" "))),
-    )
-}
-
-/// Where the task's plan is, while the task has a worktree and if the
-/// project said where its plans go.
-fn plan_in_worktree(services: &Services, task: &Task) -> Option<String> {
-    let worktree = task.worktree_path.as_ref()?;
-    let plan = services.config_finder.find().ok()?.plan_path(&task.slug)?;
-    Some(Path::new(worktree).join(plan).display().to_string())
 }
 
 /// A phase without a usable playbook is still shown: the problem is part of
