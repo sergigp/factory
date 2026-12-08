@@ -93,7 +93,7 @@ function aTaskWithFindingsToDecide(): FakeTask {
 }
 
 const FINDINGS: Finding[] = [
-  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: null, recommendation: null },
+  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: undefined, recommendation: undefined },
   {
     id: "F2",
     severity: "high",
@@ -104,7 +104,7 @@ const FINDINGS: Finding[] = [
     risk: "Left as it is, the list looks shuffled each time. Fixing it adds a second sort key, which the plan does not mention.",
     recommendation: "fix",
   },
-  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: null, recommendation: null },
+  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: undefined, recommendation: undefined },
   {
     id: "F4",
     severity: "medium",
@@ -115,7 +115,7 @@ const FINDINGS: Finding[] = [
     risk: "The code follows the name the repo uses elsewhere. Fixing it would make this flag the odd one out.",
     recommendation: "plan",
   },
-  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: null, recommendation: null },
+  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: undefined, recommendation: undefined },
 ];
 
 function finding(id: string): HTMLElement {
@@ -131,4 +131,4 @@ function decisions(): [string, string][] {
     ]);
 }
 
-const CREATED: HistoryEntry = { at: "2026-12-08T10:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: null };
+const CREATED: HistoryEntry = { at: "2026-12-08T10:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: undefined };

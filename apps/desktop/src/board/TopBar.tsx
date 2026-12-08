@@ -8,7 +8,7 @@ interface Props {
   projects: ProjectBoard[];
   project: ProjectBoard;
   needYou: number;
-  scheduler: SchedulerStatus | null;
+  scheduler: SchedulerStatus | undefined;
   onProject: (name: string) => void;
 }
 

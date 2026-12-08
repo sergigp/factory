@@ -26,10 +26,10 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
   const [description, setDescription] = useState(copied.description);
   const [images, setImages] = useState<readonly File[]>(copied.images);
   const [busy, setBusy] = useState(false);
-  /** The task added whose images, references or planning were refused; null until then. */
-  const [added, setAdded] = useState<{ task: Task; missed: Missed } | null>(null);
+  /** The task added whose images, references or planning were refused; undefined until then. */
+  const [added, setAdded] = useState<{ task: Task; missed: Missed }>();
   const empty = description.trim() === "";
-  const locked = added !== null;
+  const locked = added !== undefined;
   const mac = isMacPlatform(`${navigator.platform} ${navigator.userAgent}`);
 
   const form = useRef<HTMLFormElement>(null);

@@ -140,7 +140,7 @@ it("should show a queued task's cost", async () => {
   expect(rowsShown()[0]).toHaveTextContent("$3.80");
 });
 
-const entry = (project: string, task: string, extra: Partial<Entry> = {}): Entry => ({ project, task, waiting_since: new Date(TEST_NOW.getTime() - 12 * 60_000).toISOString(), paused: false, problem: null, ...extra });
+const entry = (project: string, task: string, extra: Partial<Entry> = {}): Entry => ({ project, task, waiting_since: new Date(TEST_NOW.getTime() - 12 * 60_000).toISOString(), paused: false, problem: undefined, ...extra });
 
 /** todo-cli's three tasks waiting for an agent, queued as the scheduler says (`queue`), at `TEST_NOW`. */
 function seedQueue(queue: Entry[]): void {
@@ -153,7 +153,7 @@ function seedQueue(queue: Entry[]): void {
       ]),
     ],
     clock: fakeClock(TEST_NOW),
-    scheduler: { max_agents: 2, running: [], queue, usage_limit_resets_at: null },
+    scheduler: { max_agents: 2, running: [], queue, usage_limit_resets_at: undefined },
   });
 }
 

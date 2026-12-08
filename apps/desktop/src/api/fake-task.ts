@@ -70,7 +70,7 @@ const AGENT_SECONDS = 6;
 const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
 
-export function createTask(description: string, slug: string | null, taken: string[], now: Date, number: number | null = null): FakeTask {
+export function createTask(description: string, slug: string | undefined, taken: string[], now: Date, number?: number): FakeTask {
   const text = description.trim();
   if (text === "") {
     throw new Refusal("a task needs a description");
@@ -85,26 +85,26 @@ export function createTask(description: string, slug: string | null, taken: stri
   const task: Task = {
     slug: name,
     number,
-    title: null,
+    title: undefined,
     title_pending: false,
     description: text,
     phase: "backlog",
-    blocked: null,
+    blocked: undefined,
     failed_gates: 0,
-    failed_checks: null,
-    problem: null,
-    pull_request_url: null,
-    worktree: null,
-    branch: null,
-    plan: null,
+    failed_checks: undefined,
+    problem: undefined,
+    pull_request_url: undefined,
+    worktree: undefined,
+    branch: undefined,
+    plan: undefined,
     waits_on: "human",
     agent_running: false,
-    agent_started_at: null,
-    phase_clock: null,
-    round_cap: null,
+    agent_started_at: undefined,
+    phase_clock: undefined,
+    round_cap: undefined,
     open_questions: 0,
     findings_awaiting_decision: 0,
-    plan_progress: null,
+    plan_progress: undefined,
     updated_at: now.toISOString(),
   };
   const fresh: FakeTask = {
@@ -122,7 +122,7 @@ export function createTask(description: string, slug: string | null, taken: stri
     asked: false,
     audited: false,
   };
-  return record(fresh, "created", "backlog", null, now);
+  return record(fresh, "created", "backlog", undefined, now);
 }
 
 /** Refuses outside the backlog and a blank description; the same text changes nothing. */
@@ -135,8 +135,8 @@ export function edit(fake: FakeTask, description: string, now: Date): FakeTask {
   if (text === fake.task.description) {
     return fake;
   }
-  const edited = { ...fake, task: { ...fake.task, description: text, title: null } };
-  return record(edited, "edited", "backlog", null, now);
+  const edited = { ...fake, task: { ...fake.task, description: text, title: undefined } };
+  return record(edited, "edited", "backlog", undefined, now);
 }
 
 export function plan(fake: FakeTask, project: string, now: Date): FakeTask {
@@ -146,12 +146,12 @@ export function plan(fake: FakeTask, project: string, now: Date): FakeTask {
     ...fake,
     task: { ...fake.task, worktree: `~/.factory/${project}/worktrees/${slug}`, branch: slug },
   };
-  return record(withWorktree, "started", "planning", null, now);
+  return record(withWorktree, "started", "planning", undefined, now);
 }
 
 export function build(fake: FakeTask, now: Date): FakeTask {
   requirePhase(fake, "build", ["ready-to-build"]);
-  return record(fake, "approved", "building", null, now);
+  return record(fake, "approved", "building", undefined, now);
 }
 
 export function feedback(fake: FakeTask, text: string, now: Date): FakeTask {
@@ -163,7 +163,7 @@ export function feedback(fake: FakeTask, text: string, now: Date): FakeTask {
 }
 
 export function answer(fake: FakeTask, given: Answer, now: Date): FakeTask {
-  if (fake.task.blocked === null) {
+  if (fake.task.blocked === undefined) {
     throw new Refusal("task is not blocked");
   }
   const questions = fake.questions.map((question) => answered(question, given));
@@ -175,7 +175,7 @@ export function answer(fake: FakeTask, given: Answer, now: Date): FakeTask {
   if (undecided > 0) {
     return record(next, "decided", fake.task.phase, note, now);
   }
-  const unblocked = { ...next, task: { ...next.task, blocked: null, failed_gates: 0, failed_checks: null } };
+  const unblocked = { ...next, task: { ...next.task, blocked: undefined, failed_gates: 0, failed_checks: undefined } };
   const resumed = record(unblocked, "answered", fake.task.phase, note, now);
   return planGaps.length > 0 ? sentBackForPlanGap(resumed, planGaps, now) : resumed;
 }
@@ -189,8 +189,8 @@ export function close(fake: FakeTask, now: Date): FakeTask {
       "pull-request-not-merged",
     );
   }
-  const closed = { ...fake, task: { ...fake.task, worktree: null, branch: null, blocked: null } };
-  return record(closed, "closed", "closed", null, now);
+  const closed = { ...fake, task: { ...fake.task, worktree: undefined, branch: undefined, blocked: undefined } };
+  return record(closed, "closed", "closed", undefined, now);
 }
 
 /** A person sets the route; a person's human route says so in its reasons. */
@@ -198,7 +198,7 @@ export function setRoute(fake: FakeTask, kind: Route["kind"], now: Date): FakeTa
   requirePhase(fake, "route", ["review", "revise", "merging"]);
   const reasons = kind === "human" ? [...(fake.task.route?.reasons ?? []), "forced by a person"] : [];
   const routed = { ...fake, task: { ...fake.task, route: { kind, reasons, set_by_person: true } } };
-  return record(routed, `route ${kind}`, fake.task.phase, null, now);
+  return record(routed, `route ${kind}`, fake.task.phase, undefined, now);
 }
 
 /** Refused unless the task is in review: only its pull request can be approved. */
@@ -227,9 +227,9 @@ export function cancel(fake: FakeTask, discardWork: boolean, now: Date): FakeTas
   const cancelled = {
     ...fake,
     uncommitted_files: 0,
-    task: { ...fake.task, worktree: null, blocked: null, agent_running: false },
+    task: { ...fake.task, worktree: undefined, blocked: undefined, agent_running: false },
   };
-  return record(cancelled, "cancelled", "cancelled", null, now);
+  return record(cancelled, "cancelled", "cancelled", undefined, now);
 }
 
 /** Somebody merged the pull request on GitHub. The task does not change:
@@ -278,15 +278,15 @@ export function startAgent(fake: FakeTask, now: Date): FakeTask {
   if (!AGENT_PHASES.includes(fake.task.phase)) {
     throw new Refusal(`no agent works in ${fake.task.phase}: there is nothing to run`);
   }
-  if (fake.task.blocked !== null) {
+  if (fake.task.blocked !== undefined) {
     throw new Refusal(`task is blocked: ${fake.task.blocked}`);
   }
   if (fake.task.agent_running) {
     throw new Refusal(`an agent is already running task '${fake.task.slug}'`);
   }
   const phase = fake.task.phase;
-  const open: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ended: null, seconds: null, outcome: null, usage: null };
-  const started = record({ ...fake, sessions: [...fake.sessions, open] }, "agent started", phase, null, now);
+  const open: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ended: undefined, seconds: undefined, outcome: undefined, usage: undefined };
+  const started = record({ ...fake, sessions: [...fake.sessions, open] }, "agent started", phase, undefined, now);
   return settle({ ...started, task: { ...started.task, agent_running: true } });
 }
 
@@ -329,11 +329,11 @@ export function logOf(fake: FakeTask, name: string): string[] {
     assistantSays({ type: "text", text: `${capitalised(session.phase)}: reading the plan.` }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: tasks } }),
     toolAnswers("t1", "## 1. Tasks"),
     assistantSays({ type: "tool_use", id: "t2", name: "Bash", input: { command: "cargo test" } }),
-    session.ended === null || session.outcome !== null ? toolAnswers("t2", "test result: ok. 12 passed") : toolAnswers("t2", "exit code 101", true),
+    session.ended === undefined || session.outcome !== undefined ? toolAnswers("t2", "test result: ok. 12 passed") : toolAnswers("t2", "exit code 101", true),
     assistantSays({ type: "text", text: "The tests pass." }),
   ];
   const ending =
-    session.ended === null
+    session.ended === undefined
       ? []
       : [{ type: "result", duration_ms: (session.seconds ?? 0) * 1000, num_turns: 3, total_cost_usd: 0.42, is_error: false }];
   return [...lines, ...ending].map((line) => JSON.stringify(line));
@@ -342,7 +342,7 @@ export function logOf(fake: FakeTask, name: string): string[] {
 /** Whether `name` is the log of the session at work on the task. */
 export function atWork(fake: FakeTask, name: string): boolean {
   const newest = fake.sessions[fake.sessions.length - 1];
-  return fake.task.agent_running && newest?.log === name && newest.ended === null;
+  return fake.task.agent_running && newest?.log === name && newest.ended === undefined;
 }
 
 /** What happened to the task, oldest first, as the factory's timeline
@@ -358,8 +358,8 @@ export function timelineOf(fake: FakeTask): TimelineEntry[] {
 
 /** Why the factory starts no agent for the task, if it waits on one: what
  * its last run failed on. */
-export function problemOf(fake: FakeTask): string | null {
-  return fake.run_failures[fake.run_failures.length - 1]?.message ?? null;
+export function problemOf(fake: FakeTask): string | undefined {
+  return fake.run_failures[fake.run_failures.length - 1]?.message;
 }
 
 /** The task's activity entries, newest first, as the factory's activity
@@ -370,10 +370,10 @@ export function activityOf(fake: FakeTask): ActivityEntry[] {
     .reverse();
 }
 
-/** The log of the session at work on the task; null when none is. */
-export function currentLogOf(fake: FakeTask): string | null {
+/** The log of the session at work on the task; undefined when none is. */
+export function currentLogOf(fake: FakeTask): string | undefined {
   const newest = fake.sessions[fake.sessions.length - 1];
-  return fake.task.agent_running && newest?.ended === null ? newest.log : null;
+  return fake.task.agent_running && newest !== undefined && newest.ended === undefined ? newest.log : undefined;
 }
 
 /** Fills in what the factory derives from the rest of the task: a closed or cancelled task waits on nobody,
@@ -381,7 +381,7 @@ export function currentLogOf(fake: FakeTask): string | null {
  * merging on its pull request, the agents' phases on an agent. */
 export function settle(fake: FakeTask): FakeTask {
   const { phase, blocked, waiting_for } = fake.task;
-  const waitsOnHuman = blocked !== null || phase === "backlog" || phase === "ready-to-build" || (phase === "review" && waiting_for === "approval");
+  const waitsOnHuman = blocked !== undefined || phase === "backlog" || phase === "ready-to-build" || (phase === "review" && waiting_for === "approval");
   const waits_on = waitsOnHuman ? "human" : AGENT_PHASES.includes(phase) ? "agent" : phase === "review" || phase === "merging" ? "pull-request" : "nobody";
   return {
     ...fake,
@@ -464,7 +464,7 @@ function requirePhase(fake: FakeTask, action: string, phases: Phase[]): void {
   }
 }
 
-function record(fake: FakeTask, event: string, to: Phase, note: string | null, now: Date): FakeTask {
+function record(fake: FakeTask, event: string, to: Phase, note: string | undefined, now: Date): FakeTask {
   const entry: HistoryEntry = { at: now.toISOString(), event, from: fake.task.phase, to, note };
   return settle({
     ...fake,
@@ -476,9 +476,9 @@ function record(fake: FakeTask, event: string, to: Phase, note: string | null, n
 /** The session of the phase's agent, ended: the one at work if the task
  * has one, or else a new one. */
 function session(fake: FakeTask, phase: Phase, outcome: Outcome, now: Date): FakeTask {
-  const ending = { ended: "the agent ended", seconds: AGENT_SECONDS, outcome, usage: null };
+  const ending = { ended: "the agent ended", seconds: AGENT_SECONDS, outcome, usage: undefined };
   const open = fake.sessions[fake.sessions.length - 1];
-  if (open && open.ended === null && open.phase === phase) {
+  if (open && open.ended === undefined && open.phase === phase) {
     return { ...fake, sessions: [...fake.sessions.slice(0, -1), { ...open, ...ending }] };
   }
   const entry: AgentSession = { at: now.toISOString(), phase, log: logName(now, phase), ...ending };
@@ -496,22 +496,22 @@ function logName(now: Date, phase: Phase): string {
  * to planning, blocked by it. */
 function sentBackForPlanGap(fake: FakeTask, planGaps: Finding[], now: Date): FakeTask {
   const reason = `the plan must answer: ${planGaps.map((finding) => finding.summary).join("; ")}`;
-  const started = record(fake, "agent started", fake.task.phase, null, now);
+  const started = record(fake, "agent started", fake.task.phase, undefined, now);
   const reported = record(session(started, fake.task.phase, "plan-gap", now), "reported plan-gap", fake.task.phase, reason, now);
   const blocked = { ...reported, task: { ...reported.task, blocked: planGapReason(reason) } };
   return record(blocked, "plan-gap", "planning", reason, now);
 }
 
 /** What `blocked` says while a plan gap with this reason blocks a task. */
-function planGapReason(reason: string | null): string {
-  return reason === null ? "plan gap" : `plan gap: ${reason}`;
+function planGapReason(reason: string | undefined): string {
+  return reason === undefined ? "plan gap" : `plan gap: ${reason}`;
 }
 
 /** The plan gap blocking the task, as the factory derives it: the latest
  * phase move is a plan gap, and `blocked` is still what it set. */
-function planGapOf(fake: FakeTask): PlanGap | null {
+function planGapOf(fake: FakeTask): PlanGap | undefined {
   const move = [...fake.history].reverse().find((entry) => entry.from !== entry.to);
-  return move?.event === "plan-gap" && fake.task.blocked === planGapReason(move.note) ? { from: move.from, reason: move.note } : null;
+  return move?.event === "plan-gap" && fake.task.blocked === planGapReason(move.note) ? { from: move.from, reason: move.note } : undefined;
 }
 
 function block(fake: FakeTask, reason: string, now: Date): FakeTask {
@@ -533,7 +533,7 @@ function questionsAsked(fake: FakeTask, now: Date): FakeTask {
       ],
       recommendation: "a",
       status: "open",
-      answer: null,
+      answer: undefined,
     },
     {
       id: `Q${first + 1}`,
@@ -543,7 +543,7 @@ function questionsAsked(fake: FakeTask, now: Date): FakeTask {
       options: [],
       recommendation: "Anything that needs a new dependency.",
       status: "open",
-      answer: null,
+      answer: undefined,
     },
   ];
   const asked = { ...fake, asked: true, questions: [...fake.questions, ...questions] };
@@ -567,8 +567,8 @@ function findingsRaised(fake: FakeTask, now: Date): FakeTask {
       location: "tests/main.rs:8",
       summary: "No test for an empty input",
       status: "fixed",
-      risk: null,
-      recommendation: null,
+      risk: undefined,
+      recommendation: undefined,
     },
     {
       id: "F2",
@@ -616,7 +616,7 @@ function decided(finding: Finding, given: Answer): Finding {
   return { ...finding, status };
 }
 
-function answerNote(fake: FakeTask, given: Answer): string | null {
+function answerNote(fake: FakeTask, given: Answer): string | undefined {
   const questions = fake.questions.filter((question) => question.status === "open").map((question) => question.id);
   const findings = Object.entries(given.findings).map(([id, decision]) => `${id}=${decision}`);
   const parts = [
@@ -624,7 +624,7 @@ function answerNote(fake: FakeTask, given: Answer): string | null {
     findings.join(", "),
     given.comment.trim(),
   ].filter((part) => part !== "");
-  return parts.length > 0 ? parts.join("; ") : null;
+  return parts.length > 0 ? parts.join("; ") : undefined;
 }
 
 /** The name given without folders and extension, as the factory keeps it:
@@ -703,16 +703,16 @@ function byPhase(of: (bucket: keyof CostByPhase) => number): CostByPhase {
   return { planning: of("planning"), building: of("building"), verification: of("verification"), publishing: of("publishing"), review: of("review") };
 }
 
-/** The middle value, or the mean of the two middle ones; null of none. */
-function median(values: number[]): number | null {
+/** The middle value, or the mean of the two middle ones; undefined of none. */
+function median(values: number[]): number | undefined {
   const sorted = [...values].sort((a, b) => a - b);
   const upper = sorted[Math.floor(sorted.length / 2)];
   const lower = sorted[Math.floor((sorted.length - 1) / 2)];
-  return upper === undefined || lower === undefined ? null : (lower + upper) / 2;
+  return upper === undefined || lower === undefined ? undefined : (lower + upper) / 2;
 }
 
-function floored(value: number | null): number | null {
-  return value === null ? null : Math.floor(value);
+function floored(value: number | undefined): number | undefined {
+  return value === undefined ? undefined : Math.floor(value);
 }
 
 function archived(fake: FakeTask): ArchivedTask {

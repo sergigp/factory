@@ -42,7 +42,7 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
   const card = (line: string, [primary, secondary]: readonly NeedsYouAction[], failure = false): NeedsYouCard => ({ line, failure, longWait, primary, secondary });
   const number = pullRequestNumber(task.pull_request_url);
 
-  const need = needOf(task, readiness, null);
+  const need = needOf(task, readiness, undefined);
   switch (need) {
     case "questions": {
       const who = task.phase === "planning" ? "the planner" : "the agent";
@@ -82,7 +82,7 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
       return card(`No agent starts until the project is ready · ${waiting}`, []);
     case "agent-idle":
       return card(
-        `No agent is running${task.problem === null ? "" : `: ${task.problem}`} · ${waiting}`,
+        `No agent is running${task.problem === undefined ? "" : `: ${task.problem}`} · ${waiting}`,
         readiness.ready ? [{ move: "start-agent", label: "Start agent" }] : [],
       );
     case "start":
@@ -108,8 +108,8 @@ export function isLongWait(task: Task, now: Date): boolean {
 }
 
 /** "42" from ".../pull/42"; undefined otherwise. */
-export function pullRequestNumber(url: string | null): string | undefined {
-  return url === null ? undefined : /\/pull\/(\d+)(?:[/?#]|$)/.exec(url)?.[1];
+export function pullRequestNumber(url: string | undefined): string | undefined {
+  return url === undefined ? undefined : /\/pull\/(\d+)(?:[/?#]|$)/.exec(url)?.[1];
 }
 
 /** "<1 m", "5 m", "1 h", "2 d": how long since `iso`, in its largest unit. */

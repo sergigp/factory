@@ -20,7 +20,7 @@ const NOTICE_MS = 4000;
 /** The app, on the factory of the `FactoryProvider` around it. `notifier`
  * tells of tasks waiting on the human: the desktop app's own, none in a
  * browser or on the fake. */
-export function App({ notifier }: { notifier: WaitingNotifier | null }) {
+export function App({ notifier }: { notifier: WaitingNotifier | undefined }) {
   const board = useBoard();
   /** The board as last rendered, for the notification clicks: their
    * listener is registered once. */
@@ -28,17 +28,17 @@ export function App({ notifier }: { notifier: WaitingNotifier | null }) {
   useEffect(() => {
     boardRef.current = board;
   }, [board]);
-  const [projectName, setProjectName] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState<string>();
   const [route, setRoute] = useState<Route>({ name: "board" });
-  const [dialog, setDialog] = useState<DialogRequest | null>(null);
-  const [refusal, setRefusal] = useState<RefusalNotice | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DialogRequest>();
+  const [refusal, setRefusal] = useState<RefusalNotice>();
+  const [notice, setNotice] = useState<string>();
 
   useEffect(() => {
-    if (notice === null) {
+    if (notice === undefined) {
       return;
     }
-    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    const timer = setTimeout(() => setNotice(undefined), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -53,9 +53,9 @@ export function App({ notifier }: { notifier: WaitingNotifier | null }) {
           return;
         }
         setProjectName(project);
-        setRefusal(null);
-        setDialog(null);
-        setRoute(task === null ? { name: "board" } : { name: "task", slug: task });
+        setRefusal(undefined);
+        setDialog(undefined);
+        setRoute(task === undefined ? { name: "board" } : { name: "task", slug: task });
       }),
     [notifier],
   );
@@ -66,7 +66,7 @@ export function App({ notifier }: { notifier: WaitingNotifier | null }) {
   const act = useCallback(async (move: () => Promise<unknown>) => {
     try {
       await move();
-      setRefusal(null);
+      setRefusal(undefined);
       return true;
     } catch (error) {
       setRefusal(refusalNotice(error));
@@ -76,11 +76,11 @@ export function App({ notifier }: { notifier: WaitingNotifier | null }) {
 
   /** A refusal belongs to where it happened: it does not follow the human
    * into or out of a dialog. */
-  const showDialog = useCallback((request: DialogRequest | null) => {
-    setRefusal(null);
+  const showDialog = useCallback((request: DialogRequest | undefined) => {
+    setRefusal(undefined);
     setDialog(request);
   }, []);
-  const closeDialog = useCallback(() => showDialog(null), [showDialog]);
+  const closeDialog = useCallback(() => showDialog(undefined), [showDialog]);
 
   const app = useMemo<AppActions>(
     () => ({
@@ -90,7 +90,7 @@ export function App({ notifier }: { notifier: WaitingNotifier | null }) {
       act,
       notify: setNotice,
       refusal,
-      dismissRefusal: () => setRefusal(null),
+      dismissRefusal: () => setRefusal(undefined),
       notice,
     }),
     [project?.name, act, showDialog, refusal, notice],
@@ -106,7 +106,7 @@ export function App({ notifier }: { notifier: WaitingNotifier | null }) {
     <AppContext.Provider value={app}>
       {project ? (
         <>
-          {dialog === null && <Messages />}
+          {dialog === undefined && <Messages />}
           {route.name === "task" ? (
             <TaskScreen key={route.slug} slug={route.slug} project={project} from={route.from} />
           ) : route.name === "archive" ? (

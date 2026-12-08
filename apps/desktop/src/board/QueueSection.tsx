@@ -17,7 +17,7 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
   const app = useApp();
   const factory = useFactory();
   const now = useNow();
-  const [drag, setDrag] = useState<{ dragged: number; over: number | null } | null>(null);
+  const [drag, setDrag] = useState<{ dragged: number; over: number | undefined }>();
   if (rows.length === 0) {
     return null;
   }
@@ -36,8 +36,8 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
       </SectionHeader>
       <ol className="card rows queue-rows" aria-label="Queued tasks">
         {rows.map((row, index) => {
-          const over = drag !== null && drag.over === index && drag.dragged !== index;
-          const note = [row.entry.paused ? "paused" : null, row.entry.problem === null ? null : `not started: ${row.entry.problem}`].filter((part) => part !== null).join(" · ");
+          const over = drag !== undefined && drag.over === index && drag.dragged !== index;
+          const note = [row.entry.paused ? "paused" : undefined, row.entry.problem === undefined ? undefined : `not started: ${row.entry.problem}`].filter((part) => part !== undefined).join(" · ");
           return (
             <li
               key={row.task.slug}
@@ -45,22 +45,22 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
               draggable
               onDragStart={(event) => {
                 event.dataTransfer?.setData("text/plain", row.task.slug);
-                setDrag({ dragged: index, over: null });
+                setDrag({ dragged: index, over: undefined });
               }}
-              onDragEnd={() => setDrag(null)}
+              onDragEnd={() => setDrag(undefined)}
               onDragOver={(event) => {
                 event.preventDefault();
-                setDrag((current) => (current === null || current.over === index ? current : { ...current, over: index }));
+                setDrag((current) => (current === undefined || current.over === index ? current : { ...current, over: index }));
               }}
               onDrop={(event) => {
                 event.preventDefault();
-                if (drag !== null && drag.dragged !== index) {
+                if (drag !== undefined && drag.dragged !== index) {
                   const dragged = rows[drag.dragged];
                   if (dragged !== undefined) {
                     move(dragged, row.position);
                   }
                 }
-                setDrag(null);
+                setDrag(undefined);
               }}
             >
               <span aria-hidden="true" className="queue-place">
@@ -72,7 +72,7 @@ export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
               </span>
               <div className="row-main">
                 <TaskTitle task={row.task} />
-                {note !== "" && <span className={`queue-note${row.entry.problem === null ? "" : " problem"}`}>{note}</span>}
+                {note !== "" && <span className={`queue-note${row.entry.problem === undefined ? "" : " problem"}`}>{note}</span>}
               </div>
               <span className="row-cost">{costText(row.task.cost_usd)}</span>
               <span className="row-time">{waited(row.entry.waiting_since, now)}</span>

@@ -36,12 +36,12 @@ it("should head a task with its title", () => {
 });
 
 it("should head a task with its description if it has no title", () => {
-  expect(taskHeading(task({ title: null, description: "Move finished todos out of the main list." }))).toEqual("Move finished todos out of the main list.");
+  expect(taskHeading(task({ title: undefined, description: "Move finished todos out of the main list." }))).toEqual("Move finished todos out of the main list.");
 });
 
 it("should head a task without trailing punctuation", () => {
   const headings = ["Add due dates,", "Add due dates:", "Add due dates; ", "Add due dates , : ;\n", "Add, due: dates; now.", "Add due dates."].map((description) =>
-    taskHeading(task({ title: null, description })),
+    taskHeading(task({ title: undefined, description })),
   );
 
   expect(headings).toEqual(["Add due dates", "Add due dates", "Add due dates", "Add due dates", "Add, due: dates; now.", "Add due dates."]);
@@ -58,7 +58,7 @@ it("should find no next waiting task if no other task waits", () => {
 });
 
 it("should name the branch only if it differs from the slug", () => {
-  expect([slugAndBranch("add-due-dates", "add-due-dates"), slugAndBranch("add-due-dates", "feature/due-dates"), slugAndBranch("add-due-dates", null)]).toEqual([
+  expect([slugAndBranch("add-due-dates", "add-due-dates"), slugAndBranch("add-due-dates", "feature/due-dates"), slugAndBranch("add-due-dates", undefined)]).toEqual([
     "add-due-dates",
     "add-due-dates · branch feature/due-dates",
     "add-due-dates",
@@ -75,7 +75,7 @@ it("should ask for answers if a blocked task has open questions", () => {
   expect([
     needOf(blocked, READY),
     statusOf(blocked, READY, NOW),
-    isWaitingOnYou(blocked, null, "todo-cli"),
+    isWaitingOnYou(blocked, undefined, "todo-cli"),
   ]).toEqual([
     "questions",
     { text: "Waiting on you: 3 questions", tone: "human" },
@@ -126,14 +126,14 @@ it("should show the reason if a task is blocked on nothing it can list", () => {
 it("should ask for a verdict if the plan is ready", () => {
   expect([
     needOf(task({ phase: "ready-to-build" }), READY),
-    isWaitingOnYou(task({ phase: "ready-to-build" }), null, "todo-cli"),
+    isWaitingOnYou(task({ phase: "ready-to-build" }), undefined, "todo-cli"),
   ]).toEqual(["plan", true]);
 });
 
 it("should keep the backlog out of what waits on the human", () => {
   expect([
     needOf(task({ phase: "backlog" }), READY),
-    isWaitingOnYou(task({ phase: "backlog" }), null, "todo-cli"),
+    isWaitingOnYou(task({ phase: "backlog" }), undefined, "todo-cli"),
   ]).toEqual(["start", false]);
 });
 
@@ -143,9 +143,9 @@ it("should tell a running agent from one that was never started", () => {
 
   expect([
     statusOf(running, READY, NOW),
-    isWaitingOnYou(running, null, "todo-cli"),
+    isWaitingOnYou(running, undefined, "todo-cli"),
     needOf(parked, READY),
-    isWaitingOnYou(parked, null, "todo-cli"),
+    isWaitingOnYou(parked, undefined, "todo-cli"),
   ]).toEqual([
     { text: "Agent is building", tone: "agent" },
     false,
@@ -170,9 +170,9 @@ it("should add the phase time to an agent's status line", () => {
 
 it("should leave the times out if they are not valid times", () => {
   const status: SchedulerStatus = {
-    max_agents: 2, running: [{ project: "todo-cli", task: "a-task", log: null }],
+    max_agents: 2, running: [{ project: "todo-cli", task: "a-task", log: undefined }],
     queue: [],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
   const garbled = task({
     phase: "building",
@@ -199,18 +199,18 @@ it("should say a queued task's place in the queue", () => {
         task: "add-due-dates",
         waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
-        problem: null,
+        problem: undefined,
       },
       {
         project: "todo-cli",
         task: "export-json",
         waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
-        problem: null,
+        problem: undefined,
       },
-      { project: "yarrtube", task: "fix-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
+      { project: "yarrtube", task: "fix-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined },
     ],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
   const waiting = task({ slug: "export-json", phase: "building" });
@@ -227,10 +227,10 @@ it("should say a queued task in the neutral tone", () => {
   const status: SchedulerStatus = {
     max_agents: 2, running: [],
     queue: [
-      { project: "todo-cli", task: "add-due-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
-      { project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
+      { project: "todo-cli", task: "add-due-dates", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined },
+      { project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined },
     ],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
   const waiting = task({ slug: "export-json", phase: "building" });
 
@@ -264,9 +264,9 @@ it("should say a paused task waits for the scheduler", () => {
   const status: SchedulerStatus = {
     max_agents: 2, running: [],
     queue: [
-      { project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: true, problem: null },
+      { project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: true, problem: undefined },
     ],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
   const waiting = task({ slug: "export-json", phase: "building" });
@@ -282,7 +282,7 @@ it("should say a paused task waits for the scheduler", () => {
 it("should say a task waits for the usage limit to reset", () => {
   const status: SchedulerStatus = {
     max_agents: 2, running: [],
-    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null }],
+    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined }],
     usage_limit_resets_at: RESETS_TODAY,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
@@ -300,7 +300,7 @@ it("should say a task waits for the usage limit to reset", () => {
 it("should say a paused task waits for the scheduler while the usage limit holds", () => {
   const status: SchedulerStatus = {
     max_agents: 2, running: [],
-    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: true, problem: null }],
+    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: true, problem: undefined }],
     usage_limit_resets_at: RESETS_TODAY,
   };
 
@@ -319,7 +319,7 @@ it("should leave a queued task with a problem idle and waiting on you", () => {
         problem: "task 'export-json' has no worktree to work in",
       },
     ],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
   const queued = queueEntry(status, "todo-cli", "export-json");
   const stuck = task({
@@ -349,17 +349,17 @@ it("should not count a queued or paused task as waiting on you, unless the sched
         task: "export-json",
         waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
-        problem: null,
+        problem: undefined,
       },
       {
         project: "todo-cli",
         task: "shell-completions",
         waiting_since: "2026-12-04T10:00:00Z",
         paused: true,
-        problem: null,
+        problem: undefined,
       },
     ],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
   const queued = task({ slug: "export-json", phase: "building" });
   const paused = task({ slug: "shell-completions", phase: "building" });
@@ -368,7 +368,7 @@ it("should not count a queued or paused task as waiting on you, unless the sched
     isWaitingOnYou(queued, status, "todo-cli"),
     isWaitingOnYou(paused, status, "todo-cli"),
     isWaitingOnYou(queued, status, "yarrtube"),
-    isWaitingOnYou(queued, null, "todo-cli"),
+    isWaitingOnYou(queued, undefined, "todo-cli"),
   ]).toEqual([false, false, true, true]);
 });
 
@@ -377,7 +377,7 @@ it("should need the project to be ready when an agent's move has no agent", () =
 
   expect([
     needOf(parked, WITHOUT_PLAYBOOKS),
-    isWaitingOnYou(parked, null, "todo-cli"),
+    isWaitingOnYou(parked, undefined, "todo-cli"),
     needOf(parked, READY),
   ]).toEqual(["not-ready", true, "agent-idle"]);
 });
@@ -583,7 +583,7 @@ it("should say a running session is running for its elapsed time", () => {
 
 it("should say why no agent started from the scheduler", () => {
   const status: SchedulerStatus = {
-    max_agents: 2, running: [{ project: "todo-cli", task: "add-tags", log: null }],
+    max_agents: 2, running: [{ project: "todo-cli", task: "add-tags", log: undefined }],
     queue: [
       {
         project: "todo-cli",
@@ -598,17 +598,17 @@ it("should say why no agent started from the scheduler", () => {
         task: "export-json",
         waiting_since: "2026-12-04T10:00:00Z",
         paused: false,
-        problem: null,
+        problem: undefined,
       },
       {
         project: "todo-cli",
         task: "shell-completions",
         waiting_since: "2026-12-04T10:00:00Z",
         paused: true,
-        problem: null,
+        problem: undefined,
       },
     ],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
 
   const lines = [
@@ -627,14 +627,14 @@ it("should say why no agent started from the scheduler", () => {
     { text: "Waiting for an agent: 2 of 3 in the queue.", danger: false },
     { text: "Waiting: the scheduler is paused.", danger: false },
     { text: "An agent is at work.", danger: false },
-    null,
+    undefined,
   ]);
 });
 
 it("should say in the scheduler line that the task waits for the usage limit", () => {
   const status: SchedulerStatus = {
     max_agents: 2, running: [],
-    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null }],
+    queue: [{ project: "todo-cli", task: "export-json", waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined }],
     usage_limit_resets_at: RESETS_TODAY,
   };
 
@@ -725,9 +725,9 @@ it("should say the answer of a question as its option's text or as written", () 
 
 it("should say no answer while a question is open or has none", () => {
   expect([
-    answerText(question({ status: "open", answer: null })),
+    answerText(question({ status: "open", answer: undefined })),
     answerText(question({ status: "open", answer: "a" })),
-    answerText(question({ answer: null })),
+    answerText(question({ answer: undefined })),
   ]).toEqual([undefined, undefined, undefined]);
 });
 
@@ -735,34 +735,34 @@ it("should put the number before the heading", () => {
   expect([
     numberedHeading(task({ number: 53, title: "Board redesign" })),
     numberedHeading(task({ number: 7, description: "Add a --due flag to the add command, and:" })),
-    numberedHeading(task({ number: null, title: "Board redesign" })),
+    numberedHeading(task({ number: undefined, title: "Board redesign" })),
   ]).toEqual(["#53 Board redesign", "#7 Add a --due flag to the add command, and", "Board redesign"]);
 });
 
 function task(overrides: Partial<Task>): Task {
   return {
     slug: "a-task",
-    number: null,
-    title: null,
+    number: undefined,
+    title: undefined,
     title_pending: false,
     description: "A task.",
     phase: "backlog",
-    blocked: null,
+    blocked: undefined,
     failed_gates: 0,
-    failed_checks: null,
-    problem: null,
-    pull_request_url: null,
-    worktree: null,
-    branch: null,
-    plan: null,
+    failed_checks: undefined,
+    problem: undefined,
+    pull_request_url: undefined,
+    worktree: undefined,
+    branch: undefined,
+    plan: undefined,
     waits_on: "human",
     agent_running: false,
-    agent_started_at: null,
-    phase_clock: null,
-    round_cap: null,
+    agent_started_at: undefined,
+    phase_clock: undefined,
+    round_cap: undefined,
     open_questions: 0,
     findings_awaiting_decision: 0,
-    plan_progress: null,
+    plan_progress: undefined,
     updated_at: "2026-12-01T12:00:00.000Z",
     ...overrides,
   };
@@ -772,7 +772,7 @@ function entry(
   event: string,
   from: Phase,
   to: Phase,
-  note: string | null = null,
+  note?: string,
 ): HistoryEntry {
   return { at: "2026-12-01T10:00:00+00:00", event, from, to, note };
 }
@@ -786,7 +786,7 @@ function question(overrides: Partial<Question>): Question {
     id: "Q1",
     phase: "planning",
     question: "Where should due dates be stored?",
-    context: null,
+    context: undefined,
     options: [{ key: "a", text: "In a table of their own" }],
     recommendation: "a",
     status: "answered",
@@ -800,10 +800,10 @@ function session(overrides: Partial<AgentSession>): AgentSession {
     at: "2026-12-02T11:50:00+00:00",
     phase: "building",
     log: "20261202T115000Z-building.jsonl",
-    ended: null,
-    seconds: null,
-    outcome: null,
-    usage: null,
+    ended: undefined,
+    seconds: undefined,
+    outcome: undefined,
+    usage: undefined,
     ...overrides,
   };
 }

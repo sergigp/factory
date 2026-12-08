@@ -176,7 +176,7 @@ function onBoardWith(task: FakeTask, options: Partial<FakeFactoryOptions> = {}):
 function withAFailedSession(): FakeTask {
   return aFakeTask(
     { slug: "shell-completions", description: "Generate shell completions for bash, zsh and fish.", phase: "building", blocked: "the agent stalled" },
-    { sessions: [aSession({ phase: "building", log: FAILED_LOG, ended: "the agent exited with status 1", seconds: 75, outcome: null })] },
+    { sessions: [aSession({ phase: "building", log: FAILED_LOG, ended: "the agent exited with status 1", seconds: 75, outcome: undefined })] },
   );
 }
 
@@ -184,11 +184,11 @@ function withAFailedSession(): FakeTask {
 function withASessionAtWork(): FakeTask {
   return aFakeTask(
     { slug: "export-list-as-json", description: "A --json flag on the list command, for scripts.", phase: "building", agent_running: true },
-    { sessions: [aSession({ phase: "building", log: LOG_AT_WORK, ended: null, seconds: null, outcome: null })] },
+    { sessions: [aSession({ phase: "building", log: LOG_AT_WORK, ended: undefined, seconds: undefined, outcome: undefined })] },
   );
 }
 
-function entriesOf(dialog: HTMLElement): (string | null)[] {
+function entriesOf(dialog: HTMLElement): (string | undefined)[] {
   return within(within(dialog).getByRole("list", { name: "Transcript" }))
     .getAllByRole("listitem")
     .map((item) => item.textContent);

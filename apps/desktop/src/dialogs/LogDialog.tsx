@@ -20,7 +20,7 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
   const factory = useFactory();
   const [lines, setLines] = useState<string[]>([]);
   // Read as the lines come, so a long log is not read again for each line.
-  const [transcript, setTranscript] = useState<Transcript>({ summary: null, entries: [] });
+  const [transcript, setTranscript] = useState<Transcript>({ summary: undefined, entries: [] });
   const [following, setFollowing] = useState<Following>({ status: "loading" });
   const [raw, setRaw] = useState(false);
   const view = useRef<HTMLDivElement>(null);

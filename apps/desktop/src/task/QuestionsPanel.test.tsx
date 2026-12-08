@@ -125,7 +125,7 @@ const QUESTIONS: Question[] = [
     id: "Q1",
     phase: "planning",
     question: "Where should the file live?",
-    context: null,
+    context: undefined,
     options: [
       { key: "a", text: "In ~/.config/todo/, following XDG." },
       { key: "b", text: "In ~/.todorc." },
@@ -146,7 +146,7 @@ const QUESTIONS: Question[] = [
     ],
     recommendation: "a",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
   {
     id: "Q3",
@@ -159,7 +159,7 @@ const QUESTIONS: Question[] = [
     ],
     recommendation: "a",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
   {
     id: "Q4",
@@ -169,8 +169,8 @@ const QUESTIONS: Question[] = [
     options: [],
     recommendation: "Only the default sort order and the storage path.",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
 ];
 
-const CREATED: HistoryEntry = { at: "2026-12-08T10:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: null };
+const CREATED: HistoryEntry = { at: "2026-12-08T10:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: undefined };

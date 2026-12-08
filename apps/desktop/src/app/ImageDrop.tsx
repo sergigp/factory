@@ -34,7 +34,7 @@ export function ImageDrop({
     <div
       className="image-drop"
       onPaste={(event) => {
-        const files = filesOf(event.clipboardData);
+        const files = filesOf(event.clipboardData ?? undefined);
         if (disabled || files.length === 0) {
           return;
         }
@@ -51,7 +51,7 @@ export function ImageDrop({
           return;
         }
         event.preventDefault();
-        take(filesOf(event.dataTransfer));
+        take(filesOf(event.dataTransfer ?? undefined));
       }}
     >
       {children}

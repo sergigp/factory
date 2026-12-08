@@ -75,7 +75,7 @@ it("should show a thumbnail of each image next to the title, opening it at full 
 it("should leave out tasks closed before today", async () => {
   seed(mergedToday(), cancelledToday(), anArchivedFakeTask({ slug: "add-done-command", closed_at: minutesAgo(13 * 60) }));
   const project = await boardProject("todo-cli");
-  const sections = boardSections(project.tasks, "todo-cli", null, TEST_NOW);
+  const sections = boardSections(project.tasks, "todo-cli", undefined, TEST_NOW);
 
   expect(sections.doneToday.map((task) => task.slug).sort()).toEqual(["pin-todos", "todo-reminders"]);
   expect(project.tasks.filter((task) => task.phase === "closed" || task.phase === "cancelled")).toHaveLength(2);
@@ -94,7 +94,7 @@ function seed(...tasks: FakeTask[]): void {
 /** The board's tasks done today, as the board shows them. */
 async function doneToday(): Promise<readonly Task[]> {
   const project = await boardProject("todo-cli");
-  return boardSections(project.tasks, "todo-cli", null, TEST_NOW).doneToday;
+  return boardSections(project.tasks, "todo-cli", undefined, TEST_NOW).doneToday;
 }
 
 function minutesAgo(minutes: number): string {
@@ -117,7 +117,7 @@ function cancelledToday(): FakeTask {
 }
 
 function ended(at: string, event: string, from: Phase, to: Phase): HistoryEntry {
-  return { at, event, from, to, note: null };
+  return { at, event, from, to, note: undefined };
 }
 
 /** `fake` with a one-pixel PNG attached under each of `names`. */

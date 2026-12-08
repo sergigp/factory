@@ -74,11 +74,11 @@ it("should date a task with its year only when it is not this year's", () => {
 function closedOn(slug: string, year: number, month: number, day: number): ArchivedTask {
   return {
     slug,
-    number: null,
-    title: null,
+    number: undefined,
+    title: undefined,
     description: slug,
     outcome: "merged",
-    pull_request_url: null,
+    pull_request_url: undefined,
     closed_at: new Date(year, month - 1, day, 10, 0).toISOString(),
     cost_usd: 0,
     agent_seconds: 0,

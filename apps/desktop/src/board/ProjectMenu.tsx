@@ -5,8 +5,8 @@ import { count, isWaitingOnYou } from "./task-text";
 interface Props {
   projects: ProjectBoard[];
   current: string;
-  /** What the scheduler does, or null when it is not known. */
-  scheduler: SchedulerStatus | null;
+  /** What the scheduler does, or undefined when it is not known. */
+  scheduler: SchedulerStatus | undefined;
   onSelect: (name: string) => void;
 }
 
@@ -68,7 +68,7 @@ export function ProjectMenu({ projects, current, scheduler, onSelect }: Props) {
   );
 }
 
-function summary(project: ProjectBoard, scheduler: SchedulerStatus | null): string {
+function summary(project: ProjectBoard, scheduler: SchedulerStatus | undefined): string {
   const waiting = project.tasks.filter((task) => isWaitingOnYou(task, scheduler, project.name)).length;
   if (waiting > 0) {
     return `${waiting} waiting on you`;
@@ -77,6 +77,6 @@ function summary(project: ProjectBoard, scheduler: SchedulerStatus | null): stri
   return open > 0 ? count(open, "open task") : "No open tasks";
 }
 
-function summaryTone(project: ProjectBoard, scheduler: SchedulerStatus | null): string {
+function summaryTone(project: ProjectBoard, scheduler: SchedulerStatus | undefined): string {
   return project.tasks.some((task) => isWaitingOnYou(task, scheduler, project.name)) ? "tone-human strong" : "muted";
 }

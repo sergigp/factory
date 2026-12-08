@@ -38,7 +38,7 @@ export type Tone = "human" | "agent" | "neutral";
 export type QueueEntry = SchedulerStatus["queue"][number] & {
   place: number;
   of: number;
-  usage_limit_resets_at: string | null;
+  usage_limit_resets_at: string | undefined;
 };
 
 const PHASE_LABELS: Record<Phase, string> = {
@@ -94,7 +94,7 @@ export function taskHeading(task: Task): string {
 
 /** "#53 Board redesign": the task's heading after its number; the heading alone while it has none. */
 export function numberedHeading(task: Task): string {
-  return task.number === null ? taskHeading(task) : `#${task.number} ${taskHeading(task)}`;
+  return task.number === undefined ? taskHeading(task) : `#${task.number} ${taskHeading(task)}`;
 }
 
 export function phaseLabel(phase: Phase): string {
@@ -114,20 +114,20 @@ export function phaseEnteredAt(
   return history.findLast(entered)?.at;
 }
 
-/** The task's entry in the scheduler's queue, or null when it waits in
+/** The task's entry in the scheduler's queue, or undefined when it waits in
  * none or the scheduler is not known. */
 export function queueEntry(
-  status: SchedulerStatus | null,
+  status: SchedulerStatus | undefined,
   project: string,
   slug: string,
-): QueueEntry | null {
+): QueueEntry | undefined {
   const place =
     status?.queue.findIndex(
       (entry) => entry.project === project && entry.task === slug,
     ) ?? -1;
   const entry = status?.queue[place];
-  return status === null || entry === undefined
-    ? null
+  return status === undefined || entry === undefined
+    ? undefined
     : {
         ...entry,
         place: place + 1,
@@ -145,12 +145,12 @@ export function queuedTaskHeading(projects: readonly ProjectBoard[], project: st
 export function needOf(
   task: Task,
   readiness: Readiness,
-  queued?: QueueEntry | null,
+  queued?: QueueEntry,
 ): Need {
   if (task.phase === "closed" || task.phase === "cancelled") {
     return "nothing";
   }
-  if (task.blocked !== null) {
+  if (task.blocked !== undefined) {
     return task.open_questions > 0
       ? "questions"
       : task.findings_awaiting_decision > 0
@@ -177,13 +177,13 @@ export function needOf(
   if (!readiness.ready) {
     return "not-ready";
   }
-  if (!queued || queued.problem !== null) {
+  if (!queued || queued.problem !== undefined) {
     return "agent-idle";
   }
   if (queued.paused) {
     return "paused";
   }
-  return queued.usage_limit_resets_at !== null ? "limited" : "queued";
+  return queued.usage_limit_resets_at !== undefined ? "limited" : "queued";
 }
 
 /** Whether the task belongs in "Waiting on you": something stopped and only
@@ -193,7 +193,7 @@ export function needOf(
  * not there: nothing is stopped. */
 export function isWaitingOnYou(
   task: Task,
-  scheduler: SchedulerStatus | null,
+  scheduler: SchedulerStatus | undefined,
   project: string,
 ): boolean {
   return needWaitsOnYou(
@@ -242,7 +242,7 @@ export function moveTone(need: Need): Tone {
 }
 
 /** "<slug>", followed by " · branch <branch>" only when the branch is named otherwise. */
-export function slugAndBranch(slug: string, branch: string | null): string {
+export function slugAndBranch(slug: string, branch: string | undefined): string {
   return branch && branch !== slug ? `${slug} · branch ${branch}` : slug;
 }
 
@@ -258,7 +258,7 @@ export function nextWaiting(waiting: readonly Task[], slug: string): Task | unde
 
 /** The chosen option's text, the answer as written, or undefined while open. */
 export function answerText(question: Question): string | undefined {
-  if (question.status === "open" || question.answer === null) {
+  if (question.status === "open" || question.answer === undefined) {
     return undefined;
   }
   return question.options.find((option) => option.key === question.answer)?.text ?? question.answer;
@@ -269,7 +269,7 @@ export function statusOf(
   task: Task,
   readiness: Readiness,
   now: Date,
-  queued?: QueueEntry | null,
+  queued?: QueueEntry,
 ): { text: string; tone: Tone } {
   const status = needStatus(task, readiness, now, queued);
   return { ...status, text: withTime(status.text, phaseTime(task, now)) };
@@ -277,7 +277,7 @@ export function statusOf(
 
 /** Whether the card shows the skeleton: no title, and title_pending true. */
 export function isTitlePending(task: Task): boolean {
-  return task.title === null && task.title_pending === true;
+  return task.title === undefined && task.title_pending === true;
 }
 
 /** Whether any task of the board is in building with an agent running. */
@@ -364,7 +364,7 @@ export function sessionSentence(
   now: Date,
 ): string {
   const agent = `${phaseLabel(session.phase)} agent`;
-  if (session.ended === null && running) {
+  if (session.ended === undefined && running) {
     return `${agent}: running for ${elapsed(session.at, now)}`;
   }
   const parts = [
@@ -372,11 +372,11 @@ export function sessionSentence(
     duration(session.seconds),
     outcomeWords(session.outcome),
   ];
-  return `${agent}: ${parts.filter((part) => part !== null).join(", ")}`;
+  return `${agent}: ${parts.filter((part) => part !== undefined).join(", ")}`;
 }
 
 /** What an agent reported, in words. */
-export function outcomeWords(outcome: Outcome | null): string {
+export function outcomeWords(outcome: Outcome | undefined): string {
   switch (outcome) {
     case "done":
       return "reported done";
@@ -384,12 +384,12 @@ export function outcomeWords(outcome: Outcome | null): string {
       return "reported a gap in the plan";
     case "needs-human":
       return "stopped for you";
-    case null:
+    case undefined:
       return "reported nothing";
   }
 }
 
-/** Where the task stands with the scheduler, or null when it is nowhere
+/** Where the task stands with the scheduler, or undefined when it is nowhere
  * in it. A problem is said in danger tone: no agent will start until the
  * task changes or someone asks again. */
 export function schedulerLine(
@@ -398,7 +398,7 @@ export function schedulerLine(
   slug: string,
   task: Task,
   now: Date,
-): { text: string; danger: boolean } | null {
+): { text: string; danger: boolean } | undefined {
   const isTask = (entry: { project: string; task: string }) =>
     entry.project === project && entry.task === slug;
   if (status.running.some(isTask)) {
@@ -412,15 +412,15 @@ export function schedulerLine(
   const place = status.queue.findIndex(isTask);
   const queued = status.queue[place];
   if (queued === undefined) {
-    return null;
+    return undefined;
   }
-  if (queued.problem !== null) {
+  if (queued.problem !== undefined) {
     return { text: `No agent started: ${queued.problem}`, danger: true };
   }
   if (queued.paused) {
     return { text: "Waiting: the scheduler is paused.", danger: false };
   }
-  if (status.usage_limit_resets_at !== null) {
+  if (status.usage_limit_resets_at !== undefined) {
     return {
       text: `${usageLimitWait(status.usage_limit_resets_at, now)}.`,
       danger: false,
@@ -432,17 +432,17 @@ export function schedulerLine(
   };
 }
 
-/** "1m 15s", or null when not known. */
-export function duration(seconds: number | null): string | null {
-  return seconds === null
-    ? null
+/** "1m 15s", or undefined when not known. */
+export function duration(seconds: number | undefined): string | undefined {
+  return seconds === undefined
+    ? undefined
     : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 /** "Comment <id>: <outcome><note>." for a `comment <id> <outcome>` event; undefined for any other. */
 function commentSentence(event: string, note: string): string | undefined {
-  const comment = /^comment (\S+) (\S+)$/.exec(event);
-  return comment === null ? undefined : `Comment ${comment[1]}: ${comment[2]}${note}.`;
+  const comment = /^comment (\S+) (\S+)$/.exec(event) ?? undefined;
+  return comment === undefined ? undefined : `Comment ${comment[1]}: ${comment[2]}${note}.`;
 }
 
 /** Where the task stands according to its need, without its phase time. */
@@ -450,7 +450,7 @@ function needStatus(
   task: Task,
   readiness: Readiness,
   now: Date,
-  queued?: QueueEntry | null,
+  queued?: QueueEntry,
 ): { text: string; tone: Tone } {
   switch (needOf(task, readiness, queued)) {
     case "questions":
@@ -508,13 +508,13 @@ function usageLimitWait(resetsAt: string, now: Date): string {
   return `Waiting: the Claude usage limit resets at ${clock(resetsAt, now)}`;
 }
 
-/** The task's phase time, or null when not known: phase_clock null or absent, or since not a valid time. */
+/** The task's phase time, or undefined when not known: phase_clock absent, or since not a valid time. */
 function phaseTime(task: Task, now: Date): string | undefined {
   const clock = task.phase_clock;
-  if (clock === null || clock === undefined) {
+  if (clock === undefined) {
     return undefined;
   }
-  if (clock.since === null) {
+  if (clock.since === undefined) {
     return lasted(clock.seconds);
   }
   const since = instant(clock.since);
@@ -523,10 +523,10 @@ function phaseTime(task: Task, now: Date): string | undefined {
     : lasted(clock.seconds + (now.getTime() - since) / 1000);
 }
 
-/** For how long the agent at work has run, or undefined when its start is null, absent or not a valid time. */
+/** For how long the agent at work has run, or undefined when its start is absent or not a valid time. */
 function agentElapsed(task: Task, now: Date): string | undefined {
   const started = task.agent_started_at;
-  return started === null || started === undefined || instant(started) === undefined
+  return started === undefined || instant(started) === undefined
     ? undefined
     : elapsed(started, now);
 }

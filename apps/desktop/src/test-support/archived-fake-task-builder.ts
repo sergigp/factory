@@ -11,12 +11,16 @@ const ENDINGS: Record<ArchivedTask["outcome"], { event: string; to: Phase }> = {
 
 /** A task of the fake factory that ended at `archived.closed_at` the way
  * `archived.outcome` says (merged unless given), so the fake's archive
- * lists it as `archived` says: its cost and agent time are one building
+ * lists it as `archived` says (a number or a title given as undefined
+ * stays undefined): its cost and agent time are one building
  * session's, unless `sessions` are given. */
 export function anArchivedFakeTask(archived: Partial<ArchivedTask> & Pick<ArchivedTask, "slug" | "closed_at">, sessions?: AgentSession[]): FakeTask {
-  const { slug, number = 1, title = slug, description = "d", outcome = "merged", pull_request_url = null, closed_at, cost_usd = 0, agent_seconds = 0 } = archived;
+  const { slug, description = "d", outcome = "merged", pull_request_url, closed_at, cost_usd = 0, agent_seconds = 0 } = archived;
+  // Given as undefined, a number or a title is left out: no default for it.
+  const number = "number" in archived ? archived.number : 1;
+  const title = "title" in archived ? archived.title : slug;
   const { event, to } = ENDINGS[outcome];
-  const ended: HistoryEntry = { at: closed_at, event, from: "review", to, note: null };
+  const ended: HistoryEntry = { at: closed_at, event, from: "review", to };
   const worked = cost_usd > 0 || agent_seconds > 0 ? [aBuildingSession(closed_at, cost_usd, agent_seconds)] : [];
   return aFakeTask(
     { slug, number, title, description, pull_request_url, phase: to, updated_at: closed_at },

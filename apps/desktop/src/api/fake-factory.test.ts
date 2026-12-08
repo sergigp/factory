@@ -31,8 +31,8 @@ it("should hold only the board it is given", async () => {
       name: "todo-cli",
       repository: "~/dev/personal/todo-cli",
       readiness: { ready: true, missing: [] },
-      tasks: [{ ...aTask({ slug: "pin-todos" }), plan_gap: null, current_log: null, archived: false, cost_usd: 0 }],
-      error: null,
+      tasks: [{ ...aTask({ slug: "pin-todos" }), plan_gap: undefined, current_log: undefined, archived: false, cost_usd: 0 }],
+      error: undefined,
     },
   ]);
 });
@@ -40,7 +40,7 @@ it("should hold only the board it is given", async () => {
 it("should answer the readiness, comments and scheduler it is given", async () => {
   const notReady = { ready: false, missing: ["no playbook declared for planning"] };
   const said = [{ id: "C1", kind: "conversation" as const, author: "alex", bot: false, body: "Looks good.", created_at: NOW.toISOString() }];
-  const scheduler = { max_agents: 1, running: [], queue: [], usage_limit_resets_at: null };
+  const scheduler = { max_agents: 1, running: [], queue: [], usage_limit_resets_at: undefined };
   const factory = createFakeFactory({
     projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })], { readiness: notReady, comments: { "pin-todos": said } })],
     clock: fakeClock(NOW),
@@ -68,12 +68,12 @@ it("should log the writes it is asked for, in order, refused or not", async () =
 
   await settled(factory.board());
   await failure(factory.edit("todo-cli", "pin-todos", "Pin it"));
-  await settled(factory.add("todo-cli", "Unpin a todo", null));
+  await settled(factory.add("todo-cli", "Unpin a todo", undefined));
   await settled(factory.plan("todo-cli", "pin-todos"));
 
   expect(factory.calls()).toEqual([
     { verb: "edit", args: ["todo-cli", "pin-todos", "Pin it"] },
-    { verb: "add", args: ["todo-cli", "Unpin a todo", null] },
+    { verb: "add", args: ["todo-cli", "Unpin a todo", undefined] },
     { verb: "plan", args: ["todo-cli", "pin-todos"] },
   ]);
 });
@@ -111,7 +111,7 @@ it("should date what happens by its clock", async () => {
   const clock = fakeClock(NOW);
   const factory = createFakeFactory({ projects: [aFakeProject()], clock });
 
-  const added = await settled(factory.add("todo-cli", "Pin a todo", null));
+  const added = await settled(factory.add("todo-cli", "Pin a todo", undefined));
   clock.set(new Date("2026-12-01T13:00:00.000Z"));
   await settled(factory.edit("todo-cli", "pin-todo", "Pin a todo to the top"));
 
@@ -178,7 +178,7 @@ it("should take a new task to an open pull request, stopping for the human on th
   const seen: string[] = [];
   const look = async () => seen.push(summary(await find(factory, "add-tags")));
 
-  await settled(factory.add("dotfiles", "Add tags", null));
+  await settled(factory.add("dotfiles", "Add tags", undefined));
   await settled(factory.plan("dotfiles", "add-tags"));
   await look();
   await vi.advanceTimersByTimeAsync(A_PHASE);
@@ -305,7 +305,7 @@ it("should give a running fake task its current log", async () => {
   await vi.advanceTimersByTimeAsync(A_PHASE);
   const after = await log();
 
-  expect([before, working, after]).toEqual([null, expect.stringMatching(/-planning\.jsonl$/), null]);
+  expect([before, working, after]).toEqual([undefined, expect.stringMatching(/-planning\.jsonl$/), undefined]);
 });
 
 it("should list the fake activity of a project newest first", async () => {
@@ -336,7 +336,7 @@ it("should list the fake activity of a project newest first", async () => {
 it("should end a followed log when its fake session finishes", async () => {
   const log = "logs/20261201T114600-building.jsonl";
   const factory = createFakeFactory(
-    onABoardOf(aFakeTask({ slug: "export-list-as-json", phase: "building", agent_running: true }, { sessions: [aSession({ phase: "building", log, ended: null, seconds: null, outcome: null })] })),
+    onABoardOf(aFakeTask({ slug: "export-list-as-json", phase: "building", agent_running: true }, { sessions: [aSession({ phase: "building", log, ended: undefined, seconds: undefined, outcome: undefined })] })),
   );
   const heard: string[] = [];
   factory.followLog("todo-cli", "export-list-as-json", log, {
@@ -368,7 +368,7 @@ it("should give a building task its progress from its task list", async () => {
     ["export-list-as-json", "priority-levels", "archive-done-todos"].map(async (slug) => (await find(factory, slug, "todo-cli")).plan_progress),
   );
 
-  expect(progress).toEqual([{ done: 2, total: 5 }, null, null]);
+  expect(progress).toEqual([{ done: 2, total: 5 }, undefined, undefined]);
 });
 
 it("should move a task in the queue", async () => {
@@ -376,8 +376,8 @@ it("should move a task in the queue", async () => {
     ...onABoardOf(),
     scheduler: {
       max_agents: 2, running: [],
-      queue: ["a-first", "b-second", "c-third"].map((task) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null })),
-      usage_limit_resets_at: null,
+      queue: ["a-first", "b-second", "c-third"].map((task) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined })),
+      usage_limit_resets_at: undefined,
     },
   });
 
@@ -412,7 +412,7 @@ it("should leave archived fake tasks out of the board", async () => {
 it("should list the fake archive newest first with counts", async () => {
   const archived: ArchivedTask[] = [
     { slug: "export-to-markdown", number: 3, title: "Export to markdown", description: "Export the todos as markdown.", outcome: "merged", pull_request_url: "https://github.com/o/r/pull/38", closed_at: daysAgo(1), cost_usd: 20.2, agent_seconds: 4920 },
-    { slug: "remote-sync", number: 2, title: "Remote sync", description: "Sync todos with a remote server.", outcome: "cancelled", pull_request_url: null, closed_at: daysAgo(4), cost_usd: 6.3, agent_seconds: 2400 },
+    { slug: "remote-sync", number: 2, title: "Remote sync", description: "Sync todos with a remote server.", outcome: "cancelled", pull_request_url: undefined, closed_at: daysAgo(4), cost_usd: 6.3, agent_seconds: 2400 },
     { slug: "rewrite-in-go", number: 1, title: "Rewrite in Go", description: "Rewrite the tool in Go.", outcome: "closed", pull_request_url: "https://github.com/o/r/pull/27", closed_at: daysAgo(45), cost_usd: 48, agent_seconds: 10200 },
   ];
   const factory = createFakeFactory(
@@ -565,7 +565,7 @@ function daysAgo(count: number): string {
 
 /** The task moved into `to` at `at`, by `event`. */
 function moved(at: string, event: string, to: Phase): HistoryEntry {
-  return { at, event, from: "backlog", to, note: null };
+  return { at, event, from: "backlog", to, note: undefined };
 }
 
 /** A task stopped in building, whose worktree holds `files` files not committed. */
@@ -595,7 +595,7 @@ function withTwoFindingsToDecide(): FakeTask {
 function withAnEndedSession(log: string): FakeTask {
   return aFakeTask(
     { slug: "shell-completions", phase: "building", blocked: "the agent stalled" },
-    { sessions: [aSession({ phase: "building", log, ended: "the agent exited with status 1", seconds: 75, outcome: null })] },
+    { sessions: [aSession({ phase: "building", log, ended: "the agent exited with status 1", seconds: 75, outcome: undefined })] },
   );
 }
 

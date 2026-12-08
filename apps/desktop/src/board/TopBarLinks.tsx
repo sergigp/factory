@@ -5,7 +5,7 @@ import { ProjectMenu } from "./ProjectMenu";
 import { TextLink } from "../ui/TextLink";
 
 /** The project menu, Archive, Settings and New task: the right of the Archive's top bar. */
-export function TopBarLinks({ projects, current, scheduler, onProject }: { projects: ProjectBoard[]; current: string; scheduler: SchedulerStatus | null; onProject: (name: string) => void }) {
+export function TopBarLinks({ projects, current, scheduler, onProject }: { projects: ProjectBoard[]; current: string; scheduler: SchedulerStatus | undefined; onProject: (name: string) => void }) {
   const app = useApp();
   return (
     <>

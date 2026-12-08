@@ -23,13 +23,13 @@ const LATEST = 4;
 export function TaskAside({
   detail,
   readiness,
-  queued = null,
+  queued,
   activity,
   onShowDocument,
 }: {
   detail: TaskDetail;
   readiness: Readiness;
-  queued?: QueueEntry | null;
+  queued?: QueueEntry;
   activity: readonly ActivityItem[];
   onShowDocument: (document: TaskDocument) => void;
 }) {

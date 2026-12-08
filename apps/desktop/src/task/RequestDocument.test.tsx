@@ -11,7 +11,7 @@ import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
 
-const PROJECT = { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
+const PROJECT = { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: undefined };
 
 beforeEach(() => {
   startNewFake({ projects: [aFakeProject([aBacklogRequestWithImages(), aTaskInPlanning()])], clock: fakeClock(TEST_NOW) });

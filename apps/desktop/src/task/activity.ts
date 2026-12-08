@@ -66,7 +66,7 @@ const ABSOLUTE_PATH = /(^|[\s("'`])(\/[^\s"'`)]+)/g;
 /** History and sessions merged newest first, each session standing for the agent events of its run. */
 export function activityOf(history: readonly HistoryEntry[], sessions: readonly AgentSession[], agentRunning: boolean): ActivityEntry[] {
   const newest = sessions[sessions.length - 1];
-  const entryOf = (session: AgentSession): SessionEntry => sessionEntry(session, agentRunning && session === newest && session.ended === null);
+  const entryOf = (session: AgentSession): SessionEntry => sessionEntry(session, agentRunning && session === newest && session.ended === undefined);
   const started = startedSessions(history, sessions);
   const absorbed = absorbedEvents(history, started);
   const fromHistory = history.flatMap((entry, index): Placed[] => {
@@ -136,8 +136,8 @@ export function sessionEnding(session: AgentSession, running: boolean, now: Date
 export function itemText(item: ActivityItem, now: Date): string {
   switch (item.kind) {
     case "session": {
-      const lasted = item.running ? null : duration(item.session.seconds);
-      return [`${phaseLabel(item.session.phase)} agent`, lasted, sessionEnding(item.session, item.running, now)].filter((part) => part !== null).join(" · ");
+      const lasted = item.running ? undefined : duration(item.session.seconds);
+      return [`${phaseLabel(item.session.phase)} agent`, lasted, sessionEnding(item.session, item.running, now)].filter((part) => part !== undefined).join(" · ");
     }
     case "failed-group":
       return `${failedAttempts(item)} · ${timeOfDay(item.from)} to ${timeOfDay(item.to)} · ${item.ending}`;
@@ -188,7 +188,7 @@ interface Placed {
 }
 
 function sessionEntry(session: AgentSession, running: boolean): SessionEntry {
-  const failed = !running && session.outcome === null && !(session.ended?.startsWith(USAGE_LIMIT) ?? false);
+  const failed = !running && session.outcome === undefined && !(session.ended?.startsWith(USAGE_LIMIT) ?? false);
   return { kind: "session", at: session.at, session, running, failed };
 }
 
@@ -232,8 +232,8 @@ function absorbedEvents(history: readonly HistoryEntry[], started: readonly (Age
 function historyItem(entry: HistoryEntry): HistoryItem {
   const logPart = entry.note?.match(LOG_PART);
   const log = logPart?.[1] === undefined ? undefined : lastSegment(logPart[1]);
-  const note = entry.note === null ? null : withoutAbsolutePaths(entry.note.replace(LOG_PART, ""));
-  const cut = note !== null && note.length > NOTE_LIMIT;
+  const note = entry.note === undefined ? undefined : withoutAbsolutePaths(entry.note.replace(LOG_PART, ""));
+  const cut = note !== undefined && note.length > NOTE_LIMIT;
   const said = { ...entry, note };
   return {
     kind: "history",
@@ -271,10 +271,10 @@ function sameFailure(previous: ActivityEntry, entry: ActivityEntry): boolean {
 
 /** How a session that is not at work ended. */
 function endedWords(session: AgentSession): string {
-  if (session.outcome !== null) {
+  if (session.outcome !== undefined) {
     return outcomeWords(session.outcome);
   }
-  if (session.ended === null) {
+  if (session.ended === undefined) {
     return "no end recorded";
   }
   if (session.ended.startsWith(USAGE_LIMIT)) {

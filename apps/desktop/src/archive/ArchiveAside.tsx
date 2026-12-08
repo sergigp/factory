@@ -29,7 +29,7 @@ function Spending({ stats }: { stats: ArchiveStats }) {
     { value: String(stats.tasks_merged), label: "tasks merged" },
     { value: wholeDollars(stats.spent_usd), label: "spent" },
     { value: tookText(stats.median_agent_seconds), label: "median agent time" },
-    { value: stats.median_cost_usd === null ? "—" : wholeDollars(stats.median_cost_usd), label: "median per task" },
+    { value: stats.median_cost_usd === undefined ? "—" : wholeDollars(stats.median_cost_usd), label: "median per task" },
   ];
   return (
     <>

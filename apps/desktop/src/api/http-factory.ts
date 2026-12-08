@@ -20,6 +20,13 @@ import {
   type TimelineEntry,
 } from "./factory";
 import type { ServerEvents } from "./server-events";
+import type { WireArchive, WireArchiveStats } from "./wire/archive";
+import type { WireFinding } from "./wire/finding";
+import type { WireQuestion } from "./wire/question";
+import type { WireSchedulerStatus } from "./wire/scheduler";
+import type { WireProjectBoard, WireTask } from "./wire/task";
+import type { WireActivityEntry, WireHistoryEntry, WireTimelineEntry } from "./wire/timeline";
+import { withoutNulls } from "./without-nulls";
 
 const API_ROOT = "/api/v1";
 /** What stands in a route for a name that travels in the query instead. */
@@ -78,27 +85,38 @@ export function createHttpFactory(
   };
 
   return {
-    board: () => get<ProjectBoard[]>({ path: "/tasks", query: {} }),
+    board: async () => {
+      const board: ProjectBoard[] = withoutNulls(await get<WireProjectBoard[]>({ path: "/tasks", query: {} }));
+      return board;
+    },
     task: async (project, slug) => {
-      const [task, questions, findings, history, plan, timeline] = await Promise.all([
-        get<Task>(ofTask(project, slug)),
-        get<{ questions: Question[] }>(ofTask(project, slug, "/questions")),
-        get<{ findings: Finding[] }>(ofTask(project, slug, "/findings")),
-        get<HistoryEntry[]>(ofTask(project, slug, "/history")),
+      const [wireTask, wireQuestions, wireFindings, wireHistory, plan, wireTimeline] = await Promise.all([
+        get<WireTask>(ofTask(project, slug)),
+        get<{ questions: WireQuestion[] }>(ofTask(project, slug, "/questions")),
+        get<{ findings: WireFinding[] }>(ofTask(project, slug, "/findings")),
+        get<WireHistoryEntry[]>(ofTask(project, slug, "/history")),
         get<{ files: { path: string; content: string }[] }>(ofTask(project, slug, "/plan")),
-        get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline")),
+        get<{ entries: WireTimelineEntry[] }>(ofTask(project, slug, "/timeline")),
       ]);
+      const task: Task = withoutNulls(wireTask);
+      const questions: Question[] = withoutNulls(wireQuestions.questions);
+      const findings: Finding[] = withoutNulls(wireFindings.findings);
+      const history: HistoryEntry[] = withoutNulls(wireHistory);
+      const timeline: TimelineEntry[] = withoutNulls(wireTimeline.entries);
       return {
         task,
-        questions: questions.questions,
-        findings: findings.findings,
+        questions,
+        findings,
         history,
         plan_files: plan.files.map((file) => ({ path: file.path, markdown: file.content })),
-        sessions: timeline.entries.flatMap(sessionOf),
+        sessions: timeline.flatMap(sessionOf),
         attachments: task.attachments ?? [],
       };
     },
-    add: (project, description, slug) => ask<Task>("POST", ofProject(project, "/tasks"), { description, slug }),
+    add: async (project, description, slug) => {
+      const task: Task = withoutNulls(await ask<WireTask>("POST", ofProject(project, "/tasks"), { description, slug: slug ?? null }));
+      return task;
+    },
     edit: (project, slug, description) => act(project, slug, "edit", { description }),
     plan: (project, slug) => act(project, slug, "plan"),
     build: (project, slug) => act(project, slug, "build"),
@@ -173,9 +191,10 @@ export function createHttpFactory(
         ...(page?.before === undefined ? {} : { before: page.before }),
         ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
       };
-      return (await get<{ entries: ActivityEntry[] }>({ ...route, query })).entries;
+      const entries: ActivityEntry[] = withoutNulls((await get<{ entries: WireActivityEntry[] }>({ ...route, query })).entries);
+      return entries;
     },
-    archive: (project, page) => {
+    archive: async (project, page) => {
       const route = ofProject(project, "/archive");
       const query = {
         ...route.query,
@@ -185,19 +204,34 @@ export function createHttpFactory(
         ...(page?.offset === undefined ? {} : { offset: String(page.offset) }),
         ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
       };
-      return get<Archive>({ ...route, query });
+      const archive: Archive = withoutNulls(await get<WireArchive>({ ...route, query }));
+      return archive;
     },
-    archiveStats: (project) => get<ArchiveStats>(ofProject(project, "/archive/stats")),
-    timeline: async (project, slug) =>
-      (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,
-    scheduler: () => get<SchedulerStatus>({ path: "/scheduler", query: {} }),
+    archiveStats: async (project) => {
+      const stats: ArchiveStats = withoutNulls(await get<WireArchiveStats>(ofProject(project, "/archive/stats")));
+      return stats;
+    },
+    timeline: async (project, slug) => {
+      const entries: TimelineEntry[] = withoutNulls((await get<{ entries: WireTimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries);
+      return entries;
+    },
+    scheduler: async () => {
+      const status: SchedulerStatus = withoutNulls(await get<WireSchedulerStatus>({ path: "/scheduler", query: {} }));
+      return status;
+    },
     moveInQueue: async (project, task, position) => {
       await ask("POST", { path: "/scheduler/queue/move", query: {} }, { project, task, position });
     },
     comments: async (project, slug) =>
       (await get<{ slug: string; waiting: number; comments: Comment[] }>(ofTask(project, slug, "/comments"))).comments,
-    setRoute: (project, slug, route) => ask<Task>("POST", ofTask(project, slug, "/route"), { route }),
-    approve: (project, slug) => ask<Task>("POST", ofTask(project, slug, "/approve")),
+    setRoute: async (project, slug, route) => {
+      const task: Task = withoutNulls(await ask<WireTask>("POST", ofTask(project, slug, "/route"), { route }));
+      return task;
+    },
+    approve: async (project, slug) => {
+      const task: Task = withoutNulls(await ask<WireTask>("POST", ofTask(project, slug, "/approve")));
+      return task;
+    },
     onChange: (onChange) => events.subscribe({ onEvent: onChange, onConnect: onChange }),
   };
 }
@@ -235,7 +269,7 @@ function urlOf(address: string, route: Route): string {
 /** What the server refused: `{ error, code }`. Whatever else answers in
  * the server's place (a proxy, another program on its port) is told apart. */
 async function refusal(response: Response): Promise<Error> {
-  const body: unknown = await response.json().catch(() => null);
+  const body: unknown = await response.json().catch(() => undefined);
   const said = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
   if (typeof said.error !== "string") {
     return new Error(`the factory server answered ${response.status} without saying why`);
@@ -243,8 +277,8 @@ async function refusal(response: Response): Promise<Error> {
   return new Refusal(said.error, known(said.code));
 }
 
-function known(code: unknown): RefusalCode | null {
-  return REFUSAL_CODES.find((candidate) => candidate === code) ?? null;
+function known(code: unknown): RefusalCode | undefined {
+  return REFUSAL_CODES.find((candidate) => candidate === code);
 }
 
 function ofProject(project: string, rest = ""): Route {
@@ -280,7 +314,7 @@ function sessionOf(entry: TimelineEntry): AgentSession[] {
     return [];
   }
   const { at, phase, log, ended, seconds, outcome, usage } = entry;
-  return [{ at, phase, log, ended, seconds, outcome, usage: usage ?? null }];
+  return [{ at, phase, log, ended, seconds, outcome, usage }];
 }
 
 /** Runs `read` with a signal aborted after `READ_DEADLINE_MS`; whatever

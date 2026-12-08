@@ -161,7 +161,7 @@ it("should keep the task added and not plan it if its description cannot be edit
 });
 
 it("should add the task under the next free name if its name is taken", async () => {
-  await theFake().add("todo-cli", "Sort by priority", null);
+  await theFake().add("todo-cli", "Sort by priority", undefined);
   const user = await renderApp();
 
   await describeTask(user, "Sort by priority");
@@ -173,7 +173,7 @@ it("should add the task under the next free name if its name is taken", async ()
 });
 
 it("should add the task under the next name still free", async () => {
-  await theFake().add("todo-cli", "Sort by priority", null);
+  await theFake().add("todo-cli", "Sort by priority", undefined);
   await theFake().add("todo-cli", "Sort by priority", "sort-priority-2");
   const user = await renderApp();
 
@@ -193,7 +193,7 @@ it("should fail to add if the factory refuses it for another reason, in its word
 
   const dialog = screen.getByRole("dialog", { name: "New task" });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("project 'todo-cli' is not ready");
-  expect(theFake().calls()).toEqual([{ verb: "add", args: ["todo-cli", "Sort by priority", null] }]);
+  expect(theFake().calls()).toEqual([{ verb: "add", args: ["todo-cli", "Sort by priority", undefined] }]);
 });
 
 it("should keep the dialog busy while the task is added", async () => {

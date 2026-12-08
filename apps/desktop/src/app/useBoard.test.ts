@@ -129,7 +129,7 @@ it("should read a task again every 5 seconds while its agent runs", async () => 
 });
 
 it("should read the scheduler again every 5 seconds while an agent is at work", async () => {
-  startNewFake({ ...onTheBoard(aFakeProject([aBuildingTask("export-list-as-json")])), scheduler: schedulerRunning([{ project: "todo-cli", task: "export-list-as-json", log: null }]) });
+  startNewFake({ ...onTheBoard(aFakeProject([aBuildingTask("export-list-as-json")])), scheduler: schedulerRunning([{ project: "todo-cli", task: "export-list-as-json", log: undefined }]) });
   onFakeTime();
   const reads = readsFromNow("scheduler");
   renderHook(() => useScheduler(), { wrapper: withFactory() });
@@ -168,13 +168,13 @@ function aPlannedTask(slug: string, phase: "ready-to-build" | "verification", fi
 function aBuildingTask(slug: string): FakeTask {
   return aFakeTask(
     { slug, phase: "building", agent_running: true, plan: `openspec/changes/${slug}` },
-    { asked: true, sessions: [aSession({ phase: "building", log: "logs/20261209T114600-building.jsonl", ended: null, seconds: null, outcome: null })] },
+    { asked: true, sessions: [aSession({ phase: "building", log: "logs/20261209T114600-building.jsonl", ended: undefined, seconds: undefined, outcome: undefined })] },
   );
 }
 
 /** The scheduler with these agents at work and nobody waiting. */
 function schedulerRunning(running: SchedulerStatus["running"]): SchedulerStatus {
-  return { max_agents: 2, running, queue: [], usage_limit_resets_at: null, claude_usage: null };
+  return { max_agents: 2, running, queue: [], usage_limit_resets_at: undefined, claude_usage: undefined };
 }
 
 /** The timers are the test's own until it ends (the reads are on

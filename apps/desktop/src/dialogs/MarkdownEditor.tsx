@@ -34,7 +34,7 @@ export function MarkdownEditor({
   const [preview, setPreview] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   /** The selection to leave in the text box once it shows the text of an edit. */
-  const pending = useRef<EditedText>(null);
+  const pending = useRef<EditedText | undefined>(undefined);
 
   // The cursor starts at the end of a text already there.
   useLayoutEffect(() => {
@@ -46,7 +46,7 @@ export function MarkdownEditor({
     if (pending.current) {
       box.current?.focus();
       box.current?.setSelectionRange(pending.current.start, pending.current.end);
-      pending.current = null;
+      pending.current = undefined;
     }
   });
 

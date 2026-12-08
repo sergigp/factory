@@ -52,7 +52,7 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
 function Waiting({ queue, heading }: { queue: Queued[]; heading: (entry: Queued) => string }) {
   const app = useApp();
   const factory = useFactory();
-  const [dragged, setDragged] = useState<Queued | null>(null);
+  const [dragged, setDragged] = useState<Queued>();
   const move = (entry: Queued, position: number) => app.act(() => factory.moveInQueue(entry.project, entry.task, position));
 
   return (
@@ -66,14 +66,14 @@ function Waiting({ queue, heading }: { queue: Queued[]; heading: (entry: Queued)
             event.dataTransfer?.setData("text/plain", entry.task);
             setDragged(entry);
           }}
-          onDragEnd={() => setDragged(null)}
+          onDragEnd={() => setDragged(undefined)}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
-            if (dragged !== null && (dragged.project !== entry.project || dragged.task !== entry.task)) {
+            if (dragged !== undefined && (dragged.project !== entry.project || dragged.task !== entry.task)) {
               void move(dragged, place);
             }
-            setDragged(null);
+            setDragged(undefined);
           }}
         >
           <span className="queue-place">{place + 1}</span>
@@ -92,5 +92,5 @@ function Waiting({ queue, heading }: { queue: Queued[]; heading: (entry: Queued)
 
 /** What holds a queued task back: the pause, and the problem of its last run. */
 function notes(entry: Queued): string[] {
-  return [entry.paused ? ["Paused"] : [], entry.problem === null ? [] : [`Not started: ${entry.problem}`]].flat();
+  return [entry.paused ? ["Paused"] : [], entry.problem === undefined ? [] : [`Not started: ${entry.problem}`]].flat();
 }

@@ -15,7 +15,7 @@ export function SessionsDocument({ task, timeline }: { task: Task; timeline: Loa
   const app = useApp();
   const now = useNow();
   const scheduler = useScheduler();
-  const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug, task, now) : null;
+  const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug, task, now) : undefined;
   if (timeline.status === "loading") {
     return null;
   }

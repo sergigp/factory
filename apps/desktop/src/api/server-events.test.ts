@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { SILENT_FOR_MS, createServerEvents, type EventStream, type ServerEvent, type Wakes } from "./server-events";
+import type { WireServerEvent } from "./wire/server-event";
 
 const SERVER = "http://lab:7777";
 const OPEN = 1;
@@ -57,7 +58,7 @@ it("should ignore a message that is not an event", () => {
   browser.streams[0]?.sendRaw(JSON.stringify({ project: "todo-cli" }));
   browser.streams[0]?.send({ project: "todo-cli", task: null, kind: "changed" });
 
-  expect(heard).toEqual([{ project: "todo-cli", task: null, kind: "changed" }]);
+  expect(heard).toEqual([{ project: "todo-cli", kind: "changed" }]);
 });
 
 it("should tell the listeners each time the stream connects", () => {
@@ -279,7 +280,7 @@ interface FakeStream extends EventStream {
   url: string;
   closed: boolean;
   readyState: number;
-  send: (event: ServerEvent) => void;
+  send: (event: WireServerEvent) => void;
   keepAlive: () => void;
   sendRaw: (data: string) => void;
   connect: () => void;

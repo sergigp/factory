@@ -61,32 +61,32 @@ it("should only say the task waits if nothing says why", () => {
 });
 
 it("should only say the task waits if the task could not be read", () => {
-  expect(waitingNotification("todo-cli", "add-tags", null)).toEqual({ title: "todo-cli: add-tags", body: "Waiting on you." });
+  expect(waitingNotification("todo-cli", "add-tags", undefined)).toEqual({ title: "todo-cli: add-tags", body: "Waiting on you." });
 });
 
 function waiting(changes: Partial<Task>): Task {
   return {
     slug: "add-tags",
-    number: null,
-    title: null,
+    number: undefined,
+    title: undefined,
     description: "Add tags",
     phase: "planning",
-    blocked: null,
+    blocked: undefined,
     failed_gates: 0,
-    failed_checks: null,
-    problem: null,
-    pull_request_url: null,
-    worktree: null,
-    branch: null,
-    plan: null,
+    failed_checks: undefined,
+    problem: undefined,
+    pull_request_url: undefined,
+    worktree: undefined,
+    branch: undefined,
+    plan: undefined,
     waits_on: "human",
     agent_running: false,
-    agent_started_at: null,
-    phase_clock: null,
-    round_cap: null,
+    agent_started_at: undefined,
+    phase_clock: undefined,
+    round_cap: undefined,
     open_questions: 0,
     findings_awaiting_decision: 0,
-    plan_progress: null,
+    plan_progress: undefined,
     updated_at: "2026-12-01T10:00:00+00:00",
     ...changes,
   };

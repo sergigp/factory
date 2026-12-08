@@ -6,7 +6,7 @@ import { claudeUsageWidget } from "./claude-usage-widget";
 const NOW = new Date(2026, 11, 6, 14, 0);
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
 const window = (percent: number, resetsAt: string, status: UsageWindow["status"] = "allowed"): UsageWindow => ({ percent, resets_at: resetsAt, status });
-const usage = (five: UsageWindow | null, week: UsageWindow | null): ClaudeUsage => ({ as_of: at(6, 13, 56), five_hour: five, seven_day: week });
+const usage = (five: UsageWindow | undefined, week: UsageWindow | undefined): ClaudeUsage => ({ as_of: at(6, 13, 56), five_hour: five, seven_day: week });
 const normal = usage(window(26, at(6, 18)), window(45, at(9, 22)));
 
 it("should show a window under 80% as normal", () => {
@@ -51,22 +51,22 @@ it("should show a window past its reset as reset", () => {
 });
 
 it("should not say agents are paused once the limit reset", () => {
-  const widget = claudeUsageWidget(usage(window(100, at(6, 13, 0), "rejected"), null), 2, NOW);
+  const widget = claudeUsageWidget(usage(window(100, at(6, 13, 0), "rejected"), undefined), 2, NOW);
 
   expect(widget.rows[0]?.state).toBe("reset");
   expect(widget.paused).toBeUndefined();
 });
 
 it("should say a missing window is known after the next agent run", () => {
-  expect([claudeUsageWidget(null, 0, NOW), claudeUsageWidget(usage(null, window(45, at(9, 22))), 0, NOW)].map((widget) => widget.rows[0])).toEqual([
+  expect([claudeUsageWidget(undefined, 0, NOW), claudeUsageWidget(usage(undefined, window(45, at(9, 22))), 0, NOW)].map((widget) => widget.rows[0])).toEqual([
     { label: "5-hour window", percent: "—", fill: 0, state: "unknown", line: "known after the next agent run" },
     { label: "5-hour window", percent: "—", fill: 0, state: "unknown", line: "known after the next agent run" },
   ]);
-  expect(claudeUsageWidget(null, 0, NOW).asOf).toBeUndefined();
+  expect(claudeUsageWidget(undefined, 0, NOW).asOf).toBeUndefined();
 });
 
 it("should leave out the queued tasks if none wait", () => {
-  const widget = claudeUsageWidget(usage(window(100, at(6, 19, 30), "rejected"), null), 0, NOW);
+  const widget = claudeUsageWidget(usage(window(100, at(6, 19, 30), "rejected"), undefined), 0, NOW);
 
   expect(widget.paused).toBe("5-hour limit reached. Agents paused until 19:30");
 });

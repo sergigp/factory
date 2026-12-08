@@ -1,8 +1,11 @@
+import type { WireServerEvent } from "./wire/server-event";
+import { withoutNulls } from "./without-nulls";
+
 /** What the server says happened, as it happens. */
 export interface ServerEvent {
   project: string;
-  /** Null for what is about a project and no task of it. */
-  task: string | null;
+  /** Absent for what is about a project and no task of it. */
+  task?: string;
   kind: "changed" | "waits-on-human" | "agent-started" | "agent-finished" | "run-failed";
 }
 
@@ -130,8 +133,9 @@ export function createServerEvents(
 
 function parse(data: string): ServerEvent | undefined {
   try {
-    const event = JSON.parse(data) as ServerEvent;
-    return typeof event.kind === "string" ? event : undefined;
+    const event = JSON.parse(data) as WireServerEvent;
+    const read: ServerEvent = withoutNulls(event);
+    return typeof event.kind === "string" ? read : undefined;
   } catch {
     return undefined;
   }

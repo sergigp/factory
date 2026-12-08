@@ -61,7 +61,7 @@ it("should save an emptied setting as the default", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Save and reload" }));
 
-  expect(readSettings()).toEqual({ serverAddress: "lab:7777", sshHost: null });
+  expect(readSettings()).toEqual({ serverAddress: "lab:7777", sshHost: undefined });
 });
 
 it("should close without saving", async () => {
@@ -74,7 +74,7 @@ it("should close without saving", async () => {
 
   expect([closed, readSettings()]).toEqual([
     ["closed"],
-    { serverAddress: null, sshHost: null },
+    { serverAddress: undefined, sshHost: undefined },
   ]);
 });
 
@@ -101,11 +101,11 @@ it("should keep the SSH host on a page the server serves", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Save and reload" }));
 
-  expect(readSettings()).toEqual({ serverAddress: null, sshHost: "lab" });
+  expect(readSettings()).toEqual({ serverAddress: undefined, sshHost: "lab" });
 });
 
 function servedByLab(): Surroundings {
-  return { named: null, tauri: false, dev: false, origin: "http://lab:7777" };
+  return { named: undefined, tauri: false, dev: false, origin: "http://lab:7777" };
 }
 
 function fields() {

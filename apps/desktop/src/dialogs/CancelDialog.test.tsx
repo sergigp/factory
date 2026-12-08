@@ -180,7 +180,7 @@ async function askToCancel(user: UserEvent, description: string): Promise<HTMLEl
 }
 
 /** The task was added: the activity the task screen shows. */
-const CREATED: HistoryEntry = { at: "2026-12-04T11:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: null };
+const CREATED: HistoryEntry = { at: "2026-12-04T11:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: undefined };
 
 /** A new fake at `TEST_NOW` whose project todo-cli holds only `task`. */
 function onBoardWith(task: FakeTask, options: Partial<FakeFactoryOptions> = {}): void {

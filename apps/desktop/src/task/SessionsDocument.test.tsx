@@ -191,10 +191,10 @@ function aTaskBeingBuilt(): FakeTask {
 
 /** A session with nothing recorded of its end. */
 function unended(at: string, phase: Phase): AgentSession {
-  return { at, phase, log: `logs/${phase}.jsonl`, ended: null, seconds: null, outcome: null, usage: null };
+  return { at, phase, log: `logs/${phase}.jsonl`, ended: undefined, seconds: undefined, outcome: undefined, usage: undefined };
 }
 
-function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
+function entry(at: string, event: string, from: Phase, to: Phase, note?: string): HistoryEntry {
   return { at, event, from, to, note };
 }
 

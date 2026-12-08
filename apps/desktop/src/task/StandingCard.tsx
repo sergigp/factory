@@ -8,7 +8,7 @@ import { phaseLabel, reviewStatus, statusOf, type Need, type QueueEntry } from "
 import { OpenPullRequest } from "./PullRequestActions";
 
 /** The neutral card: where a task stands when it asks for no form, and the one move there may be. */
-export function StandingCard({ task, readiness, queued, need }: { task: Task; readiness: Readiness; queued: QueueEntry | null; need: Need }) {
+export function StandingCard({ task, readiness, queued, need }: { task: Task; readiness: Readiness; queued: QueueEntry | undefined; need: Need }) {
   const app = useApp();
   const factory = useFactory();
   const now = useNow();

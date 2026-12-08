@@ -259,8 +259,8 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
           paused: false,
           problem: fakeTask.problemOf(fake),
         })),
-      usage_limit_resets_at: null,
-      claude_usage: null,
+      usage_limit_resets_at: undefined,
+      claude_usage: undefined,
     };
   };
 
@@ -284,7 +284,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
               cost_usd: fakeTask.usageOf(task).costUsd,
               ...(task.attachments.length > 0 && { attachment_names: task.attachments.map((attachment) => attachment.name) }),
             })),
-          error: null,
+          error: undefined,
         })),
       ),
     task: (project, slug) =>
@@ -519,13 +519,13 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
 }
 
 /** How far a building task's build has got, as the factory reads it from
- * its task list; null for a task in another phase or without one. */
-function buildProgress(fake: FakeTask): PlanProgress | null {
+ * its task list; undefined for a task in another phase or without one. */
+function buildProgress(fake: FakeTask): PlanProgress | undefined {
   if (fake.task.phase !== "building") {
-    return null;
+    return undefined;
   }
   const taskList = fake.plan_files.find((file) => planFileName(file.path, fake.task.plan) === "tasks.md");
-  return (taskList && taskListProgress(taskList.markdown)) ?? null;
+  return taskList && taskListProgress(taskList.markdown);
 }
 
 /** A task of a project, by their names. */

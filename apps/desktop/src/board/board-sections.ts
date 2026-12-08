@@ -48,7 +48,7 @@ export function sectionOf(task: Task, queued: boolean, now: Date): SectionName |
   return undefined;
 }
 
-export function boardSections(tasks: readonly Task[], project: string, scheduler: SchedulerStatus | null, now: Date): BoardSections {
+export function boardSections(tasks: readonly Task[], project: string, scheduler: SchedulerStatus | undefined, now: Date): BoardSections {
   const queue = scheduler?.queue ?? [];
   const placeOf = (task: Task) => queue.findIndex((entry) => entry.project === project && entry.task === task.slug);
   const sectioned = tasks.map((task) => ({ task, section: sectionOf(task, placeOf(task) >= 0, now) }));
@@ -75,7 +75,7 @@ export function boardSections(tasks: readonly Task[], project: string, scheduler
 export function waitingElsewhere(
   projects: readonly ProjectBoard[],
   current: string,
-  scheduler: SchedulerStatus | null,
+  scheduler: SchedulerStatus | undefined,
   now: Date,
 ): readonly { name: string; waiting: number }[] {
   return projects

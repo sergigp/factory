@@ -3,6 +3,24 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+/** Where `null` is spoken: the server's JSON and the adapters that read it
+ * (the desktop shell's notifications carry JSON too), and the tests. */
+const NULL_ALLOWED = [
+  "src/api/wire/**",
+  "src/api/without-nulls.ts",
+  "src/api/http-factory.ts",
+  "src/api/server-events.ts",
+  "src/api/system-notifications.ts",
+  "src/**/*.test.{ts,tsx}",
+  "src/test-setup.ts",
+];
+const NULL_TYPE = { selector: "TSNullKeyword", message: "Use `undefined` (or an optional field) for absence; `null` belongs to src/api/wire." };
+/** A `null` literal, but those `allowed` and the `null` of `JSON.stringify(value, null, indent)`. */
+const nullLiteral = (allowed) => ({
+  selector: `Literal[raw='null']:not(CallExpression[callee.property.name='stringify'] > Literal)${allowed}`,
+  message: "Use `undefined` for absence; turn a DOM or JSON `null` into `undefined` where it is read (`?? undefined`).",
+});
+
 export default tseslint.config(
   { ignores: ["dist", "coverage", "src-tauri"] },
   {
@@ -39,6 +57,29 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  {
+    // Absence is `undefined`, never `null`. Null stays at the HTTP boundary:
+    // the server's JSON shapes (`api/wire/`) and the adapters that read them.
+    // React's own APIs keep theirs: a component returns `null` to render
+    // nothing, and a DOM ref starts as `useRef<T>(null)`.
+    files: ["src/**/*.tsx"],
+    ignores: NULL_ALLOWED,
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        NULL_TYPE,
+        nullLiteral(":not(ReturnStatement > Literal):not(CallExpression[callee.name='useRef'] > Literal)"),
+      ],
+    },
+  },
+  {
+    // No component here: every function returns `undefined` for nothing.
+    files: ["src/**/*.ts"],
+    ignores: NULL_ALLOWED,
+    rules: {
+      "no-restricted-syntax": ["error", NULL_TYPE, nullLiteral("")],
     },
   },
   {

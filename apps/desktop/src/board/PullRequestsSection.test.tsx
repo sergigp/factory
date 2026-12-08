@@ -40,7 +40,7 @@ it("should show a merging task's wait", async () => {
 
 it("should show no checks if the pull request was not read yet", async () => {
   seed(inReview());
-  renderInApp(<PullRequestsSection tasks={[{ ...(await boardTask("sort-by-created-date")), pull_request_status: null }]} />);
+  renderInApp(<PullRequestsSection tasks={[{ ...(await boardTask("sort-by-created-date")), pull_request_status: undefined }]} />);
 
   const row = screen.getByRole("listitem");
   expect([within(row).queryByText(/✓|running|failed/), within(row).queryByText("no review yet")]).toEqual([null, null]);

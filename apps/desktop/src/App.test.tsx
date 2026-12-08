@@ -19,7 +19,7 @@ afterEach(() => {
 
 it("should show the first project's board once loaded", async () => {
   startNewFake(onTheBoard([aFakeProject([aPlannedTask()]), yarrtube()]));
-  renderWithFactory(<App notifier={null} />);
+  renderWithFactory(<App notifier={undefined} />);
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "todo-cli" })).toBeInTheDocument();
@@ -29,7 +29,7 @@ it("should show the first project's board once loaded", async () => {
 it("should fail to show the board if the factory cannot be reached, with the settings at hand", async () => {
   startNewFake({ ...onTheBoard([aFakeProject()]), failing: { board: new Error("the factory server at http://127.0.0.1:7777 does not answer") } });
   const user = userEvent.setup();
-  renderWithFactory(<App notifier={null} />);
+  renderWithFactory(<App notifier={undefined} />);
 
   expect(await screen.findByText("Could not load the board: the factory server at http://127.0.0.1:7777 does not answer")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Settings" }));
@@ -187,7 +187,7 @@ it("should update the board when a task changes", async () => {
 });
 
 /** The scheduler with nobody waiting for an agent: the tasks it would queue wait on the human. */
-const EMPTY_QUEUE: SchedulerStatus = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: null };
+const EMPTY_QUEUE: SchedulerStatus = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: undefined };
 
 function notStarted(): HTMLElement {
   return screen.getByRole("region", { name: "Not started" });

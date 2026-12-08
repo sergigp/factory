@@ -6,7 +6,7 @@ import { MAX_SUFFIX, slugWithSuffix, takenSlug } from "./task-slugs";
 
 /** Adds the task under its derived name, or the next free `<name>-<n>` when taken. */
 export function addTask(factory: Factory, project: string, description: string): Promise<Task> {
-  return factory.add(project, description, null).catch((error: unknown) => {
+  return factory.add(project, description, undefined).catch((error: unknown) => {
     const taken = takenSlug(error);
     if (taken === undefined) {
       throw error;
@@ -54,11 +54,11 @@ export async function copyOfTask(factory: Factory, project: string, detail: Task
     detail.attachments.map((attachment) =>
       factory.attachment(project, detail.task.slug, attachment.name).then(
         (blob) => new File([blob], attachment.name, { type: attachment.media_type }),
-        () => null,
+        () => undefined,
       ),
     ),
   );
-  const images = read.filter((image): image is File => image !== null);
+  const images = read.filter((image): image is File => image !== undefined);
   return { description: detail.task.description, images, missed: images.length < read.length };
 }
 

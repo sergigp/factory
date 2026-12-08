@@ -16,7 +16,7 @@ export function TaskTitle({ task }: { task: Task }) {
   }
   const title = (
     <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug })}>
-      {task.number !== null && (
+      {task.number !== undefined && (
         <>
           <span className="muted">#{task.number}</span>{" "}
         </>

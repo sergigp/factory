@@ -13,7 +13,7 @@ const OWN_WORDS: Record<RefusalCode, string> = {
  * the factory's message, as it is. */
 export function refusalNotice(error: unknown): RefusalNotice {
   if (error instanceof Refusal && error.code) {
-    return { title: OWN_WORDS[error.code], detail: null };
+    return { title: OWN_WORDS[error.code], detail: undefined };
   }
   return { title: "The factory refused", detail: messageOf(error) };
 }

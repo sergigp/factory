@@ -21,10 +21,10 @@ interface Read {
 /** Reads the first page whenever `search`, `outcome` or `sort` change; `loadMore` adds the next. */
 export function useArchive(project: string, search: string, outcome: ArchiveOutcome | undefined, sort: ArchiveSort): ArchiveList {
   const factory = useFactory();
-  const key = JSON.stringify([project, search, outcome ?? null, sort]);
+  const key = JSON.stringify([project, search, outcome, sort]);
   const [read, setRead] = useState<Read>({ key, loaded: { status: "loading" } });
   /** The question whose next page is being read, if any. */
-  const [readingMoreOf, setReadingMoreOf] = useState<string | null>(null);
+  const [readingMoreOf, setReadingMoreOf] = useState<string>();
   const loadingMore = readingMoreOf === key;
   /** The question being asked: an answer to another is left unread. */
   const asking = useRef(key);
@@ -59,7 +59,7 @@ export function useArchive(project: string, search: string, outcome: ArchiveOutc
           setRead({ key, loaded: { status: "failed", message: messageOf(error) } });
         }
       })
-      .finally(() => setReadingMoreOf((of) => (of === key ? null : of)));
+      .finally(() => setReadingMoreOf((of) => (of === key ? undefined : of)));
   }, [factory, project, search, outcome, sort, key, read, loadingMore]);
 
   return { loaded: read.key === key ? read.loaded : { status: "loading" }, loadingMore, loadMore };

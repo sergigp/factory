@@ -76,7 +76,7 @@ export function RequestDocument({ detail, request }: { detail: TaskDetail; reque
       />
       {edit && (
         <ImageDrop images={[]} onAdd={(images) => void app.act(() => attachImages(factory, app.project, task.slug, images))} onRemove={() => {}}>
-          {null}
+          {undefined}
         </ImageDrop>
       )}
     </>

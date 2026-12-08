@@ -81,13 +81,13 @@ function anOpenQuestion(id: string): Question {
     id,
     phase: "planning",
     question: "Where should the config file live?",
-    context: null,
+    context: undefined,
     options: [
       { key: "a", text: "~/.todo.toml" },
       { key: "b", text: "~/.config/todo/config.toml" },
     ],
     recommendation: "b",
     status: "open",
-    answer: null,
+    answer: undefined,
   };
 }

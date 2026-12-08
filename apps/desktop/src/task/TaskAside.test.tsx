@@ -124,7 +124,7 @@ it("should list the latest four activity entries and open all", async () => {
 it("should date an activity entry from another day", async () => {
   startNewFake({ projects: [aFakeProject([aPlannedTask()])], clock: fakeClock(new Date(2026, 11, 4, 12, 0)) });
   const detail = await theFake().task("todo-cli", "add-due-dates");
-  const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: null };
+  const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: undefined };
   const dated = { ...detail, history: [...detail.history.map((entry) => ({ ...entry, at: new Date(2026, 11, 3, 9, 0).toISOString() })), yesterday] };
 
   renderInApp(<TaskAside detail={dated} readiness={READY} activity={activityItems(dated)} onShowDocument={() => {}} />);
@@ -246,7 +246,7 @@ it("should open the worktree in VS Code", async () => {
 
 it("should open the worktree over SSH if the server's host is set", async () => {
   onABoardWith(aTaskStoppedByLint());
-  saveSettings({ serverAddress: null, sshHost: "lab" });
+  saveSettings({ serverAddress: undefined, sshHost: "lab" });
   const window = fakeDesktopWindow();
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
@@ -421,7 +421,7 @@ function aTaskWithAPullRequest(): FakeTask {
   );
 }
 
-function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
+function entry(at: string, event: string, from: Phase, to: Phase, note?: string): HistoryEntry {
   return { at, event, from, to, note };
 }
 

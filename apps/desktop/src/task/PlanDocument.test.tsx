@@ -67,7 +67,7 @@ it("should open the shown file in vs code", async () => {
 });
 
 it("should open the file over SSH if the server's host is set", async () => {
-  saveSettings({ serverAddress: null, sshHost: "lab" });
+  saveSettings({ serverAddress: undefined, sshHost: "lab" });
   const window = fakeDesktopWindow();
   const user = userEvent.setup();
   await renderPlan();

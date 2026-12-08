@@ -7,7 +7,7 @@ import { renderWithFactory } from "./render-with-factory";
 /** The whole app on the test's fake factory, once its board is on screen, with
  * `notifier` if given and no notifications otherwise. */
 export async function renderApp(user: UserEvent = userEvent.setup(), notifier?: WaitingNotifier): Promise<UserEvent> {
-  renderWithFactory(<App notifier={notifier ?? null} />);
+  renderWithFactory(<App notifier={notifier} />);
   await screen.findByRole("button", { name: "New task" });
   return user;
 }

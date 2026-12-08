@@ -24,7 +24,7 @@ export function useApproval(task: Task): { state: "idle" | "sending" | "sent"; a
     }
     set(key, "sending");
     const sent = await app.act(() => factory.approve(app.project, task.slug));
-    set(key, sent ? "sent" : null);
+    set(key, sent ? "sent" : undefined);
     if (sent) {
       app.notify("Approved. The factory merges it at its next check of the pull request, within a minute.");
     }
@@ -50,8 +50,8 @@ export function forgetApprovals(): void {
   approvals.clear();
 }
 
-function set(key: string, state: "sending" | "sent" | null): void {
-  if (state === null) {
+function set(key: string, state: "sending" | "sent" | undefined): void {
+  if (state === undefined) {
     approvals.delete(key);
   } else {
     approvals.set(key, state);

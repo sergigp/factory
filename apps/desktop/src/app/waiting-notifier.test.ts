@@ -85,7 +85,7 @@ it("should ignore what is not a task starting to wait on the human", async () =>
   stream.say({ project: "todo-cli", task: "add-tags", kind: "changed" });
   stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-started" });
   stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
-  stream.say({ project: "todo-cli", task: null, kind: "waits-on-human" });
+  stream.say({ project: "todo-cli", task: undefined, kind: "waits-on-human" });
   stream.connect();
   await settled();
 
@@ -186,7 +186,7 @@ it("should notify a phase that passed with the new phase", async () => {
       session({ seconds: 39 * 60, outcome: "done" }),
       gate(true),
       history("done", "building", "verification"),
-      session({ phase: "verification", at: "2026-12-04T11:40:00+00:00", ended: null }),
+      session({ phase: "verification", at: "2026-12-04T11:40:00+00:00", ended: undefined }),
     ]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
@@ -223,7 +223,7 @@ it("should notify a session that reported nothing", async () => {
   const notifications = fakeNotifications();
   const factory = {
     board: () => Promise.resolve([board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])]),
-    timeline: () => Promise.resolve([session({ outcome: null }), history("agent stalled", "building", "building")]),
+    timeline: () => Promise.resolve([session({ outcome: undefined }), history("agent stalled", "building", "building")]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
@@ -322,11 +322,11 @@ it("should notify a project that stopped being ready", async () => {
   notifier.start(() => {});
   await settled();
   readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([
-    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: undefined } },
   ]);
 });
 
@@ -339,11 +339,11 @@ it("should notify a project that became ready again", async () => {
   notifier.start(() => {});
   await settled();
   readiness.set(READY);
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([
-    { title: "yarrtube", body: "Ready again: agents can start.", target: { project: "yarrtube", task: null } },
+    { title: "yarrtube", body: "Ready again: agents can start.", target: { project: "yarrtube", task: undefined } },
   ]);
 });
 
@@ -363,11 +363,11 @@ it("should read again how ready each project is when the stream connects", async
   stream.connect();
   await settled();
   readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([
-    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: undefined } },
   ]);
 });
 
@@ -381,9 +381,9 @@ it("should not notify a project's readiness on the first read", async () => {
 
   notifier.start(() => {});
   await settled();
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
-  stream.say({ project: "api", task: null, kind: "changed" });
+  stream.say({ project: "api", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([]);
@@ -411,8 +411,8 @@ function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>):
     log: "20261204T110000Z-building.jsonl",
     ended: "the agent ended",
     seconds: 75,
-    outcome: null,
-    usage: null,
+    outcome: undefined,
+    usage: undefined,
     ...changes,
   };
 }
@@ -429,7 +429,7 @@ function gate(passed: boolean, failed: string[] = []): TimelineEntry {
 }
 
 function history(event: string, from: Phase, to: Phase): TimelineEntry {
-  return { kind: "history", at: "2026-12-04T11:39:30+00:00", phase: to, event, from, to, note: null };
+  return { kind: "history", at: "2026-12-04T11:39:30+00:00", phase: to, event, from, to, note: undefined };
 }
 
 /** A timeline with nothing in it. */
@@ -511,32 +511,32 @@ function settled(): Promise<void> {
 }
 
 function board(tasks: Task[]): ProjectBoard {
-  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null, readiness: READY };
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: undefined, readiness: READY };
 }
 
 function task(changes: Partial<Task>): Task {
   return {
     slug: "add-tags",
-    number: null,
-    title: null,
+    number: undefined,
+    title: undefined,
     description: "Add tags",
     phase: "planning",
-    blocked: null,
+    blocked: undefined,
     failed_gates: 0,
-    failed_checks: null,
-    problem: null,
-    pull_request_url: null,
-    worktree: null,
-    branch: null,
-    plan: null,
+    failed_checks: undefined,
+    problem: undefined,
+    pull_request_url: undefined,
+    worktree: undefined,
+    branch: undefined,
+    plan: undefined,
     waits_on: "human",
     agent_running: false,
-    agent_started_at: null,
-    phase_clock: null,
-    round_cap: null,
+    agent_started_at: undefined,
+    phase_clock: undefined,
+    round_cap: undefined,
     open_questions: 0,
     findings_awaiting_decision: 0,
-    plan_progress: null,
+    plan_progress: undefined,
     updated_at: "2026-12-01T10:00:00+00:00",
     ...changes,
   };

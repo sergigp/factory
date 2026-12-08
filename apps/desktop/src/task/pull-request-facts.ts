@@ -18,7 +18,7 @@ const MARKS: Record<CheckResult, string> = { passed: "✓", failed: "✕", pendi
 
 /** Undefined without a pull request. */
 export function pullRequestFacts(task: Task): PullRequestFacts | undefined {
-  if (task.pull_request_url === null) {
+  if (task.pull_request_url === undefined) {
     return undefined;
   }
   const status = task.pull_request_status;

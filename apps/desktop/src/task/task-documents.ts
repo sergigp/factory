@@ -86,9 +86,9 @@ export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[
     ...planRows(),
     questions.length > 0 && questionsRow(),
     findings.length > 0 && findingsRow(),
-    task.worktree !== null && checksRow(),
+    task.worktree !== undefined && checksRow(),
     task.changes && row("changes", "Proof", "Changes", count(task.changes.files, "file")),
-    task.pull_request_url !== null && row("pull-request", "Proof", "Pull request", numberOf(task.pull_request_url)),
+    task.pull_request_url !== undefined && row("pull-request", "Proof", "Pull request", numberOf(task.pull_request_url)),
     usageRow(),
     row("sessions", "Agents", "Sessions and logs", String(sessions.length)),
     activity.length > 0 && row("activity", "Agents", "Activity"),
@@ -111,6 +111,6 @@ export function documentAfterUpdate(selected: TaskDocument, before: Need, after:
 }
 
 /** Plan files but proposal.md, design.md and tasks.md, in path order. */
-export function specFiles(files: readonly PlanFile[], folder: string | null): PlanFile[] {
+export function specFiles(files: readonly PlanFile[], folder: string | undefined): PlanFile[] {
   return planFilesInOrder([...files], folder).filter((file) => !OWN_PLAN_FILES.includes(planFileName(file.path, folder)));
 }

@@ -11,7 +11,7 @@ it("should say the plan task in hand, capped at the total", () => {
 it("should say the round without plan progress", () => {
   expect([
     runningProgress(aTask({ phase: "planning", failed_gates: 0 })),
-    runningProgress(aTask({ phase: "building", plan_progress: null, failed_gates: 2 })),
+    runningProgress(aTask({ phase: "building", plan_progress: undefined, failed_gates: 2 })),
     runningProgress(aTask({ phase: "verification", plan_progress: { done: 1, total: 2 } })),
   ]).toEqual(["round 1", "round 3", "round 1"]);
 });

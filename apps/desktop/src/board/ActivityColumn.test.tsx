@@ -45,7 +45,7 @@ it("should list the activity newest first whatever order it is read in", async (
 });
 
 it("should show a new entry when the factory changes", async () => {
-  theTasks(aFakeTask({ slug: "archive-done-todos", number: 3 }, { history: [{ at: today(9, 0), event: "created", from: "backlog", to: "backlog", note: null }] }));
+  theTasks(aFakeTask({ slug: "archive-done-todos", number: 3 }, { history: [{ at: today(9, 0), event: "created", from: "backlog", to: "backlog", note: undefined }] }));
   renderInApp(<ActivityColumn project="todo-cli" />);
   await waitFor(() => expect(texts()).toEqual(["09:00 #3 Added to the backlog"]));
 
@@ -68,8 +68,8 @@ it("should show the number and what happened without the title", async () => {
 });
 
 it("should show the task's title as the row's tooltip", async () => {
-  const entry = (task: string, title: string | null, at: string) => aFailedRun({ slug: task, title, at, phase: "planning", message: "x" });
-  theTasks(entry("attachments", "Attachments", "2026-12-04T12:41:00Z"), entry("dark-theme", null, "2026-12-04T12:00:00Z"));
+  const entry = (task: string, title: string | undefined, at: string) => aFailedRun({ slug: task, title, at, phase: "planning", message: "x" });
+  theTasks(entry("attachments", "Attachments", "2026-12-04T12:41:00Z"), entry("dark-theme", undefined, "2026-12-04T12:00:00Z"));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -164,7 +164,7 @@ it("should not lose the entries that share the oldest time when loading earlier 
 });
 
 it("should show an entry once when it changes after it was shown", async () => {
-  const running = aSession({ at: "2026-12-04T12:00:00Z", phase: "planning", log: "planning-1.log", ended: null, seconds: null, outcome: null });
+  const running = aSession({ at: "2026-12-04T12:00:00Z", phase: "planning", log: "planning-1.log", ended: undefined, seconds: undefined, outcome: undefined });
   theTasks(aFakeTask({ slug: "archive-done-todos", phase: "planning", agent_running: true }, { sessions: [running] }));
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("button", { description: "archive-done-todos" });
@@ -263,7 +263,7 @@ function today(hour: number, minute: number): string {
 /** Task #7 "Due dates", added, planned, sent back, stopped by its round cap
  * after a run that failed in building, all this morning. */
 function aTaskThatWentRound(): FakeTask {
-  const moved = (hour: number, minute: number, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry => ({ at: today(hour, minute), event, from, to, note });
+  const moved = (hour: number, minute: number, event: string, from: Phase, to: Phase, note?: string): HistoryEntry => ({ at: today(hour, minute), event, from, to, note });
   return aFakeTask(
     { slug: "add-due-dates", number: 7, title: "Due dates", phase: "building" },
     {
@@ -281,8 +281,8 @@ function aTaskThatWentRound(): FakeTask {
 }
 
 /** A task whose only activity is a run the factory could not make. */
-function aFailedRun(run: { slug: string; number?: number; title: string | null; at: string; phase: Phase; message: string }): FakeTask {
-  const { slug, number = null, title, at, phase, message } = run;
+function aFailedRun(run: { slug: string; number?: number; title: string | undefined; at: string; phase: Phase; message: string }): FakeTask {
+  const { slug, number, title, at, phase, message } = run;
   return aFakeTask({ slug, number, title }, { run_failures: [{ at, phase, message }] });
 }
 

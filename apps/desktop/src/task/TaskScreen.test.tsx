@@ -257,7 +257,7 @@ it("should answer a blocked task from the needs you card", async () => {
   expect(screen.getByRole("button", { name: "New task" })).toBeInTheDocument();
   const detail = await theFake().task("todo-cli", "shell-completions");
   expect([detail.task.blocked, detail.task.failed_gates, detail.task.agent_running, [...detail.history].reverse().find((entry) => entry.event === "answered")?.note]).toEqual([
-    null,
+    undefined,
     0,
     true,
     "Remove the unused import",
@@ -274,7 +274,7 @@ it("should answer a blocked task with the images picked", async () => {
 
   expect(await screen.findByText("Answer sent. An agent resumed building.")).toHaveRole("status");
   const detail = await theFake().task("todo-cli", "shell-completions");
-  expect([detail.task.blocked, detail.attachments.map((attachment) => attachment.name)]).toEqual([null, ["01-error.png"]]);
+  expect([detail.task.blocked, detail.attachments.map((attachment) => attachment.name)]).toEqual([undefined, ["01-error.png"]]);
 });
 
 it("should keep the comment and the images if an image is refused", async () => {
@@ -338,7 +338,7 @@ it("should send the decision on a plan gap to the planner", async () => {
   expect(await screen.findByText("Decision sent. An agent resumed planning.")).toHaveRole("status");
   const detail = await theFake().task("todo-cli", "priority-levels");
   const answered = [...detail.history].reverse().find((entry) => entry.event === "answered");
-  expect([detail.task.phase, detail.task.blocked, answered?.note]).toEqual(["planning", null, "Keep --priority, the name the repo uses"]);
+  expect([detail.task.phase, detail.task.blocked, answered?.note]).toEqual(["planning", undefined, "Keep --priority, the name the repo uses"]);
 });
 
 it("should fail to send a decision on a plan gap if none is written", async () => {
@@ -387,7 +387,7 @@ it("should stop following the log once the agent ends", async () => {
   const following = () => theFake().following("todo-cli", "export-list-as-json", log);
   await waitFor(() => expect(following()).toBe(1));
 
-  theFake().setTask("todo-cli", "export-list-as-json", { agent_running: false, current_log: null });
+  theFake().setTask("todo-cli", "export-list-as-json", { agent_running: false, current_log: undefined });
 
   await waitFor(() => expect(screen.queryByRole("region", { name: "Agent running" })).not.toBeInTheDocument());
   expect(following()).toBe(0);
@@ -466,8 +466,8 @@ it("should say where a queued task waits", async () => {
     aFakeTask({ slug: "todo-notes", phase: "planning", worktree: "~/.factory/worktrees/todo-notes" }),
     aFakeTask({ slug: "undo-last-command", phase: "building", worktree: "~/.factory/worktrees/undo-last-command" }, { asked: true }),
   );
-  const entry = (task: string) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null });
-  theFake().setScheduler({ max_agents: 1, running: [], queue: [entry("todo-notes"), entry("undo-last-command")], usage_limit_resets_at: null });
+  const entry = (task: string) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined });
+  theFake().setScheduler({ max_agents: 1, running: [], queue: [entry("todo-notes"), entry("undo-last-command")], usage_limit_resets_at: undefined });
   renderInApp(<TaskScreen slug="undo-last-command" project={await boardProject("todo-cli")} />);
 
   expect(await screen.findByText("2 of 2 in the queue. An agent starts on it when one is free.")).toBeInTheDocument();
@@ -706,16 +706,16 @@ it("should open the follow-up task of a comment", async () => {
 
 it("should show cost and tokens per phase", async () => {
   onABoardWith(aPlannedTask());
-  const session = (phase: "planning" | "building", seconds: number, cost: number | null): AgentSession => ({
+  const session = (phase: "planning" | "building", seconds: number, cost: number | undefined): AgentSession => ({
     at: "2026-12-01T10:00:00+00:00",
     phase,
     log: `logs/${phase}-${seconds}.jsonl`,
     ended: "the agent ended",
     seconds,
     outcome: "done",
-    usage: cost === null ? null : { cost_usd: cost, output_tokens: 60_000, cache_write_tokens: 1_250_000 },
+    usage: cost === undefined ? undefined : { cost_usd: cost, output_tokens: 60_000, cache_write_tokens: 1_250_000 },
   });
-  theFake().setDetail("todo-cli", "add-due-dates", { sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, null)] });
+  theFake().setDetail("todo-cli", "add-due-dates", { sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, undefined)] });
   renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Cost and tokens $11.63+" }));
@@ -885,7 +885,7 @@ it("should go back to the board", () => {
 
 /** A scheduler with nothing queued: yarrtube's idle task shows in its Needs
  * you, not in the queue. */
-const EMPTY_QUEUE: SchedulerStatus = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: null };
+const EMPTY_QUEUE: SchedulerStatus = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: undefined };
 const CODE_KEPT = "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.";
 
 /** An inline comment done, a bot's comment made a follow-up, and one waiting. */
@@ -953,7 +953,7 @@ function image(name: string): File {
 }
 
 function emptyProject(): ProjectBoard {
-  return { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
+  return { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: undefined };
 }
 
 function needsYou(): HTMLElement {
@@ -1087,7 +1087,7 @@ function aTaskThatFailedThreeRuns(): FakeTask {
     { ...started("import-from-csv"), description: IMPORT, phase: "building", blocked: "building stopped after 3 failed runs", updated_at: ago(10) },
     {
       asked: true,
-      sessions: runs.map((at) => ({ at, phase: "building", log: logOf(at), ended: "the agent exited with status 1", seconds: 60, outcome: null, usage: null })),
+      sessions: runs.map((at) => ({ at, phase: "building", log: logOf(at), ended: "the agent exited with status 1", seconds: 60, outcome: undefined, usage: undefined })),
       history: [
         entry(ago(24 * 60), "created", "backlog", "backlog"),
         entry(ago(40), "approved", "ready-to-build", "building"),
@@ -1217,10 +1217,10 @@ function planOf(slug: string, why: string, tasks: [string, boolean][]): PlanFile
 
 /** A session with nothing recorded of its end. */
 function unended(at: string, phase: Phase): AgentSession {
-  return { at, phase, log: `logs/${at.replace(/[-:]/g, "").slice(0, 15)}-${phase}.jsonl`, ended: null, seconds: null, outcome: null, usage: null };
+  return { at, phase, log: `logs/${at.replace(/[-:]/g, "").slice(0, 15)}-${phase}.jsonl`, ended: undefined, seconds: undefined, outcome: undefined, usage: undefined };
 }
 
-function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
+function entry(at: string, event: string, from: Phase, to: Phase, note?: string): HistoryEntry {
   return { at, event, from, to, note };
 }
 
@@ -1233,7 +1233,7 @@ const CONFIG_QUESTIONS: Question[] = [
     id: "Q1",
     phase: "planning",
     question: "Where should the file live?",
-    context: null,
+    context: undefined,
     options: [
       { key: "a", text: "In ~/.config/todo/, following XDG." },
       { key: "b", text: "In ~/.todorc." },
@@ -1253,35 +1253,35 @@ const CONFIG_QUESTIONS: Question[] = [
     ],
     recommendation: "a",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
   {
     id: "Q3",
     phase: "planning",
     question: "What wins when a flag and the config file disagree?",
-    context: null,
+    context: undefined,
     options: [
       { key: "a", text: "The flag. The config only sets defaults." },
       { key: "b", text: "The config file." },
     ],
     recommendation: "a",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
   {
     id: "Q4",
     phase: "planning",
     question: "Which settings should the first version support?",
-    context: null,
+    context: undefined,
     options: [],
     recommendation: "Only the default sort order and the storage path.",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
 ];
 
 const PRIORITY_FINDINGS: Finding[] = [
-  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: null, recommendation: null },
+  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: undefined, recommendation: undefined },
   {
     id: "F2",
     severity: "high",
@@ -1292,7 +1292,7 @@ const PRIORITY_FINDINGS: Finding[] = [
     risk: "Left as it is, the list looks shuffled each time.",
     recommendation: "fix",
   },
-  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: null, recommendation: null },
+  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: undefined, recommendation: undefined },
   {
     id: "F4",
     severity: "medium",
@@ -1303,5 +1303,5 @@ const PRIORITY_FINDINGS: Finding[] = [
     risk: "The code follows the name the repo uses elsewhere.",
     recommendation: "plan",
   },
-  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: null, recommendation: null },
+  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: undefined, recommendation: undefined },
 ];

@@ -294,7 +294,7 @@ function yarrtube(): FakeProject {
 
 /** A task cancelled on 18 November, untitled, named by its description. */
 function remoteSync(): FakeTask {
-  return archivedTask({ slug: "remote-sync", title: null, description: "Sync todos with a remote server.", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) });
+  return archivedTask({ slug: "remote-sync", title: undefined, description: "Sync todos with a remote server.", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) });
 }
 
 /** Sixty tasks merged on 20 November, #1 to #60, that cost nothing. */
@@ -323,7 +323,7 @@ function archivedTask(task: Partial<ArchivedTask> & Pick<ArchivedTask, "slug" | 
 }
 
 /** The cells of each task row, group headers left out. */
-function taskRows(): (string | null)[][] {
+function taskRows(): (string | undefined)[][] {
   return screen
     .queryAllByRole("row")
     .map((row) => within(row).queryAllByRole("cell").map((cell) => cell.textContent))
@@ -331,12 +331,12 @@ function taskRows(): (string | null)[][] {
 }
 
 /** The heading of each group of the table, in order. */
-function groupHeaders(): (string | null)[] {
+function groupHeaders(): (string | undefined)[] {
   return screen.queryAllByRole("rowheader").map((header) => header.textContent);
 }
 
 /** The text of each "Last 30 days" tile, once read. */
-async function tiles(): Promise<(string | null)[]> {
+async function tiles(): Promise<(string | undefined)[]> {
   const list = await screen.findByRole("list", { name: "Last 30 days" });
   return within(list)
     .getAllByRole("listitem")

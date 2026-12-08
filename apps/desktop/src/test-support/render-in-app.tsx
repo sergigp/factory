@@ -7,7 +7,7 @@ import { withFactory } from "./render-with-factory";
 /** What a screen asked of the app around it, in order. */
 export interface AskedOfApp {
   routes: Route[];
-  dialogs: (DialogRequest | null)[];
+  dialogs: (DialogRequest | undefined)[];
   notices: string[];
   refusals: RefusalNotice[];
 }
@@ -33,9 +33,9 @@ export function renderInApp(ui: ReactNode, project = "todo-cli"): RenderResult &
       }
     },
     notify: (text) => asked.notices.push(text),
-    refusal: null,
+    refusal: undefined,
     dismissRefusal: () => undefined,
-    notice: null,
+    notice: undefined,
   };
   const inApp = (node: ReactNode) => <AppContext.Provider value={app}>{node}</AppContext.Provider>;
   const rendered = render(inApp(ui), { wrapper: withFactory() });

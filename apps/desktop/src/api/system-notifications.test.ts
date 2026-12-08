@@ -73,7 +73,7 @@ it("should open the project of a notification about a project the human clicks",
 
   shell.perform({ actionId: "tap", notification: { extra: { project: "yarrtube", task: null } } });
 
-  expect(opened).toEqual([{ project: "yarrtube", task: null }]);
+  expect(opened).toEqual([{ project: "yarrtube", task: undefined }]);
 });
 
 it("should ignore an action that is not a click, or a notification about nothing it knows", async () => {

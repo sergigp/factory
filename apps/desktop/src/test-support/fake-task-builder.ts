@@ -34,7 +34,7 @@ export function aSession(overrides: Partial<AgentSession> = {}): AgentSession {
     ended: "the agent ended",
     seconds: 600,
     outcome: "done",
-    usage: null,
+    usage: undefined,
     ...overrides,
   };
 }

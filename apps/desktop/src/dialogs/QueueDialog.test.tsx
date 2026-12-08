@@ -15,9 +15,9 @@ it("should list the tasks at work and the queue in order, each with its project"
   startNewFake({
     ...onBoard(todoCliWithTwoTasks(), yarrtubeWithATask()),
     scheduler: {
-      max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }],
+      max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: undefined }],
       queue: [queued("todo-cli", "add-due-dates"), queued("yarrtube", "retry-failed-downloads"), queued("api", "fix-login")],
-      usage_limit_resets_at: null,
+      usage_limit_resets_at: undefined,
     },
   });
   renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
@@ -50,7 +50,7 @@ it("should say which queued tasks are paused or could not start", async () => {
         queued("todo-cli", "add-due-dates", { paused: true }),
         queued("yarrtube", "retry-failed-downloads", { problem: "task 'retry-failed-downloads' has no worktree to work in" }),
       ],
-      usage_limit_resets_at: null,
+      usage_limit_resets_at: undefined,
     },
   });
   renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
@@ -62,7 +62,7 @@ it("should say which queued tasks are paused or could not start", async () => {
 });
 
 it("should say no task waits if the queue is empty", async () => {
-  startNewFake({ ...onBoard(aFakeProject()), scheduler: { max_agents: 2, running: [], queue: [], usage_limit_resets_at: null } });
+  startNewFake({ ...onBoard(aFakeProject()), scheduler: { max_agents: 2, running: [], queue: [], usage_limit_resets_at: undefined } });
   renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
 
   const dialog = screen.getByRole("dialog", { name: "Queue" });
@@ -151,12 +151,12 @@ function threeQueued(): SchedulerStatus {
   return {
     max_agents: 2, running: [],
     queue: [queued("todo-cli", "a-first"), queued("todo-cli", "b-second"), queued("todo-cli", "c-third")],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
   };
 }
 
 function queued(project: string, task: string, more: Partial<SchedulerStatus["queue"][number]> = {}): SchedulerStatus["queue"][number] {
-  return { project, task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null, ...more };
+  return { project, task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined, ...more };
 }
 
 /** The fake's options for a board of `projects`, at `TEST_NOW`. */

@@ -54,8 +54,8 @@ it("should put each task in the section that takes it", async () => {
 
 it("should put a revise task in Running while its agent runs and in Queue while it waits", async () => {
   seedTodoCli();
-  const revise = (running: boolean) => todoCli([aTask({ slug: "revising", title: "Revising", phase: "revise" as Phase, waits_on: "agent", agent_running: running, current_log: running ? "log" : null })]);
-  theFake().setScheduler({ max_agents: 2, running: [], queue: [{ project: "todo-cli", task: "revising", waiting_since: theClock().now().toISOString(), paused: false, problem: null }], usage_limit_resets_at: null });
+  const revise = (running: boolean) => todoCli([aTask({ slug: "revising", title: "Revising", phase: "revise" as Phase, waits_on: "agent", agent_running: running, current_log: running ? "log" : undefined })]);
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [{ project: "todo-cli", task: "revising", waiting_since: theClock().now().toISOString(), paused: false, problem: undefined }], usage_limit_resets_at: undefined });
 
   const working = revise(true);
   const { rerender } = renderInApp(<Board projects={[working]} project={working} onProject={() => undefined} />);
@@ -78,7 +78,7 @@ it("should put a review waiting for approval in Needs you", async () => {
 
 it("should put an agent's task with no agent and no queue entry in Needs you", async () => {
   seedEverySection();
-  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null });
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: undefined });
   await renderBoard();
 
   const needs = await screen.findByRole("region", { name: "Needs you" });
@@ -150,7 +150,7 @@ it("should not list the agents at work in the top bar", () => {
 
 it("should not show the claude usage in the top bar", async () => {
   onSundayAfternoon();
-  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: { as_of: at(6, 13, 56), five_hour: { percent: 64, resets_at: at(6, 18), status: "allowed" }, seven_day: null } });
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: undefined, claude_usage: { as_of: at(6, 13, 56), five_hour: { percent: 64, resets_at: at(6, 18), status: "allowed" }, seven_day: undefined } });
   const todo = await boardProject("todo-cli");
   renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
 
@@ -165,7 +165,7 @@ it("should show both claude usage windows above the activity", async () => {
     max_agents: 2,
     running: [],
     queue: [],
-    usage_limit_resets_at: null,
+    usage_limit_resets_at: undefined,
     claude_usage: {
       as_of: at(6, 13, 56),
       five_hour: { percent: 26, resets_at: at(6, 18), status: "allowed" },
@@ -191,9 +191,9 @@ it("should say agents are paused when a window is at its limit", async () => {
   theFake().setScheduler({
     max_agents: 2,
     running: [],
-    queue: [{ project: "todo-cli", task: "archive-done-todos", waiting_since: at(6, 12), paused: false, problem: null }],
-    usage_limit_resets_at: null,
-    claude_usage: { as_of: at(6, 13, 56), five_hour: { percent: 100, resets_at: at(6, 19, 30), status: "rejected" }, seven_day: null },
+    queue: [{ project: "todo-cli", task: "archive-done-todos", waiting_since: at(6, 12), paused: false, problem: undefined }],
+    usage_limit_resets_at: undefined,
+    claude_usage: { as_of: at(6, 13, 56), five_hour: { percent: 100, resets_at: at(6, 19, 30), status: "rejected" }, seven_day: undefined },
   });
   const todo = await boardProject("todo-cli");
   renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
@@ -220,7 +220,7 @@ it("should show each task's number before its title in every section", async () 
 it("should show the title alone if the task has no number", async () => {
   seedEverySection();
   const todo = await boardProject("todo-cli");
-  const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: null })) };
+  const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: undefined })) };
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   await screen.findByRole("region", { name: "Claude usage" });
@@ -232,7 +232,7 @@ it("should show the title alone if the task has no number", async () => {
 it("should show the bare title of a task that has no number", async () => {
   seedEverySection();
   const todo = await boardProject("todo-cli");
-  const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: null })) };
+  const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: undefined })) };
   const archive = project.tasks.find((task) => task.slug === "archive-done-todos")!;
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
@@ -313,7 +313,7 @@ it("should show the empty project in place of the sections", async () => {
 
 it("should show a skeleton while a title is made, and the title once made", () => {
   seedTodoCli();
-  const naming = aTask({ slug: "archive-done-todos", number: 1, title: null, title_pending: true });
+  const naming = aTask({ slug: "archive-done-todos", number: 1, title: undefined, title_pending: true });
   const project = todoCli([naming]);
   const { rerender } = renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
@@ -368,7 +368,7 @@ function seedTodoCli(): void {
 
 /** The ready project todo-cli as the factory reads it, holding `tasks`. */
 function todoCli(tasks: Task[]): ProjectBoard {
-  return { name: "todo-cli", repository: "~/dev/personal/todo-cli", readiness: READY, tasks, error: null };
+  return { name: "todo-cli", repository: "~/dev/personal/todo-cli", readiness: READY, tasks, error: undefined };
 }
 
 /** A new fake at `TEST_NOW`: todo-cli holds tasks for every section, yarrtube a backlog task,

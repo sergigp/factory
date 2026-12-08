@@ -7,15 +7,15 @@ import { aTask } from "../test-support/task-builder";
 import { ProjectMenu } from "./ProjectMenu";
 
 it("should show the current project, closed", () => {
-  render(<ProjectMenu scheduler={null} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
+  render(<ProjectMenu scheduler={undefined} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
 
   expect(screen.getByRole("button", { name: "todo-cli" })).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });
 
 it("should show the project's first letter before its name", () => {
-  const factory: ProjectBoard = { name: "factory", repository: "~/factory", tasks: [], error: null, readiness: READY };
-  render(<ProjectMenu scheduler={null} projects={[factory]} current="factory" onSelect={() => undefined} />);
+  const factory: ProjectBoard = { name: "factory", repository: "~/factory", tasks: [], error: undefined, readiness: READY };
+  render(<ProjectMenu scheduler={undefined} projects={[factory]} current="factory" onSelect={() => undefined} />);
 
   const button = screen.getByRole("button", { name: /^factory/ });
 
@@ -23,8 +23,8 @@ it("should show the project's first letter before its name", () => {
 });
 
 it("should list every project with how much waits there", async () => {
-  const quiet: ProjectBoard = { name: "quiet", repository: "~/quiet", tasks: [aTask({ slug: "export", phase: "building", waits_on: "agent", agent_running: true })], error: null, readiness: READY };
-  render(<ProjectMenu scheduler={null} projects={[...allProjects(), quiet]} current="todo-cli" onSelect={() => undefined} />);
+  const quiet: ProjectBoard = { name: "quiet", repository: "~/quiet", tasks: [aTask({ slug: "export", phase: "building", waits_on: "agent", agent_running: true })], error: undefined, readiness: READY };
+  render(<ProjectMenu scheduler={undefined} projects={[...allProjects(), quiet]} current="todo-cli" onSelect={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
 
@@ -40,7 +40,7 @@ it("should list every project with how much waits there", async () => {
 
 it("should select a project and close", async () => {
   const chosen: string[] = [];
-  render(<ProjectMenu scheduler={null} projects={allProjects()} current="todo-cli" onSelect={(name) => chosen.push(name)} />);
+  render(<ProjectMenu scheduler={undefined} projects={allProjects()} current="todo-cli" onSelect={(name) => chosen.push(name)} />);
 
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
   await userEvent.click(screen.getByRole("menuitemradio", { name: /yarrtube/ }));
@@ -50,7 +50,7 @@ it("should select a project and close", async () => {
 });
 
 it("should close on Escape", async () => {
-  render(<ProjectMenu scheduler={null} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
+  render(<ProjectMenu scheduler={undefined} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
   await userEvent.keyboard("{Escape}");
@@ -62,7 +62,7 @@ it("should close on a click outside it", async () => {
   render(
     <>
       <p>Outside</p>
-      <ProjectMenu scheduler={null} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />
+      <ProjectMenu scheduler={undefined} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />
     </>,
   );
 
@@ -73,7 +73,7 @@ it("should close on a click outside it", async () => {
 });
 
 it("should stay open on a click inside it", async () => {
-  render(<ProjectMenu scheduler={null} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
+  render(<ProjectMenu scheduler={undefined} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
   await userEvent.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("menu") });
@@ -82,7 +82,7 @@ it("should stay open on a click inside it", async () => {
 });
 
 it("should close when its button is clicked again", async () => {
-  render(<ProjectMenu scheduler={null} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
+  render(<ProjectMenu scheduler={undefined} projects={allProjects()} current="todo-cli" onSelect={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
   await userEvent.click(screen.getByRole("button", { name: "todo-cli" }));
@@ -103,5 +103,5 @@ function aWaitingTask(slug: string): ProjectBoard["tasks"][number] {
 }
 
 function aProject(name: string, tasks: ProjectBoard["tasks"]): ProjectBoard {
-  return { name, repository: `~/${name}`, tasks, error: null, readiness: READY };
+  return { name, repository: `~/${name}`, tasks, error: undefined, readiness: READY };
 }

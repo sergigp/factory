@@ -24,7 +24,7 @@ interface Props {
 export function Board({ projects, project, onProject }: Props) {
   const scheduler = useScheduler();
   const now = useNow();
-  const status = scheduler.status === "loaded" ? scheduler.value : null;
+  const status = scheduler.status === "loaded" ? scheduler.value : undefined;
   const { tasks } = project;
   const sections = boardSections(tasks, project.name, status, now);
 

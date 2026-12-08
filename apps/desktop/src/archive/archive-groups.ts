@@ -45,7 +45,7 @@ export function outcomeText(outcome: ArchiveOutcome): string {
 /** "#12 Pin todos": the number, then the title, or the request while there is no title. */
 export function archivedHeading(task: ArchivedTask): string {
   const heading = (task.title ?? task.description).replace(/[\s,:;]+$/, "");
-  return task.number === null ? heading : `#${task.number} ${heading}`;
+  return task.number === undefined ? heading : `#${task.number} ${heading}`;
 }
 
 /** The local day a task was closed: "Thu 4 Dec" this week and last, "18 Nov" before, "4 Nov 2025" another year. */

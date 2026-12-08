@@ -8,7 +8,7 @@ const TASK_LIST = "tasks.md";
 
 /** proposal.md, design.md, tasks.md, then the rest by path; paths compared
  * without the plan folder prefix `folder`. */
-export function planFilesInOrder(files: PlanFile[], folder: string | null): PlanFile[] {
+export function planFilesInOrder(files: PlanFile[], folder: string | undefined): PlanFile[] {
   return files
     .map((file) => ({ file, name: planFileName(file.path, folder) }))
     .sort((a, b) => readingRank(a.name) - readingRank(b.name) || byPath(a.name, b.name))
@@ -16,12 +16,12 @@ export function planFilesInOrder(files: PlanFile[], folder: string | null): Plan
 }
 
 /** A file's path without the plan folder prefix. */
-export function planFileName(path: string, folder: string | null): string {
+export function planFileName(path: string, folder: string | undefined): string {
   return path.replace(folder ? `${folder}/` : "", "");
 }
 
 /** Its tab label: the name, plus " · <done>/<total>" for a tasks.md with checkboxes. */
-export function planFileLabel(file: PlanFile, folder: string | null): string {
+export function planFileLabel(file: PlanFile, folder: string | undefined): string {
   const name = planFileName(file.path, folder);
   const progress = name === TASK_LIST ? taskListProgress(file.markdown) : undefined;
   return progress ? `${name} · ${progress.done}/${progress.total}` : name;

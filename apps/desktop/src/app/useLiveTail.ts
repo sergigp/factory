@@ -3,7 +3,7 @@ import { useFactory } from "./factory-context";
 import { LIVE_TAIL_FROM, liveTailLines } from "../board/live-tail";
 import { readMore, type Transcript } from "../task/agent-transcript";
 
-const NOTHING: Transcript = { summary: null, entries: [] };
+const NOTHING: Transcript = { summary: undefined, entries: [] };
 
 /** What was read of one log. */
 interface Followed {

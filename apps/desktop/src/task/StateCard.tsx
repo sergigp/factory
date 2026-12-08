@@ -19,7 +19,7 @@ export function StateCard({
 }: {
   detail: TaskDetail;
   readiness: Readiness;
-  queued: QueueEntry | null;
+  queued: QueueEntry | undefined;
   need: Need;
   request: Autosave | undefined;
   onShowDocument: (document: TaskDocument) => void;

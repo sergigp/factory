@@ -44,7 +44,7 @@ it("should open a project's board from a readiness notification", async () => {
   const user = await renderApp(userEvent.setup(), notifications.notifier);
   await openTask(user, blocked.task.description);
 
-  act(() => notifications.click({ project: "yarrtube", task: null }));
+  act(() => notifications.click({ project: "yarrtube", task: undefined }));
 
   expect(await screen.findByRole("button", { name: "yarrtube" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();

@@ -47,11 +47,11 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
   const [sort, setSort] = useState<ArchiveSort>("newest");
   const { loaded, loadingMore, loadMore } = useArchive(app.project, search, outcome, sort);
   /** The counts last read and their project: the chips keep them while the project's next read is awaited. */
-  const [lastCounts, setLastCounts] = useState<{ project: string; counts: Archive["counts"] } | null>(null);
+  const [lastCounts, setLastCounts] = useState<{ project: string; counts: Archive["counts"] }>();
   if (loaded.status === "loaded" && (lastCounts?.counts !== loaded.value.counts || lastCounts.project !== app.project)) {
     setLastCounts({ project: app.project, counts: loaded.value.counts });
   }
-  const counts = lastCounts?.project === app.project ? lastCounts.counts : null;
+  const counts = lastCounts?.project === app.project ? lastCounts.counts : undefined;
 
   const row = (task: ArchivedTask) => ({
     key: task.slug,
@@ -60,7 +60,7 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
         {archivedHeading(task)}
       </button>,
       <OutcomeBadge outcome={task.outcome} />,
-      task.pull_request_url === null ? "—" : <PullRequestButton url={task.pull_request_url} size="row" />,
+      task.pull_request_url === undefined ? "—" : <PullRequestButton url={task.pull_request_url} size="row" />,
       tookText(task.agent_seconds),
       dollars(task.cost_usd),
       closedDate(task.closed_at, now),
@@ -79,7 +79,7 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
         <h1 className="title">Archive</h1>
         <span className="muted">tasks closed or cancelled before today</span>
         <span className="grow" />
-        <TopBarLinks projects={projects} current={app.project} scheduler={scheduler.status === "loaded" ? scheduler.value : null} onProject={onProject} />
+        <TopBarLinks projects={projects} current={app.project} scheduler={scheduler.status === "loaded" ? scheduler.value : undefined} onProject={onProject} />
       </header>
       <div className="archive">
         <main className="archive-main">
@@ -87,7 +87,7 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
             <SearchField label="Search the archive" placeholder="Search titles and requests" value={search} onChange={setSearch} />
             <FilterChips
               label="Filter the archive"
-              chips={CHIPS.map((chip) => ({ name: chip.name, value: chip.outcome, count: counts === null ? undefined : chip.count(counts) }))}
+              chips={CHIPS.map((chip) => ({ name: chip.name, value: chip.outcome, count: counts === undefined ? undefined : chip.count(counts) }))}
               selected={outcome}
               onSelect={setOutcome}
             />

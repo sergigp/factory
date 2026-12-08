@@ -144,7 +144,7 @@ it("should resume a failed run with nothing answered on retry", async () => {
 
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-  await waitFor(async () => expect((await boardTask("import-from-csv")).blocked).toBeNull());
+  await waitFor(async () => expect((await boardTask("import-from-csv")).blocked).toBeUndefined());
   expect(asked.refusals).toEqual([]);
 });
 
@@ -247,11 +247,11 @@ function withQuestions(count: number): FakeTask {
     id: `Q${index + 1}`,
     phase: "planning",
     question: `Question ${index + 1}?`,
-    context: null,
+    context: undefined,
     options: [],
     recommendation: "yes",
     status: "open",
-    answer: null,
+    answer: undefined,
   }));
   return aFakeTask({ slug: "config-file-support", description: CONFIG, phase: "planning", blocked: "the planner has questions", updated_at: minutesAgo(12) }, { questions });
 }
@@ -265,7 +265,7 @@ function withFindings(count: number): FakeTask {
     location: "src/main.rs",
     summary: `Finding ${index + 1}`,
     status: "needs-decision",
-    risk: null,
+    risk: undefined,
     recommendation: "fix",
   }));
   return aFakeTask({ slug: "priority-levels", phase: "verification", blocked: `${count} findings need a decision`, updated_at: minutesAgo(9) }, { findings });

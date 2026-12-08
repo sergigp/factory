@@ -13,10 +13,10 @@ const queueEntry = (project: string, task: string, extra: Partial<SchedulerStatu
   task,
   waiting_since: EARLIER_TODAY,
   paused: false,
-  problem: null,
+  problem: undefined,
   ...extra,
 });
-const scheduler = (queue: SchedulerStatus["queue"]): SchedulerStatus => ({ max_agents: 2, running: [], queue, usage_limit_resets_at: null });
+const scheduler = (queue: SchedulerStatus["queue"]): SchedulerStatus => ({ max_agents: 2, running: [], queue, usage_limit_resets_at: undefined });
 
 it("should take only the tasks closed or cancelled today in done today", () => {
   const tasks = [
@@ -26,7 +26,7 @@ it("should take only the tasks closed or cancelled today in done today", () => {
     aTask({ slug: "cancelled-yesterday", phase: "cancelled", waits_on: "nobody", updated_at: YESTERDAY }),
   ];
 
-  expect(boardSections(tasks, "todo-cli", null, NOW).doneToday.map((task) => task.slug)).toEqual(["closed-today", "cancelled-today"]);
+  expect(boardSections(tasks, "todo-cli", undefined, NOW).doneToday.map((task) => task.slug)).toEqual(["closed-today", "cancelled-today"]);
   expect(tasks.map((task) => sectionOf(task, false, NOW))).toEqual(["done-today", "done-today", undefined, undefined]);
 });
 
@@ -74,7 +74,7 @@ it("should order running by the start of the agent and the others by the latest 
     aTask({ slug: "new-idea", updated_at: "2026-12-03T10:00:00Z" }),
   ];
 
-  const sections = boardSections(tasks, "todo-cli", null, NOW);
+  const sections = boardSections(tasks, "todo-cli", undefined, NOW);
 
   expect([sections.running.map((task) => task.slug), sections.notStarted.map((task) => task.slug)]).toEqual([
     ["early", "late", "unknown"],
@@ -83,12 +83,12 @@ it("should order running by the start of the agent and the others by the latest 
 });
 
 it("should name each other project with tasks waiting on the human", () => {
-  const board = (name: string, tasks: ReturnType<typeof aTask>[]) => ({ name, repository: `~/${name}`, readiness: { ready: true, missing: [] }, tasks, error: null });
+  const board = (name: string, tasks: ReturnType<typeof aTask>[]) => ({ name, repository: `~/${name}`, readiness: { ready: true, missing: [] }, tasks, error: undefined });
   const projects = [
     board("todo-cli", [aTask({ phase: "planning", blocked: "x" })]),
     board("yarrtube", [aTask({ slug: "a", phase: "planning", blocked: "x" }), aTask({ slug: "b", phase: "building", blocked: "y" })]),
     board("quiet", [aTask({ phase: "building", agent_running: true })]),
   ];
 
-  expect(waitingElsewhere(projects, "todo-cli", null, NOW)).toEqual([{ name: "yarrtube", waiting: 2 }]);
+  expect(waitingElsewhere(projects, "todo-cli", undefined, NOW)).toEqual([{ name: "yarrtube", waiting: 2 }]);
 });

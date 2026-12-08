@@ -10,7 +10,7 @@ import { titled } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { RunningSection } from "./RunningSection";
 
-const SCHEDULER: SchedulerStatus = { max_agents: 3, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }, { project: "todo-cli", task: "search-todos", log: null }], queue: [], usage_limit_resets_at: null };
+const SCHEDULER: SchedulerStatus = { max_agents: 3, running: [{ project: "todo-cli", task: "export-list-as-json", log: undefined }, { project: "todo-cli", task: "search-todos", log: undefined }], queue: [], usage_limit_resets_at: undefined };
 
 it("should show a running task's progress, time and title", async () => {
   seedRunning();
@@ -27,7 +27,7 @@ it("should show a running task's progress, time and title", async () => {
 
 it("should show the round of a task without plan progress", async () => {
   seedRunning();
-  renderInApp(<RunningSection tasks={[await runningTask({ phase: "planning", plan_progress: null, failed_gates: 0 })]} scheduler={SCHEDULER} />);
+  renderInApp(<RunningSection tasks={[await runningTask({ phase: "planning", plan_progress: undefined, failed_gates: 0 })]} scheduler={SCHEDULER} />);
 
   expect(screen.getByText("round 1")).toBeInTheDocument();
 });
@@ -41,7 +41,7 @@ it("should say how many agent slots are busy", async () => {
 
 it("should say the slots are busy while the scheduler is not known", async () => {
   seedRunning();
-  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={null} />);
+  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={undefined} />);
 
   expect(screen.getByRole("region", { name: "Running" }).querySelector(".hint")?.textContent).toEqual("agent slots busy");
 });
@@ -125,7 +125,7 @@ it("should show the cost beside the agent's time", async () => {
 it("should show only the time if the cost is not known", async () => {
   seedRunning();
   const started = new Date(TEST_NOW.getTime() - 5 * 60_000 - 5_000).toISOString();
-  renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: null, agent_started_at: started })]} scheduler={SCHEDULER} />);
+  renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: undefined, agent_started_at: started })]} scheduler={SCHEDULER} />);
 
   const card = within(screen.getByRole("article"));
   expect(card.getByText("5 m")).toBeInTheDocument();
@@ -138,7 +138,7 @@ const BUILDING_LOG = "logs/20261201T114600-building.jsonl";
 
 /** The test's board: `export-list-as-json` building, its agent at work on `BUILDING_LOG` after a planning session on `PLANNING_LOG`. */
 function seedRunning(): void {
-  const atWork = { ended: null, seconds: null, outcome: null };
+  const atWork = { ended: undefined, seconds: undefined, outcome: undefined };
   startNewFake({
     projects: [
       aFakeProject([

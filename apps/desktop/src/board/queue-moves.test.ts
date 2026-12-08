@@ -6,7 +6,7 @@ import { dropLineSide, moveDownPosition, moveUpPosition } from "./queue-moves";
 /** This project's rows at places 1, 4 and 5 of a queue that holds other projects' tasks between. */
 const rows: QueueRow[] = [1, 4, 5].map((position) => ({
   task: aTask({ slug: `task-${position}` }),
-  entry: { project: "todo-cli", task: `task-${position}`, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null },
+  entry: { project: "todo-cli", task: `task-${position}`, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined },
   position,
 }));
 
