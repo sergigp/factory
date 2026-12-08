@@ -82,7 +82,7 @@ impl PullRequestWatcherApi for PullRequestWatcher {
             return Ok(task);
         }
         let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
-        let Some(review) = self.pull_requests.find_review(slug, &config.review.bots)? else {
+        let Some(review) = self.read_review(slug, &config)? else {
             return Ok(task);
         };
         self.store_unseen(slug, &review)?;
@@ -98,6 +98,17 @@ impl PullRequestWatcherApi for PullRequestWatcher {
 }
 
 impl PullRequestWatcher {
+    /// What a watch reads of the task's pull request, the project's bots
+    /// counted as bots; None when the task has none.
+    fn read_review(
+        &self,
+        slug: &TaskSlug,
+        config: &FactoryConfig,
+    ) -> Result<Option<PullRequestReview>, TaskError> {
+        Ok((self.pull_requests.find_activity(slug)?)
+            .map(|activity| PullRequestReview::of(activity, &config.review.bots)))
+    }
+
     /// What the watch does with the task, given its pull request.
     fn act(
         &self,
@@ -225,10 +236,7 @@ impl PullRequestWatcher {
     /// Merges a task in merging, after checking again that it is ready.
     fn merge(&self, task: Task, config: &FactoryConfig) -> Result<Task, TaskError> {
         let now = self.clock.now();
-        let Some(review) = self
-            .pull_requests
-            .find_review(&task.slug, &config.review.bots)?
-        else {
+        let Some(review) = self.read_review(&task.slug, config)? else {
             return Ok(task.postpone_merge("the pull request is gone".to_string(), now));
         };
         self.store_unseen(&task.slug, &review)?;

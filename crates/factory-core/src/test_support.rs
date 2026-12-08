@@ -22,10 +22,13 @@ use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::finding::severity::Severity;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::playbook::playbook_name::PlaybookName;
-use crate::domain::pull_request::checks_state::ChecksState;
+use crate::domain::pull_request::check_conclusion::CheckConclusion;
+use crate::domain::pull_request::check_result::CheckResult;
+use crate::domain::pull_request::check_run::CheckRun;
+use crate::domain::pull_request::check_status::CheckStatus;
 use crate::domain::pull_request::mergeability::Mergeability;
 use crate::domain::pull_request::pull_request::PullRequest;
-use crate::domain::pull_request::pull_request_review::PullRequestReview;
+use crate::domain::pull_request::pull_request_activity::PullRequestActivity;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
@@ -172,13 +175,13 @@ pub fn some_config() -> FactoryConfig {
     }
 }
 
-/// The head commit of the task's pull request in `some_review`.
+/// The head commit of the task's pull request in `some_activity`.
 pub const REVIEW_HEAD: &str = "3f2a1c0d9e8f";
 
-/// An open pull request whose checks passed, mergeable and up to date with
-/// its base, touching one file, with no label, approval or comment.
-pub fn some_review() -> PullRequestReview {
-    PullRequestReview {
+/// An open pull request without checks, mergeable and up to date with its
+/// base, touching one file, with no label, review or comment.
+pub fn some_activity() -> PullRequestActivity {
+    PullRequestActivity {
         pull_request: PullRequest {
             url: "https://example.test/pr/1".to_string(),
             state: PullRequestState::Open,
@@ -187,12 +190,26 @@ pub fn some_review() -> PullRequestReview {
         head_committed_at: now(),
         mergeability: Mergeability::Mergeable,
         behind_base: 0,
-        checks: ChecksState::Passed,
-        check_runs: vec![],
         files: vec!["src/todo.rs".to_string()],
         labels: vec![],
-        decisions: vec![],
+        checks: vec![],
+        reviews: vec![],
         comments: vec![],
+    }
+}
+
+/// A check as GitHub reports one whose result is `result`.
+pub fn check_run(name: &str, result: CheckResult) -> CheckRun {
+    let (status, conclusion) = match result {
+        CheckResult::Passed => (CheckStatus::Completed, Some(CheckConclusion::Success)),
+        CheckResult::Failed => (CheckStatus::Completed, Some(CheckConclusion::Failure)),
+        CheckResult::Pending => (CheckStatus::Pending, None),
+        CheckResult::Skipped => (CheckStatus::Completed, Some(CheckConclusion::Skipped)),
+    };
+    CheckRun {
+        name: name.to_string(),
+        status: Some(status),
+        conclusion,
     }
 }
 

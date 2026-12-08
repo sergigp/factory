@@ -3,13 +3,13 @@ use std::sync::Arc;
 use crate::api::command::Command;
 use crate::api::error::ApiError;
 use crate::domain::pull_request::check_result::CheckResult;
-use crate::domain::pull_request::checks_state::ChecksState;
 use crate::domain::pull_request::ci_check::CiCheck;
 use crate::domain::pull_request::mergeability::Mergeability;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::pull_request::pull_request_status::PullRequestStatus;
-use crate::domain::pull_request::review_decision_kind::ReviewDecisionKind;
 use crate::domain::pull_request::review_state::ReviewState;
+use crate::domain::pull_request::submitted_review::SubmittedReview;
+use crate::domain::pull_request::submitted_review_state::SubmittedReviewState;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::task::phase::Phase;
@@ -25,7 +25,9 @@ use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
-use crate::test_support::{REVIEW_HEAD, after, config_repository, now, slug, task_repository};
+use crate::test_support::{
+    REVIEW_HEAD, after, check_run, config_repository, now, slug, task_repository,
+};
 use crate::wiring::Ports;
 
 use super::support::*;
@@ -40,15 +42,14 @@ fn it_should_record_the_pull_request_status_a_watch_reads() {
         ..reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            checks: ChecksState::Pending,
-            decisions: vec![approval("alice", false, REVIEW_HEAD)],
-            check_runs: vec![
-                ci_check("lint", CheckResult::Passed),
-                ci_check("test", CheckResult::Pending),
+            checks: vec![
+                check_run("lint", CheckResult::Passed),
+                check_run("test", CheckResult::Pending),
             ],
+            reviews: vec![approval("alice", false, REVIEW_HEAD)],
             ..auto_review()
         }
         .into(),
@@ -83,15 +84,25 @@ fn it_should_record_changes_requested_if_a_reviewer_s_latest_decision_requests_t
         ..human_reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    // The change request's summary, answered in an earlier round.
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &answered("v92"))
+        .unwrap();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            decisions: vec![
-                decision("alice", false, ReviewDecisionKind::Approved, REVIEW_HEAD, 1),
-                decision(
+            reviews: vec![
+                review(
+                    "alice",
+                    false,
+                    SubmittedReviewState::Approved,
+                    REVIEW_HEAD,
+                    1,
+                ),
+                review(
                     "bob",
                     false,
-                    ReviewDecisionKind::ChangesRequested,
+                    SubmittedReviewState::ChangesRequested,
                     REVIEW_HEAD,
                     2,
                 ),
@@ -128,10 +139,10 @@ fn it_should_record_the_pull_request_status_of_a_watch_that_changes_nothing_else
         ..human_reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&pending));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            check_runs: vec![ci_check("test", CheckResult::Passed)],
+            checks: vec![check_run("test", CheckResult::Passed)],
             ..human_review()
         }
         .into(),
@@ -156,18 +167,18 @@ fn it_should_leave_a_task_unchanged_while_ci_runs() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pr = ReviewPr {
+        checks: vec![check_run("test", CheckResult::Pending)],
+        ..auto_review()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
-        ReviewPr {
-            checks: ChecksState::Pending,
-            ..auto_review()
-        }
-        .into(),
+        pr.clone().into(),
     ));
     let api = api_over(&dir, watching(&dir, pull_requests.clone()));
     let expected = Task {
         waiting_for: Some(ReviewWait::Checks),
-        ..reviewing()
+        ..read_as(reviewing(), pr.clone())
     };
 
     let response = api.execute(&here(&dir), Command::Watch { task: task() });
@@ -184,10 +195,10 @@ fn it_should_send_a_task_to_revise_for_a_comment_waiting_for_an_outcome() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("r12", "alice")],
+            comments: vec![posted("r12", "alice")],
             ..auto_review()
         }
         .into(),
@@ -209,20 +220,33 @@ fn it_should_send_a_task_to_revise_for_changes_requested() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
+    let requested = ReviewPr {
+        reviews: vec![SubmittedReview {
+            body: "split this up".to_string(),
+            ..review(
+                "alice",
+                false,
+                SubmittedReviewState::ChangesRequested,
+                REVIEW_HEAD,
+                0,
+            )
+        }],
+        ..auto_review()
+    };
     let summary = ReviewComment {
         body: "split this up".to_string(),
-        ..observed("v31", "alice")
+        ..observed("v90", "alice")
     };
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
-        ReviewPr {
-            comments: vec![summary.clone()],
-            ..auto_review()
-        }
-        .into(),
+        requested.clone().into(),
     ));
     let api = api_over(&dir, watching(&dir, pull_requests));
-    let expected = revised(reviewing(), "comments", vec![ReviseReason::Comments]);
+    let expected = revised(
+        read_as(reviewing(), requested),
+        "comments",
+        vec![ReviseReason::Comments],
+    );
 
     let response = api.execute(&here(&dir), Command::Watch { task: task() });
 
@@ -238,7 +262,7 @@ fn it_should_send_a_task_to_revise_for_conflicts() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
             mergeability: Mergeability::Conflicting,
@@ -260,16 +284,20 @@ fn it_should_send_a_task_to_revise_for_red_ci() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pr = ReviewPr {
+        checks: vec![check_run("test", CheckResult::Failed)],
+        ..auto_review()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
-        ReviewPr {
-            checks: ChecksState::Failed(vec!["test".to_string()]),
-            ..auto_review()
-        }
-        .into(),
+        pr.clone().into(),
     ));
     let api = api_over(&dir, watching(&dir, pull_requests));
-    let expected = revised(reviewing(), "ci", vec![ReviseReason::Ci]);
+    let expected = revised(
+        read_as(reviewing(), pr.clone()),
+        "ci",
+        vec![ReviseReason::Ci],
+    );
 
     let response = api.execute(&here(&dir), Command::Watch { task: task() });
 
@@ -282,19 +310,19 @@ fn it_should_send_a_task_to_revise_once_for_several_reasons() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pr = ReviewPr {
+        mergeability: Mergeability::Conflicting,
+        checks: vec![check_run("lint", CheckResult::Failed)],
+        comments: vec![posted("r12", "alice"), posted("c7", "bob")],
+        ..auto_review()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
-        ReviewPr {
-            mergeability: Mergeability::Conflicting,
-            checks: ChecksState::Failed(vec!["lint".to_string()]),
-            comments: vec![observed("r12", "alice"), observed("c7", "bob")],
-            ..auto_review()
-        }
-        .into(),
+        pr.clone().into(),
     ));
     let api = api_over(&dir, watching(&dir, pull_requests));
     let expected = revised(
-        reviewing(),
+        read_as(reviewing(), pr.clone()),
         "rebase, ci, comments",
         vec![
             ReviseReason::Rebase,
@@ -323,7 +351,7 @@ fn it_should_rebase_and_push_a_task_that_is_only_behind() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         behind_pr().into(),
     ));
@@ -362,7 +390,7 @@ fn it_should_send_a_task_to_revise_if_its_rebase_stops() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         behind_pr().into(),
     ));
@@ -398,7 +426,7 @@ fn it_should_fail_the_watch_if_the_base_of_a_behind_task_cannot_be_fetched() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         behind_pr().into(),
     ));
@@ -438,10 +466,10 @@ fn it_should_not_wait_on_a_comment_with_an_outcome_or_a_factory_reply() {
     };
     comments.insert(&slug(), &answered("r12")).unwrap();
     comments.insert(&slug(), &reply).unwrap();
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("r12", "alice"), observed("r14", "sergi")],
+            comments: vec![posted("r12", "alice"), posted("r14", "sergi")],
             ..auto_review()
         }
         .into(),
@@ -466,10 +494,10 @@ fn it_should_wait_on_a_new_comment_in_an_answered_thread() {
     FileCommentRepository::new(dir.paths())
         .insert(&slug(), &answered("r12"))
         .unwrap();
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("r12", "alice"), observed("r13", "alice")],
+            comments: vec![posted("r12", "alice"), posted("r13", "alice")],
             ..auto_review()
         }
         .into(),
@@ -494,7 +522,7 @@ fn it_should_close_a_task_merged_outside_the_factory() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         merged_pr().into(),
     ));
@@ -537,7 +565,7 @@ fn it_should_close_a_task_whose_pull_request_was_closed_even_if_blocked() {
         ..reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&blocked));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
             state: PullRequestState::Closed,
@@ -576,7 +604,7 @@ fn it_should_block_a_merged_task_whose_worktree_has_uncommitted_files() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         auto_review().into(),
     ));
@@ -620,10 +648,10 @@ fn it_should_block_a_task_in_review_at_the_round_cap() {
         ..reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&thrice));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("c9", "bob")],
+            comments: vec![posted("c9", "bob")],
             ..auto_review()
         }
         .into(),
@@ -668,10 +696,10 @@ fn it_should_start_a_round_again_once_a_capped_task_is_answered() {
     };
     let answered = capped.answer(None, None, now()).unwrap();
     let tasks = task_repository(&dir, std::slice::from_ref(&answered));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("c9", "bob")],
+            comments: vec![posted("c9", "bob")],
             ..auto_review()
         }
         .into(),
@@ -703,10 +731,10 @@ fn it_should_stamp_comments_with_a_round_number_an_answer_does_not_reset() {
     FileCommentRepository::new(dir.paths())
         .insert(&slug(), &answered("r12"))
         .unwrap();
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("r12", "alice"), observed("c20", "bob")],
+            comments: vec![posted("r12", "alice"), posted("c20", "bob")],
             ..auto_review()
         }
         .into(),
@@ -737,7 +765,7 @@ fn it_should_fail_a_watch_if_gh_fails() {
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
     let pull_requests = Arc::new(
-        FakePullRequestRepository::with_review(&slug(), auto_review().into())
+        FakePullRequestRepository::with_activity(&slug(), auto_review().into())
             .failing_lookup("gh pr view add-due-dates: HTTP 502: Bad Gateway"),
     );
     let api = api_over(&dir, watching(&dir, pull_requests));
@@ -764,10 +792,10 @@ fn it_should_hand_waiting_comments_to_the_task_s_next_round() {
         ..reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&once));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("r12", "alice")],
+            comments: vec![posted("r12", "alice")],
             ..auto_review()
         }
         .into(),
@@ -793,10 +821,10 @@ fn it_should_stop_waiting_for_checks_once_a_task_goes_to_revise() {
         ..reviewing()
     };
     let tasks = task_repository(&dir, &[waiting]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("r12", "alice")],
+            comments: vec![posted("r12", "alice")],
             ..auto_review()
         }
         .into(),
@@ -823,10 +851,10 @@ fn it_should_stop_waiting_for_checks_once_a_task_is_blocked_at_the_round_cap() {
         ..thrice.clone()
     };
     let tasks = task_repository(&dir, &[waiting]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         ReviewPr {
-            comments: vec![observed("c9", "bob")],
+            comments: vec![posted("c9", "bob")],
             ..auto_review()
         }
         .into(),
@@ -854,7 +882,7 @@ fn it_should_close_a_task_in_merging_as_merged_if_its_pull_request_was_merged_me
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[ready(reviewing(), "route auto")]);
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         merged_pr().into(),
     ));
@@ -891,7 +919,7 @@ fn it_should_block_a_task_merged_outside_whose_worktree_has_uncommitted_files() 
         ..reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&earlier));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         merged_pr().into(),
     ));
@@ -936,7 +964,7 @@ fn it_should_block_a_task_merged_outside_whose_branch_has_moved_past_the_pull_re
         ..reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&earlier));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         merged_pr().into(),
     ));
@@ -980,7 +1008,7 @@ fn it_should_leave_a_task_outside_review_and_merging_unwatched() {
         ..reviewing()
     };
     let tasks = task_repository(&dir, std::slice::from_ref(&revising));
-    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
         &slug(),
         merged_pr().into(),
     ));

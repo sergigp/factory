@@ -5,17 +5,18 @@ use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-use crate::domain::pull_request::check_result::CheckResult;
-use crate::domain::pull_request::checks_state::ChecksState;
-use crate::domain::pull_request::ci_check::CiCheck;
+use crate::domain::pull_request::account::Account;
+use crate::domain::pull_request::check_conclusion::CheckConclusion;
+use crate::domain::pull_request::check_run::CheckRun;
+use crate::domain::pull_request::check_status::CheckStatus;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::mergeability::Mergeability;
+use crate::domain::pull_request::posted_comment::PostedComment;
 use crate::domain::pull_request::pull_request::PullRequest;
-use crate::domain::pull_request::pull_request_review::PullRequestReview;
+use crate::domain::pull_request::pull_request_activity::PullRequestActivity;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
-use crate::domain::pull_request::review_decision::ReviewDecision;
-use crate::domain::pull_request::review_decision_kind::ReviewDecisionKind;
-use crate::domain::review_comment::comment_author::CommentAuthor;
+use crate::domain::pull_request::submitted_review::SubmittedReview;
+use crate::domain::pull_request::submitted_review_state::SubmittedReviewState;
 use crate::domain::review_comment::comment_id::CommentId;
 use crate::domain::review_comment::comment_kind::CommentKind;
 use crate::domain::review_comment::review_comment::ReviewComment;
@@ -41,12 +42,8 @@ pub trait PullRequestRepository: Send + Sync {
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequest>>;
     fn close(&self, pull_request: &PullRequest) -> anyhow::Result<()>;
     /// `gh pr view --json …` + `gh api` for compare, reviews, pulls/comments,
-    /// issues/comments.
-    fn find_review(
-        &self,
-        slug: &TaskSlug,
-        bots: &[String],
-    ) -> anyhow::Result<Option<PullRequestReview>>;
+    /// issues/comments, files.
+    fn find_activity(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequestActivity>>;
     /// Every merge method the repository allows, in `MergeMethod::PREFERRED` order.
     fn find_merge_methods(&self) -> anyhow::Result<Vec<MergeMethod>>;
     /// `gh pr merge <url> --<method> --match-head-commit <head>`.
@@ -155,11 +152,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
         Ok(())
     }
 
-    fn find_review(
-        &self,
-        slug: &TaskSlug,
-        bots: &[String],
-    ) -> anyhow::Result<Option<PullRequestReview>> {
+    fn find_activity(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequestActivity>> {
         let Some(json) = self.view(slug, REVIEW_FIELDS)? else {
             return Ok(None);
         };
@@ -167,25 +160,24 @@ impl PullRequestRepository for GithubPullRequestRepository {
         let pull_request = row_to_pull_request(&json)?;
         let behind_base = self.behind_by(&view.base_ref_name, &pull_request.head)?;
         let pulls = format!("repos/{{owner}}/{{repo}}/pulls/{}", view.number);
-        let reviews = self.submitted_reviews(&pulls)?;
+        let reviews: Vec<ReviewSummaryRow> = self.api_list(&format!("{pulls}/reviews"))?;
         let inline: Vec<InlineCommentRow> = self.api_list(&format!("{pulls}/comments"))?;
         let conversation: Vec<ConversationCommentRow> = self.api_list(&format!(
             "repos/{{owner}}/{{repo}}/issues/{}/comments",
             view.number
         ))?;
         let files: Vec<PullFileRow> = self.api_list(&format!("{pulls}/files"))?;
-        let decisions = rows_to_decisions(&reviews, bots);
-        let comments = rows_to_comments(&reviews, &inline, &conversation, bots)?;
-        Ok(Some(PullRequestReview {
+        Ok(Some(PullRequestActivity {
             head_committed_at: head_committed_at(&view.commits),
             mergeability: mergeability_of(&view.mergeable),
             behind_base,
-            checks: checks_of(&view.status_check_rollup),
-            check_runs: check_runs_of(&view.status_check_rollup),
             files: files.into_iter().map(|file| file.filename).collect(),
             labels: view.labels.into_iter().map(|label| label.name).collect(),
-            decisions,
-            comments,
+            checks: view.status_check_rollup.iter().map(row_to_check).collect(),
+            reviews: (reviews.iter())
+                .map(row_to_review)
+                .collect::<anyhow::Result<_>>()?,
+            comments: rows_to_comments(&inline, &conversation)?,
             pull_request,
         }))
     }
@@ -273,7 +265,7 @@ impl PullRequestRepository for GithubPullRequestRepository {
 const REVIEW_FIELDS: &str =
     "url,state,headRefOid,number,baseRefName,mergeable,labels,statusCheckRollup,commits";
 
-/// What a check that failed concludes.
+/// What GitHub says a check that failed concludes.
 const FAILED_CONCLUSIONS: [&str; 6] = [
     "FAILURE",
     "ERROR",
@@ -326,14 +318,6 @@ impl GithubPullRequestRepository {
             "gh api compare",
         )?;
         Ok(compare.behind_by)
-    }
-
-    /// Every review of the pull request at `pulls` but a pending one.
-    fn submitted_reviews(&self, pulls: &str) -> anyhow::Result<Vec<ReviewSummaryRow>> {
-        Ok((self.api_list(&format!("{pulls}/reviews"))?)
-            .into_iter()
-            .filter(|review: &ReviewSummaryRow| review.state != "PENDING")
-            .collect())
     }
 
     /// Runs `gh` in the repository; its output, or a failure naming the
@@ -437,16 +421,11 @@ struct UserRow {
 }
 
 impl UserRow {
-    /// GitHub says so, the login says so, or the project lists it.
-    fn is_bot(&self, bots: &[String]) -> bool {
-        self.kind == "Bot" || self.login.ends_with("[bot]") || bots.contains(&self.login)
-    }
-
-    /// The comment author this user is, a bot as `is_bot` says.
-    fn author(&self, bots: &[String]) -> CommentAuthor {
-        CommentAuthor {
+    /// The account this user is, a bot when GitHub's type says so.
+    fn account(&self) -> Account {
+        Account {
             login: self.login.clone(),
-            bot: self.is_bot(bots),
+            bot: self.kind == "Bot",
         }
     }
 }
@@ -504,77 +483,49 @@ fn parse<T: serde::de::DeserializeOwned>(json: &str, command: &str) -> anyhow::R
     serde_json::from_str(json).with_context(|| format!("could not parse the output of `{command}`"))
 }
 
-/// The approvals and change requests of `reviews`, oldest first; one not
-/// submitted yet decides nothing.
-fn rows_to_decisions(reviews: &[ReviewSummaryRow], bots: &[String]) -> Vec<ReviewDecision> {
-    let mut decisions: Vec<ReviewDecision> = (reviews.iter())
-        .filter_map(|review| {
-            let kind = match review.state.as_str() {
-                "APPROVED" => ReviewDecisionKind::Approved,
-                "CHANGES_REQUESTED" => ReviewDecisionKind::ChangesRequested,
-                _ => return None,
-            };
-            Some(ReviewDecision {
-                author: review.user.author(bots),
-                kind,
-                commit: review.commit_id.clone().unwrap_or_default(),
-                at: review.submitted_at?,
-            })
-        })
-        .collect();
-    decisions.sort_by_key(|decision| decision.at);
-    decisions
+/// A review as GitHub reports it, its id as its summary's comment id.
+fn row_to_review(row: &ReviewSummaryRow) -> anyhow::Result<SubmittedReview> {
+    Ok(SubmittedReview {
+        id: CommentId::new(format!("v{}", row.id))?,
+        author: row.user.account(),
+        state: match row.state.as_str() {
+            "APPROVED" => SubmittedReviewState::Approved,
+            "CHANGES_REQUESTED" => SubmittedReviewState::ChangesRequested,
+            "COMMENTED" => SubmittedReviewState::Commented,
+            _ => SubmittedReviewState::Other,
+        },
+        body: row.body.clone(),
+        commit: row.commit_id.clone(),
+        submitted_at: row.submitted_at,
+    })
 }
 
-/// Every comment of the pull request, oldest first: the summaries of the
-/// reviews that say something, then the inline and conversation comments.
+/// The inline comments, then the conversation ones, as GitHub lists them.
 fn rows_to_comments(
-    reviews: &[ReviewSummaryRow],
     inline: &[InlineCommentRow],
     conversation: &[ConversationCommentRow],
-    bots: &[String],
-) -> anyhow::Result<Vec<ReviewComment>> {
-    let summaries = (reviews.iter())
-        .filter(|review| {
-            review.state == "CHANGES_REQUESTED"
-                || (review.state == "COMMENTED" && !review.body.trim().is_empty())
-        })
-        .map(|review| {
-            observed(
-                format!("v{}", review.id),
-                review.user.author(bots),
-                None,
-                None,
-                &review.body,
-                review.submitted_at.unwrap_or_default(),
-            )
-        });
+) -> anyhow::Result<Vec<PostedComment>> {
     let inline = inline.iter().map(|comment| {
-        observed(
-            format!("r{}", comment.id),
-            comment.user.author(bots),
-            Some(comment.path.clone()),
-            comment.line.or(comment.original_line),
-            &comment.body,
-            comment.created_at,
-        )
+        Ok(PostedComment {
+            id: CommentId::new(format!("r{}", comment.id))?,
+            author: comment.user.account(),
+            path: Some(comment.path.clone()),
+            line: comment.line.or(comment.original_line),
+            body: comment.body.clone(),
+            created_at: comment.created_at,
+        })
     });
     let conversation = conversation.iter().map(|comment| {
-        observed(
-            format!("c{}", comment.id),
-            comment.user.author(bots),
-            None,
-            None,
-            &comment.body,
-            comment.created_at,
-        )
+        Ok(PostedComment {
+            id: CommentId::new(format!("c{}", comment.id))?,
+            author: comment.user.account(),
+            path: None,
+            line: None,
+            body: comment.body.clone(),
+            created_at: comment.created_at,
+        })
     });
-    let mut comments: Vec<ReviewComment> = summaries
-        .chain(inline)
-        .chain(conversation)
-        .collect::<anyhow::Result<_>>()?;
-    comments.sort_by_key(|comment| comment.created_at);
-    Ok(comments)
+    inline.chain(conversation).collect()
 }
 
 /// When the last commit of the pull request was made.
@@ -592,79 +543,43 @@ fn mergeability_of(mergeable: &str) -> Mergeability {
     }
 }
 
-/// A comment as GitHub has it: no outcome, round, nor factory mark yet.
-fn observed(
-    id: String,
-    author: CommentAuthor,
-    path: Option<String>,
-    line: Option<u32>,
-    body: &str,
-    created_at: DateTime<Utc>,
-) -> anyhow::Result<ReviewComment> {
-    Ok(ReviewComment {
-        id: CommentId::new(id)?,
-        author,
-        path,
-        line,
-        body: body.to_string(),
-        created_at,
-        from_factory: false,
-        round: None,
-        outcome: None,
-    })
-}
-
-/// Failed when any check failed, pending while any has not concluded, and
-/// passed otherwise, no checks at all included.
-fn checks_of(rows: &[CheckRow]) -> ChecksState {
-    let failed: Vec<String> = (rows.iter())
-        .filter(|row| {
-            let said = row.conclusion.as_deref().or(row.state.as_deref());
-            said.is_some_and(|said| FAILED_CONCLUSIONS.contains(&said))
-        })
-        .map(|row| row.name.clone().or(row.context.clone()).unwrap_or_default())
-        .collect();
-    let pending = rows.iter().any(|row| match (&row.status, &row.state) {
-        (Some(status), _) => status != "COMPLETED",
-        (None, Some(state)) => state == "PENDING" || state == "EXPECTED",
-        (None, None) => false,
-    });
-    match (failed.is_empty(), pending) {
-        (false, _) => ChecksState::Failed(failed),
-        (true, true) => ChecksState::Pending,
-        (true, false) => ChecksState::Passed,
+/// A check run (`name`, `status`, `conclusion`) or a commit status
+/// (`context`, `state`) in the factory's words: its name, or its context
+/// when it has none; whether it runs; what it concluded.
+fn row_to_check(row: &CheckRow) -> CheckRun {
+    CheckRun {
+        name: (row.name.as_deref())
+            .filter(|name| !name.is_empty())
+            .or(row.context.as_deref())
+            .unwrap_or_default()
+            .to_string(),
+        status: status_of(row),
+        conclusion: conclusion_of(row),
     }
 }
 
-/// Each check with its result, in the order GitHub lists them.
-fn check_runs_of(rows: &[CheckRow]) -> Vec<CiCheck> {
-    rows.iter()
-        .map(|row| CiCheck {
-            name: row
-                .name
-                .as_deref()
-                .filter(|name| !name.is_empty())
-                .or(row.context.as_deref())
-                .unwrap_or_default()
-                .to_string(),
-            result: result_of(row),
-        })
-        .collect()
+/// A check run's `status`, else a commit status's `state`: pending while
+/// `PENDING` or `EXPECTED`, completed once it says anything else.
+fn status_of(row: &CheckRow) -> Option<CheckStatus> {
+    match (row.status.as_deref(), row.state.as_deref()) {
+        (Some("COMPLETED"), _) => Some(CheckStatus::Completed),
+        (Some(_), _) => Some(CheckStatus::Pending),
+        (None, Some("PENDING" | "EXPECTED")) => Some(CheckStatus::Pending),
+        (None, Some(_)) => Some(CheckStatus::Completed),
+        (None, None) => None,
+    }
 }
 
-fn result_of(row: &CheckRow) -> CheckResult {
-    if row
-        .status
-        .as_deref()
-        .is_some_and(|status| status != "COMPLETED")
-    {
-        return CheckResult::Pending;
-    }
-    match row.conclusion.as_deref().or(row.state.as_deref()) {
-        Some("SUCCESS") => CheckResult::Passed,
-        Some("SKIPPED" | "NEUTRAL") => CheckResult::Skipped,
-        Some(said) if FAILED_CONCLUSIONS.contains(&said) => CheckResult::Failed,
-        _ => CheckResult::Pending,
+/// A check run's `conclusion`, else a commit status's `state`; none while
+/// pending or empty.
+fn conclusion_of(row: &CheckRow) -> Option<CheckConclusion> {
+    match row.conclusion.as_deref().or(row.state.as_deref())? {
+        "" | "PENDING" | "EXPECTED" => None,
+        "SUCCESS" => Some(CheckConclusion::Success),
+        "SKIPPED" => Some(CheckConclusion::Skipped),
+        "NEUTRAL" => Some(CheckConclusion::Neutral),
+        said if FAILED_CONCLUSIONS.contains(&said) => Some(CheckConclusion::Failure),
+        _ => Some(CheckConclusion::Unknown),
     }
 }
 
@@ -738,25 +653,22 @@ pub struct FakePullRequestRepository {
     /// The first merge method the repository allows.
     merge_method: Option<MergeMethod>,
     pull_requests: std::sync::Mutex<Vec<(TaskSlug, PullRequest)>>,
-    reviews: std::sync::Mutex<Vec<(TaskSlug, PullRequestReview)>>,
+    activities: std::sync::Mutex<Vec<(TaskSlug, PullRequestActivity)>>,
     merges: std::sync::Mutex<Vec<(PullRequest, MergeMethod)>>,
     labels: std::sync::Mutex<Vec<(PullRequest, RouteKind)>>,
     replies: std::sync::Mutex<Vec<(CommentId, String)>>,
     comments: std::sync::Mutex<Vec<String>>,
-    /// What every read after the first of a task's review finds instead.
-    later_reviews: std::sync::Mutex<Vec<(TaskSlug, PullRequestReview)>>,
-    review_reads: std::sync::atomic::AtomicUsize,
-    /// The bots each read of a review was asked with, in order.
-    review_bots: std::sync::Mutex<Vec<Vec<String>>>,
+    /// What every read after the first of a task's activity finds instead.
+    later_activities: std::sync::Mutex<Vec<(TaskSlug, PullRequestActivity)>>,
+    activity_reads: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(any(test, feature = "test-support"))]
 impl FakePullRequestRepository {
     pub fn empty() -> Self {
         Self {
-            later_reviews: std::sync::Mutex::new(vec![]),
-            review_reads: std::sync::atomic::AtomicUsize::new(0),
-            review_bots: std::sync::Mutex::new(vec![]),
+            later_activities: std::sync::Mutex::new(vec![]),
+            activity_reads: std::sync::atomic::AtomicUsize::new(0),
             unreachable: None,
             failing_lookup: None,
             failing_close: None,
@@ -764,7 +676,7 @@ impl FakePullRequestRepository {
             failing_reply: None,
             merge_method: Some(MergeMethod::Squash),
             pull_requests: std::sync::Mutex::new(vec![]),
-            reviews: std::sync::Mutex::new(vec![]),
+            activities: std::sync::Mutex::new(vec![]),
             merges: std::sync::Mutex::new(vec![]),
             labels: std::sync::Mutex::new(vec![]),
             replies: std::sync::Mutex::new(vec![]),
@@ -772,27 +684,37 @@ impl FakePullRequestRepository {
         }
     }
 
-    /// The task's pull request, and what a watch reads of it.
-    pub fn with_review(slug: &TaskSlug, review: PullRequestReview) -> Self {
+    /// The task's pull request, and what GitHub says about it.
+    pub fn with_activity(slug: &TaskSlug, activity: PullRequestActivity) -> Self {
         Self {
-            pull_requests: std::sync::Mutex::new(vec![(slug.clone(), review.pull_request.clone())]),
-            reviews: std::sync::Mutex::new(vec![(slug.clone(), review)]),
+            pull_requests: std::sync::Mutex::new(vec![(
+                slug.clone(),
+                activity.pull_request.clone(),
+            )]),
+            activities: std::sync::Mutex::new(vec![(slug.clone(), activity)]),
             ..Self::empty()
         }
     }
 
     /// What the next watches read of the task's pull request, as when
     /// someone acts on it on GitHub.
-    pub fn change_review(&self, slug: &TaskSlug, review: PullRequestReview) {
-        self.reviews.lock().unwrap().retain(|(of, _)| of != slug);
-        self.reviews.lock().unwrap().push((slug.clone(), review));
+    pub fn change_activity(&self, slug: &TaskSlug, activity: PullRequestActivity) {
+        self.activities.lock().unwrap().retain(|(of, _)| of != slug);
+        self.activities
+            .lock()
+            .unwrap()
+            .push((slug.clone(), activity));
     }
 
-    /// Every read of the task's review after the first finds `review`, as
-    /// when someone pushes while a watch is at work.
-    pub fn changing_after_the_first_read(self, slug: &TaskSlug, review: PullRequestReview) -> Self {
+    /// Every read of the task's activity after the first finds `activity`,
+    /// as when someone pushes while a watch is at work.
+    pub fn changing_after_the_first_read(
+        self,
+        slug: &TaskSlug,
+        activity: PullRequestActivity,
+    ) -> Self {
         Self {
-            later_reviews: std::sync::Mutex::new(vec![(slug.clone(), review)]),
+            later_activities: std::sync::Mutex::new(vec![(slug.clone(), activity)]),
             ..self
         }
     }
@@ -822,11 +744,6 @@ impl FakePullRequestRepository {
     }
 
     /// Every merge asked, in order.
-    /// The bots each read of a review was asked with, in order.
-    pub fn review_bots(&self) -> Vec<Vec<String>> {
-        self.review_bots.lock().unwrap().clone()
-    }
-
     pub fn merges(&self) -> Vec<(PullRequest, MergeMethod)> {
         self.merges.lock().unwrap().clone()
     }
@@ -922,31 +839,26 @@ impl PullRequestRepository for FakePullRequestRepository {
         Ok(())
     }
 
-    fn find_review(
-        &self,
-        slug: &TaskSlug,
-        bots: &[String],
-    ) -> anyhow::Result<Option<PullRequestReview>> {
+    fn find_activity(&self, slug: &TaskSlug) -> anyhow::Result<Option<PullRequestActivity>> {
         if let Some(problem) = &self.failing_lookup {
             bail!("{problem}");
         }
-        self.review_bots.lock().unwrap().push(bots.to_vec());
         let read = self
-            .review_reads
+            .activity_reads
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let later = self.later_reviews.lock().unwrap();
-        if let Some((_, review)) = later.iter().find(|(owner, _)| owner == slug)
+        let later = self.later_activities.lock().unwrap();
+        if let Some((_, activity)) = later.iter().find(|(owner, _)| owner == slug)
             && read > 0
         {
-            return Ok(Some(review.clone()));
+            return Ok(Some(activity.clone()));
         }
         Ok(self
-            .reviews
+            .activities
             .lock()
             .unwrap()
             .iter()
             .find(|(owner, _)| owner == slug)
-            .map(|(_, review)| review.clone()))
+            .map(|(_, activity)| activity.clone()))
     }
 
     fn find_merge_methods(&self) -> anyhow::Result<Vec<MergeMethod>> {
@@ -998,6 +910,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+    use crate::domain::review_comment::comment_author::CommentAuthor;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::test_support::slug;
 
@@ -1183,20 +1096,15 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
     }
 
     #[test]
-    fn it_should_read_the_review_of_a_pull_request() {
+    fn it_should_read_the_activity_of_a_pull_request() {
         let dir = TestFactoryDir::new();
         let repository = repository(&dir, REVIEWED);
 
-        let review = repository.find_review(&slug(), &["coderabbit".to_string()]);
+        let activity = repository.find_activity(&slug());
 
-        let at = |time: &str| DateTime::parse_from_rfc3339(time).unwrap().to_utc();
-        let alice = CommentAuthor {
-            login: "alice".to_string(),
-            bot: false,
-        };
         assert_eq!(
-            review.map_err(|problem| problem.to_string()),
-            Ok(Some(PullRequestReview {
+            activity.map_err(|problem| problem.to_string()),
+            Ok(Some(PullRequestActivity {
                 pull_request: PullRequest {
                     url: "https://example.test/pr/1".to_string(),
                     state: PullRequestState::Open,
@@ -1205,63 +1113,55 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
                 head_committed_at: at("2026-12-01T10:00:00Z"),
                 mergeability: Mergeability::Mergeable,
                 behind_base: 2,
-                checks: ChecksState::Passed,
-                check_runs: vec![CiCheck {
-                    name: "test".to_string(),
-                    result: CheckResult::Passed,
-                }],
                 files: vec!["src/todo.rs".to_string()],
                 labels: vec!["route:auto".to_string()],
-                decisions: vec![
-                    ReviewDecision {
-                        author: alice.clone(),
-                        kind: ReviewDecisionKind::ChangesRequested,
-                        commit: "1a".to_string(),
-                        at: at("2026-12-01T11:00:00Z"),
+                checks: vec![CheckRun {
+                    name: "test".to_string(),
+                    status: Some(CheckStatus::Completed),
+                    conclusion: Some(CheckConclusion::Success),
+                }],
+                reviews: vec![
+                    SubmittedReview {
+                        id: CommentId::new("v30").unwrap(),
+                        author: user("alice"),
+                        state: SubmittedReviewState::Approved,
+                        body: String::new(),
+                        commit: Some("3f2a1c0d".to_string()),
+                        submitted_at: Some(at("2026-12-01T12:00:00Z")),
                     },
-                    ReviewDecision {
-                        author: alice.clone(),
-                        kind: ReviewDecisionKind::Approved,
-                        commit: "3f2a1c0d".to_string(),
-                        at: at("2026-12-01T12:00:00Z"),
+                    SubmittedReview {
+                        id: CommentId::new("v31").unwrap(),
+                        author: user("alice"),
+                        state: SubmittedReviewState::ChangesRequested,
+                        body: "split this up".to_string(),
+                        commit: Some("1a".to_string()),
+                        submitted_at: Some(at("2026-12-01T11:00:00Z")),
+                    },
+                    SubmittedReview {
+                        id: CommentId::new("v32").unwrap(),
+                        author: user("bob"),
+                        state: SubmittedReviewState::Commented,
+                        body: String::new(),
+                        commit: Some("3f2a1c0d".to_string()),
+                        submitted_at: Some(at("2026-12-01T11:10:00Z")),
                     },
                 ],
                 comments: vec![
-                    ReviewComment {
-                        id: CommentId::new("v31").unwrap(),
-                        author: alice.clone(),
-                        path: None,
-                        line: None,
-                        body: "split this up".to_string(),
-                        created_at: at("2026-12-01T11:00:00Z"),
-                        from_factory: false,
-                        round: None,
-                        outcome: None,
-                    },
-                    ReviewComment {
+                    PostedComment {
                         id: CommentId::new("r12").unwrap(),
-                        author: alice.clone(),
+                        author: user("alice"),
                         path: Some("src/todo.rs".to_string()),
                         line: Some(42),
                         body: "rename this".to_string(),
                         created_at: at("2026-12-01T11:30:00Z"),
-                        from_factory: false,
-                        round: None,
-                        outcome: None,
                     },
-                    ReviewComment {
+                    PostedComment {
                         id: CommentId::new("c7").unwrap(),
-                        author: CommentAuthor {
-                            login: "coderabbit".to_string(),
-                            bot: true,
-                        },
+                        author: user("coderabbit"),
                         path: None,
                         line: None,
                         body: "LGTM".to_string(),
                         created_at: at("2026-12-01T11:45:00Z"),
-                        from_factory: false,
-                        round: None,
-                        outcome: None,
                     },
                 ],
             }))
@@ -1269,94 +1169,65 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
     }
 
     #[test]
-    fn it_should_read_each_check_with_its_result() {
+    fn it_should_read_each_check_as_github_reports_it() {
         let rows = serde_json::from_str::<Vec<CheckRow>>(
             r#"[{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},
                 {"name":"test","status":"COMPLETED","conclusion":"FAILURE"},
                 {"name":"e2e","status":"IN_PROGRESS","conclusion":""},
+                {"name":"build","status":"QUEUED"},
                 {"name":"docs","status":"COMPLETED","conclusion":"SKIPPED"},
                 {"name":"fmt","status":"COMPLETED","conclusion":"NEUTRAL"},
+                {"name":"old","status":"COMPLETED","conclusion":"STALE"},
+                {"name":"slow","status":"COMPLETED","conclusion":"TIMED_OUT"},
+                {"name":"","context":"ci/unnamed","status":"COMPLETED","conclusion":"CANCELLED"},
+                {"name":"silent"},
                 {"context":"ci/legacy","state":"SUCCESS"},
-                {"context":"ci/slow","state":"PENDING"}]"#,
+                {"context":"ci/slow","state":"PENDING"},
+                {"context":"ci/later","state":"EXPECTED"},
+                {"context":"deploy","state":"ERROR"}]"#,
         )
         .unwrap();
 
-        let checks: Vec<(String, CheckResult)> = check_runs_of(&rows)
-            .into_iter()
-            .map(|check| (check.name, check.result))
-            .collect();
+        let checks: Vec<CheckRun> = rows.iter().map(row_to_check).collect();
 
+        let check = |name: &str, status: Option<CheckStatus>, conclusion| CheckRun {
+            name: name.to_string(),
+            status,
+            conclusion,
+        };
+        let completed = Some(CheckStatus::Completed);
+        let pending = Some(CheckStatus::Pending);
         assert_eq!(
             checks,
-            [
-                ("lint", CheckResult::Passed),
-                ("test", CheckResult::Failed),
-                ("e2e", CheckResult::Pending),
-                ("docs", CheckResult::Skipped),
-                ("fmt", CheckResult::Skipped),
-                ("ci/legacy", CheckResult::Passed),
-                ("ci/slow", CheckResult::Pending),
-            ]
-            .map(|(name, result)| (name.to_string(), result))
-        );
-    }
-
-    #[test]
-    fn it_should_read_checks_as_failed_pending_or_passed() {
-        let rows = |json: &str| serde_json::from_str::<Vec<CheckRow>>(json).unwrap();
-
-        let checks = [
-            r#"[{"name":"lint","status":"COMPLETED","conclusion":"FAILURE"},
-                {"name":"test","status":"IN_PROGRESS","conclusion":""}]"#,
-            r#"[{"name":"test","status":"QUEUED","conclusion":""},
-                {"context":"ci/legacy","state":"SUCCESS"}]"#,
-            r#"[{"context":"ci/legacy","state":"PENDING"}]"#,
-            r#"[{"name":"test","status":"COMPLETED","conclusion":"SUCCESS"},
-                {"name":"docs","status":"COMPLETED","conclusion":"SKIPPED"}]"#,
-            "[]",
-            r#"[{"context":"deploy","state":"ERROR"},
-                {"name":"e2e","status":"COMPLETED","conclusion":"TIMED_OUT"}]"#,
-        ]
-        .map(|json| checks_of(&rows(json)));
-
-        assert_eq!(
-            checks,
-            [
-                ChecksState::Failed(vec!["lint".to_string()]),
-                ChecksState::Pending,
-                ChecksState::Pending,
-                ChecksState::Passed,
-                ChecksState::Passed,
-                ChecksState::Failed(vec!["deploy".to_string(), "e2e".to_string()]),
+            vec![
+                check("lint", completed, Some(CheckConclusion::Success)),
+                check("test", completed, Some(CheckConclusion::Failure)),
+                check("e2e", pending, None),
+                check("build", pending, None),
+                check("docs", completed, Some(CheckConclusion::Skipped)),
+                check("fmt", completed, Some(CheckConclusion::Neutral)),
+                check("old", completed, Some(CheckConclusion::Unknown)),
+                check("slow", completed, Some(CheckConclusion::Failure)),
+                check("ci/unnamed", completed, Some(CheckConclusion::Failure)),
+                check("silent", None, None),
+                check("ci/legacy", completed, Some(CheckConclusion::Success)),
+                check("ci/slow", pending, None),
+                check("ci/later", pending, None),
+                check("deploy", completed, Some(CheckConclusion::Failure)),
             ]
         );
     }
 
     #[test]
-    fn it_should_read_a_conflicting_pull_request_with_every_review_that_says_something() {
+    fn it_should_read_a_conflicting_pull_request_with_every_review() {
         let dir = TestFactoryDir::new();
         let repository = repository(&dir, CONFLICTING);
 
-        let review = repository.find_review(&slug(), &[]);
+        let activity = repository.find_activity(&slug());
 
-        let at = |time: &str| DateTime::parse_from_rfc3339(time).unwrap().to_utc();
-        let summary = |id: &str, login: &str, body: &str, time: &str| ReviewComment {
-            id: CommentId::new(id).unwrap(),
-            author: CommentAuthor {
-                login: login.to_string(),
-                bot: false,
-            },
-            path: None,
-            line: None,
-            body: body.to_string(),
-            created_at: at(time),
-            from_factory: false,
-            round: None,
-            outcome: None,
-        };
         assert_eq!(
-            review.map_err(|problem| problem.to_string()),
-            Ok(Some(PullRequestReview {
+            activity.map_err(|problem| problem.to_string()),
+            Ok(Some(PullRequestActivity {
                 pull_request: PullRequest {
                     url: "https://example.test/pr/7".to_string(),
                     state: PullRequestState::Open,
@@ -1365,73 +1236,77 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
                 head_committed_at: at("2026-12-01T10:00:00Z"),
                 mergeability: Mergeability::Conflicting,
                 behind_base: 0,
-                checks: ChecksState::Passed,
-                check_runs: vec![],
                 files: vec![],
                 labels: vec![],
-                decisions: vec![ReviewDecision {
-                    author: CommentAuthor {
-                        login: "alice".to_string(),
-                        bot: false,
+                checks: vec![],
+                reviews: vec![
+                    SubmittedReview {
+                        id: CommentId::new("v40").unwrap(),
+                        author: user("bob"),
+                        state: SubmittedReviewState::Commented,
+                        body: "nit: naming".to_string(),
+                        commit: Some("3f2a1c0d".to_string()),
+                        submitted_at: Some(at("2026-12-01T11:00:00Z")),
                     },
-                    kind: ReviewDecisionKind::ChangesRequested,
-                    commit: "3f2a1c0d".to_string(),
-                    at: at("2026-12-01T12:00:00Z"),
-                }],
-                comments: vec![
-                    summary("v40", "bob", "nit: naming", "2026-12-01T11:00:00Z"),
-                    summary("v41", "alice", "", "2026-12-01T12:00:00Z"),
+                    SubmittedReview {
+                        id: CommentId::new("v41").unwrap(),
+                        author: user("alice"),
+                        state: SubmittedReviewState::ChangesRequested,
+                        body: String::new(),
+                        commit: Some("3f2a1c0d".to_string()),
+                        submitted_at: Some(at("2026-12-01T12:00:00Z")),
+                    },
                 ],
+                comments: vec![],
             }))
         );
     }
 
     #[test]
-    fn it_should_read_review_decisions_and_no_approving_summary() {
+    fn it_should_read_every_review_state_a_pending_review_included() {
         let dir = TestFactoryDir::new();
         let repository = repository(&dir, DECIDED);
 
-        let review = repository
-            .find_review(&slug(), &[])
+        let activity = repository
+            .find_activity(&slug())
             .unwrap()
-            .expect("a review");
+            .expect("an activity");
 
-        let decisions: Vec<_> = review
-            .decisions
-            .iter()
-            .map(|decision| (decision.author.login.as_str(), decision.kind))
+        let reviews: Vec<_> = (activity.reviews.iter())
+            .map(|review| (review.id.to_string(), review.state, review.submitted_at))
             .collect();
-        let summaries: Vec<_> = review
-            .comments
-            .iter()
-            .map(|comment| (comment.id.to_string(), comment.body.clone()))
-            .collect();
+        let submitted = |time: &str| Some(at(time));
         assert_eq!(
-            (decisions, summaries),
-            (
-                vec![
-                    ("alice", ReviewDecisionKind::Approved),
-                    ("bob", ReviewDecisionKind::ChangesRequested),
-                ],
-                vec![
-                    ("v52".to_string(), "split this up".to_string()),
-                    ("v53".to_string(), "nit".to_string()),
-                ],
-            )
+            reviews,
+            vec![
+                (
+                    "v51".to_string(),
+                    SubmittedReviewState::Approved,
+                    submitted("2026-12-01T11:00:00Z")
+                ),
+                (
+                    "v52".to_string(),
+                    SubmittedReviewState::ChangesRequested,
+                    submitted("2026-12-01T12:00:00Z")
+                ),
+                (
+                    "v53".to_string(),
+                    SubmittedReviewState::Commented,
+                    submitted("2026-12-01T12:10:00Z")
+                ),
+                (
+                    "v54".to_string(),
+                    SubmittedReviewState::Commented,
+                    submitted("2026-12-01T12:20:00Z")
+                ),
+                (
+                    "v55".to_string(),
+                    SubmittedReviewState::Other,
+                    submitted("2026-12-01T12:30:00Z")
+                ),
+                ("v56".to_string(), SubmittedReviewState::Other, None),
+            ]
         );
-    }
-
-    #[test]
-    fn it_should_read_a_commit_status_as_pending_only_while_pending_or_expected() {
-        let rows = |json: &str| serde_json::from_str::<Vec<CheckRow>>(json).unwrap();
-
-        let checks = [
-            r#"[{"context":"ci/legacy","state":"EXPECTED"}]"#,
-            r#"[{"context":"ci/legacy","state":"SUCCESS"}]"#,
-        ]
-        .map(|json| checks_of(&rows(json)));
-
-        assert_eq!(checks, [ChecksState::Pending, ChecksState::Passed]);
     }
 
     #[test]
@@ -1461,22 +1336,25 @@ echo '{"url":"https://example.test/pr/1","state":"OPEN","headRefOid":"3f2a1c0d"}
     }
 
     #[test]
-    fn it_should_read_bots_from_their_github_type_login_and_the_configured_list() {
-        let user = |login: &str, kind: &str| UserRow {
+    fn it_should_read_an_account_as_a_bot_only_if_github_types_it_so() {
+        let row = |login: &str, kind: &str| UserRow {
             login: login.to_string(),
             kind: kind.to_string(),
         };
-        let bots = ["coderabbit".to_string()];
 
-        let read = [
-            user("coderabbit", "User"),
-            user("dependabot[bot]", "User"),
-            user("renovate", "Bot"),
-            user("alice", "User"),
-        ]
-        .map(|user| user.is_bot(&bots));
+        let read =
+            [row("renovate", "Bot"), row("dependabot[bot]", "User")].map(|row| row.account());
 
-        assert_eq!(read, [true, true, true, false]);
+        assert_eq!(
+            read,
+            [
+                Account {
+                    login: "renovate".to_string(),
+                    bot: true,
+                },
+                user("dependabot[bot]"),
+            ]
+        );
     }
 
     #[test]
@@ -1744,6 +1622,18 @@ esac"#;
             from_factory: false,
             round: None,
             outcome: None,
+        }
+    }
+
+    fn at(time: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(time).unwrap().to_utc()
+    }
+
+    /// A person's account.
+    fn user(login: &str) -> Account {
+        Account {
+            login: login.to_string(),
+            bot: false,
         }
     }
 

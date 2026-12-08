@@ -13,7 +13,7 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        SLUG, client_over, ports, slug, some_review, task_in, task_repository,
+        SLUG, client_over, ports, slug, some_activity, task_in, task_repository,
     };
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
@@ -24,9 +24,9 @@ mod tests {
     fn it_should_approve_a_task_in_review() {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[task_in(Phase::Review)]);
-        let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
             &slug(),
-            some_review(),
+            some_activity(),
         ));
         let client = client_over(
             &dir,
