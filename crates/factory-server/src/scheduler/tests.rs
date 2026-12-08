@@ -1550,7 +1550,7 @@ fn it_should_stop_the_session_of_a_task_it_halts() {
 
     assert_eq!(at_work, None);
     assert!(idle_again);
-    assert!(host.stops_session(&agents.sessions()[0].log));
+    assert!(host.stops_session(&agents.sessions()[0].log.path));
     assert_eq!(
         status,
         Ok(SchedulerView {
@@ -1707,7 +1707,7 @@ fn it_should_not_start_again_a_task_whose_cancel_was_refused() {
     assert_eq!(
         stopped,
         Some(SessionAtWork {
-            log: agents.sessions()[0].log.clone()
+            log: agents.sessions()[0].log.path.clone()
         })
     );
     assert_eq!(
@@ -2847,11 +2847,11 @@ fn waits_for_the_usage_limit(scheduler: &Scheduler) -> bool {
 fn prints(lines: &[&str], then: AgentScript) -> AgentScript {
     let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
     Box::new(move |session| {
-        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
         let mut log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&session.log)
+            .open(&session.log.path)
             .unwrap();
         std::io::Write::write_all(&mut log, text.as_bytes()).unwrap();
         then(session)

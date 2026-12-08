@@ -1930,12 +1930,12 @@ fn it_should_follow_the_last_lines_of_a_session_at_work() {
     let hold = Hold::new();
     let asks = asks_a_human(&tasks);
     let writes_the_rest = hold.then(Box::new(move |session: &AgentSession| {
-        std::fs::write(&session.log, "one\ntwo\nthree\nfour\n").unwrap();
+        std::fs::write(&session.log.path, "one\ntwo\nthree\nfour\n").unwrap();
         asks(session)
     }));
     let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
-        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
-        std::fs::write(&session.log, "one\ntwo\nthree\n").unwrap();
+        std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+        std::fs::write(&session.log.path, "one\ntwo\nthree\n").unwrap();
         writes_the_rest(session)
     })]));
     let server = serve(api(
@@ -2005,12 +2005,12 @@ fn it_should_follow_only_new_lines_with_a_tail_of_zero() {
     let hold = Hold::new();
     let asks = asks_a_human(&tasks);
     let writes_the_rest = hold.then(Box::new(move |session: &AgentSession| {
-        std::fs::write(&session.log, "one\ntwo\nthree\n").unwrap();
+        std::fs::write(&session.log.path, "one\ntwo\nthree\n").unwrap();
         asks(session)
     }));
     let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
-        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
-        std::fs::write(&session.log, "one\ntwo\n").unwrap();
+        std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+        std::fs::write(&session.log.path, "one\ntwo\n").unwrap();
         writes_the_rest(session)
     })]));
     let server = serve(api(
@@ -2056,8 +2056,8 @@ fn it_should_carry_the_log_of_the_session_at_work_in_task_views() {
     let hold = Hold::new();
     let agents = Arc::new(InMemoryAgentRunner::with(vec![hold.then(Box::new(
         |session: &AgentSession| {
-            std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
-            std::fs::write(&session.log, "one\n").unwrap();
+            std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+            std::fs::write(&session.log.path, "one\n").unwrap();
             AgentExit::Completed
         },
     ))]));
@@ -2081,12 +2081,7 @@ fn it_should_carry_the_log_of_the_session_at_work_in_task_views() {
     let board = get::<ProjectBoardListView>(&server, "/tasks", &[]);
     hold.release(1);
 
-    let named = agents.sessions()[0]
-        .log
-        .file_name()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
+    let named = agents.sessions()[0].log.name.clone();
     assert_eq!(
         (
             status.1.current_log,
@@ -2372,7 +2367,7 @@ fn it_should_stop_the_agent_at_work_on_a_task_it_cancels() {
     );
 
     assert_eq!((response.0, response.1.phase.as_str()), (200, "cancelled"));
-    assert!(host.stops_session(&agents.sessions()[0].log));
+    assert!(host.stops_session(&agents.sessions()[0].log.path));
     assert!(server.scheduler().wait_idle(LONG));
     let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
     assert_eq!(
@@ -2430,7 +2425,7 @@ fn it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused() {
         response,
         (409, ApiError::new(ErrorCode::WorkWouldBeLost, refusal))
     );
-    assert!(host.stops_session(&agents.sessions()[0].log));
+    assert!(host.stops_session(&agents.sessions()[0].log.path));
     assert!(server.scheduler().wait_idle(LONG));
     server.scheduler().schedule();
     assert!(server.scheduler().wait_idle(LONG));
@@ -3080,12 +3075,12 @@ fn it_should_follow_the_log_of_a_session_at_work() {
     let hold = Hold::new();
     let asks = asks_a_human(&tasks);
     let writes_the_rest = hold.then(Box::new(move |session: &AgentSession| {
-        std::fs::write(&session.log, "one\ntwo").unwrap();
+        std::fs::write(&session.log.path, "one\ntwo").unwrap();
         asks(session)
     }));
     let agents = Arc::new(InMemoryAgentRunner::with(vec![Box::new(move |session| {
-        std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
-        std::fs::write(&session.log, "one\n").unwrap();
+        std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+        std::fs::write(&session.log.path, "one\n").unwrap();
         writes_the_rest(session)
     })]));
     let server = serve(api(

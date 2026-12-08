@@ -269,8 +269,8 @@ pub(super) fn ends(exit: AgentExit) -> AgentScript {
 
 /// What every agent leaves, as the real one does.
 pub(super) fn writes_its_log(session: &AgentSession) {
-    std::fs::create_dir_all(session.log.parent().unwrap()).unwrap();
-    std::fs::write(&session.log, "{}\n").unwrap();
+    std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+    std::fs::write(&session.log.path, "{}\n").unwrap();
 }
 
 /// Every entry of a timeline.
@@ -437,7 +437,7 @@ pub(super) fn started(agents: &InMemoryAgentRunner) -> Vec<Started> {
                 session.task_dir,
                 session.allowed_tools,
                 session.timeout,
-                session.log,
+                session.log.path,
             )
         })
         .collect()

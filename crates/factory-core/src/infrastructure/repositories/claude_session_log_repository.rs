@@ -1,5 +1,3 @@
-use std::path::{Path, PathBuf};
-
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
@@ -8,6 +6,7 @@ use crate::domain::agent::usage_window::UsageWindow;
 use crate::domain::agent::window_status::WindowStatus;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::session_log::SessionLog;
+use crate::domain::task_log::session_log_location::SessionLogLocation;
 use crate::domain::task_log::session_start::SessionStart;
 use crate::domain::task_log::session_usage::SessionUsage;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -22,7 +21,7 @@ const MICROS_PER_DOLLAR: f64 = 1_000_000.0;
 /// What a task's agent sessions printed, one log per session.
 pub trait SessionLogRepository: Send + Sync {
     /// Where a new session's log goes, `stem` naming it.
-    fn locate(&self, slug: &TaskSlug, stem: &str) -> PathBuf;
+    fn locate(&self, slug: &TaskSlug, stem: &str) -> anyhow::Result<SessionLogLocation>;
     /// The sessions whose logs are in the task's agent logs, by the names
     /// of their logs only, with no usage; a file named like no session's
     /// log is not one.
@@ -36,6 +35,10 @@ pub trait SessionLogRepository: Send + Sync {
     /// What the session whose log is named `log` used, as the log says;
     /// None if it says nothing. Fails if the log cannot be read.
     fn find_usage(&self, slug: &TaskSlug, log: &str) -> anyhow::Result<Option<SessionUsage>>;
+    /// Claude's usage windows as the session whose log is named `log`
+    /// last said them; None if it says nothing. Fails if the log cannot be
+    /// read.
+    fn find_claude_usage(&self, slug: &TaskSlug, log: &str) -> anyhow::Result<Option<ClaudeUsage>>;
 }
 
 /// Reads the logs Claude Code writes as `logs/agents/<name>.jsonl`, one
@@ -53,8 +56,13 @@ impl ClaudeSessionLogRepository {
 impl SessionLogRepository for ClaudeSessionLogRepository {
     /// `<stem>.jsonl` in the task's agent logs, or `<stem>-<n>.jsonl` for
     /// the lowest free `n` from 2, so no two sessions share a log.
-    fn locate(&self, slug: &TaskSlug, stem: &str) -> PathBuf {
-        self.paths.session_log(slug, stem)
+    fn locate(&self, slug: &TaskSlug, stem: &str) -> anyhow::Result<SessionLogLocation> {
+        let path = self.paths.session_log(slug, stem);
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Ok(SessionLogLocation { name, path })
     }
 
     fn list(&self, slug: &TaskSlug) -> anyhow::Result<Vec<SessionStart>> {
@@ -81,13 +89,13 @@ impl SessionLogRepository for ClaudeSessionLogRepository {
         let tail = text_files::tail(&path, USAGE_TAIL_BYTES)?;
         Ok(session_usage(&tail))
     }
-}
 
-/// Claude's usage windows as the log at `log` last said them. Fails if the
-/// log cannot be read.
-pub fn find_claude_usage(log: &Path) -> anyhow::Result<Option<ClaudeUsage>> {
-    let tail = text_files::tail(log, USAGE_TAIL_BYTES)?;
-    Ok(claude_usage(&tail))
+    /// From the log's last rate limit event.
+    fn find_claude_usage(&self, slug: &TaskSlug, log: &str) -> anyhow::Result<Option<ClaudeUsage>> {
+        let path = self.paths.agent_logs_dir(slug).join(log);
+        let tail = text_files::tail(&path, USAGE_TAIL_BYTES)?;
+        Ok(claude_usage(&tail))
+    }
 }
 
 /// From the last line of `tail` that is a JSON object with `type`

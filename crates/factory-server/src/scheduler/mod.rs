@@ -39,6 +39,7 @@ use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::domain::task_log::session_log_location::SessionLogLocation;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::Clock;
 use factory_core::views::project_board_view::ProjectBoardListView;
@@ -128,8 +129,8 @@ impl Scheduler {
     /// if the tasks cannot be read.
     pub fn status(&self) -> Result<SchedulerView, ApiError> {
         let queue = self.queue()?;
-        let logs: Vec<PathBuf> = (self.state().runs.iter())
-            .filter_map(|run| run.log.clone())
+        let logs: Vec<(TaskKey, SessionLogLocation)> = (self.state().runs.iter())
+            .filter_map(|run| run.log.clone().map(|log| (run.key.clone(), log)))
             .collect();
         self.note_claude_usage(&logs);
         let claude_usage = self.claude_usage();
@@ -310,7 +311,7 @@ impl Scheduler {
             .runs
             .iter()
             .find(|run| run.key == *key)
-            .and_then(|run| run.log.clone())
+            .and_then(|run| run.log.as_ref().map(|log| log.path.clone()))
     }
 
     /// Readies a task for its cancel: no run starts for it until the

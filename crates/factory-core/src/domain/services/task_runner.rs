@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,6 +22,7 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::stall_exit::StallExit;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_log_location::SessionLogLocation;
 use crate::domain::task_log::session_start::LOG_TIMESTAMP;
 use crate::domain::task_log::session_usage::SessionUsage;
 use crate::domain::task_log::task_log_entry::TaskLogEntry;
@@ -209,7 +210,7 @@ impl TaskRunner {
             phase,
             exit: Some(exit),
             task: self.settle(&started, exit, &session.log)?,
-            log: Some(session.log),
+            log: Some(session.log.path),
         }))
     }
 
@@ -260,7 +261,7 @@ impl TaskRunner {
             task_dir: self.layout.task_dir(&task.slug),
             prompt: self.instructions.find(&task.slug)?,
             timeout: minutes(settings.timeout_minutes),
-            log: self.log_for(task),
+            log: self.log_for(task)?,
             mcp_servers: self.mcp_definitions(
                 settings.mcp_servers.as_deref(),
                 &mcp_servers_table(&config, task.phase),
@@ -294,10 +295,11 @@ impl TaskRunner {
             .map(Some)
     }
 
-    fn log_for(&self, task: &Task) -> PathBuf {
+    fn log_for(&self, task: &Task) -> Result<SessionLogLocation, TaskError> {
         let at = self.clock.now().format(LOG_TIMESTAMP);
-        self.session_logs
-            .locate(&task.slug, &format!("{at}-{}", task.phase))
+        Ok(self
+            .session_logs
+            .locate(&task.slug, &format!("{at}-{}", task.phase))?)
     }
 
     /// Records that an agent starts, unless the observer says not to go
@@ -323,7 +325,7 @@ impl TaskRunner {
     fn log_session_end(
         &self,
         started: &Task,
-        log: &Path,
+        log: &SessionLogLocation,
         exit: AgentExit,
         started_at: DateTime<Utc>,
     ) -> Result<u64, TaskError> {
@@ -333,10 +335,7 @@ impl TaskRunner {
             at: now,
             phase: started.phase,
             event: TaskLogEvent::SessionEnded {
-                log: log
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
+                log: log.name.clone(),
                 ended: exit.to_string(),
                 seconds,
             },
@@ -348,7 +347,12 @@ impl TaskRunner {
     /// Under the task's lock, adds the ended session to the task's usage:
     /// its log's result cost (none, no log or an unreadable one = 0) and
     /// `seconds`, in `started.phase`.
-    fn record_usage(&self, started: &Task, log: &Path, seconds: u64) -> Result<(), TaskError> {
+    fn record_usage(
+        &self,
+        started: &Task,
+        log: &SessionLogLocation,
+        seconds: u64,
+    ) -> Result<(), TaskError> {
         let _lock = self.locks.acquire(&started.slug)?;
         let task = self.finder.find(&started.slug)?;
         // An agent that left no log, or one that cannot be read, cost
@@ -364,7 +368,12 @@ impl TaskRunner {
     /// what it reported: how its session ended matters when it left nothing.
     /// A session cut short by the usage limit is no stall: nothing is
     /// counted against the task.
-    fn settle(&self, started: &Task, exit: AgentExit, log: &Path) -> Result<Task, TaskError> {
+    fn settle(
+        &self,
+        started: &Task,
+        exit: AgentExit,
+        log: &SessionLogLocation,
+    ) -> Result<Task, TaskError> {
         let slug = &started.slug;
         let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
@@ -383,15 +392,19 @@ impl TaskRunner {
 
     /// What the session whose log is `log` used; none if it says nothing
     /// or cannot be read.
-    fn session_usage(&self, slug: &TaskSlug, log: &Path) -> Option<SessionUsage> {
-        let name = log.file_name()?.to_string_lossy();
-        self.session_logs.find_usage(slug, &name).ok().flatten()
+    fn session_usage(&self, slug: &TaskSlug, log: &SessionLogLocation) -> Option<SessionUsage> {
+        self.session_logs.find_usage(slug, &log.name).ok().flatten()
     }
 
-    fn stall(&self, task: Task, exit: AgentExit, log: &Path) -> Result<Task, TaskError> {
+    fn stall(
+        &self,
+        task: Task,
+        exit: AgentExit,
+        log: &SessionLogLocation,
+    ) -> Result<Task, TaskError> {
         let reason = format!(
             "{exit} without reporting an outcome; its log is {}",
-            log.display()
+            log.path.display()
         );
         let stalled = task.stall(reason, StallExit::from(exit), self.clock.now());
         self.tasks.save(&stalled)?;

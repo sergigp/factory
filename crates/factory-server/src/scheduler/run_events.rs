@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::path::Path;
+
 use std::sync::mpsc::Sender;
 
 use factory_core::api::error::ApiError;
@@ -10,6 +10,7 @@ use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::domain::task::waiting_for::WaitingFor;
+use factory_core::domain::task_log::session_log_location::SessionLogLocation;
 
 use super::{Scheduler, TaskKey};
 use crate::events::EventKind;
@@ -95,8 +96,8 @@ impl RunObserver for RunEvents<'_> {
     }
 
     /// Starting an agent is recorded on the task, so the task changed.
-    fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, log: &Path) {
-        self.scheduler.session_started(self.key, log.to_path_buf());
+    fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, log: &SessionLogLocation) {
+        self.scheduler.session_started(self.key, log.clone());
         self.publish(EventKind::Changed);
         self.publish(EventKind::AgentStarted);
     }

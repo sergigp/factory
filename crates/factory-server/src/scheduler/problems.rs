@@ -54,8 +54,7 @@ impl Scheduler {
             .iter()
             .find(|run| run.key == key(project, &task.slug))
             .and_then(|run| run.log.as_ref())
-            .and_then(|log| log.file_name())
-            .map(|name| name.to_string_lossy().into_owned());
+            .map(|log| log.name.clone());
         drop(state);
         TaskView {
             problem,
