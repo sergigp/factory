@@ -12,8 +12,8 @@ pub struct AdvanceView {
     pub to: String,
     pub moved: bool,
     pub blocked: Option<String>,
-    /// Who makes the next move now: human, reviewer, agent, factory or
-    /// nobody.
+    /// Who makes the next move now: a `WaitingFor` on the wire (human,
+    /// agent, pull-request or nobody).
     pub waits_on: String,
     pub checks: Vec<GateCheckView>,
     /// The commands that are legal now, for whoever makes the next move.

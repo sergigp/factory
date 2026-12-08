@@ -34,4 +34,5 @@ pub mod task_slug;
 pub mod task_summary;
 pub mod task_title;
 pub mod task_usage;
+pub mod waiting_for;
 pub mod waiting_on;

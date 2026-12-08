@@ -25,6 +25,7 @@ use super::task_number::TaskNumber;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use super::task_usage::TaskUsage;
+use super::waiting_for::WaitingFor;
 use super::waiting_on::WaitingOn;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::pull_request::merge_method::MergeMethod;
@@ -542,7 +543,7 @@ impl Task {
 
     /// Whether the next move is the factory's watch of the pull request.
     pub fn waits_on_pull_request(&self) -> bool {
-        self.waits_on() == "pull-request"
+        self.waits_on() == WaitingFor::PullRequest
     }
 
     /// Ok when a run has something to do: an agent's work, or a pull
@@ -595,19 +596,19 @@ impl Task {
     /// Who makes the next move: a human answering or deciding, an agent
     /// doing the phase's work, the factory watching the pull request, or
     /// nobody once the task is over.
-    pub fn waits_on(&self) -> &'static str {
+    pub fn waits_on(&self) -> WaitingFor {
         match self.phase {
-            phase if phase.is_terminal() => "nobody",
-            _ if self.waits_on_human() => "human",
-            Phase::Review | Phase::Merging => "pull-request",
-            _ => "agent",
+            phase if phase.is_terminal() => WaitingFor::Nobody,
+            _ if self.waits_on_human() => WaitingFor::Human,
+            Phase::Review | Phase::Merging => WaitingFor::PullRequest,
+            _ => WaitingFor::Agent,
         }
     }
 
     /// Whether the next move is an agent's: the phase has work to do and
     /// nothing waits on a human.
     pub fn waits_on_agent(&self) -> bool {
-        self.waits_on() == "agent"
+        self.waits_on() == WaitingFor::Agent
     }
 
     /// The time of the latest `agent started` history entry.
@@ -698,7 +699,7 @@ impl Task {
     /// Ok while the task waits on a human; else `IllegalMove { action:
     /// "attach images to", phase }`.
     pub fn ensure_attachable(&self) -> Result<(), TaskError> {
-        if self.waits_on() == "human" {
+        if self.waits_on() == WaitingFor::Human {
             Ok(())
         } else {
             Err(TaskError::IllegalMove {

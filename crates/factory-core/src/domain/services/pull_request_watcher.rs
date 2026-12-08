@@ -363,6 +363,7 @@ mod tests {
     use crate::domain::task::route::Route;
     use crate::domain::task::route_basis::RouteBasis;
     use crate::domain::task::route_reason::RouteReason;
+    use crate::domain::task::waiting_for::WaitingFor;
     use crate::infrastructure::repositories::file_comment_repository::FileCommentRepository;
     use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
     use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
@@ -1089,7 +1090,7 @@ mod tests {
                 expected.waits_on(),
                 pull_requests.merges()
             ),
-            (vec![expected.clone()], "human", vec![])
+            (vec![expected.clone()], WaitingFor::Human, vec![])
         );
     }
 
@@ -1403,7 +1404,7 @@ mod tests {
             (response, stored_comments(&dir)),
             (Ok(expected.clone()), vec![observed("c9", "bob")])
         );
-        assert_eq!(expected.waits_on(), "human");
+        assert_eq!(expected.waits_on(), WaitingFor::Human);
     }
 
     #[test]

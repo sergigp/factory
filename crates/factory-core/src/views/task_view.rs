@@ -60,7 +60,8 @@ pub struct TaskView {
     /// its plans go. Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    /// human, agent or nobody.
+    /// Who makes the next move: a `WaitingFor` on the wire (human, agent,
+    /// pull-request or nobody).
     pub waits_on: String,
     /// Whether an agent is working on the task right now. Only `factory
     /// list` and `factory status` fill it in.

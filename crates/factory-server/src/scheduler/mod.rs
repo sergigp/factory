@@ -37,6 +37,7 @@ use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
+use factory_core::domain::task::waiting_for::WaitingFor;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::Clock;
 use factory_core::infrastructure::shared::text_files;
@@ -57,8 +58,6 @@ use pauses::Pauses;
 use queue_order::QueueOrder;
 use run_events::RunEvents;
 
-const AGENT: &str = "agent";
-const HUMAN: &str = "human";
 const ALREADY_RUNNING: &str = "already-running";
 const NOT_FOUND: &str = "not-found";
 const PROJECT_NOT_READY: &str = "project-not-ready";
@@ -483,7 +482,9 @@ impl Scheduler {
                 project
                     .tasks
                     .into_iter()
-                    .filter(|task| task.waits_on == AGENT && !task.agent_running)
+                    .filter(|task| {
+                        task.waits_on == WaitingFor::Agent.as_str() && !task.agent_running
+                    })
                     .map(move |task| (key(&name, &task.slug), task.updated_at))
             })
             .collect();
@@ -540,7 +541,7 @@ impl Scheduler {
         });
         let problem = recorded.or_else(|| {
             (state.readiness.get(project))
-                .filter(|_| task.waits_on == AGENT && !task.agent_running)
+                .filter(|_| task.waits_on == WaitingFor::Agent.as_str() && !task.agent_running)
                 .and_then(|readiness| not_ready_message(project, readiness))
         });
         let current_log = state
@@ -963,8 +964,8 @@ impl Scheduler {
                     return;
                 }
                 self.publish(key, EventKind::Changed);
-                self.publish_wait(key, task.waits_on == HUMAN);
-                if task.waits_on == AGENT {
+                self.publish_wait(key, task.waits_on == WaitingFor::Human.as_str());
+                if task.waits_on == WaitingFor::Agent.as_str() {
                     self.wake();
                 }
             }
