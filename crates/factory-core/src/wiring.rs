@@ -19,6 +19,7 @@ use crate::domain::services::finding_recorder::FindingRecorder;
 use crate::domain::services::gate_checker::GateChecker;
 use crate::domain::services::outcome_reporter::OutcomeReporter;
 use crate::domain::services::phase_instructions::PhaseInstructions;
+use crate::domain::services::plan_finder::PlanFinder;
 use crate::domain::services::plan_reviewer::PlanReviewer;
 use crate::domain::services::playbook_finder::PlaybookFinder;
 use crate::domain::services::project_finder::ProjectFinder;
@@ -28,6 +29,7 @@ use crate::domain::services::question_recorder::QuestionRecorder;
 use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::route_decider::RouteDecider;
 use crate::domain::services::route_setter::RouteSetter;
+use crate::domain::services::session_log_finder::SessionLogFinder;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_answerer::TaskAnswerer;
 use crate::domain::services::task_approver::TaskApprover;
@@ -64,7 +66,9 @@ use crate::infrastructure::repositories::file_comment_repository::{
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
-use crate::infrastructure::repositories::file_plan_repository::FilePlanRepository;
+use crate::infrastructure::repositories::file_plan_repository::{
+    FilePlanRepository, PlanRepository,
+};
 use crate::infrastructure::repositories::file_playbook_repository::FilePlaybookRepository;
 use crate::infrastructure::repositories::file_project_repository::FileProjectRepository;
 use crate::infrastructure::repositories::file_question_repository::{
@@ -129,6 +133,8 @@ pub struct Services {
     pub attacher: TaskAttacher,
     pub detacher: TaskDetacher,
     pub attachment_finder: AttachmentFinder,
+    pub plan_finder: PlanFinder,
+    pub log_finder: SessionLogFinder,
     pub watcher: PullRequestWatcher,
     pub comment_recorder: CommentRecorder,
     pub comment_finder: CommentFinder,
@@ -200,6 +206,7 @@ impl Services {
             Arc::new(FileCommentRepository::new(paths.clone()));
         let session_logs: Arc<dyn SessionLogRepository> =
             Arc::new(ClaudeSessionLogRepository::new(paths.clone()));
+        let plans: Arc<dyn PlanRepository> = Arc::new(FilePlanRepository::new(configs.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
@@ -302,7 +309,7 @@ impl Services {
                 tasks.clone(),
                 questions.clone(),
                 findings.clone(),
-                Arc::new(FilePlanRepository::new(configs.clone())),
+                plans.clone(),
                 attachments.clone(),
                 locks.clone(),
                 clock.clone(),
@@ -368,6 +375,8 @@ impl Services {
             attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),
             detacher: TaskDetacher::new(tasks.clone(), attachments.clone()),
             attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),
+            plan_finder: PlanFinder::new(TaskFinder::new(tasks.clone()), plans.clone()),
+            log_finder: SessionLogFinder::new(TaskFinder::new(tasks.clone()), session_logs.clone()),
             remover: TaskRemover::new(tasks),
             locks,
             paths,

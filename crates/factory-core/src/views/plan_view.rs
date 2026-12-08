@@ -2,8 +2,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::domain::task::plan_file::PlanFile;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::infrastructure::shared::text_files::TextFile;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanFileView {
@@ -22,7 +22,7 @@ pub struct PlanView {
 }
 
 impl PlanView {
-    pub fn new(slug: &TaskSlug, files: Vec<TextFile>) -> Self {
+    pub fn new(slug: &TaskSlug, files: Vec<PlanFile>) -> Self {
         Self {
             slug: slug.to_string(),
             files: files

@@ -49,6 +49,9 @@ pub enum TaskError {
     /// code `attachment-not-found`
     #[error("attachment '{name}' not found for task '{slug}'")]
     AttachmentNotFound { slug: TaskSlug, name: String },
+    /// code `log-not-found`
+    #[error("log '{name}' not found for task '{slug}'")]
+    LogNotFound { slug: TaskSlug, name: String },
     /// code `risk-not-reportable`
     #[error("complexity is reported only with done in publishing or revise; the task is in {0}")]
     RiskNotReportable(Phase),
@@ -104,6 +107,7 @@ impl Coded for TaskError {
             Self::NotInitialised => ErrorCode::NotInitialised,
             Self::Untitled(_) => ErrorCode::TitleFailed,
             Self::AttachmentNotFound { .. } => ErrorCode::AttachmentNotFound,
+            Self::LogNotFound { .. } => ErrorCode::LogNotFound,
             Self::RiskNotReportable(_) => ErrorCode::RiskNotReportable,
             Self::HumanRouteRequired(_) => ErrorCode::HumanRouteRequired,
             Self::Infrastructure(_) => ErrorCode::Internal,
@@ -166,6 +170,10 @@ mod tests {
                 slug: slug(),
                 name: "09-nothing.png".to_string(),
             },
+            TaskError::LogNotFound {
+                slug: slug(),
+                name: "factory.jsonl".to_string(),
+            },
             TaskError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
@@ -191,6 +199,7 @@ mod tests {
                 ErrorCode::NotInitialised,
                 ErrorCode::TitleFailed,
                 ErrorCode::AttachmentNotFound,
+                ErrorCode::LogNotFound,
                 ErrorCode::Internal,
             ]
         );

@@ -7,6 +7,7 @@ use crate::domain::agent::claude_usage::ClaudeUsage;
 use crate::domain::agent::usage_window::UsageWindow;
 use crate::domain::agent::window_status::WindowStatus;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_log::SessionLog;
 use crate::domain::task_log::session_start::SessionStart;
 use crate::domain::task_log::session_usage::SessionUsage;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -26,6 +27,12 @@ pub trait SessionLogRepository: Send + Sync {
     /// of their logs only, with no usage; a file named like no session's
     /// log is not one.
     fn list(&self, slug: &TaskSlug) -> anyhow::Result<Vec<SessionStart>>;
+    /// Every file in the task's agent logs, with its size, by name,
+    /// whether or not it is named like a session's log. None if the folder
+    /// does not exist.
+    fn list_logs(&self, slug: &TaskSlug) -> anyhow::Result<Vec<SessionLog>>;
+    /// The whole of `log`, as text. Fails if it cannot be read.
+    fn content(&self, slug: &TaskSlug, log: &SessionLog) -> anyhow::Result<String>;
     /// What the session whose log is named `log` used, as the log says;
     /// None if it says nothing. Fails if the log cannot be read.
     fn find_usage(&self, slug: &TaskSlug, log: &str) -> anyhow::Result<Option<SessionUsage>>;
@@ -55,6 +62,17 @@ impl SessionLogRepository for ClaudeSessionLogRepository {
             .into_iter()
             .filter_map(|(name, _)| SessionStart::from_log_name(&name))
             .collect())
+    }
+
+    fn list_logs(&self, slug: &TaskSlug) -> anyhow::Result<Vec<SessionLog>> {
+        Ok(text_files::list(&self.paths.agent_logs_dir(slug))?
+            .into_iter()
+            .map(|(name, bytes)| SessionLog { name, bytes })
+            .collect())
+    }
+
+    fn content(&self, slug: &TaskSlug, log: &SessionLog) -> anyhow::Result<String> {
+        text_files::read(&self.paths.agent_logs_dir(slug).join(&log.name))
     }
 
     /// From the log's final result line.

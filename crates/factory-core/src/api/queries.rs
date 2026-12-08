@@ -18,13 +18,14 @@ use crate::domain::services::config_finder::ConfigFinderApi;
 use crate::domain::services::finding_finder::FindingFinderApi;
 use crate::domain::services::gate_checker::GateCheckerApi;
 use crate::domain::services::phase_instructions::PhaseInstructionsApi;
+use crate::domain::services::plan_finder::PlanFinderApi;
 use crate::domain::services::playbook_finder::PlaybookFinderApi;
 use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use crate::domain::services::question_finder::QuestionFinderApi;
+use crate::domain::services::session_log_finder::SessionLogFinderApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::{TaskLister, TaskListerApi};
 use crate::domain::services::timeline_finder::TimelineFinderApi;
-use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::archive_page::ArchivePage;
 use crate::domain::task::errors::TaskError;
@@ -33,7 +34,6 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task_log::activity_page::ActivityPage;
-use crate::infrastructure::shared::text_files;
 use crate::views::activity_view::ActivityView;
 use crate::views::archive_stats_view::ArchiveStatsView;
 use crate::views::archive_view::ArchiveView;
@@ -264,20 +264,9 @@ fn findings(
     Ok(if markdown { view.as_markdown() } else { view })
 }
 
-/// A task without a worktree, or a project that does not say where its
-/// plans go, has a plan with no files. So has a plan path that leads out
-/// of the worktree, through `..` or a link: nothing outside the task's
-/// worktree is read.
 fn plan(services: &Services, task: String) -> Result<PlanView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    let task = services.finder.find(&slug)?;
-    let files = match (&task.worktree_path, plan_in_worktree(services, &task)) {
-        (Some(worktree), Some(plan)) => {
-            text_files::read_within(Path::new(worktree), Path::new(&plan))?
-        }
-        _ => vec![],
-    };
-    Ok(PlanView::new(&slug, files))
+    Ok(PlanView::new(&slug, services.plan_finder.list(&slug)?))
 }
 
 fn timeline(services: &Services, task: String) -> Result<TimelineView, ApiError> {
@@ -287,26 +276,15 @@ fn timeline(services: &Services, task: String) -> Result<TimelineView, ApiError>
 
 fn logs(services: &Services, task: String) -> Result<LogListView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    services.finder.find(&slug)?;
-    let logs = text_files::list(&services.paths.agent_logs_dir(&slug))?;
-    Ok(LogListView::new(&slug, logs))
+    Ok(LogListView::new(&slug, services.log_finder.list(&slug)?))
 }
 
-/// Only a log the task lists can be read, so a name never leads outside
-/// the task's logs.
 fn log(services: &Services, task: String, name: String) -> Result<LogView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    services.finder.find(&slug)?;
-    let dir = services.paths.agent_logs_dir(&slug);
-    if !text_files::list(&dir)?.iter().any(|(log, _)| *log == name) {
-        return Err(ApiError::new(
-            ErrorCode::LogNotFound,
-            format!("log '{name}' not found for task '{slug}'"),
-        ));
-    }
+    let (log, content) = services.log_finder.read(&slug, &name)?;
     Ok(LogView {
-        content: text_files::read(&dir.join(&name))?,
-        name,
+        name: log.name,
+        content,
     })
 }
 

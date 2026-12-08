@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domain::task::plan_file::PlanFile;
@@ -7,6 +7,10 @@ use crate::infrastructure::repositories::toml_config_repository::ConfigRepositor
 use crate::infrastructure::shared::text_files;
 
 pub trait PlanRepository: Send + Sync {
+    /// Every file in the task's plan folder, by its path relative to it,
+    /// in order. None when the task has no worktree, the project names no
+    /// plan folder, or the folder is missing or lies outside the worktree.
+    fn list(&self, task: &Task) -> anyhow::Result<Vec<PlanFile>>;
     /// The file at `path` in the task's plan folder. None when the task has
     /// no worktree, the project names no plan folder, or the file is
     /// missing or lies outside the worktree.
@@ -15,7 +19,7 @@ pub trait PlanRepository: Send + Sync {
 
 /// Reads a task's plan from its worktree, where the project's config says
 /// its plans go. Nothing outside the worktree is read, through `..` or a
-/// link.
+/// link: this is the one place that rule is kept.
 pub struct FilePlanRepository {
     configs: Arc<dyn ConfigRepository>,
 }
@@ -27,24 +31,40 @@ impl FilePlanRepository {
 }
 
 impl PlanRepository for FilePlanRepository {
+    fn list(&self, task: &Task) -> anyhow::Result<Vec<PlanFile>> {
+        let Some((worktree, folder)) = self.plan_folder(task) else {
+            return Ok(vec![]);
+        };
+        Ok(text_files::read_within(&worktree, &folder)?
+            .into_iter()
+            .map(|read| PlanFile {
+                path: read.path,
+                content: read.content,
+            })
+            .collect())
+    }
+
     fn find(&self, task: &Task, path: &str) -> anyhow::Result<Option<PlanFile>> {
-        let Some(worktree) = task.worktree_path.as_deref().map(Path::new) else {
+        let Some((worktree, folder)) = self.plan_folder(task) else {
             return Ok(None);
         };
-        let Some(plan) = self
-            .configs
-            .find()?
-            .and_then(|config| config.plan_path(&task.slug))
-        else {
-            return Ok(None);
-        };
-        let file = worktree.join(plan).join(path);
-        Ok(text_files::read_within(worktree, &file)?
+        Ok(text_files::read_within(&worktree, &folder.join(path))?
             .into_iter()
             .next()
             .map(|read| PlanFile {
                 path: path.to_string(),
                 content: read.content,
             }))
+    }
+}
+
+impl FilePlanRepository {
+    /// The task's worktree and its plan folder in it, while the task has a
+    /// worktree and the project says where its plans go. A configuration
+    /// that cannot be read names no plan folder.
+    fn plan_folder(&self, task: &Task) -> Option<(PathBuf, PathBuf)> {
+        let worktree = Path::new(task.worktree_path.as_deref()?);
+        let plan = self.configs.find().ok().flatten()?.plan_path(&task.slug)?;
+        Some((worktree.to_path_buf(), worktree.join(plan)))
     }
 }

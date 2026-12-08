@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_log::SessionLog;
 
 /// The log of one agent session, without its content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,10 +30,13 @@ pub struct LogView {
 impl LogListView {
     /// The logs in the order their sessions started: by name, a session
     /// numbered for starting in the same second as another after it.
-    pub fn new(slug: &TaskSlug, logs: Vec<(String, u64)>) -> Self {
+    pub fn new(slug: &TaskSlug, logs: Vec<SessionLog>) -> Self {
         let mut logs: Vec<LogSummaryView> = logs
             .into_iter()
-            .map(|(name, bytes)| LogSummaryView { name, bytes })
+            .map(|log| LogSummaryView {
+                name: log.name,
+                bytes: log.bytes,
+            })
             .collect();
         logs.sort_by(|a, b| session_order(&a.name).cmp(&session_order(&b.name)));
         Self {
