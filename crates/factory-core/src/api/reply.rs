@@ -3,7 +3,7 @@ use std::fmt;
 use serde::Serialize;
 
 use super::error::ApiError;
-use crate::domain::shared::errors::INTERNAL;
+use crate::domain::shared::error_code::ErrorCode;
 use crate::views::activity_view::ActivityView;
 use crate::views::advance_view::AdvanceView;
 use crate::views::archive_stats_view::ArchiveStatsView;
@@ -76,7 +76,7 @@ macro_rules! views {
                     match reply {
                         Reply::$variant(view) => Ok(view),
                         other => Err(ApiError::new(
-                            INTERNAL,
+                            ErrorCode::Internal,
                             format!("unexpected reply: {other:?}"),
                         )),
                     }
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(
             InstructionsView::try_from(Reply::from(removed())),
             Err(ApiError::new(
-                INTERNAL,
+                ErrorCode::Internal,
                 "unexpected reply: Removed(RemoveView { slug: \"add-due-dates\", phase: \
                  \"cancelled\" })"
             ))

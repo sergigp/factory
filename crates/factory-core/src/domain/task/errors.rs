@@ -3,7 +3,8 @@ use super::phase::Phase;
 use super::task_slug::TaskSlug;
 use crate::domain::finding::errors::FindingError;
 use crate::domain::question::errors::QuestionError;
-use crate::domain::shared::errors::{ErrorCode, INTERNAL};
+use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::shared::errors::Coded;
 
 /// What a human can do about uncommitted files that stop a cancel.
 pub const CANCEL_REMEDY: &str = "commit them or pass --force";
@@ -84,41 +85,41 @@ pub enum AnswerError {
     Infrastructure(#[from] anyhow::Error),
 }
 
-impl ErrorCode for TaskError {
-    fn code(&self) -> &'static str {
+impl Coded for TaskError {
+    fn code(&self) -> ErrorCode {
         match self {
-            Self::NotFound(_) => "not-found",
-            Self::AlreadyExists(_) => "already-exists",
-            Self::IllegalMove { .. } => "illegal-move",
-            Self::InvalidOutcome { .. } => "invalid-outcome",
-            Self::Blocked(_) => "blocked",
-            Self::NotBlocked => "not-blocked",
-            Self::NoOutcomeReported(_) => "no-outcome-reported",
-            Self::MissingReason(_) => "missing-reason",
-            Self::WorkWouldBeLost { .. } => "work-would-be-lost",
-            Self::PullRequestNotMerged(_) => "pull-request-not-merged",
-            Self::NoAgentWorks(_) => "no-agent-works",
-            Self::ProjectNotReady { .. } => "project-not-ready",
-            Self::AlreadyRunning(_) => "already-running",
-            Self::NotInitialised => "not-initialised",
-            Self::Untitled(_) => "title-failed",
-            Self::AttachmentNotFound { .. } => "attachment-not-found",
-            Self::RiskNotReportable(_) => "risk-not-reportable",
-            Self::HumanRouteRequired(_) => "human-route-required",
-            Self::Infrastructure(_) => INTERNAL,
+            Self::NotFound(_) => ErrorCode::NotFound,
+            Self::AlreadyExists(_) => ErrorCode::AlreadyExists,
+            Self::IllegalMove { .. } => ErrorCode::IllegalMove,
+            Self::InvalidOutcome { .. } => ErrorCode::InvalidOutcome,
+            Self::Blocked(_) => ErrorCode::Blocked,
+            Self::NotBlocked => ErrorCode::NotBlocked,
+            Self::NoOutcomeReported(_) => ErrorCode::NoOutcomeReported,
+            Self::MissingReason(_) => ErrorCode::MissingReason,
+            Self::WorkWouldBeLost { .. } => ErrorCode::WorkWouldBeLost,
+            Self::PullRequestNotMerged(_) => ErrorCode::PullRequestNotMerged,
+            Self::NoAgentWorks(_) => ErrorCode::NoAgentWorks,
+            Self::ProjectNotReady { .. } => ErrorCode::ProjectNotReady,
+            Self::AlreadyRunning(_) => ErrorCode::AlreadyRunning,
+            Self::NotInitialised => ErrorCode::NotInitialised,
+            Self::Untitled(_) => ErrorCode::TitleFailed,
+            Self::AttachmentNotFound { .. } => ErrorCode::AttachmentNotFound,
+            Self::RiskNotReportable(_) => ErrorCode::RiskNotReportable,
+            Self::HumanRouteRequired(_) => ErrorCode::HumanRouteRequired,
+            Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
 }
 
-impl ErrorCode for AnswerError {
-    fn code(&self) -> &'static str {
+impl Coded for AnswerError {
+    fn code(&self) -> ErrorCode {
         match self {
-            Self::DecisionsPending { .. } => "decisions-pending",
-            Self::QuestionsPending { .. } => "questions-pending",
+            Self::DecisionsPending { .. } => ErrorCode::DecisionsPending,
+            Self::QuestionsPending { .. } => ErrorCode::QuestionsPending,
             Self::Question(cause) => cause.code(),
             Self::Finding(cause) => cause.code(),
             Self::Task(cause) => cause.code(),
-            Self::Infrastructure(_) => INTERNAL,
+            Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
 }
@@ -133,7 +134,7 @@ mod tests {
 
     #[test]
     fn it_should_give_every_task_error_its_own_code() {
-        let codes: Vec<&str> = [
+        let codes: Vec<ErrorCode> = [
             TaskError::NotFound(slug()),
             TaskError::AlreadyExists(slug()),
             TaskError::IllegalMove {
@@ -168,29 +169,29 @@ mod tests {
             TaskError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
-        .map(ErrorCode::code)
+        .map(Coded::code)
         .collect();
 
         assert_eq!(
             codes,
             vec![
-                "not-found",
-                "already-exists",
-                "illegal-move",
-                "invalid-outcome",
-                "blocked",
-                "not-blocked",
-                "no-outcome-reported",
-                "missing-reason",
-                "work-would-be-lost",
-                "pull-request-not-merged",
-                "no-agent-works",
-                "project-not-ready",
-                "already-running",
-                "not-initialised",
-                "title-failed",
-                "attachment-not-found",
-                "internal",
+                ErrorCode::NotFound,
+                ErrorCode::AlreadyExists,
+                ErrorCode::IllegalMove,
+                ErrorCode::InvalidOutcome,
+                ErrorCode::Blocked,
+                ErrorCode::NotBlocked,
+                ErrorCode::NoOutcomeReported,
+                ErrorCode::MissingReason,
+                ErrorCode::WorkWouldBeLost,
+                ErrorCode::PullRequestNotMerged,
+                ErrorCode::NoAgentWorks,
+                ErrorCode::ProjectNotReady,
+                ErrorCode::AlreadyRunning,
+                ErrorCode::NotInitialised,
+                ErrorCode::TitleFailed,
+                ErrorCode::AttachmentNotFound,
+                ErrorCode::Internal,
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
@@ -198,7 +199,7 @@ mod tests {
 
     #[test]
     fn it_should_give_every_answer_error_its_own_code() {
-        let codes: Vec<&str> = [
+        let codes: Vec<ErrorCode> = [
             AnswerError::DecisionsPending {
                 slug: slug(),
                 waiting: "F2".to_string(),
@@ -215,18 +216,18 @@ mod tests {
             AnswerError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
-        .map(ErrorCode::code)
+        .map(Coded::code)
         .collect();
 
         assert_eq!(
             codes,
             vec![
-                "decisions-pending",
-                "questions-pending",
-                "question-not-found",
-                "finding-not-found",
-                "not-blocked",
-                "internal",
+                ErrorCode::DecisionsPending,
+                ErrorCode::QuestionsPending,
+                ErrorCode::QuestionNotFound,
+                ErrorCode::FindingNotFound,
+                ErrorCode::NotBlocked,
+                ErrorCode::Internal,
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());

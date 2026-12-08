@@ -47,6 +47,7 @@ use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::services::task_runner::TaskRunnerApi;
+use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_details::HistoryDetails;
 use crate::domain::task::history_entry::HistoryEntry;
@@ -439,7 +440,7 @@ fn it_should_refuse_to_plan_in_a_project_that_is_not_ready() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-ready",
+            ErrorCode::ProjectNotReady,
             format!(
                 "project 'repository' is not ready: {}",
                 without_playbooks().missing.join("; ")
@@ -461,7 +462,7 @@ fn it_should_refuse_to_plan_a_task_not_in_backlog_before_checking_readiness() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "illegal-move",
+            ErrorCode::IllegalMove,
             "cannot plan a task in building"
         ))
     );
@@ -479,7 +480,7 @@ fn it_should_refuse_to_build_in_a_project_that_is_not_ready() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-ready",
+            ErrorCode::ProjectNotReady,
             format!(
                 "project 'repository' is not ready: {}",
                 without_playbooks().missing.join("; ")
@@ -602,7 +603,7 @@ fn it_should_fail_to_answer_with_an_unknown_decision() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "unknown decision 'maybe'; expected one of: fix, leave, plan"
         ))
     );
@@ -637,7 +638,7 @@ fn it_should_fail_to_decide_plan_on_a_finding_in_revise() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "plan-not-allowed",
+            ErrorCode::PlanNotAllowed,
             "a task in revise cannot go back to planning; decide fix or leave, or record a follow-up"
         ))
     );
@@ -668,7 +669,7 @@ fn it_should_refuse_an_unknown_decision_word_before_checking_the_task_is_blocked
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "unknown decision 'maybe'; expected one of: fix, leave, plan"
         ))
     );
@@ -693,7 +694,7 @@ fn it_should_refuse_an_empty_answer_with_decisions_pending_while_findings_wait()
     assert_eq!(
         response,
         Err(ApiError::new(
-            "decisions-pending",
+            ErrorCode::DecisionsPending,
             "F2 wait(s) for a decision: factory answer add-due-dates F2=<fix|leave|plan>"
         ))
     );
@@ -869,7 +870,7 @@ fn it_should_fail_to_edit_a_task_that_started_planning() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "illegal-move",
+            ErrorCode::IllegalMove,
             "cannot edit a task in planning"
         ))
     );
@@ -890,7 +891,7 @@ fn it_should_fail_to_edit_if_description_is_blank() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "task description must not be empty"
         ))
     );
@@ -909,7 +910,10 @@ fn it_should_fail_to_edit_a_missing_task() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+        Err(ApiError::new(
+            ErrorCode::NotFound,
+            "task 'add-due-dates' not found"
+        ))
     );
 }
 
@@ -985,7 +989,7 @@ fn it_should_fail_to_title_if_the_agent_fails() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "title-failed",
+            ErrorCode::TitleFailed,
             "no title could be made: not logged in"
         ))
     );
@@ -1009,7 +1013,7 @@ fn it_should_fail_to_title_if_the_agent_answers_nothing() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "title-failed",
+            ErrorCode::TitleFailed,
             "no title could be made: task title must not be empty"
         ))
     );
@@ -1032,7 +1036,10 @@ fn it_should_fail_to_title_if_the_task_is_missing() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+        Err(ApiError::new(
+            ErrorCode::NotFound,
+            "task 'add-due-dates' not found"
+        ))
     );
     assert_eq!(agent.prompts(), Vec::<String>::new());
 }
@@ -1249,7 +1256,7 @@ fn it_should_fail_to_report_a_risk_outside_publishing_and_revise() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "risk-not-reportable",
+            ErrorCode::RiskNotReportable,
             "complexity is reported only with done in publishing or revise; the task is in building"
         ))
     );
@@ -1267,7 +1274,7 @@ fn it_should_fail_to_report_a_complexity_without_its_reason() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "--complexity needs --complexity-reason"
         ))
     );
@@ -1285,7 +1292,7 @@ fn it_should_fail_to_report_risk_flags_without_a_complexity() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "--complexity-reason, --deploy-steps and --manual-rollback go with --complexity"
         ))
     );
@@ -1488,7 +1495,7 @@ fn it_should_fail_to_change_a_task_if_slug_is_invalid() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "task slug must be kebab-case, start with a letter and be at most 50 \
              characters: '../etc'"
         ))
@@ -1640,7 +1647,7 @@ fn it_should_fail_to_list_every_project_if_a_project_is_named() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "--all lists every project; it cannot be combined with --project"
         ))
     );
@@ -2808,7 +2815,7 @@ fn it_should_fail_to_record_a_question_outcome_without_its_question() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "a question outcome needs --question <id>"
         ))
     );
@@ -3044,7 +3051,7 @@ fn it_should_fail_to_set_the_route_to_auto_if_a_hard_rule_applies() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "human-route-required",
+            ErrorCode::HumanRouteRequired,
             "the route stays human: touches migrations/0042_due_dates.sql (migrations/**)"
         ))
     );
@@ -3070,7 +3077,7 @@ fn it_should_fail_to_set_the_route_to_auto_above_the_project_limit() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "human-route-required",
+            ErrorCode::HumanRouteRequired,
             "the route stays human: auto_merge is never"
         ))
     );
@@ -3093,7 +3100,7 @@ fn it_should_fail_to_set_the_route_to_auto_for_a_complexity_above_the_limit() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "human-route-required",
+            ErrorCode::HumanRouteRequired,
             "the route stays human: complexity medium is above auto_merge = low"
         ))
     );
@@ -3228,7 +3235,7 @@ fn it_should_fail_to_report_needs_human_in_review() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-outcome",
+            ErrorCode::InvalidOutcome,
             "outcome 'needs-human' is not valid in review"
         ))
     );
@@ -3305,7 +3312,10 @@ fn it_should_fail_to_record_a_finding_outcome_naming_an_unknown_finding() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("finding-not-found", "finding 'F9' not found"))
+        Err(ApiError::new(
+            ErrorCode::FindingNotFound,
+            "finding 'F9' not found"
+        ))
     );
     assert_eq!(
         (
@@ -3367,7 +3377,7 @@ fn it_should_fail_to_approve_a_task_outside_review() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "illegal-move",
+            ErrorCode::IllegalMove,
             "cannot approve a task in revise"
         ))
     );
@@ -3384,7 +3394,7 @@ fn it_should_fail_to_record_an_outcome_for_an_unknown_comment() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "comment-not-found",
+            ErrorCode::CommentNotFound,
             "comment 'r99' not found"
         ))
     );
@@ -3404,7 +3414,7 @@ fn it_should_fail_to_record_a_comment_outcome_outside_revise() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "illegal-move",
+            ErrorCode::IllegalMove,
             "cannot comment a task in review"
         ))
     );
@@ -3448,7 +3458,10 @@ fn it_should_record_nothing_if_the_reply_cannot_be_posted() {
 
     let response = api.execute(&here(&dir), command);
 
-    assert_eq!(response, Err(ApiError::new("internal", "gh is down")));
+    assert_eq!(
+        response,
+        Err(ApiError::new(ErrorCode::Internal, "gh is down"))
+    );
     assert_eq!(
         (
             FileTaskRepository::new(dir.paths()).list().unwrap(),
@@ -3502,7 +3515,7 @@ fn it_should_post_no_reply_if_the_follow_up_cannot_be_named_after_the_note() {
         ),
         (
             Err(ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "cannot derive a slug from '123 !!!'; pass --slug"
             )),
             vec![],
@@ -3529,7 +3542,7 @@ fn it_should_refuse_a_comment_outcome_with_a_blank_note() {
         ),
         (
             Err(ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "a comment outcome needs a note that is not blank"
             )),
             vec![revising],
@@ -3773,7 +3786,7 @@ fn it_should_fail_if_the_project_named_is_unknown() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-found",
+            ErrorCode::ProjectNotFound,
             "project 'api' not found; `factory projects` lists the projects the factory is set up for"
         ))
     );
@@ -3787,7 +3800,7 @@ fn it_should_fail_outside_a_repository_if_no_project_is_named() {
     let command = outside(home.path()).execute(&nowhere(home.path()), Command::Init);
 
     let refusal = ApiError::new(
-        "not-in-repository",
+        ErrorCode::NotInRepository,
         format!(
             "not inside a git repository: {}; pass --project <name> (see `factory projects`) or cd into a repository",
             home.path().display()
@@ -4094,7 +4107,7 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "log-not-found",
+            ErrorCode::LogNotFound,
             "log '../task.json' not found for task 'add-due-dates'"
         ))
     );
@@ -4139,7 +4152,7 @@ fn it_should_fail_the_timeline_of_a_missing_task() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("not-found", "task 'ghost' not found"))
+        Err(ApiError::new(ErrorCode::NotFound, "task 'ghost' not found"))
     );
 }
 
@@ -4153,7 +4166,10 @@ fn it_should_log_a_refused_run_without_changing_the_task() {
     let run = run(&api, &dir);
     let response = api.query(&here(&dir), Query::Timeline { task: task() });
 
-    assert_eq!(run, Err(ApiError::new("project-not-ready", NOT_READY)));
+    assert_eq!(
+        run,
+        Err(ApiError::new(ErrorCode::ProjectNotReady, NOT_READY))
+    );
     assert_eq!(
         response,
         Ok(Reply::Timeline(TimelineView {
@@ -4187,7 +4203,7 @@ fn it_should_log_nothing_when_the_task_is_already_running() {
     assert_eq!(
         run,
         Err(ApiError::new(
-            "already-running",
+            ErrorCode::AlreadyRunning,
             "an agent is already running task 'add-due-dates'"
         ))
     );
@@ -4797,7 +4813,7 @@ fn it_should_list_session_logs_from_the_agents_folder_only() {
                 }],
             })),
             Err(ApiError::new(
-                "log-not-found",
+                ErrorCode::LogNotFound,
                 "log 'factory.jsonl' not found for task 'add-due-dates'"
             ))
         )
@@ -5255,7 +5271,7 @@ fn it_should_fail_activity_if_limit_is_out_of_range() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "limit must be between 1 and 200, not 0"
         ))
     );
@@ -5271,7 +5287,7 @@ fn it_should_fail_activity_if_before_is_not_a_time() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "before must be an RFC 3339 time, not 'yesterday'"
         ))
     );
@@ -5514,7 +5530,7 @@ fn it_should_fail_to_list_the_archive_if_sort_is_unknown() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "unknown sort 'cheapest'; expected one of: newest, cost, longest"
         ))
     );
@@ -5823,7 +5839,7 @@ fn it_should_fail_to_list_the_archive_if_limit_is_out_of_range() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "limit must be between 1 and 200, not 0"
         ))
     );
@@ -5839,7 +5855,7 @@ fn it_should_fail_to_list_the_archive_if_outcome_is_unknown() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "unknown outcome 'lost'; expected one of: merged, closed, cancelled"
         ))
     );
@@ -6178,14 +6194,14 @@ fn it_should_fail_to_attach_if_the_task_does_not_wait_on_a_human() {
         vec![
             (
                 Err(ApiError::new(
-                    "illegal-move",
+                    ErrorCode::IllegalMove,
                     "cannot attach images to a task in planning"
                 )),
                 vec![]
             ),
             (
                 Err(ApiError::new(
-                    "illegal-move",
+                    ErrorCode::IllegalMove,
                     "cannot attach images to a task in closed"
                 )),
                 vec![]
@@ -6204,7 +6220,10 @@ fn it_should_fail_to_attach_if_the_task_is_missing() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+        Err(ApiError::new(
+            ErrorCode::NotFound,
+            "task 'add-due-dates' not found"
+        ))
     );
     assert_eq!(attachment_repository(&dir).list(&slug()).unwrap(), vec![]);
 }
@@ -6272,7 +6291,7 @@ fn it_should_fail_to_detach_if_the_task_is_past_the_backlog() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "illegal-move",
+            ErrorCode::IllegalMove,
             "cannot remove images from a task in planning"
         ))
     );
@@ -6295,7 +6314,7 @@ fn it_should_fail_to_detach_an_image_the_task_does_not_list() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "attachment-not-found",
+            ErrorCode::AttachmentNotFound,
             "attachment '../task.json' not found for task 'add-due-dates'"
         ))
     );
@@ -6316,7 +6335,10 @@ fn it_should_fail_to_detach_if_the_task_is_missing() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+        Err(ApiError::new(
+            ErrorCode::NotFound,
+            "task 'add-due-dates' not found"
+        ))
     );
 }
 
@@ -6331,7 +6353,7 @@ fn it_should_fail_to_attach_if_it_is_not_an_image() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "an image must be PNG, JPEG, GIF or WebP, not 'application/pdf'"
         ))
     );
@@ -6432,11 +6454,11 @@ fn it_should_fail_to_read_an_attachment_the_task_does_not_list() {
         refusals,
         vec![
             Err(ApiError::new(
-                "attachment-not-found",
+                ErrorCode::AttachmentNotFound,
                 "attachment '../task.json' not found for task 'add-due-dates'"
             )),
             Err(ApiError::new(
-                "attachment-not-found",
+                ErrorCode::AttachmentNotFound,
                 "attachment '09-nothing.png' not found for task 'add-due-dates'"
             )),
         ]

@@ -33,7 +33,7 @@ use factory_core::api::reply::Reply;
 use factory_core::domain::agent::claude_usage::ClaudeUsage;
 use factory_core::domain::services::task_finder::TaskFinderApi;
 use factory_core::domain::services::task_runner::TaskRunnerApi;
-use factory_core::domain::shared::errors::{INTERNAL, SERVER_STOPPING};
+use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
@@ -58,9 +58,6 @@ use pauses::Pauses;
 use queue_order::QueueOrder;
 use run_events::RunEvents;
 
-const ALREADY_RUNNING: &str = "already-running";
-const NOT_FOUND: &str = "not-found";
-const PROJECT_NOT_READY: &str = "project-not-ready";
 const STOPPING: &str = "the factory server is stopping: it starts no agent";
 
 /// How long `pause` and `stop` wait, at most, for the runs that were
@@ -743,7 +740,7 @@ impl Scheduler {
     fn reserve(&self, key: &TaskKey, slug: &TaskSlug) -> Result<(), ApiError> {
         let mut state = self.state();
         if state.stopping {
-            return Err(ApiError::new(SERVER_STOPPING, STOPPING));
+            return Err(ApiError::new(ErrorCode::ServerStopping, STOPPING));
         }
         if state.has_run(key) || state.halted.contains(key) {
             return Err(TaskError::AlreadyRunning(slug.clone()).into());
@@ -816,9 +813,12 @@ impl Scheduler {
     fn start(&self, starting: Starting, slug: TaskSlug) -> Result<(), ApiError> {
         let (accepted, acceptance) = mpsc::channel();
         self.spawn(starting, slug, accepted);
-        acceptance
-            .recv()
-            .unwrap_or_else(|_| Err(ApiError::new(INTERNAL, "the run ended without a word")))
+        acceptance.recv().unwrap_or_else(|_| {
+            Err(ApiError::new(
+                ErrorCode::Internal,
+                "the run ended without a word",
+            ))
+        })
     }
 
     /// Runs the task on a thread of its own. Without a thread, the run
@@ -889,7 +889,11 @@ impl Scheduler {
             let state = self.state();
             state.stopping || state.run(&starting.key).is_some_and(|run| run.halted)
         };
-        if [ALREADY_RUNNING, PROJECT_NOT_READY].contains(&error.code.as_ref()) || stopped {
+        let expected = matches!(
+            error.code,
+            ErrorCode::AlreadyRunning | ErrorCode::ProjectNotReady
+        );
+        if expected || stopped {
             return false;
         }
         self.record_problem(&starting.project, &starting.key, error.message.clone());
@@ -1125,7 +1129,7 @@ fn not_ready_message(project: &str, readiness: &ReadinessView) -> Option<String>
 /// The refusal of a move of a task the queue does not hold.
 fn not_in_queue(key: &TaskKey) -> ApiError {
     ApiError::new(
-        NOT_FOUND,
+        ErrorCode::NotFound,
         format!(
             "task '{}' of '{}' is not in the queue",
             key.task, key.project

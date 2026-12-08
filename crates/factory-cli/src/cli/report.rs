@@ -23,6 +23,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::history_details::HistoryDetails;
     use factory_core::domain::task::waiting_on::WaitingOn;
 
@@ -243,7 +244,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "missing-reason",
+                ErrorCode::MissingReason,
                 "a needs-human report needs a reason; pass --reason"
             ))
         );
@@ -274,11 +275,11 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
-                    "missing-reason",
+                    ErrorCode::MissingReason,
                     "a plan-gap report needs a reason; pass --reason"
                 )),
                 Err(CliError::new(
-                    "missing-reason",
+                    ErrorCode::MissingReason,
                     "a plan-gap report needs a reason; pass --reason"
                 ))
             ]
@@ -301,7 +302,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-outcome",
+                ErrorCode::InvalidOutcome,
                 "outcome 'plan-gap' is not valid in planning"
             ))
         );
@@ -323,7 +324,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-outcome",
+                ErrorCode::InvalidOutcome,
                 "outcome 'needs-human' is not valid in review"
             ))
         );
@@ -343,7 +344,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "blocked",
+                ErrorCode::Blocked,
                 "task is blocked: which date format?"
             ))
         );
@@ -362,7 +363,7 @@ mod tests {
                 None
             ),
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
             ))
         );

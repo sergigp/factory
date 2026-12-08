@@ -96,6 +96,7 @@ mod tests {
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_summary::TaskSummary;
@@ -340,7 +341,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "questions-pending",
+                ErrorCode::QuestionsPending,
                 "Q1, Q2 wait(s) for an answer: factory answer add-due-dates \
                  Q1=<answer> Q2=<answer>"
             ))
@@ -365,7 +366,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("not-blocked", "task is not blocked"))
+            Err(CliError::new(ErrorCode::NotBlocked, "task is not blocked"))
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
@@ -388,7 +389,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "question-not-open",
+                ErrorCode::QuestionNotOpen,
                 "Q1 is defaulted, so it cannot be answered again"
             ))
         );
@@ -422,15 +423,15 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
-                    "question-not-open",
+                    ErrorCode::QuestionNotOpen,
                     "Q1 is answered, so it cannot be answered again"
                 )),
                 Err(CliError::new(
-                    "question-not-found",
+                    ErrorCode::QuestionNotFound,
                     "question 'Q9' not found"
                 )),
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::InvalidInput,
                     "the answer to Q2 cannot be empty"
                 )),
             ]
@@ -455,7 +456,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("not-blocked", "task is not blocked"))
+            Err(CliError::new(ErrorCode::NotBlocked, "task is not blocked"))
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
@@ -478,7 +479,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("not-blocked", "task is not blocked"))
+            Err(CliError::new(ErrorCode::NotBlocked, "task is not blocked"))
         );
         assert_eq!(
             findings.list(&slug()).unwrap(),
@@ -504,7 +505,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("invalid-input", "Q1 is given more than once"))
+            Err(CliError::new(
+                ErrorCode::InvalidInput,
+                "Q1 is given more than once"
+            ))
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
@@ -525,7 +529,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("invalid-input", "F1 is given more than once"))
+            Err(CliError::new(
+                ErrorCode::InvalidInput,
+                "F1 is given more than once"
+            ))
         );
         assert_eq!(
             findings.list(&slug()).unwrap(),
@@ -553,7 +560,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("not-blocked", "task is not blocked"))
+            Err(CliError::new(ErrorCode::NotBlocked, "task is not blocked"))
         );
         assert_eq!(questions.list(&slug()).unwrap(), asked);
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Building)]);
@@ -582,7 +589,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "decisions-pending",
+                ErrorCode::DecisionsPending,
                 "F2, F3 wait(s) for a decision: factory answer add-due-dates \
                  F2=<fix|leave|plan> F3=<fix|leave|plan>"
             ))
@@ -607,7 +614,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "decisions-pending",
+                ErrorCode::DecisionsPending,
                 "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan>"
             ))
         );
@@ -872,16 +879,19 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
-                    "nothing-to-decide",
+                    ErrorCode::NothingToDecide,
                     "F2 is fixed, so that decision changes nothing"
                 )),
-                Err(CliError::new("finding-not-found", "finding 'F9' not found")),
                 Err(CliError::new(
-                    "nothing-to-decide",
+                    ErrorCode::FindingNotFound,
+                    "finding 'F9' not found"
+                )),
+                Err(CliError::new(
+                    ErrorCode::NothingToDecide,
                     "F3 is left, so that decision changes nothing"
                 )),
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::InvalidInput,
                     "unknown decision 'maybe'; expected one of: fix, leave, plan"
                 )),
             ]
@@ -904,7 +914,7 @@ mod tests {
                 vec![]
             ),
             Err(CliError::new(
-                "not-in-verification",
+                ErrorCode::NotInVerification,
                 "findings belong to verification; the task is in publishing"
             ))
         );

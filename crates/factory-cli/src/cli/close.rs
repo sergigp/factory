@@ -18,6 +18,7 @@ mod tests {
     };
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::worktree::worktree::Worktree;
@@ -92,7 +93,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "pull-request-not-merged",
+                ErrorCode::PullRequestNotMerged,
                 "the pull request of 'add-due-dates' is not merged; merge it first, or drop \
                  the task with `factory cancel add-due-dates`"
             ))
@@ -146,7 +147,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot close a task in building"
             ))
         );

@@ -6,9 +6,8 @@ use super::error::CliError;
 use factory_core::api::command::Command;
 use factory_core::domain::attachment::image_bytes::ImageBytes;
 use factory_core::domain::attachment::media_type::MediaType;
+use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::views::attachment_view::AttachmentView;
-
-const INVALID_INPUT: &str = "invalid-input";
 
 /// An image read from disk and checked, ready to attach.
 pub struct ImageFile {
@@ -46,13 +45,13 @@ impl ImageFile {
             .and_then(MediaType::from_extension)
             .ok_or_else(|| {
                 CliError::new(
-                    INVALID_INPUT,
+                    ErrorCode::InvalidInput,
                     format!("'{}' is not a PNG, JPEG, GIF or WebP image", path.display()),
                 )
             })?;
         let bytes = fs::read(path).map_err(|error| {
             CliError::new(
-                INVALID_INPUT,
+                ErrorCode::InvalidInput,
                 format!("could not read the image '{}': {error}", path.display()),
             )
         })?;

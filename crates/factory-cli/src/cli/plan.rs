@@ -17,6 +17,7 @@ mod tests {
         slug, some_config, some_task, task_in, task_repository, with_playbooks,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::worktree::worktree::Worktree;
@@ -86,7 +87,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot plan a task in building"
             ))
         );
@@ -114,7 +115,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "not-initialised",
+                ErrorCode::NotInitialised,
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
@@ -129,7 +130,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string()),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 }

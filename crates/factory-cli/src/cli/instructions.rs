@@ -11,6 +11,7 @@ pub fn run(client: &Client, task: String) -> Result<InstructionsView, CliError> 
 mod tests {
     use super::*;
     use crate::cli::test_support::{SLUG, client, task_in, task_repository};
+    use factory_core::domain::shared::error_code::ErrorCode;
 
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
@@ -62,7 +63,7 @@ mod tests {
         assert_eq!(
             run(&client(&dir), SLUG.to_string()),
             Err(CliError::new(
-                "no-agent-works",
+                ErrorCode::NoAgentWorks,
                 "no agent works in ready-to-build: there is nothing to run"
             ))
         );

@@ -1,10 +1,11 @@
 use axum::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use factory_core::api::error::{ApiError, LOG_NOT_FOUND};
+use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
+use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::views::log_view::{LogListView, LogView};
 
 use super::blocking::run_blocking;
@@ -87,7 +88,7 @@ fn followed(
         .or(newest)
         .ok_or_else(|| {
             let nothing = format!("task '{}' has no log to follow", logs.slug);
-            ApiError::new(LOG_NOT_FOUND, nothing)
+            ApiError::new(ErrorCode::LogNotFound, nothing)
         })?;
     match live {
         Some(log) if live_name.as_deref() == Some(name.as_str()) => {

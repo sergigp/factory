@@ -4,7 +4,7 @@ use super::client::Client;
 use super::error::CliError;
 use super::scheduler;
 use factory_core::api::query::Query;
-use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::domain::task::waiting_for::WaitingFor;
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::TaskView;
@@ -44,7 +44,7 @@ pub fn follow(
         }
     }
     Err(CliError::new(
-        INTERNAL,
+        ErrorCode::Internal,
         "the factory server stopped saying what happens to the task",
     ))
 }
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "no-agent-works",
+                ErrorCode::NoAgentWorks,
                 "no agent works in ready-to-build: there is nothing to run"
             ))
         );
@@ -279,7 +279,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
         assert_eq!(progress, Vec::<u8>::new());
     }

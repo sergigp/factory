@@ -68,6 +68,7 @@ use crate::test_support::{
     Hold, LONG, SlowToCheck, StoppableAgents, asks_a_human, in_worktree, project, report, started,
     waiting, works_until_stopped,
 };
+use factory_core::domain::shared::error_code::ErrorCode;
 
 const PROJECT: &str = "repository";
 const NOT_READY: &str = "yarrtube";
@@ -643,7 +644,7 @@ fn it_should_fail_to_run_a_task_an_agent_already_runs() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "already-running",
+            ErrorCode::AlreadyRunning,
             "an agent is already running task 'add-due-dates'"
         ))
     );
@@ -676,7 +677,7 @@ fn it_should_start_a_task_once_another_process_stops_running_it() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "already-running",
+            ErrorCode::AlreadyRunning,
             "an agent is already running task 'add-due-dates'"
         ))
     );
@@ -705,7 +706,7 @@ fn it_should_fail_to_run_a_task_whose_agent_cannot_be_started() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-ready",
+            ErrorCode::ProjectNotReady,
             "project 'repository' is not ready: the agent's command `claude` was not found"
         ))
     );
@@ -726,7 +727,7 @@ fn it_should_fail_to_run_a_task_in_a_phase_where_no_agent_works() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "no-agent-works",
+            ErrorCode::NoAgentWorks,
             "no agent works in ready-to-build: there is nothing to run"
         ))
     );
@@ -749,7 +750,10 @@ fn it_should_fail_to_run_a_task_that_waits_for_an_answer() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("blocked", "task is blocked: a question"))
+        Err(ApiError::new(
+            ErrorCode::Blocked,
+            "task is blocked: a question"
+        ))
     );
 }
 
@@ -770,7 +774,10 @@ fn it_should_skip_reporting_a_failed_run_if_the_run_never_held_its_task() {
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(
         response,
-        Err(ApiError::new("blocked", "task is blocked: a question"))
+        Err(ApiError::new(
+            ErrorCode::Blocked,
+            "task is blocked: a question"
+        ))
     );
     assert_eq!(all(&mut heard), vec![]);
 }
@@ -786,7 +793,10 @@ fn it_should_fail_to_run_a_task_that_does_not_exist() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+        Err(ApiError::new(
+            ErrorCode::NotFound,
+            "task 'add-due-dates' not found"
+        ))
     );
     assert_eq!(scheduler.status(), Ok(idle(3)));
 }
@@ -918,7 +928,7 @@ fn it_should_fail_to_resume_a_project_that_does_not_exist() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-found",
+            ErrorCode::ProjectNotFound,
             "project 'api' not found; `factory projects` lists the projects the factory is set up for"
         ))
     );
@@ -1128,7 +1138,7 @@ fn it_should_fail_to_say_what_waits_if_the_tasks_cannot_be_read() {
     scheduler.schedule();
     let response = scheduler.status().map_err(|error| error.code);
 
-    assert_eq!(response, Err("internal".into()));
+    assert_eq!(response, Err(ErrorCode::Internal));
     assert_eq!(started(&agents), Vec::<String>::new());
 }
 
@@ -1173,7 +1183,7 @@ fn it_should_fail_to_pause_a_project_that_does_not_exist() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-found",
+            ErrorCode::ProjectNotFound,
             "project 'api' not found; `factory projects` lists the projects the factory is set up for"
         ))
     );
@@ -1195,7 +1205,7 @@ fn it_should_start_nothing_once_it_is_stopped() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "server-stopping",
+            ErrorCode::ServerStopping,
             "the factory server is stopping: it starts no agent"
         ))
     );
@@ -1629,7 +1639,7 @@ fn it_should_start_no_run_for_a_halted_task() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "already-running",
+            ErrorCode::AlreadyRunning,
             "an agent is already running task 'add-due-dates'"
         ))
     );
@@ -2200,7 +2210,7 @@ fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "not-found",
+            ErrorCode::NotFound,
             "task 'a-first' of 'repository' is not in the queue"
         ))
     );
@@ -2226,7 +2236,7 @@ fn it_should_fail_to_move_a_task_if_the_order_cannot_be_saved() {
         .move_in_queue(key(PROJECT, "c-third"), 0)
         .map_err(|error| error.code);
 
-    assert_eq!(response, Err("internal".into()));
+    assert_eq!(response, Err(ErrorCode::Internal));
     assert_eq!(
         scheduler.status(),
         Ok(SchedulerView {
@@ -2852,7 +2862,7 @@ fn by_task(scripts: Vec<(&str, AgentScript)>) -> Vec<AgentScript> {
 
 fn work_would_be_lost() -> ApiError {
     ApiError::new(
-        "work-would-be-lost",
+        ErrorCode::WorkWouldBeLost,
         "the task's worktree has 3 uncommitted file(s) that would be lost; commit them or pass --force",
     )
 }

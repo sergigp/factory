@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::error::{ApiError, LOG_NOT_FOUND};
+use super::error::ApiError;
 use super::query::Query;
 use super::reply::Reply;
 use crate::domain::playbook::errors::PlaybookError;
@@ -24,6 +24,7 @@ use crate::domain::services::question_finder::QuestionFinderApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::{TaskLister, TaskListerApi};
 use crate::domain::services::timeline_finder::TimelineFinderApi;
+use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::archive_page::ArchivePage;
 use crate::domain::task::errors::TaskError;
@@ -299,7 +300,7 @@ fn log(services: &Services, task: String, name: String) -> Result<LogView, ApiEr
     let dir = services.paths.agent_logs_dir(&slug);
     if !text_files::list(&dir)?.iter().any(|(log, _)| *log == name) {
         return Err(ApiError::new(
-            LOG_NOT_FOUND,
+            ErrorCode::LogNotFound,
             format!("log '{name}' not found for task '{slug}'"),
         ));
     }

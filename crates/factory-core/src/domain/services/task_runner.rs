@@ -449,6 +449,7 @@ mod tests {
     use crate::domain::services::route_decider::RouteDecider;
     use crate::domain::services::task_advancer::{TaskAdvancer, TaskAdvancerApi};
     use crate::domain::services::task_closer::TaskCloser;
+    use crate::domain::shared::error_code::ErrorCode;
     use crate::domain::task::complexity::Complexity;
     use crate::domain::task::history_details::HistoryDetails;
     use crate::domain::task::outcome::Outcome;
@@ -1136,7 +1137,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 "project 'repository' is not ready: no playbook declared for planning; set \
                  `playbook` under [planning] in the config"
             ))
@@ -1190,7 +1191,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 "project 'repository' is not ready: no playbook declared for planning; set \
                  `playbook` under [planning] in the config"
             ))
@@ -1363,7 +1364,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "already-running",
+                ErrorCode::AlreadyRunning,
                 "an agent is already running task 'add-due-dates'"
             ))
         );
@@ -1381,7 +1382,10 @@ mod tests {
 
         assert_eq!(
             run(&runner),
-            Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+            Err(ApiError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 
@@ -1480,7 +1484,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 "project 'repository' is not ready: no agent"
             ))
         );
@@ -1660,7 +1664,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "internal",
+                ErrorCode::Internal,
                 "MCP server `gone` in `mcp_servers` under [publishing.agent] is not in Claude \
                  Code's MCP config; add it with `claude mcp add`, or remove it"
             ))
@@ -1689,7 +1693,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 "project 'repository' is not ready: `timeout_minutes` under \
                  [verification.agent] must be at least 1"
             ))

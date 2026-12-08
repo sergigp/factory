@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use crate::domain::shared::errors::{ErrorCode, INTERNAL};
+use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::shared::errors::Coded;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectError {
@@ -17,12 +18,12 @@ pub enum ProjectError {
     Infrastructure(#[from] anyhow::Error),
 }
 
-impl ErrorCode for ProjectError {
-    fn code(&self) -> &'static str {
+impl Coded for ProjectError {
+    fn code(&self) -> ErrorCode {
         match self {
-            Self::NotFound(_) => "project-not-found",
-            Self::NotInRepository(_) => "not-in-repository",
-            Self::Infrastructure(_) => INTERNAL,
+            Self::NotFound(_) => ErrorCode::ProjectNotFound,
+            Self::NotInRepository(_) => ErrorCode::NotInRepository,
+            Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
 }
@@ -35,18 +36,22 @@ mod tests {
 
     #[test]
     fn it_should_give_every_project_error_its_own_code() {
-        let codes: Vec<&str> = [
+        let codes: Vec<ErrorCode> = [
             ProjectError::NotFound("api".to_string()),
             ProjectError::NotInRepository(PathBuf::from("/tmp")),
             ProjectError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
-        .map(ErrorCode::code)
+        .map(Coded::code)
         .collect();
 
         assert_eq!(
             codes,
-            vec!["project-not-found", "not-in-repository", "internal"]
+            vec![
+                ErrorCode::ProjectNotFound,
+                ErrorCode::NotInRepository,
+                ErrorCode::Internal
+            ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
     }

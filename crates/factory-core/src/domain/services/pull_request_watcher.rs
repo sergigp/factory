@@ -335,6 +335,7 @@ fn postponed_because(verdict: &ReviewVerdict) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::shared::error_code::ErrorCode;
     use chrono::Duration;
 
     use super::*;
@@ -777,7 +778,7 @@ mod tests {
             (response, tasks.list().unwrap()),
             (
                 Err(ApiError::new(
-                    "internal",
+                    ErrorCode::Internal,
                     "`git fetch origin main` failed: Could not resolve host"
                 )),
                 vec![reviewing()]
@@ -1742,7 +1743,7 @@ mod tests {
         assert_eq!(
             response,
             Err(ApiError::new(
-                "internal",
+                ErrorCode::Internal,
                 "gh pr view add-due-dates: HTTP 502: Bad Gateway"
             ))
         );

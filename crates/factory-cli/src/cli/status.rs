@@ -17,6 +17,7 @@ mod tests {
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::finding::finding_status::FindingStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
@@ -517,7 +518,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string()),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 
@@ -529,7 +533,7 @@ mod tests {
         assert_eq!(
             run(&client(&dir), "../etc".to_string()),
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "task slug must be kebab-case, start with a letter and be at most 50 \
                  characters: '../etc'"
             ))

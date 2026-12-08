@@ -27,6 +27,7 @@ mod tests {
         attachments_of, client, config_repository, image_file, slug, some_config, some_task,
         task_repository,
     };
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_number::TaskNumber;
     use factory_core::domain::task::task_slug::TaskSlug;
@@ -141,7 +142,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 format!(
                     "'{}' is not a PNG, JPEG, GIF or WebP image",
                     notes.display()
@@ -168,7 +169,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 format!(
                     "could not read the image '{}': {}",
                     missing.display(),
@@ -216,7 +217,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "already-exists",
+                ErrorCode::AlreadyExists,
                 "task 'add-due-dates' already exists"
             ))
         );
@@ -240,7 +241,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "not-initialised",
+                ErrorCode::NotInitialised,
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
@@ -257,7 +258,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "task description must not be empty"
             ))
         );
@@ -278,7 +279,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "task slug must be kebab-case, start with a letter and be at most 50 \
                  characters: 'Due Dates'"
             ))

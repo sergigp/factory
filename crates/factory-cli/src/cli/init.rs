@@ -24,6 +24,7 @@ mod tests {
         without_playbooks,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::infrastructure::repositories::toml_config_repository::{
         ConfigRepository, TomlConfigRepository,
     };
@@ -111,7 +112,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "internal",
+                ErrorCode::Internal,
                 format!(
                     "a repository named `playbooks` cannot be a project: {} holds the shared \
                      playbooks; rename the repository's directory",

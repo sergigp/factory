@@ -74,6 +74,7 @@ use crate::server_config::ServerConfig;
 use crate::test_support::{
     Hold, LONG, StoppableAgents, asks_a_human, project, started, waiting, works_until_stopped,
 };
+use factory_core::domain::shared::error_code::ErrorCode;
 
 #[test]
 fn it_should_say_its_versions() {
@@ -616,7 +617,7 @@ fn it_should_fail_to_show_a_task_that_does_not_exist() {
         response,
         (
             404,
-            ApiError::new("not-found", "task 'add-due-dates' not found")
+            ApiError::new(ErrorCode::NotFound, "task 'add-due-dates' not found")
         )
     );
 }
@@ -639,7 +640,7 @@ fn it_should_fail_to_report_an_unknown_outcome() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
             )
         )
@@ -658,7 +659,7 @@ fn it_should_fail_if_the_body_cannot_be_read() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: missing field `description` at line 1 column 2"
             )
         )
@@ -677,7 +678,7 @@ fn it_should_fail_if_neither_project_nor_directory_is_given() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "name a project, or say where you work: /projects/-/… needs the `project` or the `directory` query parameter"
             )
         )
@@ -701,7 +702,7 @@ fn it_should_fail_to_build_a_task_in_the_backlog() {
         response,
         (
             409,
-            ApiError::new("illegal-move", "cannot build a task in backlog")
+            ApiError::new(ErrorCode::IllegalMove, "cannot build a task in backlog")
         )
     );
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
@@ -722,7 +723,7 @@ fn it_should_fail_if_the_factory_home_cannot_be_read() {
         (
             500,
             ApiError::new(
-                "internal",
+                ErrorCode::Internal,
                 format!(
                     "could not read {}: Not a directory (os error 20)",
                     home.display()
@@ -743,7 +744,7 @@ fn it_should_fail_for_a_route_it_does_not_have() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /api/v1/boards")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /api/v1/boards")
         )
     );
 }
@@ -759,7 +760,7 @@ fn it_should_fail_for_a_route_of_another_version_of_the_api() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /api/v2/version")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /api/v2/version")
         )
     );
 }
@@ -775,7 +776,7 @@ fn it_should_fail_for_a_route_of_the_api_written_with_more_slashes() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route //api/v1/version")
+            ApiError::new(ErrorCode::NotFound, "the API has no route //api/v1/version")
         )
     );
 }
@@ -801,7 +802,7 @@ fn it_should_fail_to_write_outside_the_api() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /tasks")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /tasks")
         )
     );
 }
@@ -876,15 +877,15 @@ fn it_should_fail_for_a_file_outside_the_assets_the_web_ui_does_not_have() {
         [
             (
                 404,
-                ApiError::new("not-found", "the API has no route /favicon.ico")
+                ApiError::new(ErrorCode::NotFound, "the API has no route /favicon.ico")
             ),
             (
                 404,
-                ApiError::new("not-found", "the API has no route /robots.txt")
+                ApiError::new(ErrorCode::NotFound, "the API has no route /robots.txt")
             ),
             (
                 404,
-                ApiError::new("not-found", "the API has no route /tasks/gone.js")
+                ApiError::new(ErrorCode::NotFound, "the API has no route /tasks/gone.js")
             ),
         ]
     );
@@ -931,7 +932,7 @@ fn it_should_fail_for_a_file_the_web_ui_does_not_have() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /assets/gone.js")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /assets/gone.js")
         )
     );
 }
@@ -991,7 +992,10 @@ fn it_should_fail_for_a_page_if_it_has_no_web_ui() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /tasks/add-due-dates")
+            ApiError::new(
+                ErrorCode::NotFound,
+                "the API has no route /tasks/add-due-dates"
+            )
         )
     );
 }
@@ -1099,7 +1103,7 @@ fn it_should_fail_to_find_a_project_named_like_no_project() {
         (
             404,
             ApiError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project '-' not found; `factory projects` lists the projects the factory is set up for"
             )
         )
@@ -1119,7 +1123,7 @@ fn it_should_take_a_task_no_path_can_name_from_the_query() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "task slug must be kebab-case, start with a letter and be at most 50 characters: '..'"
             )
         )
@@ -1139,7 +1143,7 @@ fn it_should_fail_if_the_directory_is_not_absolute() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "`directory` must be an absolute path on the server's machine, not 'code/todo-cli'"
             )
         )
@@ -1158,7 +1162,7 @@ fn it_should_fail_to_initialise_a_repository_whose_path_is_not_absolute() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "`repository` must be an absolute path on the server's machine, not '.'"
             )
         )
@@ -1180,7 +1184,10 @@ fn it_should_fail_for_a_method_a_route_does_not_take() {
         response,
         (
             405,
-            ApiError::new("not-found", "the API has no DELETE /api/v1/projects")
+            ApiError::new(
+                ErrorCode::NotFound,
+                "the API has no DELETE /api/v1/projects"
+            )
         )
     );
 }
@@ -1199,7 +1206,10 @@ fn it_should_fail_if_a_name_in_the_path_is_not_text() {
         response,
         (
             400,
-            ApiError::new("invalid-input", "invalid path: Invalid UTF-8 in `task`")
+            ApiError::new(
+                ErrorCode::InvalidInput,
+                "invalid path: Invalid UTF-8 in `task`"
+            )
         )
     );
 }
@@ -1225,7 +1235,7 @@ fn it_should_fail_if_the_body_is_too_large() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: Failed to buffer the request body: length limit exceeded"
             )
         )
@@ -1298,7 +1308,7 @@ fn it_should_fail_to_detach_past_the_backlog() {
         (
             409,
             ApiError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot remove images from a task in planning"
             )
         )
@@ -1348,7 +1358,7 @@ fn it_should_fail_to_attach_a_body_over_10_mib() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: Failed to buffer the request body: length limit exceeded"
             )
         )
@@ -1370,7 +1380,7 @@ fn it_should_fail_to_attach_a_body_without_a_media_type() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "an image must be PNG, JPEG, GIF or WebP, not ''"
             )
         )
@@ -1420,7 +1430,7 @@ fn it_should_serve_an_attachment_with_its_media_type() {
         (
             404,
             ApiError::new(
-                "attachment-not-found",
+                ErrorCode::AttachmentNotFound,
                 "attachment '09-nothing.png' not found for task 'add-due-dates'"
             )
         )
@@ -1534,7 +1544,7 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
         (
             404,
             ApiError::new(
-                "log-not-found",
+                ErrorCode::LogNotFound,
                 "log '../task.json' not found for task 'add-due-dates'"
             )
         )
@@ -1724,10 +1734,10 @@ fn it_should_fail_activity_if_limit_is_not_a_number() {
     assert_eq!(
         (
             status,
-            &*error.code,
+            error.code,
             error.message.starts_with("invalid query: ")
         ),
-        (400, "invalid-input", true)
+        (400, ErrorCode::InvalidInput, true)
     );
 }
 
@@ -1871,10 +1881,10 @@ fn it_should_fail_archive_if_offset_is_not_a_number() {
     assert_eq!(
         (
             status,
-            &*error.code,
+            error.code,
             error.message.starts_with("invalid query: ")
         ),
-        (400, "invalid-input", true)
+        (400, ErrorCode::InvalidInput, true)
     );
 }
 
@@ -2193,7 +2203,7 @@ fn it_should_refuse_the_timeline_of_a_missing_task() {
         response,
         (
             404,
-            ApiError::new("not-found", "task 'add-due-dates' not found")
+            ApiError::new(ErrorCode::NotFound, "task 'add-due-dates' not found")
         )
     );
 }
@@ -2392,7 +2402,7 @@ fn it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused() {
                    them or pass --force";
     assert_eq!(
         response,
-        (409, ApiError::new("work-would-be-lost", refusal))
+        (409, ApiError::new(ErrorCode::WorkWouldBeLost, refusal))
     );
     assert!(host.stops_session(&agents.sessions()[0].log));
     assert!(server.scheduler().wait_idle(LONG));
@@ -2504,7 +2514,7 @@ fn it_should_fail_to_run_a_task_no_agent_works_on() {
         (
             409,
             ApiError::new(
-                "no-agent-works",
+                ErrorCode::NoAgentWorks,
                 "no agent works in ready-to-build: there is nothing to run"
             )
         )
@@ -2530,7 +2540,7 @@ fn it_should_fail_to_plan_if_project_not_ready() {
         (
             409,
             ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 format!(
                     "project 'repository' is not ready: {}",
                     without_playbooks().missing.join("; ")
@@ -2561,7 +2571,7 @@ fn it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready() {
         (
             409,
             ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 format!(
                     "project 'repository' is not ready: {}",
                     without_playbooks().missing.join("; ")
@@ -2773,7 +2783,7 @@ fn it_should_fail_to_pause_a_project_that_does_not_exist() {
         (
             404,
             ApiError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project 'api' not found; `factory projects` lists the projects the factory is set up for"
             )
         )
@@ -2828,7 +2838,7 @@ fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
         (
             404,
             ApiError::new(
-                "not-found",
+                ErrorCode::NotFound,
                 "task 'b-second' of 'repository' is not in the queue"
             )
         )
@@ -2852,7 +2862,7 @@ fn it_should_fail_to_move_to_a_negative_position() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: invalid value: integer `-1`, expected usize at line 1 column 14"
             )
         )
@@ -2909,7 +2919,7 @@ fn it_should_fail_to_follow_the_events_of_a_project_it_does_not_know() {
         (
             404,
             Ok(ApiError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project 'nope' not found; `factory projects` lists the projects the factory is set up for"
             ))
         )
@@ -2930,7 +2940,7 @@ fn it_should_fail_to_follow_the_events_of_a_task_it_does_not_know() {
         response,
         (
             404,
-            Ok(ApiError::new("not-found", "task 'ghost' not found"))
+            Ok(ApiError::new(ErrorCode::NotFound, "task 'ghost' not found"))
         )
     );
 }
@@ -2947,7 +2957,7 @@ fn it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_
         response,
         (
             404,
-            Ok(ApiError::new("not-found", "task 'ghost' not found"))
+            Ok(ApiError::new(ErrorCode::NotFound, "task 'ghost' not found"))
         )
     );
 }
@@ -3077,7 +3087,10 @@ fn it_should_fail_to_follow_the_log_of_a_task_that_has_none() {
         response,
         (
             404,
-            ApiError::new("log-not-found", "task 'add-due-dates' has no log to follow")
+            ApiError::new(
+                ErrorCode::LogNotFound,
+                "task 'add-due-dates' has no log to follow"
+            )
         )
     );
 }
@@ -3165,7 +3178,7 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow() {
         (
             403,
             ApiError::new(
-                "origin-not-allowed",
+                ErrorCode::OriginNotAllowed,
                 "a page of 'https://elsewhere.example' may not call this server: to let it, add \
                  the origin to `allowed_origins` under `[server]` in the factory's `server.toml`"
             )
@@ -3179,7 +3192,7 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api
     let dir = TestFactoryDir::new();
     let server = serve(api(&dir));
     let refused = ApiError::new(
-        "origin-not-allowed",
+        ErrorCode::OriginNotAllowed,
         "a page of 'https://elsewhere.example' may not call this server: to let it, add \
          the origin to `allowed_origins` under `[server]` in the factory's `server.toml`",
     );
@@ -3213,7 +3226,7 @@ fn it_should_tell_a_page_it_allows_that_the_api_has_no_route() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /api/v1/bogus")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /api/v1/bogus")
         )
     );
 }
@@ -3254,7 +3267,7 @@ fn it_should_fail_to_serve_a_page_of_another_site_that_does_not_say_which() {
         (
             403,
             ApiError::new(
-                "origin-not-allowed",
+                ErrorCode::OriginNotAllowed,
                 "a page of another site may not call this server"
             )
         )
@@ -3443,7 +3456,7 @@ fn starting_no_agent() -> ServerConfig {
 
 fn name_not_allowed(name: &str) -> ApiError {
     ApiError::new(
-        "host-not-allowed",
+        ErrorCode::HostNotAllowed,
         format!(
             "this server does not answer to the name '{name}': reach it by its IP address, or \
              add the name to `allowed_hosts` under `[server]` in the factory's `server.toml` on \

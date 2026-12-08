@@ -20,6 +20,7 @@ mod tests {
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::worktree::worktree::Worktree;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -428,7 +429,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "not-initialised",
+                ErrorCode::NotInitialised,
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );

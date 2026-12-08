@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use serde::{Deserialize, Serialize};
 
 use crate::domain::finding::errors::FindingError;
@@ -7,12 +5,9 @@ use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::project::errors::ProjectError;
 use crate::domain::question::errors::QuestionError;
 use crate::domain::review_comment::errors::CommentError;
-use crate::domain::shared::errors::{ErrorCode, INTERNAL, ValidationError};
+use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::shared::errors::{Coded, ValidationError};
 use crate::domain::task::errors::{AnswerError, TaskError};
-
-/// The code of a log that is not one of the task's, or of a task that has
-/// none.
-pub const LOG_NOT_FOUND: &str = "log-not-found";
 
 /// Every failure a command or a query can end with: a message for people
 /// and the stable code of the error it comes from (see `ErrorCode`). As
@@ -21,14 +16,14 @@ pub const LOG_NOT_FOUND: &str = "log-not-found";
 pub struct ApiError {
     #[serde(rename = "error")]
     pub message: String,
-    pub code: Cow<'static, str>,
+    pub code: ErrorCode,
 }
 
 impl ApiError {
-    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
-            code: Cow::Borrowed(code),
+            code,
         }
     }
 
@@ -124,7 +119,7 @@ impl From<CommentError> for ApiError {
 
 impl From<anyhow::Error> for ApiError {
     fn from(error: anyhow::Error) -> Self {
-        Self::new(INTERNAL, format!("{error:#}"))
+        Self::new(ErrorCode::Internal, format!("{error:#}"))
     }
 }
 
@@ -138,7 +133,7 @@ mod tests {
 
     #[test]
     fn it_should_print_as_json_with_its_message_and_code() {
-        let error = ApiError::new("not-found", "task 'add-due-dates' not found");
+        let error = ApiError::new(ErrorCode::NotFound, "task 'add-due-dates' not found");
 
         assert_eq!(
             error.to_json(),
@@ -150,7 +145,7 @@ mod tests {
     fn it_should_refuse_invalid_input_with_its_message() {
         assert_eq!(
             ApiError::from(ValidationError("slug is empty".to_string())),
-            ApiError::new("invalid-input", "slug is empty")
+            ApiError::new(ErrorCode::InvalidInput, "slug is empty")
         );
     }
 
@@ -158,7 +153,7 @@ mod tests {
     fn it_should_report_an_infrastructure_failure_as_internal_with_its_causes() {
         assert_eq!(
             ApiError::from(disk_full()),
-            ApiError::new(INTERNAL, "could not write task.json: disk full")
+            ApiError::new(ErrorCode::Internal, "could not write task.json: disk full")
         );
     }
 
@@ -186,8 +181,8 @@ mod tests {
         assert_eq!(
             errors,
             [
-                ApiError::new("finding-not-found", "finding 'F1' not found"),
-                ApiError::new("invalid-input", "bad id"),
+                ApiError::new(ErrorCode::FindingNotFound, "finding 'F1' not found"),
+                ApiError::new(ErrorCode::InvalidInput, "bad id"),
                 not_found(),
                 internal(),
             ]
@@ -207,8 +202,8 @@ mod tests {
         assert_eq!(
             errors,
             [
-                ApiError::new("question-not-found", "question 'Q1' not found"),
-                ApiError::new("invalid-input", "bad id"),
+                ApiError::new(ErrorCode::QuestionNotFound, "question 'Q1' not found"),
+                ApiError::new(ErrorCode::InvalidInput, "bad id"),
                 not_found(),
                 internal(),
             ]
@@ -227,7 +222,7 @@ mod tests {
             errors,
             [
                 ApiError::new(
-                    "project-not-found",
+                    ErrorCode::ProjectNotFound,
                     "project 'api' not found; `factory projects` lists the projects the factory \
                      is set up for"
                 ),
@@ -250,15 +245,15 @@ mod tests {
             errors,
             [
                 ApiError::new(
-                    "playbook-not-declared",
+                    ErrorCode::PlaybookNotDeclared,
                     "no playbook declared for building; set `playbook` under [building] in the \
                      config"
                 ),
                 ApiError::new(
-                    "not-initialised",
+                    ErrorCode::NotInitialised,
                     "the factory is not initialised in this repository; run `factory init`"
                 ),
-                ApiError::new("invalid-input", "bad name"),
+                ApiError::new(ErrorCode::InvalidInput, "bad name"),
                 internal(),
             ]
         );
@@ -283,11 +278,11 @@ mod tests {
             errors,
             [
                 ApiError::new(
-                    "decisions-pending",
+                    ErrorCode::DecisionsPending,
                     "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave>"
                 ),
-                ApiError::new("question-not-found", "question 'Q1' not found"),
-                ApiError::new("finding-not-found", "finding 'F1' not found"),
+                ApiError::new(ErrorCode::QuestionNotFound, "question 'Q1' not found"),
+                ApiError::new(ErrorCode::FindingNotFound, "finding 'F1' not found"),
                 not_found(),
                 internal(),
             ]
@@ -299,10 +294,10 @@ mod tests {
     }
 
     fn not_found() -> ApiError {
-        ApiError::new("not-found", "task 'add-due-dates' not found")
+        ApiError::new(ErrorCode::NotFound, "task 'add-due-dates' not found")
     }
 
     fn internal() -> ApiError {
-        ApiError::new(INTERNAL, "could not write task.json: disk full")
+        ApiError::new(ErrorCode::Internal, "could not write task.json: disk full")
     }
 }

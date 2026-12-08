@@ -24,6 +24,7 @@ mod tests {
     use crate::cli::test_support::{
         SLUG, after, attachments_of, client, image_file, task_in, task_repository,
     };
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -108,7 +109,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "an image must be at most 10 MiB, not 10485761 bytes"
             ))
         );
@@ -131,7 +132,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot give feedback on a task in building"
             ))
         );
@@ -144,7 +145,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string(), "  ".to_string(), vec![]),
-            Err(CliError::new("invalid-input", "feedback must not be empty"))
+            Err(CliError::new(
+                ErrorCode::InvalidInput,
+                "feedback must not be empty"
+            ))
         );
     }
 }
