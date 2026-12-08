@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
 export interface TableColumn {
   readonly name: string;
@@ -30,10 +30,15 @@ export function GroupedTable({ label, columns, groups }: { label: string; column
   return (
     <div className="card grouped-table">
       <table aria-label={label}>
+        <colgroup>
+          {columns.map((column) => (
+            <col key={column.name} style={{ width: column.width }} />
+          ))}
+        </colgroup>
         <thead>
           <tr>
             {columns.map((column, index) => (
-              <th key={column.name} scope="col" className={alignment(index)}>
+              <th key={column.name} scope="col" className={alignment(index)} title={column.hint}>
                 {column.name}
               </th>
             ))}
@@ -49,7 +54,7 @@ export function GroupedTable({ label, columns, groups }: { label: string; column
               </tr>
             )}
             {group.rows.map((row) => (
-              <tr key={row.key}>
+              <tr key={row.key} className={rowClass(row)} {...opening(row.onOpen)}>
                 {row.cells.map((cell, index) => (
                   <td key={columns[index]?.name} className={alignment(index)}>
                     {cell}
@@ -62,4 +67,28 @@ export function GroupedTable({ label, columns, groups }: { label: string; column
       </table>
     </div>
   );
+}
+
+function rowClass(row: TableRow): string {
+  return [row.onOpen !== undefined && "openable", row.muted === true && "muted-row"].filter(Boolean).join(" ");
+}
+
+/** What makes a row open what it stands for; a click or Enter on a link or button inside it is theirs. */
+function opening(onOpen: (() => void) | undefined): HTMLAttributes<HTMLTableRowElement> {
+  if (onOpen === undefined) {
+    return {};
+  }
+  return {
+    tabIndex: 0,
+    onClick: (event) => {
+      if (!(event.target instanceof Element && event.target.closest("a, button"))) {
+        onOpen();
+      }
+    },
+    onKeyDown: (event) => {
+      if (event.key === "Enter" && event.target === event.currentTarget) {
+        onOpen();
+      }
+    },
+  };
 }

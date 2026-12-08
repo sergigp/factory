@@ -32,11 +32,13 @@ const SORTS: readonly { name: string; sort: ArchiveSort }[] = [
 
 const COLUMNS: readonly TableColumn[] = [
   { name: "Task" },
-  { name: "Outcome" },
-  { name: "PR" },
-  { name: "Took" },
-  { name: "Cost", align: "end" },
-  { name: "Closed", align: "end" },
+  { name: "Outcome", width: "120px" },
+  { name: "PR", width: "96px" },
+  { name: "Agent time", width: "112px", hint: "Time agents spent on the task" },
+  { name: "Cost", width: "88px", align: "end" },
+  { name: "Closed", width: "112px", align: "end" },
+  // The "›" of the row under the pointer.
+  { name: "", width: "32px" },
 ];
 
 /** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
@@ -59,15 +61,16 @@ export function ArchiveScreen({ projects, project, onProject }: { projects: Proj
 
   const row = (task: ArchivedTask) => ({
     key: task.slug,
+    muted: task.outcome === "cancelled",
+    onOpen: () => app.go({ name: "task", slug: task.slug, from: "archive" }),
     cells: [
-      <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug, from: "archive" })}>
-        {archivedHeading(task)}
-      </button>,
+      <span title={task.description}>{archivedHeading(task)}</span>,
       <OutcomeBadge outcome={task.outcome} />,
       task.pull_request_url === undefined ? "—" : <PullRequestButton url={task.pull_request_url} size="row" />,
       tookText(task.agent_seconds),
       dollars(task.cost_usd),
       closedDate(task.closed_at, now),
+      "",
     ],
   });
 
