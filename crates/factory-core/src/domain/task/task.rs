@@ -589,7 +589,7 @@ impl Task {
     /// Whether the next move is a human's: a decision, an answer, or the
     /// approval of a pull request on a human route.
     pub fn waits_on_human(&self) -> bool {
-        self.blocked.is_some()
+        self.is_blocked()
             || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
             || (self.phase == Phase::Review && self.waiting_for == Some(ReviewWait::Approval))
     }
@@ -710,6 +710,11 @@ impl Task {
         }
     }
 
+    /// Whether the task waits on a human's answer.
+    pub fn is_blocked(&self) -> bool {
+        self.blocked.is_some()
+    }
+
     pub fn ensure_blocked(&self) -> Result<(), TaskError> {
         match self.blocked {
             Some(_) => Ok(()),
@@ -719,7 +724,7 @@ impl Task {
 
     /// Whether `advance` needs the phase's gate checked first.
     pub fn requires_gate(&self) -> bool {
-        self.blocked.is_none()
+        !self.is_blocked()
             && self
                 .reported
                 .as_ref()
@@ -760,7 +765,7 @@ impl Task {
     /// Whether the task is blocked in verification, where findings may
     /// wait for a human's decision.
     pub fn awaits_finding_decisions(&self) -> bool {
-        self.blocked.is_some() && self.phase == Phase::Verification
+        self.is_blocked() && self.phase == Phase::Verification
     }
 
     /// The answer that resumes a task blocked in verification because
@@ -790,7 +795,8 @@ impl Task {
         }
     }
 
-    fn ensure_phase(&self, phase: Phase, action: &'static str) -> Result<(), TaskError> {
+    /// Ok in `phase`; else `IllegalMove { action, phase }`.
+    pub fn ensure_phase(&self, phase: Phase, action: &'static str) -> Result<(), TaskError> {
         if self.phase == phase {
             Ok(())
         } else {
@@ -801,7 +807,8 @@ impl Task {
         }
     }
 
-    fn ensure_not_waiting(&self) -> Result<(), TaskError> {
+    /// Ok unless blocked; else `Blocked(<reason>)`.
+    pub fn ensure_not_waiting(&self) -> Result<(), TaskError> {
         match &self.blocked {
             Some(reason) => Err(TaskError::Blocked(reason.clone())),
             None => Ok(()),

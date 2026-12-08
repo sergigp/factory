@@ -113,7 +113,7 @@ impl PullRequestWatcher {
             }
             PullRequestState::Open => {}
         }
-        if task.blocked.is_some() {
+        if task.is_blocked() {
             return Ok(task);
         }
         let task = self.routed(task, review)?;

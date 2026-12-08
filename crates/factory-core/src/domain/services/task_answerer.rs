@@ -82,7 +82,7 @@ impl TaskAnswererApi for TaskAnswerer {
         let decided = self.decided(&task, decisions)?;
         let undecided = self.undecided_after(&task, &decided)?;
         let unanswered = unanswered_after(&questions, answers);
-        let resumes = task.blocked.is_some() && undecided.is_empty() && unanswered.is_empty();
+        let resumes = task.is_blocked() && undecided.is_empty() && unanswered.is_empty();
         let note = note(decisions, answers, &comment);
         let now = self.clock.now();
         let nothing_given = answers.is_empty() && decisions.is_empty();
@@ -227,7 +227,7 @@ fn not_answerable(task: &Task, undecided: &[FindingId], unanswered: &[QuestionId
             decisions: listed(undecided, |id| format!("{id}=<fix|leave|plan>"), " "),
         };
     }
-    if task.blocked.is_none() || unanswered.is_empty() {
+    if !task.is_blocked() || unanswered.is_empty() {
         return TaskError::NotBlocked.into();
     }
     AnswerError::QuestionsPending {

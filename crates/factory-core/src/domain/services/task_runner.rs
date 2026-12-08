@@ -402,7 +402,7 @@ impl TaskRunner {
 /// Whether the task is no longer the phase's agent's to work on: it moved,
 /// or it waits on a human.
 fn left(task: &Task, phase: Phase) -> bool {
-    task.phase != phase || task.blocked.is_some()
+    task.phase != phase || task.is_blocked()
 }
 
 /// Whether the run stops after this phase: its session hit the usage limit.
