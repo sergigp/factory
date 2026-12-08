@@ -1614,6 +1614,12 @@ textarea.input {
   color: var(--running);
 }
 
+.split-aside .history li {
+  align-items: center;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+}
+
 .tone-failure {
   color: var(--failure);
 }

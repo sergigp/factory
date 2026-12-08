@@ -1,5 +1,5 @@
 import type { HistoryEntry, Phase } from "../api/factory";
-import { useNow } from "../app/time";
+import { shortDate, timeOfDay, useNow } from "../app/time";
 import { phaseLabel } from "../board/phase-label";
 import { phaseDuration, phaseTimes } from "./phase-times";
 
@@ -14,6 +14,7 @@ export function PhasesSection({ history, current }: { history: readonly HistoryE
           <li key={time.phase} className={`phase-${time.state}`} aria-current={time.state === "current" ? "step" : undefined}>
             <span className={`phase-dot phase-text-${time.phase}`} aria-hidden="true" />
             <span className="grow">{phaseLabel(time.phase)}</span>
+            {time.reachedAt !== undefined && <span className="small muted">{`${shortDate(time.reachedAt)} ${timeOfDay(time.reachedAt)}`}</span>}
             {time.seconds !== undefined && <span className="small muted">{phaseDuration(time.seconds)}</span>}
           </li>
         ))}

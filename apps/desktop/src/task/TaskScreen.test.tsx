@@ -37,7 +37,7 @@ it("should show the state card, the documents and the side", async () => {
     screen.getByRole("region", { name: "Agent running" }) !== null,
     current(),
     within(aside()).getByRole("heading", { level: 1 }).textContent,
-  ]).toEqual([true, "Your request", expect.stringMatching(/^#\d+ Set a due date/)]);
+  ]).toEqual([true, "Your request", expect.stringMatching(/^Set a due date/)]);
 });
 
 it("should not say where the task stands in the top bar", async () => {

@@ -16,11 +16,21 @@ const ENDS: readonly Phase[] = ["closed", "cancelled"];
 /** The list "Phases": the six pipeline phases, review/revise/merging once entered, closed or cancelled when current. */
 export function phaseTimes(history: readonly HistoryEntry[], current: Phase, now: Date): PhaseTime[] {
   const stays = staysOf(history, now);
-  const entered = (phase: Phase) => phase === current || stays.some((stay) => stay.phase === phase);
-  const listed = [...ALWAYS, ...ONCE_ENTERED.filter(entered), ...ENDS.filter((phase) => phase === current)];
-  return listed.map((phase) => {
+  const secondsIn = (phase: Phase) => {
     const there = stays.filter((stay) => stay.phase === phase);
-    const seconds = there.length === 0 ? undefined : there.reduce((sum, stay) => sum + stay.seconds, 0);
+    return there.length === 0 ? undefined : there.reduce((sum, stay) => sum + stay.seconds, 0);
+  };
+  if (ENDS.includes(current)) {
+    const reached = [...ALWAYS, ...ONCE_ENTERED]
+      .filter((phase) => secondsIn(phase) !== undefined)
+      .map((phase): PhaseTime => ({ phase, seconds: secondsIn(phase), state: "done" }));
+    const reachedAt = history.findLast((entry) => entry.to === current && entry.from !== current)?.at;
+    return [...reached, { phase: current, seconds: undefined, state: "done", ...(reachedAt !== undefined && { reachedAt }) }];
+  }
+  const entered = (phase: Phase) => phase === current || stays.some((stay) => stay.phase === phase);
+  const listed = [...ALWAYS, ...ONCE_ENTERED.filter(entered)];
+  return listed.map((phase) => {
+    const seconds = secondsIn(phase);
     return { phase, seconds, state: phase === current ? "current" : seconds === undefined ? "upcoming" : "done" };
   });
 }

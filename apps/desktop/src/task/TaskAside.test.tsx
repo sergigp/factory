@@ -26,23 +26,52 @@ const MIGRATIONS = "touches migrations/0003_due.sql (migrations/**)";
 it("should head the side with the number and title", async () => {
   onABoardWith(aPlannedTask());
   theFake().setTitle("todo-cli", "add-due-dates", "Due dates");
-  const detail = await theFake().task("todo-cli", "add-due-dates");
 
-  renderAside({ ...detail, task: { ...detail.task, branch: "feature/due-dates" } });
+  renderAside(await theFake().task("todo-cli", "add-due-dates"));
 
-  expect([within(aside()).getByRole("heading", { level: 1 }).textContent, within(aside()).getByText("add-due-dates · branch feature/due-dates") !== null]).toEqual([
-    `#${detail.task.number} Due dates`,
-    true,
-  ]);
+  const heading = within(aside()).getByRole("heading", { level: 1 });
+  expect([heading.previousElementSibling?.textContent, heading.textContent]).toEqual(["#4", "Due dates"]);
 });
 
 it("should head an untitled task with its description", async () => {
   onABoardWith(aPlannedTask());
+
+  renderAside(await theFake().task("todo-cli", "add-due-dates"));
+
+  expect(within(aside()).getByRole("heading", { level: 1 }).textContent).toEqual(DUE_DATES.replace(/\.$/, "."));
+});
+
+it("should not show the slug or the branch", async () => {
+  onABoardWith(aPlannedTask());
   const detail = await theFake().task("todo-cli", "add-due-dates");
 
-  renderAside(detail);
+  renderAside({ ...detail, task: { ...detail.task, branch: "feature/due-dates" } });
 
-  expect([within(aside()).getByRole("heading", { level: 1 }).textContent, within(aside()).getByText("add-due-dates") !== null]).toEqual([`#${detail.task.number} ${DUE_DATES}`.replace(/[,:;]$/, ""), true]);
+  expect(aside().textContent).not.toMatch(/add-due-dates|feature\/due-dates/);
+});
+
+it("should say a merged task merged and when", async () => {
+  onABoardWith(aMergedTask());
+
+  renderAside(await theFake().task("todo-cli", "pin-todos"));
+
+  expect(within(aside()).getByText("✓ merged 7 Dec")).toHaveClass("tone-done");
+});
+
+it("should say a cancelled task was cancelled and when", async () => {
+  onABoardWith(aCancelledTask());
+
+  renderAside(await theFake().task("todo-cli", "drop-colours"));
+
+  expect(within(aside()).getByText("✕ cancelled 6 Dec")).toHaveClass("tone-muted");
+});
+
+it("should not show the pull request card on a closed task", async () => {
+  onABoardWith(aMergedTask());
+
+  renderAside(await theFake().task("todo-cli", "pin-todos"));
+
+  expect(screen.queryByRole("region", { name: /^Pull request/ })).toBeNull();
 });
 
 it("should say a task waits on you and for how long", async () => {
@@ -101,6 +130,36 @@ it("should list the phases with their times", async () => {
   ]);
 });
 
+it("should list an ended task's phases as done with the date it closed", async () => {
+  onABoardWith(aMergedTask());
+
+  renderAside(await theFake().task("todo-cli", "pin-todos"));
+
+  const phases = within(screen.getByRole("list", { name: "Phases" })).getAllByRole("listitem");
+  expect([phases.map((phase) => phase.getAttribute("aria-current")).filter(Boolean), phases[phases.length - 1]?.textContent, phases.map((phase) => phase.className)]).toEqual([
+    [],
+    "Closed7 Dec 16:30",
+    phases.map(() => "phase-done"),
+  ]);
+});
+
+it("should say an ended task's cost in total", async () => {
+  onABoardWith(aMergedTask());
+
+  renderAside(await theFake().task("todo-cli", "pin-todos"));
+
+  expect(within(aside()).getByText("$11.45").parentElement?.textContent).toEqual("$11.45 total");
+});
+
+it("should show a phase move with both phase labels", async () => {
+  onABoardWith(aPlannedTask());
+
+  renderAside(await theFake().task("todo-cli", "add-due-dates"));
+
+  const latest = within(activitySection()).getAllByRole("listitem")[0]!;
+  expect(["Planning", "Ready to build"].map((label) => within(latest).queryByText(label, { selector: ".badge" }) !== null)).toEqual([true, true]);
+});
+
 it("should show the cost and open its detail", async () => {
   onABoardWith(aTaskWithAPullRequest());
   const shown: TaskDocument[] = [];
@@ -118,7 +177,7 @@ it("should list the latest four activity entries and open all", async () => {
 
   await userEvent.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
 
-  expect([activityLines(), shown]).toEqual([["Moved to Ready to build: checks passed.", "You answered: Q1.", "Stopped for you: the planner has questions.", "You started planning."], ["activity"]]);
+  expect([activityLines(), shown]).toEqual([["Planning → Ready to build", "You answered: Q1.", "Stopped for you: the planner has questions.", "You started planning."], ["activity"]]);
 });
 
 it("should date an activity entry from another day", async () => {
@@ -193,7 +252,6 @@ it("should show an archived task without any move", async () => {
 
   expect(within(screen.getByRole("region", { name: "Actions" })).queryAllByRole("button")).toEqual([]);
   expect(within(route()).getByText("Needs a person")).toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "Pull request #9" })).toBeInTheDocument();
 });
 
 it("should show a task in a phase and on a route the app does not know without any move", async () => {
@@ -363,6 +421,47 @@ it("should copy a cancelled task without the images it cannot read", async () =>
 
 function onABoardWith(...tasks: FakeTask[]): void {
   startNewFake({ projects: [aFakeProject(tasks)], clock: fakeClock(TEST_NOW) });
+}
+
+/** A task the factory squashed into main on 7 December at 16:30, after a day of work. */
+function aMergedTask(): FakeTask {
+  return aFakeTask(
+    { slug: "pin-todos", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", updated_at: at(7, 16, 30) },
+    {
+      history: [
+        entry(at(7, 14, 0), "created", "backlog", "backlog"),
+        entry(at(7, 14, 1), "started", "backlog", "planning"),
+        entry(at(7, 14, 7), "done", "planning", "ready-to-build"),
+        entry(at(7, 15, 0), "done", "publishing", "review"),
+        entry(at(7, 16, 0), "ready to merge", "review", "merging"),
+        entry(at(7, 16, 30), "merged", "merging", "closed", "squash"),
+      ],
+      sessions: [aPaidSession("planning", 11.45)],
+      pull_request_merged: true,
+    },
+  );
+}
+
+/** A task cancelled on 6 December at 10:05 while building. */
+function aCancelledTask(): FakeTask {
+  return aFakeTask(
+    { slug: "drop-colours", phase: "cancelled", branch: "drop-colours", updated_at: at(6, 10, 5) },
+    {
+      history: [
+        entry(at(6, 9, 0), "created", "backlog", "backlog"),
+        entry(at(6, 9, 5), "started", "backlog", "planning"),
+        entry(at(6, 9, 20), "done", "planning", "ready-to-build"),
+        entry(at(6, 9, 25), "approved", "ready-to-build", "building"),
+        entry(at(6, 10, 5), "cancelled", "building", "cancelled"),
+      ],
+      sessions: [aPaidSession("planning", 2)],
+    },
+  );
+}
+
+/** A day of December 2026, local time. */
+function at(day: number, hours: number, minutes: number): string {
+  return new Date(2026, 11, day, hours, minutes).toISOString();
 }
 
 /** A task of the backlog, added yesterday. */

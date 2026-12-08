@@ -6,10 +6,12 @@ import { copyOfTask } from "../app/moves";
 import { clock, fullTime, useNow } from "../app/time";
 import { needOf } from "../board/need";
 import type { QueueEntry } from "../board/queue-entry";
-import { numberedHeading, slugAndBranch } from "../board/task-heading";
+import { taskHeading } from "../board/task-heading";
 import { PhaseBadge } from "../ui/PhaseBadge";
+import { PhaseMove } from "../ui/PhaseMove";
 import { TextLink } from "../ui/TextLink";
 import { isFailed, shortText, type ActivityItem } from "./activity";
+import { endEntry, isMerged } from "./closed-card-text";
 import { OpenWorktree } from "./OpenWorktree";
 import { PhasesSection } from "./PhasesSection";
 import { PullRequestCard } from "./PullRequestCard";
@@ -38,27 +40,31 @@ export function TaskAside({
   const now = useNow();
   const { task, history } = detail;
   const created = history.find((entry) => entry.event === "created")?.at;
-  const status = asideStatus(task, needOf(task, readiness, queued), created, now, readiness, queued);
+  const ending = endEntry(history, task.phase);
+  const ended = task.phase === "closed" || task.phase === "cancelled";
+  /** An ended task is dated by the move that ended it, not by what was written to it since. */
+  const dated = ending ? { ...task, updated_at: ending.at } : task;
+  const status = asideStatus(dated, needOf(task, readiness, queued), created, now, readiness, queued, isMerged(detail));
   const rows = phaseUsage(detail.sessions);
   const total = rows[rows.length - 1];
 
   return (
     <aside className="split-aside">
       <div className="field">
-        <h1 title={task.description}>{numberedHeading(task)}</h1>
-        <p className="mono small muted">{slugAndBranch(task.slug, task.branch)}</p>
+        {task.number !== undefined && <p className="muted">#{task.number}</p>}
+        <h1 title={task.description}>{taskHeading(task)}</h1>
         <p className="aside-status">
           <PhaseBadge phase={task.phase} />
           <span className={`small tone-${status.tone}`}>{status.text}</span>
         </p>
       </div>
-      <PullRequestCard task={task} />
+      {!ended && <PullRequestCard task={task} />}
       <PhasesSection history={history} current={task.phase} />
       {total && (
         <section className="field">
           <h2 className="label">Cost</h2>
           <p>
-            <span className="strong">{`${dollars(total.costUsd)}${total.withoutCost > 0 ? "+" : ""}`}</span> <span className="muted">so far</span>
+            <span className="strong">{`${dollars(total.costUsd)}${total.withoutCost > 0 ? "+" : ""}`}</span> <span className="muted">{ended ? "total" : "so far"}</span>
           </p>
           <TextLink onClick={() => onShowDocument("usage")}>Detail ▸</TextLink>
         </section>
@@ -72,7 +78,11 @@ export function TaskAside({
                 <span className="when muted" title={fullTime(item.at)}>
                   {clock(item.at, now)}
                 </span>
-                <span className={isFailed(item) ? "tone-danger" : undefined}>{shortText(item, now)}</span>
+                {item.kind === "history" && item.move ? (
+                  <PhaseMove from={item.move.from} to={item.move.to} />
+                ) : (
+                  <span className={isFailed(item) ? "tone-danger" : undefined}>{shortText(item, now)}</span>
+                )}
               </li>
             ))}
           </ol>

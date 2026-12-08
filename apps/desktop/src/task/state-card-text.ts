@@ -1,5 +1,5 @@
 import type { Finding, Phase, Question, Readiness, Task } from "../api/factory";
-import { addedAgo, elapsed } from "../app/time";
+import { addedAgo, elapsed, shortDate } from "../app/time";
 import { count } from "../board/count";
 import type { Need } from "../board/need";
 import { phaseLabel } from "../board/phase-label";
@@ -55,7 +55,15 @@ export function asideStatus(
   now: Date,
   readiness: Readiness = { ready: true, missing: [] },
   queued?: QueueEntry,
+  merged = false,
 ): { text: string; tone: "human" | "running" | "done" | "muted" } {
+  if (task.phase === "closed") {
+    const day = shortDate(task.updated_at);
+    return merged ? { text: `✓ merged ${day}`, tone: "done" } : { text: `closed ${day}`, tone: "muted" };
+  }
+  if (task.phase === "cancelled") {
+    return { text: `✕ cancelled ${shortDate(task.updated_at)}`, tone: "muted" };
+  }
   if (needWaitsOnYou(need)) {
     return { text: `● waiting on you · ${elapsed(task.updated_at, now)}`, tone: "human" };
   }
