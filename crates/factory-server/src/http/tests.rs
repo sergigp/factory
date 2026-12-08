@@ -72,7 +72,8 @@ use crate::listen_addresses::ListenAddresses;
 use crate::server::{self, RunningServer};
 use crate::server_config::ServerConfig;
 use crate::test_support::{
-    Hold, LONG, StoppableAgents, asks_a_human, project, started, waiting, works_until_stopped,
+    Hold, LONG, StoppableAgents, asks_a_human, eventually, project, started, waiting,
+    works_until_stopped,
 };
 use factory_core::domain::shared::error_code::ErrorCode;
 
@@ -2038,6 +2039,7 @@ fn it_should_follow_only_new_lines_with_a_tail_of_zero() {
     );
     // The first read has been done once the stream answers its headers:
     // let it tick before the rest is written.
+    // Kept fixed: that first read shows nowhere a test could poll for it.
     std::thread::sleep(Duration::from_millis(600));
     hold.release(1);
 
@@ -2818,6 +2820,7 @@ fn it_should_start_a_task_another_process_released_on_the_next_timed_pass() {
     })
     .unwrap();
     // The passes the server makes as it starts are over well before this.
+    // Kept fixed: it waits for no further untimed pass, an absence.
     std::thread::sleep(Duration::from_millis(300));
 
     drop(another_run);
@@ -3860,23 +3863,16 @@ fn heard(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> V
 
 /// Waits until the title agent was asked `count` prompts.
 fn asked(agent: &InMemoryAppAgent, count: usize) {
-    let waited = std::time::Instant::now();
-    while agent.prompts().len() < count {
-        assert!(
-            waited.elapsed() < Duration::from_secs(10),
-            "the title agent was not asked"
-        );
-        std::thread::yield_now();
-    }
+    assert!(
+        eventually(LONG, || agent.prompts().len() >= count),
+        "the title agent was not asked"
+    );
 }
 
 /// Waits until the repository holds the tasks given, or gives up and lets
 /// the test's assertion say what it holds.
 fn stored(tasks: &dyn TaskRepository, expected: &[Task]) {
-    let waited = std::time::Instant::now();
-    while tasks.list().unwrap() != expected && waited.elapsed() < Duration::from_secs(10) {
-        std::thread::yield_now();
-    }
+    eventually(LONG, || tasks.list().unwrap() == expected);
 }
 
 fn numbered(task: Task, number: u32) -> Task {

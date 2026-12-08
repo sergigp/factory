@@ -68,8 +68,8 @@ use super::scheduler_agent_supervisor::SchedulerAgentSupervisor;
 use super::{Problem, Scheduler, key};
 use crate::events::{Event, EventBus, EventKind};
 use crate::test_support::{
-    Hold, LONG, SlowToCheck, StoppableAgents, asks_a_human, in_worktree, project, report, started,
-    waiting, works_until_stopped,
+    Hold, LONG, SlowToCheck, StoppableAgents, asks_a_human, eventually, in_worktree, project,
+    report, started, waiting, works_until_stopped,
 };
 use factory_core::domain::shared::error_code::ErrorCode;
 
@@ -2830,17 +2830,11 @@ fn no_agents() -> Arc<InMemoryAgentRunner> {
 /// Waits until the scheduler waits for the usage limit; `false` if it does
 /// not within `LONG`.
 fn waits_for_the_usage_limit(scheduler: &Scheduler) -> bool {
-    let asked = std::time::Instant::now();
-    while asked.elapsed() < LONG {
-        if scheduler
+    eventually(LONG, || {
+        scheduler
             .status()
             .is_ok_and(|status| status.usage_limit_resets_at.is_some())
-        {
-            return true;
-        }
-        std::thread::yield_now();
-    }
-    false
+    })
 }
 
 /// An agent that writes `lines` to its session's log, then does what
@@ -3105,14 +3099,12 @@ fn event(task: &str, kind: EventKind) -> Event {
 /// The first `count` events `heard` gets, waiting for them: a run says it
 /// ended after it gave its place back.
 fn all_of(heard: &mut broadcast::Receiver<Event>, count: usize) -> Vec<Event> {
-    let deadline = std::time::Instant::now() + LONG;
     let mut events = Vec::new();
-    while events.len() < count && std::time::Instant::now() < deadline {
-        match heard.try_recv() {
-            Ok(event) => events.push(event),
-            Err(_) => std::thread::sleep(Duration::from_millis(5)),
-        }
-    }
+    eventually(LONG, || {
+        let missing = count - events.len();
+        events.extend(std::iter::from_fn(|| heard.try_recv().ok()).take(missing));
+        events.len() == count
+    });
     events
 }
 
