@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod activity_entry;
 pub mod activity_page;
+pub mod followed_log;
 pub mod logged_check;
 pub mod session_log;
 pub mod session_start;

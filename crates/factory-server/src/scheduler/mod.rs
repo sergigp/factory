@@ -13,6 +13,7 @@ mod halt;
 pub mod pauses;
 pub mod queue_order;
 mod run_events;
+pub mod scheduler_agent_supervisor;
 #[cfg(test)]
 mod tests;
 
@@ -396,7 +397,7 @@ impl Scheduler {
     pub fn halt(&self, key: &TaskKey) -> Halt {
         self.mark_halted(key);
         let stopped = self.stop_session_of(key);
-        if stopped {
+        if stopped.is_some() {
             self.wait_for_session_end(key);
         }
         Halt::new(self.clone(), key.clone(), stopped)
@@ -687,8 +688,9 @@ impl Scheduler {
     }
 
     /// Stops the session at work on the task, once a run that was allowed
-    /// to start one said it did. Says whether there was one to stop.
-    fn stop_session_of(&self, key: &TaskKey) -> bool {
+    /// to start one said it did. Says the log of the one it stopped, if
+    /// there was one.
+    fn stop_session_of(&self, key: &TaskKey) -> Option<PathBuf> {
         let starting = |state: &mut State| state.run(key).is_some_and(|run| run.starting);
         let (state, _) = self
             .inner
@@ -698,7 +700,6 @@ impl Scheduler {
         let log = state.run(key).and_then(|run| run.log.clone());
         drop(state);
         log.inspect(|log| self.inner.agents.stop_session(log))
-            .is_some()
     }
 
     /// Waits until no session is at work on the task, at most `HALT_GRACE`.

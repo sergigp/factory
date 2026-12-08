@@ -15,7 +15,7 @@ use super::extract::{Body, OnTask, Params, RawBody, Segments, parse};
 use super::reply::{Answer, ask, change};
 use super::{selector, task_named};
 use crate::factory::Factory;
-use crate::scheduler::{Scheduler, TaskKey};
+use crate::scheduler::Scheduler;
 
 /// `GET /projects/{p}/tasks`, each task with the problem the scheduler
 /// recorded for it.
@@ -155,13 +155,10 @@ pub async fn run(
         .map(Json)
 }
 
-/// `POST …/cancel`: stops the agent at work on the task, if the scheduler
-/// runs one, then cancels it. No run starts for the task until the cancel
-/// answers; a refused cancel that stopped an agent leaves the task a
-/// problem, so it is not started again at once.
+/// `POST …/cancel`: cancels the task, stopping first the agent the
+/// scheduler runs on it, if any.
 pub async fn cancel(
     State(factory): State<Factory>,
-    State(scheduler): State<Scheduler>,
     Segments((project, task)): OnTask,
     Params(query): Params<RequestQuery>,
     RawBody(body): RawBody,
@@ -169,22 +166,11 @@ pub async fn cancel(
     let project = selector(project, &query)?;
     let task = task_named(task, &query);
     let request: CancelRequest = parse(&body)?;
-    run_blocking(move || {
-        let key = TaskKey {
-            project: factory.project_name(&project)?,
-            task: task.clone(),
-        };
-        let halt = scheduler.halt(&key);
-        let command = Command::Cancel {
-            task,
-            force: request.force,
-        };
-        factory
-            .execute(&project, command)
-            .inspect_err(|error| halt.refused(error))
-    })
-    .await
-    .map(Json)
+    let command = Command::Cancel {
+        task,
+        force: request.force,
+    };
+    change(factory, project, command).await
 }
 
 /// `POST …/{verb}`: build, feedback, answer, edit, close, report or advance

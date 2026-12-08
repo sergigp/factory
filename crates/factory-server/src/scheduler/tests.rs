@@ -14,6 +14,7 @@ use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
+use factory_core::domain::agent::session_at_work::SessionAtWork;
 use factory_core::domain::pull_request::check_result::CheckResult;
 use factory_core::domain::pull_request::checks_state::ChecksState;
 use factory_core::domain::pull_request::ci_check::CiCheck;
@@ -46,6 +47,7 @@ use factory_core::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::agent_supervisor::AgentSupervisor;
 use factory_core::infrastructure::shared::clock::{FixedClock, MovingClock};
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
@@ -62,6 +64,7 @@ use tokio::sync::broadcast;
 
 use super::file_claude_usage_repository::{ClaudeUsageRepository, FileClaudeUsageRepository};
 use super::file_pause_repository::FilePauseRepository;
+use super::scheduler_agent_supervisor::SchedulerAgentSupervisor;
 use super::{Problem, Scheduler, key};
 use crate::events::{Event, EventBus, EventKind};
 use crate::test_support::{
@@ -1659,22 +1662,33 @@ fn it_should_not_start_again_a_task_whose_cancel_was_refused() {
     scheduler.schedule();
     started_agent.recv_timeout(LONG).unwrap();
 
-    scheduler
-        .halt(&key(PROJECT, SLUG))
-        .refused(&work_would_be_lost());
+    let supervisor = SchedulerAgentSupervisor::default();
+    supervisor.supervise(scheduler.clone());
+    let slug = TaskSlug::new(SLUG).unwrap();
+    supervisor.halt(PROJECT, &slug).unwrap();
+    let stopped = supervisor.find_stopped_session(PROJECT, &slug).unwrap();
+    let problem = format!(
+        "the agent was stopped for a cancel that was refused: {}",
+        work_would_be_lost().message
+    );
+    supervisor.record_problem(PROJECT, &slug, &problem).unwrap();
+    supervisor.release(PROJECT, &slug).unwrap();
     assert!(scheduler.wait_idle(LONG));
     scheduler.schedule();
 
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(started(&agents), vec![SLUG]);
     assert_eq!(
+        stopped,
+        Some(SessionAtWork {
+            log: agents.sessions()[0].log.clone()
+        })
+    );
+    assert_eq!(
         scheduler.status(),
         Ok(SchedulerView {
             queue: vec![QueuedTaskView {
-                problem: Some(format!(
-                    "the agent was stopped for a cancel that was refused: {}",
-                    work_would_be_lost().message
-                )),
+                problem: Some(problem),
                 ..queued(SLUG, 0)
             }],
             ..idle(3)
@@ -1905,16 +1919,20 @@ fn it_should_not_start_the_next_phase_while_waiting_for_the_usage_limit() {
 }
 
 #[test]
-fn it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused() {
+fn it_should_find_no_stopped_session_if_a_halt_stopped_nothing() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
     let scheduler = scheduler_over(&dir, EventBus::new(), agents, 0);
+    let supervisor = SchedulerAgentSupervisor::default();
+    supervisor.supervise(scheduler.clone());
+    let slug = TaskSlug::new(SLUG).unwrap();
 
-    scheduler
-        .halt(&key(PROJECT, SLUG))
-        .refused(&work_would_be_lost());
+    supervisor.halt(PROJECT, &slug).unwrap();
+    let stopped = supervisor.find_stopped_session(PROJECT, &slug);
+    supervisor.release(PROJECT, &slug).unwrap();
 
+    assert_eq!(stopped.unwrap(), None);
     assert_eq!(
         scheduler.status(),
         Ok(SchedulerView {

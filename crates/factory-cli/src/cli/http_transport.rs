@@ -252,6 +252,11 @@ impl Transport for HttpTransport {
             Query::Log { task, name } => {
                 self.send::<LogView>(on(&task, "/logs").query("name", &name), NO_BODY)
             }
+            // No verb follows a log: a log is followed as a stream, on the board.
+            Query::FollowedLog { .. } => Err(CliError::new(
+                ErrorCode::InvalidInput,
+                "the command line follows no log: the board does",
+            )),
             // No verb reads an image: agents open its path, people the board.
             Query::Attachment { .. } => Err(CliError::new(
                 ErrorCode::InvalidInput,

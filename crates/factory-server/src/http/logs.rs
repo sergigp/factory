@@ -5,8 +5,7 @@ use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
-use factory_core::domain::shared::error_code::ErrorCode;
-use factory_core::views::log_view::{LogListView, LogView};
+use factory_core::views::followed_log_view::FollowedLogView;
 
 use super::blocking::run_blocking;
 use super::dto::RequestQuery;
@@ -46,9 +45,7 @@ pub async fn show(
     let project = selector(project, &query)?;
     let task = task_named(task, &query);
     if query.follow {
-        let running = scheduler.clone();
-        let source =
-            run_blocking(move || followed(&factory, &running, &project, task, query.name)).await?;
+        let source = run_blocking(move || followed(&factory, &project, task, query.name)).await?;
         return Ok(LogsAnswer::Lines(log_stream::lines(
             scheduler, source, query.tail,
         )));
@@ -61,44 +58,26 @@ pub async fn show(
     Ok(LogsAnswer::View(Box::new(view)))
 }
 
-/// Which log to follow, and whether a session is still writing it. Only a
-/// log the task lists is followed.
+/// Which log to follow, as the factory says, and whether a session is
+/// still writing it.
 fn followed(
     factory: &Factory,
-    scheduler: &Scheduler,
     project: &ProjectSelector,
     task: String,
     name: Option<String>,
 ) -> Result<LogSource, ApiError> {
-    let running = TaskKey {
-        project: factory.project_name(project)?,
+    let query = Query::FollowedLog {
         task: task.clone(),
+        name,
     };
-    let logs: LogListView = factory
-        .query(project, Query::Logs { task: task.clone() })?
-        .try_into()?;
-    let live = scheduler.session_log(&running);
-    let live_name = live
-        .as_ref()
-        .and_then(|log| log.file_name())
-        .map(|name| name.to_string_lossy().into_owned());
-    let newest = logs.logs.last().map(|log| log.name.clone());
-    let name = name
-        .or_else(|| live_name.clone())
-        .or(newest)
-        .ok_or_else(|| {
-            let nothing = format!("task '{}' has no log to follow", logs.slug);
-            ApiError::new(ErrorCode::LogNotFound, nothing)
-        })?;
-    match live {
-        Some(log) if live_name.as_deref() == Some(name.as_str()) => {
-            Ok(LogSource::Live { task: running, log })
+    match factory.query(project, query)?.try_into()? {
+        FollowedLogView::Live { log } => {
+            let task = TaskKey {
+                project: factory.project_name(project)?,
+                task,
+            };
+            Ok(LogSource::Live { task, log })
         }
-        _ => {
-            let log: LogView = factory
-                .query(project, Query::Log { task, name })?
-                .try_into()?;
-            Ok(LogSource::Ended(log.content))
-        }
+        FollowedLogView::Ended(log) => Ok(LogSource::Ended(log.content)),
     }
 }

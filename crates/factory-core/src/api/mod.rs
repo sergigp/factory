@@ -28,8 +28,9 @@ use crate::domain::project::project::Project;
 use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use crate::domain::services::readiness_checker::ReadinessCheckerApi;
 use crate::domain::task::errors::TaskError;
+use crate::infrastructure::shared::agent_supervisor::AgentSupervisor;
 use crate::views::readiness_view::ReadinessView;
-use crate::wiring::{self, MachineWiring, Services, Wiring};
+use crate::wiring::{self, MachineWiring, Services, SupervisedWiring, Wiring};
 
 #[derive(Clone)]
 pub struct Api {
@@ -46,6 +47,13 @@ impl Api {
     /// The factory built on the wiring given.
     pub fn over(wiring: Arc<dyn Wiring>) -> Self {
         Self { wiring }
+    }
+
+    /// The same factory, its agents driven by `supervisor`: a cancel halts
+    /// the agent at work on its task, and a log follower finds the session
+    /// at work.
+    pub fn supervised_by(self, supervisor: Arc<dyn AgentSupervisor>) -> Self {
+        Self::over(Arc::new(SupervisedWiring::new(self.wiring, supervisor)))
     }
 
     /// Changes the factory's state. `init` always sets up the repository of

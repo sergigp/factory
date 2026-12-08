@@ -19,6 +19,7 @@ use crate::domain::services::plan_finder::PlanFinderApi;
 use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use crate::domain::services::question_finder::QuestionFinderApi;
 use crate::domain::services::session_log_finder::SessionLogFinderApi;
+use crate::domain::services::session_log_follower::SessionLogFollowerApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::{TaskLister, TaskListerApi};
 use crate::domain::services::task_status_finder::TaskStatusFinderApi;
@@ -37,6 +38,7 @@ use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::comment_view::CommentListView;
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
+use crate::views::followed_log_view::FollowedLogView;
 use crate::views::gate_view::GateView;
 use crate::views::history_view::HistoryView;
 use crate::views::instructions_view::InstructionsView;
@@ -70,6 +72,7 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Timeline { task } => Ok(timeline(services, task)?.into()),
         Query::Logs { task } => Ok(logs(services, task)?.into()),
         Query::Log { task, name } => Ok(log(services, task, name)?.into()),
+        Query::FollowedLog { task, name } => Ok(followed_log(services, task, name)?.into()),
         Query::Attachment { task, name } => Ok(attachment(services, task, name)?.into()),
         Query::Comments { task } => Ok(comments(services, task)?.into()),
         Query::Activity { before, limit } => Ok(activity(services, before, limit)?.into()),
@@ -264,6 +267,15 @@ fn log(services: &Services, task: String, name: String) -> Result<LogView, ApiEr
         name: log.name,
         content,
     })
+}
+
+fn followed_log(
+    services: &Services,
+    task: String,
+    name: Option<String>,
+) -> Result<FollowedLogView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(services.log_follower.follow(&slug, name)?.into())
 }
 
 /// Only an image the task lists can be read, so a name never leads outside

@@ -92,9 +92,7 @@ pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, Ap
         Command::Close { task } => on_task(services, task, |slug| {
             shown(services, services.closer.close(slug)?)
         }),
-        Command::Cancel { task, force } => on_task(services, task, |slug| {
-            shown(services, services.canceller.cancel(slug, force)?)
-        }),
+        Command::Cancel { task, force } => cancel(services, task, force),
         Command::Remove { task } => on_task(services, task, |slug| remove(services, slug)),
         Command::Report {
             task,
@@ -420,6 +418,13 @@ fn on_task<T: Into<Reply>>(
     let slug = TaskSlug::new(task)?;
     let _lock = services.lock(&slug)?;
     Ok(change(&slug)?.into())
+}
+
+/// Cancels the task. The canceller takes the task's lock itself, once the
+/// agent at work on it stopped.
+fn cancel(services: &Services, task: String, force: bool) -> Result<Reply, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(shown(services, services.canceller.cancel(&slug, force)?)?.into())
 }
 
 /// The task a command just changed, with what a board shows next to it.

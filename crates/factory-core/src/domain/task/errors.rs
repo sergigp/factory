@@ -52,6 +52,10 @@ pub enum TaskError {
     /// code `log-not-found`
     #[error("log '{name}' not found for task '{slug}'")]
     LogNotFound { slug: TaskSlug, name: String },
+    /// code `log-not-found`: no log is named, none is being written and
+    /// the task has none.
+    #[error("task '{0}' has no log to follow")]
+    NoLogToFollow(TaskSlug),
     /// code `risk-not-reportable`
     #[error("complexity is reported only with done in publishing or revise; the task is in {0}")]
     RiskNotReportable(Phase),
@@ -107,7 +111,7 @@ impl Coded for TaskError {
             Self::NotInitialised => ErrorCode::NotInitialised,
             Self::Untitled(_) => ErrorCode::TitleFailed,
             Self::AttachmentNotFound { .. } => ErrorCode::AttachmentNotFound,
-            Self::LogNotFound { .. } => ErrorCode::LogNotFound,
+            Self::LogNotFound { .. } | Self::NoLogToFollow(_) => ErrorCode::LogNotFound,
             Self::RiskNotReportable(_) => ErrorCode::RiskNotReportable,
             Self::HumanRouteRequired(_) => ErrorCode::HumanRouteRequired,
             Self::Infrastructure(_) => ErrorCode::Internal,
@@ -204,6 +208,19 @@ mod tests {
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
+    }
+
+    #[test]
+    fn it_should_say_a_task_with_no_log_to_follow_has_no_log() {
+        let error = TaskError::NoLogToFollow(slug());
+
+        assert_eq!(
+            (error.code(), error.to_string()),
+            (
+                ErrorCode::LogNotFound,
+                "task 'add-due-dates' has no log to follow".to_string()
+            )
+        );
     }
 
     #[test]

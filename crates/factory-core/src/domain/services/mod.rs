@@ -23,6 +23,7 @@ pub mod readiness_checker;
 pub mod route_decider;
 pub mod route_setter;
 pub mod session_log_finder;
+pub mod session_log_follower;
 pub mod task_advancer;
 pub mod task_answerer;
 pub mod task_approver;

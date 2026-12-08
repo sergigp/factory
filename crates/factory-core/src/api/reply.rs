@@ -12,6 +12,7 @@ use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::comment_view::{CommentListView, CommentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
+use crate::views::followed_log_view::FollowedLogView;
 use crate::views::gate_view::GateView;
 use crate::views::history_view::HistoryView;
 use crate::views::init_view::InitView;
@@ -48,6 +49,7 @@ pub enum Reply {
     Plan(PlanView),
     Logs(LogListView),
     Log(LogView),
+    FollowedLog(FollowedLogView),
     Timeline(TimelineView),
     Attachment(AttachmentView),
     AttachmentContent(AttachmentContentView),
@@ -113,6 +115,7 @@ views!(
     Plan(PlanView),
     Logs(LogListView),
     Log(LogView),
+    FollowedLog(FollowedLogView),
     Timeline(TimelineView),
     Attachment(AttachmentView),
     AttachmentContent(AttachmentContentView),

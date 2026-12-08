@@ -30,6 +30,7 @@ use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::route_decider::RouteDecider;
 use crate::domain::services::route_setter::RouteSetter;
 use crate::domain::services::session_log_finder::SessionLogFinder;
+use crate::domain::services::session_log_follower::SessionLogFollower;
 use crate::domain::services::task_advancer::TaskAdvancer;
 use crate::domain::services::task_answerer::TaskAnswerer;
 use crate::domain::services::task_approver::TaskApprover;
@@ -93,6 +94,7 @@ use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use crate::infrastructure::shared::agent_host::AgentHost;
+use crate::infrastructure::shared::agent_supervisor::{AgentSupervisor, NoAgentSupervisor};
 use crate::infrastructure::shared::clock::{Clock, SystemClock};
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR, factory_home};
 use crate::infrastructure::shared::repository_root;
@@ -135,6 +137,7 @@ pub struct Services {
     pub attachment_finder: AttachmentFinder,
     pub plan_finder: PlanFinder,
     pub log_finder: SessionLogFinder,
+    pub log_follower: SessionLogFollower,
     pub watcher: PullRequestWatcher,
     pub comment_recorder: CommentRecorder,
     pub comment_finder: CommentFinder,
@@ -191,6 +194,7 @@ impl Services {
             programs,
             app_agent,
             mcp_servers,
+            supervisor,
         } = ports;
         let tasks: Arc<dyn TaskRepository> = Arc::new(FileTaskRepository::new(paths.clone()));
         let configs: Arc<dyn ConfigRepository> = Arc::new(TomlConfigRepository::new(paths.clone()));
@@ -375,7 +379,10 @@ impl Services {
                 configs.clone(),
                 pull_requests,
                 worktrees.clone(),
+                supervisor.clone(),
+                locks.clone(),
                 clock,
+                project_name(&paths),
             ),
             usage_recorder: TaskUsageRecorder::new(tasks.clone(), timeline_finder()),
             activity: ActivityFinder::new(tasks.clone(), timeline_finder()),
@@ -387,6 +394,11 @@ impl Services {
             attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),
             plan_finder: PlanFinder::new(TaskFinder::new(tasks.clone()), plans.clone()),
             log_finder: SessionLogFinder::new(TaskFinder::new(tasks.clone()), session_logs.clone()),
+            log_follower: SessionLogFollower::new(
+                SessionLogFinder::new(TaskFinder::new(tasks.clone()), session_logs.clone()),
+                supervisor,
+                project_name(&paths),
+            ),
             remover: TaskRemover::new(tasks),
             locks,
             paths,
@@ -410,6 +422,8 @@ pub struct Ports {
     pub app_agent: Arc<dyn AppAgent>,
     /// The MCP servers Claude Code defines, for the phases that name some.
     pub mcp_servers: Arc<dyn McpServerRepository>,
+    /// Whoever drives the agents on its own, such as a server's scheduler.
+    pub supervisor: Arc<dyn AgentSupervisor>,
 }
 
 /// What the services are built on: where the factory keeps its files, how a
@@ -472,6 +486,37 @@ impl Wiring for MachineWiring {
             mcp_servers: Arc::new(ClaudeMcpServerRepository::on_this_machine(
                 paths.root().to_path_buf(),
             )),
+            supervisor: Arc::new(NoAgentSupervisor),
+        }
+    }
+}
+
+/// Another wiring, whose agents a supervisor drives: its ports name that
+/// supervisor.
+pub struct SupervisedWiring {
+    wiring: Arc<dyn Wiring>,
+    supervisor: Arc<dyn AgentSupervisor>,
+}
+
+impl SupervisedWiring {
+    pub fn new(wiring: Arc<dyn Wiring>, supervisor: Arc<dyn AgentSupervisor>) -> Self {
+        Self { wiring, supervisor }
+    }
+}
+
+impl Wiring for SupervisedWiring {
+    fn home(&self) -> PathBuf {
+        self.wiring.home()
+    }
+
+    fn repository_root(&self, from: &Path) -> anyhow::Result<PathBuf> {
+        self.wiring.repository_root(from)
+    }
+
+    fn ports(&self, paths: &FactoryPaths) -> Ports {
+        Ports {
+            supervisor: self.supervisor.clone(),
+            ..self.wiring.ports(paths)
         }
     }
 }
@@ -538,6 +583,7 @@ impl Ports {
             programs: Arc::new(FakeProgramFinder::all()),
             app_agent: Arc::new(InMemoryAppAgent::failing("no title agent")),
             mcp_servers: Arc::new(FakeMcpServerRepository::empty()),
+            supervisor: Arc::new(NoAgentSupervisor),
         }
     }
 }

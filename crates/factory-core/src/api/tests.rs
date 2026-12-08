@@ -99,6 +99,7 @@ use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
+use crate::infrastructure::shared::agent_supervisor::{InMemoryAgentSupervisor, SupervisedTask};
 use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::clock::MovingClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
@@ -119,6 +120,7 @@ use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::comment_view::{CommentListView, CommentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
+use crate::views::followed_log_view::FollowedLogView;
 use crate::views::gate_view::{GateCheckView, GateView};
 use crate::views::history_view::HistoryView;
 use crate::views::init_view::InitView;
@@ -777,6 +779,102 @@ fn it_should_cancel_a_task() {
 
     assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
     assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_stop_the_agent_at_work_on_a_task_it_cancels() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[some_task()]);
+    let supervisor = Arc::new(InMemoryAgentSupervisor::at_work(
+        PROJECT,
+        SLUG,
+        "/logs/20260101T000000Z-planning.jsonl",
+    ));
+    let command = Command::Cancel {
+        task: task(),
+        force: false,
+    };
+    let expected = Task {
+        phase: Phase::Cancelled,
+        ..after(
+            some_task(),
+            "cancelled",
+            Phase::Backlog,
+            Phase::Cancelled,
+            None,
+        )
+    };
+
+    let response = (api(&dir).supervised_by(supervisor.clone())).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+    assert_eq!(
+        (
+            supervisor.sessions_at_work(),
+            supervisor.halted(),
+            supervisor.problems()
+        ),
+        (vec![], vec![], vec![])
+    );
+}
+
+#[test]
+fn it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let building = task_in(Phase::Building);
+    let tasks = task_repository(&dir, std::slice::from_ref(&building));
+    let supervisor = Arc::new(InMemoryAgentSupervisor::at_work(
+        PROJECT,
+        SLUG,
+        "/logs/20260101T000000Z-building.jsonl",
+    ));
+    let api = api_over(&dir, with_uncommitted_work(&dir)).supervised_by(supervisor.clone());
+    let command = Command::Cancel {
+        task: task(),
+        force: false,
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Err(work_would_be_lost()));
+    assert_eq!(tasks.list().unwrap(), vec![building]);
+    assert_eq!(
+        (supervisor.halted(), supervisor.problems()),
+        (
+            vec![],
+            vec![(
+                supervised_task(),
+                format!(
+                    "the agent was stopped for a cancel that was refused: {}",
+                    work_would_be_lost().message
+                )
+            )]
+        )
+    );
+}
+
+#[test]
+fn it_should_record_no_problem_if_a_refused_cancel_stopped_no_agent() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let supervisor = Arc::new(InMemoryAgentSupervisor::default());
+    let api = api_over(&dir, with_uncommitted_work(&dir)).supervised_by(supervisor.clone());
+    let command = Command::Cancel {
+        task: task(),
+        force: false,
+    };
+
+    let response = api.execute(&here(&dir), command);
+
+    assert_eq!(response, Err(work_would_be_lost()));
+    assert_eq!(
+        (supervisor.halted(), supervisor.problems()),
+        (vec![], vec![])
+    );
 }
 
 #[test]
@@ -4114,6 +4212,123 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
 }
 
 #[test]
+fn it_should_follow_the_log_of_the_session_at_work() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-planning.jsonl", "{}\n");
+    log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
+    let live = dir
+        .paths()
+        .agent_logs_dir(&slug())
+        .join("20260101T000000Z-planning.jsonl");
+    let supervisor = Arc::new(InMemoryAgentSupervisor::at_work(PROJECT, SLUG, &live));
+    let query = Query::FollowedLog {
+        task: task(),
+        name: None,
+    };
+
+    let response = api(&dir)
+        .supervised_by(supervisor)
+        .query(&here(&dir), query);
+
+    assert_eq!(
+        response,
+        Ok(Reply::FollowedLog(FollowedLogView::Live { log: live }))
+    );
+}
+
+#[test]
+fn it_should_follow_the_newest_log_if_no_session_is_at_work() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-building-10.jsonl", "{\"n\":10}\n");
+    log_file(&dir, "20260101T000000Z-building-2.jsonl", "{\"n\":2}\n");
+    let query = Query::FollowedLog {
+        task: task(),
+        name: None,
+    };
+
+    let response = api(&dir).query(&here(&dir), query);
+
+    assert_eq!(
+        response,
+        Ok(Reply::FollowedLog(FollowedLogView::Ended(LogView {
+            name: "20260101T000000Z-building-10.jsonl".to_string(),
+            content: "{\"n\":10}\n".to_string(),
+        })))
+    );
+}
+
+#[test]
+fn it_should_follow_the_log_named_whole_if_its_session_ended() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    log_file(&dir, "20260101T000000Z-planning.jsonl", "{}\n");
+    log_file(&dir, "20260101T000100Z-building.jsonl", "{}\n{}\n");
+    let live = dir
+        .paths()
+        .agent_logs_dir(&slug())
+        .join("20260101T000100Z-building.jsonl");
+    let supervisor = Arc::new(InMemoryAgentSupervisor::at_work(PROJECT, SLUG, live));
+    let query = Query::FollowedLog {
+        task: task(),
+        name: Some("20260101T000000Z-planning.jsonl".to_string()),
+    };
+
+    let response = api(&dir)
+        .supervised_by(supervisor)
+        .query(&here(&dir), query);
+
+    assert_eq!(
+        response,
+        Ok(Reply::FollowedLog(FollowedLogView::Ended(LogView {
+            name: "20260101T000000Z-planning.jsonl".to_string(),
+            content: "{}\n".to_string(),
+        })))
+    );
+}
+
+#[test]
+fn it_should_fail_to_follow_a_log_that_is_not_the_tasks() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let query = Query::FollowedLog {
+        task: task(),
+        name: Some("../task.json".to_string()),
+    };
+
+    let response = api(&dir).query(&here(&dir), query);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::LogNotFound,
+            "log '../task.json' not found for task 'add-due-dates'"
+        ))
+    );
+}
+
+#[test]
+fn it_should_fail_to_follow_a_log_if_the_task_has_none() {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let query = Query::FollowedLog {
+        task: task(),
+        name: None,
+    };
+
+    let response = api(&dir).query(&here(&dir), query);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::LogNotFound,
+            "task 'add-due-dates' has no log to follow"
+        ))
+    );
+}
+
+#[test]
 fn it_should_show_the_history_of_a_task_as_its_timeline() {
     let dir = TestFactoryDir::new();
     let planned = after(
@@ -6042,6 +6257,9 @@ fn activity_of(reply: Result<Reply, ApiError>) -> Vec<(String, Option<String>, S
         .collect()
 }
 
+/// The name of the project of the repository in a test's directory.
+const PROJECT: &str = "repository";
+
 /// When every test's clock says it is.
 const AT: &str = "2026-01-01T00:00:00+00:00";
 
@@ -6548,6 +6766,34 @@ fn outside(home: &Path) -> Api {
         home.join("no-repository"),
         Ports::fake(clock(), home.join("playbooks")),
     )))
+}
+
+/// A factory whose task's worktree has 3 uncommitted files.
+fn with_uncommitted_work(dir: &TestFactoryDir) -> Ports {
+    Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            3,
+            0,
+        )),
+        ..ports(dir)
+    }
+}
+
+fn work_would_be_lost() -> ApiError {
+    ApiError::new(
+        ErrorCode::WorkWouldBeLost,
+        "the task's worktree has 3 uncommitted file(s) that would be lost; commit them or pass \
+         --force",
+    )
+}
+
+/// The task, as the supervisor of the project's agents names it.
+fn supervised_task() -> SupervisedTask {
+    SupervisedTask {
+        project: PROJECT.to_string(),
+        task: SLUG.to_string(),
+    }
 }
 
 fn ports(dir: &TestFactoryDir) -> Ports {

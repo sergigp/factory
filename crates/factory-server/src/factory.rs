@@ -53,7 +53,7 @@ impl Factory {
             Command::Init => ProjectSelector::directory(&project.directory),
             _ => project.clone(),
         };
-        let titled_again = matches!(command, Command::Add { .. } | Command::Edit { .. });
+        let titled_again = command.retitles();
         let named = command.task().map(String::from);
         let waited_on = named
             .as_deref()

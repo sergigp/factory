@@ -8,6 +8,7 @@ pub mod claude_usage_view;
 pub mod comment_view;
 pub mod config_view;
 pub mod finding_view;
+pub mod followed_log_view;
 pub mod gate_view;
 pub mod history_view;
 pub mod init_view;
