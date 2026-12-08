@@ -46,6 +46,7 @@ use crate::domain::services::task_remover::TaskRemoverApi;
 use crate::domain::services::task_titler::TaskTitlerApi;
 use crate::domain::services::task_usage_recorder::TaskUsageRecorderApi;
 use crate::domain::shared::errors::ValidationError;
+use crate::domain::task::complexity::Complexity;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::route_kind::RouteKind;
@@ -63,6 +64,9 @@ use crate::views::task_view::{TaskListView, TaskView};
 use crate::wiring::Services;
 
 const MISSING_FEEDBACK: &str = "feedback must not be empty";
+const RISK_WITHOUT_COMPLEXITY: &str =
+    "--complexity-reason, --deploy-steps and --manual-rollback go with --complexity";
+const MISSING_COMPLEXITY_REASON: &str = "--complexity needs --complexity-reason";
 
 /// Runs a command on the project whose services are given. Every command
 /// that changes a task holds the task's lock while it reads, changes and
@@ -161,7 +165,8 @@ fn add(services: &Services, description: String, slug: Option<String>) -> Result
     let description = TaskDescription::new(description)?;
     let slug = match slug {
         Some(slug) => TaskSlug::new(slug)?,
-        None => TaskSlug::from_description(&description)?,
+        None => TaskSlug::from_description(&description)
+            .map_err(|error| ValidationError(format!("{error}; pass --slug")))?,
     };
     let task = services.creator.add(slug, description)?;
     Ok(shown(services, task)?.into())
@@ -233,16 +238,29 @@ fn report(
     risk: RiskInput,
 ) -> Result<TaskView, ApiError> {
     let outcome = Outcome::parse(&outcome)?;
-    let risk = RiskReport::from_flags(
-        risk.complexity,
-        risk.complexity_reason,
-        risk.deploy_steps,
-        risk.manual_rollback,
-    )?;
+    let risk = risk_report(risk)?;
     shown(
         services,
         services.reporter.report(slug, outcome, reason, risk)?,
     )
+}
+
+/// None when no risk flag is given; fails on flags without a complexity,
+/// or a complexity without a reason.
+fn risk_report(risk: RiskInput) -> Result<Option<RiskReport>, ValidationError> {
+    let Some(complexity) = risk.complexity else {
+        return match risk.complexity_reason.is_some() || risk.deploy_steps || risk.manual_rollback {
+            true => Err(ValidationError(RISK_WITHOUT_COMPLEXITY.to_string())),
+            false => Ok(None),
+        };
+    };
+    let complexity = Complexity::parse(&complexity)?;
+    let reason = risk
+        .complexity_reason
+        .filter(|reason| !reason.trim().is_empty())
+        .ok_or_else(|| ValidationError(MISSING_COMPLEXITY_REASON.to_string()))?;
+    let report = RiskReport::new(complexity, &reason, risk.deploy_steps, risk.manual_rollback)?;
+    Ok(Some(report))
 }
 
 /// The watch takes the task's lock itself, around what it reads and saves.

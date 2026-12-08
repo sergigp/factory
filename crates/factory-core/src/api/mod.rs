@@ -7,7 +7,7 @@
 pub mod command;
 mod commands;
 pub mod error;
-mod error_message;
+pub(crate) mod error_message;
 pub mod project_selector;
 mod queries;
 pub mod query;

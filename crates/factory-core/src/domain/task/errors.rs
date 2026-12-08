@@ -10,8 +10,9 @@ use crate::domain::question::question_id::QuestionId;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::shared::errors::Coded;
 
-/// What a human can do about uncommitted files that stop a cancel.
-pub const CANCEL_REMEDY: &str = "commit them or pass --force";
+/// What a human can do about uncommitted files that stop a cancel; the
+/// adapter adds how to discard them.
+pub const CANCEL_REMEDY: &str = "commit them";
 /// What a human can do about uncommitted files that stop a close.
 pub const CLOSE_REMEDY: &str = "commit or delete them, then close again";
 

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::api::error_message::refusal_message;
 use crate::domain::project::project::Project;
 use crate::domain::services::activity_finder::ActivityFinder;
 use crate::domain::services::archive_finder::ArchiveFinder;
@@ -393,6 +394,7 @@ impl Services {
                 locks.clone(),
                 clock,
                 project_name(&paths),
+                refusal_message,
             ),
             usage_recorder: TaskUsageRecorder::new(tasks.clone(), timeline_finder(), locks.clone()),
             activity: ActivityFinder::new(tasks.clone(), timeline_finder()),
