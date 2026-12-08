@@ -39,6 +39,7 @@ test('a finding decided as "fix" is fixed and the pull request waits for a perso
   // a finding a person decided keeps it from merging alone.
   await expect(waiting.getByText(/^Pull request #\d+ waits for your approval/)).toBeVisible()
   await waiting.getByRole('button', { name: 'Add due dates' }).click()
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Route/ }).click()
   await expect(page.getByRole('region', { name: 'Route' }).getByText('finding F1 needed a decision')).toBeVisible()
   await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Findings/ }).click()
   const report = page.getByRole('article', { name: 'Findings' }).getByRole('table')

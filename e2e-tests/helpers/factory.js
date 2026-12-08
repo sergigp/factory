@@ -168,6 +168,15 @@ class Factory {
       .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8').split('\n')[0]))
   }
 
+  /** Commits a file at `path` on the main checkout's `main`, as a merge would bring it. */
+  commitOnMain(path, content) {
+    const file = join(this.paths.repository, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, content)
+    gitIn(this.paths.repository, this.env, 'add', path)
+    gitIn(this.paths.repository, this.env, 'commit', '--quiet', '--message', `add ${path}`)
+  }
+
   /** Runs the command line against this factory's server, on its project. */
   cli(...args) {
     return this.cliIn(this.paths.root, ['--project', PROJECT, ...args])

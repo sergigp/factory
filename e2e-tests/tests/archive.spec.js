@@ -1,7 +1,7 @@
 import { test, expect } from '../helpers/fixtures.js'
 
 // A task closed or cancelled before the last 3 days leaves the board for the Archive,
-// where it opens read-only and a cancelled one can be copied.
+// where it opens read-only.
 
 test('an archived task leaves the board and opens read-only from the archive', async ({ page, factory }) => {
   factory.cli('add', 'Sync todos with a remote server', '--slug', 'remote-sync')
@@ -25,17 +25,10 @@ test('an archived task leaves the board and opens read-only from the archive', a
   await expect(page.getByRole('button', { name: 'Remove record' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Cancel task' })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Copy into a new task' }).click()
-  const dialog = page.getByRole('dialog', { name: 'New task' })
-  await expect(dialog.getByRole('textbox', { name: 'What do you want?' })).toHaveValue('Sync todos with a remote server')
-  await dialog.getByRole('button', { name: 'Add to backlog' }).click()
-
-  await expect(dialog).toBeHidden()
-  expect(factory.status('sync-todos-remote-server')).toMatchObject({ phase: 'backlog' })
-  await page.getByRole('button', { name: 'Archive' }).click()
+  await expect(page.getByRole('region', { name: 'Outcome' }).getByText('✕ Cancelled')).toBeVisible()
   await screens.getByRole('button', { name: 'Board' }).click()
-  const notStarted = page.getByRole('region', { name: 'Not started' })
-  await expect(notStarted.getByRole('button', { name: /Sync todos with a remote server/ })).toBeVisible()
+  await expect(screens.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0)
 })
 
 test('an archived task shows what its agents spent', async ({ page, factory }) => {

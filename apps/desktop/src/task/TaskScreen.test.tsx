@@ -76,6 +76,16 @@ it("should go back to the board from the breadcrumb", async () => {
   expect([said, screen.queryByRole("navigation", { name: "Breadcrumb" })]).toEqual([expect.stringMatching(/^‹ Board\/#\d+$/), null]);
 });
 
+it("should go back to the board from the board tab", async () => {
+  onABoardWith(aPlannedTask());
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+
+  await user.click(within(screen.getByRole("navigation", { name: "Screens" })).getByRole("button", { name: /^Board/ }));
+
+  expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+});
+
 it("should show the document list on a backlog task", async () => {
   onABoardWith(aBacklogTask());
   const user = await renderApp();

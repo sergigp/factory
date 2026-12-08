@@ -13,6 +13,7 @@ export interface Factory {
   readonly url: string
   readonly project: string
   readonly paths: FactoryPaths
+  commitOnMain(path: string, content: string): void
   cli(...args: string[]): string
   cliIn(cwd: string, args: string[]): string
   logs(): { server: string; agent: string }

@@ -29,7 +29,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(planned.getByText('Planning', { exact: true }).first()).toHaveCSS('background-color', 'rgb(236, 227, 250)')
   await activityRows.first().getByRole('button', { name: /#1 / }).click()
   await expect(page.getByRole('region', { name: 'Not started' })).toBeHidden()
-  await page.getByRole('button', { name: 'Board' }).click()
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: '‹ Board' }).click()
 
   // The planner asks; the task waits on the human.
   const waiting = page.getByRole('region', { name: 'Needs you' })
@@ -74,13 +74,20 @@ test('a task goes from the board to a pull request the factory merges, and is cl
     mcp_servers: [],
   })
 
-  // The task's page shows the way it came, through review and merging.
+  // The task's page shows the way it came, through review and merging, and
+  // reads its plan from where the merge archived it.
+  const archive = 'plan/archive/2026-12-08-add-due-dates-tasks'
+  factory.commitOnMain(`${archive}/proposal.md`, '# Plan as archived\n')
   await closed.getByRole('button', { name: 'Add due dates to tasks' }).click()
-  const card = page.getByRole('complementary').getByRole('region', { name: /^Pull request #\d+$/ })
+  await expect(page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Board' })).toHaveAttribute('aria-current', 'page')
+  const outcome = page.getByRole('region', { name: 'Outcome' })
+  await expect(outcome.getByText('✓ Merged')).toBeVisible()
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: 'Proposal' }).click()
+  await expect(page.getByRole('article', { name: 'Proposal' }).getByText(`Read from ${archive}/ on main.`)).toBeVisible()
   await page.evaluate(() => {
     window.open = (url) => void (window.opened = url)
   })
-  await card.getByRole('button', { name: 'Open on GitHub ↗' }).click()
+  await outcome.getByRole('link', { name: 'Open PR ↗' }).click()
   expect(await page.evaluate(() => window.opened)).toBe(pull.url)
   await page.getByRole('button', { name: 'All activity ▸' }).click()
   const history = page.getByRole('article', { name: 'Activity' })
@@ -90,5 +97,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(history.getByText(/^Route: merges alone/)).toBeVisible()
   await expect(history.getByText('Ready to merge: route auto.')).toBeVisible()
   await expect(history.getByText('Merged: squash.')).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Phases' }).locator('[aria-current="step"]')).toContainText('Closed')
+  const phases = page.getByRole('list', { name: 'Phases' })
+  await expect(phases.locator('[aria-current]')).toHaveCount(0)
+  await expect(phases.getByRole('listitem').last()).toContainText('Closed')
 })

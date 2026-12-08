@@ -55,6 +55,6 @@ test('editing a backlog task gives it a new title', async ({ page, factory }) =>
 
   await expect(request.getByText(edited, { exact: true }).and(page.locator('p'))).toBeVisible()
   await expect(page.getByRole('list', { name: 'Latest activity' }).getByText('You edited the description.')).toBeVisible()
-  await page.getByRole('button', { name: 'Board' }).click()
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: '‹ Board' }).click()
   await expect(backlog.getByRole('button', { name: '#1 Due dates and overdue filter' })).toBeVisible()
 })

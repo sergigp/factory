@@ -21,9 +21,9 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/happy-path.spec.js`, `a task goes from the board to a pull request the factory merges, and is closed`: add `factory.commitOnMain(path, content)` to `e2e-tests/helpers/factory.js` (and `factory.d.ts`); after the merge commit `plan/archive/2026-12-08-add-due-dates-tasks/proposal.md` on `main`, open the task, assert the "Board" tab of the "Screens" navigation is current, the closed card's "✓ Merged", Proposal's "Read from plan/archive/2026-12-08-add-due-dates-tasks/ on main.", open the PR from "Open PR", Phases without `aria-current` ending with "Closed"; scope the way back to the board to the "Screens" navigation or the breadcrumb.
-- [ ] `e2e-tests/tests/route.spec.js`, both tests: open Decisions › Route and switch the route there.
-- [ ] `e2e-tests/tests/delete.spec.js`: delete `the record of a task cancelled today is removed from its screen`; update any other spec using the old bar's "Board" button or "Open worktree in VS Code" (`cancel.spec.js`, `refusals.spec.js`, `archive.spec.js`, …) to the breadcrumb, the Screens tab or "Open in VS Code".
+- [x] `e2e-tests/tests/happy-path.spec.js`, `a task goes from the board to a pull request the factory merges, and is closed`: add `factory.commitOnMain(path, content)` to `e2e-tests/helpers/factory.js` (and `factory.d.ts`); after the merge commit `plan/archive/2026-12-08-add-due-dates-tasks/proposal.md` on `main`, open the task, assert the "Board" tab of the "Screens" navigation is current, the closed card's "✓ Merged", Proposal's "Read from plan/archive/2026-12-08-add-due-dates-tasks/ on main.", open the PR from "Open PR", Phases without `aria-current` ending with "Closed"; scope the way back to the board to the "Screens" navigation or the breadcrumb.
+- [x] `e2e-tests/tests/route.spec.js`, both tests: open Decisions › Route and switch the route there.
+- [x] `e2e-tests/tests/delete.spec.js`: delete `the record of a task cancelled today is removed from its screen`; update any other spec using the old bar's "Board" button or "Open worktree in VS Code" (`cancel.spec.js`, `refusals.spec.js`, `archive.spec.js`, …) to the breadcrumb, the Screens tab or "Open in VS Code".
 
 ## Verification
 

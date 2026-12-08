@@ -7,7 +7,8 @@ export function BoardTabs({ needYou, current }: { needYou: number; current: "boa
     type: "button" as const,
     className: "screen-tab",
     "aria-current": screen === current ? ("page" as const) : undefined,
-    onClick: screen === current ? undefined : () => app.go({ name: screen }),
+    // The current tab goes there too: a task's screen marks the board's.
+    onClick: () => app.go({ name: screen }),
   });
   return (
     <nav className="screen-tabs" aria-label="Screens">

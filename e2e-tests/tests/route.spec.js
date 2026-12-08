@@ -27,6 +27,7 @@ test('the user makes a pull request need a person, then lets it merge alone agai
   const pullRequests = page.getByRole('region', { name: 'Pull requests' })
   await expect(pullRequests.getByText('watching for CI and review comments')).toBeVisible({ timeout: 30_000 })
   await pullRequests.getByRole('button', { name: 'Add due dates' }).click()
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Route/ }).click()
   const route = page.getByRole('region', { name: 'Route' })
   await expect(route.getByText('Merges alone', { exact: true })).toBeVisible()
 
@@ -49,6 +50,7 @@ test('a pull request above the project\'s complexity limit stays with a person',
   const waiting = page.getByRole('region', { name: 'Needs you' })
   await expect(waiting.getByText(/^Pull request #\d+ waits for your approval/)).toBeVisible({ timeout: 30_000 })
   await waiting.getByRole('button', { name: 'Add due dates' }).click()
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Route/ }).click()
   const route = page.getByRole('region', { name: 'Route' })
   await expect(route.getByText('Needs a person', { exact: true })).toBeVisible()
 
