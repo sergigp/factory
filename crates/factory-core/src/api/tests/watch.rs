@@ -386,7 +386,7 @@ fn it_should_rebase_and_push_a_task_that_is_only_behind() {
 }
 
 #[test]
-fn it_should_send_a_task_to_revise_if_its_rebase_stops() {
+fn it_should_send_a_task_to_revise_and_abort_its_rebase_if_it_conflicts() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let tasks = task_repository(&dir, &[reviewing()]);
@@ -396,7 +396,7 @@ fn it_should_send_a_task_to_revise_if_its_rebase_stops() {
     ));
     let worktrees = Arc::new(
         InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
-            .failing_rebase("CONFLICT (content): src/todo.rs"),
+            .conflicting_rebase(&["src/todo.rs"]),
     );
     let api = api_over(
         &dir,
@@ -416,8 +416,95 @@ fn it_should_send_a_task_to_revise_if_its_rebase_stops() {
 
     assert_eq!(response, replied(expected.clone()));
     assert_eq!(
-        (tasks.list().unwrap(), worktrees.pushed()),
-        (vec![expected], vec![])
+        (
+            tasks.list().unwrap(),
+            worktrees.rebased(),
+            worktrees.aborted(),
+            worktrees.pushed()
+        ),
+        (vec![expected], vec![], vec![slug()], vec![])
+    );
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_without_rebasing_if_its_worktree_has_uncommitted_files() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
+        &slug(),
+        behind_pr().into(),
+    ));
+    let worktrees = Arc::new(InMemoryWorktreeRepository::with(
+        Worktree::for_task(&slug(), "main"),
+        2,
+        1,
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = revised(
+        read_as(reviewing(), behind_pr()),
+        "rebase",
+        vec![ReviseReason::Rebase],
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            worktrees.rebased(),
+            worktrees.aborted(),
+            worktrees.pushed()
+        ),
+        (vec![expected], vec![], vec![], vec![])
+    );
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_if_its_push_is_refused_by_its_lease() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
+        &slug(),
+        behind_pr().into(),
+    ));
+    let worktrees = Arc::new(
+        InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1).refusing_push(),
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = revised(
+        read_as(reviewing(), behind_pr()),
+        "rebase",
+        vec![ReviseReason::Rebase],
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            worktrees.rebased(),
+            worktrees.aborted(),
+            worktrees.pushed()
+        ),
+        (vec![expected], vec![slug()], vec![], vec![])
     );
 }
 
