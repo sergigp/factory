@@ -31,6 +31,7 @@ it("should list each archived task with what it took and cost", async () => {
 it("should head each group with its count and cost", async () => {
   onWednesdayWith(
     archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 8), cost_usd: 31.2 }),
+    archivedTask({ slug: "e", closed_at: closedOn(2026, 11, 7), cost_usd: 4 }),
     archivedTask({ slug: "b", closed_at: closedOn(2026, 11, 2), cost_usd: 18.75 }),
     archivedTask({ slug: "c", closed_at: closedOn(2026, 11, 2), cost_usd: 6.3 }),
     archivedTask({ slug: "d", closed_at: closedOn(2025, 9, 20), cost_usd: 1.1 }),
@@ -39,7 +40,7 @@ it("should head each group with its count and cost", async () => {
   await openArchive();
 
   await screen.findByRole("table");
-  expect(groupHeaders()).toEqual(["This week · 1 task · $31", "Last week · 2 tasks · $25", "October 2025 · 1 task · $1"]);
+  expect(groupHeaders()).toEqual(["Yesterday · 1 task · $31", "This week · 1 task · $4", "Last week · 2 tasks · $25", "October 2025 · 1 task · $1"]);
 });
 
 it("should show the last 30 days", async () => {
@@ -233,7 +234,7 @@ it("should sort the archive by cost and by agent time", async () => {
 
   await user.selectOptions(sort, "Newest first");
 
-  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^This week · /));
+  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^Yesterday · /));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({})]);
 });
 
