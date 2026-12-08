@@ -19,9 +19,9 @@ it("should open the task of a notification clicked, closing any dialog", async (
 
   act(() => notifications.click({ project: "yarrtube", task: "retry-failed-downloads" }));
 
-  expect(await screen.findByRole("button", { name: "Board" })).toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(await screen.findByTitle(waiting.task.description)).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screenShown()).toEqual({ boardTabs: false, backToBoard: true });
 });
 
 it("should stay where it is if the notification's project is no longer on the board", async () => {
@@ -34,32 +34,37 @@ it("should stay where it is if the notification's project is no longer on the bo
 
   expect(await screen.findByRole("status")).toHaveTextContent("gone is no longer on the board.");
   expect(screen.getByRole("dialog", { name: "New task" })).toHaveTextContent("In todo-cli");
-  expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
+  expect(screenShown()).toEqual({ boardTabs: true, backToBoard: false });
 });
 
 it("should open a project's board from a readiness notification", async () => {
-  const blocked = aBlockedTask("config-file-support", "Read defaults from a config file in the home directory.");
-  startNewFake({ projects: [aFakeProject([blocked]), aFakeProject([aBlockedTask("retry-failed-downloads", "Retry a failed download.")], { name: "yarrtube", repository: "~/dev/personal/yarrtube" })], clock: fakeClock(TEST_NOW) });
+  startNewFake(onTodoCliAndYarrtube(aFakeTask({ slug: "retry-failed-downloads", description: "Retry a failed download." })));
   const notifications = fakeNotifier();
   const user = await renderApp(userEvent.setup(), notifications.notifier);
-  await openTask(user, blocked.task.description);
+  await openTask(user, CONFIG_FILE.task.description);
 
   act(() => notifications.click({ project: "yarrtube", task: undefined }));
 
   expect(await screen.findByRole("button", { name: "yarrtube" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
+  expect(screenShown()).toEqual({ boardTabs: true, backToBoard: false });
 });
 
-/** todo-cli with a task waiting on the human, and yarrtube with `tasks`. */
+/** todo-cli's one task, being planned. */
+const CONFIG_FILE = aFakeTask({ slug: "config-file-support", description: "Read defaults from a config file.", phase: "planning" });
+
+/** todo-cli with `CONFIG_FILE`, and yarrtube with `tasks`. */
 function onTodoCliAndYarrtube(...tasks: FakeTask[]): FakeFactoryOptions {
   return {
-    projects: [aFakeProject([aBlockedTask("config-file-support", "Read defaults from a config file.")]), aFakeProject(tasks, { name: "yarrtube", repository: "~/dev/personal/yarrtube" })],
+    projects: [aFakeProject([CONFIG_FILE]), aFakeProject(tasks, { name: "yarrtube", repository: "~/dev/personal/yarrtube" })],
     clock: fakeClock(TEST_NOW),
   };
 }
 
-/** A task the planner stopped with questions for the human. */
-function aBlockedTask(slug: string, description: string): FakeTask {
-  const blocked = "the planner has questions";
-  return aFakeTask({ slug, description, phase: "planning", blocked }, { history: [{ at: "2026-12-09T11:00:00.000Z", event: "needs-human", from: "planning", to: "planning", note: blocked }] });
+/** Which screen is shown: only the board has its screen tabs, and only a
+ * task screen opened from the board a way back to it. */
+function screenShown(): { boardTabs: boolean; backToBoard: boolean } {
+  return {
+    boardTabs: screen.queryByRole("navigation", { name: "Screens" }) !== null,
+    backToBoard: screen.queryByRole("button", { name: "Board", current: false }) !== null,
+  };
 }

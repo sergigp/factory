@@ -65,8 +65,10 @@ export interface FakeFactory extends Factory {
   /** Calls of `verb` get no answer until `release`, as a slow server's. */
   hold(verb: Verb): void;
   /** The calls of `verb` held get their answer, as things stand now, and
-   * the next ones are answered again. */
-  release(verb: Verb): void;
+   * the next ones are answered again: in the order they were asked, or
+   * the newest first with `newest-first`, as a server whose answers to
+   * an older call come late. */
+  release(verb: Verb, order?: "as-asked" | "newest-first"): void;
   /** The agent at work on the task finishes its phase, as when its delay
    * passes; the next phase's agent starts if the task waits on one. */
   finishAgent(project: string, slug: string): void;
@@ -469,11 +471,11 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
     hold: (verb) => {
       held.add(verb);
     },
-    release: (verb) => {
+    release: (verb, order = "as-asked") => {
       held.delete(verb);
       const released = waiting.filter((each) => each.verb === verb);
       waiting = waiting.filter((each) => each.verb !== verb);
-      released.forEach((each) => each.answer());
+      (order === "newest-first" ? released.toReversed() : released).forEach((each) => each.answer());
     },
     finishAgent,
     mergePullRequest: (project, slug) => {

@@ -107,6 +107,20 @@ it("should hold the answers of a verb until they are released", async () => {
   expect([before, answered, (await find(factory, "pin-todos", "todo-cli")).phase]).toEqual([[], ["plan"], "planning"]);
 });
 
+it("should answer the calls held newest first when so released", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject()], clock: fakeClock(NOW) });
+  const answered: string[] = [];
+  factory.hold("archive");
+
+  const older = factory.archive("todo-cli", { sort: "newest" }).then(() => answered.push("older"));
+  const newer = factory.archive("todo-cli", { sort: "cost" }).then(() => answered.push("newer"));
+  await settled(factory.board());
+  factory.release("archive", "newest-first");
+  await settled(Promise.all([older, newer]));
+
+  expect(answered).toEqual(["newer", "older"]);
+});
+
 it("should date what happens by its clock", async () => {
   const clock = fakeClock(NOW);
   const factory = createFakeFactory({ projects: [aFakeProject()], clock });
