@@ -9,6 +9,11 @@
 - Out of scope: board, archive, New task dialog, other document contents, `factory plan`'s CLI output.
 - Assumptions: "‹ Archive / #n" from the Archive; no side PR card on ended tasks; ended tasks list only phases reached; every cancel is "by you"; "branch kept" when the view has a `branch`; placeholders are greyed non-selectable rows; "Open on GitHub" is `<repo>/blob/<branch>/<folder>/<file>` from the PR URL; the backlog shows the document list, as its design does.
 - Risks: `origin/<base>` may lag right after a merge (local `<base>` tried next); 2–4 `git` calls per read of a closed task's detail; Playwright's "Board" matches "‹ Board" too, so e2e scopes to the Screens navigation.
+- Decided while building: the side's Activity shows phase labels for the factory's `done` moves; other moves keep their sentence ("You approved the plan"), as the designs do.
+- Decided while building: `asideStatus` takes a `merged` flag, so the side and the closed card agree on a merge.
+- Decided while building: "Open on GitHub" lives in `PlanDocument.tsx` and "Open in VS Code" in `OpenWorktree.tsx`, so no new module calls the system's opener (the lint rule landed after planning).
+- Decided while building: the current Board tab now goes to the board (it did nothing, which on the task screen left the tab dead); Checks stays listed on an ended task that has gate rounds; Sessions and logs is left out only for a task never started.
+- Left as is: `NewTaskDialog`'s `copy` input has no caller now (the dialog is out of scope). The running design's "Stop agent" button does not exist in the app and was not added.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams

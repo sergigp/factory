@@ -16,9 +16,11 @@ export function NotStartedCard({ task, readiness, request }: { task: Task; readi
   };
   return (
     <section className="card state-card not-started" aria-label="Not started">
-      <h2>Not started</h2>
-      <p>Shape the request as much as you like. Nothing runs until you start planning.</p>
-      <div className="actions">
+      <div className="state-head">
+        <div>
+          <h2>Not started</h2>
+          <p>Shape the request as much as you like. Nothing runs until you start planning.</p>
+        </div>
         <button type="button" className="button primary" disabled={!readiness.ready} onClick={() => void start()}>
           Start planning
         </button>

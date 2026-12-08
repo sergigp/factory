@@ -249,7 +249,7 @@ export function seedProjects(now: Date): FakeProject[] {
       },
       { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(30), "ready to merge", "review", "merging")] },
     ),
-    seeded(
+    worked(seeded(
       { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, plan: "openspec/changes/pin-todos", updated_at: today(20) },
       {
         history: [
@@ -263,7 +263,7 @@ export function seedProjects(now: Date): FakeProject[] {
         plan_files: planOf("pin-todos", "Some todos stay on top.", [["Pin flag", true], ["list order", true]]).map((file) => ({ ...file, path: file.path.replace("openspec/changes/pin-todos/", "") })),
         plan_source: { folder: "openspec/changes/archive/2026-12-07-pin-todos", branch: "main" },
       },
-    ),
+    ), ["planning", 360, 1.4], ["building", 1140, 6.2], ["verification", 1800, 3.1], ["publishing", 480, 0.75]),
     worked(seeded(
       { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", branch: "todo-reminders", updated_at: today(40) },
       { history: [entry(days(1), "created", "backlog", "backlog"), entry(today(40), "cancelled", "planning", "cancelled")] },
