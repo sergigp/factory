@@ -1,5 +1,10 @@
 use serde::{Deserialize, Serialize};
 
+use super::error_message::{
+    answer_error_message, comment_error_message, finding_error_message, playbook_error_message,
+    project_error_message, task_error_message,
+};
+
 use crate::domain::finding::errors::FindingError;
 use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::project::errors::ProjectError;
@@ -44,7 +49,7 @@ impl From<TaskError> for ApiError {
         let code = error.code();
         match error {
             TaskError::Infrastructure(cause) => cause.into(),
-            other => Self::new(code, other.to_string()),
+            other => Self::new(code, task_error_message(&other)),
         }
     }
 }
@@ -55,7 +60,7 @@ impl From<FindingError> for ApiError {
         match error {
             FindingError::Task(cause) => cause.into(),
             FindingError::Infrastructure(cause) => cause.into(),
-            other => Self::new(code, other.to_string()),
+            other => Self::new(code, finding_error_message(&other)),
         }
     }
 }
@@ -76,7 +81,7 @@ impl From<ProjectError> for ApiError {
         let code = error.code();
         match error {
             ProjectError::Infrastructure(cause) => cause.into(),
-            other => Self::new(code, other.to_string()),
+            other => Self::new(code, project_error_message(&other)),
         }
     }
 }
@@ -86,7 +91,7 @@ impl From<PlaybookError> for ApiError {
         let code = error.code();
         match error {
             PlaybookError::Infrastructure(cause) => cause.into(),
-            other => Self::new(code, other.to_string()),
+            other => Self::new(code, playbook_error_message(&other)),
         }
     }
 }
@@ -99,7 +104,7 @@ impl From<AnswerError> for ApiError {
             AnswerError::Finding(cause) => cause.into(),
             AnswerError::Task(cause) => cause.into(),
             AnswerError::Infrastructure(cause) => cause.into(),
-            other => Self::new(code, other.to_string()),
+            other => Self::new(code, answer_error_message(&other)),
         }
     }
 }
@@ -112,7 +117,7 @@ impl From<CommentError> for ApiError {
             CommentError::Finding(cause) => cause.into(),
             CommentError::Task(cause) => cause.into(),
             CommentError::Infrastructure(cause) => cause.into(),
-            other => Self::new(code, other.to_string()),
+            other => Self::new(code, comment_error_message(&other)),
         }
     }
 }
@@ -264,8 +269,7 @@ mod tests {
         let errors = [
             AnswerError::DecisionsPending {
                 slug: slug(),
-                waiting: "F1".to_string(),
-                decisions: "F1=<fix|leave>".to_string(),
+                findings: vec![FindingId::new("F1").unwrap()],
             },
             AnswerError::Question(QuestionError::NotFound(QuestionId::new("Q1").unwrap())),
             AnswerError::Finding(FindingError::NotFound(FindingId::new("F1").unwrap())),
@@ -279,7 +283,7 @@ mod tests {
             [
                 ApiError::new(
                     ErrorCode::DecisionsPending,
-                    "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave>"
+                    "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan>"
                 ),
                 ApiError::new(ErrorCode::QuestionNotFound, "question 'Q1' not found"),
                 ApiError::new(ErrorCode::FindingNotFound, "finding 'F1' not found"),

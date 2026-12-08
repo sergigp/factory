@@ -7,6 +7,7 @@
 pub mod command;
 mod commands;
 pub mod error;
+mod error_message;
 pub mod project_selector;
 mod queries;
 pub mod query;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 
 use command::Command;
 use error::ApiError;
+use error_message::task_error_message;
 use project_selector::ProjectSelector;
 use query::Query;
 use reply::Reply;
@@ -137,7 +139,10 @@ impl Api {
         Services::open_project(self.wiring.as_ref(), project)
             .map_err(TaskError::from)
             .and_then(|services| services.readiness.check())
-            .map_or_else(|error| ReadinessView::unknown(&error), ReadinessView::from)
+            .map_or_else(
+                |error| ReadinessView::unknown(&task_error_message(&error)),
+                ReadinessView::from,
+            )
     }
 
     fn projects(&self) -> ProjectFinder {

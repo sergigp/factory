@@ -23,6 +23,7 @@ mod tests {
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
     use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::views::gate_view::GateCheckView;
+    use factory_core::views::next_step_view::next_step_commands;
     use factory_core::wiring::Ports;
 
     use factory_core::domain::task::outcome::Outcome;
@@ -775,7 +776,7 @@ mod tests {
             blocked: task.blocked.clone(),
             waits_on: task.waits_on().to_string(),
             checks,
-            next_steps: task.next_steps(),
+            next_steps: next_step_commands(&task.next_steps()),
         }
     }
 

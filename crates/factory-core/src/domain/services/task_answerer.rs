@@ -223,8 +223,7 @@ fn not_answerable(task: &Task, undecided: &[FindingId], unanswered: &[QuestionId
     if !undecided.is_empty() {
         return AnswerError::DecisionsPending {
             slug,
-            waiting: listed(undecided, |id| id.to_string(), ", "),
-            decisions: listed(undecided, |id| format!("{id}=<fix|leave|plan>"), " "),
+            findings: undecided.to_vec(),
         };
     }
     if !task.is_blocked() || unanswered.is_empty() {
@@ -232,13 +231,8 @@ fn not_answerable(task: &Task, undecided: &[FindingId], unanswered: &[QuestionId
     }
     AnswerError::QuestionsPending {
         slug,
-        waiting: listed(unanswered, |id| id.to_string(), ", "),
-        answers: listed(unanswered, |id| format!("{id}=<answer>"), " "),
+        questions: unanswered.to_vec(),
     }
-}
-
-fn listed<Id>(ids: &[Id], render: fn(&Id) -> String, separator: &str) -> String {
-    ids.iter().map(render).collect::<Vec<_>>().join(separator)
 }
 
 /// The answer as the task's history keeps it: `F2=fix, Q1=a; and keep it

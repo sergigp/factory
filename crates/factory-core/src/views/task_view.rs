@@ -7,6 +7,7 @@ use crate::domain::task::task_summary::TaskSummary;
 use crate::views::attachment_view::AttachmentView;
 use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::micro_dollars;
+use crate::views::next_step_view::next_step_commands;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
@@ -172,7 +173,7 @@ impl From<Task> for TaskView {
             changes: None,
             current_log: None,
             cost_usd: task.usage.map(|usage| usage.cost_micros()),
-            next_steps: task.next_steps(),
+            next_steps: next_step_commands(&task.next_steps()),
             failed_checks: task.failed_checks(),
             problem: None,
             branch: task.branch(),

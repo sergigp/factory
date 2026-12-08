@@ -15,6 +15,7 @@ pub mod init_view;
 pub mod instructions_view;
 pub mod log_view;
 pub mod micro_dollars;
+pub mod next_step_view;
 pub mod phase_agent_view;
 pub mod phase_clock_view;
 pub mod plan_gap_view;

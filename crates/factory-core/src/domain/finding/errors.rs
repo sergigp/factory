@@ -13,7 +13,7 @@ pub enum FindingError {
     NotFound(FindingId),
     #[error("a finding cannot be recorded as to-fix: only a human's decision makes it so")]
     RecordedAsToFix,
-    #[error("a finding that needs a decision must come with --risk and --recommendation")]
+    #[error("a finding that needs a decision must come with its risk and a recommendation")]
     MissingAssessment,
     #[error("{id} is {status}, so that decision changes nothing")]
     NothingToDecide {

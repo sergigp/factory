@@ -1,3 +1,4 @@
+use super::next_step::NextStep;
 use super::task_summary::TaskSummary;
 use crate::domain::attachment::attachment::Attachment;
 use crate::domain::playbook::errors::PlaybookError;
@@ -27,5 +28,5 @@ pub struct TaskStatus {
     pub comments_waiting: usize,
     /// The step that resumes the task, when only a human's decision on its
     /// findings can.
-    pub decision_step: Option<String>,
+    pub decision_step: Option<NextStep>,
 }

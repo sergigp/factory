@@ -2,6 +2,7 @@
 //! show the result.
 
 use super::error::ApiError;
+use super::error_message::playbook_error_message;
 use super::query::Query;
 use super::reply::Reply;
 use crate::domain::playbook::errors::PlaybookError;
@@ -43,6 +44,7 @@ use crate::views::gate_view::GateView;
 use crate::views::history_view::HistoryView;
 use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogView};
+use crate::views::next_step_view::next_step_command;
 use crate::views::plan_view::PlanView;
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
@@ -203,7 +205,7 @@ fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
     };
     Ok(match status.decision_step {
         Some(step) => TaskView {
-            next_steps: vec![step],
+            next_steps: vec![next_step_command(&step)],
             ..view
         },
         None => view,
@@ -312,6 +314,7 @@ fn shown_playbook(
             playbook.map(|playbook| playbook.path.display().to_string()),
             None,
         ),
-        Err(error) => (None, Some(format!("{:#}", anyhow::Error::from(error)))),
+        Err(PlaybookError::Infrastructure(cause)) => (None, Some(format!("{cause:#}"))),
+        Err(error) => (None, Some(playbook_error_message(&error))),
     }
 }

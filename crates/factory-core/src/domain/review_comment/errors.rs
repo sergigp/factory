@@ -9,9 +9,9 @@ use crate::domain::task::errors::TaskError;
 pub enum CommentError {
     #[error("comment '{0}' not found")]
     NotFound(CommentId),
-    #[error("a question outcome needs --question <id>")]
+    #[error("a question outcome needs the id of the question")]
     MissingQuestion,
-    #[error("a finding outcome needs --finding <id>")]
+    #[error("a finding outcome needs the id of the finding")]
     MissingFinding,
     #[error(transparent)]
     Validation(#[from] ValidationError),

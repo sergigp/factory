@@ -20,7 +20,7 @@ pub enum PlaybookError {
         written_for: Phase,
         declared_for: Phase,
     },
-    #[error("the factory is not initialised in this repository; run `factory init`")]
+    #[error("the factory is not initialised in this repository")]
     NotInitialised,
     #[error(transparent)]
     Validation(#[from] ValidationError),

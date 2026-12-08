@@ -7,6 +7,7 @@ use super::task_lister::{TaskLister, TaskListerApi};
 use crate::domain::attachment::attachment::Attachment;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::errors::TaskError;
+use crate::domain::task::next_step::NextStep;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_status::TaskStatus;
@@ -83,7 +84,7 @@ impl TaskStatusFinderApi for TaskStatusFinder {
 
 impl TaskStatusFinder {
     /// Findings are read only for a task that may wait on their decision.
-    fn decision_step(&self, task: &Task) -> Result<Option<String>, TaskError> {
+    fn decision_step(&self, task: &Task) -> Result<Option<NextStep>, TaskError> {
         if !task.awaits_finding_decisions() {
             return Ok(None);
         }

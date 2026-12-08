@@ -8,6 +8,7 @@ pub mod ending;
 pub mod errors;
 pub mod history_details;
 pub mod history_entry;
+pub mod next_step;
 pub mod outcome;
 pub mod phase;
 pub mod phase_clock;

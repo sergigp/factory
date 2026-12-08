@@ -1,8 +1,12 @@
+use std::fmt;
+
 use super::outcome::Outcome;
 use super::phase::Phase;
 use super::task_slug::TaskSlug;
 use crate::domain::finding::errors::FindingError;
+use crate::domain::finding::finding_id::FindingId;
 use crate::domain::question::errors::QuestionError;
+use crate::domain::question::question_id::QuestionId;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::shared::errors::Coded;
 
@@ -25,15 +29,13 @@ pub enum TaskError {
     Blocked(String),
     #[error("task is not blocked")]
     NotBlocked,
-    #[error("no outcome reported in {0}; run `factory report` first")]
+    #[error("no outcome reported in {0}")]
     NoOutcomeReported(Phase),
-    #[error("a {0} report needs a reason; pass --reason")]
+    #[error("a {0} report needs a reason")]
     MissingReason(Outcome),
     #[error("the task's worktree has {files} uncommitted file(s) that would be lost; {remedy}")]
     WorkWouldBeLost { files: u32, remedy: &'static str },
-    #[error(
-        "the pull request of '{0}' is not merged; merge it first, or drop the task with `factory cancel {0}`"
-    )]
+    #[error("the pull request of '{0}' is not merged; merge it first")]
     PullRequestNotMerged(TaskSlug),
     #[error("no agent works in {0}: there is nothing to run")]
     NoAgentWorks(Phase),
@@ -41,7 +43,7 @@ pub enum TaskError {
     ProjectNotReady { project: String, missing: String },
     #[error("an agent is already running task '{0}'")]
     AlreadyRunning(TaskSlug),
-    #[error("the factory is not initialised in this repository; run `factory init`")]
+    #[error("the factory is not initialised in this repository")]
     NotInitialised,
     /// code `title-failed`
     #[error("no title could be made: {0}")]
@@ -70,17 +72,15 @@ pub enum TaskError {
 /// findings they decide, or the task itself.
 #[derive(Debug, thiserror::Error)]
 pub enum AnswerError {
-    #[error("{waiting} wait(s) for a decision: factory answer {slug} {decisions}")]
+    #[error("{} wait(s) for a decision", listed(.findings))]
     DecisionsPending {
         slug: TaskSlug,
-        waiting: String,
-        decisions: String,
+        findings: Vec<FindingId>,
     },
-    #[error("{waiting} wait(s) for an answer: factory answer {slug} {answers}")]
+    #[error("{} wait(s) for an answer", listed(.questions))]
     QuestionsPending {
         slug: TaskSlug,
-        waiting: String,
-        answers: String,
+        questions: Vec<QuestionId>,
     },
     #[error(transparent)]
     Question(#[from] QuestionError),
@@ -130,6 +130,14 @@ impl Coded for AnswerError {
             Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
+}
+
+/// `F1, F2`: the ids an error names, in order.
+fn listed<Id: fmt::Display>(ids: &[Id]) -> String {
+    ids.iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[cfg(test)]
@@ -228,13 +236,11 @@ mod tests {
         let codes: Vec<ErrorCode> = [
             AnswerError::DecisionsPending {
                 slug: slug(),
-                waiting: "F2".to_string(),
-                decisions: "F2=<fix|leave|plan>".to_string(),
+                findings: vec![FindingId::new("F2").unwrap()],
             },
             AnswerError::QuestionsPending {
                 slug: slug(),
-                waiting: "Q1".to_string(),
-                answers: "Q1=<answer>".to_string(),
+                questions: vec![QuestionId::new("Q1").unwrap()],
             },
             AnswerError::Question(QuestionError::NotFound(QuestionId::new("Q9").unwrap())),
             AnswerError::Finding(FindingError::NotFound(FindingId::new("F9").unwrap())),

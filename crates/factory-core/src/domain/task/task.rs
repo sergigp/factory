@@ -8,6 +8,7 @@ use super::ending::Ending;
 use super::errors::TaskError;
 use super::history_details::HistoryDetails;
 use super::history_entry::HistoryEntry;
+use super::next_step::NextStep;
 use super::outcome::Outcome;
 use super::phase::Phase;
 use super::phase_clock::PhaseClock;
@@ -28,6 +29,7 @@ use super::task_usage::TaskUsage;
 use super::waiting_for::WaitingFor;
 use super::waiting_on::WaitingOn;
 use crate::domain::finding::finding::Finding;
+use crate::domain::finding::finding_id::FindingId;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -731,32 +733,31 @@ impl Task {
                 .is_some_and(|report| report.outcome.requires_gate())
     }
 
-    /// The commands that are legal for this task right now: a human's, or
-    /// in a phase where an agent works, the ones the agent ends with.
-    /// Nothing starts the agent by hand: the server does, by itself.
-    pub fn next_steps(&self) -> Vec<String> {
-        let slug = &self.slug;
+    /// The steps that are legal for this task right now: a human's, or in
+    /// a phase where an agent works, the ones the agent ends with. Nothing
+    /// starts the agent by hand: the server does, by itself.
+    pub fn next_steps(&self) -> Vec<NextStep> {
+        let slug = self.slug.clone();
         match (&self.blocked, self.phase, &self.reported) {
             (_, phase, _) if phase.is_terminal() => vec![],
-            (Some(_), _, _) => vec![format!("factory answer {slug}")],
-            (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
+            (Some(_), _, _) => vec![NextStep::Answer(slug)],
+            (None, Phase::Backlog, _) => vec![NextStep::Plan(slug)],
             (None, Phase::Review, _) => self.review_steps(),
             (None, Phase::Merging, _) => vec![],
-            (None, Phase::ReadyToBuild, _) => vec![
-                format!("factory build {slug}"),
-                format!("factory feedback {slug} \"<text>\""),
-            ],
-            (None, _, Some(_)) => vec![format!("factory advance {slug}")],
+            (None, Phase::ReadyToBuild, _) => {
+                vec![NextStep::Build(slug.clone()), NextStep::Feedback(slug)]
+            }
+            (None, _, Some(_)) => vec![NextStep::Advance(slug)],
             (None, phase, None) => {
-                let comment = (phase == Phase::Revise).then(|| {
-                    format!(
-                        "factory comment {slug} <comment-id> \
-                         <done|question|follow-up|finding> --note \"<one line>\""
-                    )
-                });
-                let reports = reportable_outcomes(phase)
-                    .into_iter()
-                    .map(|outcome| report_command(slug, phase, outcome));
+                let comment = (phase == Phase::Revise).then(|| NextStep::Comment(slug.clone()));
+                let reports =
+                    reportable_outcomes(phase)
+                        .into_iter()
+                        .map(|outcome| NextStep::Report {
+                            slug: slug.clone(),
+                            phase,
+                            outcome,
+                        });
                 comment.into_iter().chain(reports).collect()
             }
         }
@@ -771,27 +772,36 @@ impl Task {
     /// The answer that resumes a task blocked in verification because
     /// findings wait for a decision: it names each of them. None for any
     /// other task, or once none waits.
-    pub fn decision_step(&self, findings: &[Finding]) -> Option<String> {
+    pub fn decision_step(&self, findings: &[Finding]) -> Option<NextStep> {
         if !self.awaits_finding_decisions() {
             return None;
         }
-        let waiting: Vec<String> = findings
+        let waiting: Vec<FindingId> = findings
             .iter()
             .filter(|finding| finding.awaits_decision())
-            .map(|finding| format!("{}=<fix|leave|plan>", finding.id))
+            .map(|finding| finding.id)
             .collect();
-        (!waiting.is_empty()).then(|| format!("factory answer {} {}", self.slug, waiting.join(" ")))
+        (!waiting.is_empty()).then(|| NextStep::DecideFindings {
+            slug: self.slug.clone(),
+            findings: waiting,
+        })
     }
 
     /// In review a person approves a human route, or changes the route.
-    fn review_steps(&self) -> Vec<String> {
-        let slug = &self.slug;
+    fn review_steps(&self) -> Vec<NextStep> {
+        let slug = self.slug.clone();
         match self.route.as_ref().map(|route| route.kind) {
             Some(RouteKind::Human) => vec![
-                format!("factory approve {slug}"),
-                format!("factory route {slug} auto"),
+                NextStep::Approve(slug.clone()),
+                NextStep::Route {
+                    slug,
+                    kind: RouteKind::Auto,
+                },
             ],
-            Some(RouteKind::Auto) | None => vec![format!("factory route {slug} human")],
+            Some(RouteKind::Auto) | None => vec![NextStep::Route {
+                slug,
+                kind: RouteKind::Human,
+            }],
         }
     }
 
@@ -1039,19 +1049,6 @@ fn reportable_outcomes(phase: Phase) -> Vec<Outcome> {
             _ => phase.after(*outcome).is_some(),
         })
         .collect()
-}
-
-/// The whole command an agent types to report an outcome: a phase that
-/// reports risk asks for the complexity with its `done`.
-fn report_command(slug: &TaskSlug, phase: Phase, outcome: Outcome) -> String {
-    let flags = match outcome {
-        _ if outcome.requires_reason() => " --reason \"<why>\"",
-        Outcome::Done if phase.reports_risk() => {
-            " --complexity <low|medium|high> --complexity-reason \"<why>\""
-        }
-        _ => "",
-    };
-    format!("factory report {slug} {outcome}{flags}")
 }
 
 #[cfg(test)]
