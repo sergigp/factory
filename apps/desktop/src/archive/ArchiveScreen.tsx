@@ -5,7 +5,8 @@ import { useNow } from "../app/time";
 import { useArchive } from "../app/use-archive";
 import { useScheduler } from "../app/use-scheduler";
 import { PullRequestButton } from "../board/PullRequestButton";
-import { TopBarLinks } from "../board/TopBarLinks";
+import { TopBar } from "../board/TopBar";
+import { boardSections } from "../board/board-sections";
 import { dollars } from "../task/usage";
 import { FilterChips } from "../ui/FilterChips";
 import { GroupedTable, type TableColumn } from "../ui/GroupedTable";
@@ -38,10 +39,12 @@ const COLUMNS: readonly TableColumn[] = [
 ];
 
 /** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
-export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; project: ProjectBoard; onProject: (name: string) => void }) {
+export function ArchiveScreen({ projects, project, onProject }: { projects: ProjectBoard[]; project: ProjectBoard; onProject: (name: string) => void }) {
   const app = useApp();
   const now = useNow();
   const scheduler = useScheduler();
+  const status = scheduler.status === "loaded" ? scheduler.value : undefined;
+  const needYou = boardSections(project.tasks, project.name, status, now).needsYou.length;
   const [search, setSearch] = useState("");
   const [outcome, setOutcome] = useState<ArchiveOutcome | undefined>(undefined);
   const [sort, setSort] = useState<ArchiveSort>("newest");
@@ -69,18 +72,7 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
 
   return (
     <div className="screen">
-      <header className="topbar">
-        <button type="button" className="button" onClick={() => app.go({ name: "board" })}>
-          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <path d="M6.5 2l-3 3 3 3" />
-          </svg>
-          Board
-        </button>
-        <h1 className="title">Archive</h1>
-        <span className="muted">tasks closed or cancelled before today</span>
-        <span className="grow" />
-        <TopBarLinks projects={projects} current={app.project} scheduler={scheduler.status === "loaded" ? scheduler.value : undefined} onProject={onProject} />
-      </header>
+      <TopBar projects={projects} project={project} needYou={needYou} scheduler={status} screen="archive" onProject={onProject} />
       <div className="archive">
         <main className="archive-main">
           <div className="archive-controls">

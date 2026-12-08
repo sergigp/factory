@@ -1,17 +1,21 @@
 import { useApp } from "../app/app-context";
 
-/** The "Board" and "Archive" tabs, the board current, with how many tasks need you. */
-export function BoardTabs({ needYou }: { needYou: number; current: "board" | "archive" }) {
+/** The "Board" and "Archive" tabs, the screen on show current, with how many tasks need you. */
+export function BoardTabs({ needYou, current }: { needYou: number; current: "board" | "archive" }) {
   const app = useApp();
+  const tab = (screen: "board" | "archive") => ({
+    type: "button" as const,
+    className: "screen-tab",
+    "aria-current": screen === current ? ("page" as const) : undefined,
+    onClick: screen === current ? undefined : () => app.go({ name: screen }),
+  });
   return (
     <nav className="screen-tabs" aria-label="Screens">
-      <button type="button" className="screen-tab" aria-current="page">
+      <button {...tab("board")}>
         Board
         {needYou > 0 && <span className="screen-tab-badge">{needYou}</span>}
       </button>
-      <button type="button" className="screen-tab" onClick={() => app.go({ name: "archive" })}>
-        Archive
-      </button>
+      <button {...tab("archive")}>Archive</button>
     </nav>
   );
 }
