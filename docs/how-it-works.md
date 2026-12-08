@@ -2,6 +2,29 @@
 
 A walk through the factory as it is built: what happens when you type a command, how the binary drives a task with agents, what each agent is told and what the binary checks. The rules themselves are in [phases.md](phases.md). The server, with every front end as its client, is in [server.md](server.md).
 
+## Principles
+
+The binary routes; the agent decides. An agent is bad at limiting itself, so caps and gates belong to the binary. A script cannot judge code, so judgement belongs to the agent.
+
+- **Rules in deterministic code, not in a prompt.** The transition table, gates and caps are enforced by the binary.
+- **A fresh agent session per phase,** so verification never shares context with building.
+- **Objective gates before trust.** Build, tests, lint and the checks each phase declares are run by the binary. An agent saying "done" is not enough.
+- **Bounded loops.** Every loop has a cap, and going past it blocks the task.
+- **Allowlisted permissions** for unattended runs, rather than skipping permission checks.
+- **Logs per phase.** They are also the data for deciding later what can run without review.
+- **A crash loses nothing.** The worktree has the work and the task files have the phase, so a fresh agent starts again in the same phase.
+
+You add a task as a description; the factory plans it, asking you questions along the way, and once you approve the plan it builds, verifies and publishes it, then takes the pull request through review to merged. The project's planning playbook decides the plan's format. The aim is not to automate everything: automation grows step by step, and a human gate is removed only when the data shows it is no longer catching anything.
+
+State is split by owner:
+
+| State | Lives in | Written by |
+|---|---|---|
+| The task: phase, why it is blocked, rounds, pull request, history, questions, findings | the task files | the binary only |
+| The work: code, commits, the plan | the worktree | the agent |
+| The conversation | the agent session | the agent runtime |
+| The phase outcome | the task file, with its history | the agent, through `factory report` |
+
 ## The parts
 
 The binary keeps the rules; agents do the work of a phase. Nothing an agent says is trusted without the gate.
@@ -346,3 +369,24 @@ After each of them the server goes on by itself: it starts the agents again, or 
         logs/agents/<time>-<phase>.jsonl  what each agent printed, one file per session
     worktrees/<slug>/                  the task's checkout, on branch <slug>
 ```
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| One project per repository, many projects per factory | A task belongs to one repository; the board shows all of them. |
+| A task is one worktree, branch, plan and pull request | A task is a deliverable; one name identifies all of them. |
+| Blocked is a state of a task inside its phase, not a phase | The task must resume where it stopped, and a separate phase would lose that. |
+| Failures and reached caps block the task the same way as an agent's question | One place to look for everything that waits on you. |
+| Planning ends when its gate passes; approval happens in ready to build | Separates producing the plan from judging it. |
+| Planning runs in rounds, with nobody present | You answer from a board, not in a chat. Each round ends with a batch of questions or with the plan, so planning works like every other phase. |
+| Verification may edit code | Small fixes should not need a trip back to building. Findings that need judgement go to you, and you decide what to fix. |
+| Publishing is its own phase | Preparing the pull request and its evidence is real work with its own deliverable. |
+| The factory takes a pull request to merged | It watches the pull request by polling `gh` (no webhooks), answers its comments in revise rounds, and merges it itself. A person is needed only where the risk says so: the merge route. |
+| Once a pull request exists, the task never goes back to planning, building or verification | Review moves only between review and revise, on to merging; what does not belong in the pull request becomes a follow-up task. |
+| The merge route is never lowered by an agent | The highest complexity ever reported counts, hard rules force `human`, and only a person sets `auto` back. |
+| The driver is swappable | The binary refuses illegal moves, so the server's scheduler or a person running a phase by hand drive by the same rules. |
+| The core is written in Rust | A library plus the binary; phases and outcomes as enums with exhaustive matching fit the transition table. |
+| The board is Tauri with a React front end, no Electron | It is presentation only and should cost little to run: a small shell over the system WebView, and the same front end runs in a browser. |
+| The factory runs as a server; every front end is a client | Agents keep running when the laptop sleeps, the state lives on one machine, and a phone can follow it. One writer instead of several processes sharing files. See [server.md](server.md). |
+| Remote access through Tailscale | No port open to the internet and no accounts to build; the tailnet decides who connects. |

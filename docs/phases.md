@@ -319,7 +319,7 @@ It carries the reason, pauses where it is, and resumes in the same phase once a 
 
 ## Not built
 
-Detecting a deploy is not part of the factory: its output is a merged pull request. See [roadmap.md](roadmap.md).
+Detecting a deploy is not part of the factory: its output is a merged pull request. See [todo.md](todo.md#not-built).
 
 ## Open points
 

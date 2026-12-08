@@ -165,6 +165,7 @@ Every command acts on the repository you are in, which the server finds from you
 | `config` | Show the configuration in effect. |
 | `projects` | List every project the factory is set up for, from any directory. |
 | `add <description> [--slug <slug>] [--image <path>]…` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). `--image`, repeated, attaches images for the agents (PNG, JPEG, GIF or WebP, at most 10 MiB each, the type from the extension): every one is read and checked before the task is added, then attached in order. |
+| `edit <task> <description>` | Rewrite the description of a task in the backlog, and only there. A new description clears the title, which the title agent makes again; the same description changes nothing. |
 | `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, blocked, or a pull request waiting for your approval. `--all` lists the tasks of every project, from any directory. Tasks closed or cancelled before today are left out. |
 | `list --archived [--sort S] [--offset N] [--limit N]` | List the tasks closed or cancelled before today, a page at a time (50 by default), with their agent time and cost: newest first, or by `--sort` `cost` or `longest`. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
@@ -376,7 +377,6 @@ The `skills/` directory holds the instructions of each phase (`factory-plan`, `f
 - [docs/playbooks.md](docs/playbooks.md): how a project declares how each phase's work is done.
 - [docs/server.md](docs/server.md): the factory as a server on an always-on machine, with every front end as a client (the design, and what is built of it).
 - [docs/desktop-app.md](docs/desktop-app.md): the board, in the desktop app and in a browser.
-- [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
-- [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.
+- [docs/todo.md](docs/todo.md): open work: known gaps and ideas not built yet.
 - [docs/testing.md](docs/testing.md): how the tests are organised, how to run them, and CI.
 - [docs/mutation-testing.md](docs/mutation-testing.md): how strong the tests are, and how to check it.
