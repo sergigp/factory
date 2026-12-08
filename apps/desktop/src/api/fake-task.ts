@@ -14,6 +14,7 @@ import {
   type HistoryEntry,
   type Outcome,
   type Phase,
+  type PhaseClock,
   type PlanFile,
   type PlanGap,
   type Question,
@@ -478,12 +479,50 @@ function requirePhase(fake: FakeTask, action: string, phases: Phase[]): void {
  * cap and its clock starts, as the factory's does. */
 function record(fake: FakeTask, event: string, to: Phase, note: string | undefined, now: Date): FakeTask {
   const entry: HistoryEntry = { at: now.toISOString(), event, from: fake.task.phase, to, note };
-  const entered = to === fake.task.phase ? {} : { round_cap: ROUND_CAPS[to], phase_clock: CLOCKED_PHASES.includes(to) ? { seconds: 0, since: now.toISOString() } : undefined };
+  const history = [...fake.history, entry];
+  const entered = to === fake.task.phase ? {} : { round_cap: ROUND_CAPS[to] };
+  const phase_clock = CLOCKED_PHASES.includes(to) ? phaseClockOf(to, history) : undefined;
   return settle({
     ...fake,
-    history: [...fake.history, entry],
-    task: { ...fake.task, ...entered, phase: to, updated_at: now.toISOString() },
+    history,
+    task: { ...fake.task, ...entered, phase_clock, phase: to, updated_at: now.toISOString() },
   });
+}
+
+/** The clock of `phase`, replayed from `history` as the factory does: from the
+ * latest move into it (the first entry when there is none), it starts on
+ * entering unless the move is a plan gap; it stops on needs-human, worktree
+ * missing, and a gate failed or agent stalled past the phase's round cap
+ * (counted since the entry or the last answer); it starts again on answered. */
+function phaseClockOf(phase: Phase, history: readonly HistoryEntry[]): PhaseClock {
+  const found = history.findLastIndex((entry) => entry.to === phase && entry.from !== entry.to);
+  const [entered, ...after] = history.slice(Math.max(found, 0));
+  const start: PhaseClock = entered !== undefined && entered.event !== "plan-gap" ? { seconds: 0, since: entered.at } : { seconds: 0 };
+  const cap = ROUND_CAPS[phase];
+  return after.reduce(
+    ({ clock, rounds }, entry) => {
+      switch (entry.event) {
+        case "gate failed":
+        case "agent stalled": {
+          const failed = rounds + 1;
+          return { clock: cap !== undefined && failed > cap ? stoppedAt(clock, entry.at) : clock, rounds: failed };
+        }
+        case "answered":
+          return { clock: clock.since === undefined ? { seconds: clock.seconds, since: entry.at } : clock, rounds: 0 };
+        case "worktree missing":
+        case "needs-human":
+          return { clock: stoppedAt(clock, entry.at), rounds };
+        default:
+          return { clock, rounds };
+      }
+    },
+    { clock: start, rounds: 0 },
+  ).clock;
+}
+
+/** The clock stopped at `at`, with the whole seconds it ran counted; a stopped clock stays as it is. */
+function stoppedAt(clock: PhaseClock, at: string): PhaseClock {
+  return clock.since === undefined ? clock : { seconds: clock.seconds + Math.max(0, Math.trunc((Date.parse(at) - Date.parse(clock.since)) / 1000)) };
 }
 
 /** The session of the phase's agent, ended: the one at work if the task
