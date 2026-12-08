@@ -146,6 +146,24 @@ export default tseslint.config(
     },
   },
   {
+    // A test acts as the user does: `userEvent` clicks, types and presses
+    // keys, with the events a browser fires around them. `fireEvent` stays
+    // for what userEvent cannot do: drag, drop, paste, scroll.
+    // Convention: src/board/QueueSection.test.tsx. Its baseline is
+    // eslint-suppressions.json, which only shrinks.
+    files: ["src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        ...["click", "dblClick", "change", "input", "keyDown", "keyUp", "keyPress", "mouseOver", "mouseEnter", "mouseLeave", "mouseOut"].map((property) => ({
+          object: "fireEvent",
+          property,
+          message: "Act as the user with `const user = userEvent.setup()` and `await user.click(…)`, `user.type(…)`, `user.keyboard(…)` or `user.hover(…)`. Convention: src/board/QueueSection.test.tsx.",
+        })),
+      ],
+    },
+  },
+  {
     // Vite's own config: `process` is untyped here (no @types/node), so type-aware rules only see `any`.
     files: ["vite.config.ts"],
     extends: [tseslint.configs.disableTypeChecked],

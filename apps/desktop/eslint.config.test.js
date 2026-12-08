@@ -59,3 +59,17 @@ describe("screens reach the shell through a context", () => {
     expect(await lint(rule, "src/app/open-outside.ts", 'import { readSettings } from "../api/settings";\nvoid readSettings;\n')).toEqual([]);
   });
 });
+
+describe("tests act as the user", () => {
+  const rule = "no-restricted-properties";
+
+  it("should report a test that clicks or types with fireEvent", async () => {
+    const code = 'import { fireEvent, screen } from "@testing-library/react";\nfireEvent.click(screen.getByRole("button"));\nfireEvent.change(screen.getByRole("textbox"), { target: { value: "x" } });\n';
+    expect(await lint(rule, "src/task/RequestDocument.test.tsx", code)).toHaveLength(2);
+  });
+
+  it("should let userEvent and the events it cannot fire through", async () => {
+    const code = 'import { fireEvent, screen } from "@testing-library/react";\nimport userEvent from "@testing-library/user-event";\nconst user = userEvent.setup();\nawait user.click(screen.getByRole("button"));\nfireEvent.drop(screen.getByRole("list"));\nfireEvent.paste(screen.getByRole("textbox"));\n';
+    expect(await lint(rule, "src/task/RequestDocument.test.tsx", code)).toEqual([]);
+  });
+});
