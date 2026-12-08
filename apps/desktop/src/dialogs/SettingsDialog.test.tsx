@@ -1,9 +1,16 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { readSettings, saveSettings, type Surroundings } from "../api/settings";
+import { startNewFake, TEST_NOW } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { renderInApp } from "../test-support/render-in-app";
 import { SettingsDialog } from "./SettingsDialog";
+
+/** The dialog reads nothing of the factory: it opens on an empty board. */
+beforeEach(() => {
+  startNewFake({ projects: [], clock: fakeClock(TEST_NOW) });
+});
 
 it("should show the default server if none is saved", () => {
   renderInApp(<SettingsDialog onClose={() => undefined} />);

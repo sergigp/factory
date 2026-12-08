@@ -1,9 +1,18 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { boardProject, boardTask, theFake } from "../test-support/fake-board";
+import type { FakeTask } from "../api/fake-task";
+import { boardProject, boardTask, startNewFake, TEST_NOW, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderApp } from "../test-support/render-app";
+
+/** Each test adds its tasks to todo-cli, which holds none, unless it says otherwise. */
+beforeEach(() => {
+  onBoardWith();
+});
 
 it("should offer to add only once there is a description", async () => {
   const user = await renderApp();
@@ -375,13 +384,15 @@ it("should keep the task added and not plan it if an image is refused", async ()
 });
 
 it("should close without adding anything", async () => {
+  const backlog = [aFakeTask({ slug: "pin-todos", description: "Pin a todo." }), aFakeTask({ slug: "tag-todos", description: "Tag a todo." })];
+  onBoardWith(...backlog);
   const user = await renderApp();
 
   await describeTask(user, "Archive todos older than a year");
   await user.click(screen.getByRole("button", { name: "Cancel" }));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(within(screen.getByRole("region", { name: "Not started" })).getAllByRole("listitem")).toHaveLength(3);
+  expect(within(screen.getByRole("region", { name: "Not started" })).getAllByRole("listitem")).toHaveLength(backlog.length);
 });
 
 it("should close on Escape", async () => {
@@ -401,6 +412,11 @@ it("should close on a click outside its box", async () => {
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+/** A new fake at `TEST_NOW` whose project todo-cli holds only `tasks`. */
+function onBoardWith(...tasks: FakeTask[]): void {
+  startNewFake({ projects: [aFakeProject(tasks)], clock: fakeClock(TEST_NOW) });
+}
 
 function descriptionBox(): HTMLTextAreaElement {
   return screen.getByLabelText("What do you want?");

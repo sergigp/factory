@@ -1,7 +1,12 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, onTestFinished, vi } from "vitest";
-import type { ProjectBoard, TaskDetail } from "../api/factory";
-import { theFake } from "../test-support/fake-board";
+import type { PlanFile, ProjectBoard, SchedulerStatus, TaskDetail } from "../api/factory";
+import type { FakeFactoryOptions } from "../api/fake-factory";
+import type { FakeTask } from "../api/fake-task";
+import { startNewFake, TEST_NOW, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask, aSession } from "../test-support/fake-task-builder";
 import { withFactory } from "../test-support/render-with-factory";
 import { startPlanning } from "./moves";
 import { useBoard, useScheduler, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
@@ -10,15 +15,18 @@ import { useBoard, useScheduler, useTaskDetail, WATCH_EVERY_MS, type Loaded } fr
 const ANSWERED = 200;
 
 it("should load the board", async () => {
+  const names = ["todo-cli", "yarrtube", "dotfiles"];
+  startNewFake(onTheBoard(...names.map((name) => aFakeProject([], { name }))));
   const { result } = renderHook(() => useBoard(), { wrapper: withFactory() });
   const first = result.current;
 
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
-  expect([first, projectNames(result.current)]).toEqual([{ status: "loading" }, ["todo-cli", "yarrtube", "dotfiles"]]);
+  expect([first, projectNames(result.current)]).toEqual([{ status: "loading" }, names]);
 });
 
 it("should load the board again when the factory changes", async () => {
+  startNewFake(onTheBoard(aFakeProject([aFakeTask({ slug: "archive-done-todos", phase: "backlog" })])));
   const { result } = renderHook(() => useBoard(), { wrapper: withFactory() });
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
@@ -28,7 +36,7 @@ it("should load the board again when the factory changes", async () => {
 });
 
 it("should fail to load the board if the factory refuses", async () => {
-  theFake().refuse("board", new Error("the factory server at http://lab:7777 does not answer"));
+  startNewFake({ ...onTheBoard(aFakeProject()), failing: { board: new Error("the factory server at http://lab:7777 does not answer") } });
 
   const { result } = renderHook(() => useBoard(), { wrapper: withFactory() });
 
@@ -38,6 +46,7 @@ it("should fail to load the board if the factory refuses", async () => {
 });
 
 it("should load a task with its detail", async () => {
+  startNewFake(onTheBoard(aFakeProject([aPlannedTask("add-due-dates", "ready-to-build", 4)])));
   const { result } = renderHook(() => useTaskDetail("todo-cli", "add-due-dates"), { wrapper: withFactory() });
 
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
@@ -46,6 +55,7 @@ it("should load a task with its detail", async () => {
 });
 
 it("should show loading, not the task before, when asked for another task", async () => {
+  startNewFake(onTheBoard(aFakeProject([aPlannedTask("add-due-dates", "ready-to-build", 4), aPlannedTask("priority-levels", "verification", 3)])));
   const { result, rerender } = renderHook(({ slug }) => useTaskDetail("todo-cli", slug), {
     initialProps: { slug: "add-due-dates" },
     wrapper: withFactory(),
@@ -56,16 +66,18 @@ it("should show loading, not the task before, when asked for another task", asyn
   const switched = result.current;
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
-  expect([switched, detailSummary(result.current)]).toEqual([{ status: "loading" }, "priority-levels verification plan files=4"]);
+  expect([switched, detailSummary(result.current)]).toEqual([{ status: "loading" }, "priority-levels verification plan files=3"]);
 });
 
 it("should fail to load a task that is not there", async () => {
+  startNewFake(onTheBoard(aFakeProject()));
   const { result } = renderHook(() => useTaskDetail("todo-cli", "no-such-task"), { wrapper: withFactory() });
 
   await waitFor(() => expect(result.current).toEqual({ status: "failed", message: "task 'no-such-task' not found" }));
 });
 
 it("should read the board again every 5 seconds while an agent builds", async () => {
+  startNewFake(onTheBoard(aFakeProject([aBuildingTask("export-list-as-json")])));
   onFakeTime();
   const reads = readsFromNow("board");
   renderHook(() => useBoard(), { wrapper: withFactory() });
@@ -77,6 +89,7 @@ it("should read the board again every 5 seconds while an agent builds", async ()
 });
 
 it("should stop reading the board on a timer once no agent builds", async () => {
+  startNewFake(onTheBoard(aFakeProject([aBuildingTask("export-list-as-json")])));
   onFakeTime();
   renderHook(() => useBoard(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
@@ -91,6 +104,7 @@ it("should stop reading the board on a timer once no agent builds", async () => 
 });
 
 it("should keep reading the board every 5 seconds after one read fails while an agent builds", async () => {
+  startNewFake(onTheBoard(aFakeProject([aBuildingTask("export-list-as-json")])));
   onFakeTime();
   renderHook(() => useBoard(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
@@ -103,6 +117,7 @@ it("should keep reading the board every 5 seconds after one read fails while an 
 });
 
 it("should read a task again every 5 seconds while its agent runs", async () => {
+  startNewFake(onTheBoard(aFakeProject([aBuildingTask("export-list-as-json")])));
   onFakeTime();
   const reads = readsFromNow("task");
   renderHook(() => useTaskDetail("todo-cli", "export-list-as-json"), { wrapper: withFactory() });
@@ -114,8 +129,8 @@ it("should read a task again every 5 seconds while its agent runs", async () => 
 });
 
 it("should read the scheduler again every 5 seconds while an agent is at work", async () => {
+  startNewFake({ ...onTheBoard(aFakeProject([aBuildingTask("export-list-as-json")])), scheduler: schedulerRunning([{ project: "todo-cli", task: "export-list-as-json", log: null }]) });
   onFakeTime();
-  theFake().setScheduler({ max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }], queue: [], usage_limit_resets_at: null, claude_usage: null });
   const reads = readsFromNow("scheduler");
   renderHook(() => useScheduler(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
@@ -126,8 +141,8 @@ it("should read the scheduler again every 5 seconds while an agent is at work", 
 });
 
 it("should not read the scheduler on a timer while no agent is at work", async () => {
+  startNewFake({ ...onTheBoard(aFakeProject()), scheduler: schedulerRunning([]) });
   onFakeTime();
-  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: null });
   const reads = readsFromNow("scheduler");
   renderHook(() => useScheduler(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
@@ -136,6 +151,31 @@ it("should not read the scheduler on a timer while no agent is at work", async (
 
   expect(reads()).toEqual([{ verb: "scheduler", args: [] }]);
 });
+
+/** The fake's options for a board of `projects`, at `TEST_NOW`. */
+function onTheBoard(...projects: ReturnType<typeof aFakeProject>[]): FakeFactoryOptions {
+  return { projects, clock: fakeClock(TEST_NOW) };
+}
+
+/** A task whose plan, of `files` files, is done, in `phase`. */
+function aPlannedTask(slug: string, phase: "ready-to-build" | "verification", files: number): FakeTask {
+  const plan = `openspec/changes/${slug}`;
+  const plan_files: PlanFile[] = Array.from({ length: files }, (_, index) => ({ path: `${plan}/file-${index}.md`, markdown: "# A file" }));
+  return aFakeTask({ slug, phase, plan }, { asked: true, plan_files });
+}
+
+/** A task whose agent is at work building it. */
+function aBuildingTask(slug: string): FakeTask {
+  return aFakeTask(
+    { slug, phase: "building", agent_running: true, plan: `openspec/changes/${slug}` },
+    { asked: true, sessions: [aSession({ phase: "building", log: "logs/20261209T114600-building.jsonl", ended: null, seconds: null, outcome: null })] },
+  );
+}
+
+/** The scheduler with these agents at work and nobody waiting. */
+function schedulerRunning(running: SchedulerStatus["running"]): SchedulerStatus {
+  return { max_agents: 2, running, queue: [], usage_limit_resets_at: null, claude_usage: null };
+}
 
 /** The timers are the test's own until it ends (the reads are on
  * intervals); what is mounted is unmounted first, so no timer it set

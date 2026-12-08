@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type HistoryEntry, type Phase } from "../api/factory";
 import type { FakeTask } from "../api/fake-task";
-import { startNewFake, theClock, theFake } from "../test-support/fake-board";
+import { TEST_NOW, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { aFakeProject } from "../test-support/fake-project-builder";
 import { aFakeTask, aSession } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
@@ -14,13 +15,19 @@ const texts = () => feed().map((item) => item.textContent ?? "");
 const tooltips = () => feed().map((item) => within(item).getByRole("button").getAttribute("title"));
 
 it("should list the project's activity newest first", async () => {
+  theTasks(aTaskThatWentRound());
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
-  const times = feed().map((item) => item.querySelector(".feed-time")?.textContent);
-  expect(times).toEqual([...times].sort().reverse().length === times.length ? times : []);
-  expect(texts()[0]).toMatch(/^\d\d:\d\d.+/);
-  expect(feed()[0]!.querySelector(".feed-number")?.textContent).toMatch(/^#\d+$/);
+  expect(texts()).toEqual([
+    "11:00 #7 Too many rounds in Building",
+    "10:50 #7 Couldn't run Building",
+    "10:00 #7 Ready to build → Building by you",
+    "09:40 #7 Planning → Ready to build waits for you",
+    "09:10 #7 Backlog → Planning by you",
+    "09:10 #7 Agent started Planning",
+    "09:00 #7 Added to the backlog",
+  ]);
   expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Activity" })).toHaveTextContent("today");
   expect(within(feed()[0]!).getByRole("button")).toBeInTheDocument();
@@ -28,25 +35,25 @@ it("should list the project's activity newest first", async () => {
 
 it("should list the activity newest first whatever order it is read in", async () => {
   const entry = (task: string, at: string) => aFailedRun({ slug: task, title: task, at, phase: "planning", message: "no playbook" });
-  theTasks(entry("middle", "2026-12-04T10:00:00Z"), entry("newest", "2026-12-04T11:00:00Z"), entry("oldest", "2026-12-04T09:00:00Z"));
+  theTasks(entry("newest", today(11, 0)), aFakeTask({ slug: "middle", title: "middle" }), entry("oldest", today(9, 0)));
   renderInApp(<ActivityColumn project="todo-cli" />);
+  await waitFor(() => expect(tooltips()).toEqual(["newest", "oldest"]));
 
-  await screen.findByRole("list", { name: "Activity feed" });
+  act(() => theFake().setDetail("todo-cli", "middle", { run_failures: [{ at: today(10, 0), phase: "planning", message: "no playbook" }] }));
 
-  expect(tooltips()).toEqual(["newest", "middle", "oldest"]);
+  await waitFor(() => expect(tooltips()).toEqual(["newest", "middle", "oldest"]));
 });
 
 it("should show a new entry when the factory changes", async () => {
+  theTasks(aFakeTask({ slug: "archive-done-todos", number: 3 }, { history: [{ at: today(9, 0), event: "created", from: "backlog", to: "backlog", note: null }] }));
   renderInApp(<ActivityColumn project="todo-cli" />);
-  await screen.findByRole("list", { name: "Activity feed" });
-  const before = texts().length;
+  await waitFor(() => expect(texts()).toEqual(["09:00 #3 Added to the backlog"]));
 
   await act(async () => {
     await theFake().plan("todo-cli", "archive-done-todos");
   });
 
-  await waitFor(() => expect(texts().length).toBeGreaterThan(before));
-  expect(texts().some((text) => /#\d+ Backlog → Planning( by you)?$/.test(text))).toBe(true);
+  await waitFor(() => expect(texts()).toEqual(["12:00 #3 Backlog → Planning by you", "12:00 #3 Agent started Planning", "09:00 #3 Added to the backlog"]));
 });
 
 it("should show the number and what happened without the title", async () => {
@@ -72,6 +79,7 @@ it("should show the task's title as the row's tooltip", async () => {
 
 
 it("should say there is no activity", async () => {
+  startNewFake({ projects: [aFakeProject([], { name: "dotfiles", repository: "~/dotfiles" })], clock: fakeClock(TEST_NOW) });
   renderInApp(<ActivityColumn project="dotfiles" />);
 
   expect(await screen.findByText("No activity yet.")).toBeInTheDocument();
@@ -79,13 +87,14 @@ it("should say there is no activity", async () => {
 });
 
 it("should fail to show the activity if it cannot be read", async () => {
-  theFake().refuse("activity", new Refusal("the factory does not answer"));
+  startNewFake({ projects: [aFakeProject([aTaskThatWentRound()])], clock: fakeClock(TEST_NOW), failing: { activity: new Refusal("the factory does not answer") } });
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   expect(await screen.findByText("Could not read the activity: the factory does not answer")).toBeInTheDocument();
 });
 
 it("should show only failures if filtered by failures", async () => {
+  theTasks(aTaskThatWentRound());
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("list", { name: "Activity feed" });
 
@@ -93,30 +102,33 @@ it("should show only failures if filtered by failures", async () => {
   await userEvent.click(failures);
 
   expect([failures.getAttribute("aria-pressed"), screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")]).toEqual(["true", "false"]);
-  expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /Checks failed|Couldn't run/.test(text))).toBe(true);
+  expect(texts()).toEqual(["10:50 #7 Couldn't run Building"]);
 });
 
 it("should show only what left a task waiting on you if filtered by needs you", async () => {
+  theTasks(aTaskThatWentRound());
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("list", { name: "Activity feed" });
 
   await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
 
-  expect(texts().length).toBeGreaterThan(0);
-  expect(texts().every((text) => /needs you|Questions for you|Findings to decide|Planning → Ready to build|gap in the plan|Too many rounds/.test(text))).toBe(true);
+  expect(texts()).toEqual(["11:00 #7 Too many rounds in Building", "09:40 #7 Planning → Ready to build waits for you"]);
 });
 
 it("should show only history entries if filtered by phase moves", async () => {
+  theTasks(aTaskThatWentRound());
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("list", { name: "Activity feed" });
-  const all = texts();
 
   await userEvent.click(screen.getByRole("button", { name: "Phase moves" }));
 
-  expect(texts().length).toBeGreaterThan(0);
-  expect(texts().length).toBeLessThan(all.length);
-  expect(texts().some((text) => /Checks passed|Couldn't run|Agent started/.test(text))).toBe(false);
+  expect(texts()).toEqual([
+    "11:00 #7 Too many rounds in Building",
+    "10:00 #7 Ready to build → Building by you",
+    "09:40 #7 Planning → Ready to build waits for you",
+    "09:10 #7 Backlog → Planning by you",
+    "09:00 #7 Added to the backlog",
+  ]);
 });
 
 it("should load earlier activity", async () => {
@@ -240,7 +252,32 @@ it("should open the task of an activity row with the keyboard", async () => {
 
 /** A new fake whose project todo-cli holds only `tasks`: its activity is theirs. */
 function theTasks(...tasks: FakeTask[]): void {
-  startNewFake({ projects: [aFakeProject(tasks)], clock: theClock() });
+  startNewFake({ projects: [aFakeProject(tasks)], clock: fakeClock(TEST_NOW) });
+}
+
+/** The ISO time of `hour`:`minute`, local time, on the day the tests run. */
+function today(hour: number, minute: number): string {
+  return new Date(TEST_NOW.getFullYear(), TEST_NOW.getMonth(), TEST_NOW.getDate(), hour, minute).toISOString();
+}
+
+/** Task #7 "Due dates", added, planned, sent back, stopped by its round cap
+ * after a run that failed in building, all this morning. */
+function aTaskThatWentRound(): FakeTask {
+  const moved = (hour: number, minute: number, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry => ({ at: today(hour, minute), event, from, to, note });
+  return aFakeTask(
+    { slug: "add-due-dates", number: 7, title: "Due dates", phase: "building" },
+    {
+      history: [
+        moved(9, 0, "created", "backlog", "backlog"),
+        moved(9, 10, "started", "backlog", "planning"),
+        moved(9, 40, "done", "planning", "ready-to-build"),
+        moved(10, 0, "approved", "ready-to-build", "building"),
+        moved(11, 0, "round cap reached", "building", "building"),
+      ],
+      sessions: [aSession({ at: today(9, 10), phase: "planning", log: "planning-1.log" })],
+      run_failures: [{ at: today(10, 50), phase: "building", message: "exit 1" }],
+    },
+  );
 }
 
 /** A task whose only activity is a run the factory could not make. */

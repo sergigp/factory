@@ -1,18 +1,26 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import type { PlanFile, Task } from "../api/factory";
+import type { FakeTask } from "../api/fake-task";
 import { saveSettings } from "../api/settings";
 import { DiagramRendererContext, type DiagramRenderer } from "../app/mermaid-diagram-renderer";
-import { theFake } from "../test-support/fake-board";
+import { TEST_NOW, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { createFakeMermaid, fakeDiagramRenderer } from "../test-support/fake-mermaid";
+import { aFakeProject } from "../test-support/fake-project-builder";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { PlanDocument } from "./PlanDocument";
 
 const MODULES_TOUCHED = "```mermaid\n---\ntitle: Modules touched\n---\nflowchart LR\n  domain --> server\n```\n";
 const BROKEN = "```mermaid\nflowchat LR\n  a --> b\n```\n";
+
+beforeEach(() => {
+  startNewFake({ projects: [aFakeProject([aPlannedTask()])], clock: fakeClock(TEST_NOW) });
+});
 
 it("should render the proposal and design", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
@@ -228,11 +236,24 @@ it("should load the diagram library once for several diagrams", async () => {
   expect(mermaid.initializations).toBe(1);
 });
 
+/** A task planned in its worktree: a proposal and a design. */
+function aPlannedTask(): FakeTask {
+  return aFakeTask(
+    { slug: "add-due-dates", phase: "ready-to-build", plan: "openspec/changes/add-due-dates", worktree: "~/.factory/worktrees/add-due-dates" },
+    {
+      asked: true,
+      plan_files: [
+        file("proposal.md", "## Why\n\nTodos have no notion of time.\n"),
+        file("design.md", "## Approach\n\nThe due date is an optional value object on the todo.\n"),
+      ],
+    },
+  );
+}
+
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<Plan task={detail.task} files={[detail.plan_files[0]!]} />);
 }
-
 
 /** A file of the plan of add-due-dates, by its path in the plan folder. */
 function file(name: string, markdown: string): PlanFile {

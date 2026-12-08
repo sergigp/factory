@@ -2,8 +2,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { Phase, ProjectBoard, Task } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, onTheSampleBoard, startNewFake, theClock, theFake } from "../test-support/fake-board";
+import type { FakeTask } from "../api/fake-task";
+import { READY, TEST_NOW, WITHOUT_PLAYBOOKS, boardProject, startNewFake, theClock, theFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { aTask } from "../test-support/task-builder";
 import { Board } from "./Board";
@@ -11,6 +14,7 @@ import { Board } from "./Board";
 const REGIONS = ["Needs you", "Running", "Pull requests", "Queue", "Not started", "Done today"];
 
 it("should show the sections in order with their hints", async () => {
+  seedEverySection();
   await renderBoard();
 
   const sections = await sectionsShown();
@@ -26,6 +30,7 @@ it("should show the sections in order with their hints", async () => {
 });
 
 it("should leave out a section with no task", async () => {
+  seedEverySection();
   const todo = await boardProject("todo-cli");
   const project = { ...todo, tasks: todo.tasks.filter((task) => task.phase !== "review" && task.phase !== "merging") };
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
@@ -35,6 +40,7 @@ it("should leave out a section with no task", async () => {
 });
 
 it("should put each task in the section that takes it", async () => {
+  const seeded = seedEverySection();
   await renderBoard();
   await sectionsShown();
   await screen.findByRole("region", { name: "Queue" });
@@ -43,28 +49,12 @@ it("should put each task in the section that takes it", async () => {
     REGIONS.map((name) => [name, within(screen.getByRole("region", { name })).queryAllByRole("button").filter((button) => button.classList.contains("card-title")).map((button) => button.textContent?.replace(/^#\d+ /, ""))]),
   );
 
-  expect(bySection).toEqual({
-    "Needs you": [
-      "Read defaults from a config file in the home directory.",
-      "Set a due date on a todo and see what is overdue.",
-      "Generate shell completions for bash, zsh and fish.",
-      "Import todos from a CSV file.",
-      "Give each todo a priority and sort by it.",
-      "Start a todo from a saved template.",
-      "Repeat a todo every day, week or month.",
-      "Group the archived todos by month.",
-    ],
-    Running: ["Search the todos by text.", "A --json flag on the list command, for scripts."],
-    "Pull requests": ["Show statistics about the todos.", "Tag a todo and list by tag.", "A --sort created option on the list command."],
-    Queue: ["Undo the last command, as long as nothing else changed the todo file since", "Keep a note on a todo."],
-    "Not started": ["Move finished todos out of the main list into an archive file.", "Share a list", "Colour output by priority: high in red, low in grey, when the terminal supports it."],
-    "Done today": ["Pin a todo to the top of the list.", "Remind me of what is due."],
-  });
+  expect(bySection).toEqual(Object.fromEntries(Object.entries(seeded).map(([section, tasks]) => [section, tasks.map((fake) => fake.task.title)])));
 });
 
 it("should put a revise task in Running while its agent runs and in Queue while it waits", async () => {
-  const todo = await boardProject("todo-cli");
-  const revise = (running: boolean) => ({ ...todo, tasks: [{ ...todo.tasks[0]!, slug: "revising", title: "Revising", phase: "revise" as Phase, blocked: null, waits_on: "agent" as const, agent_running: running, current_log: running ? "log" : null }] });
+  seedTodoCli();
+  const revise = (running: boolean) => todoCli([aTask({ slug: "revising", title: "Revising", phase: "revise" as Phase, waits_on: "agent", agent_running: running, current_log: running ? "log" : null })]);
   theFake().setScheduler({ max_agents: 2, running: [], queue: [{ project: "todo-cli", task: "revising", waiting_since: theClock().now().toISOString(), paused: false, problem: null }], usage_limit_resets_at: null });
 
   const working = revise(true);
@@ -78,6 +68,7 @@ it("should put a revise task in Running while its agent runs and in Queue while 
 });
 
 it("should put a review waiting for approval in Needs you", async () => {
+  seedEverySection();
   await renderBoard();
 
   const needs = await screen.findByRole("region", { name: "Needs you" });
@@ -86,6 +77,7 @@ it("should put a review waiting for approval in Needs you", async () => {
 });
 
 it("should put an agent's task with no agent and no queue entry in Needs you", async () => {
+  seedEverySection();
   theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null });
   await renderBoard();
 
@@ -95,6 +87,7 @@ it("should put an agent's task with no agent and no queue entry in Needs you", a
 });
 
 it("should show the board and archive tabs with the board current", async () => {
+  seedEverySection();
   await renderBoard();
 
   const tabs = within(within(screen.getByRole("banner")).getByRole("navigation"));
@@ -105,10 +98,9 @@ it("should show the board and archive tabs with the board current", async () => 
   ]);
 });
 
-it("should badge the board tab with the tasks that need you", async () => {
-  const todo = await boardProject("todo-cli");
-  const waiting = ["a", "b", "c"].map((slug) => aTask({ slug, phase: "ready-to-build" }));
-  const project = { ...todo, tasks: waiting };
+it("should badge the board tab with the tasks that need you", () => {
+  seedTodoCli();
+  const project = todoCli(["a", "b", "c"].map((slug) => aTask({ slug, phase: "ready-to-build" })));
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const board = within(screen.getByRole("banner")).queryByRole("button", { name: /^Board/ });
@@ -116,9 +108,9 @@ it("should badge the board tab with the tasks that need you", async () => {
   expect(board?.textContent).toBe("Board3");
 });
 
-it("should show no badge on the board tab if nothing needs you", async () => {
-  const todo = await boardProject("todo-cli");
-  const project = { ...todo, tasks: [aTask({ phase: "backlog" })] };
+it("should show no badge on the board tab if nothing needs you", () => {
+  seedTodoCli();
+  const project = todoCli([aTask({ phase: "backlog" })]);
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const board = within(screen.getByRole("banner")).queryByRole("button", { name: /^Board/ });
@@ -127,6 +119,7 @@ it("should show no badge on the board tab if nothing needs you", async () => {
 });
 
 it("should not show the counts in the top bar", async () => {
+  seedEverySection();
   await renderBoard();
   await sectionsShown();
 
@@ -134,6 +127,7 @@ it("should not show the counts in the top bar", async () => {
 });
 
 it("should open the settings dialog from its icon button", async () => {
+  seedEverySection();
   const { asked } = await renderBoard();
 
   const settings = screen.getByRole("button", { name: "Settings" });
@@ -143,9 +137,9 @@ it("should open the settings dialog from its icon button", async () => {
   expect(asked.dialogs).toEqual([{ name: "settings" }]);
 });
 
-it("should not list the agents at work in the top bar", async () => {
-  const todo = await boardProject("todo-cli");
-  const project: ProjectBoard = { ...todo, tasks: [atWork(todo, "Queue fix", "building", 12)] };
+it("should not list the agents at work in the top bar", () => {
+  seedTodoCli();
+  const project = todoCli([atWork("Queue fix", "building", 12)]);
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const bar = screen.getByRole("banner");
@@ -212,6 +206,7 @@ it("should say agents are paused when a window is at its limit", async () => {
 });
 
 it("should show each task's number before its title in every section", async () => {
+  seedEverySection();
   const todo = await boardProject("todo-cli");
   renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
 
@@ -219,10 +214,11 @@ it("should show each task's number before its title in every section", async () 
 
   expect(titles.length).toBeGreaterThan(5);
   const archive = todo.tasks.find((task) => task.slug === "archive-done-todos")!;
-  expect(titles).toContain(`#${archive.number} ${archive.description.replace(/[\s,:;]+$/, "")}`);
+  expect(titles).toContain(`#${archive.number} ${archive.title}`);
 });
 
 it("should show the title alone if the task has no number", async () => {
+  seedEverySection();
   const todo = await boardProject("todo-cli");
   const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: null })) };
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
@@ -234,15 +230,17 @@ it("should show the title alone if the task has no number", async () => {
 });
 
 it("should show the bare title of a task that has no number", async () => {
+  seedEverySection();
   const todo = await boardProject("todo-cli");
   const project: ProjectBoard = { ...todo, tasks: todo.tasks.map((task) => ({ ...task, number: null })) };
   const archive = project.tasks.find((task) => task.slug === "archive-done-todos")!;
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
-  expect(await screen.findByRole("button", { name: archive.description.replace(/[\s,:;]+$/, "") })).toBeVisible();
+  expect(await screen.findByRole("button", { name: archive.title! })).toBeVisible();
 });
 
 it("should offer the project menu, Settings and New task and no Queue button", async () => {
+  seedEverySection();
   await renderBoard();
 
   const bar = screen.getByRole("banner");
@@ -252,6 +250,7 @@ it("should offer the project menu, Settings and New task and no Queue button", a
 });
 
 it("should open the archive from the top bar", async () => {
+  seedEverySection();
   const { asked } = await renderBoard();
 
   await userEvent.click(screen.getByRole("button", { name: "Archive" }));
@@ -260,6 +259,7 @@ it("should open the archive from the top bar", async () => {
 });
 
 it("should open the settings and new task dialogs from the top bar", async () => {
+  seedEverySection();
   const { asked } = await renderBoard();
 
   await userEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -269,6 +269,7 @@ it("should open the settings and new task dialogs from the top bar", async () =>
 });
 
 it("should switch to another project from the menu", async () => {
+  seedEverySection();
   const chosen: string[] = [];
   const projects = await allProjects();
   renderInApp(<Board projects={projects} project={projects[0]!} onProject={(name) => chosen.push(name)} />);
@@ -279,9 +280,9 @@ it("should switch to another project from the menu", async () => {
   expect(chosen).toEqual(["dotfiles"]);
 });
 
-it("should show the project error and the not-ready notice above the sections", async () => {
-  const todo = await boardProject("todo-cli");
-  const broken: ProjectBoard = { ...todo, error: "config.toml: missing field `repository`", readiness: WITHOUT_PLAYBOOKS };
+it("should show the project error and the not-ready notice above the sections", () => {
+  seedTodoCli();
+  const broken: ProjectBoard = { ...todoCli([aTask()]), error: "config.toml: missing field `repository`", readiness: WITHOUT_PLAYBOOKS };
   renderInApp(<Board projects={[broken]} project={broken} onProject={() => undefined} />);
 
   const error = screen.getByText("Could not read this project: config.toml: missing field `repository`");
@@ -295,12 +296,14 @@ it("should show the project error and the not-ready notice above the sections", 
 });
 
 it("should not show the not-ready notice for a ready project", async () => {
+  seedEverySection();
   await renderBoard();
 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("should show the empty project in place of the sections", async () => {
+  seedEverySection();
   const projects = await allProjects();
   renderInApp(<Board projects={projects} project={projects[2]!} onProject={() => undefined} />, "dotfiles");
 
@@ -308,10 +311,10 @@ it("should show the empty project in place of the sections", async () => {
   expect([screen.queryByRole("main"), screen.queryByRole("region", { name: "Activity" })]).toEqual([null, null]);
 });
 
-it("should show a skeleton while a title is made, and the title once made", async () => {
-  const todo = await boardProject("todo-cli");
-  const naming: Task = { ...(await boardTask("archive-done-todos")), title: null, title_pending: true };
-  const project = { ...todo, tasks: [naming] };
+it("should show a skeleton while a title is made, and the title once made", () => {
+  seedTodoCli();
+  const naming = aTask({ slug: "archive-done-todos", number: 1, title: null, title_pending: true });
+  const project = todoCli([naming]);
   const { rerender } = renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const notStarted = screen.getByRole("region", { name: "Not started" });
@@ -324,9 +327,9 @@ it("should show a skeleton while a title is made, and the title once made", asyn
   expect(screen.queryByText("Naming the task…")).toBeNull();
 });
 
-it("should show the number apart from the title", async () => {
-  const todo = await boardProject("todo-cli");
-  const project = { ...todo, tasks: [aTask({ number: 53, title: "Board redesign" })] };
+it("should show the number apart from the title", () => {
+  seedTodoCli();
+  const project = todoCli([aTask({ number: 53, title: "Board redesign" })]);
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const title = screen.getByRole("button", { name: "#53 Board redesign" });
@@ -353,22 +356,70 @@ async function sectionsShown(): Promise<HTMLElement[]> {
   return within(screen.getByRole("main")).getAllByRole("region");
 }
 
-/** Sunday 6 December 2026, 14:00 local, then a new fake on the sample board as it stands then. */
+/** Sunday 6 December 2026, 14:00 local, then a new fake whose todo-cli holds a backlog task. */
 function onSundayAfternoon(): void {
-  startNewFake(onTheSampleBoard(fakeClock(new Date(2026, 11, 6, 14, 0))));
+  startNewFake({ projects: [aFakeProject([aFakeTask({ slug: "archive-done-todos", number: 1, title: "Archive done todos", updated_at: at(5, 10) })])], clock: fakeClock(new Date(2026, 11, 6, 14, 0)) });
 }
 
-/** A task of `project`'s first task, with an agent at work in `phase` for `minutes`. */
-function atWork(project: ProjectBoard, title: string, phase: Phase, minutes: number): Task {
-  return {
-    ...project.tasks[0]!,
+/** A new fake at `TEST_NOW` whose todo-cli holds no task: the board a test renders is its own. */
+function seedTodoCli(): void {
+  startNewFake({ projects: [aFakeProject()], clock: fakeClock(TEST_NOW) });
+}
+
+/** The ready project todo-cli as the factory reads it, holding `tasks`. */
+function todoCli(tasks: Task[]): ProjectBoard {
+  return { name: "todo-cli", repository: "~/dev/personal/todo-cli", readiness: READY, tasks, error: null };
+}
+
+/** A new fake at `TEST_NOW`: todo-cli holds tasks for every section, yarrtube a backlog task,
+ * dotfiles none. Gives todo-cli's tasks by the section that takes them, in the section's order. */
+function seedEverySection(): Record<string, FakeTask[]> {
+  const ago = (minutes: number) => new Date(TEST_NOW.getTime() - minutes * 60_000).toISOString();
+  const sections: Record<string, FakeTask[]> = {
+    "Needs you": [
+      aFakeTask({ slug: "add-due-dates", number: 1, title: "Add due dates", phase: "ready-to-build", plan: "openspec/changes/add-due-dates", updated_at: ago(25) }),
+      aFakeTask({ slug: "todo-templates", number: 2, title: "Todo templates", phase: "review", waiting_for: "approval", pull_request_url: "https://github.com/sample/todo-cli/pull/42", updated_at: ago(75) }),
+      aFakeTask({ slug: "import-from-csv", number: 3, title: "Import from CSV", phase: "building", blocked: "building stopped after 3 failed runs", updated_at: ago(10) }),
+    ],
+    Running: [
+      aFakeTask({ slug: "export-list-as-json", number: 4, title: "Export the list as JSON", phase: "building", agent_running: true, agent_started_at: ago(14), updated_at: ago(14) }),
+      aFakeTask({ slug: "search-todos", number: 5, title: "Search todos", phase: "planning", agent_running: true, agent_started_at: ago(5), updated_at: ago(5) }),
+    ],
+    "Pull requests": [
+      aFakeTask({ slug: "todo-stats", number: 6, title: "Todo stats", phase: "merging", pull_request_url: "https://github.com/sample/todo-cli/pull/43", updated_at: ago(30) }),
+      aFakeTask({ slug: "tag-todos", number: 7, title: "Tag todos", phase: "review", waiting_for: "checks", pull_request_url: "https://github.com/sample/todo-cli/pull/44", updated_at: ago(50) }),
+    ],
+    Queue: [
+      aFakeTask({ slug: "undo-last-command", number: 8, title: "Undo the last command", phase: "building", updated_at: ago(6) }),
+      aFakeTask({ slug: "todo-notes", number: 9, title: "Todo notes", phase: "planning", updated_at: ago(8) }),
+    ],
+    "Not started": [
+      aFakeTask({ slug: "archive-done-todos", number: 10, title: "Archive done todos", phase: "backlog", updated_at: ago(24 * 60) }),
+      aFakeTask({ slug: "colour-output-by-priority", number: 11, title: "Colour output by priority", phase: "backlog", updated_at: ago(2 * 24 * 60) }),
+    ],
+    "Done today": [
+      aFakeTask({ slug: "pin-todos", number: 12, title: "Pin todos", phase: "closed", updated_at: ago(20) }),
+      aFakeTask({ slug: "todo-reminders", number: 13, title: "Todo reminders", phase: "cancelled", updated_at: ago(40) }),
+    ],
+  };
+  startNewFake({
+    projects: [
+      aFakeProject(Object.values(sections).flat()),
+      aFakeProject([aFakeTask({ slug: "retry-failed-downloads", number: 1, title: "Retry failed downloads" })], { name: "yarrtube", repository: "~/dev/personal/yarrtube" }),
+      aFakeProject([], { name: "dotfiles", repository: "~/dev/personal/dotfiles" }),
+    ],
+    clock: fakeClock(TEST_NOW),
+  });
+  return sections;
+}
+
+/** A task with an agent at work in `phase` for `minutes`. */
+function atWork(title: string, phase: Phase, minutes: number): Task {
+  return aTask({
     title,
     phase,
-    blocked: null,
     waits_on: "agent",
     agent_running: true,
     agent_started_at: new Date(theClock().now().getTime() - minutes * 60_000 - 5_000).toISOString(),
-  };
+  });
 }
-
-void READY;

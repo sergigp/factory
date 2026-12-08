@@ -2,11 +2,16 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import type { FakeTask } from "../api/fake-task";
+import { fakeClock } from "../test-support/fake-clock";
+import { TEST_NOW, boardTask, startNewFake, theFake } from "../test-support/fake-board";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { ChecksPanel } from "./ChecksPanel";
 
 it("should say why the task stopped, without running the checks", async () => {
+  startNewFake({ projects: [aFakeProject([aTaskStoppedByLint()])], clock: fakeClock(TEST_NOW) });
   renderInApp(<ChecksPanel task={await boardTask("shell-completions")} onDone={() => {}} />);
 
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Building stopped: round cap reached in building; gate failed: lint");
@@ -16,6 +21,7 @@ it("should say why the task stopped, without running the checks", async () => {
 });
 
 it("should run the checks when asked and show what failed", async () => {
+  startNewFake({ projects: [aFakeProject([aTaskStoppedByLint()])], clock: fakeClock(TEST_NOW) });
   const user = userEvent.setup();
   renderInApp(<ChecksPanel task={await boardTask("shell-completions")} onDone={() => {}} />);
   theFake().hold("gate");
@@ -39,6 +45,7 @@ it("should run the checks when asked and show what failed", async () => {
 });
 
 it("should fail to run the checks if the factory refuses", async () => {
+  startNewFake({ projects: [aFakeProject([aTaskStoppedByLint()])], clock: fakeClock(TEST_NOW) });
   theFake().refuse("gate", new Refusal("the task has no worktree"));
   const user = userEvent.setup();
   renderInApp(<ChecksPanel task={await boardTask("shell-completions")} onDone={() => {}} />);
@@ -48,3 +55,15 @@ it("should fail to run the checks if the factory refuses", async () => {
   expect(await screen.findByText("the task has no worktree")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Run checks again" })).toBeEnabled();
 });
+
+/** A task stopped in building because the lint failed its gate too many times. */
+function aTaskStoppedByLint(): FakeTask {
+  return aFakeTask({
+    slug: "shell-completions",
+    phase: "building",
+    blocked: "round cap reached in building; gate failed: lint",
+    failed_gates: 3,
+    failed_checks: "lint",
+    worktree: "~/.factory/worktrees/shell-completions",
+  });
+}

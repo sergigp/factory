@@ -1,14 +1,20 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { Refusal } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { Refusal, type HistoryEntry } from "../api/factory";
+import type { FakeFactoryOptions } from "../api/fake-factory";
+import type { FakeTask } from "../api/fake-task";
+import { boardTask, startNewFake, TEST_NOW, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { CancelDialog } from "./CancelDialog";
 
 it("should say what cancelling a started task does", async () => {
+  onBoardWith(withUncommittedWork());
   const user = await renderApp();
 
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
@@ -22,6 +28,7 @@ it("should say what cancelling a started task does", async () => {
 });
 
 it("should say the agent at work is stopped", async () => {
+  onBoardWith(withItsAgentAtWork());
   const running = await boardTask("export-list-as-json");
   const items = () => within(screen.getByRole("dialog", { name: "Cancel this task?" })).getAllByRole("listitem").map((item) => item.textContent);
 
@@ -42,6 +49,7 @@ it("should say the agent at work is stopped", async () => {
 });
 
 it("should name the task by its title in the subtitle", async () => {
+  onBoardWith(inTheBacklog());
   theFake().setTitle("todo-cli", "archive-done-todos", "Archive done todos");
   renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => undefined} />);
   const dialog = screen.getByRole("dialog", { name: "Cancel this task?" });
@@ -50,6 +58,7 @@ it("should name the task by its title in the subtitle", async () => {
 });
 
 it("should say what cancelling a task with a pull request does", async () => {
+  onBoardWith(inReview());
   const user = await renderApp();
 
   const dialog = await askToCancel(user, "A --sort created option on the list command.");
@@ -62,6 +71,7 @@ it("should say what cancelling a task with a pull request does", async () => {
 });
 
 it("should cancel a task with no worktree naming no branch", async () => {
+  onBoardWith(inTheBacklog());
   renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => undefined} />);
   const dialog = screen.getByRole("dialog", { name: "Cancel this task?" });
 
@@ -75,6 +85,7 @@ it("should cancel a task with no worktree naming no branch", async () => {
 });
 
 it("should say a task with no branch is cancelled and close", async () => {
+  onBoardWith(inTheBacklog());
   let closed = false;
   const { asked } = renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => (closed = true)} />);
 
@@ -84,6 +95,7 @@ it("should say a task with no branch is cancelled and close", async () => {
 });
 
 it("should ask before discarding uncommitted work", async () => {
+  onBoardWith(withUncommittedWork());
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
 
@@ -95,6 +107,7 @@ it("should ask before discarding uncommitted work", async () => {
 });
 
 it("should cancel a task discarding its uncommitted work if told to", async () => {
+  onBoardWith(withUncommittedWork());
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
   await user.click(within(dialog).getByRole("button", { name: "Cancel task" }));
@@ -108,7 +121,7 @@ it("should cancel a task discarding its uncommitted work if told to", async () =
 });
 
 it("should fail to cancel if the factory refuses for another reason, outside the dialog", async () => {
-  theFake().refuse("cancel", new Refusal("the task is locked by another command"));
+  onBoardWith(withUncommittedWork(), { failing: { cancel: new Refusal("the task is locked by another command") } });
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
 
@@ -120,6 +133,7 @@ it("should fail to cancel if the factory refuses for another reason, outside the
 });
 
 it("should keep the task", async () => {
+  onBoardWith(withUncommittedWork());
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
 
@@ -130,6 +144,7 @@ it("should keep the task", async () => {
 });
 
 it("should open the worktree in VS Code, to commit what is worth keeping", async () => {
+  onBoardWith(withUncommittedWork());
   const window = fakeDesktopWindow();
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
@@ -141,6 +156,7 @@ it("should open the worktree in VS Code, to commit what is worth keeping", async
 });
 
 it("should say in the dialog if the system fails to open the worktree", async () => {
+  onBoardWith(withUncommittedWork());
   fakeDesktopWindow(new Error("no application handles vscode: links"));
   const user = await renderApp();
   const dialog = await askToCancel(user, "Generate shell completions for bash, zsh and fish.");
@@ -151,6 +167,7 @@ it("should say in the dialog if the system fails to open the worktree", async ()
 });
 
 it("should offer no worktree to open if the task has none", async () => {
+  onBoardWith(inTheBacklog());
   renderInApp(<CancelDialog task={await boardTask("archive-done-todos")} onClose={() => undefined} />);
 
   expect(screen.queryByRole("button", { name: "Open worktree" })).not.toBeInTheDocument();
@@ -160,4 +177,59 @@ async function askToCancel(user: UserEvent, description: string): Promise<HTMLEl
   await openTask(user, description);
   await user.click(screen.getByRole("button", { name: "Cancel task" }));
   return screen.getByRole("dialog", { name: "Cancel this task?" });
+}
+
+/** The task was added: the activity the task screen shows. */
+const CREATED: HistoryEntry = { at: "2026-12-04T11:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: null };
+
+/** A new fake at `TEST_NOW` whose project todo-cli holds only `task`. */
+function onBoardWith(task: FakeTask, options: Partial<FakeFactoryOptions> = {}): void {
+  startNewFake({ projects: [aFakeProject([task])], clock: fakeClock(TEST_NOW), ...options });
+}
+
+/** A task in the backlog: no worktree, no branch, no pull request. */
+function inTheBacklog(): FakeTask {
+  return aFakeTask({ slug: "archive-done-todos", description: "Move finished todos out of the main list into an archive file." });
+}
+
+/** A task stopped in building, whose worktree holds two files not committed. */
+function withUncommittedWork(): FakeTask {
+  return aFakeTask(
+    {
+      slug: "shell-completions",
+      description: "Generate shell completions for bash, zsh and fish.",
+      phase: "building",
+      blocked: "gate failed: lint",
+      worktree: "~/.factory/worktrees/shell-completions",
+      branch: "shell-completions",
+    },
+    { uncommitted_files: 2, history: [CREATED] },
+  );
+}
+
+/** A task in building with its agent at work. */
+function withItsAgentAtWork(): FakeTask {
+  return aFakeTask({
+    slug: "export-list-as-json",
+    description: "A --json flag on the list command, for scripts.",
+    phase: "building",
+    agent_running: true,
+    worktree: "~/.factory/worktrees/export-list-as-json",
+    branch: "export-list-as-json",
+  });
+}
+
+/** A task whose pull request is open. */
+function inReview(): FakeTask {
+  return aFakeTask(
+    {
+      slug: "sort-by-created-date",
+      description: "A --sort created option on the list command.",
+      phase: "review",
+      pull_request_url: "https://github.com/o/r/pull/14",
+      worktree: "~/.factory/worktrees/sort-by-created-date",
+      branch: "sort-by-created-date",
+    },
+    { history: [CREATED] },
+  );
 }

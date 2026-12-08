@@ -1,10 +1,18 @@
 import { screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
-import { Refusal } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { beforeEach, expect, it } from "vitest";
+import { Refusal, type Finding, type HistoryEntry } from "../api/factory";
+import type { FakeTask } from "../api/fake-task";
+import { TEST_NOW, boardTask, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { openTask, renderApp } from "../test-support/render-app";
 
 const PRIORITY = "Give each todo a priority and sort by it.";
+
+beforeEach(() => {
+  startNewFake({ projects: [aFakeProject([aTaskWithFindingsToDecide()])], clock: fakeClock(TEST_NOW) });
+});
 
 it("should show the findings to decide, with the recommendations chosen", async () => {
   const user = await renderApp();
@@ -76,6 +84,40 @@ it("should fail to send the decisions if the factory refuses, and stay on them",
   expect((await boardTask("priority-levels")).findings_awaiting_decision).toEqual(2);
 });
 
+/** A task whose verification raised five findings, two of them to decide. */
+function aTaskWithFindingsToDecide(): FakeTask {
+  return aFakeTask(
+    { slug: "priority-levels", description: PRIORITY, phase: "verification", blocked: "2 findings need a decision", worktree: "~/.factory/worktrees/priority-levels" },
+    { asked: true, audited: true, findings: FINDINGS, history: [CREATED] },
+  );
+}
+
+const FINDINGS: Finding[] = [
+  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: null, recommendation: null },
+  {
+    id: "F2",
+    severity: "high",
+    category: "correctness",
+    location: "src/todo.rs:42",
+    summary: "Two todos with the same priority change order between runs",
+    status: "needs-decision",
+    risk: "Left as it is, the list looks shuffled each time. Fixing it adds a second sort key, which the plan does not mention.",
+    recommendation: "fix",
+  },
+  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: null, recommendation: null },
+  {
+    id: "F4",
+    severity: "medium",
+    category: "plan",
+    location: "src/cli/add.rs:17",
+    summary: "The flag is --priority, the plan says --prio",
+    status: "needs-decision",
+    risk: "The code follows the name the repo uses elsewhere. Fixing it would make this flag the odd one out.",
+    recommendation: "plan",
+  },
+  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: null, recommendation: null },
+];
+
 function finding(id: string): HTMLElement {
   return screen.getAllByRole("group").find((group) => group.querySelector("legend")?.textContent?.startsWith(id)) ?? document.body;
 }
@@ -88,3 +130,5 @@ function decisions(): [string, string][] {
       within(group).getByRole("radio", { checked: true }).closest("label")?.textContent ?? "",
     ]);
 }
+
+const CREATED: HistoryEntry = { at: "2026-12-08T10:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: null };

@@ -2,9 +2,10 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type ArchiveQuery, type ArchivedTask } from "../api/factory";
+import type { FakeProject } from "../api/fake-project";
 import type { FakeTask } from "../api/fake-task";
 import { anArchivedFakeTask, aPaidSession } from "../test-support/archived-fake-task-builder";
-import { onTheSampleBoard, startNewFake, theFake } from "../test-support/fake-board";
+import { startNewFake, theFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
 import { aFakeProject } from "../test-support/fake-project-builder";
 import { renderApp, titled } from "../test-support/render-app";
@@ -66,6 +67,7 @@ it("should show no medians if no task ended in 30 days", async () => {
 });
 
 it("should say the last 30 days could not be read", async () => {
+  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) }));
   theFake().refuse("archiveStats", new Refusal("boom"));
 
   await openArchive();
@@ -92,6 +94,7 @@ it("should show where the money went by phase", async () => {
 });
 
 it("should show the archive header like the board's", async () => {
+  onWednesdayWithProjects(aFakeProject(), yarrtube());
   const user = await openArchive();
 
   const header = within(screen.getByRole("banner"));
@@ -107,6 +110,7 @@ it("should show the archive header like the board's", async () => {
 });
 
 it("should not show the counts of the previous project while the next one's archive is read", async () => {
+  onWednesdayWithProjects(aFakeProject([archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) })]), yarrtube());
   const user = await openArchive();
   await screen.findByRole("table");
   theFake().hold("archive");
@@ -121,6 +125,7 @@ it("should not show the counts of the previous project while the next one's arch
 });
 
 it("should search the archive", async () => {
+  onWednesdayWith(remoteSync(), archivedTask({ slug: "pin-todos", title: "Pin todos", closed_at: closedOn(2026, 11, 1) }));
   const user = await openArchive();
   await screen.findByRole("table");
 
@@ -137,24 +142,37 @@ it("should search the archive", async () => {
 });
 
 it("should filter the archive by outcome", async () => {
+  onWednesdayWith(
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 8) }),
+    archivedTask({ slug: "tag-todos", closed_at: closedOn(2026, 11, 2) }),
+    archivedTask({ slug: "rewrite-in-go", outcome: "closed", closed_at: closedOn(2026, 10, 20) }),
+    archivedTask({ slug: "remote-sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
+    archivedTask({ slug: "web-dashboard", outcome: "cancelled", closed_at: closedOn(2026, 9, 1) }),
+  );
   const user = await openArchive();
   await screen.findByRole("table");
   const chips = within(screen.getByRole("group", { name: "Filter the archive" }));
   expect(chips.getAllByRole("button").map((chip) => [chip.textContent, chip.getAttribute("aria-pressed")])).toEqual([
-    ["All 13", "true"],
-    ["Merged 7", "false"],
-    ["Cancelled 5", "false"],
+    ["All 5", "true"],
+    ["Merged 2", "false"],
+    ["Cancelled 2", "false"],
   ]);
 
   await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
 
-  await waitFor(() => expect(taskRows().map((cells) => cells[1])).toEqual(Array(5).fill("✕ Cancelled")));
+  await waitFor(() => expect(taskRows().map((cells) => cells[1])).toEqual(Array(2).fill("✕ Cancelled")));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ outcome: "cancelled" })]);
-  expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 13", "Merged 7", "Cancelled 5"]);
+  expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 5", "Merged 2", "Cancelled 2"]);
   expect(chips.getByRole("button", { name: /^Cancelled/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("should sort the archive by cost and by agent time", async () => {
+  onWednesdayWith(
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 8), cost_usd: 12, agent_seconds: 600 }),
+    archivedTask({ slug: "sort-by-priority", closed_at: closedOn(2026, 10, 30), cost_usd: 48, agent_seconds: 9000 }),
+    archivedTask({ slug: "first-release", closed_at: closedOn(2025, 10, 30), cost_usd: 58, agent_seconds: 19800 }),
+    archivedTask({ slug: "rewrite-in-go", closed_at: closedOn(2026, 9, 20), cost_usd: 46, agent_seconds: 14100 }),
+  );
   const user = await openArchive();
   await screen.findByRole("table");
   const sort = screen.getByRole("combobox", { name: "Sort" });
@@ -169,7 +187,7 @@ it("should sort the archive by cost and by agent time", async () => {
 
   await user.selectOptions(sort, "Longest");
 
-  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[3])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 50 m"]));
+  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[3])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 30 m"]));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ sort: "longest" })]);
 
   await user.selectOptions(sort, "Newest first");
@@ -207,6 +225,7 @@ it("should load older tasks again after a filter changed while they were read", 
 });
 
 it("should open an archived task and come back to the archive", async () => {
+  onWednesdayWith(remoteSync());
   const user = await openArchive();
 
   await user.click(await screen.findByRole("button", { name: titled("Sync todos with a remote server.") }));
@@ -218,6 +237,7 @@ it("should open an archived task and come back to the archive", async () => {
 });
 
 it("should go back to the board from the archive", async () => {
+  onWednesdayWith();
   const user = await openArchive();
 
   await user.click(screen.getByRole("button", { name: "Board" }));
@@ -244,6 +264,7 @@ it("should say no archived task ended the way the chip asks", async () => {
 });
 
 it("should say the archive could not be read", async () => {
+  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) }));
   theFake().refuse("archive", new Refusal("boom"));
 
   await openArchive();
@@ -258,7 +279,22 @@ const WEDNESDAY = new Date(2026, 11, 9, 12, 0);
 /** A new fake at noon on Wednesday 9 December 2026, whose project todo-cli
  * holds only `tasks`. */
 function onWednesdayWith(...tasks: FakeTask[]): void {
-  startNewFake({ ...onTheSampleBoard(fakeClock(WEDNESDAY)), projects: [aFakeProject(tasks)] });
+  onWednesdayWithProjects(aFakeProject(tasks));
+}
+
+/** A new fake at noon on Wednesday 9 December 2026, whose board holds only `projects`. */
+function onWednesdayWithProjects(...projects: FakeProject[]): void {
+  startNewFake({ projects, clock: fakeClock(WEDNESDAY) });
+}
+
+/** The project yarrtube, with nothing archived. */
+function yarrtube(): FakeProject {
+  return aFakeProject([], { name: "yarrtube", repository: "~/dev/personal/yarrtube" });
+}
+
+/** A task cancelled on 18 November, untitled, named by its description. */
+function remoteSync(): FakeTask {
+  return archivedTask({ slug: "remote-sync", title: null, description: "Sync todos with a remote server.", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) });
 }
 
 /** Sixty tasks merged on 20 November, #1 to #60, that cost nothing. */

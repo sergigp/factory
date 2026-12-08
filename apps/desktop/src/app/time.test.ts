@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { startNewFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
 import { withFactory } from "../test-support/render-with-factory";
 import { addedAgo, ago, clock, dayHeading, elapsed, shortDate, timeInPhase, timeOfDay, untilText, useNow, weekdayTime } from "./time";
@@ -95,7 +96,8 @@ it("should refresh the current time every half minute", () => {
   // The refresh is a real interval: only it is faked, the time is the clock's.
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const clock = fakeClock(NOW);
-  const { result } = renderHook(() => useNow(), { wrapper: withFactory(undefined, clock) });
+  startNewFake({ projects: [], clock });
+  const { result } = renderHook(() => useNow(), { wrapper: withFactory() });
   const first = result.current;
   clock.set(new Date(NOW.getTime() + 30_000));
 

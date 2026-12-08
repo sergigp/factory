@@ -1,13 +1,21 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Refusal } from "../api/factory";
+import type { FakeTask } from "../api/fake-task";
 import { AUTOSAVE_AFTER_MS } from "../app/useAutosave";
-import { READY, theFake } from "../test-support/fake-board";
+import { READY, TEST_NOW, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
 
 const PROJECT = { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
+
+beforeEach(() => {
+  startNewFake({ projects: [aFakeProject([aBacklogRequestWithImages(), aTaskInPlanning()])], clock: fakeClock(TEST_NOW) });
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -124,6 +132,27 @@ it("should add images to the backlog request", async () => {
 
   expect(await screen.findByRole("button", { name: "Open 03-sketch.png" })).toBeInTheDocument();
 });
+
+/** A task of the backlog whose request has a heading and two images. */
+function aBacklogRequestWithImages(): FakeTask {
+  const images = { "01-sketch.png": aPixel(), "02-flow.png": aPixel() };
+  return aFakeTask(
+    { slug: "share-a-list", title: "Share a list", description: "## Why\n\nA list should be shareable with someone else.\n\n- A `share` command\n- A read-only copy" },
+    {
+      attachments: Object.entries(images).map(([name, image]) => ({ name, media_type: "image/png", bytes: image.size, path: `~/.factory/tasks/share-a-list/attachments/${name}` })),
+      images,
+    },
+  );
+}
+
+function aTaskInPlanning(): FakeTask {
+  return aFakeTask({ slug: "config-file-support", phase: "planning", worktree: "~/.factory/worktrees/config-file-support" });
+}
+
+/** The bytes of a PNG image. */
+function aPixel(): Blob {
+  return new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
+}
 
 async function open(slug: string) {
   const { asked } = renderInApp(<TaskScreen slug={slug} project={PROJECT} />);
