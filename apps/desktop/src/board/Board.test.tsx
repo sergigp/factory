@@ -21,7 +21,7 @@ it("should show the sections in order with their hints", async () => {
   expect(sections.map((section) => section.getAttribute("aria-label"))).toEqual(REGIONS);
   expect(sections.map((section) => section.querySelector(".hint")?.textContent)).toEqual([
     "nothing moves until you act",
-    expect.stringMatching(/^\d of 2 agent slots busy$/),
+    expect.stringMatching(/^\d of 3 agent slots busy$/),
     "the factory watches CI and reviews · no agent slot used",
     "waiting for a free agent slot · drag to change the order",
     "backlog",

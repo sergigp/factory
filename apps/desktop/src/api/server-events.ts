@@ -1,5 +1,4 @@
-import type { WireServerEvent } from "./wire/server-event";
-import { withoutNulls } from "./without-nulls";
+import { WireServerEvent } from "./wire/server-event";
 
 /** What the server says happened, as it happens. */
 export interface ServerEvent {
@@ -131,11 +130,12 @@ export function createServerEvents(
   };
 }
 
+/** The event a message says; none for a message that is not one, which
+ * a listener could do nothing with. */
 function parse(data: string): ServerEvent | undefined {
   try {
-    const event = JSON.parse(data) as WireServerEvent;
-    const read: ServerEvent = withoutNulls(event);
-    return typeof event.kind === "string" ? read : undefined;
+    const read = WireServerEvent.safeParse(JSON.parse(data));
+    return read.success ? read.data : undefined;
   } catch {
     return undefined;
   }

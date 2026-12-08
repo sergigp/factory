@@ -229,7 +229,8 @@ export interface Question {
   options: QuestionOption[];
   /** An option's key, or words for an open-ended question. */
   recommendation: string;
-  status: "open" | "answered";
+  /** `defaulted`: left to the recommendation by an older factory; only old tasks have it. */
+  status: "open" | "answered" | "defaulted";
   answer?: string;
 }
 

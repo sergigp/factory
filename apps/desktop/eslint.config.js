@@ -7,7 +7,6 @@ import tseslint from "typescript-eslint";
  * (the desktop shell's notifications carry JSON too), and the tests. */
 const NULL_ALLOWED = [
   "src/api/wire/**",
-  "src/api/without-nulls.ts",
   "src/api/http-factory.ts",
   "src/api/server-events.ts",
   "src/api/system-notifications.ts",

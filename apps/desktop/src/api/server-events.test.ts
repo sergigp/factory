@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { SILENT_FOR_MS, createServerEvents, type EventStream, type ServerEvent, type Wakes } from "./server-events";
+import type { z } from "zod";
 import type { WireServerEvent } from "./wire/server-event";
 
 const SERVER = "http://lab:7777";
@@ -59,6 +60,30 @@ it("should ignore a message that is not an event", () => {
   browser.streams[0]?.send({ project: "todo-cli", task: null, kind: "changed" });
 
   expect(heard).toEqual([{ project: "todo-cli", kind: "changed" }]);
+});
+
+it("should ignore an event whose fields are not what the server sends", () => {
+  const browser = fakeBrowser();
+  const events = createServerEvents(SERVER, browser.open);
+  const heard: ServerEvent[] = [];
+  events.subscribe(listener(heard));
+
+  browser.streams[0]?.sendRaw(JSON.stringify({ project: "todo-cli", task: 7, kind: "changed" }));
+  browser.streams[0]?.sendRaw(JSON.stringify({ project: "todo-cli", task: "add-tags", kind: 1 }));
+  browser.streams[0]?.send({ project: "todo-cli", task: "add-tags", kind: "agent-started" });
+
+  expect(heard).toEqual([{ project: "todo-cli", task: "add-tags", kind: "agent-started" }]);
+});
+
+it("should hear an event of a kind it does not know as a change", () => {
+  const browser = fakeBrowser();
+  const events = createServerEvents(SERVER, browser.open);
+  const heard: ServerEvent[] = [];
+  events.subscribe(listener(heard));
+
+  browser.streams[0]?.send({ project: "todo-cli", task: "add-tags", kind: "agent-paused" });
+
+  expect(heard).toEqual([{ project: "todo-cli", task: "add-tags", kind: "changed" }]);
 });
 
 it("should tell the listeners each time the stream connects", () => {
@@ -280,7 +305,7 @@ interface FakeStream extends EventStream {
   url: string;
   closed: boolean;
   readyState: number;
-  send: (event: WireServerEvent) => void;
+  send: (event: z.input<typeof WireServerEvent>) => void;
   keepAlive: () => void;
   sendRaw: (data: string) => void;
   connect: () => void;

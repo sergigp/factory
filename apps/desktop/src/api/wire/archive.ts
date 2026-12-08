@@ -1,30 +1,24 @@
-import type { ArchiveOutcome, CostByPhase } from "../factory";
+import { z } from "zod";
+import { absentWhenNull } from "./absent-when-null";
 
-/** The server's JSON for a task of the archive. */
-export interface WireArchivedTask {
-  slug: string;
-  number: number | null;
-  title: string | null;
-  description: string;
-  outcome: ArchiveOutcome;
-  pull_request_url: string | null;
-  closed_at: string;
-  cost_usd: number;
-  agent_seconds: number;
-}
+const ArchiveOutcome = z.enum(["merged", "closed", "cancelled"]);
 
-/** The server's JSON for a page of the archive. */
-export interface WireArchive {
-  tasks: WireArchivedTask[];
-  counts: { all: number; merged: number; closed: number; cancelled: number };
-  more: boolean;
-}
+const ArchivedTask = z.object({
+  slug: z.string(),
+  number: absentWhenNull(z.number()),
+  title: absentWhenNull(z.string()),
+  description: z.string(),
+  outcome: ArchiveOutcome,
+  pull_request_url: absentWhenNull(z.string()),
+  closed_at: z.string(),
+  cost_usd: z.number(),
+  agent_seconds: z.number(),
+});
 
-/** The server's JSON for the archive's stats. */
-export interface WireArchiveStats {
-  tasks_merged: number;
-  spent_usd: number;
-  median_agent_seconds: number | null;
-  median_cost_usd: number | null;
-  cost_by_phase: CostByPhase;
-}
+/** The server's JSON for a page of the archive, read as an `Archive`. */
+export const WireArchive = z.object({
+  tasks: z.array(ArchivedTask),
+  counts: z.object({ all: z.number(), merged: z.number(), closed: z.number(), cancelled: z.number() }),
+  more: z.boolean(),
+});
+export type WireArchive = z.output<typeof WireArchive>;

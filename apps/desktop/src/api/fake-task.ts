@@ -68,16 +68,25 @@ const IMAGE_EXTENSIONS: Partial<Record<string, string>> = {
 const AGENT_SECONDS = 6;
 
 const AGENT_PHASES: Phase[] = ["planning", "building", "verification", "publishing"];
+
+/** How long a task's slug may be, as the factory takes it. */
+const MAX_SLUG_LENGTH = 50;
+
+/** How many gate rounds each phase allows, as the factory caps them. */
+const ROUND_CAPS: Partial<Record<Phase, number>> = { planning: 2, building: 2, verification: 2, revise: 2, publishing: 1 };
+
+/** The phases whose time the factory clocks: those with an agent's playbook. */
+const CLOCKED_PHASES: Phase[] = ["planning", "building", "verification", "publishing", "revise"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
 
 export function createTask(description: string, slug: string | undefined, taken: string[], now: Date, number?: number): FakeTask {
   const text = description.trim();
   if (text === "") {
-    throw new Refusal("a task needs a description");
+    throw new Refusal("task description must not be empty");
   }
   const name = slug?.trim() || deriveSlug(text);
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) {
-    throw new Refusal(`'${name}' is not a valid task name: use lowercase letters, digits and dashes`);
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > MAX_SLUG_LENGTH) {
+    throw new Refusal(`task slug must be kebab-case, start with a letter and be at most ${MAX_SLUG_LENGTH} characters: '${name}'`);
   }
   if (taken.includes(name)) {
     throw new Refusal(`task '${name}' already exists`, "already-exists");
@@ -105,6 +114,7 @@ export function createTask(description: string, slug: string | undefined, taken:
     open_questions: 0,
     findings_awaiting_decision: 0,
     plan_progress: undefined,
+    comments_waiting: 0,
     updated_at: now.toISOString(),
   };
   const fresh: FakeTask = {
@@ -239,7 +249,7 @@ export function mergePullRequest(fake: FakeTask): FakeTask {
 }
 
 /** Refused unless the task waits on a human; numbered as the factory does. */
-export function attach(fake: FakeTask, image: File): FakeTask {
+export function attach(fake: FakeTask, project: string, image: File): FakeTask {
   if (fake.task.waits_on !== "human") {
     throw new Refusal(`cannot attach images to a task in ${fake.task.phase}`);
   }
@@ -253,7 +263,7 @@ export function attach(fake: FakeTask, image: File): FakeTask {
     name,
     media_type: image.type,
     bytes: image.size,
-    path: `~/.factory/tasks/${fake.task.slug}/attachments/${name}`,
+    path: `~/.factory/${project}/tasks/${fake.task.slug}/attachments/${name}`,
   };
   return { ...fake, attachments: [...fake.attachments, attachment], images: { ...fake.images, [name]: image } };
 }
@@ -464,12 +474,15 @@ function requirePhase(fake: FakeTask, action: string, phases: Phase[]): void {
   }
 }
 
+/** A history entry, and the task in its phase: a new phase has its round
+ * cap and its clock starts, as the factory's does. */
 function record(fake: FakeTask, event: string, to: Phase, note: string | undefined, now: Date): FakeTask {
   const entry: HistoryEntry = { at: now.toISOString(), event, from: fake.task.phase, to, note };
+  const entered = to === fake.task.phase ? {} : { round_cap: ROUND_CAPS[to], phase_clock: CLOCKED_PHASES.includes(to) ? { seconds: 0, since: now.toISOString() } : undefined };
   return settle({
     ...fake,
     history: [...fake.history, entry],
-    task: { ...fake.task, phase: to, updated_at: now.toISOString() },
+    task: { ...fake.task, ...entered, phase: to, updated_at: now.toISOString() },
   });
 }
 

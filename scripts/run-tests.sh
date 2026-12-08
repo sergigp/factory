@@ -9,8 +9,11 @@
 #                factory-server --features web-ui`), over a fresh front-end
 #                build
 #   --web        the desktop app's tests (Vitest, over the fake factory)
-#   --e2e        the end-to-end suite (e2e-tests/, Playwright) against a
-#                `factory` built with the web UI; skipped while there is none
+#   --e2e        against a `factory` built with the web UI: the desktop app's
+#                contract suite (its HTTP factory against the real server,
+#                the same scenarios its fake passes in --web), then the
+#                end-to-end suite (e2e-tests/, Playwright); skipped while
+#                there is no e2e suite
 #   --coverage   coverage: `cargo llvm-cov` over the workspace but the Tauri
 #                crate, and Vitest's
 #                when @vitest/coverage-v8 is installed (needs cargo-llvm-cov)
@@ -489,8 +492,9 @@ run_web() {
   run_phase "tests" vitest npm --prefix "$DESKTOP" test -- --reporter=default
 }
 
-# The Playwright suite against the real binary, with the board embedded; the
-# suite starts it from FACTORY_BIN.
+# The desktop app's contract suite, then the Playwright suite, against the
+# real binary with the board embedded; both start it from FACTORY_BIN (with
+# e2e-tests/helpers/factory.js).
 run_e2e() {
   step "end-to-end"
   if ! has_e2e_suite; then
@@ -499,6 +503,7 @@ run_e2e() {
   fi
   run_phase "factory build" cargo-build cargo build --locked -p factory-cli --features web-ui
   export FACTORY_BIN="$REPO_ROOT/target/debug/factory"
+  run_phase "contract suite" vitest npm --prefix "$DESKTOP" test -- --reporter=default src/api/http-factory.contract.test.ts
   run_phase "suite" playwright npm --prefix "$E2E" test
 }
 

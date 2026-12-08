@@ -11,7 +11,7 @@ import type { FakeTask } from "./fake-task";
 const APPROVE = "/approve";
 
 /** How many agents the fake's scheduler starts at once. */
-const MAX_AGENTS = 2;
+const MAX_AGENTS = 3;
 
 /** How long the fake takes over what it does, in milliseconds. */
 export interface FakeDelays {
@@ -46,6 +46,9 @@ export interface FakeFactoryOptions {
   /** What the scheduler says, whatever the tasks are; worked out from the
    * tasks unless given. */
   scheduler?: SchedulerStatus;
+  /** The scheduler starts no agent, as a paused server's: a task that
+   * waits on one waits in the queue, paused. */
+  paused?: boolean;
 }
 
 /** The fake, with what only the tests need: a server that refuses or
@@ -229,7 +232,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
   const move = (project: string, slug: string, transition: (task: FakeTask) => FakeTask) => {
     change(project, slug, transition);
     const after = find(project, slug).task;
-    if (after.waits_on === "agent" && !after.agent_running) {
+    if (after.waits_on === "agent" && !after.agent_running && options.paused !== true) {
       change(project, slug, (current) => fakeTask.startAgent(current, now()));
       drive(project, slug);
     }
@@ -257,7 +260,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
           project,
           task: fake.task.slug,
           waiting_since: fake.task.updated_at,
-          paused: false,
+          paused: options.paused === true,
           problem: fakeTask.problemOf(fake),
         })),
       usage_limit_resets_at: undefined,
@@ -278,20 +281,15 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
           readiness: readiness.get(project.name) ?? { ready: true, missing: [] },
           tasks: project.tasks
             .filter((task) => !fakeTask.isArchived(task, now()))
-            .map((task) => ({
-              ...task.task,
-              plan_progress: buildProgress(task),
-              archived: false,
-              cost_usd: fakeTask.usageOf(task).costUsd,
-              ...(task.attachments.length > 0 && { attachment_names: task.attachments.map((attachment) => attachment.name) }),
-            })),
+            .map((task) => viewOf(task, now())),
           error: undefined,
         })),
       ),
     task: (project, slug) =>
       answerLater({ verb: "task", args: [project, slug] }, () => {
         const fake = find(project, slug);
-        return { ...fake, task: { ...fake.task, plan_progress: buildProgress(fake), archived: fakeTask.isArchived(fake, now()) } };
+        const { questions, findings, history, plan_files, sessions, attachments } = fake;
+        return { task: { ...viewOf(fake, now()), attachments }, questions, findings, history, plan_files, sessions, attachments };
       }),
     add: (project, description, slug) =>
       answerLater({ verb: "add", args: [project, description, slug] }, () => {
@@ -300,7 +298,9 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
         const number = Math.max(0, ...existing.map((task) => task.task.number ?? 0)) + 1;
         const created = fakeTask.createTask(description, slug, taken, now(), number);
         replaceTasks(project, (tasks) => [...tasks, created]);
-        return created.task;
+        // As the server answers it: being titled. The fake has no title
+        // agent, so on the board the title is given up at once.
+        return { ...viewOf(created, now()), title_pending: true };
       }),
     edit: (project, slug, description) =>
       answerLater({ verb: "edit", args: [project, slug, description] }, () => change(project, slug, (task) => fakeTask.edit(task, description, now()))),
@@ -320,7 +320,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
       }),
     attach: (project, slug, image) =>
       answerLater({ verb: "attach", args: [project, slug, image] }, () => {
-        change(project, slug, (task) => fakeTask.attach(task, image));
+        change(project, slug, (task) => fakeTask.attach(task, project, image));
         const { attachments } = find(project, slug);
         return attachments[attachments.length - 1] as Attachment;
       }),
@@ -435,7 +435,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
     setRoute: (project, slug, route) =>
       answerLater({ verb: "setRoute", args: [project, slug, route] }, () => {
         change(project, slug, (current) => fakeTask.setRoute(current, route, now()));
-        return find(project, slug).task;
+        return viewOf(find(project, slug), now());
       }),
     approve: (project, slug) =>
       answerLater({ verb: "approve", args: [project, slug] }, () => {
@@ -450,7 +450,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
         if (delays.check !== undefined) {
           setTimeout(() => exists(project, slug) && checkPullRequest(project, slug), delays.check);
         }
-        return approving.task;
+        return viewOf(approving, now());
       }),
     onChange: (onChange) => {
       listeners.add(onChange);
@@ -516,6 +516,20 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
       broken.forEach((listener) => listener.fail(message));
     },
     following: (project, slug, name) => followers.get(logKey(project, slug, name))?.size ?? 0,
+  };
+}
+
+/** The task as the server shows it: with what it works out from the rest
+ * (its build's progress, whether it is archived, its cost) and the names
+ * of its images. */
+function viewOf(fake: FakeTask, now: Date): Task {
+  return {
+    ...fake.task,
+    plan_progress: buildProgress(fake),
+    archived: fakeTask.isArchived(fake, now),
+    comments_waiting: fake.task.comments_waiting ?? 0,
+    cost_usd: fakeTask.usageOf(fake).costUsd,
+    ...(fake.attachments.length > 0 && { attachment_names: fake.attachments.map((attachment) => attachment.name) }),
   };
 }
 
