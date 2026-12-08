@@ -16,8 +16,8 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
-- [ ] Start `npm run dev:fake` in `apps/desktop` (give the fake sample archived tasks closed yesterday, earlier this week, last week, last month and one cancelled, if it has none) and drive it with the Playwright MCP browser at 1440px wide, on the Archive:
+- [x] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
+- [x] Start `npm run dev:fake` in `apps/desktop` (give the fake sample archived tasks closed yesterday, earlier this week, last week, last month and one cancelled, if it has none) and drive it with the Playwright MCP browser at 1440px wide, on the Archive:
   - top bar: order project menu · divider · Board | Archive · ⚙ · + New task; "Archive" has `aria-current="page"`; "Board" shows the amber badge equal to the board's Needs you count; no "‹ Board"; screenshot.
   - heading "Archive" in the main column with the muted hint, "board" link goes to the board.
   - group headers in the order Yesterday, This week, Last week, months; no empty group.

@@ -12,6 +12,7 @@
 - Out of scope: the board, the task screen (it keeps "Copy into a new task"), search, filter and sort behaviour, new stats.
 - Assumptions: column widths are taken from the design (Outcome 120px, PR 96px, Agent time 112px, Cost 88px, Closed 112px, › 32px) and checked by eye; the heading's "board" is a `TextLink`.
 - Risks: Playwright's role names are substring and case-insensitive, so "Board" also matches the heading's "board" link: e2e steps scope the tab to the "Screens" navigation.
+- Decided while building: the table keeps a `min-width` of 800px and scrolls below it, not a fixed layout that squeezes the Task column to nothing on a narrow window.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Types & Signatures
