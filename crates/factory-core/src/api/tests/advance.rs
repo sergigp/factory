@@ -5,6 +5,7 @@ use crate::api::reply::Reply;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::task::complexity::Complexity;
+use crate::domain::task::next_mover::NextMover;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::report::Report;
@@ -87,7 +88,7 @@ fn it_should_store_the_risk_reported_with_done_once_the_gate_passes() {
             to: "review".to_string(),
             moved: true,
             blocked: None,
-            waits_on: "pull-request".to_string(),
+            waits_on: NextMover::PullRequest,
             checks: vec![
                 check("questions answered", "no questions"),
                 check("pull request open", "https://example.test/pr/1"),
@@ -167,7 +168,7 @@ fn it_should_move_a_task_back_to_review_when_revise_is_done() {
             to: "review".to_string(),
             moved: true,
             blocked: None,
-            waits_on: "pull-request".to_string(),
+            waits_on: NextMover::PullRequest,
             checks: vec![
                 check("questions answered", "no questions"),
                 check("work pushed", "0a1b2c3 pushed"),
@@ -209,7 +210,7 @@ fn it_should_advance_a_task_whose_gate_passes() {
             to: "ready-to-build".to_string(),
             moved: true,
             blocked: None,
-            waits_on: "human".to_string(),
+            waits_on: NextMover::Human,
             checks: vec![check("questions answered", "no questions")],
             next_steps: vec![
                 "factory build add-due-dates".to_string(),

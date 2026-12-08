@@ -4,7 +4,8 @@ use anyhow::{Context, bail};
 
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::branch_changes::BranchChanges;
-use crate::domain::worktree::rebase_stopped::RebaseStopped;
+use crate::domain::worktree::rebase_in_progress::RebaseInProgress;
+use crate::domain::worktree::remote_branch::RemoteBranch;
 use crate::domain::worktree::worktree::Worktree;
 use crate::domain::worktree::worktree_state::WorktreeState;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
@@ -21,10 +22,23 @@ pub trait WorktreeRepository: Send + Sync {
     /// Removes the worktree with whatever is in it, and keeps the branch.
     fn detach(&self, slug: &TaskSlug) -> anyhow::Result<()>;
     /// Fetches `origin <base>` and rebases the branch onto `origin/<base>`;
-    /// aborts and fails on a conflict; fails on uncommitted files.
+    /// on a conflict it stops and leaves the rebase in progress, for
+    /// `find_rebase_in_progress` to report and `abort_rebase` to undo.
+    /// Fails on uncommitted files.
     fn rebase(&self, worktree: &Worktree) -> anyhow::Result<()>;
+    /// The rebase stopped in the worktree, if one is; None if the worktree
+    /// is missing.
+    fn find_rebase_in_progress(
+        &self,
+        worktree: &Worktree,
+    ) -> anyhow::Result<Option<RebaseInProgress>>;
+    /// `git rebase --abort`: the branch back where it was before the rebase.
+    fn abort_rebase(&self, worktree: &Worktree) -> anyhow::Result<()>;
     /// `git push --force-with-lease origin <slug>`.
     fn push(&self, worktree: &Worktree) -> anyhow::Result<()>;
+    /// The task's branch on `origin`, asked of `origin` itself; None if the
+    /// worktree is missing.
+    fn find_remote_branch(&self, worktree: &Worktree) -> anyhow::Result<Option<RemoteBranch>>;
     /// `git diff --numstat <base>...HEAD` in the worktree; None if it is missing.
     fn find_changes(&self, worktree: &Worktree) -> anyhow::Result<Option<BranchChanges>>;
 }
@@ -111,41 +125,68 @@ impl WorktreeRepository for GitWorktreeRepository {
         let status = git_in(&path, &["status", "--porcelain"])?;
         let uncommitted = status.lines().filter(|line| !line.is_empty()).count();
         if uncommitted > 0 {
-            return Err(RebaseStopped(format!(
+            bail!(
                 "cannot rebase '{}': its worktree has {uncommitted} uncommitted file(s)",
                 worktree.slug
-            ))
-            .into());
+            );
         }
         let base = worktree.base_branch.as_str();
         git_in(&path, &["fetch", "origin", base])?;
         let onto = format!("origin/{base}");
-        if let Err(stopped) = git_in(&path, &["rebase", &onto]) {
-            git_in(&path, &["rebase", "--abort"])
-                .context("could not abort the rebase that stopped")?;
-            return Err(RebaseStopped(format!("{stopped:#}")).into());
+        match git_in(&path, &["rebase", &onto]) {
+            Err(_) if rebase_in_progress(&path)? => Ok(()),
+            rebased => rebased.map(|_| ()),
         }
-        Ok(())
+    }
+
+    fn find_rebase_in_progress(
+        &self,
+        worktree: &Worktree,
+    ) -> anyhow::Result<Option<RebaseInProgress>> {
+        let path = self.paths.worktree(&worktree.slug);
+        if !path.exists() || !rebase_in_progress(&path)? {
+            return Ok(None);
+        }
+        let unmerged = git_in(&path, &["diff", "--name-only", "--diff-filter=U"])?;
+        Ok(Some(RebaseInProgress {
+            conflicting_files: unmerged
+                .lines()
+                .filter(|line| !line.is_empty())
+                .map(str::to_string)
+                .collect(),
+        }))
+    }
+
+    fn abort_rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        let path = self.paths.worktree(&worktree.slug);
+        git_in(&path, &["rebase", "--abort"])
+            .context("could not abort the rebase that stopped")
+            .map(|_| ())
     }
 
     fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
         let path = self.paths.worktree(&worktree.slug);
-        let pushed = git_in(
-            &path,
-            &[
-                "push",
-                "--force-with-lease",
-                "origin",
-                worktree.slug.as_str(),
-            ],
-        );
-        match pushed {
-            Ok(_) => Ok(()),
-            Err(refused) if refused.to_string().contains("[rejected]") => {
-                Err(RebaseStopped(format!("{refused:#}")).into())
-            }
-            Err(failed) => Err(failed),
+        let branch = worktree.slug.as_str();
+        git_in(&path, &["push", "--force-with-lease", "origin", branch]).map(|_| ())
+    }
+
+    fn find_remote_branch(&self, worktree: &Worktree) -> anyhow::Result<Option<RemoteBranch>> {
+        let path = self.paths.worktree(&worktree.slug);
+        if !path.exists() {
+            return Ok(None);
         }
+        let reference = format!("refs/heads/{}", worktree.slug);
+        let listed = git_in(&path, &["ls-remote", "origin", &reference])?;
+        let tracking = format!("refs/remotes/origin/{}", worktree.slug);
+        let seen = process::run(
+            "git",
+            &["rev-parse", "--verify", "--quiet", &tracking],
+            &path,
+        )?;
+        Ok(Some(RemoteBranch {
+            head: listed.split_whitespace().next().map(str::to_string),
+            last_seen_head: seen.success.then(|| seen.stdout.trim().to_string()),
+        }))
     }
 }
 
@@ -212,6 +253,16 @@ fn parse_numstat(numstat: &str) -> BranchChanges {
     )
 }
 
+/// Whether a rebase stopped in the worktree at `path` is in progress.
+fn rebase_in_progress(path: &Path) -> anyhow::Result<bool> {
+    ["rebase-merge", "rebase-apply"]
+        .iter()
+        .try_fold(false, |found, state| {
+            let state_dir = git_in(path, &["rev-parse", "--git-path", state])?;
+            Ok(found || path.join(state_dir.trim()).exists())
+        })
+}
+
 fn git_in(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = process::run("git", args, dir)?;
     if !output.success {
@@ -232,11 +283,16 @@ pub struct InMemoryWorktreeRepository {
     branches: std::sync::Mutex<Vec<TaskSlug>>,
     /// Why removing a worktree fails, if it does.
     failing_removal: Option<String>,
-    /// Why rebasing stops, if it does.
-    failing_rebase: Option<String>,
+    /// The files a rebase stops on, if it does.
+    conflicting_files: Option<Vec<String>>,
     /// Why fetching the base fails, if it does.
     failing_fetch: Option<String>,
+    /// What `origin` holds when it refuses a push, if it does.
+    refused_by: Option<RemoteBranch>,
+    /// The rebases stopped and not aborted yet.
+    in_progress: std::sync::Mutex<Vec<TaskSlug>>,
     rebased: std::sync::Mutex<Vec<TaskSlug>>,
+    aborted: std::sync::Mutex<Vec<TaskSlug>>,
     pushed: std::sync::Mutex<Vec<TaskSlug>>,
     /// What each task's branch changes, where seeded.
     changes: std::sync::Mutex<Vec<(TaskSlug, BranchChanges)>>,
@@ -249,9 +305,12 @@ impl InMemoryWorktreeRepository {
             worktrees: std::sync::Mutex::new(vec![]),
             branches: std::sync::Mutex::new(vec![]),
             failing_removal: None,
-            failing_rebase: None,
+            conflicting_files: None,
             failing_fetch: None,
+            refused_by: None,
+            in_progress: std::sync::Mutex::new(vec![]),
             rebased: std::sync::Mutex::new(vec![]),
+            aborted: std::sync::Mutex::new(vec![]),
             pushed: std::sync::Mutex::new(vec![]),
             changes: std::sync::Mutex::new(vec![]),
         }
@@ -263,10 +322,23 @@ impl InMemoryWorktreeRepository {
         self
     }
 
-    /// `rebase` stops with `problem`, as on a conflict.
-    pub fn failing_rebase(self, problem: &str) -> Self {
+    /// `rebase` stops on a conflict in `files` and leaves the rebase in
+    /// progress.
+    pub fn conflicting_rebase(self, files: &[&str]) -> Self {
         Self {
-            failing_rebase: Some(problem.to_string()),
+            conflicting_files: Some(files.iter().map(|file| file.to_string()).collect()),
+            ..self
+        }
+    }
+
+    /// `push` is refused, its lease broken: someone pushed the branch to
+    /// `origin` since the worktree last saw it.
+    pub fn refusing_push(self) -> Self {
+        Self {
+            refused_by: Some(RemoteBranch {
+                head: Some("f00dfeed".repeat(5)),
+                last_seen_head: Some(FAKE_HEAD.to_string()),
+            }),
             ..self
         }
     }
@@ -283,6 +355,11 @@ impl InMemoryWorktreeRepository {
     /// The branches rebased, in order.
     pub fn rebased(&self) -> Vec<TaskSlug> {
         self.rebased.lock().unwrap().clone()
+    }
+
+    /// The branches whose stopped rebase was aborted, in order.
+    pub fn aborted(&self) -> Vec<TaskSlug> {
+        self.aborted.lock().unwrap().clone()
     }
 
     /// The branches pushed, in order.
@@ -403,16 +480,52 @@ impl WorktreeRepository for InMemoryWorktreeRepository {
         if let Some(problem) = &self.failing_fetch {
             bail!("{problem}");
         }
-        if let Some(problem) = &self.failing_rebase {
-            return Err(RebaseStopped(problem.clone()).into());
+        match &self.conflicting_files {
+            Some(_) => self.in_progress.lock().unwrap().push(worktree.slug.clone()),
+            None => self.rebased.lock().unwrap().push(worktree.slug.clone()),
         }
-        self.rebased.lock().unwrap().push(worktree.slug.clone());
+        Ok(())
+    }
+
+    fn find_rebase_in_progress(
+        &self,
+        worktree: &Worktree,
+    ) -> anyhow::Result<Option<RebaseInProgress>> {
+        let in_progress = self.in_progress.lock().unwrap().contains(&worktree.slug);
+        Ok((self.conflicting_files.clone())
+            .filter(|_| in_progress)
+            .map(|conflicting_files| RebaseInProgress { conflicting_files }))
+    }
+
+    fn abort_rebase(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        let mut in_progress = self.in_progress.lock().unwrap();
+        if !in_progress.contains(&worktree.slug) {
+            bail!("could not abort the rebase that stopped: no rebase in progress");
+        }
+        in_progress.retain(|slug| slug != &worktree.slug);
+        self.aborted.lock().unwrap().push(worktree.slug.clone());
         Ok(())
     }
 
     fn push(&self, worktree: &Worktree) -> anyhow::Result<()> {
+        if self.refused_by.is_some() {
+            bail!(
+                "`git push --force-with-lease origin {0}` failed: ! [rejected] {0} -> {0} (stale info)",
+                worktree.slug
+            );
+        }
         self.pushed.lock().unwrap().push(worktree.slug.clone());
         Ok(())
+    }
+
+    fn find_remote_branch(&self, worktree: &Worktree) -> anyhow::Result<Option<RemoteBranch>> {
+        let seen = Some(FAKE_HEAD.to_string());
+        Ok(self.find(worktree)?.map(|_| {
+            (self.refused_by.clone()).unwrap_or(RemoteBranch {
+                head: seen.clone(),
+                last_seen_head: seen,
+            })
+        }))
     }
 
     fn find_changes(&self, worktree: &Worktree) -> anyhow::Result<Option<BranchChanges>> {
@@ -659,12 +772,14 @@ mod tests {
         advance_origin_main(&dir, &[("one.txt", "1\n"), ("two.txt", "2\n")]);
 
         repository.rebase(&worktree()).unwrap();
+        let in_progress = repository.find_rebase_in_progress(&worktree()).unwrap();
         repository.push(&worktree()).unwrap();
 
         let on_top = git_in(&path, &["log", "--format=%s", "origin/main..HEAD"]).unwrap();
         let pushed = git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap();
         assert_eq!(
             (
+                in_progress,
                 on_top,
                 git_in(
                     &path,
@@ -673,29 +788,67 @@ mod tests {
                 .is_ok(),
                 pushed.trim().to_string()
             ),
-            ("change\n".to_string(), true, head_of(&path))
+            (None, "change\n".to_string(), true, head_of(&path))
         );
     }
 
     #[test]
-    fn it_should_abort_a_rebase_that_conflicts() {
+    fn it_should_leave_a_rebase_that_conflicts_in_progress() {
+        let (dir, _origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        task_committed(&repository, &dir, "README.md", "the task's line\n");
+        advance_origin_main(&dir, &[("README.md", "main's line\n")]);
+
+        repository.rebase(&worktree()).unwrap();
+
+        assert_eq!(
+            repository.find_rebase_in_progress(&worktree()).unwrap(),
+            Some(RebaseInProgress {
+                conflicting_files: vec!["README.md".to_string()]
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_abort_a_rebase_in_progress() {
         let (dir, origin) = with_origin();
         let repository = GitWorktreeRepository::new(dir.paths());
         let path = task_committed(&repository, &dir, "README.md", "the task's line\n");
         let before = head_of(&path);
         let pushed_before = git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap();
         advance_origin_main(&dir, &[("README.md", "main's line\n")]);
+        repository.rebase(&worktree()).unwrap();
 
-        let rebased = repository.rebase(&worktree());
+        repository.abort_rebase(&worktree()).unwrap();
 
         assert_eq!(
             (
-                rebased.is_err(),
+                repository.find_rebase_in_progress(&worktree()).unwrap(),
                 head_of(&path),
                 git_in(&path, &["status", "--porcelain"]).unwrap(),
                 git_in(&origin, &["rev-parse", "add-due-dates"]).unwrap()
             ),
-            (true, before, String::new(), pushed_before)
+            (None, before, String::new(), pushed_before)
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_abort_when_no_rebase_is_in_progress() {
+        let (dir, _origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        task_committed(&repository, &dir, "due.txt", "due dates\n");
+
+        assert!(repository.abort_rebase(&worktree()).is_err());
+    }
+
+    #[test]
+    fn it_should_find_no_rebase_in_progress_if_the_worktree_is_missing() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+
+        assert_eq!(
+            repository.find_rebase_in_progress(&worktree()).unwrap(),
+            None
         );
     }
 
@@ -717,30 +870,42 @@ mod tests {
     }
 
     #[test]
-    fn it_should_tell_a_stopped_rebase_from_a_failed_fetch() {
+    fn it_should_fail_to_rebase_if_the_base_cannot_be_fetched() {
         let (dir, origin) = with_origin();
         let repository = GitWorktreeRepository::new(dir.paths());
-        let path = task_committed(&repository, &dir, "README.md", "the task's line\n");
-        advance_origin_main(&dir, &[("README.md", "main's line\n")]);
-        let conflicting = repository.rebase(&worktree());
-        std::fs::write(path.join("draft.txt"), "wip\n").unwrap();
-        let uncommitted = repository.rebase(&worktree());
-        std::fs::remove_file(path.join("draft.txt")).unwrap();
+        task_committed(&repository, &dir, "due.txt", "due dates\n");
         std::fs::remove_dir_all(&origin).unwrap();
-        let unfetched = repository.rebase(&worktree());
 
-        let stopped = |result: anyhow::Result<()>| result.map_err(|e| e.is::<RebaseStopped>());
         assert_eq!(
-            [conflicting, uncommitted, unfetched].map(stopped),
-            [Err(true), Err(true), Err(false)]
+            (
+                repository.rebase(&worktree()).is_err(),
+                repository.find_rebase_in_progress(&worktree()).unwrap()
+            ),
+            (true, None)
         );
     }
 
     #[test]
-    fn it_should_tell_a_push_refused_by_its_lease_from_one_that_failed() {
+    fn it_should_find_a_remote_branch_where_it_was_pushed() {
+        let (dir, _origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+
+        assert_eq!(
+            repository.find_remote_branch(&worktree()).unwrap(),
+            Some(RemoteBranch {
+                head: Some(head_of(&path)),
+                last_seen_head: Some(head_of(&path)),
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_find_a_remote_branch_that_moved_after_a_push_refused_by_its_lease() {
         let (dir, origin) = with_origin();
         let repository = GitWorktreeRepository::new(dir.paths());
         let path = task_committed(&repository, &dir, "due.txt", "due dates\n");
+        let pushed_before = head_of(&path);
         let other = dir.home().join("other");
         let other_path = other.to_string_lossy().into_owned();
         let origin_path = origin.to_string_lossy().into_owned();
@@ -757,11 +922,43 @@ mod tests {
         commit_all(&path);
 
         let pushed = repository.push(&worktree());
-        std::fs::remove_dir_all(&origin).unwrap();
-        let unreachable = repository.push(&worktree());
 
-        let stopped = |result: anyhow::Result<()>| result.map_err(|e| e.is::<RebaseStopped>());
-        assert_eq!([pushed, unreachable].map(stopped), [Err(true), Err(false)]);
+        assert_eq!(
+            (
+                pushed.is_err(),
+                repository.find_remote_branch(&worktree()).unwrap()
+            ),
+            (
+                true,
+                Some(RemoteBranch {
+                    head: Some(head_of(&other)),
+                    last_seen_head: Some(pushed_before),
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_find_a_remote_branch_never_pushed_missing() {
+        let (dir, _origin) = with_origin();
+        let repository = GitWorktreeRepository::new(dir.paths());
+        repository.create(&worktree()).unwrap();
+
+        assert_eq!(
+            repository.find_remote_branch(&worktree()).unwrap(),
+            Some(RemoteBranch {
+                head: None,
+                last_seen_head: None,
+            })
+        );
+    }
+
+    #[test]
+    fn it_should_find_no_remote_branch_if_the_worktree_is_missing() {
+        let dir = repository_dir();
+        let repository = GitWorktreeRepository::new(dir.paths());
+
+        assert_eq!(repository.find_remote_branch(&worktree()).unwrap(), None);
     }
 
     /// A repository whose `origin` is a bare repository next to it, with

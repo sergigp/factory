@@ -6,21 +6,21 @@ use crate::domain::question::question::Question;
 /// What a task stopped for a human waits on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum WaitingOn {
+pub enum HumanWait {
     Questions,
     Findings,
     Other,
 }
 
-impl WaitingOn {
+impl HumanWait {
     /// Open questions first, then findings awaiting a decision.
     pub fn of(questions: &[Question], findings: &[Finding]) -> Self {
         if questions.iter().any(Question::is_open) {
-            WaitingOn::Questions
+            HumanWait::Questions
         } else if findings.iter().any(Finding::awaits_decision) {
-            WaitingOn::Findings
+            HumanWait::Findings
         } else {
-            WaitingOn::Other
+            HumanWait::Other
         }
     }
 }

@@ -95,11 +95,8 @@ impl TaskSlug {
             telling
         };
 
-        Self::new(fitted(&without_leading_number(&chosen))).map_err(|_| {
-            ValidationError(format!(
-                "cannot derive a slug from '{description}'; pass --slug"
-            ))
-        })
+        Self::new(fitted(&without_leading_number(&chosen)))
+            .map_err(|_| ValidationError(format!("cannot derive a slug from '{description}'")))
     }
 
     pub fn as_str(&self) -> &str {
@@ -334,7 +331,7 @@ mod tests {
         assert_eq!(
             TaskSlug::from_description(&description),
             Err(ValidationError(
-                "cannot derive a slug from '123 !!!'; pass --slug".to_string()
+                "cannot derive a slug from '123 !!!'".to_string()
             ))
         );
     }

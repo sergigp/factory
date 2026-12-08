@@ -253,7 +253,7 @@ fn it_should_record_a_sessions_cost_and_time_on_its_task() {
     let agent: AgentScript = Box::new(move |session| {
         moved.advance(chrono::Duration::seconds(300));
         writes_its_log(session);
-        std::fs::write(&session.log, result_line(1.04)).unwrap();
+        std::fs::write(&session.log.path, result_line(1.04)).unwrap();
         AgentExit::Completed
     });
     let api = api_over(
@@ -287,7 +287,7 @@ fn it_should_count_a_revise_session_as_review() {
     let agent: AgentScript = Box::new(move |session| {
         moved.advance(chrono::Duration::seconds(120));
         writes_its_log(session);
-        std::fs::write(&session.log, result_line(0.50)).unwrap();
+        std::fs::write(&session.log.path, result_line(0.50)).unwrap();
         AgentExit::Completed
     });
     let api = api_over(
@@ -321,7 +321,7 @@ fn it_should_record_time_without_cost_if_the_log_has_no_result() {
     let agent: AgentScript = Box::new(move |session| {
         moved.advance(chrono::Duration::seconds(60));
         writes_its_log(session);
-        std::fs::write(&session.log, "{}\n").unwrap();
+        std::fs::write(&session.log.path, "{}\n").unwrap();
         AgentExit::Completed
     });
     let api = api_over(
@@ -354,7 +354,7 @@ fn it_should_record_time_without_cost_if_the_log_cannot_be_read() {
     let moved = clock.clone();
     let agent: AgentScript = Box::new(move |session| {
         moved.advance(chrono::Duration::seconds(60));
-        std::fs::create_dir_all(&session.log).unwrap();
+        std::fs::create_dir_all(&session.log.path).unwrap();
         AgentExit::Completed
     });
     let api = api_over(

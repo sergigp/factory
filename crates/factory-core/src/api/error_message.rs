@@ -6,7 +6,7 @@ use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::project::errors::ProjectError;
 use crate::domain::question::question_id::QuestionId;
 use crate::domain::review_comment::errors::CommentError;
-use crate::domain::task::errors::{AnswerError, TaskError};
+use crate::domain::task::errors::{AnswerError, CANCEL_REMEDY, TaskError};
 use crate::domain::task::next_step::NextStep;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::views::next_step_view::next_step_command;
@@ -21,7 +21,20 @@ pub fn task_error_message(error: &TaskError) -> String {
             format!("{error}, or drop the task with `factory cancel {slug}`")
         }
         TaskError::NotInitialised => format!("{error}; {INIT_HINT}"),
+        TaskError::WorkWouldBeLost {
+            remedy: CANCEL_REMEDY,
+            ..
+        } => format!("{error} or pass --force"),
         other => other.to_string(),
+    }
+}
+
+/// A refused cancel as the problem it leaves the task: the message the
+/// refusal answers with, an infrastructure failure with its causes.
+pub fn refusal_message(error: &TaskError) -> String {
+    match error {
+        TaskError::Infrastructure(cause) => format!("{cause:#}"),
+        other => task_error_message(other),
     }
 }
 
@@ -103,6 +116,10 @@ mod tests {
             TaskError::MissingReason(Outcome::NeedsHuman),
             TaskError::PullRequestNotMerged(slug()),
             TaskError::NotInitialised,
+            TaskError::WorkWouldBeLost {
+                files: 3,
+                remedy: CANCEL_REMEDY,
+            },
             TaskError::NotBlocked,
         ]
         .map(|error| task_error_message(&error));
@@ -115,6 +132,8 @@ mod tests {
                 "the pull request of 'add-due-dates' is not merged; merge it first, or drop the \
                  task with `factory cancel add-due-dates`",
                 "the factory is not initialised in this repository; run `factory init`",
+                "the task's worktree has 3 uncommitted file(s) that would be lost; commit them or \
+                 pass --force",
                 "task is not blocked",
             ]
             .map(String::from)

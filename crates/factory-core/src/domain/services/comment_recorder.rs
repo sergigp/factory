@@ -25,6 +25,7 @@ use crate::infrastructure::repositories::file_question_repository::QuestionRepos
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 /// Whom the replies the factory posts are stored as written by.
 const FACTORY_LOGIN: &str = "factory";
@@ -45,6 +46,7 @@ pub struct CommentRecorder {
     findings: Arc<dyn FindingRepository>,
     pull_requests: Arc<dyn PullRequestRepository>,
     creator: TaskCreator,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -57,6 +59,7 @@ impl CommentRecorder {
         findings: Arc<dyn FindingRepository>,
         pull_requests: Arc<dyn PullRequestRepository>,
         creator: TaskCreator,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -67,6 +70,7 @@ impl CommentRecorder {
             findings,
             pull_requests,
             creator,
+            locks,
             clock,
         }
     }
@@ -75,7 +79,8 @@ impl CommentRecorder {
 pub trait CommentRecorderApi: Send + Sync {
     /// Records what a revise agent did with a comment of the task's pull
     /// request: posts its reply, creates its follow-up task, and stores
-    /// the outcome.
+    /// the outcome. Holds the creation lock, then the task's, in the order
+    /// adding a task takes them, since a follow-up outcome creates a task.
     fn record(
         &self,
         slug: &TaskSlug,
@@ -89,6 +94,8 @@ impl CommentRecorderApi for CommentRecorder {
         slug: &TaskSlug,
         draft: CommentOutcomeDraft,
     ) -> Result<ReviewComment, CommentError> {
+        let _creation = self.locks.acquire_creation()?;
+        let _lock = self.locks.acquire(slug)?;
         let task = self.find_revising_task(slug)?;
         let now = self.clock.now();
         self.ensure_valid_draft(slug, &draft)?;

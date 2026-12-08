@@ -571,7 +571,7 @@ fn it_should_post_no_reply_if_the_follow_up_cannot_be_named_after_the_note() {
         (
             Err(ApiError::new(
                 ErrorCode::InvalidInput,
-                "cannot derive a slug from '123 !!!'; pass --slug"
+                "cannot derive a slug from '123 !!!'"
             )),
             vec![],
             vec![revising],

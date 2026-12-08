@@ -5,7 +5,7 @@ use super::error::CliError;
 use super::scheduler;
 use factory_core::api::query::Query;
 use factory_core::domain::shared::error_code::ErrorCode;
-use factory_core::domain::task::waiting_for::WaitingFor;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::TaskView;
 
@@ -35,8 +35,8 @@ pub fn follow(
     for event in events {
         let _ = writeln!(progress, "{task}: {}", event?.kind);
         let now: TaskView = client.query(Query::Status { task: task.clone() })?;
-        if ![WaitingFor::Agent, WaitingFor::PullRequest]
-            .map(WaitingFor::as_str)
+        if ![NextMover::Agent, NextMover::PullRequest]
+            .map(NextMover::as_str)
             .contains(&now.waits_on.as_str())
             || !now.agent_running
         {
@@ -60,17 +60,18 @@ mod tests {
     use crate::cli::server_address::{AddressSource, ServerAddress};
     use crate::cli::test_support::{
         SLUG, api_reviewing, api_with_agents, asks_a_human, client_of, clock, now,
-        ready_for_agents, reported_risk, serve, slug, some_review, task_in, task_repository,
+        ready_for_agents, reported_risk, serve, slug, some_activity, task_in, task_repository,
         waiting_on_an_agent,
     };
     use crate::cli::transport::SchedulerRequest;
     use factory_core::api::project_selector::ProjectSelector;
     use factory_core::domain::agent::agent_exit::AgentExit;
-    use factory_core::domain::pull_request::checks_state::ChecksState;
+    use factory_core::domain::pull_request::account::Account;
+    use factory_core::domain::pull_request::check_result::CheckResult;
+    use factory_core::domain::pull_request::posted_comment::PostedComment;
     use factory_core::domain::pull_request::pull_request::PullRequest;
-    use factory_core::domain::pull_request::pull_request_review::PullRequestReview;
+    use factory_core::domain::pull_request::pull_request_activity::PullRequestActivity;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
-    use factory_core::domain::review_comment::comment_author::CommentAuthor;
     use factory_core::domain::review_comment::comment_id::CommentId;
     use factory_core::domain::review_comment::comment_outcome::CommentOutcome;
     use factory_core::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
@@ -96,7 +97,7 @@ mod tests {
     use factory_core::infrastructure::repositories::git_worktree_repository::FAKE_HEAD;
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
-    use factory_core::test_support::outcome_reporter;
+    use factory_core::test_support::{check_run, outcome_reporter};
     use factory_server::server::RunningServer;
 
     const LONG: Duration = Duration::from_secs(10);
@@ -178,10 +179,10 @@ mod tests {
         ready_for_agents(&dir);
         let tasks = task_repository(&dir, &[reviewing()]);
         let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
-        let reviews = Arc::new(FakePullRequestRepository::with_review(
+        let reviews = Arc::new(FakePullRequestRepository::with_activity(
             &slug(),
-            PullRequestReview {
-                checks: ChecksState::Pending,
+            PullRequestActivity {
+                checks: vec![check_run("test", CheckResult::Pending)],
                 ..pull_request(PullRequestState::Open, vec![])
             },
         ));
@@ -206,7 +207,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         ready_for_agents(&dir);
         let tasks = task_repository(&dir, &[reviewing()]);
-        let reviews = Arc::new(FakePullRequestRepository::with_review(
+        let reviews = Arc::new(FakePullRequestRepository::with_activity(
             &slug(),
             pull_request(PullRequestState::Open, vec![comment("r12")]),
         ));
@@ -232,7 +233,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         ready_for_agents(&dir);
         let tasks = task_repository(&dir, &[reviewing()]);
-        let reviews = Arc::new(FakePullRequestRepository::with_review(
+        let reviews = Arc::new(FakePullRequestRepository::with_activity(
             &slug(),
             pull_request(PullRequestState::Open, vec![comment("r12")]),
         ));
@@ -357,23 +358,23 @@ mod tests {
     }
 
     /// Its pull request at the worktree's head, with these comments.
-    fn pull_request(state: PullRequestState, comments: Vec<ReviewComment>) -> PullRequestReview {
-        let review = some_review();
-        PullRequestReview {
+    fn pull_request(state: PullRequestState, comments: Vec<PostedComment>) -> PullRequestActivity {
+        let activity = some_activity();
+        PullRequestActivity {
             pull_request: PullRequest {
                 state,
                 head: FAKE_HEAD.to_string(),
-                ..review.pull_request
+                ..activity.pull_request
             },
             comments,
-            ..review
+            ..activity
         }
     }
 
-    fn comment(id: &str) -> ReviewComment {
-        ReviewComment {
+    fn comment(id: &str) -> PostedComment {
+        PostedComment {
             id: CommentId::new(id).unwrap(),
-            author: CommentAuthor {
+            author: Account {
                 login: "alice".to_string(),
                 bot: false,
             },
@@ -381,9 +382,6 @@ mod tests {
             line: None,
             body: "rename this".to_string(),
             created_at: now(),
-            from_factory: false,
-            round: None,
-            outcome: None,
         }
     }
 
@@ -420,7 +418,7 @@ mod tests {
                     Some(reported_risk(Complexity::Low).risk),
                 )
                 .unwrap();
-            reviews.change_review(
+            reviews.change_activity(
                 &session.slug,
                 pull_request(PullRequestState::Merged, vec![]),
             );

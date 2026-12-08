@@ -1,6 +1,8 @@
 use crate::api::command::Command;
+use crate::api::error::ApiError;
 use crate::api::reply::Reply;
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_usage::TaskUsage;
@@ -30,6 +32,28 @@ fn it_should_add_a_task() {
         Ok(Reply::Task(TaskView::from(numbered(some_task(), 1))))
     );
     assert_eq!(tasks.list().unwrap(), vec![numbered(some_task(), 1)]);
+}
+
+#[test]
+fn it_should_ask_for_a_slug_if_none_can_be_derived() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "123 !!!".to_string(),
+        slug: None,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::InvalidInput,
+            "cannot derive a slug from '123 !!!'; pass --slug"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![]);
 }
 
 #[test]

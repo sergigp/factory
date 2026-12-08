@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::MutexGuard;
 
 use chrono::{DateTime, Utc};
 use factory_core::domain::agent::claude_usage::ClaudeUsage;
+use factory_core::domain::task_log::session_log_location::SessionLogLocation;
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::scheduler_view::RunningTaskView;
 
@@ -20,7 +20,7 @@ pub(super) struct Run {
     /// Allowed to start an agent, which it has not said it started yet.
     pub(super) starting: bool,
     /// The log of the agent's session at work, while there is one.
-    pub(super) log: Option<PathBuf>,
+    pub(super) log: Option<SessionLogLocation>,
     /// Its task is being cancelled: it starts no further agent and its
     /// failure is no problem.
     pub(super) halted: bool,
@@ -87,11 +87,7 @@ impl From<&Run> for RunningTaskView {
         Self {
             project: run.key.project.clone(),
             task: run.key.task.clone(),
-            log: run
-                .log
-                .as_ref()
-                .and_then(|log| log.file_name())
-                .map(|name| name.to_string_lossy().into_owned()),
+            log: run.log.as_ref().map(|log| log.name.clone()),
         }
     }
 }

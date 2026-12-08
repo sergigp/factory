@@ -61,7 +61,7 @@ pub struct TaskView {
     /// its plans go. Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    /// Who makes the next move: a `WaitingFor` on the wire (human, agent,
+    /// Who makes the next move: a `NextMover` on the wire (human, agent,
     /// pull-request or nobody).
     pub waits_on: String,
     /// Whether an agent is working on the task right now. Only `factory
@@ -163,7 +163,7 @@ impl From<Task> for TaskView {
                 .iter()
                 .map(|reason| reason.as_str().to_string())
                 .collect(),
-            waiting_for: task.waiting_for.map(|wait| wait.as_str().to_string()),
+            waiting_for: task.review_wait.map(|wait| wait.as_str().to_string()),
             comments_waiting: 0,
             follow_up_of: task.follow_up_of.as_ref().map(ToString::to_string),
             pull_request_status: task
@@ -183,7 +183,7 @@ impl From<Task> for TaskView {
             playbook: None,
             playbook_problem: None,
             plan: None,
-            waits_on: task.waits_on().to_string(),
+            waits_on: task.next_mover().to_string(),
             agent_running: false,
             agent_started_at: None,
             phase_clock: task.phase_clock().map(PhaseClockView::from),

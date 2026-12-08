@@ -158,7 +158,7 @@ mod tests {
     use crate::domain::task::phase::Phase;
     use crate::domain::task::route::Route;
     use crate::domain::task::route_basis::RouteBasis;
-    use crate::test_support::{now, some_review, task_in};
+    use crate::test_support::{now, some_activity, task_in};
 
     #[test]
     fn it_should_order_revise_reasons_rebase_ci_comments() {
@@ -415,5 +415,10 @@ mod tests {
             round: None,
             outcome: None,
         }
+    }
+
+    /// What a watch reads of `some_activity`.
+    fn some_review() -> PullRequestReview {
+        PullRequestReview::of(some_activity(), &[])
     }
 }

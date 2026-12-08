@@ -32,7 +32,9 @@ impl Scheduler {
             .moved
             .wait_timeout_while(self.state(), STARTING_GRACE, starting)
             .unwrap_or_else(|held| held.into_inner());
-        let log = state.run(key).and_then(|run| run.log.clone());
+        let log = state
+            .run(key)
+            .and_then(|run| run.log.as_ref().map(|log| log.path.clone()));
         drop(state);
         log.inspect(|log| self.inner.agents.stop_session(log))
     }

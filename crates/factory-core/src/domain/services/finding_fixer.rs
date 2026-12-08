@@ -7,17 +7,24 @@ use crate::domain::finding::finding_id::FindingId;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct FindingFixer {
     finder: TaskFinder,
     findings: Arc<dyn FindingRepository>,
+    locks: Arc<dyn TaskLockRepository>,
 }
 
 impl FindingFixer {
-    pub fn new(tasks: Arc<dyn TaskRepository>, findings: Arc<dyn FindingRepository>) -> Self {
+    pub fn new(
+        tasks: Arc<dyn TaskRepository>,
+        findings: Arc<dyn FindingRepository>,
+        locks: Arc<dyn TaskLockRepository>,
+    ) -> Self {
         Self {
             finder: TaskFinder::new(tasks),
             findings,
+            locks,
         }
     }
 }
@@ -32,6 +39,7 @@ pub trait FindingFixerApi: Send + Sync {
 
 impl FindingFixerApi for FindingFixer {
     fn mark_fixed(&self, slug: &TaskSlug, ids: &[FindingId]) -> Result<Vec<Finding>, FindingError> {
+        let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
         Finding::ensure_phase(task.phase)?;
         let findings = self.findings.list(slug)?;
