@@ -5,7 +5,17 @@
 //! arrived. The baseline only shrinks: a unit of it that follows the rule now
 //! fails the check until it is removed.
 
+mod json_file_helper;
 mod source;
+
+#[test]
+fn it_should_follow_json_file_helper() {
+    let violations = source::workspace()
+        .iter()
+        .flat_map(json_file_helper::violations)
+        .collect();
+    source::assert_follows(json_file_helper::RULE, violations);
+}
 
 #[test]
 fn it_should_walk_every_crate_and_know_its_test_files() {

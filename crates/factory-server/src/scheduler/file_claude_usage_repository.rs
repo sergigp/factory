@@ -1,8 +1,7 @@
-use std::fs;
 use std::path::PathBuf;
 
-use anyhow::Context;
 use factory_core::domain::agent::claude_usage::ClaudeUsage;
+use factory_core::infrastructure::shared::json_file;
 
 /// The file the usage is kept in, in the factory's home.
 const FILE: &str = "claude-usage.json";
@@ -31,30 +30,13 @@ impl FileClaudeUsageRepository {
 
 impl ClaudeUsageRepository for FileClaudeUsageRepository {
     fn find(&self) -> anyhow::Result<Option<ClaudeUsage>> {
-        let file = self.file();
-        if !file.exists() {
-            return Ok(None);
-        }
-        let text = fs::read_to_string(&file)
-            .with_context(|| format!("could not read {}", file.display()))?;
-        serde_json::from_str(&text)
-            .map(Some)
-            .with_context(|| format!("could not read {}", file.display()))
+        json_file::read(&self.file())
     }
 
     /// Written whole to a file beside it and moved over, so a reader never
     /// finds half of it.
     fn save(&self, usage: &ClaudeUsage) -> anyhow::Result<()> {
-        let file = self.file();
-        fs::create_dir_all(&self.home)
-            .with_context(|| format!("could not create {}", self.home.display()))?;
-        let draft = file.with_extension("json.tmp");
-        fs::write(
-            &draft,
-            format!("{}\n", serde_json::to_string_pretty(usage)?),
-        )
-        .with_context(|| format!("could not write {}", draft.display()))?;
-        fs::rename(&draft, &file).with_context(|| format!("could not write {}", file.display()))
+        json_file::write_atomically(&self.file(), usage, "the Claude usage")
     }
 }
 
@@ -63,6 +45,8 @@ mod tests {
     use chrono::{DateTime, Utc};
     use factory_core::domain::agent::usage_window::UsageWindow;
     use factory_core::domain::agent::window_status::WindowStatus;
+
+    use std::fs;
 
     use super::*;
 
@@ -113,7 +97,7 @@ mod tests {
         assert_eq!(
             found.map_err(|error| error.to_string()),
             Err(format!(
-                "could not read {}",
+                "could not parse {}",
                 home.path().join(FILE).display()
             ))
         );

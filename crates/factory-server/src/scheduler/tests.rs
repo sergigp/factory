@@ -1888,7 +1888,7 @@ fn it_should_stop_waiting_for_the_usage_limit_on_resume() {
     assert_eq!(started(&agents), vec![SLUG]);
     assert_eq!(
         std::fs::read_to_string(dir.home().join("scheduler.json")).unwrap(),
-        "{\n  \"paused\": false,\n  \"paused_projects\": []\n}\n"
+        "{\n  \"paused\": false,\n  \"paused_projects\": []\n}"
     );
 }
 
@@ -2205,7 +2205,7 @@ fn it_should_forget_the_place_of_a_task_that_no_longer_waits_on_an_agent() {
         std::fs::read_to_string(dir.home().join("scheduler.json")).unwrap(),
         "{\n  \"paused\": false,\n  \"paused_projects\": [],\n  \"queue_order\": [\n    \
          {\n      \"project\": \"repository\",\n      \"task\": \"a-first\"\n    },\n    \
-         {\n      \"project\": \"repository\",\n      \"task\": \"b-second\"\n    }\n  ]\n}\n"
+         {\n      \"project\": \"repository\",\n      \"task\": \"b-second\"\n    }\n  ]\n}"
     );
 }
 
