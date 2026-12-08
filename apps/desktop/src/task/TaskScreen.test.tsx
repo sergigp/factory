@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal, type AgentSession, type Comment, type ProjectBoard } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, startNewFake, theFake } from "../test-support/fake-board";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
@@ -389,6 +389,7 @@ it("should bring back the request of a backlog task after all activity", async (
 });
 
 it("should start the agent of an idle task", async () => {
+  theFake().setScheduler(EMPTY_QUEUE);
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
   await openTask(user, "Retry a failed download three times before giving up.");
@@ -400,6 +401,7 @@ it("should start the agent of an idle task", async () => {
 
 it("should say the project is not ready", async () => {
   theFake().setReadiness("yarrtube", WITHOUT_PLAYBOOKS);
+  theFake().setScheduler(EMPTY_QUEUE);
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
 
@@ -678,7 +680,7 @@ it("should list the activity by day", async () => {
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  theFake().reset();
+  startNewFake();
   await theFake().build("todo-cli", "add-due-dates");
   const user = await renderApp();
   await openTask(user, DUE_DATES);
@@ -813,6 +815,9 @@ it("should go back to the board", () => {
   expect(asked.routes).toEqual([{ name: "board" }]);
 });
 
+/** A scheduler with nothing queued: yarrtube's idle task shows in its Needs
+ * you, not in the queue. */
+const EMPTY_QUEUE = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: null };
 const CODE_KEPT = "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.";
 
 /** An inline comment done, a bot's comment made a follow-up, and one waiting. */

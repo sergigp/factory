@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { Refusal, type Archive, type ArchiveStats, type ArchivedTask } from "../api/factory";
-import { theFake } from "../test-support/fake-board";
+import { startNewFake, theFake } from "../test-support/fake-board";
 import { renderApp, titled } from "../test-support/render-app";
 
 afterEach(() => {
@@ -312,10 +312,10 @@ it("should say the archive could not be read", async () => {
   expect(screen.getByRole("region", { name: "How it works" })).toBeInTheDocument();
 });
 
-/** Wednesday 9 December 2026, noon, before the fake's sample data is made. */
+/** Wednesday 9 December 2026, noon, then a new fake on the sample board as it stands then. */
 function onWednesday(): void {
   vi.useFakeTimers({ now: new Date(2026, 11, 9, 12, 0), toFake: ["Date"] });
-  theFake().reset();
+  startNewFake();
 }
 
 /** Noon of a local day; `month` is 0-based. */

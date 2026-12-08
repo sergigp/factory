@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { needOf, type Need } from "../board/task-text";
-import { createFakeFactory } from "./fake-factory";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
+import { aTask } from "../test-support/task-builder";
+import { createFakeFactory, type FakeFactoryOptions } from "./fake-factory";
 import { Refusal, type Factory, type Task } from "./factory";
+import { seedProjects } from "./fake-seed";
 
 const NOW = new Date("2026-12-01T12:00:00.000Z");
 const A_PHASE = 6200;
@@ -14,8 +19,130 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("should hold only the board it is given", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock: fakeClock(NOW) });
+
+  const board = await settled(factory.board());
+
+  expect(board).toEqual([
+    {
+      name: "todo-cli",
+      repository: "~/dev/personal/todo-cli",
+      readiness: { ready: true, missing: [] },
+      tasks: [{ ...aTask({ slug: "pin-todos" }), plan_gap: null, current_log: null, archived: false, cost_usd: 0 }],
+      error: null,
+    },
+  ]);
+});
+
+it("should answer the readiness, comments and scheduler it is given", async () => {
+  const notReady = { ready: false, missing: ["no playbook declared for planning"] };
+  const said = [{ id: "C1", kind: "conversation" as const, author: "alex", bot: false, body: "Looks good.", created_at: NOW.toISOString() }];
+  const scheduler = { max_agents: 1, running: [], queue: [], usage_limit_resets_at: null };
+  const factory = createFakeFactory({
+    projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })], { readiness: notReady, comments: { "pin-todos": said } })],
+    clock: fakeClock(NOW),
+    scheduler,
+  });
+
+  const answers = await settled(Promise.all([factory.board(), factory.comments("todo-cli", "pin-todos"), factory.scheduler()]));
+
+  expect([answers[0][0]?.readiness, answers[1], answers[2]]).toEqual([notReady, said, scheduler]);
+});
+
+it("should fail a verb it is told to fail until it is allowed", async () => {
+  const refusal = new Refusal("project 'todo-cli' is paused");
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock: fakeClock(NOW), failing: { plan: refusal } });
+
+  const refused = await failure(factory.plan("todo-cli", "pin-todos"));
+  factory.allow("plan");
+  await settled(factory.plan("todo-cli", "pin-todos"));
+
+  expect([refused, (await find(factory, "pin-todos", "todo-cli")).phase]).toEqual([refusal, "planning"]);
+});
+
+it("should log the writes it is asked for, in order, refused or not", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock: fakeClock(NOW), failing: { edit: new Refusal("locked") } });
+
+  await settled(factory.board());
+  await failure(factory.edit("todo-cli", "pin-todos", "Pin it"));
+  await settled(factory.add("todo-cli", "Unpin a todo", null));
+  await settled(factory.plan("todo-cli", "pin-todos"));
+
+  expect(factory.calls()).toEqual([
+    { verb: "edit", args: ["todo-cli", "pin-todos", "Pin it"] },
+    { verb: "add", args: ["todo-cli", "Unpin a todo", null] },
+    { verb: "plan", args: ["todo-cli", "pin-todos"] },
+  ]);
+});
+
+it("should log the reads of the verbs asked for", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock: fakeClock(NOW) });
+
+  await settled(factory.board());
+  await settled(factory.archive("todo-cli", { sort: "cost" }));
+  await settled(factory.plan("todo-cli", "pin-todos"));
+  await settled(factory.board());
+
+  expect(factory.calls("board", "archive")).toEqual([
+    { verb: "board", args: [] },
+    { verb: "archive", args: ["todo-cli", { sort: "cost" }] },
+    { verb: "board", args: [] },
+  ]);
+});
+
+it("should hold the answers of a verb until they are released", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock: fakeClock(NOW) });
+  const answered: string[] = [];
+  factory.hold("plan");
+
+  const planned = factory.plan("todo-cli", "pin-todos").then(() => answered.push("plan"));
+  await settled(factory.board());
+  const before = [...answered];
+  factory.release("plan");
+  await settled(planned);
+
+  expect([before, answered, (await find(factory, "pin-todos", "todo-cli")).phase]).toEqual([[], ["plan"], "planning"]);
+});
+
+it("should date what happens by its clock", async () => {
+  const clock = fakeClock(NOW);
+  const factory = createFakeFactory({ projects: [aFakeProject()], clock });
+
+  const added = await settled(factory.add("todo-cli", "Pin a todo", null));
+  clock.set(new Date("2026-12-01T13:00:00.000Z"));
+  await settled(factory.edit("todo-cli", "pin-todo", "Pin a todo to the top"));
+
+  expect([added.updated_at, (await find(factory, "pin-todo", "todo-cli")).updated_at]).toEqual(["2026-12-01T12:00:00.000Z", "2026-12-01T13:00:00.000Z"]);
+});
+
+it("should leave an agent at work until told to finish it, without an agent delay", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock: fakeClock(NOW) });
+  const seen: string[] = [];
+  const look = async () => seen.push(summary(await find(factory, "pin-todos", "todo-cli")));
+
+  await settled(factory.plan("todo-cli", "pin-todos"));
+  await vi.advanceTimersByTimeAsync(60_000);
+  await look();
+  factory.finishAgent("todo-cli", "pin-todos");
+  await look();
+
+  expect(seen).toEqual(["planning agent", "planning blocked questions=2"]);
+});
+
+it("should close a task once told its pull request is merged, without a merge delay", async () => {
+  const review = aFakeTask({ slug: "pin-todos", phase: "review", pull_request_url: "https://github.com/o/r/pull/1" });
+  const factory = createFakeFactory({ projects: [aFakeProject([review])], clock: fakeClock(NOW) });
+
+  const refused = await failure(factory.close("todo-cli", "pin-todos"));
+  factory.mergePullRequest("todo-cli", "pin-todos");
+  await settled(factory.close("todo-cli", "pin-todos"));
+
+  expect([refused.code, (await settled(factory.task("todo-cli", "pin-todos"))).task.phase]).toEqual(["pull-request-not-merged", "closed"]);
+});
+
 it("should take a new task to an open pull request, stopping for the human on the way", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
   const seen: string[] = [];
   const look = async () => seen.push(summary(await find(factory, "add-tags")));
 
@@ -44,7 +171,7 @@ it("should take a new task to an open pull request, stopping for the human on th
 });
 
 it("should fail to close if the pull request is not merged", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const refused = await failure(factory.close("todo-cli", "sort-by-created-date"));
 
@@ -57,7 +184,7 @@ it("should fail to close if the pull request is not merged", async () => {
 });
 
 it("should fail to cancel if uncommitted work would be lost", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const refused = await failure(factory.cancel("todo-cli", "shell-completions", false));
 
@@ -68,7 +195,7 @@ it("should fail to cancel if uncommitted work would be lost", async () => {
 });
 
 it("should cancel and discard the work if told to", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   await settled(factory.cancel("todo-cli", "shell-completions", true));
 
@@ -76,7 +203,7 @@ it("should cancel and discard the work if told to", async () => {
 });
 
 it("should keep a task blocked while a finding still waits for a decision", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix" }, comment: "" }));
 
@@ -84,7 +211,7 @@ it("should keep a task blocked while a finding still waits for a decision", asyn
 });
 
 it("should send a task back to planning if a finding says the plan must change", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" }));
 
@@ -92,7 +219,7 @@ it("should send a task back to planning if a finding says the plan must change",
 });
 
 it("should fail to add if the name is taken", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const refused = await failure(factory.add("todo-cli", "Anything", "add-due-dates"));
 
@@ -100,7 +227,7 @@ it("should fail to add if the name is taken", async () => {
 });
 
 it("should follow a fake log line by line, then end", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
   const heard: string[] = [];
   factory.followLog("todo-cli", "shell-completions", "20261201T115800Z-building.jsonl", {
     line: (text) => heard.push((JSON.parse(text) as { type: string }).type),
@@ -108,7 +235,7 @@ it("should follow a fake log line by line, then end", async () => {
     fail: (message) => heard.push(`fail ${message}`),
   });
 
-  await vi.advanceTimersByTimeAsync(150);
+  await vi.advanceTimersByTimeAsync(0);
   expect(heard).toEqual(["system"]);
 
   await vi.advanceTimersByTimeAsync(1000);
@@ -116,7 +243,7 @@ it("should follow a fake log line by line, then end", async () => {
 });
 
 it("should follow only the last lines of a fake log if told a tail", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
   const heard: string[] = [];
   factory.followLog(
     "todo-cli",
@@ -136,7 +263,7 @@ it("should follow only the last lines of a fake log if told a tail", async () =>
 });
 
 it("should give a running fake task its current log", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
   const log = async () => (await find(factory, "archive-done-todos", "todo-cli")).current_log;
 
   const before = await log();
@@ -150,7 +277,7 @@ it("should give a running fake task its current log", async () => {
 });
 
 it("should list the fake activity of a project newest first", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const all = await settled(factory.activity("todo-cli"));
   const newest = all[0]!.entry.at;
@@ -166,7 +293,7 @@ it("should list the fake activity of a project newest first", async () => {
 });
 
 it("should end a followed log when its fake session finishes", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
   const heard: string[] = [];
   factory.followLog("todo-cli", "export-list-as-json", "logs/20261201T114600-building.jsonl", {
     line: () => heard.push("line"),
@@ -183,7 +310,7 @@ it("should end a followed log when its fake session finishes", async () => {
 });
 
 it("should give a building task its progress from its task list", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const progress = await Promise.all(
     ["export-list-as-json", "priority-levels", "archive-done-todos"].map(async (slug) => (await find(factory, slug, "todo-cli")).plan_progress),
@@ -193,7 +320,7 @@ it("should give a building task its progress from its task list", async () => {
 });
 
 it("should move a task in the queue", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
   factory.setScheduler({
     max_agents: 2, running: [],
     queue: ["a-first", "b-second", "c-third"].map((task) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null })),
@@ -206,7 +333,7 @@ it("should move a task in the queue", async () => {
 });
 
 it("should fail to move a task that is not in the queue", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const refused = await failure(factory.moveInQueue("todo-cli", "shell-completions", 0));
 
@@ -214,7 +341,7 @@ it("should fail to move a task that is not in the queue", async () => {
 });
 
 it("should leave archived fake tasks out of the board", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const board = await settled(factory.board());
 
@@ -223,7 +350,7 @@ it("should leave archived fake tasks out of the board", async () => {
 });
 
 it("should list the fake archive newest first with counts", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const archive = await settled(factory.archive("todo-cli"));
 
@@ -254,7 +381,7 @@ it("should list the fake archive newest first with counts", async () => {
 });
 
 it("should sort the fake archive by cost and agent time", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const expensive = await settled(factory.archive("todo-cli", { sort: "cost" }));
   const longest = await settled(factory.archive("todo-cli", { sort: "longest", limit: 4 }));
@@ -280,7 +407,7 @@ it("should sort the fake archive by cost and agent time", async () => {
 });
 
 it("should answer the fake archive stats", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const stats = await settled(factory.archiveStats("todo-cli"));
 
@@ -294,7 +421,7 @@ it("should answer the fake archive stats", async () => {
 });
 
 it("should search, filter and page the fake archive", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const found = await settled(factory.archive("todo-cli", { search: " SYNC " }));
   const cancelled = await settled(factory.archive("todo-cli", { outcome: "cancelled", limit: 2 }));
@@ -309,7 +436,7 @@ it("should search, filter and page the fake archive", async () => {
 });
 
 it("should mark an archived fake task in its view", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const [archived, today] = await Promise.all([settled(factory.task("todo-cli", "remote-sync")), settled(factory.task("todo-cli", "pin-todos"))]);
 
@@ -317,7 +444,7 @@ it("should mark an archived fake task in its view", async () => {
 });
 
 it("should remove an image of a fake backlog task", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   await settled(factory.detach("todo-cli", "share-a-list", "01-sketch.png"));
   const detail = await settled(factory.task("todo-cli", "share-a-list"));
@@ -326,7 +453,7 @@ it("should remove an image of a fake backlog task", async () => {
 });
 
 it("should refuse to remove an image of a fake task past the backlog", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const refused = factory.detach("todo-cli", "add-due-dates", "01-sketch.png").then(
     () => "removed",
@@ -338,7 +465,7 @@ it("should refuse to remove an image of a fake task past the backlog", async () 
 });
 
 it("should seed a task in each state of the task screen", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const [project] = await settled(factory.board());
   const needs = new Set(project!.tasks.map((task) => needOf(task, { ready: true, missing: [] })));
@@ -347,7 +474,7 @@ it("should seed a task in each state of the task screen", async () => {
 });
 
 it("should say a review waiting for approval waits on the human", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const review = await find(factory, "todo-templates", "todo-cli");
 
@@ -355,12 +482,18 @@ it("should say a review waiting for approval waits on the human", async () => {
 });
 
 it("should say a task in review or merging waits on its pull request", async () => {
-  const factory = createFakeFactory(() => NOW);
+  const factory = createFakeFactory(onTheSampleBoard());
 
   const [watched, merging] = [await find(factory, "sort-by-created-date", "todo-cli"), await find(factory, "todo-stats", "todo-cli")];
 
   expect([watched.phase, watched.waits_on, merging.phase, merging.waits_on]).toEqual(["review", "pull-request", "merging", "pull-request"]);
 });
+
+/** The sample board demo mode shows, as it stands at `NOW`, with agents
+ * that finish a phase in 6 seconds and logs sent a line every 40 ms. */
+function onTheSampleBoard(): FakeFactoryOptions {
+  return { projects: seedProjects(NOW), clock: fakeClock(NOW), delays: { line: 40, agent: 6000 } };
+}
 
 async function settled<T>(work: Promise<T>): Promise<T> {
   await vi.advanceTimersByTimeAsync(200);

@@ -1,13 +1,9 @@
 import type { Comment, Finding, HistoryEntry, Phase, PlanFile, Question, Task } from "./factory";
+import type { FakeProject } from "./fake-project";
 import { settle, type FakeTask } from "./fake-task";
 
-export interface FakeProject {
-  name: string;
-  repository: string;
-  tasks: FakeTask[];
-}
-
-/** The sample factory the app shows until it talks to the real one. */
+/** The sample factory the app shows until it talks to the real one, as it
+ * stands at `now`: demo mode runs on it, and tests that want a full board. */
 export function seedProjects(now: Date): FakeProject[] {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
   const days = (count: number) => ago(count * 24 * 60);
@@ -384,25 +380,21 @@ export function seedProjects(now: Date): FakeProject[] {
   /** The tasks numbered 1, 2, 3… in the order given, as a project's server numbers them. */
   const numbered = (tasks: FakeTask[]): FakeTask[] => tasks.map((fake, index) => ({ ...fake, task: { ...fake.task, number: index + 1 } }));
   return [
-    { name: "todo-cli", repository: "~/dev/personal/todo-cli", tasks: numbered(todoCli) },
+    { name: "todo-cli", repository: "~/dev/personal/todo-cli", tasks: numbered(todoCli), comments: sampleComments() },
     { name: "yarrtube", repository: "~/dev/personal/yarrtube", tasks: numbered(yarrtube) },
     { name: "dotfiles", repository: "~/dotfiles", tasks: [] },
   ];
 }
 
-/** The review comments of the sample's pull requests. */
-export function seedComments(): { project: string; slug: string; said: readonly Comment[] }[] {
+/** The review comments of the sample's pull requests, by task slug. */
+function sampleComments(): Record<string, readonly Comment[]> {
   const at = new Date(0).toISOString();
-  return [
-    {
-      project: "todo-cli",
-      slug: "tag-todos",
-      said: [
-        { id: "C1", kind: "inline", author: "alex", bot: false, path: "src/cli/list.rs", line: 12, body: "Should the tag filter ignore case?", created_at: at },
-        { id: "C2", kind: "conversation", author: "ci-bot", bot: true, body: "The job `ci green` failed.", created_at: at },
-      ],
-    },
-  ];
+  return {
+    "tag-todos": [
+      { id: "C1", kind: "inline", author: "alex", bot: false, path: "src/cli/list.rs", line: 12, body: "Should the tag filter ignore case?", created_at: at },
+      { id: "C2", kind: "conversation", author: "ci-bot", bot: true, body: "The job `ci green` failed.", created_at: at },
+    ],
+  };
 }
 
 /** A one-pixel PNG, the bytes of the sample's images. */

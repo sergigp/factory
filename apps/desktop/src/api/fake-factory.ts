@@ -1,33 +1,67 @@
 import { planFileName, taskListProgress } from "../task/plan-files";
-import { type Attachment, type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task } from "./factory";
-import { seedComments, seedProjects, type FakeProject } from "./fake-seed";
+import type { Clock } from "./clock";
+import { type Attachment, type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task, type TaskDetail } from "./factory";
+import { WRITES, type FactoryCall, type Verb } from "./factory-call";
+import type { FakeProject } from "./fake-project";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
 
-/** How long a fake agent takes over one phase. */
-const AGENT_MS = 6000;
-/** How long the fake factory takes to answer, so loading states are seen. */
-const ANSWER_MS = 150;
-const CHECKS_MS = 1500;
 /** How many agents the fake's scheduler starts at once. */
 const MAX_AGENTS = 2;
-/** How long the fake takes between two lines of a log it sends. */
-const LINE_MS = 40;
-/** How long until somebody merges a pull request opened in this session.
- * Closing the task before that is refused, as the real factory does. */
-const MERGE_MS = 15_000;
 
-/** What the app can ask of a factory, but hearing what changed. */
-export type Verb = Exclude<keyof Factory, "onChange">;
+/** How long the fake takes over what it does, in milliseconds. */
+export interface FakeDelays {
+  /** To answer a call, so loading states are seen. */
+  answer: number;
+  /** To run the checks of a gate. */
+  checks: number;
+  /** Between two lines of a log it sends. */
+  line: number;
+  /** For an agent to finish one phase; undefined: agents end only when
+   * `finishAgent` says so. */
+  agent: number | undefined;
+  /** Until somebody merges a pull request a task opened; undefined: only
+   * when `mergePullRequest` says so. Closing the task before that is
+   * refused, as the real factory does. */
+  merge: number | undefined;
+}
 
-/** The fake, with what only the tests need: a server that refuses, and the
- * sample board again. */
+/** What the fake starts with. */
+export interface FakeFactoryOptions {
+  /** The board: nothing else is on it. */
+  projects: readonly FakeProject[];
+  clock: Clock;
+  /** Answers at once, and agents and merges wait to be told, unless given. */
+  delays?: Partial<FakeDelays>;
+  /** Each of these verbs fails with its error, as a server that refuses it
+   * (or cannot be reached) would, until `allow`. */
+  failing?: Partial<Record<Verb, Error>>;
+  /** What the scheduler says, whatever the tasks are; worked out from the
+   * tasks unless given. */
+  scheduler?: SchedulerStatus;
+}
+
+/** The fake, with what only the tests need: a server that refuses or
+ * holds its answers, what it was asked, and the server moving on by itself. */
 export interface FakeFactory extends Factory {
+  /** What the fake was asked, oldest first: every write when no verb is
+   * given, or else every call of the verbs given, reads included. */
+  calls<V extends Verb>(...verbs: V[]): readonly Extract<FactoryCall, { verb: V }>[];
   /** Every call of `verb` fails with `error` from now on, as a server that
    * refuses it (or cannot be reached) would. */
   refuse(verb: Verb, error: Error): void;
   /** Calls of `verb` go through again. */
   allow(verb: Verb): void;
+  /** Calls of `verb` get no answer until `release`, as a slow server's. */
+  hold(verb: Verb): void;
+  /** The calls of `verb` held get their answer, as things stand now, and
+   * the next ones are answered again. */
+  release(verb: Verb): void;
+  /** The agent at work on the task finishes its phase, as when its delay
+   * passes; the next phase's agent starts if the task waits on one. */
+  finishAgent(project: string, slug: string): void;
+  /** Somebody merges the task's pull request on GitHub. */
+  mergePullRequest(project: string, slug: string): void;
   /** The project reads as `readiness` from now on, as when its setup
    * changes on the server. */
   setReadiness(project: string, readiness: Readiness): void;
@@ -38,6 +72,8 @@ export interface FakeFactory extends Factory {
   setTitle(project: string, slug: string, title: string): void;
   /** The task carries `task`'s fields, as when the server moved it on by itself. */
   setTask(project: string, slug: string, task: Partial<Task>): void;
+  /** The task's detail carries `detail`'s fields (plan files, sessions…). */
+  setDetail(project: string, slug: string, detail: Partial<Omit<TaskDetail, "task">>): void;
   /** The task's pull request has `comments`, as the server reads them. */
   setComments(project: string, slug: string, comments: readonly Comment[]): void;
   /** The scheduler says `status` from now on, whatever the tasks are, as
@@ -50,24 +86,23 @@ export interface FakeFactory extends Factory {
   breakLog(project: string, slug: string, name: string, message: string): void;
   /** How many follow the log `name` of the task now. */
   following(project: string, slug: string, name: string): number;
-  /** Back to the sample board, with nothing refused. Agents started before
-   * do nothing any more. */
-  reset(): void;
 }
 
-/** A factory in memory, with sample data and agents that are only timers.
- * It stands in for the factory server while the screens are worked on. As
- * the server does, it starts the agent of a task whose next move became an
- * agent's. */
-export function createFakeFactory(now: () => Date = () => new Date()): FakeFactory {
-  let projects: FakeProject[] = [];
-  /** Which sample board the timers belong to: a timer of a board reset
-   * since finds the generation moved on, and does nothing. */
-  let generation = 0;
-  const refusals = new Map<Verb, Error>();
-  const readiness = new Map<string, Readiness>();
+/** A factory in memory, on the board it is given, with agents that are
+ * only timers. It stands in for the factory server in the tests, and in
+ * demo mode while the screens are worked on. As the server does, it starts
+ * the agent of a task whose next move became an agent's. */
+export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
+  const { clock } = options;
+  const now = () => clock.now();
+  const delays: FakeDelays = { answer: 0, checks: 0, line: 0, agent: undefined, merge: undefined, ...options.delays };
+  let projects: FakeProject[] = [...options.projects];
+  const refusals = new Map<Verb, Error>(Object.entries(options.failing ?? {}) as [Verb, Error][]);
+  const readiness = new Map<string, Readiness>(
+    projects.flatMap((project) => (project.readiness ? [[project.name, project.readiness] as const] : [])),
+  );
   /** What the scheduler says when a test set it; else it is worked out from the tasks. */
-  let scheduled: SchedulerStatus | null = null;
+  let scheduled: SchedulerStatus | undefined = options.scheduler;
   /** The queue as the last move left it, applied to what the scheduler says. */
   let queueOrder: TaskKey[] = [];
   const listeners = new Set<() => void>();
@@ -75,8 +110,14 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
    * and who follows each log, by `logKey`. */
   const written = new Map<string, string[]>();
   const followers = new Map<string, Set<LogListener>>();
-  /** The review comments a test gave a task's pull request, by `[project, slug]`. */
-  const comments = new Map<string, readonly Comment[]>();
+  /** The review comments of the tasks' pull requests, by `[project, slug]`. */
+  const comments = new Map<string, readonly Comment[]>(
+    projects.flatMap((project) => Object.entries(project.comments ?? {}).map(([slug, said]) => [commentsKey(project.name, slug), said] as const)),
+  );
+  const received: FactoryCall[] = [];
+  const held = new Set<Verb>();
+  /** The answers held back, in the order they were asked. */
+  let waiting: { verb: Verb; answer: () => void }[] = [];
 
   const changed = () => listeners.forEach((listener) => listener());
 
@@ -115,11 +156,14 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     replaceTasks(project, (tasks) => tasks.map((task) => (task.task.slug === slug ? next : task)));
   };
 
-  const answerLater = <T>(verb: Verb, work: () => T, after = ANSWER_MS): Promise<T> =>
-    new Promise((resolve, reject) =>
-      setTimeout(() => {
+  /** Logs `call`, then answers it with `work` after `after`, unless its
+   * verb is refused (it fails) or held (it waits for `release`). */
+  const answerLater = <T>(call: FactoryCall, work: () => T, after = delays.answer): Promise<T> => {
+    received.push(call);
+    return new Promise((resolve, reject) => {
+      const answer = () => {
         try {
-          const refusal = refusals.get(verb);
+          const refusal = refusals.get(call.verb);
           if (refusal) {
             throw refusal;
           }
@@ -127,29 +171,39 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         } catch (error) {
           reject(error instanceof Error ? error : new Error(String(error)));
         }
-      }, after),
-    );
+      };
+      setTimeout(() => (held.has(call.verb) ? waiting.push({ verb: call.verb, answer }) : answer()), after);
+    });
+  };
+
+  /** The agent at work on the task ends its phase after the agent delay,
+   * unless it ended before. */
+  const drive = (project: string, slug: string) => {
+    if (delays.agent === undefined) {
+      return;
+    }
+    const session = fakeTask.currentLogOf(find(project, slug));
+    setTimeout(() => {
+      if (exists(project, slug) && find(project, slug).task.agent_running && fakeTask.currentLogOf(find(project, slug)) === session) {
+        finishAgent(project, slug);
+      }
+    }, delays.agent);
+  };
 
   /** One agent per phase, for as long as the next move is an agent's. */
-  const drive = (project: string, slug: string) => {
-    const started = generation;
-    setTimeout(() => {
-      if (started !== generation || !exists(project, slug) || !find(project, slug).task.agent_running) {
-        return;
-      }
-      change(project, slug, (current) => fakeTask.endAgent(current, now()));
-      const after = find(project, slug).task;
-      if (after.waits_on === "agent") {
-        change(project, slug, (current) => fakeTask.startAgent(current, now()));
-        drive(project, slug);
-      }
-      if (after.phase === "review") {
-        setTimeout(
-          () => started === generation && exists(project, slug) && change(project, slug, fakeTask.mergePullRequest),
-          MERGE_MS,
-        );
-      }
-    }, AGENT_MS);
+  const finishAgent = (project: string, slug: string) => {
+    if (!find(project, slug).task.agent_running) {
+      throw new Error(`no agent is at work on '${slug}' of '${project}'`);
+    }
+    change(project, slug, (current) => fakeTask.endAgent(current, now()));
+    const after = find(project, slug).task;
+    if (after.waits_on === "agent") {
+      change(project, slug, (current) => fakeTask.startAgent(current, now()));
+      drive(project, slug);
+    }
+    if (after.phase === "review" && delays.merge !== undefined) {
+      setTimeout(() => exists(project, slug) && change(project, slug, fakeTask.mergePullRequest), delays.merge);
+    }
   };
 
   /** A human's move, then what the server's scheduler does after it. */
@@ -192,27 +246,13 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     };
   };
 
-  const seed = () => {
-    generation += 1;
-    scheduled = null;
-    queueOrder = [];
-    written.clear();
-    followers.clear();
-    comments.clear();
-    refusals.clear();
-    readiness.clear();
-    projects = seedProjects(now());
-    seedComments().forEach(({ project, slug, said }) => comments.set(JSON.stringify([project, slug]), said));
-    projects.forEach((project) =>
-      project.tasks.filter((task) => task.task.agent_running).forEach((task) => drive(project.name, task.task.slug)),
-    );
-  };
-
-  seed();
+  projects.forEach((project) =>
+    project.tasks.filter((task) => task.task.agent_running).forEach((task) => drive(project.name, task.task.slug)),
+  );
 
   return {
     board: () =>
-      answerLater("board", (): ProjectBoard[] =>
+      answerLater({ verb: "board", args: [] }, (): ProjectBoard[] =>
         projects.map((project) => ({
           name: project.name,
           repository: project.repository,
@@ -230,12 +270,12 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         })),
       ),
     task: (project, slug) =>
-      answerLater("task", () => {
+      answerLater({ verb: "task", args: [project, slug] }, () => {
         const fake = find(project, slug);
         return { ...fake, task: { ...fake.task, plan_progress: buildProgress(fake), archived: fakeTask.isArchived(fake, now()) } };
       }),
     add: (project, description, slug) =>
-      answerLater("add", () => {
+      answerLater({ verb: "add", args: [project, description, slug] }, () => {
         const existing = projects.find((candidate) => candidate.name === project)?.tasks ?? [];
         const taken = existing.map((task) => task.task.slug);
         const number = Math.max(0, ...existing.map((task) => task.task.number ?? 0)) + 1;
@@ -244,30 +284,30 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         return created.task;
       }),
     edit: (project, slug, description) =>
-      answerLater("edit", () => change(project, slug, (task) => fakeTask.edit(task, description, now()))),
-    plan: (project, slug) => answerLater("plan", () => move(project, slug, (task) => fakeTask.plan(task, project, now()))),
-    build: (project, slug) => answerLater("build", () => move(project, slug, (task) => fakeTask.build(task, now()))),
+      answerLater({ verb: "edit", args: [project, slug, description] }, () => change(project, slug, (task) => fakeTask.edit(task, description, now()))),
+    plan: (project, slug) => answerLater({ verb: "plan", args: [project, slug] }, () => move(project, slug, (task) => fakeTask.plan(task, project, now()))),
+    build: (project, slug) => answerLater({ verb: "build", args: [project, slug] }, () => move(project, slug, (task) => fakeTask.build(task, now()))),
     feedback: (project, slug, text) =>
-      answerLater("feedback", () => move(project, slug, (task) => fakeTask.feedback(task, text, now()))),
+      answerLater({ verb: "feedback", args: [project, slug, text] }, () => move(project, slug, (task) => fakeTask.feedback(task, text, now()))),
     answer: (project, slug, given) =>
-      answerLater("answer", () => move(project, slug, (task) => fakeTask.answer(task, given, now()))),
-    close: (project, slug) => answerLater("close", () => change(project, slug, (task) => fakeTask.close(task, now()))),
+      answerLater({ verb: "answer", args: [project, slug, given] }, () => move(project, slug, (task) => fakeTask.answer(task, given, now()))),
+    close: (project, slug) => answerLater({ verb: "close", args: [project, slug] }, () => change(project, slug, (task) => fakeTask.close(task, now()))),
     cancel: (project, slug, discardWork) =>
-      answerLater("cancel", () => change(project, slug, (task) => fakeTask.cancel(task, discardWork, now()))),
+      answerLater({ verb: "cancel", args: [project, slug, discardWork] }, () => change(project, slug, (task) => fakeTask.cancel(task, discardWork, now()))),
     remove: (project, slug) =>
-      answerLater("remove", () => {
+      answerLater({ verb: "remove", args: [project, slug] }, () => {
         fakeTask.ensureRemovable(find(project, slug));
         replaceTasks(project, (tasks) => tasks.filter((task) => task.task.slug !== slug));
       }),
     attach: (project, slug, image) =>
-      answerLater("attach", () => {
+      answerLater({ verb: "attach", args: [project, slug, image] }, () => {
         change(project, slug, (task) => fakeTask.attach(task, image));
         const { attachments } = find(project, slug);
         return attachments[attachments.length - 1] as Attachment;
       }),
-    detach: (project, slug, name) => answerLater("detach", () => change(project, slug, (task) => fakeTask.detach(task, name))),
+    detach: (project, slug, name) => answerLater({ verb: "detach", args: [project, slug, name] }, () => change(project, slug, (task) => fakeTask.detach(task, name))),
     attachment: (project, slug, name) =>
-      answerLater("attachment", () => {
+      answerLater({ verb: "attachment", args: [project, slug, name] }, () => {
         const image = find(project, slug).images[name];
         if (!image) {
           throw new Refusal(`attachment '${name}' not found for task '${slug}'`);
@@ -275,7 +315,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         return image;
       }),
     run: (project, slug) =>
-      answerLater("run", () => {
+      answerLater({ verb: "run", args: [project, slug] }, () => {
         if (find(project, slug).task.waits_on !== "agent") {
           return;
         }
@@ -283,16 +323,16 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         drive(project, slug);
       }),
     gate: (project, slug) =>
-      answerLater("gate", (): GateCheck[] => {
+      answerLater({ verb: "gate", args: [project, slug] }, (): GateCheck[] => {
         const failed = find(project, slug).task.failed_checks?.split(", ") ?? [];
         return ["questions answered", "work committed", "build", "test", "lint"].map((name) => ({
           name,
           passed: !failed.includes(name),
           detail: failed.includes(name) ? fakeTask.LINT_OUTPUT : "",
         }));
-      }, CHECKS_MS),
+      }, delays.checks),
     log: (project, slug, name) =>
-      answerLater("log", () => {
+      answerLater({ verb: "log", args: [project, slug, name] }, () => {
         const session = find(project, slug).sessions.find((candidate) => candidate.log === name);
         if (!session) {
           throw new Refusal(`log '${name}' not found for task '${slug}'`);
@@ -300,26 +340,27 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         return `{"type":"system","subtype":"init","phase":"${session.phase}"}\n{"type":"result","result":"${session.outcome ?? "done"}"}\n`;
       }),
     followLog: (project, slug, name, listener, tail) => {
-      const started = generation;
+      received.push({ verb: "followLog", args: [project, slug, name, listener, tail] });
       const key = logKey(project, slug, name);
       let timer: ReturnType<typeof setTimeout>;
       /** The lines left to send, one at a time, then the end of a log no
        * agent writes to any more, or else what its agent writes next. */
       const send = (left: string[]) => {
-        if (started !== generation) {
-          return;
-        }
         const [next, ...rest] = left;
         if (next !== undefined) {
           listener.line(next);
-          timer = setTimeout(() => send(rest), LINE_MS);
+          timer = setTimeout(() => send(rest), delays.line);
         } else if (exists(project, slug) && fakeTask.atWork(find(project, slug), name)) {
           followers.set(key, new Set([...(followers.get(key) ?? []), listener]));
         } else {
           listener.end();
         }
       };
-      timer = setTimeout(() => {
+      let stopped = false;
+      const start = () => {
+        if (stopped) {
+          return;
+        }
         try {
           const refusal = refusals.get("followLog");
           if (refusal) {
@@ -332,19 +373,21 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         } catch (error) {
           listener.fail(error instanceof Error ? error.message : String(error));
         }
-      }, ANSWER_MS);
+      };
+      timer = setTimeout(() => (held.has("followLog") ? waiting.push({ verb: "followLog", answer: start }) : start()), delays.answer);
       return () => {
+        stopped = true;
         clearTimeout(timer);
         followers.get(key)?.delete(listener);
       };
     },
     archive: (project, query) =>
-      answerLater("archive", () => fakeTask.archiveOf(projects.find((candidate) => candidate.name === project)?.tasks ?? [], query ?? {}, now())),
+      answerLater({ verb: "archive", args: [project, query] }, () => fakeTask.archiveOf(projects.find((candidate) => candidate.name === project)?.tasks ?? [], query ?? {}, now())),
     archiveStats: (project) =>
-      answerLater("archiveStats", () => fakeTask.archiveStatsOf(projects.find((candidate) => candidate.name === project)?.tasks ?? [], now())),
-    timeline: (project, slug) => answerLater("timeline", () => fakeTask.timelineOf(find(project, slug))),
+      answerLater({ verb: "archiveStats", args: [project] }, () => fakeTask.archiveStatsOf(projects.find((candidate) => candidate.name === project)?.tasks ?? [], now())),
+    timeline: (project, slug) => answerLater({ verb: "timeline", args: [project, slug] }, () => fakeTask.timelineOf(find(project, slug))),
     activity: (project, page) =>
-      answerLater("activity", () => {
+      answerLater({ verb: "activity", args: [project, page] }, () => {
         const before = page?.before === undefined ? Infinity : Date.parse(page.before);
         const tasks = projects.find((candidate) => candidate.name === project)?.tasks ?? [];
         return tasks
@@ -353,9 +396,9 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           .sort((a, b) => Date.parse(b.entry.at) - Date.parse(a.entry.at) || a.task.localeCompare(b.task))
           .slice(0, page?.limit ?? 50);
       }),
-    scheduler: () => answerLater("scheduler", schedulerStatus),
+    scheduler: () => answerLater({ verb: "scheduler", args: [] }, schedulerStatus),
     moveInQueue: (project, task, position) =>
-      answerLater("moveInQueue", () => {
+      answerLater({ verb: "moveInQueue", args: [project, task, position] }, () => {
         const { queue } = schedulerStatus();
         const moved = queue.find((entry) => sameTask(entry, { project, task }));
         if (!moved) {
@@ -366,17 +409,17 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
         changed();
       }),
     comments: (project, slug) =>
-      answerLater("comments", (): readonly Comment[] => {
+      answerLater({ verb: "comments", args: [project, slug] }, (): readonly Comment[] => {
         find(project, slug);
-        return comments.get(JSON.stringify([project, slug])) ?? [];
+        return comments.get(commentsKey(project, slug)) ?? [];
       }),
     setRoute: (project, slug, route) =>
-      answerLater("setRoute", () => {
+      answerLater({ verb: "setRoute", args: [project, slug, route] }, () => {
         change(project, slug, (current) => fakeTask.setRoute(current, route, now()));
         return find(project, slug).task;
       }),
     approve: (project, slug) =>
-      answerLater("approve", () => {
+      answerLater({ verb: "approve", args: [project, slug] }, () => {
         change(project, slug, (current) => fakeTask.approve(current, now()));
         return find(project, slug).task;
       }),
@@ -384,11 +427,28 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       listeners.add(onChange);
       return () => listeners.delete(onChange);
     },
+    calls: <V extends Verb>(...verbs: V[]) =>
+      received.filter((call): call is Extract<FactoryCall, { verb: V }> =>
+        verbs.length === 0 ? WRITES.includes(call.verb) : (verbs as Verb[]).includes(call.verb),
+      ),
     refuse: (verb, error) => {
       refusals.set(verb, error);
     },
     allow: (verb) => {
       refusals.delete(verb);
+    },
+    hold: (verb) => {
+      held.add(verb);
+    },
+    release: (verb) => {
+      held.delete(verb);
+      const released = waiting.filter((each) => each.verb === verb);
+      waiting = waiting.filter((each) => each.verb !== verb);
+      released.forEach((each) => each.answer());
+    },
+    finishAgent,
+    mergePullRequest: (project, slug) => {
+      change(project, slug, fakeTask.mergePullRequest);
     },
     setProblem: (project, slug, problem) => {
       change(project, slug, (task) => ({ ...task, task: { ...task.task, problem } }));
@@ -399,8 +459,11 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
     setTask: (project, slug, task) => {
       change(project, slug, (current) => ({ ...current, task: { ...current.task, ...task } }));
     },
+    setDetail: (project, slug, detail) => {
+      change(project, slug, (current) => ({ ...current, ...detail }));
+    },
     setComments: (project, slug, said) => {
-      comments.set(JSON.stringify([project, slug]), said);
+      comments.set(commentsKey(project, slug), said);
       changed();
     },
     setScheduler: (status) => {
@@ -423,10 +486,6 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
       broken.forEach((listener) => listener.fail(message));
     },
     following: (project, slug, name) => followers.get(logKey(project, slug, name))?.size ?? 0,
-    reset: () => {
-      seed();
-      changed();
-    },
   };
 }
 
@@ -452,4 +511,8 @@ function sameTask(a: TaskKey, b: TaskKey): boolean {
 
 function logKey(project: string, slug: string, name: string): string {
   return JSON.stringify([project, slug, name]);
+}
+
+function commentsKey(project: string, slug: string): string {
+  return JSON.stringify([project, slug]);
 }

@@ -11,12 +11,14 @@ it("should show the transcript of a session log", async () => {
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");
   await user.click(screen.getByRole("button", { name: "Activity" }));
+  theFake().hold("followLog");
 
   await user.click(screen.getAllByRole("button", { name: "Open log" })[0]!);
   const dialog = screen.getByRole("dialog", { name: "Agent session" });
 
   expect(dialog).toHaveTextContent("20261201T115800Z-building.jsonl");
   expect(within(dialog).getByText("Loading…")).toBeInTheDocument();
+  act(() => theFake().release("followLog"));
   expect(await within(dialog).findByText("1m 15s · 3 turns · $0.42")).toBeInTheDocument();
   expect(entriesOf(dialog)).toEqual([
     "Building: reading the plan.",

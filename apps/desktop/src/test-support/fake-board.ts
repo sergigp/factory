@@ -1,5 +1,7 @@
 import type { ProjectBoard, Readiness, Task } from "../api/factory";
-import { createFakeFactory, type FakeFactory } from "../api/fake-factory";
+import { systemClock } from "../api/clock";
+import { createFakeFactory, type FakeFactory, type FakeFactoryOptions } from "../api/fake-factory";
+import { seedProjects } from "../api/fake-seed";
 
 /** The readiness of a project that misses nothing. */
 export const READY: Readiness = { ready: true, missing: [] };
@@ -12,17 +14,26 @@ export const WITHOUT_PLAYBOOKS: Readiness = {
   ),
 };
 
-/** The fake of the test running: a new one for each test, on its sample board. */
-let current: FakeFactory = createFakeFactory();
+/** The fake of the test running: a new one for each test. */
+let current: FakeFactory = createFakeFactory(onTheSampleBoard());
 
 /** The fake the app runs on in the tests. */
 export function theFake(): FakeFactory {
   return current;
 }
 
-/** Starts the next test on a new fake, with nothing refused. */
-export function startNewFake(): void {
-  current = createFakeFactory();
+/** Starts the test on a new fake made with `options`: the sample board,
+ * answering at once, unless told otherwise. */
+export function startNewFake(options: FakeFactoryOptions = onTheSampleBoard()): FakeFactory {
+  current = createFakeFactory(options);
+  return current;
+}
+
+/** The fake's options for the sample board demo mode shows, as it stands
+ * now, on the machine's clock (which a test may fake). Answers and checks
+ * come at once; agents finish and pull requests merge on their demo timers. */
+export function onTheSampleBoard(): FakeFactoryOptions {
+  return { projects: seedProjects(systemClock.now()), clock: systemClock, delays: { agent: 6000, merge: 15_000 } };
 }
 
 /** A project of the fake's board as it is now. */

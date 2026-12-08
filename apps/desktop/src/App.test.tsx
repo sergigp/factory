@@ -106,7 +106,7 @@ it("should forget a refusal once a move goes through", async () => {
   await user.click(within(notStarted()).getAllByRole("button", { name: "Plan" })[0]!);
   await screen.findByRole("alert");
 
-  theFake().reset();
+  theFake().allow("plan");
   await user.click(within(notStarted()).getAllByRole("button", { name: "Plan" })[0]!);
 
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());

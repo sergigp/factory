@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Refusal } from "../api/factory";
@@ -193,9 +193,11 @@ it("should keep the dialog busy while the task is added", async () => {
   const user = await renderApp();
 
   await describeTask(user, "Archive todos older than a year");
+  theFake().hold("add");
   await user.click(screen.getByRole("button", { name: "Add to backlog" }));
 
   expect(addButtons().map((button) => button.hasAttribute("disabled"))).toEqual([true, true]);
+  act(() => theFake().release("add"));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 

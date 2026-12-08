@@ -17,7 +17,7 @@ import { createWaitingNotifier, type WaitingNotifier } from "./app/waiting-notif
  * it talks to the server in the settings (changing it reloads the app),
  * and notifies in the desktop app's window only. */
 if (import.meta.env.VITE_FACTORY === "fake") {
-  void import("./api/fake-factory").then(({ createFakeFactory }) => start(createFakeFactory(), null));
+  void import("./api/demo-factory").then(({ createDemoFactory }) => start(createDemoFactory(), null));
 } else {
   const server = connectToServer(serverAddress(effectiveSettings(readSettings())));
   start(server.factory, isTauri() ? createWaitingNotifier(server.events, server.factory, createTauriNotifications()) : null);

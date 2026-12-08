@@ -1,6 +1,7 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
+import { theFake } from "./test-support/fake-board";
 import { fakeNotifier } from "./test-support/fake-notifier";
 import { openTask, renderApp } from "./test-support/render-app";
 
@@ -29,6 +30,7 @@ it("should stay where it is if the notification's project is no longer on the bo
 });
 
 it("should open a project's board from a readiness notification", async () => {
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null });
   const notifications = fakeNotifier();
   const user = await renderApp(userEvent.setup(), notifications.notifier);
   await openTask(user, "Read defaults from a config file in the home directory.");
