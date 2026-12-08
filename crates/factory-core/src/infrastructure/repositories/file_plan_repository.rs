@@ -134,3 +134,77 @@ pub(crate) fn is_archive_of(name: &str, slug: &TaskSlug) -> bool {
         .and_then(|prefix| prefix.strip_suffix('-'))
         .is_some_and(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::config::phase_config::PhaseConfig;
+    use crate::infrastructure::repositories::toml_config_repository::TomlConfigRepository;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::{config_repository, some_config, some_task};
+
+    const ARCHIVE: &str = "openspec/changes/archive/2026-12-07-add-due-dates";
+
+    #[test]
+    fn it_should_find_the_archive_beside_the_plan_folder() {
+        let dir = TestFactoryDir::new();
+        let worktree = dir.paths().root().join("worktree");
+        std::fs::create_dir_all(worktree.join(ARCHIVE)).unwrap();
+        std::fs::write(worktree.join(ARCHIVE).join("proposal.md"), "why\n").unwrap();
+
+        let found = repository(&dir).find_archived(&task_at(&worktree)).unwrap();
+
+        assert_eq!(
+            found,
+            Some(Plan {
+                source: PlanSource::Folder {
+                    folder: ARCHIVE.to_string(),
+                    branch: None,
+                },
+                files: vec![PlanFile {
+                    path: "proposal.md".to_string(),
+                    content: "why\n".to_string(),
+                }],
+            })
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn it_should_not_find_an_archive_outside_the_worktree() {
+        let dir = TestFactoryDir::new();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret"), "secret\n").unwrap();
+        let worktree = dir.paths().root().join("worktree");
+        std::fs::create_dir_all(worktree.join("openspec/changes/archive")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), worktree.join(ARCHIVE)).unwrap();
+
+        let found = repository(&dir).find_archived(&task_at(&worktree)).unwrap();
+
+        assert_eq!(found, None);
+    }
+
+    fn repository(dir: &TestFactoryDir) -> FilePlanRepository {
+        config_repository(
+            dir,
+            &FactoryConfig {
+                planning: PhaseConfig {
+                    plan: Some("openspec/changes/{task}".to_string()),
+                    ..PhaseConfig::default()
+                },
+                ..some_config()
+            },
+        );
+        FilePlanRepository::new(
+            Arc::new(TomlConfigRepository::new(dir.paths())),
+            dir.paths(),
+        )
+    }
+
+    fn task_at(worktree: &Path) -> Task {
+        Task {
+            worktree_path: Some(worktree.display().to_string()),
+            ..some_task()
+        }
+    }
+}
