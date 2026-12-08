@@ -39,3 +39,23 @@ describe("absence is undefined", () => {
     expect(await lint(rule, "src/app/time.ts", "export const none: string | undefined = undefined;\n")).toEqual([]);
   });
 });
+
+describe("screens reach the shell through a context", () => {
+  const rule = "no-restricted-imports";
+
+  it("should report a screen that calls the system's opener or the settings itself", async () => {
+    const opener = await lint(rule, "src/task/PullRequestCard.tsx", 'import { openOutside } from "../app/open-outside";\nvoid openOutside;\n');
+    const settings = await lint(rule, "src/dialogs/SettingsDialog.tsx", 'import { readSettings } from "../api/settings";\nvoid readSettings;\n');
+    expect([...opener, ...settings]).toHaveLength(2);
+  });
+
+  it("should let a screen import the shell's types and pure helpers", async () => {
+    const code = 'import { planFilePath } from "../app/open-outside";\nimport type { Settings } from "../api/settings";\nimport type { NotificationTarget } from "../api/system-notifications";\nexport type T = [Settings, NotificationTarget];\nvoid planFilePath;\n';
+    expect(await lint(rule, "src/task/PlanDocument.tsx", code)).toEqual([]);
+  });
+
+  it("should let the composition root and the shell itself call the system", async () => {
+    expect(await lint(rule, "src/main.tsx", 'import { readSettings } from "./api/settings";\nvoid readSettings;\n')).toEqual([]);
+    expect(await lint(rule, "src/app/open-outside.ts", 'import { readSettings } from "../api/settings";\nvoid readSettings;\n')).toEqual([]);
+  });
+});
