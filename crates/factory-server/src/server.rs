@@ -24,6 +24,7 @@ use crate::listen_addresses::{ListenAddresses, local_url};
 use crate::scheduler::Scheduler;
 use crate::scheduler::file_claude_usage_repository::FileClaudeUsageRepository;
 use crate::scheduler::file_pause_repository::FilePauseRepository;
+use crate::scheduler::scheduler_agent_supervisor::SchedulerAgentSupervisor;
 use crate::server_config::ServerConfig;
 
 /// How long the runs have to end once the server is told to stop, after
@@ -168,7 +169,9 @@ fn launch(
         Arc::new(SystemClock),
         config.max_agents,
     )?;
-    let factory = Factory::new(api, events.clone());
+    let supervisor = Arc::new(SchedulerAgentSupervisor::default());
+    supervisor.supervise(scheduler.clone());
+    let factory = Factory::new(api.supervised_by(supervisor), events.clone());
     factory.number_tasks();
     factory.backfill_usage();
     let titling = factory.clone();

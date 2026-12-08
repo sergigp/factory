@@ -49,3 +49,53 @@ impl fmt::Display for CommentOutcomeKind {
         f.write_str(self.as_str())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_parse_every_comment_outcome() {
+        let parsed: Vec<Result<CommentOutcomeKind, ValidationError>> =
+            ["done", "question", "follow-up", "finding"]
+                .into_iter()
+                .map(CommentOutcomeKind::parse)
+                .collect();
+
+        assert_eq!(
+            parsed,
+            vec![
+                Ok(CommentOutcomeKind::Done),
+                Ok(CommentOutcomeKind::Question),
+                Ok(CommentOutcomeKind::FollowUp),
+                Ok(CommentOutcomeKind::Finding),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_comment_outcome_is_unknown() {
+        let values = [
+            "",
+            "Done",
+            "follow_up",
+            "followup",
+            " done",
+            "finding ",
+            "answer",
+        ];
+        let rejected: Vec<Result<CommentOutcomeKind, ValidationError>> =
+            values.into_iter().map(CommentOutcomeKind::parse).collect();
+
+        assert_eq!(
+            rejected,
+            values
+                .into_iter()
+                .map(|value| Err(ValidationError(format!(
+                    "unknown comment outcome '{value}'; expected one of: \
+                     done, question, follow-up, finding"
+                ))))
+                .collect::<Vec<_>>()
+        );
+    }
+}

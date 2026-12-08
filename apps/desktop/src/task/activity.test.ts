@@ -57,7 +57,7 @@ it("should keep an agent event that has no session", () => {
 });
 
 it("should keep the reason the task stopped as its own entry", () => {
-  const building = session("15:31:00", "building", { ended: "the agent exited with status 1", seconds: 75, outcome: null });
+  const building = session("15:31:00", "building", { ended: "the agent exited with status 1", seconds: 75, outcome: undefined });
   const history = [
     entry("15:31:00", "agent started", "building", "building"),
     entry("15:32:15", "agent stalled", "building", "building", "the agent exited with status 1 without reporting an outcome"),
@@ -72,10 +72,10 @@ it("should keep the reason the task stopped as its own entry", () => {
 
 it("should say how a session ended", () => {
   const started = new Date(NOW.getTime() - 5 * 60_000).toISOString();
-  const ended = (ended: string | null, outcome: Outcome | null = null) => sessionEnding(session("10:00:00", "building", { ended, outcome }), false, NOW);
+  const ended = (ended: string | undefined, outcome?: Outcome) => sessionEnding(session("10:00:00", "building", { ended, outcome }), false, NOW);
 
   expect([
-    sessionEnding({ ...session("10:00:00", "building", { ended: null, outcome: null }), at: started }, true, NOW),
+    sessionEnding({ ...session("10:00:00", "building", { ended: undefined, outcome: undefined }), at: started }, true, NOW),
     ended("the agent ended", "done"),
     ended("the agent ended", "plan-gap"),
     ended("the agent ended", "needs-human"),
@@ -84,7 +84,7 @@ it("should say how a session ended", () => {
     ended("the agent was killed"),
     ended("the agent ran out of time and was stopped"),
     ended("the agent ended"),
-    ended(null),
+    ended(undefined),
   ]).toEqual([
     "running for 5 m",
     "reported done",
@@ -101,10 +101,10 @@ it("should say how a session ended", () => {
 
 it("should mark a session failed if it is over and reported nothing", () => {
   const sessions = [
-    session("10:00:00", "building", { ended: "the agent exited with status 1", outcome: null, log: "a" }),
+    session("10:00:00", "building", { ended: "the agent exited with status 1", outcome: undefined, log: "a" }),
     session("10:10:00", "building", { ended: "the agent ended", outcome: "done", log: "b" }),
-    session("10:20:00", "building", { ended: "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z", outcome: null, log: "c" }),
-    session("10:30:00", "building", { ended: null, seconds: null, outcome: null, log: "d" }),
+    session("10:20:00", "building", { ended: "the agent hit the Claude usage limit, which resets at 2026-12-04T19:30:00Z", outcome: undefined, log: "c" }),
+    session("10:30:00", "building", { ended: undefined, seconds: undefined, outcome: undefined, log: "d" }),
   ];
 
   expect(activityOf([], sessions, true).map(isFailed)).toEqual([false, false, false, true]);
@@ -163,11 +163,11 @@ it("should say who acted", () => {
 
 it("should write the full and short text of each item", () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 4, hours, minutes).toISOString();
-  const exited = { ended: "the agent exited with status 1", seconds: 60, outcome: null };
+  const exited = { ended: "the agent exited with status 1", seconds: 60, outcome: undefined };
   const sessions = [at(15, 49), at(15, 40), at(15, 31)].map((start): SessionEntry => sessionItem({ ...session("10:00:00", "building", exited), at: start }, { failed: true }));
   const [group] = groupFailures(sessions);
   const single = sessionItem(session("10:00:00", "building", { ...exited, seconds: 75 }), { failed: true });
-  const running = sessionItem({ ...session("10:00:00", "planning", { ended: null, seconds: null, outcome: null }), at: new Date(NOW.getTime() - 5 * 60_000).toISOString() }, { running: true });
+  const running = sessionItem({ ...session("10:00:00", "planning", { ended: undefined, seconds: undefined, outcome: undefined }), at: new Date(NOW.getTime() - 5 * 60_000).toISOString() }, { running: true });
   const items = [single, running, group!, item("10:00:00", "You answered.", { actor: "you" })];
 
   expect([items.map((shown) => itemText(shown, NOW)), items.map((shown) => shortText(shown, NOW))]).toEqual([
@@ -222,19 +222,19 @@ it("should split the items by day", () => {
 });
 
 function failed(time: string, phase: Phase, ended: string): ActivityEntry {
-  return sessionItem(session(time, phase, { ended, seconds: 60, outcome: null, log: `logs/${time}-${phase}.jsonl` }), { failed: true });
+  return sessionItem(session(time, phase, { ended, seconds: 60, outcome: undefined, log: `logs/${time}-${phase}.jsonl` }), { failed: true });
 }
 
 function session(time: string, phase: Phase, extra: Partial<AgentSession> = {}): AgentSession {
   const log = `logs/20261204T${time.replace(/:/g, "")}-${phase}.jsonl`;
-  return { at: `2026-12-04T${time}Z`, phase, log, ended: "the agent ended", seconds: 60, outcome: "done", usage: null, ...extra };
+  return { at: `2026-12-04T${time}Z`, phase, log, ended: "the agent ended", seconds: 60, outcome: "done", usage: undefined, ...extra };
 }
 
 function sessionItem(shown: AgentSession, extra: Partial<SessionEntry> = {}): SessionEntry {
   return { kind: "session", at: shown.at, session: shown, running: false, failed: false, ...extra };
 }
 
-function entry(time: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
+function entry(time: string, event: string, from: Phase, to: Phase, note?: string): HistoryEntry {
   return { at: `2026-12-04T${time}Z`, event, from, to, note };
 }
 

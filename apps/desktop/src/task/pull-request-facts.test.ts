@@ -27,3 +27,15 @@ it("should say the review and the branch", () => {
     undefined,
   ]);
 });
+
+it("should say a state, a review and a check result the app does not know as unknown", () => {
+  const status: PullRequestStatus = { state: "unknown", review: "unknown", up_to_date: false, checks: [{ name: "lint", result: "unknown" }] };
+
+  expect(pullRequestFacts(aTask({ pull_request_url: "https://github.com/a/b/pull/48", pull_request_status: status }))).toEqual({
+    number: "#48",
+    state: "Unknown",
+    checks: ["? lint"],
+    review: "Review unknown",
+    branch: "branch behind its base",
+  });
+});

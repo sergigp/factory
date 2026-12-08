@@ -1,18 +1,19 @@
 use super::finding_id::FindingId;
 use super::finding_status::FindingStatus;
-use crate::domain::shared::errors::{ErrorCode, INTERNAL, ValidationError};
+use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::shared::errors::{Coded, ValidationError};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FindingError {
-    #[error("findings belong to verification; the task is in {0}")]
+    #[error("findings belong to verification or revise; the task is in {0}")]
     NotInVerification(Phase),
     #[error("finding '{0}' not found")]
     NotFound(FindingId),
     #[error("a finding cannot be recorded as to-fix: only a human's decision makes it so")]
     RecordedAsToFix,
-    #[error("a finding that needs a decision must come with --risk and --recommendation")]
+    #[error("a finding that needs a decision must come with its risk and a recommendation")]
     MissingAssessment,
     #[error("{id} is {status}, so that decision changes nothing")]
     NothingToDecide {
@@ -37,19 +38,19 @@ pub enum FindingError {
     Infrastructure(#[from] anyhow::Error),
 }
 
-impl ErrorCode for FindingError {
-    fn code(&self) -> &'static str {
+impl Coded for FindingError {
+    fn code(&self) -> ErrorCode {
         match self {
-            Self::NotInVerification(_) => "not-in-verification",
-            Self::NotFound(_) => "finding-not-found",
-            Self::RecordedAsToFix => "recorded-as-to-fix",
-            Self::MissingAssessment => "missing-assessment",
-            Self::NothingToDecide { .. } => "nothing-to-decide",
-            Self::NotToFix { .. } => "not-to-fix",
-            Self::PlanNotAllowed(_) => "plan-not-allowed",
+            Self::NotInVerification(_) => ErrorCode::NotInVerification,
+            Self::NotFound(_) => ErrorCode::FindingNotFound,
+            Self::RecordedAsToFix => ErrorCode::RecordedAsToFix,
+            Self::MissingAssessment => ErrorCode::MissingAssessment,
+            Self::NothingToDecide { .. } => ErrorCode::NothingToDecide,
+            Self::NotToFix { .. } => ErrorCode::NotToFix,
+            Self::PlanNotAllowed(_) => ErrorCode::PlanNotAllowed,
             Self::Validation(cause) => cause.code(),
             Self::Task(cause) => cause.code(),
-            Self::Infrastructure(_) => INTERNAL,
+            Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
 }
@@ -63,7 +64,7 @@ mod tests {
 
     #[test]
     fn it_should_give_every_finding_error_its_own_code() {
-        let codes: Vec<&str> = [
+        let codes: Vec<ErrorCode> = [
             FindingError::NotInVerification(Phase::Building),
             FindingError::NotFound(id()),
             FindingError::RecordedAsToFix,
@@ -80,20 +81,20 @@ mod tests {
             FindingError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
-        .map(ErrorCode::code)
+        .map(Coded::code)
         .collect();
 
         assert_eq!(
             codes,
             vec![
-                "not-in-verification",
-                "finding-not-found",
-                "recorded-as-to-fix",
-                "missing-assessment",
-                "nothing-to-decide",
-                "not-to-fix",
-                "invalid-input",
-                "internal",
+                ErrorCode::NotInVerification,
+                ErrorCode::FindingNotFound,
+                ErrorCode::RecordedAsToFix,
+                ErrorCode::MissingAssessment,
+                ErrorCode::NothingToDecide,
+                ErrorCode::NotToFix,
+                ErrorCode::InvalidInput,
+                ErrorCode::Internal,
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
@@ -107,7 +108,7 @@ mod tests {
                 remedy: CANCEL_REMEDY,
             })
             .code(),
-            "work-would-be-lost"
+            ErrorCode::WorkWouldBeLost
         );
     }
 

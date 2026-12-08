@@ -1,5 +1,5 @@
 use factory_core::api::error::ApiError;
-use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::shared::error_code::ErrorCode;
 
 use super::error::HttpError;
 
@@ -12,6 +12,11 @@ where
 {
     tokio::task::spawn_blocking(call)
         .await
-        .map_err(|error| ApiError::new(INTERNAL, format!("the request was not finished: {error}")))?
+        .map_err(|error| {
+            ApiError::new(
+                ErrorCode::Internal,
+                format!("the request was not finished: {error}"),
+            )
+        })?
         .map_err(HttpError::from)
 }

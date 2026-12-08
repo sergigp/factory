@@ -1,8 +1,14 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { expect, it, onTestFinished, vi } from "vitest";
-import { Refusal, type AgentSession, type Comment, type ProjectBoard } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { expect, it } from "vitest";
+import { Refusal, type AgentSession, type Comment, type Finding, type HistoryEntry, type Phase, type PlanFile, type ProjectBoard, type Question, type SchedulerStatus } from "../api/factory";
+import type { FakeProject } from "../api/fake-project";
+import type { FakeTask } from "../api/fake-task";
+import { anArchivedFakeTask } from "../test-support/archived-fake-task-builder";
+import { READY, TEST_NOW, WITHOUT_PLAYBOOKS, boardProject, boardTask, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
@@ -15,8 +21,13 @@ const IMPORT = "Import todos from a CSV file.";
 const PRIORITY = "Give each todo a priority and sort by it.";
 const ARCHIVE = "Move finished todos out of the main list into an archive file.";
 const TAGS = "Tag a todo and list by tag.";
+const SORT = "A --sort created option on the list command.";
+const TEMPLATES = "Start a todo from a saved template.";
+const PINS = "Pin a todo to the top of the list.";
+const RETRY = "Retry a failed download three times before giving up.";
 
 it("should show the state card, the documents and the side", async () => {
+  onABoardWith(aPlannedTask());
   await theFake().build("todo-cli", "add-due-dates");
   const user = await renderApp();
 
@@ -30,6 +41,7 @@ it("should show the state card, the documents and the side", async () => {
 });
 
 it("should not say where the task stands in the top bar", async () => {
+  onABoardWith(aPlannedTask(), aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, DUE_DATES);
   const waiting = screen.getByRole("banner").textContent;
@@ -41,20 +53,23 @@ it("should not say where the task stands in the top bar", async () => {
 });
 
 it("should walk through what waits on you", async () => {
+  const waiting = [aTaskWithOpenQuestions(), aPlannedTask(), aTaskStoppedByLint(), aTaskWithFindingsToDecide()];
+  onABoardWith(...waiting, aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, CONFIG);
   const steps = [screen.getByText(/waiting on you$/, { selector: "header span" }).textContent];
 
-  for (let step = 0; step < 8; step += 1) {
+  for (let step = 0; step < waiting.length; step += 1) {
     await user.click(screen.getByRole("button", { name: "Next ›" }));
     await screen.findByRole("heading", { name: "Activity" });
     steps.push(screen.getByText(/waiting on you$/, { selector: "header span" }).textContent);
   }
 
-  expect(steps).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 1].map((place) => `${place} of 8 waiting on you`));
+  expect(steps).toEqual([1, 2, 3, 4, 1].map((place) => `${place} of ${waiting.length} waiting on you`));
 });
 
 it("should offer the next task from one that does not wait", async () => {
+  onABoardWith(aTaskWithOpenQuestions(), aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
 
@@ -64,6 +79,7 @@ it("should offer the next task from one that does not wait", async () => {
 });
 
 it("should hide next if no other task waits", async () => {
+  onABoardWith(aPlannedTask());
   const onlyThis = { ...emptyProject(), tasks: [await boardTask("add-due-dates")] };
   const only = renderInApp(<TaskScreen slug="add-due-dates" project={onlyThis} />);
   await screen.findByRole("heading", { name: "Activity" });
@@ -77,6 +93,7 @@ it("should hide next if no other task waits", async () => {
 });
 
 it("should go back to the archive from an archived task", async () => {
+  onABoardWith(anArchivedTask());
   const { asked } = renderInApp(<TaskScreen slug="add-done-command" project={emptyProject()} from="archive" />);
 
   await userEvent.click(screen.getByRole("button", { name: "Archive" }));
@@ -85,6 +102,7 @@ it("should go back to the archive from an archived task", async () => {
 });
 
 it("should show a question in the needs you card", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
 
   await openTask(user, CONFIG);
@@ -100,6 +118,7 @@ it("should show a question in the needs you card", async () => {
 });
 
 it("should send the recommended answer and go back to the board", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
   await openTask(user, CONFIG);
 
@@ -112,6 +131,7 @@ it("should send the recommended answer and go back to the board", async () => {
 });
 
 it("should open the earlier answers", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
   await openTask(user, CONFIG);
 
@@ -121,6 +141,7 @@ it("should open the earlier answers", async () => {
 });
 
 it("should add a note and an image to an answer", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
   await openTask(user, CONFIG);
 
@@ -134,6 +155,7 @@ it("should add a note and an image to an answer", async () => {
 });
 
 it("should start fresh when the need changes", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
   await openTask(user, CONFIG);
   await user.click(screen.getByRole("button", { name: "Add a note or image" }));
@@ -145,6 +167,7 @@ it("should start fresh when the need changes", async () => {
 });
 
 it("should decide findings from the needs you card", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   const user = await renderApp();
   await openTask(user, PRIORITY);
 
@@ -154,6 +177,7 @@ it("should decide findings from the needs you card", async () => {
 });
 
 it("should approve the plan from the needs you card", async () => {
+  onABoardWith(aPlannedTask());
   const user = await renderApp();
   await openTask(user, DUE_DATES);
   const before = [within(needsYou()).getByText("Needs you · the plan waits for your verdict") !== null, current()];
@@ -165,6 +189,7 @@ it("should approve the plan from the needs you card", async () => {
 });
 
 it("should send the plan back with feedback and images", async () => {
+  onABoardWith(aPlannedTask());
   const user = await renderApp();
   await openTask(user, DUE_DATES);
   expect(screen.getByRole("button", { name: "Send feedback, plan again" })).toBeDisabled();
@@ -179,6 +204,7 @@ it("should send the plan back with feedback and images", async () => {
 });
 
 it("should fail to approve the plan if the factory refuses", async () => {
+  onABoardWith(aPlannedTask());
   theFake().refuse("build", new Refusal("the plan does not validate"));
   const user = await renderApp();
   await openTask(user, DUE_DATES);
@@ -190,19 +216,28 @@ it("should fail to approve the plan if the factory refuses", async () => {
 });
 
 it("should approve a pull request from the needs you card", async () => {
-  const approve = vi.spyOn(theFake(), "approve").mockResolvedValue(await boardTask("todo-templates"));
-  onTestFinished(() => approve.mockRestore());
+  onABoardWith(aPullRequestToApprove());
   const user = await renderApp();
-  await openTask(user, "Start a todo from a saved template.");
+  await openTask(user, TEMPLATES);
 
   await user.click(within(needsYou()).getByRole("button", { name: "Approve" }));
 
   expect(await within(needsYou()).findByRole("button", { name: "Approved, merging soon" })).toBeDisabled();
-  expect(approve.mock.calls).toEqual([["todo-cli", "todo-templates"]]);
+  expect(theFake().calls()).toEqual([{ verb: "approve", args: ["todo-cli", "todo-templates"] }]);
 });
 
 it("should close a task blocked in merging if merged", async () => {
-  theFake().setTask("yarrtube", "cache-channel-thumbnails", { phase: "merging", blocked: "merge failed: Head branch was modified", waits_on: "human" });
+  startNewFake({
+    projects: [
+      aYarrtubeProject([
+        aFakeTask(
+          { slug: "cache-channel-thumbnails", phase: "merging", blocked: "merge failed: Head branch was modified", pull_request_url: "https://github.com/sample/yarrtube/pull/31" },
+          { asked: true, audited: true, pull_request_merged: true },
+        ),
+      ]),
+    ],
+    clock: fakeClock(TEST_NOW),
+  });
   const { asked } = renderInApp(<TaskScreen slug="cache-channel-thumbnails" project={await boardProject("yarrtube")} />, "yarrtube");
 
   await userEvent.click(await screen.findByRole("button", { name: "Close if merged" }));
@@ -211,6 +246,7 @@ it("should close a task blocked in merging if merged", async () => {
 });
 
 it("should answer a blocked task from the needs you card", async () => {
+  onABoardWith(aTaskStoppedByLint());
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
 
@@ -221,7 +257,7 @@ it("should answer a blocked task from the needs you card", async () => {
   expect(screen.getByRole("button", { name: "New task" })).toBeInTheDocument();
   const detail = await theFake().task("todo-cli", "shell-completions");
   expect([detail.task.blocked, detail.task.failed_gates, detail.task.agent_running, [...detail.history].reverse().find((entry) => entry.event === "answered")?.note]).toEqual([
-    null,
+    undefined,
     0,
     true,
     "Remove the unused import",
@@ -229,6 +265,7 @@ it("should answer a blocked task from the needs you card", async () => {
 });
 
 it("should answer a blocked task with the images picked", async () => {
+  onABoardWith(aTaskStoppedByLint());
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
 
@@ -237,11 +274,13 @@ it("should answer a blocked task with the images picked", async () => {
 
   expect(await screen.findByText("Answer sent. An agent resumed building.")).toHaveRole("status");
   const detail = await theFake().task("todo-cli", "shell-completions");
-  expect([detail.task.blocked, detail.attachments.map((attachment) => attachment.name)]).toEqual([null, ["01-error.png"]]);
+  expect([detail.task.blocked, detail.attachments.map((attachment) => attachment.name)]).toEqual([undefined, ["01-error.png"]]);
 });
 
 it("should keep the comment and the images if an image is refused", async () => {
+  onABoardWith(aTaskStoppedByLint());
   theFake().refuse("attach", new Refusal("cannot attach images to a task in building"));
+  const { blocked } = await boardTask("shell-completions");
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
 
@@ -251,13 +290,14 @@ it("should keep the comment and the images if an image is refused", async () => 
 
   expect(await screen.findByRole("alert")).toHaveTextContent("cannot attach images to a task in building");
   expect([
-    screen.getByLabelText("Comment for the agent (optional)"),
+    screen.getByLabelText<HTMLTextAreaElement>("Comment for the agent (optional)").value,
     within(needsYou()).getAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt")),
     (await boardTask("shell-completions")).blocked,
-  ]).toEqual([expect.objectContaining({ value: "See the error" }), ["error.png"], expect.any(String)]);
+  ]).toEqual(["See the error", ["error.png"], blocked]);
 });
 
 it("should fail to answer a blocked task if the factory refuses", async () => {
+  onABoardWith(aTaskStoppedByLint());
   theFake().refuse("answer", new Refusal("task is not blocked"));
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
@@ -269,6 +309,7 @@ it("should fail to answer a blocked task if the factory refuses", async () => {
 });
 
 it("should decide a plan gap from the needs you card", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   await sendBackForAPlanGap();
   const user = await renderApp();
 
@@ -286,6 +327,7 @@ it("should decide a plan gap from the needs you card", async () => {
 });
 
 it("should send the decision on a plan gap to the planner", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   await sendBackForAPlanGap();
   const user = await renderApp();
   await openTask(user, PRIORITY);
@@ -296,10 +338,11 @@ it("should send the decision on a plan gap to the planner", async () => {
   expect(await screen.findByText("Decision sent. An agent resumed planning.")).toHaveRole("status");
   const detail = await theFake().task("todo-cli", "priority-levels");
   const answered = [...detail.history].reverse().find((entry) => entry.event === "answered");
-  expect([detail.task.phase, detail.task.blocked, answered?.note]).toEqual(["planning", null, "Keep --priority, the name the repo uses"]);
+  expect([detail.task.phase, detail.task.blocked, answered?.note]).toEqual(["planning", undefined, "Keep --priority, the name the repo uses"]);
 });
 
 it("should fail to send a decision on a plan gap if none is written", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   await sendBackForAPlanGap();
   const user = await renderApp();
   await openTask(user, PRIORITY);
@@ -313,6 +356,7 @@ it("should fail to send a decision on a plan gap if none is written", async () =
 });
 
 it("should show the running agent with its live tail", async () => {
+  onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
   const card = screen.getByRole("region", { name: "Agent running" });
@@ -326,6 +370,7 @@ it("should show the running agent with its live tail", async () => {
 });
 
 it("should open the full log", async () => {
+  onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
 
@@ -335,22 +380,21 @@ it("should open the full log", async () => {
 });
 
 it("should stop following the log once the agent ends", async () => {
+  onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
   const log = (await boardTask("export-list-as-json")).current_log ?? "";
   const following = () => theFake().following("todo-cli", "export-list-as-json", log);
   await waitFor(() => expect(following()).toBe(1));
-  const detail = await theFake().task("todo-cli", "export-list-as-json");
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, task: { ...detail.task, agent_running: false, current_log: null } });
-  onTestFinished(() => read.mockRestore());
 
-  theFake().setTitle("todo-cli", "export-list-as-json", "JSON");
+  theFake().setTask("todo-cli", "export-list-as-json", { agent_running: false, current_log: undefined });
 
   await waitFor(() => expect(screen.queryByRole("region", { name: "Agent running" })).not.toBeInTheDocument());
   expect(following()).toBe(0);
 });
 
 it("should start planning a backlog task and stay", async () => {
+  onABoardWith(aBacklogTask());
   const user = await renderApp();
   await openTask(user, ARCHIVE);
 
@@ -360,7 +404,7 @@ it("should start planning a backlog task and stay", async () => {
 });
 
 it("should not start planning while the project is not ready", async () => {
-  theFake().setReadiness("todo-cli", WITHOUT_PLAYBOOKS);
+  startNewFake({ projects: [aFakeProject([aBacklogTask()], { readiness: WITHOUT_PLAYBOOKS })], clock: fakeClock(TEST_NOW) });
   const user = await renderApp();
   await openTask(user, ARCHIVE);
 
@@ -373,6 +417,7 @@ it("should not start planning while the project is not ready", async () => {
 });
 
 it("should bring back the request of a backlog task after all activity", async () => {
+  onABoardWith(aBacklogTask());
   const user = await renderApp();
   await openTask(user, ARCHIVE);
   await user.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
@@ -388,9 +433,10 @@ it("should bring back the request of a backlog task after all activity", async (
 });
 
 it("should start the agent of an idle task", async () => {
+  startNewFake({ projects: [aFakeProject([aBacklogTask()]), aYarrtubeProject([aTaskThatCouldNotRun()])], clock: fakeClock(TEST_NOW), scheduler: EMPTY_QUEUE });
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
-  await openTask(user, "Retry a failed download three times before giving up.");
+  await openTask(user, RETRY);
 
   await user.click(within(standing()).getByRole("button", { name: "Start agent" }));
 
@@ -398,11 +444,15 @@ it("should start the agent of an idle task", async () => {
 });
 
 it("should say the project is not ready", async () => {
-  theFake().setReadiness("yarrtube", WITHOUT_PLAYBOOKS);
+  startNewFake({
+    projects: [aFakeProject([aBacklogTask()]), aYarrtubeProject([aTaskThatCouldNotRun()], { readiness: WITHOUT_PLAYBOOKS })],
+    clock: fakeClock(TEST_NOW),
+    scheduler: EMPTY_QUEUE,
+  });
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "1 waiting in yarrtube" }));
 
-  await openTask(user, "Retry a failed download three times before giving up.");
+  await openTask(user, RETRY);
 
   expect([
     within(standing()).getByRole("heading").textContent,
@@ -412,32 +462,42 @@ it("should say the project is not ready", async () => {
 });
 
 it("should say where a queued task waits", async () => {
-  const entry = (task: string) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: null });
-  theFake().setScheduler({ max_agents: 1, running: [], queue: [entry("todo-notes"), entry("undo-last-command")], usage_limit_resets_at: null });
+  onABoardWith(
+    aFakeTask({ slug: "todo-notes", phase: "planning", worktree: "~/.factory/worktrees/todo-notes" }),
+    aFakeTask({ slug: "undo-last-command", phase: "building", worktree: "~/.factory/worktrees/undo-last-command" }, { asked: true }),
+  );
+  const entry = (task: string) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined });
+  theFake().setScheduler({ max_agents: 1, running: [], queue: [entry("todo-notes"), entry("undo-last-command")], usage_limit_resets_at: undefined });
   renderInApp(<TaskScreen slug="undo-last-command" project={await boardProject("todo-cli")} />);
 
   expect(await screen.findByText("2 of 2 in the queue. An agent starts on it when one is free.")).toBeInTheDocument();
 });
 
 it("should check a task in review now", async () => {
-  const run = vi.spyOn(theFake(), "run");
-  onTestFinished(() => run.mockRestore());
+  onABoardWith(aTaskInReview());
   renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Check now" }));
 
-  await waitFor(() => expect(run.mock.calls).toEqual([["todo-cli", "sort-by-created-date"]]));
+  await waitFor(() => expect(theFake().calls()).toEqual([{ verb: "run", args: ["todo-cli", "sort-by-created-date"] }]));
 });
 
 it("should say where a closed task stands", async () => {
+  onABoardWith(
+    aFakeTask(
+      { slug: "pin-todos", description: PINS, phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", updated_at: ago(20) },
+      { history: [entry(ago(20), "closed", "review", "closed")], pull_request_merged: true },
+    ),
+  );
   const user = await renderApp();
 
-  await openTask(user, "Pin a todo to the top of the list.");
+  await openTask(user, PINS);
 
   expect(standing().querySelector("p")?.textContent).toMatch(/^Closed/);
 });
 
 it("should offer no move on an archived task", async () => {
+  onABoardWith(anArchivedTask());
   renderInApp(<TaskScreen slug="add-done-command" project={emptyProject()} />);
 
   const card = await screen.findByRole("region", { name: "Where it stands" });
@@ -445,7 +505,17 @@ it("should offer no move on an archived task", async () => {
   expect(within(card).queryAllByRole("button")).toEqual([]);
 });
 
+it("should show a task in a phase the app does not know where it stands, with no move, even stopped on questions", async () => {
+  onABoardWith(aFakeTask({ slug: "triaged", phase: "unknown", waits_on: "human", blocked: "1 question(s) for you", open_questions: 1 }));
+  renderInApp(<TaskScreen slug="triaged" project={emptyProject()} />);
+
+  const card = await screen.findByRole("region", { name: "Where it stands" });
+
+  expect([within(card).getByRole("heading").textContent, within(card).queryAllByRole("button"), screen.queryByRole("region", { name: "Needs you" })]).toEqual(["Unknown", [], null]);
+});
+
 it("should list only the documents a task has with their counts", async () => {
+  onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();
 
   await openTask(user, JSON_FLAG);
@@ -456,6 +526,7 @@ it("should list only the documents a task has with their counts", async () => {
 });
 
 it("should open on the proposal of a plan waiting for approval", async () => {
+  onABoardWith(aPlannedTask());
   const user = await renderApp();
 
   await openTask(user, DUE_DATES);
@@ -464,6 +535,7 @@ it("should open on the proposal of a plan waiting for approval", async () => {
 });
 
 it("should open on your request otherwise", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
 
   await openTask(user, CONFIG);
@@ -472,6 +544,7 @@ it("should open on your request otherwise", async () => {
 });
 
 it("should keep the selected document while the task updates", async () => {
+  onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
   await select(user, "Activity");
@@ -483,6 +556,7 @@ it("should keep the selected document while the task updates", async () => {
 });
 
 it("should keep the selected document if a read of the task fails", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   const user = await renderApp();
   await openTask(user, PRIORITY);
   await select(user, "Design");
@@ -498,36 +572,30 @@ it("should keep the selected document if a read of the task fails", async () => 
 });
 
 it("should select the proposal when the plan is written", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  onABoardWith(aPlannedTask());
   await theFake().feedback("todo-cli", "add-due-dates", "Accept words like tomorrow");
-  const user = await renderApp(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+  const user = await renderApp();
   await openTask(user, DUE_DATES);
   await select(user, "Sessions and logs");
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(6000);
-  });
+  act(() => theFake().finishAgent("todo-cli", "add-due-dates"));
 
   await waitFor(() => expect(current()).toBe("Proposal"));
 });
 
 it("should fall back to your request when the document goes", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   const user = await renderApp();
   await openTask(user, PRIORITY);
   await select(user, "Design");
-  const detail = await theFake().task("todo-cli", "priority-levels");
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, plan_files: [] });
-  onTestFinished(() => read.mockRestore());
 
-  theFake().setTitle("todo-cli", "priority-levels", "Priorities");
+  theFake().setDetail("todo-cli", "priority-levels", { plan_files: [] });
 
   await waitFor(() => expect(current()).toBe("Your request"));
 });
 
 it("should show the task list grouped with its progress", async () => {
+  onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
 
@@ -541,21 +609,21 @@ it("should show the task list grouped with its progress", async () => {
 });
 
 it("should follow ticks while the agent builds", async () => {
+  onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
   await select(user, "Tasks");
   const detail = await theFake().task("todo-cli", "export-list-as-json");
   const plan_files = detail.plan_files.map((file) => ({ ...file, markdown: file.markdown.split("- [ ]").join("- [x]") }));
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, plan_files });
-  onTestFinished(() => read.mockRestore());
 
-  theFake().setTitle("todo-cli", "export-list-as-json", "JSON");
+  theFake().setDetail("todo-cli", "export-list-as-json", { plan_files });
 
   await waitFor(() => expect(documentRows()).toContain("Tasks 5 of 5"));
   expect(within(shownDocument("Tasks")).getByRole("progressbar").getAttribute("value")).toBe("5");
 });
 
 it("should list every question with its answer", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
   await openTask(user, CONFIG);
 
@@ -570,6 +638,7 @@ it("should list every question with its answer", async () => {
 });
 
 it("should show the findings table", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "leave" }, comment: "" });
   const user = await renderApp();
 
@@ -582,6 +651,7 @@ it("should show the findings table", async () => {
 });
 
 it("should list gate rounds in checks and say not run yet", async () => {
+  onABoardWith(aTaskBeingBuilt(), aTaskStoppedByLint());
   const user = await renderApp();
   await openTask(user, JSON_FLAG);
   await select(user, /^Checks/);
@@ -595,6 +665,7 @@ it("should list gate rounds in checks and say not run yet", async () => {
 });
 
 it("should say what the branch changes", async () => {
+  startNewFake({ projects: [aProjectWithAPullRequest()], clock: fakeClock(TEST_NOW) });
   const user = await renderApp();
   await openTask(user, TAGS);
 
@@ -604,6 +675,7 @@ it("should say what the branch changes", async () => {
 });
 
 it("should show the pull request and its comments", async () => {
+  startNewFake({ projects: [aProjectWithAPullRequest()], clock: fakeClock(TEST_NOW) });
   const user = await renderApp();
   await openTask(user, TAGS);
 
@@ -615,10 +687,11 @@ it("should show the pull request and its comments", async () => {
 });
 
 it("should list the comments of the pull request with their outcomes", async () => {
+  onABoardWith(aTaskInReview());
   theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
   const user = await renderApp();
 
-  await openTask(user, "A --sort created option on the list command.");
+  await openTask(user, SORT);
   await select(user, "Pull request #14");
 
   const comments = (await screen.findByRole("heading", { name: "Comments on the pull request · 3" })).closest("section")!;
@@ -630,6 +703,7 @@ it("should list the comments of the pull request with their outcomes", async () 
 });
 
 it("should open the follow-up task of a comment", async () => {
+  onABoardWith(aTaskInReview());
   theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
   const { asked } = renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
 
@@ -640,18 +714,17 @@ it("should open the follow-up task of a comment", async () => {
 });
 
 it("should show cost and tokens per phase", async () => {
-  const detail = await theFake().task("todo-cli", "add-due-dates");
-  const session = (phase: "planning" | "building", seconds: number, cost: number | null): AgentSession => ({
+  onABoardWith(aPlannedTask());
+  const session = (phase: "planning" | "building", seconds: number, cost: number | undefined): AgentSession => ({
     at: "2026-12-01T10:00:00+00:00",
     phase,
     log: `logs/${phase}-${seconds}.jsonl`,
     ended: "the agent ended",
     seconds,
     outcome: "done",
-    usage: cost === null ? null : { cost_usd: cost, output_tokens: 60_000, cache_write_tokens: 1_250_000 },
+    usage: cost === undefined ? undefined : { cost_usd: cost, output_tokens: 60_000, cache_write_tokens: 1_250_000 },
   });
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, null)] });
-  onTestFinished(() => read.mockRestore());
+  theFake().setDetail("todo-cli", "add-due-dates", { sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, undefined)] });
   renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Cost and tokens $11.63+" }));
@@ -664,6 +737,7 @@ it("should show cost and tokens per phase", async () => {
 });
 
 it("should list the timeline in sessions and logs", async () => {
+  onABoardWith(aTaskWithOpenQuestions());
   const user = await renderApp();
   await openTask(user, CONFIG);
 
@@ -673,11 +747,8 @@ it("should list the timeline in sessions and logs", async () => {
 });
 
 it("should list the activity by day", async () => {
-  vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  theFake().reset();
+  const now = new Date(2026, 11, 4, 12, 0);
+  startNewFake({ projects: [aFakeProject([aPlannedTask(now)])], clock: fakeClock(now) });
   await theFake().build("todo-cli", "add-due-dates");
   const user = await renderApp();
   await openTask(user, DUE_DATES);
@@ -701,6 +772,7 @@ it("should list the activity by day", async () => {
 });
 
 it("should show failed attempts in a row as one group", async () => {
+  onABoardWith(aTaskThatFailedThreeRuns());
   const user = await renderApp();
   await openTask(user, IMPORT);
 
@@ -717,6 +789,7 @@ it("should show failed attempts in a row as one group", async () => {
 });
 
 it("should expand a group of failed attempts", async () => {
+  onABoardWith(aTaskThatFailedThreeRuns());
   const user = await renderApp();
   await openTask(user, IMPORT);
   await select(user, "Activity");
@@ -732,6 +805,7 @@ it("should expand a group of failed attempts", async () => {
 });
 
 it("should say the reason of a plan gap once in the activity", async () => {
+  onABoardWith(aTaskWithFindingsToDecide());
   await sendBackForAPlanGap();
   const user = await renderApp();
   await openTask(user, PRIORITY);
@@ -746,6 +820,7 @@ it("should say the reason of a plan gap once in the activity", async () => {
 });
 
 it("should cut a long note in the activity behind more", async () => {
+  onABoardWith(aPlannedTask());
   const feedback = "Accept relative dates. ".repeat(14).slice(0, 300);
   await theFake().feedback("todo-cli", "add-due-dates", feedback);
   const user = await renderApp();
@@ -763,6 +838,7 @@ it("should cut a long note in the activity behind more", async () => {
 });
 
 it("should open a session's log without changing the document", async () => {
+  onABoardWith(aPlannedTask());
   await theFake().build("todo-cli", "add-due-dates");
   const user = await renderApp();
   await openTask(user, DUE_DATES);
@@ -777,6 +853,7 @@ it("should open a session's log without changing the document", async () => {
 });
 
 it("should open the log a note names", async () => {
+  onABoardWith(aTaskThatFailedThreeRuns());
   const user = await renderApp();
   await openTask(user, IMPORT);
   await select(user, "Activity");
@@ -791,12 +868,14 @@ it("should open the log a note names", async () => {
 });
 
 it("should show the task loading", () => {
+  onABoardWith(aPlannedTask());
   renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
 });
 
 it("should fail to show a task the factory cannot read", async () => {
+  onABoardWith(aPlannedTask());
   theFake().refuse("task", new Refusal("task 'add-due-dates' has a broken task.toml"));
 
   renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
@@ -804,7 +883,8 @@ it("should fail to show a task the factory cannot read", async () => {
   expect(await screen.findByText("task 'add-due-dates' has a broken task.toml")).toBeInTheDocument();
 });
 
-it("should go back to the board", async () => {
+it("should go back to the board", () => {
+  onABoardWith(aPlannedTask());
   const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
 
   getByRole("button", { name: "Board" }).click();
@@ -812,6 +892,9 @@ it("should go back to the board", async () => {
   expect(asked.routes).toEqual([{ name: "board" }]);
 });
 
+/** A scheduler with nothing queued: yarrtube's idle task shows in its Needs
+ * you, not in the queue. */
+const EMPTY_QUEUE: SchedulerStatus = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: undefined };
 const CODE_KEPT = "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.";
 
 /** An inline comment done, a bot's comment made a follow-up, and one waiting. */
@@ -879,7 +962,7 @@ function image(name: string): File {
 }
 
 function emptyProject(): ProjectBoard {
-  return { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
+  return { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: undefined };
 }
 
 function needsYou(): HTMLElement {
@@ -917,3 +1000,317 @@ function shownDocument(name: string): HTMLElement {
   return screen.getByRole("article", { name });
 }
 
+function onABoardWith(...tasks: FakeTask[]): void {
+  startNewFake({ projects: [aFakeProject(tasks)], clock: fakeClock(TEST_NOW) });
+}
+
+function aYarrtubeProject(tasks: FakeTask[], overrides: Partial<FakeProject> = {}): FakeProject {
+  return aFakeProject(tasks, { name: "yarrtube", repository: "~/dev/personal/yarrtube", ...overrides });
+}
+
+/** A task of the backlog, added yesterday. */
+function aBacklogTask(): FakeTask {
+  return aFakeTask({ slug: "archive-done-todos", description: ARCHIVE, updated_at: ago(24 * 60) }, { history: [entry(ago(24 * 60), "created", "backlog", "backlog")] });
+}
+
+/** A task whose planner asked Q1, answered, then Q2 to Q4, open since 12 minutes before `now`. */
+function aTaskWithOpenQuestions(now = TEST_NOW): FakeTask {
+  return aFakeTask(
+    { ...started("config-file-support"), description: CONFIG, phase: "planning", blocked: "the planner has questions", updated_at: ago(12, now) },
+    {
+      asked: true,
+      questions: CONFIG_QUESTIONS,
+      plan_files: planOf("config-file-support", "Defaults come from a config file.", [["Config value objects", false]]),
+      history: [
+        entry(ago(24 * 60, now), "created", "backlog", "backlog"),
+        entry(ago(40, now), "started", "backlog", "planning"),
+        entry(ago(30, now), "needs-human", "planning", "planning", "the planner has questions"),
+        entry(ago(18, now), "answered", "planning", "planning", "Q1"),
+        entry(ago(12, now), "needs-human", "planning", "planning", "the planner has questions"),
+      ],
+    },
+  );
+}
+
+/** A task planned 25 minutes before `now`, after one question, waiting for its plan to be approved. */
+function aPlannedTask(now = TEST_NOW): FakeTask {
+  return aFakeTask(
+    { ...started("add-due-dates"), number: 3, description: DUE_DATES, phase: "ready-to-build", updated_at: ago(25, now) },
+    {
+      asked: true,
+      plan_files: planOf("add-due-dates", "Todos have no notion of time.", [["DueDate value object", false], ["--due on todo add", false]]),
+      history: [
+        entry(ago(2 * 24 * 60, now), "created", "backlog", "backlog"),
+        entry(ago(60, now), "started", "backlog", "planning"),
+        entry(ago(52, now), "needs-human", "planning", "planning", "the planner has questions"),
+        entry(ago(49, now), "answered", "planning", "planning", "Q1"),
+        entry(ago(25, now), "done", "planning", "ready-to-build", "checks passed"),
+      ],
+    },
+  );
+}
+
+/** A task whose building agent has been at work for 14 minutes, two of the plan's five tasks ticked. */
+function aTaskBeingBuilt(): FakeTask {
+  return aFakeTask(
+    { ...started("export-list-as-json"), description: JSON_FLAG, phase: "building", agent_running: true, updated_at: ago(14) },
+    {
+      asked: true,
+      plan_files: planOf("export-list-as-json", "Scripts need the list as JSON.", [
+        ["JSON view of a todo", true],
+        ["--json on the list command", true],
+        ["An empty list is []", false],
+        ["Errors as JSON", false],
+        ["Help text", false],
+      ]),
+      history: [entry(ago(24 * 60), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")],
+      sessions: [unended(ago(88), "planning"), unended(ago(14), "building")],
+    },
+  );
+}
+
+/** A task stopped in building: its lint failed the gate round after round. */
+function aTaskStoppedByLint(): FakeTask {
+  const stopped = "round cap reached in building; gate failed: lint";
+  return aFakeTask(
+    { ...started("shell-completions"), description: COMPLETIONS, phase: "building", blocked: stopped, failed_gates: 3, failed_checks: "lint", updated_at: ago(4) },
+    {
+      asked: true,
+      history: [
+        entry(ago(2 * 24 * 60), "created", "backlog", "backlog"),
+        entry(ago(26 * 60), "approved", "ready-to-build", "building"),
+        entry(ago(7), "gate failed", "building", "building", "lint"),
+        entry(ago(4), "gate failed", "building", "building", "lint"),
+        entry(ago(4), "needs-human", "building", "building", stopped),
+      ],
+    },
+  );
+}
+
+/** A task stopped in building after three runs whose agent exited with status 1 a minute in. */
+function aTaskThatFailedThreeRuns(): FakeTask {
+  const runs = [ago(29), ago(20), ago(11)];
+  const logOf = (at: string) => `${at.replace(/[-:]/g, "").slice(0, 15)}Z-building.jsonl`;
+  const stalled = (at: string) => `the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/import-from-csv/logs/agents/${logOf(at)}`;
+  return aFakeTask(
+    { ...started("import-from-csv"), description: IMPORT, phase: "building", blocked: "building stopped after 3 failed runs", updated_at: ago(10) },
+    {
+      asked: true,
+      sessions: runs.map((at) => ({ at, phase: "building", log: logOf(at), ended: "the agent exited with status 1", seconds: 60, outcome: undefined, usage: undefined })),
+      history: [
+        entry(ago(24 * 60), "created", "backlog", "backlog"),
+        entry(ago(40), "approved", "ready-to-build", "building"),
+        ...runs.flatMap((at) => [
+          entry(at, "agent started", "building", "building"),
+          entry(new Date(Date.parse(at) + 60_000).toISOString(), "agent stalled", "building", "building", stalled(at)),
+        ]),
+        entry(ago(10), "needs-human", "building", "building", stalled(runs[2] ?? "")),
+      ],
+    },
+  );
+}
+
+/** A task whose verification raised five findings, two of them to decide. */
+function aTaskWithFindingsToDecide(): FakeTask {
+  return aFakeTask(
+    { ...started("priority-levels"), description: PRIORITY, phase: "verification", blocked: "2 findings need a decision", updated_at: ago(9) },
+    {
+      asked: true,
+      audited: true,
+      findings: PRIORITY_FINDINGS,
+      plan_files: planOf("priority-levels", "Some todos matter more than others.", [["Priority value object", true], ["Sort the list by priority", true]]),
+      history: [
+        entry(ago(24 * 60), "created", "backlog", "backlog"),
+        entry(ago(80), "started", "backlog", "planning"),
+        entry(ago(65), "done", "planning", "ready-to-build", "checks passed"),
+        entry(ago(55), "approved", "ready-to-build", "building"),
+        entry(ago(27), "done", "building", "verification", "checks passed"),
+        entry(ago(9), "needs-human", "verification", "verification", "2 findings need a decision"),
+      ],
+    },
+  );
+}
+
+/** A task in review whose pull request #14 waits for its checks. */
+function aTaskInReview(): FakeTask {
+  return aFakeTask(
+    {
+      ...started("sort-by-created-date"),
+      description: SORT,
+      phase: "review",
+      pull_request_url: "https://github.com/sample/todo-cli/pull/14",
+      waiting_for: "checks",
+      pull_request_status: { state: "open", review: "none", up_to_date: true, checks: [{ name: "build", result: "passed" }, { name: "test", result: "pending" }] },
+      updated_at: ago(60),
+    },
+    { asked: true, audited: true, history: [entry(ago(2 * 24 * 60), "created", "backlog", "backlog"), entry(ago(60), "done", "publishing", "review", "pull request open")] },
+  );
+}
+
+/** A task in review whose pull request #48 waits for a person's approval. */
+function aPullRequestToApprove(): FakeTask {
+  return aFakeTask(
+    {
+      ...started("todo-templates"),
+      description: TEMPLATES,
+      phase: "review",
+      pull_request_url: "https://github.com/sample/todo-cli/pull/42",
+      waiting_for: "approval",
+      route: { kind: "human", reasons: ["above your auto-merge level"], set_by_person: false },
+      pull_request_status: { state: "open", review: "none", up_to_date: true, checks: [{ name: "build", result: "passed" }] },
+      updated_at: ago(75),
+    },
+    { asked: true, audited: true, history: [entry(ago(2 * 24 * 60), "created", "backlog", "backlog"), entry(ago(75), "done", "publishing", "review", "pull request open")] },
+  );
+}
+
+/** The project of a task in review whose pull request #48 changes 14 files and has two comments. */
+function aProjectWithAPullRequest(): FakeProject {
+  const task = aFakeTask(
+    {
+      ...started("tag-todos"),
+      description: TAGS,
+      phase: "review",
+      pull_request_url: "https://github.com/sample/todo-cli/pull/48",
+      waiting_for: "checks",
+      pull_request_status: { state: "open", review: "none", up_to_date: true, checks: [{ name: "tests", result: "passed" }, { name: "ci green", result: "failed" }] },
+      changes: { files: 14, insertions: 220, deletions: 31 },
+      updated_at: ago(35),
+    },
+    { asked: true, audited: true, history: [entry(ago(2 * 24 * 60), "created", "backlog", "backlog"), entry(ago(35), "done", "publishing", "review", "pull request open")] },
+  );
+  const at = new Date(0).toISOString();
+  return aFakeProject([task], {
+    comments: {
+      "tag-todos": [
+        { id: "C1", kind: "inline", author: "alex", bot: false, path: "src/cli/list.rs", line: 12, body: "Should the tag filter ignore case?", created_at: at },
+        { id: "C2", kind: "conversation", author: "ci-bot", bot: true, body: "The job `ci green` failed.", created_at: at },
+      ],
+    },
+  });
+}
+
+/** A task of yarrtube in planning whose agent the factory could not run. */
+function aTaskThatCouldNotRun(): FakeTask {
+  return aFakeTask(
+    { ...started("retry-failed-downloads"), description: RETRY, phase: "planning", updated_at: ago(3) },
+    {
+      history: [entry(ago(5), "created", "backlog", "backlog"), entry(ago(3), "started", "backlog", "planning")],
+      run_failures: [{ at: ago(2), phase: "planning", message: "cannot run 'retry-failed-downloads': no playbook declared for planning; set `playbook` under [planning] in the config" }],
+    },
+  );
+}
+
+/** A task merged three days ago, which only the archive lists. */
+function anArchivedTask(): FakeTask {
+  return anArchivedFakeTask({ slug: "add-done-command", description: "Add a done command.", closed_at: ago(3 * 24 * 60) });
+}
+
+/** The worktree, branch and plan folder of a task the factory started. */
+function started(slug: string): { slug: string; worktree: string; branch: string; plan: string } {
+  return { slug, worktree: `~/.factory/worktrees/${slug}`, branch: slug, plan: `openspec/changes/${slug}` };
+}
+
+/** A short plan in `openspec/changes/<slug>`: proposal, design, a task list
+ * with the tasks given (ticked when true) and one spec. */
+function planOf(slug: string, why: string, tasks: [string, boolean][]): PlanFile[] {
+  const folder = `openspec/changes/${slug}`;
+  const list = tasks.map(([text, done]) => `- [${done ? "x" : " "}] ${text}`).join("\n");
+  return [
+    { path: `${folder}/proposal.md`, markdown: `## Why\n\n${why}\n` },
+    { path: `${folder}/design.md`, markdown: "## Approach\n\n- Extend the existing module.\n" },
+    { path: `${folder}/tasks.md`, markdown: `## Walking skeleton\n\n${list}\n` },
+    { path: `${folder}/specs/${slug}/spec.md`, markdown: `## ADDED Requirements\n\n### Requirement: ${why}\n` },
+  ];
+}
+
+/** A session with nothing recorded of its end. */
+function unended(at: string, phase: Phase): AgentSession {
+  return { at, phase, log: `logs/${at.replace(/[-:]/g, "").slice(0, 15)}-${phase}.jsonl`, ended: undefined, seconds: undefined, outcome: undefined, usage: undefined };
+}
+
+function entry(at: string, event: string, from: Phase, to: Phase, note?: string): HistoryEntry {
+  return { at, event, from, to, note };
+}
+
+function ago(minutes: number, now = TEST_NOW): string {
+  return new Date(now.getTime() - minutes * 60_000).toISOString();
+}
+
+const CONFIG_QUESTIONS: Question[] = [
+  {
+    id: "Q1",
+    phase: "planning",
+    question: "Where should the file live?",
+    context: undefined,
+    options: [
+      { key: "a", text: "In ~/.config/todo/, following XDG." },
+      { key: "b", text: "In ~/.todorc." },
+    ],
+    recommendation: "a",
+    status: "answered",
+    answer: "a",
+  },
+  {
+    id: "Q2",
+    phase: "planning",
+    question: "Which format should the config file use?",
+    context: "The repo already depends on a TOML parser for its storage file.",
+    options: [
+      { key: "a", text: "TOML. No new dependency." },
+      { key: "b", text: "YAML. Adds one dependency." },
+    ],
+    recommendation: "a",
+    status: "open",
+    answer: undefined,
+  },
+  {
+    id: "Q3",
+    phase: "planning",
+    question: "What wins when a flag and the config file disagree?",
+    context: undefined,
+    options: [
+      { key: "a", text: "The flag. The config only sets defaults." },
+      { key: "b", text: "The config file." },
+    ],
+    recommendation: "a",
+    status: "open",
+    answer: undefined,
+  },
+  {
+    id: "Q4",
+    phase: "planning",
+    question: "Which settings should the first version support?",
+    context: undefined,
+    options: [],
+    recommendation: "Only the default sort order and the storage path.",
+    status: "open",
+    answer: undefined,
+  },
+];
+
+const PRIORITY_FINDINGS: Finding[] = [
+  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: undefined, recommendation: undefined },
+  {
+    id: "F2",
+    severity: "high",
+    category: "correctness",
+    location: "src/todo.rs:42",
+    summary: "Two todos with the same priority change order between runs",
+    status: "needs-decision",
+    risk: "Left as it is, the list looks shuffled each time.",
+    recommendation: "fix",
+  },
+  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: undefined, recommendation: undefined },
+  {
+    id: "F4",
+    severity: "medium",
+    category: "plan",
+    location: "src/cli/add.rs:17",
+    summary: "The flag is --priority, the plan says --prio",
+    status: "needs-decision",
+    risk: "The code follows the name the repo uses elsewhere.",
+    recommendation: "plan",
+  },
+  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: undefined, recommendation: undefined },
+];

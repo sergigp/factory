@@ -18,7 +18,7 @@ export function SettingsDialog({
   onClose,
   where = surroundings(),
 }: {
-  onClose(): void;
+  onClose: () => void;
   where?: Surroundings;
 }) {
   const [saved] = useState(readSettings);

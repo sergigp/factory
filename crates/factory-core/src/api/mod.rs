@@ -7,6 +7,7 @@
 pub mod command;
 mod commands;
 pub mod error;
+pub(crate) mod error_message;
 pub mod project_selector;
 mod queries;
 pub mod query;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 
 use command::Command;
 use error::ApiError;
+use error_message::task_error_message;
 use project_selector::ProjectSelector;
 use query::Query;
 use reply::Reply;
@@ -28,8 +30,9 @@ use crate::domain::project::project::Project;
 use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use crate::domain::services::readiness_checker::ReadinessCheckerApi;
 use crate::domain::task::errors::TaskError;
+use crate::infrastructure::shared::agent_supervisor::AgentSupervisor;
 use crate::views::readiness_view::ReadinessView;
-use crate::wiring::{self, MachineWiring, Services, Wiring};
+use crate::wiring::{self, MachineWiring, Services, SupervisedWiring, Wiring};
 
 #[derive(Clone)]
 pub struct Api {
@@ -46,6 +49,13 @@ impl Api {
     /// The factory built on the wiring given.
     pub fn over(wiring: Arc<dyn Wiring>) -> Self {
         Self { wiring }
+    }
+
+    /// The same factory, its agents driven by `supervisor`: a cancel halts
+    /// the agent at work on its task, and a log follower finds the session
+    /// at work.
+    pub fn supervised_by(self, supervisor: Arc<dyn AgentSupervisor>) -> Self {
+        Self::over(Arc::new(SupervisedWiring::new(self.wiring, supervisor)))
     }
 
     /// Changes the factory's state. `init` always sets up the repository of
@@ -108,11 +118,7 @@ impl Api {
     pub fn project_name(&self, project: &ProjectSelector) -> Result<String, ApiError> {
         match &project.project {
             Some(name) => Ok(name.clone()),
-            None => {
-                let services = self.open_repository(project)?;
-                let name = services.paths.home().file_name().unwrap_or_default();
-                Ok(name.to_string_lossy().into_owned())
-            }
+            None => Ok(wiring::project_name(&self.open_repository(project)?.paths)),
         }
     }
 
@@ -133,7 +139,10 @@ impl Api {
         Services::open_project(self.wiring.as_ref(), project)
             .map_err(TaskError::from)
             .and_then(|services| services.readiness.check())
-            .map_or_else(|error| ReadinessView::unknown(&error), ReadinessView::from)
+            .map_or_else(
+                |error| ReadinessView::unknown(&task_error_message(&error)),
+                ReadinessView::from,
+            )
     }
 
     fn projects(&self) -> ProjectFinder {

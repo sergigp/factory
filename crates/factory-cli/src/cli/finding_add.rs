@@ -25,6 +25,7 @@ mod tests {
     };
     use factory_core::domain::finding::finding::Finding;
     use factory_core::domain::finding::finding_status::FindingStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::repositories::file_finding_repository::FindingRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -80,8 +81,8 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "not-in-verification",
-                "findings belong to verification; the task is in building"
+                ErrorCode::NotInVerification,
+                "findings belong to verification or revise; the task is in building"
             ))
         );
         assert_eq!(findings.list(&slug()).unwrap(), vec![]);
@@ -125,18 +126,24 @@ mod tests {
         assert_eq!(
             responses,
             vec![
-                Err(CliError::new("missing-assessment", needs_assessment)),
-                Err(CliError::new("missing-assessment", needs_assessment)),
                 Err(CliError::new(
-                    "recorded-as-to-fix",
+                    ErrorCode::MissingAssessment,
+                    needs_assessment
+                )),
+                Err(CliError::new(
+                    ErrorCode::MissingAssessment,
+                    needs_assessment
+                )),
+                Err(CliError::new(
+                    ErrorCode::RecordedAsToFix,
                     "a finding cannot be recorded as to-fix: only a human's decision makes it so"
                 )),
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::InvalidInput,
                     "a finding's summary cannot be empty"
                 )),
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::InvalidInput,
                     "a finding's location cannot be empty"
                 )),
             ]
@@ -156,7 +163,7 @@ mod tests {
         assert_eq!(
             run(&client(&dir), SLUG.to_string(), args),
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "unknown severity 'urgent'; expected one of: critical, high, medium, low"
             ))
         );
@@ -168,7 +175,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string(), needing_a_decision()),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 

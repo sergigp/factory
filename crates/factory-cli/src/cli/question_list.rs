@@ -15,6 +15,7 @@ mod tests {
     };
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::views::question_view::QuestionView;
@@ -114,7 +115,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string(), false),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 

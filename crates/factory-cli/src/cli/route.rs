@@ -20,6 +20,7 @@ pub fn run(
 mod tests {
     use super::*;
     use crate::cli::test_support::{SLUG, client, task_in, task_repository};
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
@@ -51,7 +52,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "unknown route 'later'; expected one of: auto, human"
             ))
         );

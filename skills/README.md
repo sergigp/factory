@@ -13,6 +13,7 @@ skills name no tool: no OpenSpec, no language, no pull request skill.
 | `factory-build` | Building | In a fresh subagent. |
 | `factory-verify` | Verification | In a fresh subagent, never the one that built. |
 | `factory-publish` | Publishing | In a fresh subagent. |
+| `factory-revise` | Revise | In a fresh subagent, one round at a time: the comments, conflicts or red CI of the task's pull request. |
 
 Each skill is named after its phase, like the binary's `factory plan`. A phase skill
 ends by reporting how the phase went and stops; it never moves the task. Whoever
@@ -23,7 +24,7 @@ with `factory advance`.
 
 - **By the server.** The scheduler of `factory serve` starts a fresh `claude -p` for
   each phase of every task whose next move is an agent's, and sends that phase's skill
-  as the prompt (`factory run <task>` only asks it to start one now): the four phase
+  as the prompt (`factory run <task>` only asks it to start one now): the five phase
   skills are compiled into the binary, so this needs nothing installed.
   `factory instructions <task>` prints the prompt. `factory-next` is not used here: the
   server is the driver.

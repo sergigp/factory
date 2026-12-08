@@ -2,9 +2,13 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::task::task_slug::TaskSlug;
 
-/// The one library of playbooks, shared by every project, in the factory's
-/// home. No project may take its name.
-pub const PLAYBOOKS_DIR: &str = "playbooks";
+pub use crate::domain::project::project::PLAYBOOKS_DIR;
+
+/// How the factory lays out a project's files on disk.
+pub trait FactoryLayout: Send + Sync {
+    /// The task's files, outside its worktree.
+    fn task_dir(&self, slug: &TaskSlug) -> PathBuf;
+}
 
 /// Where the factory keeps a project's files: everything lives in the
 /// project's home, `~/.factory/<project>/`, so nothing is added to the
@@ -95,6 +99,11 @@ impl FactoryPaths {
         self.task_dir(slug).join("findings.json")
     }
 
+    /// The task's pull request comments, next to its record.
+    pub fn comments_file(&self, slug: &TaskSlug) -> PathBuf {
+        self.task_dir(slug).join("comments.json")
+    }
+
     /// What the task asked a human, and the answers, next to its record.
     pub fn questions_file(&self, slug: &TaskSlug) -> PathBuf {
         self.task_dir(slug).join("questions.json")
@@ -134,6 +143,12 @@ impl FactoryPaths {
 
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
         self.worktrees_dir.join(slug.as_str())
+    }
+}
+
+impl FactoryLayout for FactoryPaths {
+    fn task_dir(&self, slug: &TaskSlug) -> PathBuf {
+        FactoryPaths::task_dir(self, slug)
     }
 }
 

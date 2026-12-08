@@ -77,7 +77,8 @@ fn ends_cut_short(file: &mut File) -> std::io::Result<bool> {
 mod tests {
     use super::*;
     use crate::domain::task::phase::Phase;
-    use crate::domain::task_log::task_log_entry::{LoggedCheck, TaskLogEvent};
+    use crate::domain::task_log::logged_check::LoggedCheck;
+    use crate::domain::task_log::task_log_event::TaskLogEvent;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
     use crate::test_support::{now, slug};
 

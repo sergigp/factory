@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { SILENT_FOR_MS, createServerEvents, type EventStream, type ServerEvent, type Wakes } from "./server-events";
+import type { z } from "zod";
+import type { WireServerEvent } from "./wire/server-event";
 
 const SERVER = "http://lab:7777";
 const OPEN = 1;
@@ -57,7 +59,31 @@ it("should ignore a message that is not an event", () => {
   browser.streams[0]?.sendRaw(JSON.stringify({ project: "todo-cli" }));
   browser.streams[0]?.send({ project: "todo-cli", task: null, kind: "changed" });
 
-  expect(heard).toEqual([{ project: "todo-cli", task: null, kind: "changed" }]);
+  expect(heard).toEqual([{ project: "todo-cli", kind: "changed" }]);
+});
+
+it("should ignore an event whose fields are not what the server sends", () => {
+  const browser = fakeBrowser();
+  const events = createServerEvents(SERVER, browser.open);
+  const heard: ServerEvent[] = [];
+  events.subscribe(listener(heard));
+
+  browser.streams[0]?.sendRaw(JSON.stringify({ project: "todo-cli", task: 7, kind: "changed" }));
+  browser.streams[0]?.sendRaw(JSON.stringify({ project: "todo-cli", task: "add-tags", kind: 1 }));
+  browser.streams[0]?.send({ project: "todo-cli", task: "add-tags", kind: "agent-started" });
+
+  expect(heard).toEqual([{ project: "todo-cli", task: "add-tags", kind: "agent-started" }]);
+});
+
+it("should hear an event of a kind it does not know as a change", () => {
+  const browser = fakeBrowser();
+  const events = createServerEvents(SERVER, browser.open);
+  const heard: ServerEvent[] = [];
+  events.subscribe(listener(heard));
+
+  browser.streams[0]?.send({ project: "todo-cli", task: "add-tags", kind: "agent-paused" });
+
+  expect(heard).toEqual([{ project: "todo-cli", task: "add-tags", kind: "changed" }]);
 });
 
 it("should tell the listeners each time the stream connects", () => {
@@ -256,7 +282,7 @@ it("should hear wakes when the page becomes visible or goes online", () => {
   const browser = fakeBrowser();
   const stop = createServerEvents(SERVER, browser.open).subscribe(listener([]));
 
-  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  pageVisible();
   document.dispatchEvent(new Event("visibilitychange"));
   const afterVisible = browser.streams.length;
   window.dispatchEvent(new Event("online"));
@@ -267,20 +293,28 @@ it("should hear wakes when the page becomes visible or goes online", () => {
   expect([afterVisible, afterOnline, browser.streams.length]).toEqual([2, 3, 3]);
 });
 
+/** The page reads as visible (jsdom's is hidden) until the test ends. */
+function pageVisible(): void {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  onTestFinished(() => {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+}
+
 interface FakeStream extends EventStream {
   url: string;
   closed: boolean;
   readyState: number;
-  send(event: ServerEvent): void;
-  keepAlive(): void;
-  sendRaw(data: string): void;
-  connect(): void;
-  fail(readyState: number): void;
+  send: (event: z.input<typeof WireServerEvent>) => void;
+  keepAlive: () => void;
+  sendRaw: (data: string) => void;
+  connect: () => void;
+  fail: (readyState: number) => void;
 }
 
 /** The browser's `EventSource`, as a list of the streams it opened, each
  * driven by the test. */
-function fakeBrowser(): { streams: FakeStream[]; open(url: string): EventStream } {
+function fakeBrowser(): { streams: FakeStream[]; open: (url: string) => EventStream } {
   const streams: FakeStream[] = [];
   return {
     streams,
@@ -317,7 +351,7 @@ function fakeBrowser(): { streams: FakeStream[]; open(url: string): EventStream 
 }
 
 /** The wake source of a test: `wake()` calls the handler it was given, if any. */
-function fakeWakes(): { wakes: Wakes; wake(): void; handlers(): number } {
+function fakeWakes(): { wakes: Wakes; wake: () => void; handlers: () => number } {
   const handlers = new Set<() => void>();
   return {
     wakes: (onWake) => {

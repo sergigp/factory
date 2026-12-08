@@ -1,6 +1,6 @@
 import type { Task, TimelineEntry } from "../api/factory";
 import { useNow } from "../app/time";
-import type { Loaded } from "../app/useBoard";
+import type { Loaded } from "../app/loaded";
 import { RunChecks } from "./ChecksPanel";
 import { GateRound } from "./SessionsDocument";
 

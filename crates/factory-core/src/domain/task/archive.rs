@@ -2,19 +2,11 @@ use std::cmp::Reverse;
 
 use chrono::{DateTime, Utc};
 
+use super::archive_counts::ArchiveCounts;
 use super::archive_page::ArchivePage;
 use super::archive_sort::ArchiveSort;
 use super::ending::Ending;
 use super::task::Task;
-
-/// How many archived tasks matching the search ended each way.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ArchiveCounts {
-    pub all: usize,
-    pub merged: usize,
-    pub closed: usize,
-    pub cancelled: usize,
-}
 
 /// A page of the archived tasks.
 #[derive(Debug, Clone, PartialEq, Eq)]

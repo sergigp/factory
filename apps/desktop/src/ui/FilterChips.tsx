@@ -5,7 +5,7 @@ export interface Chip<T> {
 }
 
 /** A group of neutral chips, exactly one pressed. */
-export function FilterChips<T>({ label, chips, selected, onSelect }: { label: string; chips: readonly Chip<T>[]; selected: T; onSelect(value: T): void }) {
+export function FilterChips<T>({ label, chips, selected, onSelect }: { label: string; chips: readonly Chip<T>[]; selected: T; onSelect: (value: T) => void }) {
   return (
     <div className="filters" role="group" aria-label={label}>
       {chips.map((chip) => (

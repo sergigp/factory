@@ -45,6 +45,7 @@ mod tests {
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::phase_usage::PhaseUsage;
     use factory_core::domain::task::task::Task;
@@ -58,7 +59,7 @@ mod tests {
         FileTaskRepository, TaskRepository,
     };
     use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
-    use factory_core::infrastructure::shared::task_lock::TaskLocks;
+    use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
     use factory_core::views::task_view::TaskView;
 
     #[test]
@@ -75,9 +76,20 @@ mod tests {
             ],
         );
 
-        let response = run_all(&client_outside(home.path(), None), false).unwrap();
+        let response = run_all(&client_outside(home.path(), None), false);
 
-        assert_eq!(response.projects[0].tasks, vec![TaskView::from(backlog)]);
+        assert_eq!(
+            response,
+            Ok(ProjectBoardListView {
+                projects: vec![board(
+                    "todo-cli",
+                    "/code/todo-cli",
+                    vec![TaskView::from(backlog)],
+                    None
+                )],
+                waiting_only: false,
+            })
+        );
     }
 
     #[test]
@@ -431,7 +443,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "--all lists every project; it cannot be combined with --project"
             ))
         );

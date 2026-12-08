@@ -1,9 +1,8 @@
-use std::path::Path;
-
 use super::phase_run::PhaseRun;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_log_location::SessionLogLocation;
 
 /// Told what happens while a task is driven, as it happens: an agent's
 /// session can take a long time, and whoever started it wants to follow it.
@@ -17,7 +16,7 @@ pub trait RunObserver {
     /// on it only waits for agents and gates.
     fn run_accepted(&self, _slug: &TaskSlug) {}
 
-    fn agent_started(&self, slug: &TaskSlug, phase: Phase, log: &Path);
+    fn agent_started(&self, slug: &TaskSlug, phase: Phase, log: &SessionLogLocation);
 
     fn phase_ended(&self, run: &PhaseRun);
 
@@ -35,12 +34,4 @@ pub trait RunObserver {
     fn goes_on(&self, _task: &Task) -> bool {
         true
     }
-}
-
-/// For whoever only wants the result.
-pub struct SilentObserver;
-
-impl RunObserver for SilentObserver {
-    fn agent_started(&self, _slug: &TaskSlug, _phase: Phase, _log: &Path) {}
-    fn phase_ended(&self, _run: &PhaseRun) {}
 }

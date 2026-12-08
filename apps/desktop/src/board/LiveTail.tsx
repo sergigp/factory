@@ -1,4 +1,4 @@
-import { useLiveTail } from "../app/useLiveTail";
+import { useLiveTail } from "../app/use-live-tail";
 
 /** The last tool calls and messages of a running agent, one line each, with
  * a cursor after the last; nothing until there is a line. */

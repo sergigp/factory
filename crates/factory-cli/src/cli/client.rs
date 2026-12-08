@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use super::error::CliError;
 use super::transport::{SchedulerRequest, TaskEvents, Transport};
 use factory_core::api::command::Command;
+use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
@@ -24,17 +25,23 @@ impl Client {
     /// Sends a command and takes the view its verb answers with.
     pub fn execute<T>(&self, command: Command) -> Result<T, CliError>
     where
-        T: TryFrom<Reply, Error = CliError>,
+        T: TryFrom<Reply, Error = ApiError>,
     {
-        self.transport.execute(&self.project, command)?.try_into()
+        self.transport
+            .execute(&self.project, command)?
+            .try_into()
+            .map_err(CliError::from)
     }
 
     /// Sends a query and takes the view its verb answers with.
     pub fn query<T>(&self, query: Query) -> Result<T, CliError>
     where
-        T: TryFrom<Reply, Error = CliError>,
+        T: TryFrom<Reply, Error = ApiError>,
     {
-        self.transport.query(&self.project, query)?.try_into()
+        self.transport
+            .query(&self.project, query)?
+            .try_into()
+            .map_err(CliError::from)
     }
 
     /// Asks the server to start the task's agent now.
@@ -60,12 +67,15 @@ impl Client {
     /// path on the factory's machine.
     pub fn execute_from<T>(&self, directory: PathBuf, command: Command) -> Result<T, CliError>
     where
-        T: TryFrom<Reply, Error = CliError>,
+        T: TryFrom<Reply, Error = ApiError>,
     {
         let project = ProjectSelector {
             directory,
             ..self.project.clone()
         };
-        self.transport.execute(&project, command)?.try_into()
+        self.transport
+            .execute(&project, command)?
+            .try_into()
+            .map_err(CliError::from)
     }
 }

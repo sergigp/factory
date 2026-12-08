@@ -5,6 +5,7 @@ use anyhow::Context;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::json_file;
 
 pub trait TaskRepository: Send + Sync {
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<Task>>;
@@ -35,15 +36,7 @@ impl FileTaskRepository {
 
 impl TaskRepository for FileTaskRepository {
     fn find(&self, slug: &TaskSlug) -> anyhow::Result<Option<Task>> {
-        let path = self.paths.task_file(slug);
-        if !path.exists() {
-            return Ok(None);
-        }
-        let content = fs::read_to_string(&path)
-            .with_context(|| format!("could not read {}", path.display()))?;
-        serde_json::from_str(&content)
-            .map(Some)
-            .with_context(|| format!("could not parse {}", path.display()))
+        json_file::read(&self.paths.task_file(slug))
     }
 
     fn list(&self) -> anyhow::Result<Vec<Task>> {
@@ -69,18 +62,8 @@ impl TaskRepository for FileTaskRepository {
             .collect())
     }
 
-    /// Writes to a temporary file and renames it, so a reader watching the
-    /// file never sees it half written.
     fn save(&self, task: &Task) -> anyhow::Result<()> {
-        let dir = self.paths.task_dir(&task.slug);
-        fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
-        let path = self.paths.task_file(&task.slug);
-        let temporary = path.with_extension("json.tmp");
-        let content = serde_json::to_string_pretty(task).context("could not serialise task")?;
-        fs::write(&temporary, content)
-            .with_context(|| format!("could not write {}", temporary.display()))?;
-        fs::rename(&temporary, &path)
-            .with_context(|| format!("could not replace {}", path.display()))
+        json_file::write_atomically(&self.paths.task_file(&task.slug), task, "task")
     }
 
     fn delete(&self, slug: &TaskSlug) -> anyhow::Result<()> {
@@ -108,7 +91,7 @@ mod tests {
     use chrono::{DateTime, Duration, Utc};
 
     use super::*;
-    use crate::domain::task::history_details::WaitingOn;
+    use crate::domain::task::human_wait::HumanWait;
     use crate::domain::task::outcome::Outcome;
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task_description::TaskDescription;
@@ -125,7 +108,7 @@ mod tests {
                 Outcome::NeedsHuman,
                 Some("which format?".to_string()),
                 None,
-                WaitingOn::Other,
+                HumanWait::Other,
                 now(),
             )
             .unwrap()
@@ -194,7 +177,15 @@ mod tests {
         repository.save(&broken).unwrap();
         fs::write(dir.paths().task_file(&broken.slug), "{").unwrap();
 
-        assert!(repository.find(&broken.slug).is_err());
+        assert_eq!(
+            repository
+                .find(&broken.slug)
+                .map_err(|error| error.to_string()),
+            Err(format!(
+                "could not parse {}",
+                dir.paths().task_file(&broken.slug).display()
+            ))
+        );
     }
 
     #[test]
@@ -264,7 +255,7 @@ mod tests {
                 Outcome::NeedsHuman,
                 Some("2 question(s)".to_string()),
                 None,
-                WaitingOn::Questions,
+                HumanWait::Questions,
                 now(),
             )
             .unwrap();

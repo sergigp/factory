@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use super::route_decider::{RouteDecider, RouteDeciderApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
+use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::route::{Route, RouteBasis};
+use crate::domain::task::route::Route;
+use crate::domain::task::route_basis::RouteBasis;
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -11,6 +13,7 @@ use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct RouteSetter {
     finder: TaskFinder,
@@ -18,6 +21,7 @@ pub struct RouteSetter {
     configs: Arc<dyn ConfigRepository>,
     pull_requests: Arc<dyn PullRequestRepository>,
     decider: RouteDecider,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -27,6 +31,7 @@ impl RouteSetter {
         configs: Arc<dyn ConfigRepository>,
         pull_requests: Arc<dyn PullRequestRepository>,
         decider: RouteDecider,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -35,16 +40,9 @@ impl RouteSetter {
             configs,
             pull_requests,
             decider,
+            locks,
             clock,
         }
-    }
-}
-
-impl RouteSetter {
-    /// The accounts the project counts as bots besides GitHub's own.
-    fn bots(&self) -> Result<Vec<String>, TaskError> {
-        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
-        Ok(config.review.bots)
     }
 }
 
@@ -66,6 +64,7 @@ impl RouteSetterApi for RouteSetter {
         kind: RouteKind,
         reason: Option<String>,
     ) -> Result<Task, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
         let pull_request = self.pull_requests.find(slug)?;
         let basis = RouteBasis {
@@ -80,7 +79,7 @@ impl RouteSetterApi for RouteSetter {
             RouteKind::Human => Route::forced_human(task.route.as_ref(), reason, basis),
             RouteKind::Auto => {
                 let review = match &pull_request {
-                    Some(_) => self.pull_requests.find_review(slug, &self.bots()?)?,
+                    Some(_) => self.read_review(slug)?,
                     None => None,
                 };
                 self.decider.set_auto(&task, review.as_ref())?
@@ -92,5 +91,15 @@ impl RouteSetterApi for RouteSetter {
             self.pull_requests.label(&pull_request, route.kind)?;
         }
         Ok(routed)
+    }
+}
+
+impl RouteSetter {
+    /// What GitHub says of the task's pull request, the project's bots
+    /// counted as bots.
+    fn read_review(&self, slug: &TaskSlug) -> Result<Option<PullRequestReview>, TaskError> {
+        let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
+        Ok((self.pull_requests.find_activity(slug)?)
+            .map(|activity| PullRequestReview::of(activity, &config.review.bots)))
     }
 }

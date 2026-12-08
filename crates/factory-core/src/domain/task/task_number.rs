@@ -36,13 +36,13 @@ impl TaskNumber {
                 .cmp(&b.created_at)
                 .then_with(|| a.slug.as_str().cmp(b.slug.as_str()))
         });
-        let mut last = tasks.iter().filter_map(|task| task.number).max();
+        let highest = tasks.iter().filter_map(|task| task.number).max();
         unnumbered
             .into_iter()
-            .map(|task| {
-                let number = Self::after(last);
-                last = Some(number);
-                (task.slug.clone(), number)
+            .scan(highest, |last, task| {
+                let number = Self::after(*last);
+                *last = Some(number);
+                Some((task.slug.clone(), number))
             })
             .collect()
     }

@@ -12,9 +12,9 @@ export function taskChecklist(markdown: string): ChecklistGroup[] {
       if (heading !== undefined) {
         return [...read, { heading: heading.trim(), items: [] }];
       }
-      const box = /^\s*[-*] \[([ xX])\] ?(.*)$/.exec(line);
+      const box = /^\s*[-*] \[([ xX])\] ?(.*)$/.exec(line) ?? undefined;
       const last = read[read.length - 1];
-      if (box === null || last === undefined) {
+      if (box === undefined || last === undefined) {
         return read;
       }
       return [...read.slice(0, -1), { ...last, items: [...last.items, { text: box[2] ?? "", done: box[1] !== " " }] }];

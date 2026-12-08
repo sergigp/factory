@@ -1,12 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import App from "../App";
+import { App } from "../App";
 import type { WaitingNotifier } from "../app/waiting-notifier";
+import { renderWithFactory } from "./render-with-factory";
 
-/** The whole app on the fake factory, once its board is on screen, with
+/** The whole app on the test's fake factory, once its board is on screen, with
  * `notifier` if given and no notifications otherwise. */
 export async function renderApp(user: UserEvent = userEvent.setup(), notifier?: WaitingNotifier): Promise<UserEvent> {
-  render(<App notifier={notifier ?? null} />);
+  renderWithFactory(<App notifier={notifier} />);
   await screen.findByRole("button", { name: "New task" });
   return user;
 }

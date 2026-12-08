@@ -8,11 +8,11 @@ const KEY = "factory.settings";
 /** What the app keeps on this machine. Nothing else is stored here: the
  * tasks are on the server. */
 export interface Settings {
-  /** The factory server's address. Null is the default one. */
-  serverAddress: string | null;
+  /** The factory server's address. Undefined is the default one. */
+  serverAddress: string | undefined;
   /** The SSH host of the machine the server runs on, as `ssh <host>`
-   * reaches it. Null when the server is on this machine. */
-  sshHost: string | null;
+   * reaches it. Undefined when the server is on this machine. */
+  sshHost: string | undefined;
 }
 
 /** Where to keep the settings: the browser's `localStorage`, or a stand-in. */
@@ -20,11 +20,13 @@ export type SettingsStorage = Pick<Storage, "getItem" | "setItem">;
 
 /** The settings as they were last saved. Anything unreadable is the default. */
 export function readSettings(
-  storage: SettingsStorage | null = browserStorage(),
+  storage: SettingsStorage | undefined = browserStorage(),
 ): Settings {
   try {
     const saved: unknown = JSON.parse(storage?.getItem(KEY) ?? "{}");
     const fields =
+      // JSON says `null` for nothing: it is no object of fields.
+      // eslint-disable-next-line no-restricted-syntax
       typeof saved === "object" && saved !== null
         ? (saved as Record<string, unknown>)
         : {};
@@ -33,13 +35,13 @@ export function readSettings(
       sshHost: text(fields.sshHost),
     };
   } catch {
-    return { serverAddress: null, sshHost: null };
+    return { serverAddress: undefined, sshHost: undefined };
   }
 }
 
 export function saveSettings(
   settings: Settings,
-  storage: SettingsStorage | null = browserStorage(),
+  storage: SettingsStorage | undefined = browserStorage(),
 ): void {
   const kept: Settings = {
     serverAddress: text(settings.serverAddress),
@@ -51,13 +53,13 @@ export function saveSettings(
 /** Where the front end runs, for what the default server depends on. */
 export interface Surroundings {
   /** `VITE_FACTORY_SERVER`, when the build or the development server has it. */
-  named: string | null;
+  named: string | undefined;
   /** In the desktop app's window. */
   tauri: boolean;
   /** Served by the front end's development server. */
   dev: boolean;
-  /** The origin of the page; null where there is no page. */
-  origin: string | null;
+  /** The origin of the page; undefined where there is no page. */
+  origin: string | undefined;
 }
 
 /** The address the app talks to: the one in the settings, or the default.
@@ -80,7 +82,7 @@ export function effectiveSettings(
   where: Surroundings = surroundings(),
 ): Settings {
   return servedByServer(where)
-    ? { ...settings, serverAddress: null }
+    ? { ...settings, serverAddress: undefined }
     : settings;
 }
 
@@ -90,7 +92,7 @@ export function effectiveSettings(
  * told where the server is. */
 export function servedByServer(where: Surroundings = surroundings()): boolean {
   return (
-    where.named === null && !where.tauri && !where.dev && where.origin !== null
+    where.named === undefined && !where.tauri && !where.dev && where.origin !== undefined
   );
 }
 
@@ -103,7 +105,7 @@ export function defaultServerAddress(
   if (where.named) {
     return where.named;
   }
-  return servedByServer(where) && where.origin !== null
+  return servedByServer(where) && where.origin !== undefined
     ? where.origin
     : LOCAL_SERVER;
 }
@@ -113,18 +115,18 @@ export function surroundings(): Surroundings {
     named: text(import.meta.env.VITE_FACTORY_SERVER),
     tauri: isTauri(),
     dev: import.meta.env.DEV,
-    origin: typeof window === "undefined" ? null : window.location.origin,
+    origin: typeof window === "undefined" ? undefined : window.location.origin,
   };
 }
 
-function browserStorage(): SettingsStorage | null {
+function browserStorage(): SettingsStorage | undefined {
   try {
-    return typeof window === "undefined" ? null : window.localStorage;
+    return typeof window === "undefined" ? undefined : window.localStorage;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-function text(value: unknown): string | null {
-  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }

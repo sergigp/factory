@@ -6,7 +6,7 @@ The binary owns the rules: task state, legal moves, gates and round caps. Agents
 
 The binary also starts the agents: its server spawns a fresh headless agent for each phase of every task that waits on one, waits for it, and goes on until the task waits on you. [docs/how-it-works.md](docs/how-it-works.md) walks through it with diagrams.
 
-The factory runs as a server, `factory serve`, and every other verb is its client: start it on the machine that holds the repositories, and type the verbs there or on another machine. The server runs the agents by itself, a few at a time, so nothing has to stay open in a terminal. The desktop app is its client too, and so is a browser, a phone's included: the server serves the board as a page. See [docs/server.md](docs/server.md), and [Running on a server](#running-on-a-server) for an always-on machine.
+The factory runs as a server, `factory serve`, on the machine that holds the repositories; every other verb, the desktop app and a browser are its clients. See [docs/server.md](docs/server.md#the-shape), and [Running on a server](#running-on-a-server) for an always-on machine.
 
 ## Requirements
 
@@ -32,29 +32,29 @@ cargo build --release --locked -p factory-cli --features web-ui    # or: cargo i
 
 | Path | What it is |
 |---|---|
-| `crates/factory-core` | The library: task state, transitions, gates, round caps, storage, and the API every front end calls: a command or a query per verb. |
+| `crates/factory-core` | The library: the factory's rules (task state, legal moves, gates, round caps) and the API every front end calls. |
 | `crates/factory-server` | `factory serve`: the core's API over HTTP, the stream of what changed, the scheduler that starts the agents, and, with the `web-ui` feature, the board as a web page. |
 | `crates/factory-cli` | The `factory` binary: `serve`, and one thin command per verb, which parses arguments, sends the verb to the server and prints. |
 | `apps/desktop` | The board: Tauri with React and TypeScript, a client of the factory server. See [docs/desktop-app.md](docs/desktop-app.md). |
 | `deploy/` | The server as a systemd user service, for an always-on machine. See [Running on a server](#running-on-a-server). |
 | `e2e-tests/` | The end-to-end suite: the board in a browser (Playwright) against a real `factory serve`, with a scripted agent and a fake `gh`. See [docs/testing.md](docs/testing.md#end-to-end). |
-| `scripts/` | Scripts for working on the factory: `run-tests.sh` runs the test suites, the same way locally and in CI (see [docs/testing.md](docs/testing.md)); `update-factory.sh` builds it and (re)installs the service; `run-desktop.sh` runs the desktop app from the checkout (`tauri dev`). |
-| `.github/` | CI: `scripts/run-tests.sh --ci` on every push to `main` and every pull request. |
-| `skills/` | The agent skills, one per phase. |
+| `scripts/` | Scripts for working on the factory: `run-tests.sh` runs the test suites, the same way locally and in CI (see [docs/testing.md](docs/testing.md)); `update-factory.sh` builds it and (re)installs the service; `run-desktop.sh` runs the desktop app from the checkout (`tauri dev`); `cost-report.py` prints what the agents cost (see [Configuration](#configuration)). |
+| `.github/` | CI, on every push to `main` and every pull request: `scripts/run-tests.sh --ci`, and `openspec-archived`, which fails while `openspec/changes/` holds a change not archived. |
+| `skills/` | The agent skills, one per phase, and the `factory-next` driver. |
 | `docs/` | What the factory is and how it is built. |
 | `openspec/` | The factory's own specs (`specs/`, what it does now) and the changes in flight (`changes/`), planned and archived with [OpenSpec](https://github.com/Fission-AI/OpenSpec). The `openspec-*` skills under `.claude/skills/` (linked to `.agents/skills/`) drive them. |
-| `playbooks/` | How one kind of project does each phase: a first set for Rust projects planned with OpenSpec. See [playbooks/README.md](playbooks/README.md). |
+| `playbooks/` | This repository's own playbooks, kept to be reviewed: `openspec-plan`, `rust-build`, `rust-audit` and `pr-with-evidence`, flat files with no revise playbook. The full sets (`rust/`, `typescript/`, `shared/`) are in the [factory-playbooks](https://github.com/sergigp/factory-playbooks) library. See [playbooks/README.md](playbooks/README.md). |
 
 ## Quick start
 
 ```bash
 factory serve &                                # the server: every other command talks to it, and it runs the agents
 factory init                                   # create ~/.factory/<project>/config.toml
-factory add "Add rate limiting to the API"     # capture a task in the backlog
-factory plan add-rate-limiting-to-the-api      # worktree + branch; an agent plans, until the task waits on you
-factory answer add-rate-limiting-to-the-api Q1=a   # if it asked: answer, and planning goes on
-factory build add-rate-limiting-to-the-api     # the plan is good: agents build, verify and open the pull request
-factory approve add-rate-limiting-to-the-api   # only if its route is human: then the factory merges it and removes worktree + branch
+factory add "Add rate limiting to the API"     # capture a task in the backlog: add-rate-limiting-api
+factory plan add-rate-limiting-api             # worktree + branch; an agent plans, until the task waits on you
+factory answer add-rate-limiting-api Q1=a      # if it asked: answer, and planning goes on
+factory build add-rate-limiting-api            # the plan is good: agents build, verify and open the pull request
+factory approve add-rate-limiting-api          # only if its route is human: then the factory merges it and removes worktree + branch
 ```
 
 Every command but `serve` is a request to the server: `FACTORY_SERVER`, else `server` in `~/.config/factory/client.toml`, else `http://127.0.0.1:7777`. Nothing starts the server for you: without one a command fails with `server-unreachable`. The agents use the command line too: the server tells each one its own address in `FACTORY_SERVER`.
@@ -71,7 +71,7 @@ On the server, as the user the factory runs as, in a clone of this repository:
 claude                                                             # log in once (/login): the agents' login
 gh auth login && gh auth setup-git                                 # git pushes over HTTPS with gh's login
 
-scripts/update-factory.sh                                          # builds, installs factory and its service, starts it (it creates ~/.factory)
+scripts/update-factory.sh                                          # builds, installs factory and its service, starts it; the server creates ~/.factory
 sudo loginctl enable-linger "$USER"                                # start at boot, without a login
 ln -s <path of a playbooks library> ~/.factory/playbooks          # the whole library, sets and references
 
@@ -96,65 +96,24 @@ allowed_hosts = ["lab", "lab.example.ts.net"]
 
 ## Phases
 
-| Phase | Who acts | What happens | Gate to leave |
-|---|---|---|---|
-| `backlog` | human | Task captured. | — (`plan`) |
-| `planning` | agent, with questions | Task becomes an OpenSpec change in its worktree. | Change validates |
-| `ready-to-build` | human | Plan waits for a verdict. | — (`build` / `feedback`) |
-| `building` | agent | Change implemented. | Work committed, declared checks and `build`/`test`/`lint` pass |
-| `verification` | agent (fresh) | Implementation audited and fixed. | Work committed, findings settled, declared checks and `build`/`test`/`lint` pass |
-| `publishing` | agent | Branch pushed, PR opened, its complexity reported. | PR open |
-| `review` | the factory, watching the PR | The server polls the PR with `gh`: rebases it when it is only behind, sends it to `revise` for comments, conflicts or red CI, to `merging` once it is ready for its route (`auto`, or `human` and approved). | — (the factory's own move; `approve`, `route`) |
-| `revise` | agent | Comments answered (`factory comment`), conflicts resolved, CI fixed, work pushed. | Work pushed, comments answered, findings settled, declared checks and `build`/`test`/`lint` pass |
-| `merging` | the factory | `gh pr merge`, then worktree and branch removed. | — (the factory's own move) |
-| `closed` | — | Terminal. Worktree and branch removed on entry. | — |
-| `cancelled` | — | Terminal, reachable from any non-terminal phase. | — |
+A task goes through these phases in order:
 
-### Outcomes
+1. `backlog`: you captured it.
+2. `planning`: an agent plans it, asking you questions if it needs to.
+3. `ready-to-build`: the plan waits for you: `build`, or `feedback`.
+4. `building`: an agent implements the plan.
+5. `verification`: a fresh agent audits the implementation and fixes it.
+6. `publishing`: an agent pushes the branch and opens the pull request.
+7. `review`: the factory watches the pull request.
+8. `revise`: an agent answers its comments, resolves conflicts and fixes CI, then back to review.
+9. `merging`: the factory merges it and removes the worktree and branch.
+10. `closed`. A task can be `cancelled` from any phase before that.
 
-An agent ends a phase with `factory report <task> <outcome>` and stops. The report is a claim: the server then acts on it, checking the gate before the task moves (`factory advance` does the same by hand).
-
-| From | Outcome | To |
-|---|---|---|
-| planning | `done` | ready-to-build |
-| building | `done` | verification |
-| building, verification | `plan-gap` | planning, blocked until `factory answer` |
-| verification | `done` | publishing |
-| publishing | `done` | review |
-| revise | `done` | review |
-| planning, building, verification, publishing, revise | `needs-human` | stays, blocked until `factory answer` |
-
-`plan-gap` and `needs-human` require `--reason`. With `done` in publishing and revise the agent also says how hard the pull request is to judge: `--complexity <low|medium|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]`.
-
-The moves of `review` and `merging` are the factory's own: no agent works there. A pull request only behind its base branch is rebased and force-pushed (with lease) by the factory; comments, conflicts or red CI start a revise round; a pull request merged or closed on GitHub closes the task.
-
-### Merge route
-
-Each task's pull request has a route: `auto`, the factory merges it once green, or `human`, it waits for a person's approval after the last push (an `APPROVED` review of the head commit, or a `/approve` comment, which `factory approve` posts). It is `human` when no complexity was reported, the complexity is above `[review] auto_merge`, the PR touches a `human_paths` glob, the last report has deploy steps or a manual rollback, a finding ever needed a decision, a revise finding is above `low`, a `human_checks` command fails, or a person forced it with `factory route`. A `human` route stays `human` until a person sets `auto`, refused while a rule applies. The pull request carries a `route:auto` or `route:human` label.
-
-### Gates and round caps
-
-`done` is gated: before acting on it, the factory runs the phase's checks itself. If they pass, the task moves. If they fail, the task stays in its phase and a round is counted. Past the cap the task is blocked until a human answers:
-
-| Phase | Failed rounds allowed |
-|---|---|
-| planning | 2 |
-| building | 2 |
-| verification | 2 |
-| publishing | 1 |
-| revise | 2 |
-
-The review ⇄ revise loop has its own cap, `[review] max_rounds` revise rounds (3 by default): reached, the task is blocked in review until a person answers.
-
-An agent that ends without reporting anything (it crashed, ran out of time, or just stopped) counts as a failed round too. `factory answer` unblocks the task and resets the count.
-
-A blocked task shows `blocked: <reason>` in `factory status` and `factory list`. It stays in its phase: blocked is not a phase.
-
-Every gate of a phase where an agent works also checks that no question the agent asked is still open: an agent that asks must report `needs-human`, not `done`.
+An agent ends its phase with `factory report`; the factory checks the phase's gate before the task moves, counts a failed one as a round, and past the round cap blocks the task until you `answer`. [docs/phases.md](docs/phases.md) has the [flow](docs/phases.md#flow), the outcomes and [merge routes](docs/phases.md#routes), the [gates](docs/phases.md#gates) and the [round caps](docs/phases.md#loops-inside-a-phase).
 
 ## Commands
 
-All commands accept `--json` for machine-readable output; an error is then `{ "error": "<message>", "code": "<code>" }` with a non-zero exit code (see [Error codes](#error-codes)).
+All commands accept `--json` for machine-readable output; an error is then `{ "error": "<message>", "code": "<code>" }` (see [Error codes](#error-codes)). A command line that does not parse prints its usage and exits 2, without contacting the server; any other failure exits 1.
 
 Every command acts on the repository you are in, which the server finds from your directory: that works on the server's machine. `--project <name>` picks a project by its name under `~/.factory/` instead, from any directory and from another machine (`factory projects` lists them); `init` ignores it and takes `--repository` instead.
 
@@ -164,9 +123,10 @@ Every command acts on the repository you are in, which the server finds from you
 | `init [--repository <path>]` | Set the factory up for the current repository (keeps an existing config), or for the one at `--repository`, an absolute path on the server's machine: that is how a project is set up from another machine. Nothing is written inside the repository. |
 | `config` | Show the configuration in effect. |
 | `projects` | List every project the factory is set up for, from any directory. |
-| `add <description> [--slug <slug>] [--image <path>]…` | Capture a task in the backlog. The slug names the task, its branch and its OpenSpec change; derived from the first 6 words of the description when omitted (max 50 chars). `--image`, repeated, attaches images for the agents (PNG, JPEG, GIF or WebP, at most 10 MiB each, the type from the extension): every one is read and checked before the task is added, then attached in order. |
-| `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, blocked, or a pull request waiting for your approval. `--all` lists the tasks of every project, from any directory. Tasks closed or cancelled before today are left out. |
-| `list --archived [--sort S] [--offset N] [--limit N]` | List the tasks closed or cancelled before today, a page at a time (50 by default), with their agent time and cost: newest first, or by `--sort` `cost` or `longest`. |
+| `add <description> [--slug <slug>] [--image <path>]…` | Capture a task in the backlog. The slug names the task and its branch. Left out, it is derived from the description: transliterated to ASCII, filler words (`a`, `the`, `to`, `with`…) dropped, at most 5 words, each added only if the slug stays within 50 characters. The task also gets a number, and a title that a title agent (the `[agent] command`, with `--model sonnet`) makes in the background. `--image`, repeated, attaches images for the agents (PNG, JPEG, GIF or WebP, at most 10 MiB each, the type from the extension): every one is read and checked before the task is added, then attached in order. |
+| `edit <task> <description>` | Rewrite the description of a task in the backlog, and only there. A new description clears the title, which the title agent makes again; the same description changes nothing. |
+| `list [--waiting] [--all]` | List tasks with their phase, whether an agent is running them, and how many questions and findings wait for you. `--waiting` shows only those whose next move is yours: backlog, plan to judge, blocked, or a pull request waiting for your approval. `--all` lists the tasks of every project, from any directory; it cannot be combined with `--project` (`invalid-input`). Tasks closed or cancelled before today are left out. |
+| `list --archived [--sort S] [--offset N] [--limit N]` | List the tasks closed or cancelled before today, a page at a time (`--limit` 1 to 200, 50 by default), with their agent time and cost: newest first, or by `--sort` `cost` or `longest`. |
 | `status <task>` | Show a task, its worktree, branch and files, who makes the next move, and the commands that are legal for it now. |
 | `history <task>` | Show everything that happened to a task, oldest first. |
 | `log <task>` | Show the task's timeline, oldest first: its history, its agent sessions with how each ended and what it reported, the runs that failed and each gate round with its checks. |
@@ -181,10 +141,10 @@ Every command acts on the repository you are in, which the server finds from you
 | `report <task> <outcome> [--reason <text>] [--complexity <low\|medium\|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]]` | An agent says how the current phase ended: `done`, `plan-gap` or `needs-human`. The last thing it does. The risk flags go with `done` in publishing and revise, and decide the merge route. |
 | `gate <task>` | Check the current phase's gate without moving the task. |
 | `advance <task>` | Act on the reported outcome: check the gate and move the task. The server does this itself after each agent; the command is for driving a task by hand. |
-| `answer <task> [Q1=<answer>…] [F2=fix\|leave\|plan…] [comment] [--image <path>]…` | Answer a blocked task so it resumes in its phase. `--image` attaches images first, as with `add`. Questions by id, with an option's letter or your own words; the task stays blocked while a question is still open, and a comment alone is refused with `questions-pending` until every question has an answer. Findings of verification by id: `fix`, `leave`, or `plan` when the code is right and the plan must change; the task stays blocked while one still waits for a decision. |
+| `answer <task> [Q1=<answer>…] [F2=fix\|leave\|plan…] [comment] [--image <path>]…` | Answer a blocked task so it resumes in its phase. `--image` attaches images first, as with `add`. Questions by id, with an option's letter or your own words; the task stays blocked while a question is still open, and a comment alone is refused with `questions-pending` until every question has an answer. Findings of verification or revise by id: `fix`, `leave`, or `plan` when the code is right and the plan must change; `plan` is refused in review and revise (`plan-not-allowed`). The task stays blocked while a finding still waits for a decision. |
 | `question add <task> --question … [--context …] [--option …]… --recommendation …` | Ask a human something. |
 | `question list <task> [--open]` | List what a task asked, with the answers. |
-| `finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]` | Record something verification found. |
+| `finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]` | Record something verification or revise found. |
 | `finding list <task> [--markdown]` | List a task's findings, the worst first. `--markdown` prints the verification report for the pull request. |
 | `finding fixed <task> <id>…` | Mark findings as fixed: the ones a human decided to fix, and the `plan-gap` ones once the plan covers them. |
 | `comment <task> <comment-id> <done\|question\|follow-up\|finding> --note "<line>" [--reply "<text>"] [--finding <id>] [--question <id>]` | An agent records what it did with a comment of the pull request, in revise. With `--reply` the factory posts the answer in the comment's thread; `follow-up` creates a backlog task linked to this one. |
@@ -228,7 +188,8 @@ With `--json`, every refusal carries a code naming what kind of refusal it is. *
 | `single-option` | A question with exactly one option. |
 | `too-many-options` | A question with more than 26 options. |
 | `unknown-recommendation` | The recommendation is not one of the options' letters. |
-| `not-in-verification` | Findings recorded or decided outside verification. |
+| `not-in-verification` | Findings recorded or decided outside verification or revise. |
+| `plan-not-allowed` | `F<n>=plan` on a task in review or revise: once its pull request exists, a task does not go back to planning. |
 | `finding-not-found` | The finding does not exist. |
 | `recorded-as-to-fix` | A finding recorded as `to-fix`; only a human decides that. |
 | `missing-assessment` | A finding that needs a decision, without `--risk` and `--recommendation`. |
@@ -272,9 +233,10 @@ playbook = "typescript/audit"
 [publishing]
 playbook = "shared/publish"
 [revise]
-playbook = "shared/revise-round"
+playbook = "typescript/revise"
 
-# How the factory watches a task's pull request, and whether it merges it alone.
+# How the factory watches a task's pull request, and whether it merges it alone:
+# see docs/playbooks.md#review-and-merging.
 [review]
 auto_merge = "low"                 # never (the default), low, medium or high: the highest complexity that merges alone
 human_paths = ["migrations/**"]    # files that always need a person
@@ -357,17 +319,18 @@ A playbook is a markdown file of instructions, shared by every project: `<name>`
 
 ## Where things live
 
-Nothing is written inside the repository. Each repository is a project under `~/.factory/` (`FACTORY_HOME` changes the place):
+Nothing is written inside the repository. Everything is under `~/.factory/` (`FACTORY_HOME` changes the place):
 
-- `~/.factory/playbooks/`: the playbooks library, shared by every project: `<name>.md`, or `<set>/<name>.md` in a set's folder, with the files the playbooks reference (`<set>/references/`). Usually a symlink to a library kept in its own repository.
-- `~/.factory/server.toml`: the server's config, and next to it `~/.factory/scheduler.json`: what the scheduler is paused for.
-- `~/.factory/<project>/config.toml`: the project's config. A second repository with the same directory name is refused, and so is one named `playbooks`.
-- `~/.factory/<project>/tasks/<slug>/task.json`: task records, with the task's `findings.json` (what verification found), `questions.json` (what it asked a human, and the answers), `comments.json` (its pull request's comments and their outcomes), `exploration.md` (planning's notes), `logs/factory.jsonl` (what the factory did with the task: runs that failed, sessions' ends, gate rounds) and `logs/agents/` (what each agent printed, one file per session, `<time>-<phase>.jsonl`, with `-2`, `-3`… for sessions started in the same second) next to it. Writes are serialised with per-task file locks; a second lock per task says an agent is running it.
-- `~/.factory/<project>/worktrees/<slug>`: task worktrees by default, outside the repository so its tools never see a second copy of the code.
+- `~/.factory/<project>/`: each repository is a project, named after its directory: its `config.toml`, its tasks and, by default, their worktrees.
+- `~/.factory/server.toml`: the server's config.
+- `~/.factory/playbooks/`: the playbooks library, shared by every project.
+- `~/.config/factory/client.toml`: the command line's `server`, on the machine you type on.
+
+[docs/how-it-works.md](docs/how-it-works.md#where-things-are) has the full tree.
 
 ## Agent skills
 
-The `skills/` directory holds the instructions of each phase (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-revise`): the protocol an agent follows around the project's playbook. They are compiled into the binary, which sends the phase's skill as the prompt of the agent it starts, so nothing has to be installed. They are also Claude Code skills, with `factory-next` as a driver, for running a phase by hand in a conversation: pause the scheduler for the project first (`factory --project <name> scheduler pause`), or the server starts its own agent for the task. See [skills/README.md](skills/README.md).
+`skills/` holds the protocol of each of the five agent phases (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-revise`), followed around the project's playbook, plus `factory-next`, a driver for running a phase by hand in a Claude Code conversation (pause the scheduler for the project first). The phase skills are compiled into the binary, so nothing has to be installed. See [skills/README.md](skills/README.md).
 
 ## Further reading
 
@@ -376,7 +339,6 @@ The `skills/` directory holds the instructions of each phase (`factory-plan`, `f
 - [docs/playbooks.md](docs/playbooks.md): how a project declares how each phase's work is done.
 - [docs/server.md](docs/server.md): the factory as a server on an always-on machine, with every front end as a client (the design, and what is built of it).
 - [docs/desktop-app.md](docs/desktop-app.md): the board, in the desktop app and in a browser.
-- [docs/roadmap.md](docs/roadmap.md), [docs/implementation-notes.md](docs/implementation-notes.md).
-- [docs/todo.md](docs/todo.md): known gaps outside the playbooks work.
+- [docs/todo.md](docs/todo.md): open work: known gaps and ideas not built yet.
 - [docs/testing.md](docs/testing.md): how the tests are organised, how to run them, and CI.
 - [docs/mutation-testing.md](docs/mutation-testing.md): how strong the tests are, and how to check it.

@@ -1,6 +1,7 @@
 use super::question_id::QuestionId;
 use super::question_status::QuestionStatus;
-use crate::domain::shared::errors::{ErrorCode, INTERNAL, ValidationError};
+use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::shared::errors::{Coded, ValidationError};
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 
@@ -29,18 +30,18 @@ pub enum QuestionError {
     Infrastructure(#[from] anyhow::Error),
 }
 
-impl ErrorCode for QuestionError {
-    fn code(&self) -> &'static str {
+impl Coded for QuestionError {
+    fn code(&self) -> ErrorCode {
         match self {
-            Self::NotAskable(_) => "not-askable",
-            Self::NotFound(_) => "question-not-found",
-            Self::NotOpen { .. } => "question-not-open",
-            Self::SingleOption => "single-option",
-            Self::TooManyOptions => "too-many-options",
-            Self::UnknownRecommendation { .. } => "unknown-recommendation",
+            Self::NotAskable(_) => ErrorCode::NotAskable,
+            Self::NotFound(_) => ErrorCode::QuestionNotFound,
+            Self::NotOpen { .. } => ErrorCode::QuestionNotOpen,
+            Self::SingleOption => ErrorCode::SingleOption,
+            Self::TooManyOptions => ErrorCode::TooManyOptions,
+            Self::UnknownRecommendation { .. } => ErrorCode::UnknownRecommendation,
             Self::Validation(cause) => cause.code(),
             Self::Task(cause) => cause.code(),
-            Self::Infrastructure(_) => INTERNAL,
+            Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
 }
@@ -53,7 +54,7 @@ mod tests {
 
     #[test]
     fn it_should_give_every_question_error_its_own_code() {
-        let codes: Vec<&str> = [
+        let codes: Vec<ErrorCode> = [
             QuestionError::NotAskable(Phase::Review),
             QuestionError::NotFound(id()),
             QuestionError::NotOpen {
@@ -70,20 +71,20 @@ mod tests {
             QuestionError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
-        .map(ErrorCode::code)
+        .map(Coded::code)
         .collect();
 
         assert_eq!(
             codes,
             vec![
-                "not-askable",
-                "question-not-found",
-                "question-not-open",
-                "single-option",
-                "too-many-options",
-                "unknown-recommendation",
-                "invalid-input",
-                "internal",
+                ErrorCode::NotAskable,
+                ErrorCode::QuestionNotFound,
+                ErrorCode::QuestionNotOpen,
+                ErrorCode::SingleOption,
+                ErrorCode::TooManyOptions,
+                ErrorCode::UnknownRecommendation,
+                ErrorCode::InvalidInput,
+                ErrorCode::Internal,
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
@@ -93,7 +94,7 @@ mod tests {
     fn it_should_keep_the_code_of_the_task_error_it_wraps() {
         assert_eq!(
             QuestionError::Task(TaskError::NotBlocked).code(),
-            "not-blocked"
+            ErrorCode::NotBlocked
         );
     }
 

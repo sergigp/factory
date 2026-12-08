@@ -1,15 +1,17 @@
 import type { Readiness, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { startPlanning } from "../app/moves";
-import type { Autosave } from "../app/useAutosave";
+import type { Autosave } from "../app/use-autosave";
 import { MissingItems } from "../board/ProjectNotReady";
 
 /** The card of a backlog task. Planning starts only once the request is saved. */
 export function NotStartedCard({ task, readiness, request }: { task: Task; readiness: Readiness; request: Autosave | undefined }) {
   const app = useApp();
+  const factory = useFactory();
   const start = async () => {
     if ((await request?.flush()) ?? true) {
-      await app.act(() => startPlanning(app.project, task.slug));
+      await app.act(() => startPlanning(factory, app.project, task.slug));
     }
   };
   return (

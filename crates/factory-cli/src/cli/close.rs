@@ -18,11 +18,14 @@ mod tests {
     };
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::worktree::worktree::Worktree;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
-    use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+    use factory_core::infrastructure::repositories::git_worktree_repository::{
+        FAKE_HEAD, InMemoryWorktreeRepository,
+    };
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::wiring::Ports;
@@ -92,7 +95,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "pull-request-not-merged",
+                ErrorCode::PullRequestNotMerged,
                 "the pull request of 'add-due-dates' is not merged; merge it first, or drop \
                  the task with `factory cancel add-due-dates`"
             ))
@@ -146,7 +149,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot close a task in building"
             ))
         );
@@ -157,11 +160,12 @@ mod tests {
         Worktree::for_task(&slug(), "main")
     }
 
+    /// A pull request at the head of the task's branch.
     fn pull_request(state: PullRequestState) -> PullRequest {
         PullRequest {
             url: "https://example.test/pr/1".to_string(),
             state,
-            head: String::new(),
+            head: FAKE_HEAD.to_string(),
         }
     }
 }

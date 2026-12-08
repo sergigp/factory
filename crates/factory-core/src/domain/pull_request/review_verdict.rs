@@ -114,17 +114,20 @@ fn approver(task: &Task, review: &PullRequestReview, comments: &[ReviewComment])
             commit: head,
             at: comment.created_at,
         });
-    let mut standing: Vec<Standing> = Vec::new();
-    for verdict in reviews.chain(approvals) {
-        match standing
-            .iter_mut()
-            .find(|other| other.login == verdict.login)
-        {
-            Some(other) if verdict.at >= other.at => *other = verdict,
-            Some(_) => {}
-            None => standing.push(verdict),
-        }
-    }
+    let standing =
+        reviews
+            .chain(approvals)
+            .fold(Vec::new(), |mut standing: Vec<Standing>, verdict| {
+                match standing
+                    .iter_mut()
+                    .find(|other| other.login == verdict.login)
+                {
+                    Some(other) if verdict.at >= other.at => *other = verdict,
+                    Some(_) => {}
+                    None => standing.push(verdict),
+                }
+                standing
+            });
     let on_head = || standing.iter().filter(|verdict| verdict.commit == head);
     if on_head().any(|verdict| verdict.kind == ReviewDecisionKind::ChangesRequested) {
         return None;
@@ -153,8 +156,9 @@ mod tests {
     use crate::domain::review_comment::comment_id::CommentId;
     use crate::domain::task::history_entry::HistoryEntry;
     use crate::domain::task::phase::Phase;
-    use crate::domain::task::route::{Route, RouteBasis};
-    use crate::test_support::{now, some_review, task_in};
+    use crate::domain::task::route::Route;
+    use crate::domain::task::route_basis::RouteBasis;
+    use crate::test_support::{now, some_activity, task_in};
 
     #[test]
     fn it_should_order_revise_reasons_rebase_ci_comments() {
@@ -411,5 +415,10 @@ mod tests {
             round: None,
             outcome: None,
         }
+    }
+
+    /// What a watch reads of `some_activity`.
+    fn some_review() -> PullRequestReview {
+        PullRequestReview::of(some_activity(), &[])
     }
 }

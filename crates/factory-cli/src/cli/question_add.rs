@@ -23,6 +23,7 @@ mod tests {
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_option::QuestionOption;
     use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::repositories::file_question_repository::QuestionRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -141,28 +142,28 @@ mod tests {
             responses,
             vec![
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::InvalidInput,
                     "a question's text cannot be empty"
                 )),
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::InvalidInput,
                     "a question's recommendation cannot be empty"
                 )),
                 Err(CliError::new(
-                    "unknown-recommendation",
+                    ErrorCode::UnknownRecommendation,
                     "the recommendation must be one of the options' letters (a, b): 'c'"
                 )),
                 Err(CliError::new(
-                    "single-option",
+                    ErrorCode::SingleOption,
                     "a question with options needs at least two; with one there is nothing to \
                      choose"
                 )),
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::InvalidInput,
                     "a question's option cannot be empty"
                 )),
                 Err(CliError::new(
-                    "too-many-options",
+                    ErrorCode::TooManyOptions,
                     "a question can offer at most 26 options"
                 )),
             ]
@@ -181,7 +182,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "not-askable",
+                ErrorCode::NotAskable,
                 "a task in review cannot ask a human: no agent works in that phase"
             ))
         );
@@ -194,7 +195,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string(), with_options()),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 

@@ -19,12 +19,14 @@ use crate::infrastructure::repositories::file_finding_repository::FindingReposit
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct TaskAnswerer {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
     questions: Arc<dyn QuestionRepository>,
     findings: Arc<dyn FindingRepository>,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -33,6 +35,7 @@ impl TaskAnswerer {
         tasks: Arc<dyn TaskRepository>,
         questions: Arc<dyn QuestionRepository>,
         findings: Arc<dyn FindingRepository>,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -40,6 +43,7 @@ impl TaskAnswerer {
             tasks,
             questions,
             findings,
+            locks,
             clock,
         }
     }
@@ -74,6 +78,7 @@ impl TaskAnswererApi for TaskAnswerer {
         decisions: &[(FindingId, Decision)],
         comment: Option<String>,
     ) -> Result<Task, AnswerError> {
+        let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
         ensure_blocked_for(&task, answers)?;
         ensure_said_once(answers, decisions)?;
@@ -82,7 +87,7 @@ impl TaskAnswererApi for TaskAnswerer {
         let decided = self.decided(&task, decisions)?;
         let undecided = self.undecided_after(&task, &decided)?;
         let unanswered = unanswered_after(&questions, answers);
-        let resumes = task.blocked.is_some() && undecided.is_empty() && unanswered.is_empty();
+        let resumes = task.is_blocked() && undecided.is_empty() && unanswered.is_empty();
         let note = note(decisions, answers, &comment);
         let now = self.clock.now();
         let nothing_given = answers.is_empty() && decisions.is_empty();
@@ -223,22 +228,16 @@ fn not_answerable(task: &Task, undecided: &[FindingId], unanswered: &[QuestionId
     if !undecided.is_empty() {
         return AnswerError::DecisionsPending {
             slug,
-            waiting: listed(undecided, |id| id.to_string(), ", "),
-            decisions: listed(undecided, |id| format!("{id}=<fix|leave|plan>"), " "),
+            findings: undecided.to_vec(),
         };
     }
-    if task.blocked.is_none() || unanswered.is_empty() {
+    if !task.is_blocked() || unanswered.is_empty() {
         return TaskError::NotBlocked.into();
     }
     AnswerError::QuestionsPending {
         slug,
-        waiting: listed(unanswered, |id| id.to_string(), ", "),
-        answers: listed(unanswered, |id| format!("{id}=<answer>"), " "),
+        questions: unanswered.to_vec(),
     }
-}
-
-fn listed<Id>(ids: &[Id], render: fn(&Id) -> String, separator: &str) -> String {
-    ids.iter().map(render).collect::<Vec<_>>().join(separator)
 }
 
 /// The answer as the task's history keeps it: `F2=fix, Q1=a; and keep it

@@ -1,15 +1,15 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { useScheduler } from "../app/useBoard";
-import { queuedTaskHeading } from "../board/task-text";
+import { useFactory } from "../app/factory-context";
+import { useScheduler } from "../app/use-scheduler";
+import { queuedTaskHeading } from "../board/task-heading";
 import { Dialog } from "./Dialog";
 
 type Queued = SchedulerStatus["queue"][number];
 
 /** The scheduler's runs and queue, across every project; queued rows reorder by drag and drop or buttons. */
-export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; onClose(): void }) {
+export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; onClose: () => void }) {
   const scheduler = useScheduler();
 
   return (
@@ -49,9 +49,10 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
 }
 
 /** The queued rows, each draggable onto another to take its place. */
-function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): string }) {
+function Waiting({ queue, heading }: { queue: Queued[]; heading: (entry: Queued) => string }) {
   const app = useApp();
-  const [dragged, setDragged] = useState<Queued | null>(null);
+  const factory = useFactory();
+  const [dragged, setDragged] = useState<Queued>();
   const move = (entry: Queued, position: number) => app.act(() => factory.moveInQueue(entry.project, entry.task, position));
 
   return (
@@ -65,22 +66,22 @@ function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): 
             event.dataTransfer?.setData("text/plain", entry.task);
             setDragged(entry);
           }}
-          onDragEnd={() => setDragged(null)}
+          onDragEnd={() => setDragged(undefined)}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
-            if (dragged !== null && (dragged.project !== entry.project || dragged.task !== entry.task)) {
+            if (dragged !== undefined && (dragged.project !== entry.project || dragged.task !== entry.task)) {
               void move(dragged, place);
             }
-            setDragged(null);
+            setDragged(undefined);
           }}
         >
           <span className="queue-place">{place + 1}</span>
           <span className="queue-task">{[heading(entry), ...notes(entry)].join(" · ")}</span>
-          <button type="button" className="button compact" aria-label={`Move ${entry.task} up`} disabled={place === 0} onClick={() => move(entry, place - 1)}>
+          <button type="button" className="button compact" aria-label={`Move ${entry.task} up`} disabled={place === 0} onClick={() => void move(entry, place - 1)}>
             ↑
           </button>
-          <button type="button" className="button compact" aria-label={`Move ${entry.task} down`} disabled={place === queue.length - 1} onClick={() => move(entry, place + 1)}>
+          <button type="button" className="button compact" aria-label={`Move ${entry.task} down`} disabled={place === queue.length - 1} onClick={() => void move(entry, place + 1)}>
             ↓
           </button>
         </li>
@@ -91,5 +92,5 @@ function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): 
 
 /** What holds a queued task back: the pause, and the problem of its last run. */
 function notes(entry: Queued): string[] {
-  return [entry.paused ? ["Paused"] : [], entry.problem === null ? [] : [`Not started: ${entry.problem}`]].flat();
+  return [entry.paused ? ["Paused"] : [], entry.problem === undefined ? [] : [`Not started: ${entry.problem}`]].flat();
 }

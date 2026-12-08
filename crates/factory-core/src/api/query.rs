@@ -37,6 +37,9 @@ pub enum Query {
     Logs { task: String },
     /// What one agent session of a task printed, by the log's name.
     Log { task: String, name: String },
+    /// The log of a task to follow: the one named, or else the one of the
+    /// session at work, or else the newest. Not a CLI verb.
+    FollowedLog { task: String, name: Option<String> },
     /// One image of a task, by its attachment name.
     Attachment { task: String, name: String },
     /// The comments of a task's pull request, with their outcomes.

@@ -13,7 +13,7 @@ use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
-use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::domain::task::archive_sort::ArchiveSort;
 use factory_core::views::activity_view::ActivityView;
 use factory_core::views::advance_view::AdvanceView;
@@ -42,12 +42,6 @@ use factory_server::http::dto::{
     FixedRequest, InitRequest, PauseRequest, ReportRequest, RouteRequest, VersionView,
 };
 use factory_server::{API_ROOT, API_VERSION, ELSEWHERE};
-
-const INVALID_INPUT: &str = "invalid-input";
-/// The code of a command that found no server to talk to.
-const SERVER_UNREACHABLE: &str = "server-unreachable";
-/// The code of a server that speaks another version of the API.
-const API_VERSION_MISMATCH: &str = "api-version-mismatch";
 
 /// How long the server has to accept a connection. Its answers have no
 /// limit: a gate runs a project's build and tests.
@@ -169,17 +163,17 @@ impl Transport for HttpTransport {
             }
             // The server titles its tasks by itself: no route asks it to.
             Command::Title { .. } => Err(CliError::new(
-                INVALID_INPUT,
+                ErrorCode::InvalidInput,
                 "only the factory server titles tasks",
             )),
             // The server numbers its tasks by itself at start and on `add`.
             Command::NumberTasks => Err(CliError::new(
-                INVALID_INPUT,
+                ErrorCode::InvalidInput,
                 "only the factory server numbers tasks",
             )),
             // The server backfills usage by itself at start.
             Command::BackfillUsage => Err(CliError::new(
-                INVALID_INPUT,
+                ErrorCode::InvalidInput,
                 "only the factory server backfills usage",
             )),
             Command::Detach { task, name } => {
@@ -258,9 +252,14 @@ impl Transport for HttpTransport {
             Query::Log { task, name } => {
                 self.send::<LogView>(on(&task, "/logs").query("name", &name), NO_BODY)
             }
+            // No verb follows a log: a log is followed as a stream, on the board.
+            Query::FollowedLog { .. } => Err(CliError::new(
+                ErrorCode::InvalidInput,
+                "the command line follows no log: the board does",
+            )),
             // No verb reads an image: agents open its path, people the board.
             Query::Attachment { .. } => Err(CliError::new(
-                INVALID_INPUT,
+                ErrorCode::InvalidInput,
                 "the command line reads no image; open the path `factory status` gives",
             )),
             Query::Comments { task } => {
@@ -371,7 +370,7 @@ impl HttpTransport {
         };
         if server.api_version != API_VERSION {
             return Err(CliError::new(
-                API_VERSION_MISMATCH,
+                ErrorCode::ApiVersionMismatch,
                 format!(
                     "the factory server at {} speaks version {} of the API (factory {}), and \
                      this factory {} speaks version {API_VERSION}; use the same version of \
@@ -480,7 +479,7 @@ impl HttpTransport {
                 .into_json::<CliError>()
                 .unwrap_or_else(|_| self.unreadable(format!("status {status}")))),
             Err(ureq::Error::Transport(error)) => Err(CliError::new(
-                INTERNAL,
+                ErrorCode::Internal,
                 format!(
                     "the factory server at {} did not answer the request: {error}",
                     self.server.url
@@ -491,7 +490,7 @@ impl HttpTransport {
 
     fn unreachable(&self) -> CliError {
         CliError::new(
-            SERVER_UNREACHABLE,
+            ErrorCode::ServerUnreachable,
             format!(
                 "no factory server answers at {} ({}); start one there with `factory serve`, or \
                  name another with {SERVER_VARIABLE}=<address> or `server = \"<address>\"` in {}",
@@ -504,7 +503,7 @@ impl HttpTransport {
 
     fn not_a_factory_server(&self) -> CliError {
         CliError::new(
-            INTERNAL,
+            ErrorCode::Internal,
             format!(
                 "{} ({}) answers, but not as a factory server",
                 self.server.url, self.server.source
@@ -514,7 +513,7 @@ impl HttpTransport {
 
     fn unreadable(&self, why: impl std::fmt::Display) -> CliError {
         CliError::new(
-            INTERNAL,
+            ErrorCode::Internal,
             format!(
                 "could not read the answer of the factory server at {}: {why}",
                 self.server.url
@@ -528,7 +527,7 @@ impl HttpTransport {
 fn sendable(path: &Path) -> Result<&str, CliError> {
     path.to_str().ok_or_else(|| {
         CliError::new(
-            INVALID_INPUT,
+            ErrorCode::InvalidInput,
             format!("the path {path:?} is not UTF-8, so it cannot be sent to the factory server"),
         )
     })
@@ -569,6 +568,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::cli::error::CliErrorCode;
     use crate::cli::in_process_transport::InProcessTransport;
     use crate::cli::server_address::AddressSource;
     use crate::cli::test_support::{
@@ -621,7 +621,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "server-unreachable",
+                ErrorCode::ServerUnreachable,
                 format!(
                     "no factory server answers at http://{nobody} (from FACTORY_SERVER); start \
                      one there with `factory serve`, or name another with \
@@ -646,7 +646,7 @@ mod tests {
             AddressSource::Variable,
         ));
         let refusal = CliError::new(
-            "invalid-input",
+            ErrorCode::InvalidInput,
             "the path \"/tmp/\\xFFx\" is not UTF-8, so it cannot be sent to the factory server",
         );
 
@@ -669,7 +669,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "api-version-mismatch",
+                ErrorCode::ApiVersionMismatch,
                 format!(
                     "the factory server at http://{server} speaks version 2 of the API (factory \
                      9.9.9), and this factory {} speaks version 1; use the same version of \
@@ -690,7 +690,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "internal",
+                ErrorCode::Internal,
                 format!(
                     "http://{server} (the default address) answers, but not as a factory server"
                 )
@@ -711,7 +711,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "host-not-allowed",
+                ErrorCode::HostNotAllowed,
                 "this server does not answer to the name 'lab'"
             ))
         );
@@ -727,7 +727,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "internal",
+                ErrorCode::Internal,
                 format!(
                     "http://{server} (the default address) answers, but not as a factory server"
                 )
@@ -844,15 +844,15 @@ mod tests {
             .collect();
         let in_process: Vec<Result<Reply, CliError>> = commands()
             .into_iter()
-            .map(|command| api.execute(&here(&local), command))
+            .map(|command| api.execute(&here(&local), command).map_err(CliError::from))
             .collect();
 
         assert_eq!(over_http, title_pending_at(in_process, &[0, 1]));
         assert_eq!(
             refusals(&over_http),
             vec![
-                (15, "internal".to_string()),
-                (16, "pull-request-not-merged".to_string())
+                (15, CliErrorCode::Known(ErrorCode::Internal)),
+                (16, CliErrorCode::Known(ErrorCode::PullRequestNotMerged))
             ]
         );
     }
@@ -891,8 +891,9 @@ mod tests {
             .into_iter()
             .flat_map(|query| {
                 [
-                    api.query(&here(&dir), query.clone()),
-                    api.query(&named, query),
+                    api.query(&here(&dir), query.clone())
+                        .map_err(CliError::from),
+                    api.query(&named, query).map_err(CliError::from),
                 ]
             })
             .collect();
@@ -901,12 +902,12 @@ mod tests {
         assert_eq!(
             refusals(&over_http),
             vec![
-                (9, "invalid-input".to_string()),
-                (11, "invalid-input".to_string()),
-                (32, "log-not-found".to_string()),
-                (33, "log-not-found".to_string()),
-                (34, "invalid-input".to_string()),
-                (35, "invalid-input".to_string()),
+                (9, CliErrorCode::Known(ErrorCode::InvalidInput)),
+                (11, CliErrorCode::Known(ErrorCode::InvalidInput)),
+                (32, CliErrorCode::Known(ErrorCode::LogNotFound)),
+                (33, CliErrorCode::Known(ErrorCode::LogNotFound)),
+                (34, CliErrorCode::Known(ErrorCode::InvalidInput)),
+                (35, CliErrorCode::Known(ErrorCode::InvalidInput)),
             ]
         );
     }
@@ -934,7 +935,10 @@ mod tests {
             .collect();
 
         assert_eq!(over_http, in_process);
-        assert_eq!(codes(&over_http), vec!["invalid-input".to_string()]);
+        assert_eq!(
+            codes(&over_http),
+            vec![CliErrorCode::Known(ErrorCode::InvalidInput)]
+        );
     }
 
     #[test]
@@ -969,7 +973,10 @@ mod tests {
             .collect();
 
         assert_eq!(over_http, in_process);
-        assert_eq!(codes(&over_http), vec!["project-not-found".to_string()]);
+        assert_eq!(
+            codes(&over_http),
+            vec![CliErrorCode::Known(ErrorCode::ProjectNotFound)]
+        );
     }
 
     #[test]
@@ -983,7 +990,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project '-' not found; `factory projects` lists the projects the factory is set up for"
             ))
         );
@@ -1115,12 +1122,16 @@ mod tests {
 
     /// The codes of the refusals among the answers, each once, in order.
     /// Fails if an answer is no refusal.
-    fn codes(answers: &[Result<Reply, CliError>]) -> Vec<String> {
-        let codes: std::collections::BTreeSet<String> = answers
+    fn codes(answers: &[Result<Reply, CliError>]) -> Vec<CliErrorCode> {
+        answers
             .iter()
-            .map(|answer| answer.as_ref().unwrap_err().code.to_string())
-            .collect();
-        codes.into_iter().collect()
+            .map(|answer| answer.as_ref().unwrap_err().code.clone())
+            .fold(Vec::new(), |mut codes, code| {
+                if !codes.contains(&code) {
+                    codes.push(code);
+                }
+                codes
+            })
     }
 
     /// A factory with a task in each phase the commands below need.
@@ -1392,7 +1403,7 @@ mod tests {
     }
 
     /// Which answers were refusals, with their codes.
-    fn refusals(answers: &[Result<Reply, CliError>]) -> Vec<(usize, String)> {
+    fn refusals(answers: &[Result<Reply, CliError>]) -> Vec<(usize, CliErrorCode)> {
         answers
             .iter()
             .enumerate()
@@ -1400,7 +1411,7 @@ mod tests {
                 answer
                     .as_ref()
                     .err()
-                    .map(|error| (index, error.code.to_string()))
+                    .map(|error| (index, error.code.clone()))
             })
             .collect()
     }

@@ -9,7 +9,7 @@ const ZOOM_STEP = 25;
 interface Props {
   title: string;
   svg: string;
-  onClose(): void;
+  onClose: () => void;
 }
 
 /** A drawn diagram at natural size, scrollable, zoom 25%..400%. */

@@ -4,10 +4,12 @@ use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::finding::severity::Severity;
+use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::route::{Route, RouteBasis};
+use crate::domain::task::route::Route;
+use crate::domain::task::route_basis::RouteBasis;
 use crate::domain::task::route_evidence::RouteEvidence;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -166,7 +168,11 @@ impl RouteDecider {
         config
             .human_checks_for(slug)
             .iter()
-            .map(|check| self.checks.run(slug, check))
+            .map(|check| {
+                self.checks
+                    .run(slug, check)
+                    .map(|run| run.unwrap_or_else(|| GateCheck::worktree_missing(&check.name)))
+            })
             .filter_map(|result| match result {
                 Ok(check) if check.passed => None,
                 Ok(check) => Some(Ok(check.name)),

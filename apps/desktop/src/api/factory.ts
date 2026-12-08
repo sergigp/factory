@@ -1,5 +1,9 @@
 /** What the app asks the factory for. The factory server answers, over
- * HTTP, or a fake in memory. The shapes are the server's JSON. */
+ * HTTP, or a fake in memory. The shapes are the server's JSON, but for
+ * what it says is absent with `null`: here it is left out (`undefined`).
+ * Where a value the server says may be one the app does not know (a newer
+ * server's), its type has `"unknown"`: the app shows it as such and offers
+ * no move on it. */
 
 export const PHASES = [
   "backlog",
@@ -14,17 +18,19 @@ export const PHASES = [
   "closed",
 ] as const;
 
-export type Phase = (typeof PHASES)[number] | "cancelled";
+/** A task's phase; `unknown` for one the app does not know. */
+export type Phase = (typeof PHASES)[number] | "cancelled" | "unknown";
 
-/** Who makes a task's next move. Decided by the factory. */
-export type WaitsOn = "human" | "agent" | "pull-request" | "nobody";
+/** Who makes a task's next move. Decided by the factory; `unknown` for a
+ * value the app does not know. */
+export type WaitsOn = "human" | "agent" | "pull-request" | "nobody" | "unknown";
 
 /** The time a task has spent in its phase while not blocked. */
 export interface PhaseClock {
   /** Whole seconds counted before `since`. */
   seconds: number;
-  /** When the clock last started; null while the task is blocked. */
-  since: string | null;
+  /** When the clock last started; absent while the task is blocked. */
+  since?: string;
 }
 
 /** How many checklist tasks of a building task's plan are done. */
@@ -36,7 +42,7 @@ export interface PlanProgress {
 /** Where a plan gap sent a task back from, and the agent's reason. */
 export interface PlanGap {
   from: Phase;
-  reason: string | null;
+  reason?: string;
 }
 
 /** How an archived task ended: merged, its pull request closed without a merge, or cancelled. */
@@ -48,11 +54,12 @@ export type ArchiveSort = "newest" | "cost" | "longest";
 /** A task closed or cancelled before today, as the Archive lists it. */
 export interface ArchivedTask {
   slug: string;
-  number: number | null;
-  title: string | null;
+  number?: number;
+  title?: string;
   description: string;
-  outcome: ArchiveOutcome;
-  pull_request_url: string | null;
+  /** `unknown` for an outcome the app does not know. */
+  outcome: ArchiveOutcome | "unknown";
+  pull_request_url?: string;
   /** When it was closed or cancelled, as RFC 3339. */
   closed_at: string;
   /** What its agents cost, in dollars. */
@@ -91,48 +98,48 @@ export interface CostByPhase {
 export interface ArchiveStats {
   tasks_merged: number;
   spent_usd: number;
-  median_agent_seconds: number | null;
-  median_cost_usd: number | null;
+  median_agent_seconds?: number;
+  median_cost_usd?: number;
   cost_by_phase: CostByPhase;
 }
 
 /** A task as `factory list` shows it. */
 export interface Task {
   slug: string;
-  /** The task's number in its project; null until the server numbers it. */
-  number: number | null;
-  /** A short name made by the factory's title agent; null until made. */
-  title: string | null;
+  /** The task's number in its project; absent until the server numbers it. */
+  number?: number;
+  /** A short name made by the factory's title agent; absent until made. */
+  title?: string;
   /** Whether the title agent is making the title now; absent from older servers. */
   title_pending?: boolean;
   description: string;
   phase: Phase;
-  blocked: string | null;
+  blocked?: string;
   failed_gates: number;
-  failed_checks: string | null;
-  pull_request_url: string | null;
-  worktree: string | null;
-  branch: string | null;
+  failed_checks?: string;
+  pull_request_url?: string;
+  worktree?: string;
+  branch?: string;
   /** Where the plan is, inside the worktree. */
-  plan: string | null;
+  plan?: string;
   waits_on: WaitsOn;
   agent_running: boolean;
-  /** When the agent at work started its session; null while none runs.
-   * Absent from a factory server older than the field. */
-  agent_started_at?: string | null;
-  /** The time in the phase while not blocked. Null where no agent works;
-   * absent from a server older than the field. */
-  phase_clock?: PhaseClock | null;
-  /** The plan gap blocking the task; null otherwise, absent from a server older than the field. */
-  plan_gap?: PlanGap | null;
+  /** When the agent at work started its session; absent while none runs and
+   * from a factory server older than the field. */
+  agent_started_at?: string;
+  /** The time in the phase while not blocked. Absent where no agent works and
+   * from a server older than the field. */
+  phase_clock?: PhaseClock;
+  /** The plan gap blocking the task; absent otherwise and from a server older than the field. */
+  plan_gap?: PlanGap;
   /** How many gate rounds the phase allows, if it caps them. */
-  round_cap: number | null;
+  round_cap?: number;
   open_questions: number;
   findings_awaiting_decision: number;
-  /** Null unless building; absent from a server older than the field. */
-  plan_progress?: PlanProgress | null;
+  /** Absent unless building and from a server older than the field. */
+  plan_progress?: PlanProgress;
   /** Why the task's last run from the queue did not start or failed. */
-  problem: string | null;
+  problem?: string;
   updated_at: string;
   /** The images a human attached, in the order attached. Only the task's
    * status carries them. */
@@ -150,27 +157,31 @@ export interface Task {
   readonly comments_waiting?: number;
   /** The task this one follows up, by slug. */
   readonly follow_up_of?: string;
-  /** The pull request as the factory last read it. Null until it did; absent from older servers. */
-  pull_request_status?: PullRequestStatus | null;
-  /** What the branch changes against its base. Only a task's detail has it; null without a worktree. */
-  changes?: BranchChanges | null;
-  /** The name of the log of the session at work on the task; null when none. */
-  current_log?: string | null;
-  /** What its agents cost, in dollars; null without recorded usage, absent from older servers. */
-  readonly cost_usd?: number | null;
+  /** The pull request as the factory last read it. Absent until it did and from older servers. */
+  pull_request_status?: PullRequestStatus;
+  /** What the branch changes against its base. Only a task's detail has it; absent without a worktree. */
+  changes?: BranchChanges;
+  /** The name of the log of the session at work on the task; absent when none. */
+  current_log?: string;
+  /** What its agents cost, in dollars; absent without recorded usage and from older servers. */
+  readonly cost_usd?: number;
   /** Closed or cancelled before today; absent from older servers. */
   archived?: boolean;
 }
 
-/** Whether a task's pull request merges alone or needs a person, and why. */
-export type Route = { readonly kind: "auto" | "human"; readonly reasons: readonly string[]; readonly set_by_person: boolean };
+/** Whether a task's pull request merges alone or needs a person. */
+export type RouteKind = "auto" | "human";
+
+/** Whether a task's pull request merges alone or needs a person, and why;
+ * `unknown` for a route the app does not know, which it offers no switch of. */
+export type Route = { readonly kind: RouteKind | "unknown"; readonly reasons: readonly string[]; readonly set_by_person: boolean };
 
 /** What a task in review waits for. */
 export type ReviewWait = "checks" | "mergeability" | "approval";
 
-/** What the revise agent did with a review comment. */
+/** What the revise agent did with a review comment; `unknown` for what the app does not know. */
 export type CommentOutcome = {
-  readonly kind: "done" | "question" | "follow-up" | "finding";
+  readonly kind: "done" | "question" | "follow-up" | "finding" | "unknown";
   readonly note: string;
   readonly finding?: string;
   readonly question?: string;
@@ -180,7 +191,7 @@ export type CommentOutcome = {
 /** A review comment on a task's pull request. */
 export type Comment = {
   readonly id: string;
-  readonly kind: "inline" | "conversation" | "review";
+  readonly kind: "inline" | "conversation" | "review" | "unknown";
   readonly author: string;
   readonly bot: boolean;
   readonly path?: string;
@@ -211,7 +222,7 @@ export interface ProjectBoard {
   repository: string;
   readiness: Readiness;
   tasks: Task[];
-  error: string | null;
+  error?: string;
 }
 
 export interface QuestionOption {
@@ -223,28 +234,31 @@ export interface Question {
   id: string;
   phase: Phase;
   question: string;
-  context: string | null;
+  context?: string;
   /** Empty for an open-ended question. */
   options: QuestionOption[];
   /** An option's key, or words for an open-ended question. */
   recommendation: string;
-  status: "open" | "answered";
-  answer: string | null;
+  /** `defaulted`: left to the recommendation by an older factory; only old tasks have it.
+   * `unknown`: a status the app does not know; such a question is not answered here. */
+  status: "open" | "answered" | "defaulted" | "unknown";
+  answer?: string;
 }
 
 export type Decision = "fix" | "leave" | "plan";
 
-export type FindingStatus = "fixed" | "needs-decision" | "to-fix" | "plan-gap" | "left";
+/** `unknown`: a status the app does not know; such a finding is not decided here. */
+export type FindingStatus = "fixed" | "needs-decision" | "to-fix" | "plan-gap" | "left" | "unknown";
 
 export interface Finding {
   id: string;
-  severity: "critical" | "high" | "medium" | "low";
-  category: "plan" | "conventions" | "correctness" | "tests";
+  severity: "critical" | "high" | "medium" | "low" | "unknown";
+  category: "plan" | "conventions" | "correctness" | "tests" | "unknown";
   location: string;
   summary: string;
   status: FindingStatus;
-  risk: string | null;
-  recommendation: Decision | null;
+  risk?: string;
+  recommendation?: Decision;
 }
 
 export interface HistoryEntry {
@@ -252,7 +266,7 @@ export interface HistoryEntry {
   event: string;
   from: Phase;
   to: Phase;
-  note: string | null;
+  note?: string;
 }
 
 /** One file of a task's plan, shown as markdown. */
@@ -261,8 +275,8 @@ export interface PlanFile {
   markdown: string;
 }
 
-/** What an agent reported at the end of its phase. */
-export type Outcome = "done" | "plan-gap" | "needs-human";
+/** What an agent reported at the end of its phase; `unknown` for a report the app does not know. */
+export type Outcome = "done" | "plan-gap" | "needs-human" | "unknown";
 
 /** One agent session: what was started for a phase. */
 export interface AgentSession {
@@ -270,14 +284,14 @@ export interface AgentSession {
   phase: Phase;
   /** The name of the session's log, to ask the factory for it. */
   log: string;
-  /** How the session ended, or null while none is recorded. */
-  ended: string | null;
+  /** How the session ended, absent while none is recorded. */
+  ended?: string;
   /** How long it ran, when its end is recorded. */
-  seconds: number | null;
-  /** What its agent reported, or null when it reported nothing. */
-  outcome: Outcome | null;
-  /** What it used, from its log's final result line; null until there is one. */
-  usage: SessionUsage | null;
+  seconds?: number;
+  /** What its agent reported, absent when it reported nothing. */
+  outcome?: Outcome;
+  /** What it used, from its log's final result line; absent until there is one. */
+  usage?: SessionUsage;
 }
 
 /** What one agent session used: its cost in dollars and its tokens. */
@@ -294,18 +308,18 @@ export type HistoryDetails =
 
 /** One thing that happened to a task, or that the factory did with it. */
 export type TimelineEntry =
-  | { kind: "history"; at: string; phase: Phase; event: string; from: Phase; to: Phase; note: string | null; details?: HistoryDetails | null }
-  | { kind: "session"; at: string; phase: Phase; log: string; ended: string | null; seconds: number | null; outcome: Outcome | null; usage: SessionUsage | null }
+  | { kind: "history"; at: string; phase: Phase; event: string; from: Phase; to: Phase; note?: string; details?: HistoryDetails }
+  | { kind: "session"; at: string; phase: Phase; log: string; ended?: string; seconds?: number; outcome?: Outcome; usage?: SessionUsage }
   | { kind: "gate"; at: string; phase: Phase; passed: boolean; checks: GateCheck[] }
   | { kind: "run-failed"; at: string; phase: Phase; message: string };
 
 /** What a task's pull request checks say: one CI check and its result. */
-export type CheckResult = "passed" | "failed" | "pending" | "skipped";
+export type CheckResult = "passed" | "failed" | "pending" | "skipped" | "unknown";
 
-/** A task's pull request as the factory last read it. */
+/** A task's pull request as the factory last read it; `unknown` for a state or review the app does not know. */
 export interface PullRequestStatus {
-  state: "open" | "merged" | "closed";
-  review: "none" | "approved" | "changes-requested";
+  state: "open" | "merged" | "closed" | "unknown";
+  review: "none" | "approved" | "changes-requested" | "unknown";
   /** The branch has every commit of its base. */
   up_to_date: boolean;
   checks: { name: string; result: CheckResult }[];
@@ -321,9 +335,19 @@ export interface BranchChanges {
 /** One entry of a project's activity: a timeline entry and its task. */
 export interface ActivityEntry {
   task: string;
-  number: number | null;
-  title: string | null;
+  number?: number;
+  title?: string;
   entry: TimelineEntry;
+}
+
+/** A page of a project's activity, newest first. */
+export interface ActivityPage {
+  /** The page's entries the app can read. */
+  entries: ActivityEntry[];
+  /** The time of the oldest entry the server sent, when it sent as many as
+   * asked for (`limit`): earlier entries may be left, from that time back.
+   * Undefined when the page was the last one, or no `limit` was asked. */
+  earlierFrom: string | undefined;
 }
 
 /** What the server's scheduler is doing: the tasks at work and the ones
@@ -331,17 +355,18 @@ export interface ActivityEntry {
 export interface SchedulerStatus {
   /** How many agents the scheduler starts at once. */
   max_agents: number;
-  /** The tasks at work, each with the name of the log its session writes; null between two sessions. */
-  running: { project: string; task: string; log: string | null }[];
+  /** The tasks at work, each with the name of the log its session writes; absent between two sessions. */
+  running: { project: string; task: string; log?: string }[];
   /** `waiting_since` is the last time the task changed, as RFC 3339. */
-  queue: { project: string; task: string; waiting_since: string; paused: boolean; problem: string | null }[];
-  /** Until when no agent starts: Claude's usage limit was reached. Null when it was not. */
-  usage_limit_resets_at: string | null;
+  queue: { project: string; task: string; waiting_since: string; paused: boolean; problem?: string }[];
+  /** Until when no agent starts: Claude's usage limit was reached. Absent when it was not. */
+  usage_limit_resets_at?: string;
   /** Claude's usage windows as the agents' logs last said them. Absent from older servers. */
-  claude_usage?: ClaudeUsage | null;
+  claude_usage?: ClaudeUsage;
 }
 
-export type WindowStatus = "allowed" | "allowed_warning" | "rejected";
+/** `unknown`: a status the app does not know, shown as an allowed one. */
+export type WindowStatus = "allowed" | "allowed_warning" | "rejected" | "unknown";
 
 /** One of Claude's usage windows: how much of it is used, when it resets and whether it allows more. */
 export interface UsageWindow {
@@ -352,9 +377,9 @@ export interface UsageWindow {
 
 /** Claude's usage as the last reading said it: `as_of` is when it was written. */
 export interface ClaudeUsage {
-  as_of: string | null;
-  five_hour: UsageWindow | null;
-  seven_day: UsageWindow | null;
+  as_of?: string;
+  five_hour?: UsageWindow;
+  seven_day?: UsageWindow;
 }
 
 export interface GateCheck {
@@ -391,9 +416,9 @@ export type RefusalCode = (typeof REFUSAL_CODES)[number];
 /** The factory refused a move. `message` is the factory's, word for word. */
 export class Refusal extends Error {
   /** What kind of refusal. Without one, the app can only show the message. */
-  readonly code: RefusalCode | null;
+  readonly code?: RefusalCode;
 
-  constructor(message: string, code: RefusalCode | null = null) {
+  constructor(message: string, code?: RefusalCode) {
     super(message);
     this.name = "Refusal";
     this.code = code;
@@ -411,7 +436,7 @@ export interface LogListener {
 export interface Factory {
   board(): Promise<ProjectBoard[]>;
   task(project: string, slug: string): Promise<TaskDetail>;
-  add(project: string, description: string, slug: string | null): Promise<Task>;
+  add(project: string, description: string, slug: string | undefined): Promise<Task>;
   /** Rewrites the description of a backlog task; the factory makes its title again. */
   edit(project: string, slug: string, description: string): Promise<void>;
   plan(project: string, slug: string): Promise<void>;
@@ -442,7 +467,7 @@ export interface Factory {
   followLog(project: string, slug: string, name: string, listener: LogListener, tail?: number): () => void;
   /** The project's activity, newest first: only entries before a time,
    * at most `limit` of them. */
-  activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityEntry[]>;
+  activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityPage>;
   /** The project's archived tasks, newest closed first, a page at a time. */
   archive(project: string, query?: ArchiveQuery): Promise<Archive>;
   /** The project's archive stats over the last 30 days. */
@@ -457,7 +482,7 @@ export interface Factory {
   /** The review comments of the task's pull request. */
   comments(project: string, slug: string): Promise<readonly Comment[]>;
   /** Sets whether the task's pull request merges alone or needs a person. */
-  setRoute(project: string, slug: string, route: Route["kind"]): Promise<Task>;
+  setRoute(project: string, slug: string, route: RouteKind): Promise<Task>;
   /** Approves the task's pull request for merging. */
   approve(project: string, slug: string): Promise<Task>;
   /** Calls `onChange` whenever something changed. Returns how to stop. */

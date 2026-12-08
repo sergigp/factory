@@ -92,13 +92,15 @@ impl AgentRunner for ClaudeAgentRunner {
         if self.host.is_stopping() {
             bail!("the agent was not started: the factory is stopping");
         }
-        if self.host.stops_session(&session.log) {
+        if self.host.stops_session(&session.log.path) {
             bail!(NOT_STARTED_FOR_CANCEL);
         }
         let child = self.spawn(session)?;
         let exit = wait(child, session, &self.host)?;
         Ok(match exit {
-            AgentExit::Completed | AgentExit::Failed(_) => with_usage_limit(exit, &session.log),
+            AgentExit::Completed | AgentExit::Failed(_) => {
+                with_usage_limit(exit, &session.log.path)
+            }
             AgentExit::TimedOut | AgentExit::UsageLimited(_) => exit,
         })
     }
@@ -203,7 +205,8 @@ fn write_session_record(log: &mut File, session: &AgentSession) -> anyhow::Resul
             .map(|servers| servers.iter().map(|server| server.name.as_str()).collect()),
     };
     let line = serde_json::to_string(&record).context("could not write the session's record")?;
-    writeln!(log, "{line}").with_context(|| format!("could not write to {}", session.log.display()))
+    writeln!(log, "{line}")
+        .with_context(|| format!("could not write to {}", session.log.path.display()))
 }
 
 /// `{"mcpServers": {...}}`, the servers in the order given.
@@ -219,14 +222,14 @@ fn mcp_config(servers: &[McpServer]) -> String {
 /// Each session gets a log of its own; one that is already there is added
 /// to rather than replaced, so nothing an agent printed is lost.
 fn create_log(session: &AgentSession) -> anyhow::Result<File> {
-    if let Some(dir) = session.log.parent() {
+    if let Some(dir) = session.log.path.parent() {
         fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
     }
     OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&session.log)
-        .with_context(|| format!("could not open {}", session.log.display()))
+        .open(&session.log.path)
+        .with_context(|| format!("could not open {}", session.log.path.display()))
 }
 
 /// The agent calls `factory` to read its task and report: it must find this
@@ -286,7 +289,7 @@ fn wait(mut child: Child, session: &AgentSession, host: &AgentHost) -> anyhow::R
             stop(&mut child, host.stop_grace())?;
             bail!("the agent was stopped: the factory is stopping");
         }
-        if host.stops_session(&session.log) {
+        if host.stops_session(&session.log.path) {
             stop(&mut child, host.stop_grace())?;
             bail!(STOPPED_FOR_CANCEL);
         }
@@ -422,6 +425,7 @@ mod tests {
     use super::*;
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task_slug::TaskSlug;
+    use crate::domain::task_log::session_log_location::SessionLogLocation;
 
     #[test]
     fn it_should_say_whether_the_agent_can_be_started() {
@@ -470,7 +474,7 @@ mod tests {
 
         assert_eq!(exit, AgentExit::Completed);
         assert_eq!(
-            fs::read_to_string(&session.log).unwrap(),
+            fs::read_to_string(&session.log.path).unwrap(),
             format!(
                 "{{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":\"opus\",\
                  \"effort\":null,\"tools\":null,\"mcp_servers\":null}}\n\
@@ -615,7 +619,7 @@ mod tests {
         ClaudeAgentRunner::new(agent).run(&session).unwrap();
 
         assert_eq!(
-            fs::read_to_string(&session.log).unwrap(),
+            fs::read_to_string(&session.log.path).unwrap(),
             "{\"type\":\"factory_session\",\"phase\":\"building\",\"model\":\"sonnet\",\
              \"effort\":\"medium\",\"tools\":null,\"mcp_servers\":[]}\nhello\n"
         );
@@ -632,7 +636,7 @@ mod tests {
 
         assert_eq!(exit, AgentExit::Failed(Some(3)));
         assert_eq!(
-            fs::read_to_string(&session.log).unwrap(),
+            fs::read_to_string(&session.log.path).unwrap(),
             format!("{RECORD}\nbroken\n")
         );
     }
@@ -741,7 +745,7 @@ mod tests {
 
         assert_eq!(exit, AgentExit::Completed);
         assert_eq!(
-            fs::read_to_string(&session.log).unwrap(),
+            fs::read_to_string(&session.log.path).unwrap(),
             format!("{RECORD}\nhttp://127.0.0.1:7777\n")
         );
     }
@@ -753,7 +757,7 @@ mod tests {
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
         let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
-        let log = session.log.clone();
+        let log = session.log.path.clone();
 
         let stopping = thread::spawn(move || {
             let waited = Instant::now();
@@ -784,7 +788,7 @@ mod tests {
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
         let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
-        let log = session.log.clone();
+        let log = session.log.path.clone();
 
         let stopping = thread::spawn(move || {
             let waited = Instant::now();
@@ -799,7 +803,7 @@ mod tests {
         });
         let error = runner.run(&session).unwrap_err();
         stopping.join().unwrap();
-        let deaf = fs::read_to_string(&session.log).unwrap();
+        let deaf = fs::read_to_string(&session.log.path).unwrap();
         let deaf: libc::pid_t = deaf.lines().nth(1).unwrap().parse().unwrap();
 
         assert_eq!(
@@ -830,7 +834,7 @@ mod tests {
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
         let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
-        let log = session.log.clone();
+        let log = session.log.path.clone();
 
         let stopping = thread::spawn(move || {
             let waited = Instant::now();
@@ -865,7 +869,7 @@ mod tests {
             error.to_string(),
             "the agent was not started: the factory is stopping"
         );
-        assert!(!session.log.exists());
+        assert!(!session.log.path.exists());
     }
 
     #[test]
@@ -878,7 +882,7 @@ mod tests {
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default().with_stop_grace(Duration::from_millis(300));
         let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
-        let log = session.log.clone();
+        let log = session.log.path.clone();
 
         let cancelling = thread::spawn(move || {
             let waited = Instant::now();
@@ -893,7 +897,7 @@ mod tests {
         });
         let ended = runner.run(&session).map_err(|error| error.to_string());
         cancelling.join().unwrap();
-        let deaf = fs::read_to_string(&session.log).unwrap();
+        let deaf = fs::read_to_string(&session.log.path).unwrap();
         let deaf: libc::pid_t = deaf.lines().nth(1).unwrap().parse().unwrap();
 
         assert_eq!(
@@ -924,7 +928,7 @@ mod tests {
         let session = session(dir.path(), Duration::from_secs(60));
         let host = AgentHost::default();
         let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
-        let (log, other) = (session.log.clone(), dir.path().join("other.jsonl"));
+        let (log, other) = (session.log.path.clone(), dir.path().join("other.jsonl"));
 
         let cancelling = thread::spawn(move || {
             let waited = Instant::now();
@@ -949,7 +953,7 @@ mod tests {
         let session = session(dir.path(), Duration::from_secs(10));
         let host = AgentHost::default();
         let runner = ClaudeAgentRunner::new(agent).hosted_by(host.clone());
-        host.stop_session(&session.log);
+        host.stop_session(&session.log.path);
 
         let ended = runner.run(&session).map_err(|error| error.to_string());
 
@@ -957,7 +961,7 @@ mod tests {
             ended,
             Err("the agent was not started: its task was cancelled".to_string())
         );
-        assert!(!session.log.exists());
+        assert!(!session.log.path.exists());
     }
 
     #[test]
@@ -1004,7 +1008,10 @@ mod tests {
             prompt: "do the phase".to_string(),
             allowed_tools: vec!["Read".to_string(), "Bash(git *)".to_string()],
             timeout,
-            log: dir.join("task").join("logs").join("building.jsonl"),
+            log: SessionLogLocation {
+                name: "building.jsonl".to_string(),
+                path: dir.join("task").join("logs").join("building.jsonl"),
+            },
             model: None,
             effort: None,
             tools: None,

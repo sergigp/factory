@@ -11,6 +11,7 @@ pub fn run(client: &Client, task: String) -> Result<HistoryView, CliError> {
 mod tests {
     use super::*;
     use crate::cli::test_support::{SLUG, after, client, some_task, task_repository};
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::views::history_view::HistoryEntryView;
@@ -56,7 +57,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string()),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 

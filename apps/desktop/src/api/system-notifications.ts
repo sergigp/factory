@@ -2,10 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, onAction, requestPermission } from "@tauri-apps/plugin-notification";
 
 /** What a notification is about, and what a click on it opens: a task,
- * or a project when `task` is null. */
+ * or a project when `task` is undefined. */
 export interface NotificationTarget {
   project: string;
-  task: string | null;
+  task: string | undefined;
 }
 
 export interface SystemNotification {
@@ -33,22 +33,24 @@ const NOTIFY = "plugin:notification|notify";
 /** The system's notifications, through the desktop app's shell. The human
  * is asked once whether the app may show them, before the first one. */
 export function createTauriNotifications(): SystemNotifications {
-  let allowed: Promise<boolean> | null = null;
+  let allowed: Promise<boolean> | undefined;
 
   return {
     show: async ({ title, body, target }) => {
       allowed ??= askPermission();
       if (await allowed) {
-        await invoke(NOTIFY, { options: { title, body, extra: { ...target } } }).catch(() => undefined);
+        // The shell carries `extra` as JSON: a project's notification says `task: null`.
+        const extra = { project: target.project, task: target.task ?? null };
+        await invoke(NOTIFY, { options: { title, body, extra } }).catch(() => undefined);
       }
     },
     onOpen: (listener) => {
       const listening = onAction((performed) => {
-        const target = performed.actionId === TAP ? targetOf(performed.notification?.extra) : null;
+        const target = performed.actionId === TAP ? targetOf(performed.notification?.extra) : undefined;
         if (target) {
           listener(target);
         }
-      }).catch(() => null);
+      }).catch(() => undefined);
       return () => {
         void listening.then((registered) => registered?.unregister()).catch(() => undefined);
       };
@@ -66,8 +68,8 @@ async function askPermission(): Promise<boolean> {
 
 /** What a clicked notification was about: a task, or a project when its
  * `task` is null. One that says neither is ignored. */
-function targetOf(extra: Record<string, unknown> | undefined): NotificationTarget | null {
+function targetOf(extra: Record<string, unknown> | undefined): NotificationTarget | undefined {
   return typeof extra?.project === "string" && (typeof extra.task === "string" || extra.task === null)
-    ? { project: extra.project, task: extra.task }
-    : null;
+    ? { project: extra.project, task: extra.task ?? undefined }
+    : undefined;
 }

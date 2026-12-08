@@ -12,8 +12,8 @@ import {
 
 it("should have no server address and no host until some are saved", () => {
   expect(readSettings(storage())).toEqual({
-    serverAddress: null,
-    sshHost: null,
+    serverAddress: undefined,
+    sshHost: undefined,
   });
 });
 
@@ -34,20 +34,20 @@ it("should go back to the default if a field is saved empty", () => {
 
   saveSettings({ serverAddress: "", sshHost: " " }, kept);
 
-  expect(readSettings(kept)).toEqual({ serverAddress: null, sshHost: null });
+  expect(readSettings(kept)).toEqual({ serverAddress: undefined, sshHost: undefined });
 });
 
 it("should ignore what it cannot read", () => {
   const kept = storage();
   kept.setItem("factory.settings", "not json");
 
-  expect(readSettings(kept)).toEqual({ serverAddress: null, sshHost: null });
+  expect(readSettings(kept)).toEqual({ serverAddress: undefined, sshHost: undefined });
 });
 
 it("should talk to the server the settings name", () => {
   expect(
     serverAddress(
-      { serverAddress: "http://lab:7777/", sshHost: null },
+      { serverAddress: "http://lab:7777/", sshHost: undefined },
       "http://127.0.0.1:7777",
     ),
   ).toEqual("http://lab:7777");
@@ -56,7 +56,7 @@ it("should talk to the server the settings name", () => {
 it("should talk to the default server if the settings name none", () => {
   expect(
     serverAddress(
-      { serverAddress: null, sshHost: null },
+      { serverAddress: undefined, sshHost: undefined },
       "http://127.0.0.1:7777",
     ),
   ).toEqual("http://127.0.0.1:7777");
@@ -70,7 +70,7 @@ it("should take an address without a scheme as http", () => {
     "https://lab.example.ts.net",
   ].map((address) =>
     serverAddress(
-      { serverAddress: address, sshHost: null },
+      { serverAddress: address, sshHost: undefined },
       "http://127.0.0.1:7777",
     ),
   );
@@ -125,7 +125,7 @@ it("should be served by the server only in a browser that got the page from it",
     { ...inBrowser(), tauri: true, origin: "tauri://localhost" },
     { ...inBrowser(), dev: true, origin: "http://localhost:1420" },
     { ...inBrowser(), named: "http://lab:7777" },
-    { ...inBrowser(), origin: null },
+    { ...inBrowser(), origin: undefined },
   ].map((where) => servedByServer(where));
 
   expect(places).toEqual([true, false, false, false, false]);
@@ -137,7 +137,7 @@ it("should ignore a saved server on a page the server serves", () => {
       { serverAddress: "http://elsewhere:7777", sshHost: "lab" },
       inBrowser(),
     ),
-  ).toEqual({ serverAddress: null, sshHost: "lab" });
+  ).toEqual({ serverAddress: undefined, sshHost: "lab" });
 });
 
 it("should keep a saved server in the desktop app's window", () => {
@@ -153,7 +153,7 @@ it("should keep a saved server in the desktop app's window", () => {
 });
 
 function inBrowser(): Surroundings {
-  return { named: null, tauri: false, dev: false, origin: "http://lab:7777" };
+  return { named: undefined, tauri: false, dev: false, origin: "http://lab:7777" };
 }
 
 function storage(): SettingsStorage {

@@ -1,5 +1,5 @@
-import type { ArchiveOutcome, ArchivedTask } from "../api/factory";
-import { count } from "../board/task-text";
+import type { ArchivedTask } from "../api/factory";
+import { count } from "../board/count";
 import { wholeDollars } from "./archive-text";
 
 export interface ArchiveGroup {
@@ -9,16 +9,19 @@ export interface ArchiveGroup {
   readonly costUsd: number;
 }
 
+/** The local day is a calendar one: a week is not always 7 × 24 hours long, so days are counted on dates. */
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** "This week" (since Monday), "Last week", then "<Month>" this year and "<Month> <year>" before, by local `closed_at`, newest first, empty ones left out. */
 export function archiveGroups(tasks: readonly ArchivedTask[], now: Date): readonly ArchiveGroup[] {
   const thisWeek = mondayOf(now);
   const lastWeek = thisWeek - WEEK_MS;
-  const groups = new Map<string, ArchivedTask[]>();
-  for (const task of [...tasks].sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at))) {
-    const closed = new Date(task.closed_at);
-    const heading = headingOf(closed, now, thisWeek, lastWeek);
-    groups.set(heading, [...(groups.get(heading) ?? []), task]);
-  }
+  const groups = [...tasks]
+    .sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at))
+    .reduce((byHeading, task) => {
+      const heading = headingOf(new Date(task.closed_at), now, thisWeek, lastWeek);
+      return byHeading.set(heading, [...(byHeading.get(heading) ?? []), task]);
+    }, new Map<string, ArchivedTask[]>());
   return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped, costUsd: summedCost(grouped) }));
 }
 
@@ -27,8 +30,8 @@ export function groupHeading(group: ArchiveGroup): string {
   return `${group.heading} · ${count(group.tasks.length, "task")} · ${wholeDollars(group.costUsd)}`;
 }
 
-/** "✓ Merged" | "✕ Cancelled" | "✕ PR closed". */
-export function outcomeText(outcome: ArchiveOutcome): string {
+/** "✓ Merged" | "✕ Cancelled" | "✕ PR closed" | "Unknown". */
+export function outcomeText(outcome: ArchivedTask["outcome"]): string {
   switch (outcome) {
     case "merged":
       return "✓ Merged";
@@ -36,11 +39,26 @@ export function outcomeText(outcome: ArchiveOutcome): string {
       return "✕ Cancelled";
     case "closed":
       return "✕ PR closed";
+    case "unknown":
+      return "Unknown";
   }
 }
 
-/** The local day is a calendar one: a week is not always 7 × 24 hours long, so days are counted on dates. */
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** "#12 Pin todos": the number, then the title, or the request while there is no title. */
+export function archivedHeading(task: ArchivedTask): string {
+  const heading = (task.title ?? task.description).replace(/[\s,:;]+$/, "");
+  return task.number === undefined ? heading : `#${task.number} ${heading}`;
+}
+
+/** The local day a task was closed: "Thu 4 Dec" this week and last, "18 Nov" before, "4 Nov 2025" another year. */
+export function closedDate(closedAt: string, now: Date): string {
+  const closed = new Date(closedAt);
+  const day = closed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (localDay(closed) >= mondayOf(now) - WEEK_MS) {
+    return `${closed.toLocaleDateString("en-GB", { weekday: "short" })} ${day}`;
+  }
+  return closed.getFullYear() === now.getFullYear() ? day : `${day} ${closed.getFullYear()}`;
+}
 
 /** The local midnight starting the Monday of the week `day` is in, as a UTC-day number scaled to milliseconds. */
 function mondayOf(day: Date): number {
@@ -67,20 +85,4 @@ function headingOf(closed: Date, now: Date, thisWeek: number, lastWeek: number):
     return "Last week";
   }
   return closed.toLocaleDateString("en-GB", { month: "long", year: closed.getFullYear() === now.getFullYear() ? undefined : "numeric" });
-}
-
-/** "#12 Pin todos": the number, then the title, or the request while there is no title. */
-export function archivedHeading(task: ArchivedTask): string {
-  const heading = (task.title ?? task.description).replace(/[\s,:;]+$/, "");
-  return task.number === null ? heading : `#${task.number} ${heading}`;
-}
-
-/** The local day a task was closed: "Thu 4 Dec" this week and last, "18 Nov" before, "4 Nov 2025" another year. */
-export function closedDate(closedAt: string, now: Date): string {
-  const closed = new Date(closedAt);
-  const day = closed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  if (localDay(closed) >= mondayOf(now) - WEEK_MS) {
-    return `${closed.toLocaleDateString("en-GB", { weekday: "short" })} ${day}`;
-  }
-  return closed.getFullYear() === now.getFullYear() ? day : `${day} ${closed.getFullYear()}`;
 }

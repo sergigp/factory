@@ -110,6 +110,12 @@ mod tests {
 
         let found = FileClaudeUsageRepository::new(home.path()).find();
 
-        assert!(found.is_err(), "{found:?}");
+        assert_eq!(
+            found.map_err(|error| error.to_string()),
+            Err(format!(
+                "could not read {}",
+                home.path().join(FILE).display()
+            ))
+        );
     }
 }

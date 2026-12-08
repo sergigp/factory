@@ -13,6 +13,7 @@ mod tests {
     use crate::cli::test_support::{
         SLUG, after, client, ready_for_agents, task_in, task_repository,
     };
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
@@ -108,7 +109,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot build a task in planning"
             ))
         );

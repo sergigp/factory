@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../app/app-context";
 import { timeOfDay } from "../app/time";
-import { useActivity } from "../app/useActivity";
+import { useActivity } from "../app/use-activity";
 import { ACTIVITY_FILTERS, activityRow, matchesFilter, type ActivityFilter } from "./activity-rows";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { PhaseMove } from "../ui/PhaseMove";

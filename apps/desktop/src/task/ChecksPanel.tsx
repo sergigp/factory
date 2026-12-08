@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import type { GateCheck, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
-import { messageOf } from "../app/useBoard";
-import { phaseLabel } from "../board/task-text";
+import { messageOf } from "../shared/error-message";
+import { phaseLabel } from "../board/phase-label";
 
 type Checks =
   | { status: "not-run" }
@@ -15,7 +15,7 @@ type Checks =
 
 /** Why a task stopped without a question: what failed last, the checks
  * themselves when asked for, and the human's answer to it. */
-export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
+export function ChecksPanel({ task, onDone }: { task: Task; onDone: () => void }) {
   return (
     <div className="form">
       <div>
@@ -33,6 +33,7 @@ export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
 /** The checks of the phase, run only when asked: a full build never starts by itself. */
 export function RunChecks({ task }: { task: Task }) {
   const app = useApp();
+  const factory = useFactory();
   const [checks, setChecks] = useState<Checks>({ status: "not-run" });
 
   const run = () => {
@@ -89,15 +90,16 @@ export function CheckList({ checks }: { checks: GateCheck[] }) {
 }
 
 /** The human's answer to a blocked task: an optional comment and images, sent to resume its phase. */
-function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDone(): void }) {
+function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDone: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const [comment, setComment] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
   const send = async () => {
     setBusy(true);
-    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment }, images));
+    const went = await app.act(() => sendAnswer(factory, app.project, slug, { questions: {}, findings: {}, comment }, images));
     setBusy(false);
     if (went) {
       app.notify(`Answer sent. An agent resumed ${phase}.`);
@@ -115,7 +117,7 @@ function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDo
       <ImageDrop images={images} onAdd={(added) => setImages([...images, ...added])} onRemove={(removed) => setImages(images.filter((image) => image !== removed))} disabled={busy}>
         <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
       </ImageDrop>
-      <button type="button" className="button primary" disabled={busy} onClick={send}>
+      <button type="button" className="button primary" disabled={busy} onClick={() => void send()}>
         {busy ? "Sending…" : `Answer and resume ${phase}`}
       </button>
     </section>

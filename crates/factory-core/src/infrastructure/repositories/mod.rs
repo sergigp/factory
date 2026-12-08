@@ -1,6 +1,7 @@
 pub mod claude_agent_runner;
 pub mod claude_app_agent;
 pub mod claude_mcp_server_repository;
+pub mod claude_session_log_repository;
 pub mod file_attachment_repository;
 pub mod file_comment_repository;
 pub mod file_finding_repository;

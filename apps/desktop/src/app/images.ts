@@ -15,12 +15,12 @@ export function imageProblem(file: File): string | undefined {
 }
 
 /** The files a paste or a drop carries; other items are left out. */
-export function filesOf(transfer: DataTransfer | null): File[] {
+export function filesOf(transfer: DataTransfer | undefined): File[] {
   if (!transfer) {
     return [];
   }
   return Array.from(transfer.items)
     .filter((item) => item.kind === "file")
-    .map((item) => item.getAsFile())
-    .filter((file): file is File => file !== null);
+    .map((item) => item.getAsFile() ?? undefined)
+    .filter((file) => file !== undefined);
 }

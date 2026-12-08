@@ -9,7 +9,7 @@ it("should run once more if asked while it runs", async () => {
   run();
   run();
   const whileRunning = finish.length;
-  finish[0]();
+  finish[0]?.();
   await Promise.resolve();
   await Promise.resolve();
 

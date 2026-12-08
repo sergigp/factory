@@ -6,5 +6,5 @@ it("should say a cost in whole dollars", () => {
 });
 
 it("should say agent time in hours and minutes", () => {
-  expect([null, 0, 59, 2400, 11400, 14700].map(tookText)).toEqual(["—", "—", "<1 m", "40 m", "3 h 10 m", "4 h 05 m"]);
+  expect([undefined, 0, 59, 2400, 11400, 14700].map(tookText)).toEqual(["—", "—", "<1 m", "40 m", "3 h 10 m", "4 h 05 m"]);
 });

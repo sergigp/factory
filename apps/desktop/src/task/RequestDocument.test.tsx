@@ -1,16 +1,23 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Refusal } from "../api/factory";
-import { AUTOSAVE_AFTER_MS } from "../app/useAutosave";
-import { READY, theFake } from "../test-support/fake-board";
+import type { FakeTask } from "../api/fake-task";
+import { AUTOSAVE_AFTER_MS } from "../app/use-autosave";
+import { READY, TEST_NOW, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
 
-const PROJECT = { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
+const PROJECT = { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: undefined };
+
+beforeEach(() => {
+  startNewFake({ projects: [aFakeProject([aBacklogRequestWithImages(), aTaskInPlanning()])], clock: fakeClock(TEST_NOW) });
+});
 
 afterEach(() => {
-  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -55,46 +62,40 @@ it("should preview the request as it is typed", async () => {
 });
 
 it("should save the request two seconds after typing stops", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
   await editing();
 
   type("Share it by link");
   await pass(AUTOSAVE_AFTER_MS + 500);
 
-  expect([edit.mock.calls, screen.getByRole("status").textContent]).toEqual([[["todo-cli", "share-a-list", "Share it by link"]], "● Saved"]);
+  expect([theFake().calls(), screen.getByRole("status").textContent]).toEqual([[{ verb: "edit", args: ["todo-cli", "share-a-list", "Share it by link"] }], "● Saved"]);
 });
 
 it("should save at once when going back to read", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
   await editing();
 
   type("Share it by link");
   fireEvent.click(screen.getByRole("button", { name: "Read" }));
 
-  expect(edit.mock.calls).toEqual([["todo-cli", "share-a-list", "Share it by link"]]);
+  expect(theFake().calls()).toEqual([{ verb: "edit", args: ["todo-cli", "share-a-list", "Share it by link"] }]);
 });
 
 it("should save before starting planning", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
-  const plan = vi.spyOn(theFake(), "plan");
   await editing();
 
   type("Share it by link");
   fireEvent.click(screen.getByRole("button", { name: "Start planning" }));
   await pass(1000);
 
-  expect([edit.mock.calls.length, plan.mock.calls.length]).toEqual([1, 1]);
-  expect(edit.mock.invocationCallOrder[0]).toBeLessThan(plan.mock.invocationCallOrder[0]!);
+  expect(theFake().calls()).toEqual([{ verb: "edit", args: ["todo-cli", "share-a-list", "Share it by link"] }, { verb: "plan", args: ["todo-cli", "share-a-list"] }]);
 });
 
 it("should not save a blank request", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
   await editing();
 
   type("  ");
   await pass(AUTOSAVE_AFTER_MS + 500);
 
-  expect([edit.mock.calls, screen.getByRole("status").textContent]).toEqual([[], "Unsaved changes"]);
+  expect([theFake().calls(), screen.getByRole("status").textContent]).toEqual([[], "Unsaved changes"]);
 });
 
 it("should keep the text if saving is refused", async () => {
@@ -113,14 +114,13 @@ it("should keep the text if saving is refused", async () => {
 
 it("should remove an image of the backlog request", async () => {
   const user = userEvent.setup();
-  const detach = vi.spyOn(theFake(), "detach");
   await open("share-a-list");
   await user.click(screen.getByRole("button", { name: "Edit" }));
 
   await user.click(screen.getByRole("button", { name: "Remove 01-sketch.png" }));
 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Open 01-sketch.png" })).not.toBeInTheDocument());
-  expect(detach.mock.calls).toEqual([["todo-cli", "share-a-list", "01-sketch.png"]]);
+  expect(theFake().calls()).toEqual([{ verb: "detach", args: ["todo-cli", "share-a-list", "01-sketch.png"] }]);
 });
 
 it("should add images to the backlog request", async () => {
@@ -132,6 +132,27 @@ it("should add images to the backlog request", async () => {
 
   expect(await screen.findByRole("button", { name: "Open 03-sketch.png" })).toBeInTheDocument();
 });
+
+/** A task of the backlog whose request has a heading and two images. */
+function aBacklogRequestWithImages(): FakeTask {
+  const images = { "01-sketch.png": aPixel(), "02-flow.png": aPixel() };
+  return aFakeTask(
+    { slug: "share-a-list", title: "Share a list", description: "## Why\n\nA list should be shareable with someone else.\n\n- A `share` command\n- A read-only copy" },
+    {
+      attachments: Object.entries(images).map(([name, image]) => ({ name, media_type: "image/png", bytes: image.size, path: `~/.factory/tasks/share-a-list/attachments/${name}` })),
+      images,
+    },
+  );
+}
+
+function aTaskInPlanning(): FakeTask {
+  return aFakeTask({ slug: "config-file-support", phase: "planning", worktree: "~/.factory/worktrees/config-file-support" });
+}
+
+/** The bytes of a PNG image. */
+function aPixel(): Blob {
+  return new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
+}
 
 async function open(slug: string) {
   const { asked } = renderInApp(<TaskScreen slug={slug} project={PROJECT} />);

@@ -16,18 +16,22 @@ it("should summarise the checks without zeros", () => {
     checksSummary(status(["passed", "failed", "skipped"])),
     checksSummary(status(["pending"])),
     checksSummary(status([])),
-    checksSummary(null),
+    checksSummary(undefined),
     checksSummary(undefined),
   ]).toEqual([["✓ 2", "1 running"], ["✓ 1", "1 failed"], ["1 running"], [], [], []]);
 });
 
 it("should say the review state", () => {
-  expect([reviewStateText(status([], "none")), reviewStateText(status([], "approved")), reviewStateText(status([], "changes-requested")), reviewStateText(null)]).toEqual([
+  expect([reviewStateText(status([], "none")), reviewStateText(status([], "approved")), reviewStateText(status([], "changes-requested")), reviewStateText(undefined)]).toEqual([
     "no review yet",
     "approved",
     "changes requested",
     undefined,
   ]);
+});
+
+it("should say a review state the app does not know as unknown", () => {
+  expect(reviewStateText(status([], "unknown"))).toEqual("review unknown");
 });
 
 it("should say what the factory waits for", () => {

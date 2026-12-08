@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::phase::Phase;
 use super::phase_usage::PhaseUsage;
-use crate::domain::task_log::timeline::{Timeline, TimelineEntry};
+use crate::domain::task_log::timeline::Timeline;
+use crate::domain::task_log::timeline_entry::TimelineEntry;
 
 /// What agents spent on a task, by the phase they worked in. Stored in
 /// `task.json` as `usage`; every bucket defaults to zero.

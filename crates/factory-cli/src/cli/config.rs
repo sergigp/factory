@@ -21,6 +21,7 @@ mod tests {
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::config::review_config::ReviewConfig;
     use factory_core::domain::pull_request::merge_method::MergeMethod;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::views::phase_agent_view::PhaseAgentView;
     use indexmap::IndexMap;
 
@@ -452,7 +453,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "internal",
+                ErrorCode::Internal,
                 "worktrees_dir `~bob/trees` is not supported: use an absolute path, `~`, a path \
                  starting with `~/`, or one relative to the repository"
             ))
@@ -466,7 +467,7 @@ mod tests {
         assert_eq!(
             run(&client(&dir)),
             Err(CliError::new(
-                "not-initialised",
+                ErrorCode::NotInitialised,
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );
@@ -491,7 +492,7 @@ mod tests {
         assert_eq!(
             run(&client(&dir)),
             Err(CliError::new(
-                "not-initialised",
+                ErrorCode::NotInitialised,
                 "the factory is not initialised in this repository; run `factory init`"
             ))
         );

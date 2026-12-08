@@ -13,7 +13,7 @@ it("should open a worktree over SSH if the server's host is set", () => {
 });
 
 it("should open a worktree as a local path if no host is set", () => {
-  expect(editorUrl("/Users/me/.factory/todo-cli/worktrees/add-tags", null)).toEqual(
+  expect(editorUrl("/Users/me/.factory/todo-cli/worktrees/add-tags", undefined)).toEqual(
     "vscode://file/Users/me/.factory/todo-cli/worktrees/add-tags",
   );
 });

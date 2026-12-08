@@ -98,6 +98,7 @@ fn configured(config_file: &Path) -> Result<Option<String>, CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use factory_core::domain::shared::error_code::ErrorCode;
 
     #[test]
     fn it_should_use_this_machine_by_default() {
@@ -174,7 +175,7 @@ mod tests {
         assert_eq!(
             address,
             Err(CliError::new(
-                "internal",
+                ErrorCode::Internal,
                 format!(
                     "could not read {}: TOML parse error at line 1, column 10\n  |\n1 | server = \
                      7777\n  |          ^^^^\ninvalid type: integer `7777`, expected a string\n",

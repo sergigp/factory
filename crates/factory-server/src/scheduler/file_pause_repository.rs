@@ -140,7 +140,6 @@ mod tests {
                 .paused(Some("api".to_string()))
                 .paused(None)
         );
-        assert_eq!(found.usage_limit_resets_at, None);
     }
 
     #[test]
@@ -174,7 +173,7 @@ mod tests {
 
         let found = FilePauseRepository::new(home.path()).find().unwrap();
 
-        assert_eq!(found.queue_order, QueueOrder::default());
+        assert_eq!(found, Pauses::default());
     }
 
     #[test]

@@ -40,3 +40,47 @@ impl fmt::Display for AutoMerge {
         f.write_str(self.as_str())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_allow_only_complexities_up_to_its_own() {
+        let allowed = [
+            AutoMerge::Never,
+            AutoMerge::Low,
+            AutoMerge::Medium,
+            AutoMerge::High,
+        ]
+        .map(|auto_merge| Complexity::ALL.map(|complexity| auto_merge.allows(complexity)));
+
+        assert_eq!(
+            allowed,
+            [
+                [false, false, false],
+                [true, false, false],
+                [true, true, false],
+                [true, true, true],
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_never_merge_alone_by_default() {
+        assert_eq!(AutoMerge::default(), AutoMerge::Never);
+    }
+
+    #[test]
+    fn it_should_show_every_setting_as_it_is_written() {
+        let shown = [
+            AutoMerge::Never,
+            AutoMerge::Low,
+            AutoMerge::Medium,
+            AutoMerge::High,
+        ]
+        .map(|auto_merge| auto_merge.to_string());
+
+        assert_eq!(shown, ["never", "low", "medium", "high"]);
+    }
+}

@@ -3,15 +3,21 @@
 //! `{ "error", "code" }` with the status of its code. Outside `/api` is
 //! the web UI's.
 
+mod attachments;
 mod blocking;
+mod comments;
 pub mod dto;
 pub mod error;
 mod events;
 mod extract;
+mod findings;
 pub mod hosts;
 mod log_stream;
+mod logs;
 pub mod origins;
 mod projects;
+mod questions;
+mod reply;
 mod scheduler;
 mod tasks;
 #[cfg(test)]
@@ -33,7 +39,6 @@ use crate::events::EventBus;
 use crate::factory::Factory;
 use crate::scheduler::Scheduler;
 use crate::{API_ROOT, ELSEWHERE};
-use dto::RequestQuery;
 use error::HttpError;
 use hosts::AllowedHosts;
 use origins::AllowedOrigins;
@@ -111,33 +116,34 @@ pub fn router(
             &format!("{task}/plan"),
             get(tasks::plan).post(tasks::start_planning),
         )
-        .route(&format!("{task}/logs"), get(tasks::logs))
+        .route(&format!("{task}/logs"), get(logs::show))
         .route(&format!("{task}/timeline"), get(tasks::timeline))
         .route(
             &format!("{task}/questions"),
-            get(tasks::questions).post(tasks::ask_question),
+            get(questions::list).post(questions::add),
         )
         .route(
             &format!("{task}/findings"),
-            get(tasks::findings).post(tasks::record_finding),
+            get(findings::list).post(findings::record),
         )
-        .route(&format!("{task}/findings/fixed"), post(tasks::fix_findings))
-        .route(&format!("{task}/comments"), get(tasks::comments))
+        .route(&format!("{task}/findings/fixed"), post(findings::fix))
+        .route(&format!("{task}/comments"), get(comments::list))
         .route(
             &format!("{task}/comments/{{comment}}"),
-            post(tasks::record_comment),
+            post(comments::record),
         )
         .route(&format!("{task}/events"), get(events::stream_of_task))
         .route(&format!("{task}/run"), post(tasks::run))
         .route(&format!("{task}/cancel"), post(tasks::cancel))
         .route(
             &format!("{task}/attachments"),
-            post(tasks::attach).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+            post(attachments::attach).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
         )
         .route(
             &format!("{task}/attachments/{{name}}"),
-            get(tasks::attachment).delete(tasks::detach),
+            get(attachments::show).delete(attachments::detach),
         )
+        .route(&format!("{task}/advance"), post(tasks::advance))
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)
         .with_state(ApiServices {
@@ -153,17 +159,19 @@ pub fn router(
 }
 
 /// The project a request is about: the one its route names, or, when the
-/// route has `-` in its place, the one the query names, or else the one of
-/// the directory the caller works in. A name is never taken for "no
-/// project": only its absence is.
-fn selector(project: String, query: &RequestQuery) -> Result<ProjectSelector, HttpError> {
-    let directory = query
-        .directory
-        .clone()
+/// route has `-` in its place, the one the query names (`named`), or else
+/// the one of the `directory` the caller works in. A name is never taken
+/// for "no project": only its absence is.
+fn selector(
+    project: String,
+    named: Option<String>,
+    directory: Option<PathBuf>,
+) -> Result<ProjectSelector, HttpError> {
+    let directory = directory
         .map(|directory| absolute("directory", directory))
         .transpose()?;
     let named = match project.as_str() {
-        ELSEWHERE => query.project.clone(),
+        ELSEWHERE => named,
         _ => Some(project),
     };
     match (named, directory) {
@@ -177,9 +185,9 @@ fn selector(project: String, query: &RequestQuery) -> Result<ProjectSelector, Ht
 
 /// The task a request is about: the one its route names, or, when the
 /// route has `-` in its place, the one the query names.
-fn task_named(task: String, query: &RequestQuery) -> String {
-    match (task.as_str(), &query.task) {
-        (ELSEWHERE, Some(named)) => named.clone(),
+fn task_named(task: String, named: Option<String>) -> String {
+    match (task.as_str(), named) {
+        (ELSEWHERE, Some(named)) => named,
         _ => task,
     }
 }

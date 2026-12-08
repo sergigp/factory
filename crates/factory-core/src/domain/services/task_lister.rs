@@ -14,7 +14,7 @@ use crate::infrastructure::repositories::file_plan_repository::PlanRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::clock::Clock;
-use crate::infrastructure::shared::task_lock::TaskLocks;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 /// The plan file whose checklist is a build's progress.
 const TASK_LIST: &str = "tasks.md";
@@ -31,7 +31,7 @@ pub struct TaskLister {
     findings: Arc<dyn FindingRepository>,
     plans: Arc<dyn PlanRepository>,
     attachments: Arc<dyn AttachmentRepository>,
-    locks: TaskLocks,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -42,7 +42,7 @@ impl TaskLister {
         findings: Arc<dyn FindingRepository>,
         plans: Arc<dyn PlanRepository>,
         attachments: Arc<dyn AttachmentRepository>,
-        locks: TaskLocks,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -66,6 +66,12 @@ pub trait TaskListerApi: Send + Sync {
     fn find(&self, slug: &TaskSlug) -> Result<TaskSummary, TaskError>;
     /// What a board shows next to a task a caller already holds, such as
     /// one a command just changed.
+    ///
+    /// Whether an agent runs the task is asked first, and a task that
+    /// waits on an agent or its pull request while no run holds it is read
+    /// again: read before a run ended and asked about after, it would look
+    /// left to nobody at a moment when the run had in fact moved it, such as
+    /// a task read in review just before the run's watch merged it.
     fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError>;
 }
 
@@ -86,11 +92,6 @@ impl TaskListerApi for TaskLister {
         self.summarise(self.finder.find(slug)?)
     }
 
-    /// Whether an agent runs the task is asked first, and a task that
-    /// waits on an agent or its pull request while no run holds it is read
-    /// again: read before a run ended and asked about after, it would look
-    /// left to nobody at a moment when the run had in fact moved it, such as
-    /// a task read in review just before the run's watch merged it.
     fn summarise(&self, task: Task) -> Result<TaskSummary, TaskError> {
         let agent_running = self.locks.is_running(&task.slug)?;
         let task = if !agent_running && (task.waits_on_agent() || task.waits_on_pull_request()) {

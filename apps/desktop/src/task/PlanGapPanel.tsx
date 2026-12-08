@@ -1,9 +1,9 @@
 import type { Task } from "../api/factory";
-import { phaseLabel } from "../board/task-text";
+import { phaseLabel } from "../board/phase-label";
 import { PlanGapDecision } from "./PlanGapDecision";
 
 /** Where a plan gap sent the task back from, what to decide, that the code stays, and the human's decision. */
-export function PlanGapPanel({ task, onDone }: { task: Task; onDone(): void }) {
+export function PlanGapPanel({ task, onDone }: { task: Task; onDone: () => void }) {
   return (
     <div className="form">
       <div>

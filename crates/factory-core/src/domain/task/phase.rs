@@ -126,6 +126,12 @@ impl Phase {
         matches!(self, Phase::Closed | Phase::Cancelled)
     }
 
+    /// Whether the phase is part of a review round, capped by the
+    /// project's `review.max_rounds`.
+    pub fn counts_review_rounds(self) -> bool {
+        matches!(self, Phase::Review | Phase::Revise)
+    }
+
     /// Whether a task in this phase has a worktree and branch.
     pub fn has_worktree(self) -> bool {
         !matches!(self, Phase::Backlog | Phase::Closed | Phase::Cancelled)

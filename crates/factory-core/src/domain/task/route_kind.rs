@@ -41,10 +41,66 @@ impl RouteKind {
             RouteKind::Human => "route:human",
         }
     }
+
+    /// The route that is not this one.
+    pub fn other(self) -> Self {
+        match self {
+            RouteKind::Auto => RouteKind::Human,
+            RouteKind::Human => RouteKind::Auto,
+        }
+    }
 }
 
 impl fmt::Display for RouteKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_parse_every_route() {
+        let parsed: Vec<Result<RouteKind, ValidationError>> = ["auto", "human"]
+            .into_iter()
+            .map(RouteKind::parse)
+            .collect();
+
+        assert_eq!(parsed, vec![Ok(RouteKind::Auto), Ok(RouteKind::Human)]);
+    }
+
+    #[test]
+    fn it_should_fail_if_route_is_unknown() {
+        let values = [
+            "",
+            "Auto",
+            "HUMAN",
+            " auto",
+            "human ",
+            "manual",
+            "route:auto",
+        ];
+        let rejected: Vec<Result<RouteKind, ValidationError>> =
+            values.into_iter().map(RouteKind::parse).collect();
+
+        assert_eq!(
+            rejected,
+            values
+                .into_iter()
+                .map(|value| Err(ValidationError(format!(
+                    "unknown route '{value}'; expected one of: auto, human"
+                ))))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn it_should_give_the_other_route() {
+        assert_eq!(
+            RouteKind::ALL.map(RouteKind::other),
+            [RouteKind::Human, RouteKind::Auto]
+        );
     }
 }

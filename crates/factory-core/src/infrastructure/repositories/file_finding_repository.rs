@@ -1,10 +1,7 @@
-use std::fs;
-
-use anyhow::Context;
-
 use crate::domain::finding::finding::Finding;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
+use crate::infrastructure::shared::json_file;
 
 pub trait FindingRepository: Send + Sync {
     /// The task's findings, in the order they were recorded.
@@ -26,18 +23,9 @@ impl FileFindingRepository {
 
 impl FindingRepository for FileFindingRepository {
     fn list(&self, slug: &TaskSlug) -> anyhow::Result<Vec<Finding>> {
-        let path = self.paths.findings_file(slug);
-        if !path.exists() {
-            return Ok(vec![]);
-        }
-        let content = fs::read_to_string(&path)
-            .with_context(|| format!("could not read {}", path.display()))?;
-        serde_json::from_str(&content)
-            .with_context(|| format!("could not parse {}", path.display()))
+        Ok(json_file::read(&self.paths.findings_file(slug))?.unwrap_or_default())
     }
 
-    /// Writes to a temporary file and renames it, so a reader watching the
-    /// file never sees it half written.
     fn save(&self, slug: &TaskSlug, finding: &Finding) -> anyhow::Result<()> {
         let mut findings: Vec<Finding> = self
             .list(slug)?
@@ -46,22 +34,14 @@ impl FindingRepository for FileFindingRepository {
             .chain([finding.clone()])
             .collect();
         findings.sort_by_key(|finding| finding.id);
-
-        let dir = self.paths.task_dir(slug);
-        fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
-        let path = self.paths.findings_file(slug);
-        let temporary = path.with_extension("json.tmp");
-        let content =
-            serde_json::to_string_pretty(&findings).context("could not serialise findings")?;
-        fs::write(&temporary, content)
-            .with_context(|| format!("could not write {}", temporary.display()))?;
-        fs::rename(&temporary, &path)
-            .with_context(|| format!("could not replace {}", path.display()))
+        json_file::write_atomically(&self.paths.findings_file(slug), &findings, "findings")
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::domain::finding::category::Category;
     use crate::domain::finding::decision::Decision;

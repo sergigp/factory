@@ -10,7 +10,7 @@ const TARGET: NotificationTarget = { project: "todo-cli", task: "add-tags" };
 it("should notify when a task starts waiting on the human", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])], timeline: noTimeline };
+  const factory = { board: () => Promise.resolve([board([task({ phase: "ready-to-build" })])]), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -77,7 +77,7 @@ it("should notify each task with its own reason if several start waiting at once
 it("should ignore what is not a task starting to wait on the human", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])], timeline: noTimeline };
+  const factory = { board: () => Promise.resolve([board([task({ phase: "ready-to-build" })])]), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -85,7 +85,7 @@ it("should ignore what is not a task starting to wait on the human", async () =>
   stream.say({ project: "todo-cli", task: "add-tags", kind: "changed" });
   stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-started" });
   stream.say({ project: "todo-cli", task: "add-tags", kind: "agent-finished" });
-  stream.say({ project: "todo-cli", task: null, kind: "waits-on-human" });
+  stream.say({ project: "todo-cli", task: undefined, kind: "waits-on-human" });
   stream.connect();
   await settled();
 
@@ -110,7 +110,7 @@ it("should skip a task that was answered before the app read it", async () => {
 it("should skip a task that is gone", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [board([])], timeline: noTimeline };
+  const factory = { board: () => Promise.resolve([board([])]), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -124,7 +124,7 @@ it("should skip a task that is gone", async () => {
 it("should notify without the reason if the project's tasks cannot be read", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
-  const factory = { board: async () => [{ ...board([]), error: "tasks.json is not valid" }], timeline: noTimeline };
+  const factory = { board: () => Promise.resolve([{ ...board([]), error: "tasks.json is not valid" }]), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -151,7 +151,7 @@ it("should open the task of a notification the human clicks", () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const opened: NotificationTarget[] = [];
-  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), { board: async () => [], timeline: noTimeline }, notifications);
+  const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), { board: () => Promise.resolve([]), timeline: noTimeline }, notifications);
 
   notifier.start((target) => opened.push(target));
   notifications.click(TARGET);
@@ -163,7 +163,7 @@ it("should stop notifying and opening once stopped", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const opened: NotificationTarget[] = [];
-  const factory = { board: async () => [board([task({ phase: "ready-to-build" })])], timeline: noTimeline };
+  const factory = { board: () => Promise.resolve([board([task({ phase: "ready-to-build" })])]), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   const stop = notifier.start((target) => opened.push(target));
@@ -181,13 +181,13 @@ it("should notify a phase that passed with the new phase", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const factory = {
-    board: async () => [board([task({ phase: "verification", waits_on: "agent", agent_running: true })])],
-    timeline: async () => [
+    board: () => Promise.resolve([board([task({ phase: "verification", waits_on: "agent", agent_running: true })])]),
+    timeline: () => Promise.resolve([
       session({ seconds: 39 * 60, outcome: "done" }),
       gate(true),
       history("done", "building", "verification"),
-      session({ phase: "verification", at: "2026-12-04T11:40:00+00:00", ended: null }),
-    ],
+      session({ phase: "verification", at: "2026-12-04T11:40:00+00:00", ended: undefined }),
+    ]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
@@ -204,8 +204,8 @@ it("should notify a failed gate round with its round", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const factory = {
-    board: async () => [board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])],
-    timeline: async () => [session({ outcome: "done" }), gate(false, ["lint"])],
+    board: () => Promise.resolve([board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])]),
+    timeline: () => Promise.resolve([session({ outcome: "done" }), gate(false, ["lint"])]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
@@ -222,8 +222,8 @@ it("should notify a session that reported nothing", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const factory = {
-    board: async () => [board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])],
-    timeline: async () => [session({ outcome: null }), history("agent stalled", "building", "building")],
+    board: () => Promise.resolve([board([task({ phase: "building", waits_on: "agent", failed_gates: 1, round_cap: 2 })])]),
+    timeline: () => Promise.resolve([session({ outcome: undefined }), history("agent stalled", "building", "building")]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
@@ -240,8 +240,8 @@ it("should notify a session that ended with nothing more to say", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const factory = {
-    board: async () => [board([task({ phase: "building", waits_on: "agent" })])],
-    timeline: async () => [session({ outcome: "done" })],
+    board: () => Promise.resolve([board([task({ phase: "building", waits_on: "agent" })])]),
+    timeline: () => Promise.resolve([session({ outcome: "done" })]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
@@ -256,8 +256,8 @@ it("should not notify an ended phase that waits on the human", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const factory = {
-    board: async () => [board([task({ phase: "planning", waits_on: "human", blocked: "the planner has questions", open_questions: 2 })])],
-    timeline: async () => [session({ phase: "planning", outcome: "needs-human" }), history("needs-human", "planning", "planning")],
+    board: () => Promise.resolve([board([task({ phase: "planning", waits_on: "human", blocked: "the planner has questions", open_questions: 2 })])]),
+    timeline: () => Promise.resolve([session({ phase: "planning", outcome: "needs-human" }), history("needs-human", "planning", "planning")]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
@@ -273,13 +273,13 @@ it("should not notify an ended phase whose run failed", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const factory = {
-    board: async () => [board([task({ phase: "verification", waits_on: "agent", problem: "task 'add-tags' has no worktree to work in" })])],
-    timeline: async (): Promise<TimelineEntry[]> => [
+    board: () => Promise.resolve([board([task({ phase: "verification", waits_on: "agent", problem: "task 'add-tags' has no worktree to work in" })])]),
+    timeline: (): Promise<TimelineEntry[]> => Promise.resolve([
       session({ outcome: "done" }),
       gate(true),
       history("done", "building", "verification"),
       { kind: "run-failed", at: "2026-12-04T11:40:00+00:00", phase: "verification", message: "task 'add-tags' has no worktree to work in" },
-    ],
+    ]),
   };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
@@ -294,7 +294,7 @@ it("should notify a failed run with the task's problem", async () => {
   const stream = fakeStream();
   const notifications = fakeNotifications();
   const nowhere = task({ slug: "a-nowhere", phase: "building", waits_on: "agent", problem: "task 'a-nowhere' has no worktree to work in" });
-  const factory = { board: async () => [board([nowhere, task({ slug: "no-problem", waits_on: "agent" })])], timeline: noTimeline };
+  const factory = { board: () => Promise.resolve([board([nowhere, task({ slug: "no-problem", waits_on: "agent" })])]), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
@@ -322,11 +322,11 @@ it("should notify a project that stopped being ready", async () => {
   notifier.start(() => {});
   await settled();
   readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([
-    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: undefined } },
   ]);
 });
 
@@ -339,11 +339,11 @@ it("should notify a project that became ready again", async () => {
   notifier.start(() => {});
   await settled();
   readiness.set(READY);
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([
-    { title: "yarrtube", body: "Ready again: agents can start.", target: { project: "yarrtube", task: null } },
+    { title: "yarrtube", body: "Ready again: agents can start.", target: { project: "yarrtube", task: undefined } },
   ]);
 });
 
@@ -363,11 +363,11 @@ it("should read again how ready each project is when the stream connects", async
   stream.connect();
   await settled();
   readiness.set({ ready: false, missing: [NO_PLANNING_PLAYBOOK] });
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([
-    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: null } },
+    { title: "yarrtube", body: `Not ready: ${NO_PLANNING_PLAYBOOK}`, target: { project: "yarrtube", task: undefined } },
   ]);
 });
 
@@ -376,14 +376,14 @@ it("should not notify a project's readiness on the first read", async () => {
   const notifications = fakeNotifications();
   const notReady = { ...board([]), name: "yarrtube", readiness: { ready: false, missing: [NO_PLANNING_PLAYBOOK] } };
   const boards = [[notReady], [notReady], [notReady, { ...notReady, name: "api" }]];
-  const factory = { board: async () => boards.shift() ?? [], timeline: noTimeline };
+  const factory = { board: () => Promise.resolve(boards.shift() ?? []), timeline: noTimeline };
   const notifier = createWaitingNotifier(createServerEvents("http://lab:7777", stream.open), factory, notifications);
 
   notifier.start(() => {});
   await settled();
-  stream.say({ project: "yarrtube", task: null, kind: "changed" });
+  stream.say({ project: "yarrtube", task: undefined, kind: "changed" });
   await settled();
-  stream.say({ project: "api", task: null, kind: "changed" });
+  stream.say({ project: "api", task: undefined, kind: "changed" });
   await settled();
 
   expect(notifications.shown).toEqual([]);
@@ -395,7 +395,7 @@ const NO_PLANNING_PLAYBOOK = "no playbook declared for planning; set `playbook` 
 function readinessOf(initial: Readiness) {
   let readiness = initial;
   return {
-    factory: { board: async () => [{ ...board([]), name: "yarrtube", readiness }], timeline: noTimeline },
+    factory: { board: () => Promise.resolve([{ ...board([]), name: "yarrtube", readiness }]), timeline: noTimeline },
     set: (changed: Readiness) => {
       readiness = changed;
     },
@@ -411,8 +411,8 @@ function session(changes: Partial<Extract<TimelineEntry, { kind: "session" }>>):
     log: "20261204T110000Z-building.jsonl",
     ended: "the agent ended",
     seconds: 75,
-    outcome: null,
-    usage: null,
+    outcome: undefined,
+    usage: undefined,
     ...changes,
   };
 }
@@ -429,12 +429,12 @@ function gate(passed: boolean, failed: string[] = []): TimelineEntry {
 }
 
 function history(event: string, from: Phase, to: Phase): TimelineEntry {
-  return { kind: "history", at: "2026-12-04T11:39:30+00:00", phase: to, event, from, to, note: null };
+  return { kind: "history", at: "2026-12-04T11:39:30+00:00", phase: to, event, from, to, note: undefined };
 }
 
 /** A timeline with nothing in it. */
-async function noTimeline(): Promise<TimelineEntry[]> {
-  return [];
+function noTimeline(): Promise<TimelineEntry[]> {
+  return Promise.resolve([]);
 }
 
 /** A factory whose board is read when the test answers: the reads are
@@ -466,8 +466,9 @@ function fakeNotifications() {
   const listeners = new Set<(target: NotificationTarget) => void>();
   const shown: SystemNotification[] = [];
   const notifications: SystemNotifications = {
-    show: async (notification) => {
+    show: (notification) => {
       shown.push(notification);
+      return Promise.resolve();
     },
     onOpen: (listener) => {
       listeners.add(listener);
@@ -510,32 +511,32 @@ function settled(): Promise<void> {
 }
 
 function board(tasks: Task[]): ProjectBoard {
-  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null, readiness: READY };
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: undefined, readiness: READY };
 }
 
 function task(changes: Partial<Task>): Task {
   return {
     slug: "add-tags",
-    number: null,
-    title: null,
+    number: undefined,
+    title: undefined,
     description: "Add tags",
     phase: "planning",
-    blocked: null,
+    blocked: undefined,
     failed_gates: 0,
-    failed_checks: null,
-    problem: null,
-    pull_request_url: null,
-    worktree: null,
-    branch: null,
-    plan: null,
+    failed_checks: undefined,
+    problem: undefined,
+    pull_request_url: undefined,
+    worktree: undefined,
+    branch: undefined,
+    plan: undefined,
     waits_on: "human",
     agent_running: false,
-    agent_started_at: null,
-    phase_clock: null,
-    round_cap: null,
+    agent_started_at: undefined,
+    phase_clock: undefined,
+    round_cap: undefined,
     open_questions: 0,
     findings_awaiting_decision: 0,
-    plan_progress: null,
+    plan_progress: undefined,
     updated_at: "2026-12-01T10:00:00+00:00",
     ...changes,
   };

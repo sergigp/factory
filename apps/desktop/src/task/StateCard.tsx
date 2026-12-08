@@ -1,6 +1,7 @@
 import type { Readiness, TaskDetail } from "../api/factory";
-import type { Autosave } from "../app/useAutosave";
-import type { Need, QueueEntry } from "../board/task-text";
+import type { Autosave } from "../app/use-autosave";
+import type { Need } from "../board/need";
+import type { QueueEntry } from "../board/queue-entry";
 import { AgentRunningCard } from "./AgentRunningCard";
 import { NeedsYouCard } from "./NeedsYouCard";
 import { NotStartedCard } from "./NotStartedCard";
@@ -19,11 +20,11 @@ export function StateCard({
 }: {
   detail: TaskDetail;
   readiness: Readiness;
-  queued: QueueEntry | null;
+  queued: QueueEntry | undefined;
   need: Need;
   request: Autosave | undefined;
-  onShowDocument(document: TaskDocument): void;
-  onDone(): void;
+  onShowDocument: (document: TaskDocument) => void;
+  onDone: () => void;
 }) {
   const standing = <StandingCard task={detail.task} readiness={readiness} queued={queued} need={need} />;
   if (detail.task.archived === true) {
@@ -41,7 +42,18 @@ export function StateCard({
       return <AgentRunningCard task={detail.task} findings={detail.findings} />;
     case "start":
       return <NotStartedCard task={detail.task} readiness={readiness} request={request} />;
-    default:
+    case "not-ready":
+    case "agent-idle":
+    case "review":
+    case "merging":
+    case "queued":
+    case "paused":
+    case "limited":
+    case "nothing":
       return standing;
+    default: {
+      const unknown: never = need;
+      return unknown;
+    }
   }
 }

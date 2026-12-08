@@ -7,11 +7,14 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::task_log::task_log_entry::{LoggedCheck, TaskLogEntry, TaskLogEvent};
+use crate::domain::task_log::logged_check::LoggedCheck;
+use crate::domain::task_log::task_log_entry::TaskLogEntry;
+use crate::domain::task_log::task_log_event::TaskLogEvent;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 /// What `advance` did: where the task was, where it is now, and what the
 /// gate found.
@@ -29,6 +32,7 @@ pub struct TaskAdvancer {
     gate_checker: GateChecker,
     pull_requests: Arc<dyn PullRequestRepository>,
     task_log: Arc<dyn TaskLogRepository>,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -38,6 +42,7 @@ impl TaskAdvancer {
         gate_checker: GateChecker,
         pull_requests: Arc<dyn PullRequestRepository>,
         task_log: Arc<dyn TaskLogRepository>,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -46,6 +51,7 @@ impl TaskAdvancer {
             gate_checker,
             pull_requests,
             task_log,
+            locks,
             clock,
         }
     }
@@ -55,12 +61,20 @@ pub trait TaskAdvancerApi: Send + Sync {
     /// Acts on the outcome reported for the task's phase. The gate is checked
     /// first when the outcome needs it: if it passes the task moves, if it
     /// fails the task stays and a round is counted, and past the cap the task
-    /// is blocked.
+    /// is blocked. Holds the task's lock.
     fn advance(&self, slug: &TaskSlug) -> Result<Advancement, TaskError>;
+    /// Advances as `advance` does, for a caller that holds the task's lock
+    /// already: the lock is not reentrant.
+    fn advance_held(&self, slug: &TaskSlug) -> Result<Advancement, TaskError>;
 }
 
 impl TaskAdvancerApi for TaskAdvancer {
     fn advance(&self, slug: &TaskSlug) -> Result<Advancement, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
+        self.advance_held(slug)
+    }
+
+    fn advance_held(&self, slug: &TaskSlug) -> Result<Advancement, TaskError> {
         let task = self.finder.find(slug)?;
         let from = task.phase;
         let gate = self.check_gate(&task)?;

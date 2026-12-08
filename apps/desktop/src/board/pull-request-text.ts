@@ -5,31 +5,37 @@ export function pullRequestWaitLine(task: Task): string {
   if (task.phase === "merging") {
     return "merges when CI is green";
   }
-  switch (task.waiting_for) {
+  const waitingFor = task.waiting_for;
+  switch (waitingFor) {
     case "checks":
       return "watching for CI and review comments";
     case "mergeability":
       return "waiting for GitHub to check for conflicts";
-    default:
+    case "approval":
+    case undefined:
       return "the factory watches the pull request";
+    default: {
+      const unknown: never = waitingFor;
+      return unknown;
+    }
   }
 }
 
 /** ["✓ 2", "1 running", "1 failed"], zeros left out; [] without a status. */
-export function checksSummary(status: PullRequestStatus | null | undefined): readonly string[] {
+export function checksSummary(status: PullRequestStatus | undefined): readonly string[] {
   if (!status) {
     return [];
   }
   const of = (result: string) => status.checks.filter((check) => check.result === result).length;
   return [
-    [of("passed"), (n: number) => `✓ ${n}`],
-    [of("pending"), (n: number) => `${n} running`],
-    [of("failed"), (n: number) => `${n} failed`],
-  ].flatMap(([n, say]) => ((n as number) > 0 ? [(say as (n: number) => string)(n as number)] : []));
+    { n: of("passed"), say: (n: number) => `✓ ${n}` },
+    { n: of("pending"), say: (n: number) => `${n} running` },
+    { n: of("failed"), say: (n: number) => `${n} failed` },
+  ].flatMap(({ n, say }) => (n > 0 ? [say(n)] : []));
 }
 
-/** "no review yet" | "approved" | "changes requested"; undefined without a status. */
-export function reviewStateText(status: PullRequestStatus | null | undefined): string | undefined {
+/** "no review yet" | "approved" | "changes requested" | "review unknown"; undefined without a status. */
+export function reviewStateText(status: PullRequestStatus | undefined): string | undefined {
   switch (status?.review) {
     case "none":
       return "no review yet";
@@ -37,7 +43,9 @@ export function reviewStateText(status: PullRequestStatus | null | undefined): s
       return "approved";
     case "changes-requested":
       return "changes requested";
-    default:
+    case "unknown":
+      return "review unknown";
+    case undefined:
       return undefined;
   }
 }

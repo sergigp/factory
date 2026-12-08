@@ -9,17 +9,17 @@ const said = (sentence: string, tone = "plain") => ({
   parts: sentence.split(/(\[[a-z-]+\])/).filter((part) => part !== "").map((part) => (/^\[[a-z-]+\]$/.test(part) ? { phase: part.slice(1, -1) } : part)),
   tone,
 });
-const entry = (timeline: TimelineEntry, title: string | null = "Dark theme"): ActivityEntry => ({ task: "dark-theme", number: 12, title, entry: timeline });
-const history = (event: string, from: Phase, to: Phase, note: string | null = null, details: HistoryDetails | null = null): ActivityEntry =>
+const entry = (timeline: TimelineEntry, title: { title?: string } = { title: "Dark theme" }): ActivityEntry => ({ task: "dark-theme", number: 12, ...title, entry: timeline });
+const history = (event: string, from: Phase, to: Phase, note?: string, details?: HistoryDetails): ActivityEntry =>
   entry({ kind: "history", at: AT, phase: from, event, from, to, note, details });
-const inPhase = (event: string, phase: Phase, note: string | null = null, details: HistoryDetails | null = null) => activityRow(history(event, phase, phase, note, details)).what;
+const inPhase = (event: string, phase: Phase, note?: string, details?: HistoryDetails) => activityRow(history(event, phase, phase, note, details)).what;
 
 it("should say a phase move as where the task went", () => {
   const row = { at: AT, number: 12, title: "Dark theme" };
 
   expect([
     activityRow(history("done", "planning", "ready-to-build", "checks passed")),
-    activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, null)),
+    activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }, {})),
   ]).toEqual([
     { ...row, what: { kind: "move", from: "planning", to: "ready-to-build", note: "waits for you", tone: "plain" } },
     { ...row, title: "dark-theme", what: said("Checks passed on [building]") },
@@ -38,7 +38,7 @@ it("should say a gate, a session and a failed run with their phase", () => {
   expect([
     activityRow(entry({ kind: "gate", at: AT, phase: "verification", passed: true, checks: [] })).what,
     activityRow(entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] })).what,
-    activityRow(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: null, seconds: 120, outcome: "done", usage: null })).what,
+    activityRow(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: undefined, seconds: 120, outcome: "done", usage: undefined })).what,
     activityRow(entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" })).what,
   ]).toEqual([said("Checks passed on [verification]"), said("Checks failed on [building]", "failure"), said("Agent started [building]"), said("Couldn't run [planning]", "failure")]);
 });
@@ -51,10 +51,10 @@ it("should say a reported outcome with its phase", () => {
 });
 
 it("should say how a stalled agent ended", () => {
-  const stalled = (exit: "ended" | "failed" | "killed" | "timed-out" | null) =>
-    inPhase("agent stalled", "building", "the agent exited with status 1 without reporting an outcome; its log is /x", exit === null ? null : { kind: "agent-stalled", exit });
+  const stalled = (exit: "ended" | "failed" | "killed" | "timed-out" | undefined) =>
+    inPhase("agent stalled", "building", "the agent exited with status 1 without reporting an outcome; its log is /x", exit === undefined ? undefined : { kind: "agent-stalled", exit });
 
-  expect([stalled("failed"), stalled("killed"), stalled("timed-out"), stalled("ended"), stalled(null)]).toEqual([
+  expect([stalled("failed"), stalled("killed"), stalled("timed-out"), stalled("ended"), stalled(undefined)]).toEqual([
     said("Agent crashed on [building]", "failure"),
     said("Agent was killed on [building]", "failure"),
     said("Agent timed out on [building]", "failure"),
@@ -118,7 +118,7 @@ it("should keep the entries each filter takes", () => {
     move: history("done", "planning", "ready-to-build"),
     needsHuman: history("needs-human", "planning", "planning", "the planner has questions"),
     planReady: history("done", "planning", "ready-to-build", "checks passed"),
-    session: entry({ kind: "session", at: AT, phase: "building", log: "l", ended: null, seconds: null, outcome: null, usage: null }),
+    session: entry({ kind: "session", at: AT, phase: "building", log: "l", ended: undefined, seconds: undefined, outcome: undefined, usage: undefined }),
     gatePassed: entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] }),
     gateFailed: entry({ kind: "gate", at: AT, phase: "building", passed: false, checks: [] }),
     runFailed: entry({ kind: "run-failed", at: AT, phase: "planning", message: "no playbook" }),
@@ -143,8 +143,8 @@ it("should keep the entries each filter takes", () => {
   });
 });
 
-it("should read the earlier page from a millisecond after the oldest entry", () => {
-  expect(earlierPageBefore(entry({ kind: "run-failed", at: "2026-12-04T12:41:00.250Z", phase: "planning", message: "x" }))).toBe("2026-12-04T12:41:00.251Z");
+it("should read the earlier page from a millisecond after the oldest time read", () => {
+  expect(earlierPageBefore("2026-12-04T12:41:00.250Z")).toBe("2026-12-04T12:41:00.251Z");
 });
 
 it("should note a merge, a move by you, a plan waiting for you and a queued move", () => {
@@ -193,7 +193,7 @@ it("should tone other events plain", () => {
   expect([
     tone(history("answered", "planning", "planning")),
     tone(history("plan-gap", "planning", "planning")),
-    tone(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: null, seconds: null, outcome: null, usage: null })),
+    tone(entry({ kind: "session", at: AT, phase: "building", log: "l", ended: undefined, seconds: undefined, outcome: undefined, usage: undefined })),
     tone(entry({ kind: "gate", at: AT, phase: "building", passed: true, checks: [] })),
   ]).toEqual(["plain", "plain", "plain", "plain"]);
 });

@@ -2,19 +2,18 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type SchedulerStatus, type Task } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { TEST_NOW, boardTask, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask, aSession } from "../test-support/fake-task-builder";
+import { titled } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { RunningSection } from "./RunningSection";
 
-const SCHEDULER: SchedulerStatus = { max_agents: 3, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }, { project: "todo-cli", task: "search-todos", log: null }], queue: [], usage_limit_resets_at: null };
-
-async function runningTask(overrides: Partial<Task> = {}): Promise<Task> {
-  return { ...(await boardTask("export-list-as-json")), agent_started_at: new Date(Date.now() - 21 * 60_000 - 5_000).toISOString(), ...overrides };
-}
-
-const liveTail = () => screen.queryAllByRole("listitem").map((line) => line.textContent ?? "");
+const SCHEDULER: SchedulerStatus = { max_agents: 3, running: [{ project: "todo-cli", task: "export-list-as-json", log: undefined }, { project: "todo-cli", task: "search-todos", log: undefined }], queue: [], usage_limit_resets_at: undefined };
 
 it("should show a running task's progress, time and title", async () => {
+  seedRunning();
   const task = await runningTask({ plan_progress: { done: 5, total: 10 } });
   renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
 
@@ -23,35 +22,40 @@ it("should show a running task's progress, time and title", async () => {
   expect(within(card).getByText("plan task 6 of 10")).toBeInTheDocument();
   expect(within(card).getByText("agent running")).toBeInTheDocument();
   expect(within(card).getByText("21 m")).toBeInTheDocument();
-  expect(within(card).getByRole("button", { name: /^#\d+ A --json flag on the list command, for scripts\.$/ })).toBeInTheDocument();
+  expect(within(card).getByRole("button", { name: titled(JSON_FLAG) })).toBeInTheDocument();
 });
 
 it("should show the round of a task without plan progress", async () => {
-  renderInApp(<RunningSection tasks={[await runningTask({ phase: "planning", plan_progress: null, failed_gates: 0 })]} scheduler={SCHEDULER} />);
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask({ phase: "planning", plan_progress: undefined, failed_gates: 0 })]} scheduler={SCHEDULER} />);
 
   expect(screen.getByText("round 1")).toBeInTheDocument();
 });
 
 it("should say how many agent slots are busy", async () => {
+  seedRunning();
   renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
 
   expect(screen.getByRole("region", { name: "Running" })).toHaveTextContent("2 of 3 agent slots busy");
 });
 
 it("should say the slots are busy while the scheduler is not known", async () => {
-  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={null} />);
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={undefined} />);
 
-  expect(screen.getByRole("region", { name: "Running" })).toHaveTextContent("agent slots busy");
+  expect(screen.getByRole("region", { name: "Running" }).querySelector(".hint")?.textContent).toEqual("agent slots busy");
 });
 
 it("should show the last tool calls and messages of a running agent", async () => {
+  seedRunning();
   renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
 
   await waitFor(() => expect(liveTail().slice(0, 1)).toEqual(["Building: reading the plan."]));
-  expect(liveTail().length).toBeGreaterThan(1);
+  expect(liveTail().slice(0, 2)).toEqual(["Building: reading the plan.", "Read openspec/changes/export-list-as-json/tasks.md"]);
 });
 
 it("should show no live tail if the log cannot be followed", async () => {
+  seedRunning();
   theFake().refuse("followLog", new Refusal("the connection dropped"));
   const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
 
@@ -61,6 +65,7 @@ it("should show no live tail if the log cannot be followed", async () => {
 });
 
 it("should stop following the log once the agent stops", async () => {
+  seedRunning();
   const task = await runningTask();
   const log = task.current_log ?? "";
   const { rerender } = renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
@@ -72,18 +77,20 @@ it("should stop following the log once the agent stops", async () => {
 });
 
 it("should follow the new log when the current log changes", async () => {
+  seedRunning();
   const task = await runningTask();
   const old = task.current_log ?? "";
   const { rerender } = renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
   await waitFor(() => expect(liveTail()[0]).toEqual("Building: reading the plan."));
 
-  rerender(<RunningSection tasks={[{ ...task, current_log: "logs/20261201T103200-planning.jsonl" }]} scheduler={SCHEDULER} />);
+  rerender(<RunningSection tasks={[{ ...task, current_log: PLANNING_LOG }]} scheduler={SCHEDULER} />);
 
   await waitFor(() => expect(liveTail()[0]).toEqual("Planning: reading the plan."));
   expect(theFake().following("todo-cli", task.slug, old)).toEqual(0);
 });
 
 it("should open the full log", async () => {
+  seedRunning();
   const task = await runningTask();
   const { asked } = renderInApp(<RunningSection tasks={[task]} scheduler={SCHEDULER} />);
 
@@ -93,6 +100,7 @@ it("should open the full log", async () => {
 });
 
 it("should open the task from its card", async () => {
+  seedRunning();
   const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Open task" }));
@@ -101,22 +109,52 @@ it("should open the task from its card", async () => {
 });
 
 it("should show nothing while no agent runs", () => {
+  seedRunning();
   const { container } = renderInApp(<RunningSection tasks={[]} scheduler={SCHEDULER} />);
 
   expect(container).toBeEmptyDOMElement();
 });
 
 it("should show the cost beside the agent's time", async () => {
+  seedRunning();
   renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: 9.4 })]} scheduler={SCHEDULER} />);
 
   expect(within(screen.getByRole("article")).getByText("21 m · $9.40")).toBeInTheDocument();
 });
 
 it("should show only the time if the cost is not known", async () => {
-  const started = new Date(Date.now() - 5 * 60_000 - 5_000).toISOString();
-  renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: null, agent_started_at: started })]} scheduler={SCHEDULER} />);
+  seedRunning();
+  const started = new Date(TEST_NOW.getTime() - 5 * 60_000 - 5_000).toISOString();
+  renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: undefined, agent_started_at: started })]} scheduler={SCHEDULER} />);
 
   const card = within(screen.getByRole("article"));
   expect(card.getByText("5 m")).toBeInTheDocument();
   expect(card.queryByText(/\$/)).toBeNull();
 });
+
+const JSON_FLAG = "A --json flag on the list command, for scripts.";
+const PLANNING_LOG = "logs/20261201T103200-planning.jsonl";
+const BUILDING_LOG = "logs/20261201T114600-building.jsonl";
+
+/** The test's board: `export-list-as-json` building, its agent at work on `BUILDING_LOG` after a planning session on `PLANNING_LOG`. */
+function seedRunning(): void {
+  const atWork = { ended: undefined, seconds: undefined, outcome: undefined };
+  startNewFake({
+    projects: [
+      aFakeProject([
+        aFakeTask(
+          { slug: "export-list-as-json", description: JSON_FLAG, phase: "building", agent_running: true },
+          { sessions: [aSession({ phase: "planning", log: PLANNING_LOG, ...atWork }), aSession({ phase: "building", log: BUILDING_LOG, ...atWork })] },
+        ),
+      ]),
+    ],
+    clock: fakeClock(TEST_NOW),
+  });
+}
+
+/** The running task as the board reads it, its agent started 21 minutes ago; `overrides` say what differs. */
+async function runningTask(overrides: Partial<Task> = {}): Promise<Task> {
+  return { ...(await boardTask("export-list-as-json")), agent_started_at: new Date(TEST_NOW.getTime() - 21 * 60_000 - 5_000).toISOString(), ...overrides };
+}
+
+const liveTail = () => screen.queryAllByRole("listitem").map((line) => line.textContent ?? "");

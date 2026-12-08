@@ -17,3 +17,9 @@ it("should name the route and the move that changes it", () => {
     ["Merges alone (set by you)", { label: "Needs a person", to: "human" }],
   ]);
 });
+
+it("should name a route the app does not know, with no move to change it", () => {
+  const route: Route = { kind: "unknown", reasons: [], set_by_person: true };
+
+  expect([routeHeading(route), routeMove(route)]).toEqual(["Unknown route (set by you)", undefined]);
+});

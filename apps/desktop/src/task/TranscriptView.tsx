@@ -39,7 +39,7 @@ function ToolCallEntry({ call, live }: { call: ToolCall; live: boolean }) {
       <button type="button" className="tool-line" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="tool-name">{call.name}</span> <span className="tool-summary">{call.summary}</span>
       </button>
-      {live && call.result === null && <span className="tool-state">at work</span>}
+      {live && call.result === undefined && <span className="tool-state">at work</span>}
       {open && (
         <div className="tool-detail">
           <pre className="output" aria-label="Input">

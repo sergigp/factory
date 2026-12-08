@@ -109,10 +109,10 @@ it("should say why and since when a task needs you, by need", () => {
 });
 
 it("should say why an agent is stuck", () => {
-  const stuck = (phase: "building" | "verification", failed_gates: number, failed_checks: string | null) =>
+  const stuck = (phase: "building" | "verification", failed_gates: number, failed_checks: string | undefined) =>
     needsYouCard(aTask({ phase, blocked: `round cap reached in ${phase}; gate failed: lint`, failed_gates, failed_checks, updated_at: minutesAgo(20) }), READY, NOW).line;
 
-  expect([stuck("building", 3, "lint"), stuck("verification", 2, null), stuck("building", 1, null), stuck("building", 0, null)]).toEqual([
+  expect([stuck("building", 3, "lint"), stuck("verification", 2, undefined), stuck("building", 1, undefined), stuck("building", 0, undefined)]).toEqual([
     "Agent stuck: 3 failed builds (lint) · gave up 20 m ago",
     "Agent stuck: 2 failed rounds · gave up 20 m ago",
     "Agent stuck: 1 failed build · gave up 20 m ago",
@@ -150,6 +150,6 @@ it("should read a pull request number from its url", () => {
     pullRequestNumber("https://github.com/sample/todo-cli/pull/42"),
     pullRequestNumber("https://github.com/sample/todo-cli/pull/7/files"),
     pullRequestNumber("https://github.com/sample/todo-cli"),
-    pullRequestNumber(null),
+    pullRequestNumber(undefined),
   ]).toEqual(["42", "7", undefined, undefined]);
 });

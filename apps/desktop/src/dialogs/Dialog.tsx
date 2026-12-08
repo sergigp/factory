@@ -4,7 +4,7 @@ import { Messages } from "../app/Messages";
 interface Props {
   title: string;
   subtitle?: string;
-  onClose(): void;
+  onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   /** As wide as the window allows, for what does not fit the usual width. */

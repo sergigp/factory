@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { PHASES, type Phase } from "../api/factory";
-import { phaseLabel } from "../board/task-text";
+import { phaseLabel } from "../board/phase-label";
 import { PhaseBadge } from "./PhaseBadge";
 
 it("should label every phase with its name and its own colours", () => {

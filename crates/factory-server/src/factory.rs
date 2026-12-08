@@ -9,15 +9,13 @@ use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
+use factory_core::domain::task::next_mover::NextMover;
+use factory_core::domain::task::phase::Phase;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::task_view::{TaskListView, TaskView};
 
 use crate::events::{Event, EventBus, EventKind};
 use crate::scheduler::TaskKey;
-
-const HUMAN: &str = "human";
-/// The phases of a task the factory is done with.
-const TERMINAL_PHASES: [&str; 2] = ["closed", "cancelled"];
 
 /// The factory as the server runs it: the core's API, telling every
 /// listener what each command changed.
@@ -55,7 +53,7 @@ impl Factory {
             Command::Init => ProjectSelector::directory(&project.directory),
             _ => project.clone(),
         };
-        let titled_again = matches!(command, Command::Add { .. } | Command::Edit { .. });
+        let titled_again = command.retitles();
         let named = command.task().map(String::from);
         let waited_on = named
             .as_deref()
@@ -76,16 +74,9 @@ impl Factory {
     /// Titles, one at a time, every task of every project that has no title
     /// and is neither closed nor cancelled. Blocks until done.
     pub fn title_untitled(&self) {
-        let everywhere = ProjectSelector::directory(PathBuf::new());
-        let Ok(Reply::Board(board)) = self.query(&everywhere, Query::ListAll { waiting: false })
-        else {
-            return;
-        };
-        board
-            .projects
+        self.every_project()
             .into_iter()
-            .flat_map(|project| {
-                let selector = everywhere.clone().named(project.name);
+            .flat_map(|(selector, project)| {
                 project
                     .tasks
                     .into_iter()
@@ -98,39 +89,43 @@ impl Factory {
     /// Numbers the tasks of every project that were stored without a number.
     /// Failures are said on the error stream. Blocks until done.
     pub fn number_tasks(&self) {
-        let everywhere = ProjectSelector::directory(PathBuf::new());
-        let Ok(Reply::Board(board)) = self.query(&everywhere, Query::ListAll { waiting: false })
-        else {
-            return;
-        };
-        for project in board.projects {
-            let selector = everywhere.clone().named(project.name.clone());
-            if let Err(error) = self.execute(&selector, Command::NumberTasks) {
-                eprintln!(
-                    "factory server: could not number the tasks of {}: {}",
-                    project.name, error.message
-                );
-            }
-        }
+        self.on_every_project(Command::NumberTasks, "number the tasks of");
     }
 
     /// Backfills the usage of every project's tasks stored without one.
     /// Failures are said on the error stream. Blocks until done.
     pub fn backfill_usage(&self) {
+        self.on_every_project(Command::BackfillUsage, "backfill the usage of");
+    }
+
+    /// Every project's board, with the selector that names it. None when the
+    /// boards cannot be listed.
+    fn every_project(&self) -> Vec<(ProjectSelector, ProjectBoardView)> {
         let everywhere = ProjectSelector::directory(PathBuf::new());
         let Ok(Reply::Board(board)) = self.query(&everywhere, Query::ListAll { waiting: false })
         else {
-            return;
+            return Vec::new();
         };
-        for project in board.projects {
-            let selector = everywhere.clone().named(project.name.clone());
-            if let Err(error) = self.execute(&selector, Command::BackfillUsage) {
-                eprintln!(
-                    "factory server: could not backfill the usage of {}: {}",
-                    project.name, error.message
-                );
-            }
-        }
+        board
+            .projects
+            .into_iter()
+            .map(|project| (everywhere.clone().named(project.name.clone()), project))
+            .collect()
+    }
+
+    /// Executes a command on every project, saying each failure on the error
+    /// stream as "could not <what> <project>".
+    fn on_every_project(&self, command: Command, what: &str) {
+        self.every_project()
+            .into_iter()
+            .for_each(|(selector, project)| {
+                if let Err(error) = self.execute(&selector, command.clone()) {
+                    eprintln!(
+                        "factory server: could not {what} {}: {}",
+                        project.name, error.message
+                    );
+                }
+            });
     }
 
     pub fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, ApiError> {
@@ -278,7 +273,7 @@ impl Factory {
             return;
         };
         let (shown, waits_on) = shown_task(reply);
-        let waited_on_other = waited_on.is_some_and(|before| before != HUMAN);
+        let waited_on_other = waited_on.is_some_and(|before| before != NextMover::Human.as_str());
         let task = named.or(shown);
         self.events.publish(Event {
             project: project.clone(),
@@ -288,10 +283,10 @@ impl Factory {
         let Some(task) = task else {
             return;
         };
-        if waited_on_other || waits_on.is_some_and(|now| now != HUMAN) {
+        if waited_on_other || waits_on.is_some_and(|now| now != NextMover::Human.as_str()) {
             self.events.wait_on_human_ended(&project, &task);
         }
-        if waited_on_other && waits_on == Some(HUMAN) {
+        if waited_on_other && waits_on == Some(NextMover::Human.as_str()) {
             self.events.publish_wait_on_human(&project, &task);
         }
     }
@@ -311,7 +306,7 @@ impl Factory {
 /// Whether the task still needs a title: it has none and is neither closed
 /// nor cancelled.
 fn is_untitled_and_open(task: &TaskView) -> bool {
-    task.title.is_none() && !TERMINAL_PHASES.contains(&task.phase.as_str())
+    task.title.is_none() && !Phase::parse(&task.phase).is_some_and(Phase::is_terminal)
 }
 
 /// The task a reply shows and whose move its next one is, for the replies
@@ -319,7 +314,7 @@ fn is_untitled_and_open(task: &TaskView) -> bool {
 fn shown_task(reply: &Reply) -> (Option<String>, Option<&str>) {
     match reply {
         Reply::Task(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
-        Reply::Advance(view) => (Some(view.slug.clone()), Some(&view.waits_on)),
+        Reply::Advance(view) => (Some(view.slug.clone()), Some(view.waits_on.as_str())),
         _ => (None, None),
     }
 }

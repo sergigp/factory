@@ -26,24 +26,25 @@ const HIGH_PERCENT = 80;
 const KNOWN_AFTER = "known after the next agent run";
 
 /** What the widget shows of Claude's usage at `now`, with `queued` tasks waiting on an agent. */
-export function claudeUsageWidget(usage: ClaudeUsage | null, queued: number, now: Date): UsageWidget {
+export function claudeUsageWidget(usage: ClaudeUsage | undefined, queued: number, now: Date): UsageWidget {
   const windows = [
-    { label: "5-hour window" as const, short: "5-hour", window: usage?.five_hour ?? null, time: (iso: string) => clock(iso, now) },
-    { label: "Weekly" as const, short: "Weekly", window: usage?.seven_day ?? null, time: weekdayTime },
+    { label: "5-hour window" as const, short: "5-hour", window: usage?.five_hour, time: (iso: string) => clock(iso, now) },
+    { label: "Weekly" as const, short: "Weekly", window: usage?.seven_day, time: weekdayTime },
   ];
   const rows = windows.map(({ label, window, time }) => row(label, window, time, now));
   const limited = windows
-    .filter(({ window }) => window !== null && window.status === "rejected" && isLater(window.resets_at, now))
-    .sort((a, b) => Date.parse(b.window!.resets_at) - Date.parse(a.window!.resets_at))[0];
+    .flatMap((entry) => (entry.window === undefined ? [] : [{ ...entry, window: entry.window }]))
+    .filter(({ window }) => window.status === "rejected" && isLater(window.resets_at, now))
+    .sort((a, b) => Date.parse(b.window.resets_at) - Date.parse(a.window.resets_at))[0];
   return {
     asOf: usage?.as_of ? clock(usage.as_of, now) : undefined,
     rows,
-    paused: limited === undefined ? undefined : pausedLine(limited.short, limited.time(limited.window!.resets_at), queued),
+    paused: limited === undefined ? undefined : pausedLine(limited.short, limited.time(limited.window.resets_at), queued),
   };
 }
 
-function row(label: UsageRow["label"], window: UsageWindow | null, time: (iso: string) => string, now: Date): UsageRow {
-  if (window === null) {
+function row(label: UsageRow["label"], window: UsageWindow | undefined, time: (iso: string) => string, now: Date): UsageRow {
+  if (window === undefined) {
     return { label, percent: "—", fill: 0, state: "unknown", line: KNOWN_AFTER };
   }
   if (!isLater(window.resets_at, now)) {

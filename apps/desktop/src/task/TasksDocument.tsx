@@ -1,7 +1,7 @@
 import type { PlanFile, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openInEditor, planFilePath } from "../app/open-outside";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../shared/error-message";
 import { taskChecklist } from "./task-checklist";
 
 /** The plan's task list: how far it is, and its checklist by section. */
@@ -21,7 +21,7 @@ export function TasksDocument({ task, file }: { task: Task; file: PlanFile | und
         <button
           type="button"
           className="button compact"
-          onClick={() => openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
+          onClick={() => void openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
         >
           Open in VS Code
         </button>

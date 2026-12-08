@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { factory } from "../api/current-factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { readMore, type Transcript } from "../task/agent-transcript";
 import { TranscriptView } from "../task/TranscriptView";
 import { Dialog } from "./Dialog";
@@ -15,11 +15,12 @@ const BOTTOM_SLACK_PX = 8;
 
 /** What one agent session wrote, as a transcript, followed as it is
  * written. */
-export function LogDialog({ slug, log, onClose }: { slug: string; log: string; onClose(): void }) {
+export function LogDialog({ slug, log, onClose }: { slug: string; log: string; onClose: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const [lines, setLines] = useState<string[]>([]);
   // Read as the lines come, so a long log is not read again for each line.
-  const [transcript, setTranscript] = useState<Transcript>({ summary: null, entries: [] });
+  const [transcript, setTranscript] = useState<Transcript>({ summary: undefined, entries: [] });
   const [following, setFollowing] = useState<Following>({ status: "loading" });
   const [raw, setRaw] = useState(false);
   const view = useRef<HTMLDivElement>(null);
@@ -43,7 +44,7 @@ export function LogDialog({ slug, log, onClose }: { slug: string; log: string; o
         end: () => setFollowing({ status: "ended" }),
         fail: (message) => setFollowing({ status: "failed", message }),
       }),
-    [app.project, slug, log],
+    [factory, app.project, slug, log],
   );
 
   return (

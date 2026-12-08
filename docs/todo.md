@@ -1,14 +1,14 @@
-# To do
+# Open work
 
-Open work on the factory, written so that an agent with no other context can pick an item up. Each item says what is wrong today and, where known, what to do. Done items are removed, not marked.
+Known gaps and ideas, each written so that someone with no other context can pick it up. Done items are removed, not marked.
 
-The factory moves a task through phases ([phases.md](phases.md)). The `factory` binary owns state, transitions, gates and round caps; a phase skill (`skills/factory-*`) and the project's playbook ([playbooks.md](playbooks.md)) tell an agent how to do the work. Most items below came from the first real runs, in a `todo-cli` sample repository, in November 2026.
+The factory moves a task through phases ([phases.md](phases.md)). The `factory` binary owns state, transitions, gates and round caps; a phase skill (`skills/factory-*`) and the project's playbook ([playbooks.md](playbooks.md)) tell an agent how to do the work.
 
 ## Status and the question loop
 
-- **The status does not say that a task resumed after an answer.** A resumed task looks like a fresh one. `comment` shows only if the human wrote one; the answers themselves are only in `factory history`. The status should carry the answer, or at least say there is one.
+- **The status does not say that a task resumed after an answer.** A resumed task looks like a fresh one. `comment` shows only if the human wrote one; the answers are listed by `factory question list`, not in the status. The status should say there are answers.
 - **`reported` is `null` after a needs-human report.** `blocked` holds the reason, but an agent reading the status expected the outcome in `reported`.
-- **The status does not show the base branch.** The phase skill hands it to the playbook, and `factory config` shows it, but `factory status` does not.
+- **The status does not show the base branch.** Agents get it from `factory config --json`, but `factory status` does not show it.
 
 ## Publishing
 
@@ -16,14 +16,12 @@ The factory moves a task through phases ([phases.md](phases.md)). The `factory` 
 - **The gate passes trivially on a task that comes back.** The pull request is already open, so the gate cannot tell that nothing was pushed. It should check that the remote branch is at the local commit.
 - **`ci green` does not check which commit.** `gh pr checks` right after a push can report the previous run.
 - **A moved base branch.** The `pr-with-evidence` playbook rebases and runs the checks again. Open: whether verification should run again after a rebase that brought in other people's code.
-- **Evidence has no handoff.** A plan can ask for command output or screenshots in the pull request, but building has nowhere to put them: in the first run the output survived only in the build agent's final message. Evidence needs a place in the task folder, and a way for a task to declare what publishing must attach.
+- **The factory has no evidence slot of its own.** Evidence is the playbooks' job (the plan's `## Evidence`, which publishing puts in the pull request), so nothing in the factory checks that a pull request carries it.
 
 ## What the phases leave unsaid
 
 - **The gate is not compared with what CI runs.** A project can declare a format check (`checks = { "format" = "cargo fmt --check" }`), but nothing makes the gate match CI, so a gate can pass while CI fails.
 - **A phase with no checks declared has no gate for its plan.** A project that forgets the plan's checks passes planning with no check, and building on committed work and the build alone. `factory init` could warn, or a playbook could list the checks it needs in its frontmatter.
-- **Commit guidance.** Playbooks say "commit, do not push". Still unsaid: the commit convention, and one commit or several.
-- **Documentation outside the plan.** Whether building may update the README or other docs the plan does not list is not said.
 - **A missing playbook is checked only before a run.** The server starts nothing without one, but an agent driven by hand can still report done in a phase that has none.
 - **When to ask.** The backlog confirmation in `factory-next` and "do not guess" in `factory-plan` both need a clearer rule for when to ask a human.
 - **The planning gate cannot tell whether a plan gap was addressed.** It runs the same checks the old plan already passed. Nothing checks that the plan changed.
@@ -32,10 +30,6 @@ The factory moves a task through phases ([phases.md](phases.md)). The `factory` 
 ## Playbooks
 
 - **Profiles:** `factory init --profile rust-openspec` would write a matched set of playbooks and checks. The planning, building and verification playbooks share a plan format, so they only work as a set.
-- **TypeScript playbooks**, from `/typescript:audit-change` and the `typescript-architect` skill. Only the Rust set exists.
-- **Scaling hints:** whether a playbook may be told the size of the change, or that it runs as a subagent, to decide whether to fan out.
-- **Showing the plan.** The status shows the plan's path, but the plan lives in a worktree outside the repository, which a human cannot open from a session's file pane.
-- **Closing the plan.** With OpenSpec a change is archived once merged. The factory stops at the pull request, so nothing does it.
 - **Where playbooks are kept.** They live in this repository's `playbooks/`, and a library is linked whole as `~/.factory/playbooks`. Whether this repository keeps any once a library of their own (`factory-playbooks`) holds them is open.
 - **The preflight does not check the tools a playbook needs.** It checks the programs the declared checks and commands run; a tool a playbook tells the agent to use and no check runs is not checked.
 
@@ -54,5 +48,13 @@ The factory moves a task through phases ([phases.md](phases.md)). The `factory` 
 - **Tests added by verification are not in the plan's test plan.** They are recorded in the findings; whether the plan should be updated is open.
 - **Whether the failing run of each test cycle happened** rests on the builder's word.
 - **The reviewer sees findings about the factory's own bookkeeping** (a stale plan, a plan gap) in the pull request's verification table.
-- **`rust-architect` on a tiny program** assumes layers a single-file program does not have.
 - **`gh` older than 2.99 cannot attach images**, so any task that needs one stops for a human on that machine.
+
+## Not built
+
+- **Notifications on the phone.** The desktop app notifies through the system; the front end opened as a page, on a phone or in a browser, does not.
+- **Deploy detection.** The factory's output is a merged pull request. Open: how a repository tells the factory a change is live, and what happens in repositories with no deploy.
+- **The default concurrency.** The server limits agents per machine (`max_agents`, 3 by default); whether 3 is the right default is open.
+- **Plan pre-flight.** An agent reviews a plan for ambiguity before a human sees it. Most failures downstream are plan failures.
+- **Feedback into conventions.** Findings that recur in verification become rules for planning and building, so they stop recurring.
+- **Tuning auto-merge from data.** `[review] auto_merge` is set by hand per project; raise it only once there is data, for example a long run of pull requests where review changed nothing.

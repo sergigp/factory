@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use anyhow::bail;
 use serde::{Deserialize, Serialize};
 
 use super::agent_config::AgentConfig;
@@ -12,6 +13,7 @@ use super::phase_agent_config::PhaseAgentConfig;
 use super::phase_config::PhaseConfig;
 use super::review_config::ReviewConfig;
 use crate::domain::gate::check::Check;
+use crate::domain::project::project::Project;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task_slug::TaskSlug;
 
@@ -74,6 +76,29 @@ impl FactoryConfig {
             review: ReviewConfig::default(),
             merging: MergingConfig::default(),
         }
+    }
+
+    /// Fails if this configuration belongs to another repository than
+    /// `root`: projects are named after the repository's directory, so two
+    /// repositories with the same name would share one home.
+    pub fn ensure_belongs_to(&self, root: &Path, home: &Path) -> anyhow::Result<()> {
+        let root = root.display().to_string();
+        match &self.repository {
+            Some(repository) if *repository != root => bail!(
+                "{} belongs to the repository at {repository}, not to {root}; set \
+                 FACTORY_HOME to keep this repository's tasks elsewhere",
+                home.display()
+            ),
+            _ => Ok(()),
+        }
+    }
+
+    /// Fails if this configuration cannot be the project's at `home` for
+    /// the repository at `root`: the home is no project's, or the
+    /// configuration is another repository's.
+    pub fn ensure_project(&self, root: &Path, home: &Path) -> anyhow::Result<()> {
+        Project::ensure_home(home)?;
+        self.ensure_belongs_to(root, home)
     }
 
     /// The name of the playbook declared for the phase, if any.
@@ -314,6 +339,93 @@ fn declared(commands: &[(&str, &Option<String>)]) -> Vec<Check> {
 mod tests {
     use super::*;
     use crate::test_support::some_config;
+
+    #[test]
+    fn it_should_belong_to_the_repository_it_names() {
+        let config = FactoryConfig::initial(Path::new("/code/todo-cli"));
+
+        assert_eq!(
+            config
+                .ensure_belongs_to(
+                    Path::new("/code/todo-cli"),
+                    Path::new("/home/me/.factory/todo-cli")
+                )
+                .map_err(|error| error.to_string()),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn it_should_belong_to_any_repository_if_it_names_none() {
+        let config = FactoryConfig {
+            repository: None,
+            ..FactoryConfig::initial(Path::new("/code/todo-cli"))
+        };
+
+        assert_eq!(
+            config
+                .ensure_belongs_to(
+                    Path::new("/code/other/todo-cli"),
+                    Path::new("/home/me/.factory/todo-cli")
+                )
+                .map_err(|error| error.to_string()),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_be_a_project_s_config_in_the_shared_playbooks_folder() {
+        let config = FactoryConfig::initial(Path::new("/code/playbooks"));
+
+        assert_eq!(
+            config
+                .ensure_project(
+                    Path::new("/code/playbooks"),
+                    Path::new("/home/me/.factory/playbooks")
+                )
+                .map_err(|error| error.to_string()),
+            Err(
+                "a repository named `playbooks` cannot be a project: /home/me/.factory/playbooks \
+                 holds the shared playbooks; rename the repository's directory"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_be_the_config_of_the_project_of_its_repository() {
+        let config = FactoryConfig::initial(Path::new("/code/todo-cli"));
+
+        assert_eq!(
+            config
+                .ensure_project(
+                    Path::new("/code/todo-cli"),
+                    Path::new("/home/me/.factory/todo-cli")
+                )
+                .map_err(|error| error.to_string()),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_it_belongs_to_another_repository() {
+        let config = FactoryConfig::initial(Path::new("/code/other/todo-cli"));
+
+        assert_eq!(
+            config
+                .ensure_belongs_to(
+                    Path::new("/code/todo-cli"),
+                    Path::new("/home/me/.factory/todo-cli")
+                )
+                .map_err(|error| error.to_string()),
+            Err(
+                "/home/me/.factory/todo-cli belongs to the repository at /code/other/todo-cli, \
+                 not to /code/todo-cli; set FACTORY_HOME to keep this repository's tasks \
+                 elsewhere"
+                    .to_string()
+            )
+        );
+    }
 
     #[test]
     fn it_should_allow_the_program_after_a_negation_and_variable_assignments() {

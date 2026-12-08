@@ -1,0 +1,143 @@
+use crate::api::query::Query;
+use crate::domain::review_comment::comment_author::CommentAuthor;
+use crate::domain::review_comment::review_comment::ReviewComment;
+use crate::domain::task::phase::Phase;
+use crate::domain::task::revise_reason::ReviseReason;
+use crate::domain::task::task::Task;
+use crate::infrastructure::repositories::file_comment_repository::{
+    CommentRepository, FileCommentRepository,
+};
+use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+use crate::test_support::{slug, task_in, task_repository};
+use crate::views::instructions_view::InstructionsView;
+
+use super::support::*;
+
+#[test]
+fn it_should_give_only_the_new_round_s_comments_after_a_capped_task_is_answered() {
+    let dir = TestFactoryDir::new();
+    let revising = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        revise_rounds: 1,
+        revise_round: 4,
+        revise_reasons: vec![ReviseReason::Comments],
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    let new_comment = ReviewComment {
+        body: "add a test".to_string(),
+        round: Some(4),
+        ..waiting_comment("c20")
+    };
+    [answered_comment("r12", 1), new_comment]
+        .iter()
+        .for_each(|comment| comments.insert(&slug(), comment).unwrap());
+
+    let response = api(&dir).query(&here(&dir), Query::Instructions { task: task() });
+
+    let said = response
+        .and_then(InstructionsView::try_from)
+        .map(|view| view.instructions);
+    assert_eq!(
+        said.as_ref().map(|text| (
+            text.contains("Revise round 4: comments"),
+            text.contains("c20 · "),
+            text.contains("r12 · "),
+        )),
+        Ok((true, true, false))
+    );
+}
+
+#[test]
+fn it_should_show_the_instructions_of_the_phase() {
+    let dir = TestFactoryDir::new();
+    let building = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(Phase::Building)
+    };
+    task_repository(&dir, &[building]);
+
+    let response = api(&dir).query(&here(&dir), Query::Instructions { task: task() });
+
+    assert_eq!(
+        response
+            .and_then(InstructionsView::try_from)
+            .map(|view| view
+                .instructions
+                .lines()
+                .skip(2)
+                .take(4)
+                .collect::<Vec<_>>()
+                .join("\n")),
+        Ok(
+            "Task: add-due-dates\nWorktree: /worktrees/add-due-dates\n\n# Factory: building"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions() {
+    let dir = TestFactoryDir::new();
+    let revising = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        revise_rounds: 2,
+        revise_round: 2,
+        revise_reasons: vec![ReviseReason::Ci, ReviseReason::Comments],
+        ..task_in(Phase::Revise)
+    };
+    task_repository(&dir, &[revising]);
+    let comments = FileCommentRepository::new(dir.paths());
+    let of_this_round = ReviewComment {
+        author: CommentAuthor {
+            login: "alice".to_string(),
+            bot: false,
+        },
+        path: Some("src/todo.rs".to_string()),
+        line: Some(42),
+        body: "rename this".to_string(),
+        ..waiting_comment("r12")
+    };
+    let factory_reply = ReviewComment {
+        from_factory: true,
+        round: Some(2),
+        ..answered_comment("r13", 2)
+    };
+    [
+        answered_comment("c7", 1),
+        ReviewComment {
+            round: Some(2),
+            ..of_this_round
+        },
+        factory_reply,
+    ]
+    .iter()
+    .for_each(|comment| comments.insert(&slug(), comment).unwrap());
+
+    let response = api(&dir).query(&here(&dir), Query::Instructions { task: task() });
+
+    assert_eq!(
+        response
+            .and_then(InstructionsView::try_from)
+            .map(|view| view
+                .instructions
+                .lines()
+                .skip(2)
+                .take(9)
+                .collect::<Vec<_>>()
+                .join("\n")),
+        Ok([
+            "Task: add-due-dates",
+            "Worktree: /worktrees/add-due-dates",
+            "",
+            "Revise round 2: ci, comments",
+            "",
+            "r12 · alice (person) · src/todo.rs:42",
+            "rename this",
+            "",
+            "# Factory: revise",
+        ]
+        .join("\n"))
+    );
+}

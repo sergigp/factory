@@ -14,6 +14,7 @@ mod tests {
         SLUG, client, finding, finding_repository, slug, task_in, task_repository,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::repositories::file_finding_repository::FindingRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -71,13 +72,16 @@ mod tests {
             responses,
             [
                 Err(CliError::new(
-                    "not-to-fix",
+                    ErrorCode::NotToFix,
                     "F2 is needs-decision; only a finding a human decided to fix, or a plan gap \
                      the plan now closes, can be marked fixed"
                 )),
-                Err(CliError::new("finding-not-found", "finding 'F9' not found")),
                 Err(CliError::new(
-                    "invalid-input",
+                    ErrorCode::FindingNotFound,
+                    "finding 'F9' not found"
+                )),
+                Err(CliError::new(
+                    ErrorCode::InvalidInput,
                     "a finding id is F followed by its number, like F2: 'two'"
                 )),
             ]
@@ -94,8 +98,8 @@ mod tests {
         assert_eq!(
             run(&client(&dir), SLUG.to_string(), vec!["F1".to_string()]),
             Err(CliError::new(
-                "not-in-verification",
-                "findings belong to verification; the task is in publishing"
+                ErrorCode::NotInVerification,
+                "findings belong to verification or revise; the task is in publishing"
             ))
         );
     }

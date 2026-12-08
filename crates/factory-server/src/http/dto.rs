@@ -122,56 +122,138 @@ pub struct MoveRequest {
     pub position: usize,
 }
 
-/// The query of a request. Every route reads the parts it has a use for.
+/// The query of a route about a project: `directory` is where the caller
+/// works, an absolute path on the server's machine, which selects the
+/// project when nothing names one; `project` is the project's name when the
+/// route has `-` in its place, for a name a path cannot carry as it is
+/// (empty, `.`, `..`, `-`, or with characters a path gives a meaning to).
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct RequestQuery {
-    /// `GET …/archive`: newest, cost or longest.
-    #[serde(default)]
-    pub sort: Option<String>,
-    /// Where the caller works, an absolute path on the server's machine.
-    /// It selects the project when nothing names one.
+pub struct ProjectQuery {
     #[serde(default)]
     pub directory: Option<PathBuf>,
-    /// The project's name, when the route has `-` in its place: a name a
-    /// path cannot carry as it is (empty, `.`, `..`, `-`, or with
-    /// characters a path gives a meaning to).
     #[serde(default)]
     pub project: Option<String>,
-    /// The task's slug, when the route has `-` in its place, for the same
-    /// reason.
+}
+
+/// The query of a route about one task: the project's, and `task`, the
+/// task's slug when the route has `-` in its place, for the same reason.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TaskQuery {
+    #[serde(default)]
+    pub directory: Option<PathBuf>,
+    #[serde(default)]
+    pub project: Option<String>,
     #[serde(default)]
     pub task: Option<String>,
-    /// `GET …/tasks`: only the tasks whose next move is a human's.
+}
+
+/// `GET /tasks`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct BoardQuery {
+    /// Only the project of this name.
+    #[serde(default)]
+    pub project: Option<String>,
+    /// Only the tasks whose next move is a human's.
     #[serde(default)]
     pub waiting: bool,
-    /// `GET …/questions`: only the questions that wait for a human.
+}
+
+/// `GET /projects/{p}/tasks`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TaskListQuery {
     #[serde(default)]
-    pub open: bool,
-    /// `GET …/logs`: that log's content instead of the list. `POST
-    /// …/attachments`: the name the image was given.
+    pub directory: Option<PathBuf>,
     #[serde(default)]
-    pub name: Option<String>,
-    /// `GET …/logs`: the log as a stream of its lines, which goes on for
-    /// as long as its session runs.
+    pub project: Option<String>,
+    /// Only the tasks whose next move is a human's.
     #[serde(default)]
-    pub follow: bool,
-    /// `GET …/activity`: only entries strictly older than this RFC 3339
-    /// time.
+    pub waiting: bool,
+}
+
+/// `GET /projects/{p}/activity`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ActivityQuery {
+    #[serde(default)]
+    pub directory: Option<PathBuf>,
+    #[serde(default)]
+    pub project: Option<String>,
+    /// Only entries strictly older than this RFC 3339 time.
     #[serde(default)]
     pub before: Option<String>,
-    /// `GET …/activity`: at most this many entries.
+    /// At most this many entries.
     #[serde(default)]
     pub limit: Option<u32>,
-    /// `GET …/archive`: only tasks whose title or description holds it.
+}
+
+/// `GET /projects/{p}/archive`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ArchiveQuery {
+    #[serde(default)]
+    pub directory: Option<PathBuf>,
+    #[serde(default)]
+    pub project: Option<String>,
+    /// Only tasks whose title or description holds it.
     #[serde(default)]
     pub search: Option<String>,
-    /// `GET …/archive`: merged, closed or cancelled.
+    /// Merged, closed or cancelled.
     #[serde(default)]
     pub outcome: Option<String>,
-    /// `GET …/archive`: how many tasks to skip.
+    /// Newest, cost or longest.
+    #[serde(default)]
+    pub sort: Option<String>,
+    /// How many tasks to skip.
     #[serde(default)]
     pub offset: Option<u32>,
-    /// `GET …/logs?follow=true`: start with only the last N lines.
+    /// At most this many tasks.
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+/// `GET …/questions`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct QuestionListQuery {
+    #[serde(default)]
+    pub directory: Option<PathBuf>,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub task: Option<String>,
+    /// Only the questions that wait for a human.
+    #[serde(default)]
+    pub open: bool,
+}
+
+/// `GET …/logs`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LogsQuery {
+    #[serde(default)]
+    pub directory: Option<PathBuf>,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub task: Option<String>,
+    /// That log's content instead of the list.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// The log as a stream of its lines, which goes on for as long as its
+    /// session runs.
+    #[serde(default)]
+    pub follow: bool,
+    /// With `follow`: start with only the last N lines.
     #[serde(default)]
     pub tail: Option<usize>,
+}
+
+/// `POST …/attachments`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AttachQuery {
+    #[serde(default)]
+    pub directory: Option<PathBuf>,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub task: Option<String>,
+    /// The name the image is given.
+    #[serde(default)]
+    pub name: Option<String>,
 }

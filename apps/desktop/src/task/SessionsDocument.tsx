@@ -2,8 +2,11 @@ import { useState } from "react";
 import type { Task, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
-import { useScheduler, type Loaded } from "../app/useBoard";
-import { historySentence, schedulerLine, sessionSentence } from "../board/task-text";
+import type { Loaded } from "../app/loaded";
+import { useScheduler } from "../app/use-scheduler";
+import { historySentence } from "../board/history-sentence";
+import { sessionSentence } from "../board/session-sentence";
+import { schedulerLine } from "../board/task-status";
 import { CheckList } from "./ChecksPanel";
 import { When } from "./When";
 import { TextLink } from "../ui/TextLink";
@@ -15,7 +18,7 @@ export function SessionsDocument({ task, timeline }: { task: Task; timeline: Loa
   const app = useApp();
   const now = useNow();
   const scheduler = useScheduler();
-  const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug, task, now) : null;
+  const line = scheduler.status === "loaded" ? schedulerLine(scheduler.value, app.project, task.slug, task, now) : undefined;
   if (timeline.status === "loading") {
     return null;
   }
@@ -31,7 +34,7 @@ export function SessionsDocument({ task, timeline }: { task: Task; timeline: Loa
       <h2>Sessions and logs</h2>
       {line && <p className={line.danger ? "notice danger" : "muted"}>{line.text}</p>}
       <ul className="rows" aria-label="Timeline">
-        {[...timeline.value].reverse().map((entry, index) =>
+        {timeline.value.toReversed().map((entry, index) =>
           entry.kind === "gate" ? (
             <GateRound key={index} round={entry} now={now} />
           ) : (

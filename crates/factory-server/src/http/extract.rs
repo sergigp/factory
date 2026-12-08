@@ -11,6 +11,9 @@ use super::error::HttpError;
 /// The names in a request's path.
 pub struct Segments<T>(pub T);
 
+/// The project and task names in the path of a route about one task.
+pub type OnTask = Segments<(String, String)>;
+
 /// The query of a request.
 pub struct Params<T>(pub T);
 

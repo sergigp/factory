@@ -29,6 +29,7 @@ pub fn run(listen: Vec<SocketAddr>, allow_all_interfaces: bool) -> Result<(), Cl
 #[cfg(test)]
 mod tests {
     use super::*;
+    use factory_core::domain::shared::error_code::ErrorCode;
 
     #[test]
     fn it_should_fail_to_serve_on_every_interface() {
@@ -37,7 +38,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "refusing to listen on every interface (0.0.0.0:0): listen on the machine's \
                  tailnet address instead (--listen <tailnet address>:0), or pass \
                  --allow-all-interfaces"

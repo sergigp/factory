@@ -7,6 +7,7 @@ use crate::domain::task::task_summary::TaskSummary;
 use crate::views::attachment_view::AttachmentView;
 use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::micro_dollars;
+use crate::views::next_step_view::next_step_commands;
 use crate::views::phase_clock_view::PhaseClockView;
 use crate::views::plan_gap_view::PlanGapView;
 use crate::views::plan_progress_view::PlanProgressView;
@@ -60,7 +61,8 @@ pub struct TaskView {
     /// its plans go. Only `factory status` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    /// human, agent or nobody.
+    /// Who makes the next move: a `NextMover` on the wire (human, agent,
+    /// pull-request or nobody).
     pub waits_on: String,
     /// Whether an agent is working on the task right now. Only `factory
     /// list` and `factory status` fill it in.
@@ -161,7 +163,7 @@ impl From<Task> for TaskView {
                 .iter()
                 .map(|reason| reason.as_str().to_string())
                 .collect(),
-            waiting_for: task.waiting_for.map(|wait| wait.as_str().to_string()),
+            waiting_for: task.review_wait.map(|wait| wait.as_str().to_string()),
             comments_waiting: 0,
             follow_up_of: task.follow_up_of.as_ref().map(ToString::to_string),
             pull_request_status: task
@@ -171,7 +173,7 @@ impl From<Task> for TaskView {
             changes: None,
             current_log: None,
             cost_usd: task.usage.map(|usage| usage.cost_micros()),
-            next_steps: task.next_steps(),
+            next_steps: next_step_commands(&task.next_steps()),
             failed_checks: task.failed_checks(),
             problem: None,
             branch: task.branch(),
@@ -181,7 +183,7 @@ impl From<Task> for TaskView {
             playbook: None,
             playbook_problem: None,
             plan: None,
-            waits_on: task.waits_on().to_string(),
+            waits_on: task.next_mover().to_string(),
             agent_running: false,
             agent_started_at: None,
             phase_clock: task.phase_clock().map(PhaseClockView::from),

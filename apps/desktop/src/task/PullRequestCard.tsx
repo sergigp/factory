@@ -1,7 +1,7 @@
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openOutside } from "../app/open-outside";
-import { messageOf } from "../app/useBoard";
+import { messageOf } from "../shared/error-message";
 import { TextLink } from "../ui/TextLink";
 import { pullRequestFacts } from "./pull-request-facts";
 
@@ -30,7 +30,7 @@ export function PullRequestCard({ task }: { task: Task }) {
       )}
       {facts.review && <p className="small">{facts.review}</p>}
       {facts.branch && <p className="small muted">{facts.branch}</p>}
-      <TextLink onClick={() => openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>Open on GitHub ↗</TextLink>
+      <TextLink onClick={() => void openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>Open on GitHub ↗</TextLink>
     </section>
   );
 }

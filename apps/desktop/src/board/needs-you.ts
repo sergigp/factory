@@ -1,6 +1,8 @@
 import type { Phase, Readiness, Task } from "../api/factory";
 import { ago, elapsed } from "../app/time";
-import { count, needOf, phaseLabel } from "./task-text";
+import { count } from "./count";
+import { needOf } from "./need";
+import { phaseLabel } from "./phase-label";
 
 export type NeedsYouMove =
   | "answer"
@@ -42,7 +44,8 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
   const card = (line: string, [primary, secondary]: readonly NeedsYouAction[], failure = false): NeedsYouCard => ({ line, failure, longWait, primary, secondary });
   const number = pullRequestNumber(task.pull_request_url);
 
-  switch (needOf(task, readiness, null)) {
+  const need = needOf(task, readiness, undefined);
+  switch (need) {
     case "questions": {
       const who = task.phase === "planning" ? "the planner" : "the agent";
       return card(`${count(task.open_questions, "question")} from ${who} · ${waiting}`, [
@@ -81,23 +84,23 @@ export function needsYouCard(task: Task, readiness: Readiness, now: Date): Needs
       return card(`No agent starts until the project is ready · ${waiting}`, []);
     case "agent-idle":
       return card(
-        `No agent is running${task.problem === null ? "" : `: ${task.problem}`} · ${waiting}`,
+        `No agent is running${task.problem === undefined ? "" : `: ${task.problem}`} · ${waiting}`,
         readiness.ready ? [{ move: "start-agent", label: "Start agent" }] : [],
       );
-    default:
+    case "start":
+    case "agent":
+    case "review":
+    case "merging":
+    case "queued":
+    case "paused":
+    case "limited":
+    case "nothing":
       return card(`Waiting for you · ${waiting}`, []);
+    default: {
+      const unknown: never = need;
+      return unknown;
+    }
   }
-}
-
-/** "3 failed builds (lint)" or "2 failed rounds" by phase when the round cap
- * blocked the task; otherwise the blocked reason, so another block after a
- * failed gate is not read as a failed build. */
-function stuckWhy(task: Task): string {
-  if (task.failed_gates === 0 || !task.blocked?.startsWith(ROUND_CAP_REACHED)) {
-    return `${task.blocked}`;
-  }
-  const rounds = count(task.failed_gates, task.phase === "building" ? "failed build" : "failed round");
-  return task.failed_checks ? `${rounds} (${task.failed_checks})` : rounds;
 }
 
 /** Whether the task has waited longer than is usual in its phase. */
@@ -107,8 +110,8 @@ export function isLongWait(task: Task, now: Date): boolean {
 }
 
 /** "42" from ".../pull/42"; undefined otherwise. */
-export function pullRequestNumber(url: string | null): string | undefined {
-  return url === null ? undefined : /\/pull\/(\d+)(?:[/?#]|$)/.exec(url)?.[1];
+export function pullRequestNumber(url: string | undefined): string | undefined {
+  return url === undefined ? undefined : /\/pull\/(\d+)(?:[/?#]|$)/.exec(url)?.[1];
 }
 
 /** "<1 m", "5 m", "1 h", "2 d": how long since `iso`, in its largest unit. */
@@ -121,4 +124,15 @@ export function waited(iso: string, now: Date): string {
     return `${minutes} m`;
   }
   return minutes < 24 * 60 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / (24 * 60))} d`;
+}
+
+/** "3 failed builds (lint)" or "2 failed rounds" by phase when the round cap
+ * blocked the task; otherwise the blocked reason, so another block after a
+ * failed gate is not read as a failed build. */
+function stuckWhy(task: Task): string {
+  if (task.failed_gates === 0 || !task.blocked?.startsWith(ROUND_CAP_REACHED)) {
+    return `${task.blocked}`;
+  }
+  const rounds = count(task.failed_gates, task.phase === "building" ? "failed build" : "failed round");
+  return task.failed_checks ? `${rounds} (${task.failed_checks})` : rounds;
 }

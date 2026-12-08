@@ -3,22 +3,27 @@ use axum::extract::State;
 use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
-use factory_core::api::reply::Reply;
+use factory_core::views::activity_view::ActivityView;
+use factory_core::views::archive_stats_view::ArchiveStatsView;
+use factory_core::views::archive_view::ArchiveView;
+use factory_core::views::config_view::ConfigView;
+use factory_core::views::init_view::InitView;
+use factory_core::views::project_board_view::ProjectBoardListView;
+use factory_core::views::project_view::ProjectListView;
 
 use super::blocking::run_blocking;
-use super::dto::{InitRequest, RequestQuery};
+use super::dto::{ActivityQuery, ArchiveQuery, BoardQuery, InitRequest, ProjectQuery};
 use super::error::HttpError;
 use super::extract::{Body, Params, Segments};
+use super::reply::{ask, change, expected};
 use super::{absolute, selector};
 use crate::factory::Factory;
 use crate::scheduler::Scheduler;
 
 /// `GET /projects`: every project the factory is set up for.
-pub async fn list(State(factory): State<Factory>) -> Result<Json<Reply>, HttpError> {
+pub async fn list(State(factory): State<Factory>) -> Result<Json<ProjectListView>, HttpError> {
     let nowhere = ProjectSelector::directory("");
-    run_blocking(move || factory.query(&nowhere, Query::Projects))
-        .await
-        .map(Json)
+    ask(factory, nowhere, Query::Projects).await
 }
 
 /// `POST /projects`: sets the factory up for a repository on the server's
@@ -26,23 +31,19 @@ pub async fn list(State(factory): State<Factory>) -> Result<Json<Reply>, HttpErr
 pub async fn init(
     State(factory): State<Factory>,
     Body(request): Body<InitRequest>,
-) -> Result<Json<Reply>, HttpError> {
+) -> Result<Json<InitView>, HttpError> {
     let repository = ProjectSelector::directory(absolute("repository", request.repository)?);
-    run_blocking(move || factory.execute(&repository, Command::Init))
-        .await
-        .map(Json)
+    change(factory, repository, Command::Init).await
 }
 
 /// `GET /projects/{p}/config`.
 pub async fn config(
     State(factory): State<Factory>,
     Segments(project): Segments<String>,
-    Params(query): Params<RequestQuery>,
-) -> Result<Json<Reply>, HttpError> {
-    let project = selector(project, &query)?;
-    run_blocking(move || factory.query(&project, Query::Config))
-        .await
-        .map(Json)
+    Params(params): Params<ProjectQuery>,
+) -> Result<Json<ConfigView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    ask(factory, project, Query::Config).await
 }
 
 /// `GET /projects/{p}/activity`: what happened to the project's tasks,
@@ -50,16 +51,14 @@ pub async fn config(
 pub async fn activity(
     State(factory): State<Factory>,
     Segments(project): Segments<String>,
-    Params(query): Params<RequestQuery>,
-) -> Result<Json<Reply>, HttpError> {
-    let project = selector(project, &query)?;
+    Params(params): Params<ActivityQuery>,
+) -> Result<Json<ActivityView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
     let activity = Query::Activity {
-        before: query.before,
-        limit: query.limit,
+        before: params.before,
+        limit: params.limit,
     };
-    run_blocking(move || factory.query(&project, activity))
-        .await
-        .map(Json)
+    ask(factory, project, activity).await
 }
 
 /// `GET /projects/{p}/archive`: the project's archived tasks, newest
@@ -67,31 +66,27 @@ pub async fn activity(
 pub async fn archive(
     State(factory): State<Factory>,
     Segments(project): Segments<String>,
-    Params(query): Params<RequestQuery>,
-) -> Result<Json<Reply>, HttpError> {
-    let project = selector(project, &query)?;
+    Params(params): Params<ArchiveQuery>,
+) -> Result<Json<ArchiveView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
     let archive = Query::Archive {
-        search: query.search,
-        outcome: query.outcome,
-        sort: query.sort,
-        offset: query.offset,
-        limit: query.limit,
+        search: params.search,
+        outcome: params.outcome,
+        sort: params.sort,
+        offset: params.offset,
+        limit: params.limit,
     };
-    run_blocking(move || factory.query(&project, archive))
-        .await
-        .map(Json)
+    ask(factory, project, archive).await
 }
 
 /// `GET /projects/{p}/archive/stats`.
 pub async fn archive_stats(
     State(factory): State<Factory>,
     Segments(project): Segments<String>,
-    Params(query): Params<RequestQuery>,
-) -> Result<Json<Reply>, HttpError> {
-    let project = selector(project, &query)?;
-    run_blocking(move || factory.query(&project, Query::ArchiveStats))
-        .await
-        .map(Json)
+    Params(params): Params<ProjectQuery>,
+) -> Result<Json<ArchiveStatsView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    ask(factory, project, Query::ArchiveStats).await
 }
 
 /// `GET /tasks`: the tasks of every project, each with the problem the
@@ -99,8 +94,8 @@ pub async fn archive_stats(
 pub async fn board(
     State(factory): State<Factory>,
     State(scheduler): State<Scheduler>,
-    Params(params): Params<RequestQuery>,
-) -> Result<Json<Reply>, HttpError> {
+    Params(params): Params<BoardQuery>,
+) -> Result<Json<ProjectBoardListView>, HttpError> {
     let project = ProjectSelector {
         directory: Default::default(),
         project: params.project,
@@ -111,7 +106,7 @@ pub async fn board(
     run_blocking(move || {
         let reply = factory.query(&project, query)?;
         let reply = scheduler.with_problems("", reply);
-        Ok(factory.with_title_pending("", reply))
+        expected(factory.with_title_pending("", reply))
     })
     .await
     .map(Json)
