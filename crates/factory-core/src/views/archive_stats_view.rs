@@ -82,3 +82,68 @@ impl fmt::Display for ArchiveStatsView {
         writeln!(f, "review: {}", dollars_text(by_phase.review))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_print_one_line_per_field_with_dollars() {
+        let view = ArchiveStatsView {
+            median_agent_seconds: Some(754),
+            median_cost_usd: Some(1_250_000),
+            ..stats_view()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "tasks_merged: 7\n\
+             spent: $31.20\n\
+             median_agent_seconds: 754\n\
+             median_cost: $1.25\n\
+             planning: $2.00\n\
+             building: $20.50\n\
+             verification: $0.70\n\
+             publishing: $3.00\n\
+             review: $5.00\n"
+        );
+    }
+
+    #[test]
+    fn it_should_print_a_dash_for_each_median_if_no_task_ended() {
+        let view = ArchiveStatsView {
+            median_agent_seconds: None,
+            median_cost_usd: None,
+            ..stats_view()
+        };
+
+        assert_eq!(
+            view.to_string(),
+            "tasks_merged: 7\n\
+             spent: $31.20\n\
+             median_agent_seconds: -\n\
+             median_cost: -\n\
+             planning: $2.00\n\
+             building: $20.50\n\
+             verification: $0.70\n\
+             publishing: $3.00\n\
+             review: $5.00\n"
+        );
+    }
+
+    fn stats_view() -> ArchiveStatsView {
+        ArchiveStatsView {
+            tasks_merged: 7,
+            spent_usd: 31_200_000,
+            median_agent_seconds: Some(60),
+            median_cost_usd: Some(1_000_000),
+            cost_by_phase: CostByPhaseView {
+                planning: 2_000_000,
+                building: 20_500_000,
+                verification: 700_000,
+                publishing: 3_000_000,
+                review: 5_000_000,
+            },
+        }
+    }
+}

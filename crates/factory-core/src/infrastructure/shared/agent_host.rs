@@ -77,3 +77,64 @@ impl Default for AgentHost {
         Self::new(vec![])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_start_with_no_environment_and_the_default_grace() {
+        let host = AgentHost::default();
+
+        assert_eq!(
+            (
+                host.environment().to_vec(),
+                host.stop_grace(),
+                host.is_stopping()
+            ),
+            (vec![], STOP_GRACE, false)
+        );
+    }
+
+    #[test]
+    fn it_should_keep_the_environment_and_grace_it_was_given() {
+        let environment = vec![("FACTORY_PORT".to_string(), "4100".to_string())];
+
+        let host = AgentHost::new(environment.clone()).with_stop_grace(Duration::from_millis(250));
+
+        assert_eq!(
+            (host.environment().to_vec(), host.stop_grace()),
+            (environment, Duration::from_millis(250))
+        );
+    }
+
+    #[test]
+    fn it_should_stop_every_clone_of_the_host() {
+        let host = AgentHost::default();
+        let clone = host.clone();
+
+        host.stop();
+
+        assert_eq!((host.is_stopping(), clone.is_stopping()), (true, true));
+    }
+
+    #[test]
+    fn it_should_stop_only_the_session_it_was_told_to_stop() {
+        let host = AgentHost::default();
+        let clone = host.clone();
+        let stopped = Path::new("/projects/a/logs/fix-login.log");
+        let other = Path::new("/projects/b/logs/fix-login.log");
+
+        host.stop_session(stopped);
+
+        assert_eq!(
+            (
+                host.stops_session(stopped),
+                clone.stops_session(stopped),
+                host.stops_session(other),
+                host.is_stopping()
+            ),
+            (true, true, false, false)
+        );
+    }
+}

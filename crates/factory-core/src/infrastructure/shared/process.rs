@@ -83,3 +83,135 @@ fn output_of(child: Child) -> anyhow::Result<ProcessOutput> {
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_run_a_process_and_keep_what_it_printed() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let output = run("sh", &["-c", "pwd -P; echo oops >&2"], dir.path()).unwrap();
+
+        assert_eq!(
+            printed(&output),
+            (
+                true,
+                format!("{}\n", dir.path().canonicalize().unwrap().display()),
+                "oops\n".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_say_a_process_failed_if_it_exits_with_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let output = run("sh", &["-c", "echo broken; exit 3"], dir.path()).unwrap();
+
+        assert_eq!(
+            printed(&output),
+            (false, "broken\n".to_string(), String::new())
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_run_if_the_program_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let error = run("factory-no-such-program", &[], dir.path())
+            .err()
+            .unwrap();
+
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "could not run `factory-no-such-program` in {}",
+                dir.path().display()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_run_a_process_that_ends_within_the_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let output = run_within(
+            "sh",
+            &["-c", "echo done; echo warn >&2; exit 1"],
+            dir.path(),
+            Duration::from_secs(30),
+        )
+        .unwrap();
+
+        assert_eq!(
+            output.as_ref().map(printed),
+            Some((false, "done\n".to_string(), "warn\n".to_string()))
+        );
+    }
+
+    #[test]
+    fn it_should_kill_a_process_that_outlives_the_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = Instant::now();
+
+        let output = run_within("sleep", &["30"], dir.path(), Duration::from_millis(50)).unwrap();
+
+        assert_eq!(
+            (
+                output.is_none(),
+                started.elapsed() < Duration::from_secs(10)
+            ),
+            (true, true)
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_run_within_the_timeout_if_the_program_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let error = run_within(
+            "factory-no-such-program",
+            &[],
+            dir.path(),
+            Duration::from_secs(1),
+        )
+        .err()
+        .unwrap();
+
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "could not run `factory-no-such-program` in {}",
+                dir.path().display()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_keep_the_last_lines_of_both_outputs_as_tail() {
+        let output = ProcessOutput {
+            success: false,
+            stdout: "one\ntwo\nthree\n".to_string(),
+            stderr: "four\nfive\n".to_string(),
+        };
+
+        assert_eq!(output.tail(3), "three\nfour\nfive");
+    }
+
+    #[test]
+    fn it_should_keep_every_line_as_tail_if_fewer_than_asked() {
+        let output = ProcessOutput {
+            success: true,
+            stdout: "only\n".to_string(),
+            stderr: String::new(),
+        };
+
+        assert_eq!(output.tail(5), "only");
+    }
+
+    fn printed(output: &ProcessOutput) -> (bool, String, String) {
+        (output.success, output.stdout.clone(), output.stderr.clone())
+    }
+}
