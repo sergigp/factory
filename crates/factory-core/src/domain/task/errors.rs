@@ -7,6 +7,7 @@ use crate::domain::finding::errors::FindingError;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::question::errors::QuestionError;
 use crate::domain::question::question_id::QuestionId;
+use crate::domain::services::gate_checker::short;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::shared::errors::Coded;
 
@@ -15,6 +16,9 @@ use crate::domain::shared::errors::Coded;
 pub const CANCEL_REMEDY: &str = "commit them";
 /// What a human can do about uncommitted files that stop a close.
 pub const CLOSE_REMEDY: &str = "commit or delete them, then close again";
+/// What a human can do about commits on a task's branch that its pull
+/// request does not have.
+pub const UNPUSHED_REMEDY: &str = "push or drop them, then close again";
 
 #[derive(Debug, thiserror::Error)]
 pub enum TaskError {
@@ -36,6 +40,18 @@ pub enum TaskError {
     MissingReason(Outcome),
     #[error("the task's worktree has {files} uncommitted file(s) that would be lost; {remedy}")]
     WorkWouldBeLost { files: u32, remedy: &'static str },
+    /// code `work-would-be-lost`: the branch is not at its pull request's
+    /// head, so it may hold commits made after it.
+    #[error(
+        "the task's branch is at {} but its pull request at {}: commits on it would be lost; {}",
+        short(.branch_head),
+        short(.pull_request_head),
+        UNPUSHED_REMEDY
+    )]
+    BranchPastPullRequest {
+        branch_head: String,
+        pull_request_head: String,
+    },
     #[error("the pull request of '{0}' is not merged; merge it first")]
     PullRequestNotMerged(TaskSlug),
     #[error("no agent works in {0}: there is nothing to run")]
@@ -104,7 +120,9 @@ impl Coded for TaskError {
             Self::NotBlocked => ErrorCode::NotBlocked,
             Self::NoOutcomeReported(_) => ErrorCode::NoOutcomeReported,
             Self::MissingReason(_) => ErrorCode::MissingReason,
-            Self::WorkWouldBeLost { .. } => ErrorCode::WorkWouldBeLost,
+            Self::WorkWouldBeLost { .. } | Self::BranchPastPullRequest { .. } => {
+                ErrorCode::WorkWouldBeLost
+            }
             Self::PullRequestNotMerged(_) => ErrorCode::PullRequestNotMerged,
             Self::NoAgentWorks(_) => ErrorCode::NoAgentWorks,
             Self::ProjectNotReady { .. } => ErrorCode::ProjectNotReady,
@@ -228,6 +246,24 @@ mod tests {
             (
                 ErrorCode::LogNotFound,
                 "task 'add-due-dates' has no log to follow".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_say_commits_past_the_pull_request_would_be_lost() {
+        let error = TaskError::BranchPastPullRequest {
+            branch_head: "9e8d7c6b5a4f".to_string(),
+            pull_request_head: "3f2a1c0d9e8b".to_string(),
+        };
+
+        assert_eq!(
+            (error.code(), error.to_string()),
+            (
+                ErrorCode::WorkWouldBeLost,
+                "the task's branch is at 9e8d7c6 but its pull request at 3f2a1c0: commits on it \
+                 would be lost; push or drop them, then close again"
+                    .to_string()
             )
         );
     }

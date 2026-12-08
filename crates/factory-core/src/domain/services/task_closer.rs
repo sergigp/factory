@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use super::task_finder::{TaskFinder, TaskFinderApi};
+use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::task::errors::{CLOSE_REMEDY, TaskError};
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
@@ -47,39 +48,45 @@ pub trait TaskCloserApi: Send + Sync {
     /// A human closes a task in review or merging once its pull request is
     /// merged: the
     /// worktree and the branch have nothing left to do and are removed.
-    /// Uncommitted files in the worktree would be lost, so they stop the
-    /// close and nothing is removed.
+    /// Work that would be lost stops the close and nothing is removed: see
+    /// `clean_up`.
     fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
     /// Removes the worktree and branch of a task whose pull request is
-    /// done; `WorkWouldBeLost` on uncommitted files.
-    fn clean_up(&self, task: &Task) -> Result<(), TaskError>;
+    /// done. Work that would be lost removes nothing: `WorkWouldBeLost` on
+    /// uncommitted files, `BranchPastPullRequest` when the branch is not at
+    /// the pull request's head and may hold commits made after it.
+    fn clean_up(&self, task: &Task, pull_request: &PullRequest) -> Result<(), TaskError>;
 }
 
 impl TaskCloserApi for TaskCloser {
     fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
         let _lock = self.locks.acquire(slug)?;
         let closed = self.finder.find(slug)?.close(self.clock.now())?;
-        self.ensure_merged(slug)?;
-        self.clean_up(&closed)?;
+        let pull_request = self.merged_pull_request(slug)?;
+        self.clean_up(&closed, &pull_request)?;
         self.tasks.save(&closed)?;
         Ok(closed)
     }
 
-    fn clean_up(&self, task: &Task) -> Result<(), TaskError> {
-        self.ensure_clean(&task.slug)?;
+    fn clean_up(&self, task: &Task, pull_request: &PullRequest) -> Result<(), TaskError> {
+        self.ensure_nothing_lost(&task.slug, pull_request)?;
         Ok(self.worktrees.delete(&task.slug)?)
     }
 }
 
 impl TaskCloser {
-    fn ensure_merged(&self, slug: &TaskSlug) -> Result<(), TaskError> {
+    fn merged_pull_request(&self, slug: &TaskSlug) -> Result<PullRequest, TaskError> {
         match self.pull_requests.find(slug)? {
-            Some(pull_request) if pull_request.is_merged() => Ok(()),
+            Some(pull_request) if pull_request.is_merged() => Ok(pull_request),
             _ => Err(TaskError::PullRequestNotMerged(slug.clone())),
         }
     }
 
-    fn ensure_clean(&self, slug: &TaskSlug) -> Result<(), TaskError> {
+    fn ensure_nothing_lost(
+        &self,
+        slug: &TaskSlug,
+        pull_request: &PullRequest,
+    ) -> Result<(), TaskError> {
         let config = self.configs.find()?.ok_or(TaskError::NotInitialised)?;
         let worktree = Worktree::for_task(slug, &config.base_branch);
         match self.worktrees.find(&worktree)? {
@@ -87,6 +94,12 @@ impl TaskCloser {
                 files: state.uncommitted_files,
                 remedy: CLOSE_REMEDY,
             }),
+            Some(state) if state.head != pull_request.head => {
+                Err(TaskError::BranchPastPullRequest {
+                    branch_head: state.head,
+                    pull_request_head: pull_request.head.clone(),
+                })
+            }
             _ => Ok(()),
         }
     }

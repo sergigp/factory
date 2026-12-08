@@ -23,7 +23,9 @@ mod tests {
     use factory_core::domain::task::task::Task;
     use factory_core::domain::worktree::worktree::Worktree;
     use factory_core::infrastructure::repositories::file_task_repository::TaskRepository;
-    use factory_core::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
+    use factory_core::infrastructure::repositories::git_worktree_repository::{
+        FAKE_HEAD, InMemoryWorktreeRepository,
+    };
     use factory_core::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::wiring::Ports;
@@ -158,11 +160,12 @@ mod tests {
         Worktree::for_task(&slug(), "main")
     }
 
+    /// A pull request at the head of the task's branch.
     fn pull_request(state: PullRequestState) -> PullRequest {
         PullRequest {
             url: "https://example.test/pr/1".to_string(),
             state,
-            head: String::new(),
+            head: FAKE_HEAD.to_string(),
         }
     }
 }

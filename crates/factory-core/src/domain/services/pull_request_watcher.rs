@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use super::gate_checker::short;
 use super::route_decider::{RouteDecider, RouteDeciderApi};
 use super::task_closer::{TaskCloser, TaskCloserApi};
 use super::task_finder::{TaskFinder, TaskFinderApi};
@@ -119,7 +118,7 @@ impl PullRequestWatcher {
             PullRequestState::Merged => return self.merged_elsewhere(task, review, config),
             PullRequestState::Closed => {
                 let now = self.clock.now();
-                return self.cleaned_up(task, review, config, |task| task.pull_request_closed(now));
+                return self.cleaned_up(task, review, |task| task.pull_request_closed(now));
             }
             PullRequestState::Open => {}
         }
@@ -273,7 +272,7 @@ impl PullRequestWatcher {
                 // Merged now, whatever the watch read before: a blocked
                 // clean-up must not leave the task showing it open.
                 let merged = task.with_pull_request_state(PullRequestState::Merged);
-                self.cleaned_up(merged, &review, config, |task| task.merged(method, now))
+                self.cleaned_up(merged, &review, |task| task.merged(method, now))
             }
         }
     }
@@ -290,9 +289,9 @@ impl PullRequestWatcher {
         match task.phase {
             Phase::Merging => {
                 let method = self.merge_method(config)?;
-                self.cleaned_up(task, review, config, |task| task.merged(method, now))
+                self.cleaned_up(task, review, |task| task.merged(method, now))
             }
-            _ => self.cleaned_up(task, review, config, |task| task.merged_outside(now)),
+            _ => self.cleaned_up(task, review, |task| task.merged_outside(now)),
         }
     }
 
@@ -304,28 +303,14 @@ impl PullRequestWatcher {
         &self,
         task: Task,
         review: &PullRequestReview,
-        config: &FactoryConfig,
         close: impl FnOnce(Task) -> Task,
     ) -> Result<Task, TaskError> {
-        let worktree = Worktree::for_task(&task.slug, &config.base_branch);
-        let pull_request_head = &review.pull_request.head;
-        match self.worktrees.find(&worktree)? {
-            Some(state) if state.is_clean() && &state.head != pull_request_head => {
-                let reason = format!(
-                    "the task's branch is at {} but its pull request at {}: commits on it \
-                     would be lost; push or drop them, then close again",
-                    short(&state.head),
-                    short(pull_request_head)
-                );
-                return Ok(task.block_cleanup(reason, self.clock.now()));
-            }
-            _ => {}
-        }
-        match self.closer.clean_up(&task) {
+        match self.closer.clean_up(&task, &review.pull_request) {
             Ok(()) => Ok(close(task)),
-            Err(error @ TaskError::WorkWouldBeLost { .. }) => {
-                Ok(task.block_cleanup(error.to_string(), self.clock.now()))
-            }
+            Err(
+                error @ (TaskError::WorkWouldBeLost { .. }
+                | TaskError::BranchPastPullRequest { .. }),
+            ) => Ok(task.block_cleanup(error.to_string(), self.clock.now())),
             Err(error) => Err(error),
         }
     }
