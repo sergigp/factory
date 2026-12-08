@@ -84,7 +84,7 @@ A task whose view says `archived` SHALL open in the normal task screen with ever
 - **THEN** its documents and the closed card with "Open PR" are shown, and no button switches its route or removes it
 
 #### Scenario: Closed today
-- **WHEN** a task closed today is opened from Done today
+- **WHEN** a task closed today is opened from Done recently
 - **THEN** it has no Actions and no "Remove record", as any closed task
 
 ### Requirement: Back to the Archive
