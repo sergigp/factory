@@ -4,7 +4,7 @@ How a project tells the factory how to do the work of a phase, and what a playbo
 
 The factory knows phases, gates and outcomes ([phases.md](phases.md)). It does not know how a given project plans, builds, audits, publishes or revises a pull request. That part is a **playbook**.
 
-> **Status:** built: declaring playbooks, findings, questions, comment outcomes, the phase skills following a playbook, and a first set of playbooks in [../playbooks](../playbooks) (the revise playbook lives in the playbooks library, see below).
+Open work on playbooks is in [todo.md](todo.md#playbooks).
 
 ## What a playbook is
 
@@ -18,7 +18,7 @@ Three parts work together in a phase:
 | The phase skill (`factory-verify`, …) | The shell around the work: checks the task's status, goes to the worktree, follows the playbook, reports the outcome. The same for every project. |
 | The playbook | The work itself. Different per project. |
 
-A playbook never names a factory phase transition, and a phase skill never names a tool.
+A playbook never moves the task: the phase skill reports the outcome. A phase skill never says how a project does the work: beyond `factory`, it only uses git and `gh` where its phase needs them, such as pushing in revise or finding the pull request in publishing.
 
 ## Declaring playbooks
 
@@ -26,38 +26,38 @@ In the project's `config.toml`, one table per phase:
 
 ```toml
 [planning]
-playbook = "openspec-plan"
+playbook = "rust/plan"
 
 [building]
-playbook = "rust-build"
+playbook = "rust/build"
 
 [verification]
-playbook = "rust-audit"
+playbook = "rust/audit"
 
 [publishing]
-playbook = "pr-with-evidence"
+playbook = "shared/publish"
 
 [revise]
-playbook = "revise-round"
+playbook = "rust/revise"
 ```
 
 - A phase's table also takes `checks`: commands the factory runs itself before the task may leave the phase, named as the gate will show them. `{task}` in a command stands for the task's slug. The factory knows no plan format, so "the plan validates" and "every task is done" are checks a project declares, not something the binary knows how to do:
 
   ```toml
   [planning]
-  playbook = "openspec-plan"
+  playbook = "rust/plan"
   checks = { "plan validates" = "openspec validate {task} --type change --no-interactive" }
   ```
 
-  A set of playbooks says which checks it needs; [../playbooks/README.md](../playbooks/README.md) has them for the OpenSpec set.
+  A set of playbooks says which checks it needs; [../playbooks/README.md](../playbooks/README.md) has them for this repository's OpenSpec set.
 - The planning table also takes `plan`: where a task's plan goes, relative to its worktree (`plan = "openspec/changes/{task}"`). The factory never reads the plan. It shows the path as `plan` in `factory status`, so a driver or a board can open it without knowing the planning tool.
-- A name is `<name>` or `<set>/<name>`, each part kebab-case, starting with a letter and at most 50 characters. A name resolves to a file of the playbooks directory: `<name>` to `~/.factory/playbooks/<name>.md`, `<set>/<name>` to `~/.factory/playbooks/<set>/<name>.md`. A name can never leave that directory: no `..`, no absolute path, at most one `/`. The playbooks directory and a set folder may be symlinks to directories, so a library kept in its own repository is installed by linking it whole. There is one library, at user level; a repository does not carry playbooks.
+- A name is `<name>` or `<set>/<name>`, each part kebab-case, starting with a letter and at most 50 characters. A name resolves to a file of the playbooks directory: `<name>` to `~/.factory/playbooks/<name>.md`, `<set>/<name>` to `~/.factory/playbooks/<set>/<name>.md`. A name can never leave that directory: no `..`, no absolute path, at most one `/`. The playbooks directory and a set folder may be symlinks to directories, so a library kept in its own repository is installed by linking it whole. There is one playbooks directory, at user level: a project's repository does not carry its playbooks. The library used so far is `factory-playbooks`, its own repository, linked as `~/.factory/playbooks`, with a set per language (`rust/`, `typescript/`) and `shared/`. This repository's [playbooks](../playbooks) folder is a first flat set, without set folders (see [its README](../playbooks/README.md)).
 - **A project with a phase that has no playbook declared does not run.** A missing playbook for any agent phase makes the whole project not ready, whatever phase its tasks are in: the server starts no agent, and `factory plan` and `factory build` refuse (`project-not-ready`). The reason names the phase and the fix: `no playbook declared for <phase>; set `playbook` under [<phase>] in the config`. There is no built-in fallback.
 - A declared playbook whose file is missing is the same error.
 - `factory status <task> --json` shows the file of the current phase's playbook as `playbook`, so the phase skill does no lookup of its own. When the phase has none it can use, it shows `playbook_problem` instead, with the reason.
 - `factory config` shows the name declared for each phase.
 
-A Rust and a TypeScript project differ only in which names they declare.
+A Rust and a TypeScript project differ only in which names they declare (`rust/build` or `typescript/build`).
 
 ### Review and merging
 
@@ -90,11 +90,11 @@ method = "squash"                  # squash, merge or rebase (default: the first
 
 ### Playbooks come in sets
 
-A set is a folder of the library: `typescript/plan`, `typescript/build` and `typescript/audit` are the files `plan.md`, `build.md` and `audit.md` of `typescript/`. What several sets use, such as a publishing playbook, goes in `shared/` (`shared/publish`). A set is only a folder: the config still declares a playbook per phase, so a project can mix a set with a shared playbook, or with a playbook of its own at the top of the library.
+A set is a folder of the library: `typescript/plan`, `typescript/build`, `typescript/audit` and `typescript/revise` are the files `plan.md`, `build.md`, `audit.md` and `revise.md` of `typescript/`. What several sets use, such as a publishing playbook, goes in `shared/` (`shared/publish`). A set is only a folder: the config still declares a playbook per phase, so a project can mix a set with a shared playbook, or with a playbook of its own at the top of the library.
 
-The planning playbook decides what a plan looks like and where it lives. The building and verification playbooks read that plan. So the three must agree on the plan format: `openspec-plan`, `rust-build` and `rust-audit` are one set. A playbook says which plan format it expects in its `Applies to` section, and mixing sets is the user's responsibility.
+The planning playbook decides what a plan looks like and where it lives. The building and verification playbooks read that plan. So the three must agree on the plan format: `rust/plan`, `rust/build` and `rust/audit` are one set. A playbook says which plan format it expects in its `Applies to` section, and mixing sets is the user's responsibility.
 
-**The planning playbook states the plan's contract itself**: which sections a design has, how tasks are shaped, what the proposal says about evidence. It must not leave that to a project's own configuration of the planning tool. The first real run showed why: the audit needed sections that only one project's configuration asked for, so in another project the plan validated, was approved and built, and failed in verification. What a later playbook depends on belongs in the set; a project's configuration adds only what is specific to that project.
+**The planning playbook states the plan's contract itself**: which sections a design has, how tasks are shaped, what the proposal says about evidence. It must not leave that to a project's own configuration of the planning tool: otherwise a plan can validate, be approved and be built in a project whose configuration does not ask for the sections the audit needs, and fail only in verification. What a later playbook depends on belongs in the set; a project's configuration adds only what is specific to that project.
 
 **A set also says which checks it needs** (see `checks` above), so that a plan missing its contract fails at the plan's gate.
 
@@ -106,12 +106,12 @@ A playbook may point to files next to it, usually in a `references/` folder of i
 
 ```markdown
 ---
-name: rust-audit
+name: rust/audit
 phase: verification
 description: Audits a Rust change against its design, the conventions, correctness and test strength.
 ---
 
-# rust-audit
+# rust/audit
 
 ## Applies to
 Which projects (language, framework) and which plan format it expects.
@@ -140,12 +140,12 @@ The phase skill hands these over. A playbook must not look them up or ask for th
 | Task slug | The task's name. It is also the branch name. |
 | Worktree | Where to work. Never the main checkout. |
 | Task folder | Where the factory keeps the task's files, outside the repository. |
-| Base branch | What the task's branch is compared with. |
+| Base branch | What the task's branch is compared with, from `factory config --json`. |
 | Note | What the task entered the phase with: feedback on a plan, the plan gap that sent it back, or `plan revised after: …` when the plan was written again since the last build. Absent on a first pass. |
 | Comment | What the human wrote, beyond their answers or decisions, when they last resumed the task in this phase. |
+| Attachments | Images the human attached to the task, each with its path, to look at with the description. Planning, building, verification and publishing. |
 | Failed checks | The checks that failed the last time the gate was tried in this phase, since a human last answered. |
-| Failed rounds | How many times the gate failed in this phase, and the history of which checks failed. |
-| Open decisions | Verification only, after a human decided: the findings to fix. |
+| Description, questions and notes | Planning only: the task's description, the questions asked so far with their answers, and the notes of earlier rounds. |
 | Round and comments | Revise only: the round's number and reasons (`rebase`, `ci`, `comments`), then each comment of the round with its id, author, whether a person or a bot, file and line when inline, and its body. |
 
 ## Rules
@@ -175,7 +175,7 @@ Structured files are written **only through the binary**, never by hand. The bin
 
 ### Findings
 
-Verification's deliverable. One record per finding, kept in the task folder, ordered by severity.
+Verification's deliverable; a revise round can record them too. One record per finding, kept in the task folder, ordered by severity.
 
 ```json
 {
@@ -186,7 +186,8 @@ Verification's deliverable. One record per finding, kept in the task folder, ord
   "summary": "done flag not persisted on error",
   "status": "needs-decision",
   "risk": "changes the error path",
-  "recommendation": "fix"
+  "recommendation": "fix",
+  "asked_human": true
 }
 ```
 
@@ -199,6 +200,7 @@ Verification's deliverable. One record per finding, kept in the task folder, ord
 | `summary` | One line. |
 | `status` | See below. |
 | `risk`, `recommendation` | Required when the status is `needs-decision`. The recommendation is `fix`, `leave` or `plan`. |
+| `asked_human` | Set by the binary: whether the finding ever waited for a human's decision. |
 
 Statuses:
 
@@ -218,10 +220,10 @@ Commands:
 
 - `factory finding add <task> --severity … --category … --location … --summary … --status … [--risk … --recommendation …]`: the agent records a finding. It can be recorded as `fixed`, `needs-decision`, `plan-gap` or `left`, never as `to-fix`.
 - `factory finding list <task>`: every finding, the worst first. With `--json` for an agent; with `--markdown` it prints the verification report that goes in the pull request, so no agent writes that report by hand.
-- `factory answer <task> F2=fix F3=leave F4=plan "any comment"`: the human decides. `plan` turns the finding into a plan gap. A finding the agent left can be decided too, which overrules it. The decisions go to the task's history and the comment to its status. Once no finding waits for a decision, a blocked task resumes in verification. Until then it stays blocked, and an answer with no decision in it is refused: deciding is what resumes it.
+- `factory answer <task> F2=fix F3=leave F4=plan "any comment"`: the human decides. `plan` turns the finding into a plan gap. A finding the agent left can be decided too, which overrules it. A `plan` decision on a finding of a task in review or revise is refused (`plan-not-allowed`): once a pull request exists, the task never goes back to planning. The decisions go to the task's history and the comment to its status. Once no finding waits for a decision, a blocked task resumes in its phase. Until then it stays blocked, and an answer with no decision in it is refused: deciding is what resumes it.
 - `factory finding fixed <task> F2`: the agent marks as fixed a `to-fix` finding it fixed, or a `plan-gap` finding that the revised plan closes.
 
-Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification or revise. A finding remembers whether it ever needed a decision: such a finding makes the task's merge route `human`, even once decided. They keep their ids when a task comes back for another round.
+Findings are kept in `findings.json` in the task folder and can only be recorded and changed while the task is in verification or revise. A finding that ever needed a decision (`asked_human`) makes the task's merge route `human`, even once decided. They keep their ids when a task comes back for another round.
 
 ### Questions
 
@@ -284,7 +286,7 @@ Questions and answers are structured; the notes are markdown, since prose and di
 
 ## Revising a pull request
 
-Once a pull request is open the task is in review, and the factory watches it. When comments wait for an outcome, the pull request conflicts with its base branch, or a check of its head commit is red, the task goes to revise and an agent follows the project's revise playbook for one round. The round's reasons come all at once, in this order:
+Once a pull request is open the task is in review, and the factory watches it. When comments wait for an outcome, the pull request conflicts with its base branch, or a check of its head commit is red, the task goes to revise and an agent follows the project's revise playbook for one round ([phases.md](phases.md#7-review) has when). The round's reasons come all at once, in this order:
 
 | Reason | Means | The playbook |
 |---|---|---|
@@ -313,18 +315,11 @@ The revise table also takes `checks`, which run in the revise gate after `questi
 
 ```toml
 [revise]
-playbook = "revise-round"
+playbook = "rust/revise"
 checks = { "typecheck" = "npm run typecheck" }
 ```
 
 The round ends with `done` and the pull request's complexity as it is now (`--complexity <low|medium|high> --complexity-reason "<text>" [--deploy-steps] [--manual-rollback]`); the factory keeps the highest ever reported. A revise round never sends the task back to planning: there is no `plan-gap` in revise.
-
-### Divergences from the playbooks of factory-playbooks#3
-
-The publishing and revise playbooks of [sergigp/factory-playbooks#3](https://github.com/sergigp/factory-playbooks/pull/3) (`publish.md`, `revise-round.md`) are used as written, except:
-
-- **Steps 7–8 of `revise-round.md` are one step**: `factory comment <task> <id> <outcome> --note "…" --reply "<text>"`. The agent does not reply with `gh`: the factory posts the reply, and would take a reply by `gh` for a new comment to answer.
-- **The `rebase` reason only comes for conflicts**, or for a rebase the factory could not do cleanly. A branch that is only behind is rebased by the factory, so the playbook never rebases it just to bring it up to date.
 
 ## Per phase
 
@@ -351,23 +346,3 @@ Most playbooks start as a command written for a human at the keyboard. Convertin
 | "Hand this to another command" (update the plan, open the pull request) | End with the matching answer (plan gap, done). The next phase does it. |
 | "Run `/some:command`" | The steps themselves, or "load skill X". |
 | Fixed fan-out of subagents | A rule for when, and a path without them. |
-
-### Worked example: `/rust:audit-change` → `rust-audit`
-
-| In `/rust:audit-change` | In `rust-audit` |
-|---|---|
-| Step 0: if no change is given, list them and ask. | The change is the task slug. |
-| A failing test: "stop the audit and ask the user". | A `critical` finding, `needs-decision`. |
-| Lanes: decide, auto-fix, auto-test, plan-gap. | `needs-decision`, `fixed` (after the fix is applied and committed), `fixed`, `plan-gap`. |
-| "Drop `low` findings entirely." | Record them as `left`. |
-| "Never commit. The user reviews automatic fixes with `git diff`." | Commit each automatic fix. |
-| Step 7: "Present the report. Stop here and wait for direction." | Record the findings and end. The human decides with `factory answer`. |
-| Step 8: apply the chosen fixes; hand plan gaps to `/opsx:update`. | Fix the `to-fix` findings when the task comes back; a plan gap ends the phase. |
-| A design without its contract sections is a plan-gap finding. | Unchanged, which is why `rust-audit` belongs to a set whose planning playbook writes those sections. |
-| Four parallel passes plus one verifier per finding, always. | The same passes; in parallel only when the agent can spawn subagents and the diff is large enough to be worth it. |
-
-## Not covered here
-
-- **Closing the plan.** With OpenSpec a change is archived once it is merged. The factory merges the pull request but runs no agent after it, so nothing does that today.
-- **A missing playbook is not checked by the gate.** The server starts nothing without one, and the phase skill refuses to run; nothing in the binary stops a task driven by hand from being reported done without one.
-- Evidence and what publishing checks are workflow questions, not playbook questions. They are listed in [todo.md](todo.md).
