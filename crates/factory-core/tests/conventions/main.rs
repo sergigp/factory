@@ -7,6 +7,7 @@
 
 mod domain_typed_errors;
 mod json_file_helper;
+mod ports_in_infrastructure;
 mod source;
 mod test_support_fixtures;
 
@@ -32,6 +33,15 @@ fn it_should_follow_test_support_fixtures() {
         .flat_map(|file| test_support_fixtures::violations(file, &fixtures))
         .collect();
     source::assert_follows(test_support_fixtures::RULE, violations);
+}
+
+#[test]
+fn it_should_follow_ports_in_infrastructure() {
+    let violations = source::workspace()
+        .iter()
+        .flat_map(ports_in_infrastructure::violations)
+        .collect();
+    source::assert_follows(ports_in_infrastructure::RULE, violations);
 }
 
 #[test]
