@@ -45,58 +45,50 @@ it("should not say where the task stands in the top bar", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
   const waiting = screen.getByRole("banner").textContent;
-  await user.click(screen.getByRole("button", { name: "Board" }));
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
   await openTask(user, JSON_FLAG);
   const building = screen.getByRole("banner").textContent;
 
   expect([waiting, building].map((text) => /Agent is building|Waiting on you|Waiting for an agent/.test(text ?? ""))).toEqual([false, false]);
 });
 
-it("should walk through what waits on you", async () => {
-  const waiting = [aTaskWithOpenQuestions(), aPlannedTask(), aTaskStoppedByLint(), aTaskWithFindingsToDecide()];
-  onABoardWith(...waiting, aTaskBeingBuilt());
+it("should show the board's top bar with the board current", async () => {
+  onABoardWith(aTaskWithOpenQuestions(), aPlannedTask(), aTaskBeingBuilt());
   const user = await renderApp();
+
   await openTask(user, CONFIG);
-  const steps = [screen.getByText(/waiting on you$/, { selector: "header span" }).textContent];
 
-  for (let step = 0; step < waiting.length; step += 1) {
-    await user.click(screen.getByRole("button", { name: "Next ›" }));
-    await screen.findByRole("heading", { name: "Activity" });
-    steps.push(screen.getByText(/waiting on you$/, { selector: "header span" }).textContent);
-  }
-
-  expect(steps).toEqual([1, 2, 3, 4, 1].map((place) => `${place} of ${waiting.length} waiting on you`));
+  const tab = within(screen.getByRole("navigation", { name: "Screens" })).getByRole("button", { name: /^Board/ });
+  expect([tab.getAttribute("aria-current"), tab.textContent, screen.queryByRole("button", { name: /^Next/ }), screen.queryByText(/of \d+ waiting on you/)]).toEqual(["page", "Board2", null, null]);
 });
 
-it("should offer the next task from one that does not wait", async () => {
-  onABoardWith(aTaskWithOpenQuestions(), aTaskBeingBuilt());
-  const user = await renderApp();
-  await openTask(user, JSON_FLAG);
-
-  await user.click(screen.getByRole("button", { name: "Next task ›" }));
-
-  expect(await screen.findByTitle(CONFIG)).toBeInTheDocument();
-});
-
-it("should hide next if no other task waits", async () => {
+it("should go back to the board from the breadcrumb", async () => {
   onABoardWith(aPlannedTask());
-  const onlyThis = { ...emptyProject(), tasks: [await boardTask("add-due-dates")] };
-  const only = renderInApp(<TaskScreen slug="add-due-dates" projects={[onlyThis]} project={onlyThis} onProject={() => {}} />);
-  await screen.findByRole("heading", { name: "Activity" });
-  const shown = [screen.getByRole("banner").textContent?.includes("1 of 1 waiting on you"), screen.queryByRole("button", { name: /^Next/ })];
-  only.unmount();
+  const user = await renderApp();
+  await openTask(user, DUE_DATES);
+  const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+  const said = crumbs.textContent;
 
-  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
-  await screen.findByRole("heading", { name: "Activity" });
+  await user.click(within(crumbs).getByRole("button", { name: "‹ Board" }));
 
-  expect([...shown, screen.queryByRole("button", { name: /^Next/ })]).toEqual([true, null, null]);
+  expect([said, screen.queryByRole("navigation", { name: "Breadcrumb" })]).toEqual([expect.stringMatching(/^‹ Board\/#\d+$/), null]);
+});
+
+it("should show the document list on a backlog task", async () => {
+  onABoardWith(aBacklogTask());
+  const user = await renderApp();
+
+  await openTask(user, ARCHIVE);
+
+  const proposal = within(documents()).getByRole("button", { name: /^Proposal/ });
+  expect([documentRows(), current(), proposal.hasAttribute("disabled")]).toEqual([["Your request", "Proposal after planning", "Activity"], "Your request", true]);
 });
 
 it("should go back to the archive from an archived task", async () => {
   onABoardWith(anArchivedTask());
   const { asked } = renderInApp(<TaskScreen slug="add-done-command" projects={[emptyProject()]} project={emptyProject()} from="archive" onProject={() => {}} />);
 
-  await userEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await userEvent.click(within(await screen.findByRole("navigation", { name: "Breadcrumb" })).getByRole("button", { name: "‹ Archive" }));
 
   expect(asked.routes).toEqual([{ name: "archive" }]);
 });
@@ -412,8 +404,7 @@ it("should not start planning while the project is not ready", async () => {
   expect([
     within(card).getByRole("button", { name: "Start planning" }).hasAttribute("disabled"),
     within(card).getAllByRole("listitem").map((item) => item.textContent),
-    screen.queryByRole("navigation", { name: "Documents" }),
-  ]).toEqual([true, WITHOUT_PLAYBOOKS.missing, null]);
+  ]).toEqual([true, WITHOUT_PLAYBOOKS.missing]);
 });
 
 it("should bring back the request of a backlog task after all activity", async () => {
@@ -423,13 +414,9 @@ it("should bring back the request of a backlog task after all activity", async (
   await user.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
   const opened = within(screen.getByRole("main")).queryByRole("heading", { name: "Activity" }) !== null;
 
-  await user.click(screen.getByRole("button", { name: "‹ Your request" }));
+  await select(user, "Your request");
 
-  expect([
-    opened,
-    within(screen.getByRole("main")).queryByRole("heading", { name: "Your request" }) !== null,
-    screen.queryByRole("button", { name: "‹ Your request" }),
-  ]).toEqual([true, true, null]);
+  expect([opened, within(screen.getByRole("main")).queryByRole("heading", { name: "Your request" }) !== null]).toEqual([true, true]);
 });
 
 it("should start the agent of an idle task", async () => {
@@ -656,7 +643,7 @@ it("should list gate rounds in checks and say not run yet", async () => {
   await openTask(user, JSON_FLAG);
   await select(user, /^Checks/);
   const none = within(shownDocument("Checks")).getByText("The checks have not run yet.") !== null;
-  await user.click(screen.getByRole("button", { name: "Board" }));
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
 
   await openTask(user, COMPLETIONS);
   await select(user, /^Checks/);
@@ -883,11 +870,11 @@ it("should fail to show a task the factory cannot read", async () => {
   expect(await screen.findByText("task 'add-due-dates' has a broken task.toml")).toBeInTheDocument();
 });
 
-it("should go back to the board", () => {
+it("should go back to the board", async () => {
   onABoardWith(aPlannedTask());
-  const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
+  const { asked } = renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
-  getByRole("button", { name: "Board" }).click();
+  await userEvent.click(await screen.findByRole("button", { name: "‹ Board" }));
 
   expect(asked.routes).toEqual([{ name: "board" }]);
 });

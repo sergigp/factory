@@ -6,14 +6,16 @@ import { useAutosave } from "../app/use-autosave";
 import { useScheduler } from "../app/use-scheduler";
 import { useTaskDetail } from "../app/use-task-detail";
 import { useTimeline } from "../app/use-timeline";
+import { useNow } from "../app/time";
+import { boardSections } from "../board/board-sections";
 import { needOf, type Need } from "../board/need";
 import { queueEntry } from "../board/queue-entry";
-import { isWaitingOnYou, nextWaiting } from "../board/waiting-on-you";
-import { TextLink } from "../ui/TextLink";
+import { TopBar } from "../board/TopBar";
 import { activityItems } from "./activity";
 import { DocumentList } from "./DocumentList";
 import { StateCard } from "./StateCard";
 import { TaskAside } from "./TaskAside";
+import { TaskBreadcrumb } from "./TaskBreadcrumb";
 import { documentAfterUpdate, documentsOf, openingDocument, type DocumentRow, type GateRound, type TaskDocument } from "./task-documents";
 import { TaskDocumentView } from "./TaskDocumentView";
 
@@ -36,7 +38,7 @@ interface Shown {
 }
 
 /** One task: the card of what it needs, its documents, and its facts on the side. */
-export function TaskScreen({ slug, project, from }: Props) {
+export function TaskScreen({ slug, projects, project, from, onProject }: Props) {
   const app = useApp();
   const factory = useFactory();
   const detail = useTaskDetail(app.project, slug);
@@ -44,9 +46,8 @@ export function TaskScreen({ slug, project, from }: Props) {
   const scheduler = useScheduler();
   const status: SchedulerStatus | undefined = scheduler.status === "loaded" ? scheduler.value : undefined;
   const queued = queueEntry(status, app.project, slug);
-  const waiting = project.tasks.filter((task) => isWaitingOnYou(task, status, app.project));
-  const position = waiting.findIndex((task) => task.slug === slug);
-  const next = nextWaiting(waiting, slug);
+  const now = useNow();
+  const needYou = boardSections(project.tasks, project.name, status, now).needsYou.length;
   const loaded = detail.status === "loaded" ? detail.value : undefined;
   /** Held here, so the request is saved however the screen is left. */
   const request = useAutosave(loaded?.task.description ?? "", (text) => app.act(() => factory.edit(app.project, slug, text)));
@@ -66,25 +67,11 @@ export function TaskScreen({ slug, project, from }: Props) {
       setShown({ document, need, ids: idsOf(rows) });
     }
   };
-  const backlog = loaded?.task.phase === "backlog";
-  const editable = backlog && loaded?.task.archived !== true ? request : undefined;
+  const editable = loaded?.task.phase === "backlog" && loaded.task.archived !== true ? request : undefined;
 
   return (
     <div className="screen">
-      <header className="topbar">
-        <button type="button" className="button" onClick={() => app.go(from === "archive" ? { name: "archive" } : { name: "board" })}>
-          <span aria-hidden="true">‹</span>
-          {from === "archive" ? "Archive" : "Board"}
-        </button>
-        <span className="muted">{app.project}</span>
-        <span className="grow" />
-        {position >= 0 && (
-          <span className="muted">
-            {position + 1} of {waiting.length} waiting on you
-          </span>
-        )}
-        {next && <TextLink onClick={() => app.go({ name: "task", slug: next.slug })}>{position >= 0 ? "Next ›" : "Next task ›"}</TextLink>}
-      </header>
+      <TopBar projects={projects} project={project} needYou={needYou} scheduler={status} screen="board" onProject={onProject} />
       {detail.status === "loading" && <p className="pad muted">Loading…</p>}
       {detail.status === "failed" && (
         <div className="pad">
@@ -94,6 +81,7 @@ export function TaskScreen({ slug, project, from }: Props) {
       {loaded && need !== undefined && current !== undefined && (
         <div className="split">
           <main className="split-main">
+            <TaskBreadcrumb task={loaded.task} from={from} />
             {/* Keyed by need, so a form starts fresh when the need changes. After a move here
                 the human is back on the board, where they see it land. */}
             <StateCard
@@ -106,14 +94,8 @@ export function TaskScreen({ slug, project, from }: Props) {
               onShowDocument={show}
               onDone={() => app.go({ name: "board" })}
             />
-            <div className={backlog ? "task-documents alone" : "task-documents"}>
-              {!backlog && <DocumentList rows={rows} selected={current.document} onSelect={show} />}
-              {/* The backlog has no list: a document opened from the side replaces the request, so this brings it back. */}
-              {backlog && current.document !== "request" && (
-                <div>
-                  <TextLink onClick={() => show("request")}>‹ Your request</TextLink>
-                </div>
-              )}
+            <div className="task-documents">
+              <DocumentList rows={rows} selected={current.document} onSelect={show} />
               <TaskDocumentView
                 document={current.document}
                 detail={loaded}

@@ -1,17 +1,7 @@
 import { expect, it } from "vitest";
 import type { SchedulerStatus } from "../api/factory";
 import { aTask } from "../test-support/task-builder";
-import { isWaitingOnYou, nextWaiting } from "./waiting-on-you";
-
-it("should find the next waiting task, wrapping to the first", () => {
-  const waiting = ["a", "b", "c"].map((slug) => aTask({ slug }));
-
-  expect([nextWaiting(waiting, "a")?.slug, nextWaiting(waiting, "c")?.slug, nextWaiting(waiting, "elsewhere")?.slug]).toEqual(["b", "a", "a"]);
-});
-
-it("should find no next waiting task if no other task waits", () => {
-  expect([nextWaiting([], "a"), nextWaiting([aTask({ slug: "a" })], "a")]).toEqual([undefined, undefined]);
-});
+import { isWaitingOnYou } from "./waiting-on-you";
 
 it("should not count a queued or paused task as waiting on you, unless the scheduler is not known", () => {
   const status: SchedulerStatus = {

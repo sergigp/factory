@@ -6,7 +6,7 @@ import { documentAfterUpdate, documentsOf, openingDocument, type DocumentRow, ty
 it("should list documents in order and hide empty ones", () => {
   const files = ["tasks.md", "specs/a/spec.md", "design.md", "proposal.md"].map((name) => ({ path: `plan/${name}`, markdown: "- [x] one" }));
 
-  const full = documentsOf(aDetail({ task: aTask({ plan: "plan", worktree: "/w", pull_request_url: "https://github.com/a/b/pull/48", changes: { files: 14, insertions: 1, deletions: 0 } }), plan_files: files }), [], []);
+  const full = documentsOf(aDetail({ sessions: [], task: aTask({ plan: "plan", worktree: "/w", pull_request_url: "https://github.com/a/b/pull/48", changes: { files: 14, insertions: 1, deletions: 0 } }), plan_files: files }), [], []);
   const bare = documentsOf(aDetail({}), [], []);
 
   expect([full.map((row) => [row.label, row.count]), bare.map((row) => row.id)]).toEqual([
@@ -19,9 +19,8 @@ it("should list documents in order and hide empty ones", () => {
       ["Checks", "not run yet"],
       ["Changes", "14 files"],
       ["Pull request", "#48"],
-      ["Sessions and logs", "0"],
     ],
-    ["request", "sessions"],
+    ["request", "proposal"],
   ]);
 });
 
@@ -49,13 +48,13 @@ it("should count questions, findings and checks", () => {
 });
 
 it("should open on the proposal only for a plan to judge", () => {
-  const rows = documentsOf(aDetail({ plan_files: [{ path: "proposal.md", markdown: "" }] }), [], []);
+  const rows = documentsOf(aDetail({ task: aTask({ phase: "building" }), plan_files: [{ path: "proposal.md", markdown: "" }] }), [], []);
 
   expect([openingDocument("plan", rows), openingDocument("questions", rows)]).toEqual(["proposal", "request"]);
 });
 
 it("should keep the document unless the need turns to a human one", () => {
-  const rows = documentsOf(aDetail({ plan_files: [{ path: "proposal.md", markdown: "" }] }), [], []);
+  const rows = documentsOf(aDetail({ task: aTask({ phase: "building" }), plan_files: [{ path: "proposal.md", markdown: "" }] }), [], []);
 
   expect([
     documentAfterUpdate("sessions", "agent", "plan", rows),

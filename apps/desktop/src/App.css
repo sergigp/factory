@@ -1457,7 +1457,7 @@ textarea.input {
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-5);
+  padding: var(--space-5) var(--space-page-x) var(--space-page-bottom);
   overflow-y: auto;
 }
 
@@ -1467,9 +1467,47 @@ textarea.input {
   flex: 0 0 340px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-5);
+  gap: var(--space-6);
+  padding: var(--space-6);
   overflow-y: auto;
+}
+
+.split-aside > * {
+  flex: none;
+}
+
+.split-aside h1 {
+  font-size: var(--font-size-title);
+  line-height: 1.3;
+}
+
+.split-aside .label,
+.document-list .label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.document-list .label {
+  color: var(--text-faint);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.breadcrumb-back {
+  padding: 0;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+}
+
+.breadcrumb-divider {
+  color: var(--border-strong);
 }
 
 /* The task screen: the state card, the documents, the fact side */
@@ -1477,17 +1515,20 @@ textarea.input {
   flex: none;
 }
 
-.state-card.needs-you {
+.card.state-card {
+  padding: var(--space-card-y) var(--space-5);
+  border-top: 4px solid var(--border-strong);
+}
+
+.card.state-card.needs-you {
   background: var(--needs-ground);
   border-color: var(--needs-border);
+  border-top-color: var(--needs-text);
 }
 
-.state-card.running-state {
-  border-top: 4px solid var(--phase-edge);
-}
-
-.state-card.not-started {
-  border-top: 4px solid var(--border-strong);
+.card.state-card.running-state,
+.card.state-card.closed-state {
+  border-top-color: var(--phase-edge);
 }
 
 .state-head {
@@ -1510,13 +1551,9 @@ textarea.input {
 
 .task-documents {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 208px minmax(0, 1fr);
   align-items: start;
-  gap: var(--space-4);
-}
-
-.task-documents.alone {
-  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
 }
 
 .document-list {
@@ -1539,25 +1576,37 @@ textarea.input {
   justify-content: space-between;
   gap: var(--space-2);
   width: 100%;
-  min-height: 30px;
+  height: 32px;
   padding: 0 var(--space-2);
   text-align: left;
   background: none;
-  border: 0;
-  border-radius: var(--radius-m);
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
 }
 
-.document-row:hover,
+.document-row:hover:not(:disabled),
 .document-row[aria-current="true"] {
   background: var(--surface);
 }
 
 .document-row[aria-current="true"] {
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
+  border-color: var(--border);
+  box-shadow: var(--shadow-tab);
+}
+
+.document-row:disabled {
+  color: var(--text-faint);
+  opacity: 1;
 }
 
 .document-count {
+  font-variant-numeric: tabular-nums;
   font-weight: var(--weight-regular);
+}
+
+.document-row[aria-current="true"] .document-count.tone-done {
+  font-weight: var(--weight-medium);
 }
 
 .tone-running,
@@ -1573,9 +1622,10 @@ textarea.input {
   color: var(--text-muted);
 }
 
-.task-document {
+.card.task-document {
   gap: var(--space-3);
   min-width: 0;
+  padding: var(--space-6) var(--space-doc-x);
 }
 
 /* The cards pad themselves: what they hold adds no padding of its own. */
@@ -1601,6 +1651,16 @@ textarea.input {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.task-document > .document-head,
+.task-document > h2:first-child {
+  padding-bottom: var(--space-head);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.task-document > .document-head h2 {
+  font-size: var(--font-size-l);
 }
 
 .request-editor {

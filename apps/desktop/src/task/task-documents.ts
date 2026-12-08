@@ -48,12 +48,15 @@ export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[
   const named = (name: string) => files.find((file) => planFileName(file.path, task.plan) === name);
   const row = (id: TaskDocument, group: DocumentGroup, label: string, said?: string, tone?: DocumentRow["tone"]): DocumentRow => ({ id, group, label, count: said, tone, selectable: true });
 
+  const placeholder = (id: TaskDocument, label: string, said: string): DocumentRow => ({ ...row(id, "Plan", label, said, "muted"), selectable: false });
+
   const planRows = () => {
     const list = named("tasks.md");
     const progress = list ? taskListProgress(list.markdown) : undefined;
     const specs = specFiles(files, task.plan);
+    const unwritten = task.phase === "backlog" || task.phase === "planning";
     return [
-      named("proposal.md") && row("proposal", "Plan", "Proposal"),
+      named("proposal.md") ? row("proposal", "Plan", "Proposal") : unwritten && placeholder("proposal", "Proposal", "after planning"),
       named("design.md") && row("design", "Plan", "Design"),
       specs.length > 0 && row("specs", "Plan", "Specs", String(specs.length)),
       list && row("tasks", "Plan", "Tasks", progress && `${progress.done} of ${progress.total}`, progress && progress.done === progress.total ? "done" : undefined),
@@ -96,14 +99,14 @@ export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[
     task.changes && row("changes", "Proof", "Changes", count(task.changes.files, "file")),
     task.pull_request_url !== undefined && row("pull-request", "Proof", "Pull request", numberOf(task.pull_request_url)),
     usageRow(),
-    row("sessions", "Agents", "Sessions and logs", String(sessions.length)),
+    (sessions.length > 0 || task.phase !== "backlog") && row("sessions", "Agents", "Sessions and logs", String(sessions.length)),
     activity.length > 0 && row("activity", "Agents", "Activity"),
   ].filter((candidate): candidate is DocumentRow => Boolean(candidate));
 }
 
 /** Proposal (else the first plan document) when the need is "plan" and the task has one; "request" otherwise. */
 export function openingDocument(need: Need, rows: readonly DocumentRow[]): TaskDocument {
-  return (need === "plan" ? rows.find((row) => row.group === "Plan")?.id : undefined) ?? "request";
+  return (need === "plan" ? rows.find((row) => row.group === "Plan" && row.selectable)?.id : undefined) ?? "request";
 }
 
 /** The document after the task was read again: the opening one when the need changed to one that waits on
@@ -113,7 +116,7 @@ export function documentAfterUpdate(selected: TaskDocument, before: Need, after:
   if (after !== before && after !== "agent-idle" && needWaitsOnYou(after)) {
     return openingDocument(after, rows);
   }
-  return rows.some((row) => row.id === selected) ? selected : "request";
+  return rows.some((row) => row.id === selected && row.selectable) ? selected : "request";
 }
 
 /** Plan files but proposal.md, design.md and tasks.md, in path order. */
