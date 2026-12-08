@@ -254,6 +254,7 @@ The binary runs every check of a gate itself, in the worktree, when an outcome o
 | The pull request's route is `human` | in review, waiting for approval | review it, then `factory approve <task>` (or approve on GitHub); the factory merges it |
 | The review ⇄ revise round cap was reached, or the factory's merge failed | blocked in review | look at the pull request, then `factory answer <task> "…"` |
 | The cleanup after the merge found uncommitted files | blocked in merging | commit or delete them, then `factory close <task>` |
+| The cleanup after the merge found the branch past its pull request (commits that are not in it) | blocked in merging | push or drop them, then `factory close <task>`; `close` refuses until then, so the commits are never deleted |
 
 After each of them the server goes on by itself: it starts the agents again, or watches the pull request again. `factory list --waiting` shows every task that waits on you, and `factory scheduler status` every task that waits on an agent.
 

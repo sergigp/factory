@@ -119,7 +119,7 @@ Where the factory keeps its files on the lab is in [how-it-works.md](how-it-work
 The front end talks to the factory through one interface, answered by the server over HTTP and its event stream, or by a fake in memory for work on the screens. It redraws on every event and each time the event stream connects. It makes the human's move and nothing else: after `build` or `answer` the scheduler starts the agent; "Start agent" is the one place it asks for a `run`.
 
 - **The web UI** is the front end served by `factory serve` at `/`, when the binary is built with the `web-ui` feature (see the README's [Install](../README.md#install)). On a phone it is a page, added to the home screen if wanted; nothing to install. A server built without the feature says at `/` how to build one with it.
-- **On a narrow screen** the board's sections (Needs you, Running, Pull requests, Queue, Not started, Done today) stay one under the other and the page scrolls; below 1100px wide the sidebar (Claude usage and Activity) moves under the sections.
+- **On a narrow screen** the board's sections (Needs you, Running, Pull requests, Queue, Not started, Done today, and Other when a task is in a state the app does not know) stay one under the other and the page scrolls; below 1100px wide the sidebar (Claude usage and Activity) moves under the sections.
 - **The desktop app** loads the same front end and adds its settings, system notifications and opening a worktree in VS Code: see [desktop-app.md](desktop-app.md).
 - **The plan, the questions and the verification report** come from the API as data: with a remote server there is no worktree on the laptop to open instead.
 

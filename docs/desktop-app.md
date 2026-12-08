@@ -20,7 +20,7 @@ The detailed requirements are in the specs: [desktop-board](../openspec/specs/de
 
 ### See
 
-- **A board per project,** in sections: Needs you, Running, Pull requests, Queue, Not started and Done today. Other projects with tasks waiting on you show as "<n> waiting in <project>" buttons that switch to them.
+- **A board per project,** in sections: Needs you, Running, Pull requests, Queue, Not started and Done today, plus Other for a task in a phase or waiting on someone the app does not know (a server newer than the app). Other projects with tasks waiting on you show as "<n> waiting in <project>" buttons that switch to them.
 - **The top bar:** the project menu, the Board and Archive tabs (Board with a badge of how many tasks need you), Settings and "+ New task".
 - **A sidebar** with the Claude usage (the 5-hour and weekly windows, and when they reset) above the project's activity.
 - **Where each task stands:** whose move it is and why, how long its agent has been at work with a live tail of its log, its place in the queue, why no agent started, or that the project is not ready and what it misses.
