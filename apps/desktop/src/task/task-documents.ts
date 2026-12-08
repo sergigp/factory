@@ -16,6 +16,7 @@ export type TaskDocument =
   | "tasks"
   | "questions"
   | "findings"
+  | "route"
   | "checks"
   | "changes"
   | "pull-request"
@@ -33,7 +34,9 @@ export interface DocumentRow {
   readonly group: DocumentGroup;
   readonly label: string;
   readonly count: string | undefined;
-  readonly tone: "human" | "running" | "failure" | "muted" | undefined;
+  readonly tone: "human" | "done" | "failure" | "muted" | undefined;
+  /** False for a placeholder ("after planning", "not found"): greyed, not clickable. */
+  readonly selectable: boolean;
 }
 
 /** The plan files with a document of their own. */
@@ -43,7 +46,7 @@ export const OWN_PLAN_FILES = ["proposal.md", "design.md", "tasks.md"];
 export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[], gates: readonly GateRound[] | undefined): DocumentRow[] {
   const { task, plan_files: files, questions, findings, sessions, attachments } = detail;
   const named = (name: string) => files.find((file) => planFileName(file.path, task.plan) === name);
-  const row = (id: TaskDocument, group: DocumentGroup, label: string, said?: string, tone?: DocumentRow["tone"]): DocumentRow => ({ id, group, label, count: said, tone });
+  const row = (id: TaskDocument, group: DocumentGroup, label: string, said?: string, tone?: DocumentRow["tone"]): DocumentRow => ({ id, group, label, count: said, tone, selectable: true });
 
   const planRows = () => {
     const list = named("tasks.md");
@@ -53,7 +56,7 @@ export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[
       named("proposal.md") && row("proposal", "Plan", "Proposal"),
       named("design.md") && row("design", "Plan", "Design"),
       specs.length > 0 && row("specs", "Plan", "Specs", String(specs.length)),
-      list && row("tasks", "Plan", "Tasks", progress && `${progress.done} of ${progress.total}`, progress && progress.done === progress.total ? "running" : undefined),
+      list && row("tasks", "Plan", "Tasks", progress && `${progress.done} of ${progress.total}`, progress && progress.done === progress.total ? "done" : undefined),
     ];
   };
   const questionsRow = () => {

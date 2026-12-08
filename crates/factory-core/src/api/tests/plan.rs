@@ -170,6 +170,7 @@ fn it_should_show_the_files_of_a_plan() {
                     content: "# What\n".to_string(),
                 },
             ],
+            source: None,
         }))
     );
 }
@@ -213,6 +214,7 @@ fn it_should_show_no_plan_files_if_the_plan_path_leaves_the_worktree() {
         Ok(Reply::Plan(PlanView {
             slug: "add-due-dates".to_string(),
             files: vec![],
+            source: None,
         }))
     );
 }
@@ -230,6 +232,7 @@ fn it_should_show_no_plan_files_if_the_task_has_no_worktree() {
         Ok(Reply::Plan(PlanView {
             slug: "add-due-dates".to_string(),
             files: vec![],
+            source: None,
         }))
     );
 }

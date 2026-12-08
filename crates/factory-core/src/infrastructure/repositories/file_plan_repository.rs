@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::task::plan::Plan;
 use crate::domain::task::plan_file::PlanFile;
 use crate::domain::task::task::Task;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -17,6 +18,10 @@ pub trait PlanRepository: Send + Sync {
     /// no worktree, the project names no plan folder, or the file is
     /// missing or lies outside the worktree.
     fn find(&self, task: &Task, path: &str) -> anyhow::Result<Option<PlanFile>>;
+    /// The newest `archive/<date>-<slug>/` folder beside the task's plan
+    /// folder in its worktree, read as `list` reads (nothing outside the
+    /// worktree). None without a worktree, a plan path, or such a folder.
+    fn find_archived(&self, task: &Task) -> anyhow::Result<Option<Plan>>;
 }
 
 /// Reads a task's plan from its worktree, where the project's config says
@@ -58,6 +63,10 @@ impl PlanRepository for FilePlanRepository {
                 path: path.to_string(),
                 content: read.content,
             }))
+    }
+
+    fn find_archived(&self, _task: &Task) -> anyhow::Result<Option<Plan>> {
+        Ok(None)
     }
 }
 

@@ -19,11 +19,13 @@ import { TaskDocumentView } from "./TaskDocumentView";
 
 interface Props {
   slug: string;
-  /** The task's project: its tasks, to walk through the ones that wait on
-   * the human, and its readiness. */
+  /** Every project, for the top bar's menu. */
+  projects: ProjectBoard[];
+  /** The task's project: its tasks and its readiness. */
   project: ProjectBoard;
   /** Where the back button goes: the board, or the Archive. */
   from?: "archive";
+  onProject: (name: string) => void;
 }
 
 /** The document selected, and the need and documents it was chosen for. */

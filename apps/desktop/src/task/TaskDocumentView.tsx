@@ -11,6 +11,7 @@ import { PlanDocument } from "./PlanDocument";
 import { planFileName } from "../api/plan-files";
 import { PullRequestDocument } from "./PullRequestDocument";
 import { QuestionsDocument } from "./QuestionsDocument";
+import { RouteDocument } from "./RouteDocument";
 import { RequestDocument } from "./RequestDocument";
 import { SessionsDocument } from "./SessionsDocument";
 import { specFiles, type TaskDocument } from "./task-documents";
@@ -25,6 +26,7 @@ const LABELS: Record<TaskDocument, string> = {
   tasks: "Tasks",
   questions: "Questions",
   findings: "Findings",
+  route: "Route",
   checks: "Checks",
   changes: "Changes",
   "pull-request": "Pull request",
@@ -70,6 +72,8 @@ export function TaskDocumentView({
         return <QuestionsDocument questions={detail.questions} />;
       case "findings":
         return <FindingsTable findings={detail.findings} title="Findings of verification" />;
+      case "route":
+        return <RouteDocument task={task} />;
       case "checks":
         return <ChecksDocument task={task} timeline={timeline} />;
       case "changes":

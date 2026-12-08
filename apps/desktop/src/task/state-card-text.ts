@@ -55,7 +55,7 @@ export function asideStatus(
   now: Date,
   readiness: Readiness = { ready: true, missing: [] },
   queued?: QueueEntry,
-): { text: string; tone: "human" | "running" | "muted" } {
+): { text: string; tone: "human" | "running" | "done" | "muted" } {
   if (needWaitsOnYou(need)) {
     return { text: `● waiting on you · ${elapsed(task.updated_at, now)}`, tone: "human" };
   }

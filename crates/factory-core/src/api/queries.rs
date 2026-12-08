@@ -249,7 +249,7 @@ fn findings(
 
 fn plan(services: &Services, task: String) -> Result<PlanView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    Ok(PlanView::new(&slug, services.plan_finder.list(&slug)?))
+    Ok(PlanView::new(&slug, services.plan_finder.find(&slug)?))
 }
 
 fn timeline(services: &Services, task: String) -> Result<TimelineView, ApiError> {

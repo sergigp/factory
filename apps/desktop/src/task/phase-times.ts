@@ -5,6 +5,8 @@ export interface PhaseTime {
   /** Summed over each stay; undefined for a phase not reached. */
   readonly seconds: number | undefined;
   readonly state: "done" | "current" | "upcoming";
+  /** When a closed or cancelled task reached its end phase; shown in place of a duration. */
+  readonly reachedAt?: string;
 }
 
 const ALWAYS: readonly Phase[] = ["backlog", "planning", "ready-to-build", "building", "verification", "publishing"];

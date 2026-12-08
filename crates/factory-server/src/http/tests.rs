@@ -1477,6 +1477,7 @@ fn it_should_show_the_files_of_a_plan() {
                     path: "proposal.md".to_string(),
                     content: "# Why\n".to_string(),
                 }],
+                source: None,
             }
         )
     );

@@ -80,6 +80,12 @@
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
+  --space-head: 14px;
+  --space-card-y: 18px;
+  --space-doc-x: 28px;
+  --space-page-x: 32px;
+  --space-page-bottom: 48px;
+  --text-faint: #8a8a92;
 
   /* Type */
   --font: "Inter Variable", system-ui, sans-serif;
@@ -88,6 +94,7 @@
   --font-size-s: 12px;
   --font-size-m: 13px;
   --font-size-l: 15px;
+  --font-size-title: 18px;
   --font-size-xl: 20px;
   --weight-regular: 400;
   --weight-medium: 600;
@@ -1553,7 +1560,8 @@ textarea.input {
   font-weight: var(--weight-regular);
 }
 
-.tone-running {
+.tone-running,
+.tone-done {
   color: var(--running);
 }
 

@@ -109,7 +109,7 @@ export function App({ notifier }: { notifier: WaitingNotifier | undefined }) {
         <>
           {dialog === undefined && <Messages />}
           {route.name === "task" ? (
-            <TaskScreen key={route.slug} slug={route.slug} project={project} from={route.from} />
+            <TaskScreen key={route.slug} slug={route.slug} projects={projects} project={project} from={route.from} onProject={selectProject} />
           ) : route.name === "archive" ? (
             <ArchiveScreen projects={projects} project={project} onProject={setProjectName} />
           ) : (

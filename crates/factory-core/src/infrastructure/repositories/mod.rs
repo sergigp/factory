@@ -11,6 +11,7 @@ pub mod file_project_repository;
 pub mod file_question_repository;
 pub mod file_task_log_repository;
 pub mod file_task_repository;
+pub mod git_committed_plan_repository;
 pub mod git_worktree_repository;
 pub mod github_pull_request_repository;
 pub mod path_program_finder;

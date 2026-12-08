@@ -81,12 +81,12 @@ it("should offer the next task from one that does not wait", async () => {
 it("should hide next if no other task waits", async () => {
   onABoardWith(aPlannedTask());
   const onlyThis = { ...emptyProject(), tasks: [await boardTask("add-due-dates")] };
-  const only = renderInApp(<TaskScreen slug="add-due-dates" project={onlyThis} />);
+  const only = renderInApp(<TaskScreen slug="add-due-dates" projects={[onlyThis]} project={onlyThis} onProject={() => {}} />);
   await screen.findByRole("heading", { name: "Activity" });
   const shown = [screen.getByRole("banner").textContent?.includes("1 of 1 waiting on you"), screen.queryByRole("button", { name: /^Next/ })];
   only.unmount();
 
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
   await screen.findByRole("heading", { name: "Activity" });
 
   expect([...shown, screen.queryByRole("button", { name: /^Next/ })]).toEqual([true, null, null]);
@@ -94,7 +94,7 @@ it("should hide next if no other task waits", async () => {
 
 it("should go back to the archive from an archived task", async () => {
   onABoardWith(anArchivedTask());
-  const { asked } = renderInApp(<TaskScreen slug="add-done-command" project={emptyProject()} from="archive" />);
+  const { asked } = renderInApp(<TaskScreen slug="add-done-command" projects={[emptyProject()]} project={emptyProject()} from="archive" onProject={() => {}} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Archive" }));
 
@@ -238,7 +238,7 @@ it("should close a task blocked in merging if merged", async () => {
     ],
     clock: fakeClock(TEST_NOW),
   });
-  const { asked } = renderInApp(<TaskScreen slug="cache-channel-thumbnails" project={await boardProject("yarrtube")} />, "yarrtube");
+  const { asked } = renderInApp(<TaskScreen slug="cache-channel-thumbnails" projects={[]} project={await boardProject("yarrtube")} onProject={() => {}} />, "yarrtube");
 
   await userEvent.click(await screen.findByRole("button", { name: "Close if merged" }));
 
@@ -468,14 +468,14 @@ it("should say where a queued task waits", async () => {
   );
   const entry = (task: string) => ({ project: "todo-cli", task, waiting_since: "2026-12-04T10:00:00Z", paused: false, problem: undefined });
   theFake().setScheduler({ max_agents: 1, running: [], queue: [entry("todo-notes"), entry("undo-last-command")], usage_limit_resets_at: undefined });
-  renderInApp(<TaskScreen slug="undo-last-command" project={await boardProject("todo-cli")} />);
+  renderInApp(<TaskScreen slug="undo-last-command" projects={[]} project={await boardProject("todo-cli")} onProject={() => {}} />);
 
   expect(await screen.findByText("2 of 2 in the queue. An agent starts on it when one is free.")).toBeInTheDocument();
 });
 
 it("should check a task in review now", async () => {
   onABoardWith(aTaskInReview());
-  renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
+  renderInApp(<TaskScreen slug="sort-by-created-date" projects={[]} project={await boardProject("todo-cli")} onProject={() => {}} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Check now" }));
 
@@ -498,7 +498,7 @@ it("should say where a closed task stands", async () => {
 
 it("should offer no move on an archived task", async () => {
   onABoardWith(anArchivedTask());
-  renderInApp(<TaskScreen slug="add-done-command" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-done-command" projects={[]} project={emptyProject()} onProject={() => {}} />);
 
   const card = await screen.findByRole("region", { name: "Where it stands" });
 
@@ -507,7 +507,7 @@ it("should offer no move on an archived task", async () => {
 
 it("should show a task in a phase the app does not know where it stands, with no move, even stopped on questions", async () => {
   onABoardWith(aFakeTask({ slug: "triaged", phase: "unknown", waits_on: "human", blocked: "1 question(s) for you", open_questions: 1 }));
-  renderInApp(<TaskScreen slug="triaged" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="triaged" projects={[]} project={emptyProject()} onProject={() => {}} />);
 
   const card = await screen.findByRole("region", { name: "Where it stands" });
 
@@ -705,7 +705,7 @@ it("should list the comments of the pull request with their outcomes", async () 
 it("should open the follow-up task of a comment", async () => {
   onABoardWith(aTaskInReview());
   theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
-  const { asked } = renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
+  const { asked } = renderInApp(<TaskScreen slug="sort-by-created-date" projects={[]} project={await boardProject("todo-cli")} onProject={() => {}} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Pull request #14" }));
   await userEvent.click(await screen.findByRole("button", { name: "Follow-up export-todos-csv: split later" }));
@@ -725,7 +725,7 @@ it("should show cost and tokens per phase", async () => {
     usage: cost === undefined ? undefined : { cost_usd: cost, output_tokens: 60_000, cache_write_tokens: 1_250_000 },
   });
   theFake().setDetail("todo-cli", "add-due-dates", { sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, undefined)] });
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Cost and tokens $11.63+" }));
 
@@ -869,7 +869,7 @@ it("should open the log a note names", async () => {
 
 it("should show the task loading", () => {
   onABoardWith(aPlannedTask());
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
 });
@@ -878,14 +878,14 @@ it("should fail to show a task the factory cannot read", async () => {
   onABoardWith(aPlannedTask());
   theFake().refuse("task", new Refusal("task 'add-due-dates' has a broken task.toml"));
 
-  renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
   expect(await screen.findByText("task 'add-due-dates' has a broken task.toml")).toBeInTheDocument();
 });
 
 it("should go back to the board", () => {
   onABoardWith(aPlannedTask());
-  const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
+  const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
   getByRole("button", { name: "Board" }).click();
 

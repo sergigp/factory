@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import css from "./App.css?raw";
 
-const TOKEN_OR_HAIRLINE = /^(var\(--space-\d\)|0|auto|1px|2px)$/;
+const TOKEN_OR_HAIRLINE = /^(var\(--space-[\w-]+\)|0|auto|1px|2px)$/;
 
 /** Whether a declaration draws by value what a token of the design library should. */
 const BY_VALUE: readonly ((property: string, value: string) => boolean)[] = [

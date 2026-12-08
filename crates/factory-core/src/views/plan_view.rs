@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::task::plan_file::PlanFile;
+use crate::domain::task::plan::Plan;
 use crate::domain::task::task_slug::TaskSlug;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,20 +12,34 @@ pub struct PlanFileView {
     pub content: String,
 }
 
-/// The files of a task's plan, as they are in its worktree now. Empty when
-/// the project does not say where its plans go, or the task has no
-/// worktree or no plan yet.
+/// Where a plan read elsewhere than the worktree's plan folder was read,
+/// relative to the repository root.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanSourceView {
+    pub folder: String,
+    /// Absent when read in the worktree.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub branch: Option<String>,
+}
+
+/// The files of a task's plan: as they are in its worktree now, or from
+/// where `source` says once the change moved. Empty when the project does
+/// not say where its plans go, or the task has no plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanView {
     pub slug: String,
     pub files: Vec<PlanFileView>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub source: Option<PlanSourceView>,
 }
 
 impl PlanView {
-    pub fn new(slug: &TaskSlug, files: Vec<PlanFile>) -> Self {
+    pub fn new(slug: &TaskSlug, plan: Plan) -> Self {
         Self {
             slug: slug.to_string(),
-            files: files
+            source: None,
+            files: plan
+                .files
                 .into_iter()
                 .map(|file| PlanFileView {
                     path: file.path,
@@ -60,6 +74,7 @@ mod tests {
                 file("proposal.md", "# Add due dates\n\nWhy.\n\n"),
                 file("tasks.md", "- [ ] 1.1 Parse the date"),
             ],
+            source: None,
         };
 
         assert_eq!(
@@ -78,6 +93,7 @@ mod tests {
         let view = PlanView {
             slug: "add-due-dates".to_string(),
             files: vec![],
+            source: None,
         };
 
         assert_eq!(view.to_string(), "add-due-dates  no plan\n");
