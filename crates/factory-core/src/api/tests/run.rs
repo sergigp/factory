@@ -28,6 +28,7 @@ use crate::domain::services::outcome_reporter::OutcomeReporterApi;
 use crate::domain::shared::error_code::ErrorCode;
 use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_details::HistoryDetails;
+use crate::domain::task::human_wait::HumanWait;
 use crate::domain::task::outcome::Outcome;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::review_wait::ReviewWait;
@@ -38,7 +39,6 @@ use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::route_reason::RouteReason;
 use crate::domain::task::stall_exit::StallExit;
 use crate::domain::task::task::Task;
-use crate::domain::task::waiting_on::WaitingOn;
 use crate::domain::task_log::task_log_entry::TaskLogEntry;
 use crate::domain::task_log::task_log_event::TaskLogEvent;
 use crate::infrastructure::repositories::claude_agent_runner::{
@@ -161,7 +161,7 @@ fn it_should_run_every_phase_until_the_pull_request_is_open() {
         ..passed(verified.clone(), Phase::Publishing, Phase::Review)
     };
     let watched = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         pull_request_status: Some(PullRequestStatus::of(&PullRequestReview::of(
             PullRequestActivity {
                 checks: vec![check_run("test", CheckResult::Pending)],
@@ -422,7 +422,7 @@ fn it_should_stop_a_run_if_the_agent_needs_a_human() {
                 Some("2 question(s)"),
             ),
             HistoryDetails::Waiting {
-                on: WaitingOn::Other,
+                on: HumanWait::Other,
             },
         )
     };
@@ -916,7 +916,7 @@ fn it_should_run_a_phase_with_set_playbooks() {
                 Some("1 question(s)"),
             ),
             HistoryDetails::Waiting {
-                on: WaitingOn::Other,
+                on: HumanWait::Other,
             },
         )
     };

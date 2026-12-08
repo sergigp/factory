@@ -124,7 +124,7 @@ fn it_should_show_the_route_and_next_steps_of_a_task_in_review() {
         reported_risks: vec![reported_risk(Complexity::Medium)],
         revise_rounds: 1,
         revise_reasons: vec![ReviseReason::Comments],
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         ..task_in(Phase::Review)
     };
     task_repository(&human_dir, std::slice::from_ref(&waiting_for_approval));
@@ -147,7 +147,7 @@ fn it_should_show_the_route_and_next_steps_of_a_task_in_review() {
             basis: RouteBasis::default(),
         }),
         reported_risks: vec![reported_risk(Complexity::Low)],
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..task_in(Phase::Review)
     };
     task_repository(&auto_dir, std::slice::from_ref(&waiting_for_checks));

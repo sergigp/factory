@@ -3,7 +3,7 @@ use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::domain::task::errors::TaskError;
-use factory_core::domain::task::waiting_for::WaitingFor;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::views::project_board_view::ProjectBoardView;
 use factory_core::views::readiness_view::ReadinessView;
 use factory_core::views::task_view::TaskView;
@@ -46,7 +46,7 @@ impl Scheduler {
         });
         let problem = recorded.or_else(|| {
             (state.readiness.get(project))
-                .filter(|_| task.waits_on == WaitingFor::Agent.as_str() && !task.agent_running)
+                .filter(|_| task.waits_on == NextMover::Agent.as_str() && !task.agent_running)
                 .and_then(|readiness| not_ready_message(project, readiness))
         });
         let current_log = state

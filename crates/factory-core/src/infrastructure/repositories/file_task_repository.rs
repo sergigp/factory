@@ -91,10 +91,10 @@ mod tests {
     use chrono::{DateTime, Duration, Utc};
 
     use super::*;
+    use crate::domain::task::human_wait::HumanWait;
     use crate::domain::task::outcome::Outcome;
     use crate::domain::task::phase::Phase;
     use crate::domain::task::task_description::TaskDescription;
-    use crate::domain::task::waiting_on::WaitingOn;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 
     #[test]
@@ -108,7 +108,7 @@ mod tests {
                 Outcome::NeedsHuman,
                 Some("which format?".to_string()),
                 None,
-                WaitingOn::Other,
+                HumanWait::Other,
                 now(),
             )
             .unwrap()
@@ -255,7 +255,7 @@ mod tests {
                 Outcome::NeedsHuman,
                 Some("2 question(s)".to_string()),
                 None,
-                WaitingOn::Questions,
+                HumanWait::Questions,
                 now(),
             )
             .unwrap();

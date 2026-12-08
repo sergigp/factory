@@ -774,7 +774,7 @@ mod tests {
             to: task.phase.to_string(),
             moved: from != task.phase,
             blocked: task.blocked.clone(),
-            waits_on: task.waits_on().to_string(),
+            waits_on: task.next_mover().to_string(),
             checks,
             next_steps: next_step_commands(&task.next_steps()),
         }

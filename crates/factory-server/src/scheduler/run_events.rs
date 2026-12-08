@@ -6,10 +6,10 @@ use factory_core::api::error::ApiError;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::phase_run::PhaseRun;
 use factory_core::domain::agent::run_observer::RunObserver;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task::Task;
 use factory_core::domain::task::task_slug::TaskSlug;
-use factory_core::domain::task::waiting_for::WaitingFor;
 use factory_core::domain::task_log::session_log_location::SessionLogLocation;
 
 use super::{Scheduler, TaskKey};
@@ -107,7 +107,7 @@ impl RunObserver for RunEvents<'_> {
     fn watched(&self, task: &Task) {
         self.watched.set(true);
         self.scheduler
-            .publish_wait(self.key, task.waits_on() == WaitingFor::Human);
+            .publish_wait(self.key, task.next_mover() == NextMover::Human);
     }
 
     /// The task may be a human's now by the agent's own word, which the
@@ -122,7 +122,7 @@ impl RunObserver for RunEvents<'_> {
         }
         self.publish(EventKind::Changed);
         self.scheduler
-            .publish_wait(self.key, run.task.waits_on() == WaitingFor::Human);
+            .publish_wait(self.key, run.task.next_mover() == NextMover::Human);
     }
 
     /// Asked before each phase: the scheduler says no once it is paused

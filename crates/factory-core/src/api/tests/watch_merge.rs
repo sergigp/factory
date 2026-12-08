@@ -20,6 +20,7 @@ use crate::domain::pull_request::submitted_review_state::SubmittedReviewState;
 use crate::domain::review_comment::comment_outcome::CommentOutcome;
 use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::review_comment::review_comment::ReviewComment;
+use crate::domain::task::next_mover::NextMover;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::review_wait::ReviewWait;
 use crate::domain::task::route::Route;
@@ -27,7 +28,6 @@ use crate::domain::task::route_basis::RouteBasis;
 use crate::domain::task::route_kind::RouteKind;
 use crate::domain::task::route_reason::RouteReason;
 use crate::domain::task::task::Task;
-use crate::domain::task::waiting_for::WaitingFor;
 use crate::infrastructure::repositories::file_comment_repository::{
     CommentRepository, FileCommentRepository,
 };
@@ -64,7 +64,7 @@ fn it_should_decide_the_route_when_it_first_sees_the_task() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests.clone()));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         route: Some(decided_auto()),
         ..after(
             read_as(unrouted, pr),
@@ -123,7 +123,7 @@ fn it_should_decide_human_for_touched_human_paths_and_failing_human_checks() {
         },
     );
     let expected = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         route: Some(Route {
             kind: RouteKind::Human,
             reasons: vec![
@@ -179,7 +179,7 @@ fn it_should_decide_human_for_a_task_stored_as_published_without_complexity() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         route: Some(Route {
             kind: RouteKind::Human,
             reasons: vec![RouteReason::NoComplexity],
@@ -284,7 +284,7 @@ fn it_should_wait_for_approval_on_a_human_route() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests.clone()));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         ..human_reviewing()
     };
 
@@ -294,10 +294,10 @@ fn it_should_wait_for_approval_on_a_human_route() {
     assert_eq!(
         (
             tasks.list().unwrap(),
-            expected.waits_on(),
+            expected.next_mover(),
             pull_requests.merges()
         ),
-        (vec![expected.clone()], WaitingFor::Human, vec![])
+        (vec![expected.clone()], NextMover::Human, vec![])
     );
 }
 
@@ -369,7 +369,7 @@ fn it_should_ignore_an_approval_before_the_last_push() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         ..read_as(human_reviewing(), outdated)
     };
 
@@ -394,7 +394,7 @@ fn it_should_ignore_an_approval_from_a_bot() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         ..read_as(human_reviewing(), by_a_bot)
     };
 
@@ -421,7 +421,7 @@ fn it_should_ignore_an_approval_from_a_bot_the_project_lists() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         ..read_as(human_reviewing(), by_a_listed_bot)
     };
 
@@ -523,7 +523,7 @@ fn it_should_decide_the_route_again_after_a_finding_outcome_without_a_push() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests.clone()));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         route: Some(Route {
             kind: RouteKind::Human,
             reasons: vec![RouteReason::RevisedFinding {
@@ -615,7 +615,7 @@ fn it_should_decide_the_route_again_after_a_needs_decision_finding_without_a_pus
     ));
     let api = api_over(&dir, watching(&dir, pull_requests.clone()));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         route: Some(Route {
             kind: RouteKind::Human,
             reasons: vec![RouteReason::FindingDecided {
@@ -682,7 +682,7 @@ fn it_should_not_run_human_checks_again_if_the_basis_is_unchanged() {
         },
     );
     let expected = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         route: Some(decided_auto()),
         ..after(
             read_as(unrouted, pr.clone()),
@@ -803,7 +803,7 @@ fn it_should_wait_for_approval_while_a_change_request_on_the_head_stands() {
         ..human_review()
     };
     let expected = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         pull_request_status: Some(PullRequestStatus {
             review: ReviewState::ChangesRequested,
             ..open_status()
@@ -867,7 +867,7 @@ fn it_should_decide_human_only_for_the_human_checks_that_fail() {
         },
     );
     let expected = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         route: Some(Route {
             kind: RouteKind::Human,
             reasons: vec![RouteReason::HumanCheckFailed {
@@ -948,7 +948,7 @@ fn it_should_record_a_human_route_whose_reasons_changed() {
             basis: basis(),
             ..forced
         }),
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..after(
             read_as(human, pr.clone()),
             "route human",
@@ -1000,7 +1000,7 @@ fn it_should_keep_a_human_route_human_without_history_when_a_rule_stops_applying
             basis: basis(),
             ..checked
         }),
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..read_as(human, pr.clone())
     };
 
@@ -1015,7 +1015,7 @@ fn it_should_stop_waiting_for_approval_once_a_human_route_is_approved() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let waiting = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         ..human_reviewing()
     };
     let tasks = task_repository(&dir, &[waiting]);

@@ -1,7 +1,7 @@
 use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
-use factory_core::domain::task::waiting_for::WaitingFor;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::views::config_view::ConfigView;
 use factory_core::views::task_view::TaskView;
 
@@ -53,8 +53,8 @@ impl Scheduler {
                     return;
                 }
                 self.publish(key, EventKind::Changed);
-                self.publish_wait(key, task.waits_on == WaitingFor::Human.as_str());
-                if task.waits_on == WaitingFor::Agent.as_str() {
+                self.publish_wait(key, task.waits_on == NextMover::Human.as_str());
+                if task.waits_on == NextMover::Agent.as_str() {
                     self.wake();
                 }
             }

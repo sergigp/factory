@@ -2578,7 +2578,7 @@ fn it_should_say_a_watch_that_only_leaves_the_task_waiting_for_approval() {
                 ..RouteBasis::default()
             },
         }),
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..reviewing()
     };
     project(&dir, &[human]);
@@ -2627,7 +2627,7 @@ async fn it_should_not_ask_for_a_pass_after_a_watch_that_leaves_the_task_to_a_pe
                 ..RouteBasis::default()
             },
         }),
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..reviewing()
     };
     project(&dir, &[human]);

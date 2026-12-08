@@ -13,7 +13,7 @@ pub struct AdvanceView {
     pub to: String,
     pub moved: bool,
     pub blocked: Option<String>,
-    /// Who makes the next move now: a `WaitingFor` on the wire (human,
+    /// Who makes the next move now: a `NextMover` on the wire (human,
     /// agent, pull-request or nobody).
     pub waits_on: String,
     pub checks: Vec<GateCheckView>,
@@ -26,7 +26,7 @@ impl From<Advancement> for AdvanceView {
         let task = advancement.task;
         Self {
             next_steps: next_step_commands(&task.next_steps()),
-            waits_on: task.waits_on().to_string(),
+            waits_on: task.next_mover().to_string(),
             slug: task.slug.to_string(),
             from: advancement.from.to_string(),
             to: task.phase.to_string(),

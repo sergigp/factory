@@ -5,7 +5,7 @@ use super::error::CliError;
 use super::scheduler;
 use factory_core::api::query::Query;
 use factory_core::domain::shared::error_code::ErrorCode;
-use factory_core::domain::task::waiting_for::WaitingFor;
+use factory_core::domain::task::next_mover::NextMover;
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::TaskView;
 
@@ -35,8 +35,8 @@ pub fn follow(
     for event in events {
         let _ = writeln!(progress, "{task}: {}", event?.kind);
         let now: TaskView = client.query(Query::Status { task: task.clone() })?;
-        if ![WaitingFor::Agent, WaitingFor::PullRequest]
-            .map(WaitingFor::as_str)
+        if ![NextMover::Agent, NextMover::PullRequest]
+            .map(NextMover::as_str)
             .contains(&now.waits_on.as_str())
             || !now.agent_running
         {

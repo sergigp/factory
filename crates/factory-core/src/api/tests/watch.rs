@@ -12,11 +12,11 @@ use crate::domain::pull_request::submitted_review::SubmittedReview;
 use crate::domain::pull_request::submitted_review_state::SubmittedReviewState;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::task::next_mover::NextMover;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::review_wait::ReviewWait;
 use crate::domain::task::revise_reason::ReviseReason;
 use crate::domain::task::task::Task;
-use crate::domain::task::waiting_for::WaitingFor;
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_comment_repository::{
     CommentRepository, FileCommentRepository,
@@ -37,7 +37,7 @@ fn it_should_record_the_pull_request_status_a_watch_reads() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let waiting = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         pull_request_status: None,
         ..reviewing()
     };
@@ -79,7 +79,7 @@ fn it_should_record_changes_requested_if_a_reviewer_s_latest_decision_requests_t
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let waiting = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         pull_request_status: None,
         ..human_reviewing()
     };
@@ -131,7 +131,7 @@ fn it_should_record_the_pull_request_status_of_a_watch_that_changes_nothing_else
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let pending = Task {
-        waiting_for: Some(ReviewWait::Approval),
+        review_wait: Some(ReviewWait::Approval),
         pull_request_status: Some(PullRequestStatus {
             checks: vec![ci_check("test", CheckResult::Pending)],
             ..open_status()
@@ -177,7 +177,7 @@ fn it_should_leave_a_task_unchanged_while_ci_runs() {
     ));
     let api = api_over(&dir, watching(&dir, pull_requests.clone()));
     let expected = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..read_as(reviewing(), pr.clone())
     };
 
@@ -762,12 +762,12 @@ fn it_should_block_a_task_in_review_at_the_round_cap() {
         (
             tasks.list().unwrap(),
             stored_comments(&dir),
-            expected.waits_on()
+            expected.next_mover()
         ),
         (
             vec![expected.clone()],
             vec![observed("c9", "bob")],
-            WaitingFor::Human
+            NextMover::Human
         )
     );
 }
@@ -904,7 +904,7 @@ fn it_should_stop_waiting_for_checks_once_a_task_goes_to_revise() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &solo());
     let waiting = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..reviewing()
     };
     let tasks = task_repository(&dir, &[waiting]);
@@ -934,7 +934,7 @@ fn it_should_stop_waiting_for_checks_once_a_task_is_blocked_at_the_round_cap() {
         ..reviewing()
     };
     let waiting = Task {
-        waiting_for: Some(ReviewWait::Checks),
+        review_wait: Some(ReviewWait::Checks),
         ..thrice.clone()
     };
     let tasks = task_repository(&dir, &[waiting]);
