@@ -5,8 +5,18 @@
 //! arrived. The baseline only shrinks: a unit of it that follows the rule now
 //! fails the check until it is removed.
 
+mod domain_typed_errors;
 mod json_file_helper;
 mod source;
+
+#[test]
+fn it_should_follow_domain_typed_errors() {
+    let violations = source::workspace()
+        .iter()
+        .flat_map(domain_typed_errors::violations)
+        .collect();
+    source::assert_follows(domain_typed_errors::RULE, violations);
+}
 
 #[test]
 fn it_should_follow_json_file_helper() {

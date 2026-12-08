@@ -1,0 +1,9 @@
+# domain-typed-errors: code that already refused with anyhow when the rule
+# arrived. It only shrinks: give a unit a typed error, then remove its line
+# here (the check fails until you do).
+crates/factory-core/src/domain/config/factory_config.rs FactoryConfig::ensure_belongs_to
+crates/factory-core/src/domain/project/project.rs Project::ensure_home
+crates/factory-core/src/domain/services/comment_recorder.rs CommentRecorder::post_reply
+crates/factory-core/src/domain/services/task_approver.rs TaskApprover::approve
+crates/factory-core/src/domain/services/task_runner.rs TaskRunner::session_for
+crates/factory-core/src/domain/services/task_runner.rs TaskRunner::mcp_definitions
