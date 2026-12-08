@@ -14,7 +14,7 @@ export function CostBar({ shares, label }: { shares: readonly CostShare[]; label
         {shares.map((share) => (
           <li key={share.phase}>
             <span className="cost-bar-swatch" aria-hidden="true" style={{ background: colour(share) }} />
-            {share.label} {share.percent}%
+            {share.label} <span className="muted">{share.percent}%</span>
           </li>
         ))}
       </ul>

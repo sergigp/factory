@@ -16,7 +16,7 @@ export function ArchiveAside({ project }: { project: string }) {
       <section aria-label="How it works">
         <h2 className="aside-heading">How it works</h2>
         <p className="small muted">
-          Tasks move here the day after they&apos;re closed or cancelled. Open one to read its request, plan, decisions and cost. A cancelled task can be copied into a new one.
+          Tasks move here the day after they&apos;re closed or cancelled. Open one to read its request, plan, decisions and cost.
         </p>
       </section>
     </aside>

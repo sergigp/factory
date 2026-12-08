@@ -64,8 +64,9 @@ it("should show the last 30 days", async () => {
 
   expect(await tiles()).toEqual(["34 tasks merged", "$897 spent", "2 h 40 m median agent time", "$26 median per task"]);
   expect(screen.getByRole("region", { name: "How it works" })).toHaveTextContent(
-    "Tasks move here the day after they're closed or cancelled. Open one to read its request, plan, decisions and cost. A cancelled task can be copied into a new one.",
+    "Tasks move here the day after they're closed or cancelled. Open one to read its request, plan, decisions and cost.",
   );
+  expect(screen.getByRole("region", { name: "How it works" })).not.toHaveTextContent("copied");
 });
 
 it("should show no medians if no task ended in 30 days", async () => {
@@ -102,6 +103,18 @@ it("should show where the money went by phase", async () => {
   const legend = await screen.findByRole("list", { name: "Cost by phase" });
   expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Planning 24%", "Building 52%", "Verification 16%", "Publishing 8%"]);
   expect(screen.getByRole("img", { name: "Cost by phase" }).childElementCount).toBe(4);
+});
+
+it("should leave out of the money a phase under half a percent", async () => {
+  onWednesdayWith(
+    anArchivedFakeTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) }, [aPaidSession("planning", 100), aPaidSession("building", 299), aPaidSession("review", 1)]),
+  );
+
+  await openArchive();
+
+  const legend = await screen.findByRole("list", { name: "Cost by phase" });
+  expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Planning 25%", "Building 75%"]);
+  expect(screen.getByRole("img", { name: "Cost by phase" }).childElementCount).toBe(2);
 });
 
 it("should show the board's top bar with the archive current", async () => {

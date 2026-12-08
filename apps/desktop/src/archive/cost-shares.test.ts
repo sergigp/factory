@@ -19,6 +19,13 @@ it("should leave out phases with no cost", () => {
   expect(costShares({ ...NOTHING, building: 4 })).toEqual([{ phase: "building", label: "Building", fraction: 1, percent: 100 }]);
 });
 
+it("should leave out phases whose share rounds to zero", () => {
+  expect(costShares({ ...NOTHING, planning: 100, building: 299, review: 1 })).toEqual([
+    { phase: "planning", label: "Planning", fraction: 0.25, percent: 25 },
+    { phase: "building", label: "Building", fraction: 0.7475, percent: 75 },
+  ]);
+});
+
 it("should share nothing when nothing was spent", () => {
   expect(costShares(NOTHING)).toEqual([]);
 });
