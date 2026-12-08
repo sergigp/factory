@@ -2,8 +2,11 @@
 //! directory. The rules themselves are tested through the command line,
 //! which sends the same commands and queries.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
 
 use super::Api;
 use super::command::{
@@ -16,26 +19,37 @@ use super::query::Query;
 use super::reply::Reply;
 use crate::domain::agent::agent_exit::AgentExit;
 use crate::domain::agent::agent_session::AgentSession;
+use crate::domain::agent::mcp_server::McpServer;
+use crate::domain::agent::phase_run::PhaseRun;
 use crate::domain::agent::silent_observer::SilentObserver;
 use crate::domain::agent::task_run::TaskRun;
 use crate::domain::attachment::attachment::Attachment;
 use crate::domain::attachment::attachment_name::AttachmentName;
 use crate::domain::attachment::image_bytes::ImageBytes;
 use crate::domain::attachment::media_type::MediaType;
+use crate::domain::config::agent_config::AgentConfig;
 use crate::domain::config::auto_merge::AutoMerge;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::human_path::HumanPath;
+use crate::domain::config::merging_config::MergingConfig;
+use crate::domain::config::phase_agent_config::PhaseAgentConfig;
 use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::config::review_config::ReviewConfig;
 use crate::domain::finding::finding::Finding;
 use crate::domain::finding::finding_id::FindingId;
 use crate::domain::finding::finding_status::FindingStatus;
+use crate::domain::finding::severity::Severity;
 use crate::domain::pull_request::check_result::CheckResult;
+use crate::domain::pull_request::checks_state::ChecksState;
 use crate::domain::pull_request::ci_check::CiCheck;
+use crate::domain::pull_request::merge_method::MergeMethod;
+use crate::domain::pull_request::mergeability::Mergeability;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_review::PullRequestReview;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::pull_request::pull_request_status::PullRequestStatus;
+use crate::domain::pull_request::review_decision::ReviewDecision;
+use crate::domain::pull_request::review_decision_kind::ReviewDecisionKind;
 use crate::domain::pull_request::review_state::ReviewState;
 use crate::domain::question::question::Question;
 use crate::domain::question::question_id::QuestionId;
@@ -71,14 +85,20 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task::task_title::TaskTitle;
 use crate::domain::task::task_usage::TaskUsage;
+use crate::domain::task::waiting_for::WaitingFor;
 use crate::domain::task::waiting_on::WaitingOn;
 use crate::domain::task_log::session_start::SessionStart;
 use crate::domain::task_log::task_log_entry::TaskLogEntry;
 use crate::domain::task_log::task_log_event::TaskLogEvent;
 use crate::domain::worktree::branch_changes::BranchChanges;
 use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
-use crate::infrastructure::repositories::claude_agent_runner::{AgentScript, InMemoryAgentRunner};
+use crate::infrastructure::repositories::claude_agent_runner::{
+    AgentRunner, AgentScript, InMemoryAgentRunner,
+};
 use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
+use crate::infrastructure::repositories::claude_mcp_server_repository::{
+    FakeMcpServerRepository, McpServerRepository,
+};
 use crate::infrastructure::repositories::file_attachment_repository::{
     AttachmentRepository, FileAttachmentRepository,
 };
@@ -95,6 +115,7 @@ use crate::infrastructure::repositories::git_worktree_repository::{
     FAKE_HEAD, InMemoryWorktreeRepository,
 };
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
 use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
@@ -105,11 +126,11 @@ use crate::infrastructure::shared::clock::MovingClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
 use crate::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use crate::test_support::{
-    SLUG, after, attachment_repository, clock, config_repository, detailed, ended, finding,
-    finding_repository, idle, initialise_project, now, outcome_reporter, playbook,
-    playbook_repository, question, question_repository, ready_for_agents, reported_in,
-    reported_risk, slug, some_config, some_review, some_task, task_in, task_log_repository,
-    task_repository, without_playbooks,
+    REVIEW_HEAD, SLUG, after, attachment_repository, clock, config_repository, detailed, ended,
+    finding, finding_repository, idle, initialise_project, now, outcome_reporter, playbook,
+    playbook_repository, playbooks_for_every_phase, question, question_repository,
+    ready_for_agents, reported_in, reported_risk, slug, some_config, some_review, some_task,
+    task_in, task_log_repository, task_repository, with_playbooks, without_playbooks,
 };
 use crate::views::activity_view::{ActivityEntryView, ActivityView};
 use crate::views::advance_view::AdvanceView;
@@ -134,6 +155,7 @@ use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
 use crate::views::pull_request_status_view::{CiCheckView, PullRequestStatusView};
 use crate::views::question_view::{QuestionListView, QuestionView};
+use crate::views::readiness_view::ReadinessView;
 use crate::views::remove_view::RemoveView;
 use crate::views::route_view::RouteView;
 use crate::views::task_view::{TaskListView, TaskView};
@@ -212,6 +234,281 @@ fn it_should_report_readiness_after_init() {
             config_file,
             readiness: without_playbooks(),
         }))
+    );
+}
+
+#[test]
+fn it_should_report_a_project_ready_on_init_if_nothing_is_missing() {
+    let dir = TestFactoryDir::new();
+    let configs = config_repository(&dir, &declared());
+    playbooks_for_every_phase(&dir);
+
+    let response = api(&dir).execute(&here(&dir), Command::Init);
+
+    assert_eq!(response, reinitialised(&dir, vec![]));
+    assert_eq!(configs.find().unwrap(), Some(declared()));
+}
+
+#[test]
+fn it_should_report_what_is_missing_on_init_in_readiness_order() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        verification: PhaseConfig::with_playbook("go-audit"),
+        agent: AgentConfig {
+            timeout_minutes: 0,
+            ..AgentConfig::default()
+        },
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let ports = Ports {
+        agents: Arc::new(InMemoryAgentRunner::missing(
+            "the agent's command `claude` was not found; install it, or set `command` under \
+             [agent] in the config",
+        )),
+        pull_requests: Arc::new(FakePullRequestRepository::unreachable(
+            "`gh` is not logged in to GitHub; run `gh auth login`",
+        )),
+        programs: Arc::new(FakeProgramFinder::without(&["git", "cargo"])),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        reinitialised(
+            &dir,
+            vec![
+                "`git` was not found in the factory server's PATH; install it".to_string(),
+                "the agent's command `claude` was not found; install it, or set `command` under \
+                 [agent] in the config"
+                    .to_string(),
+                "`gh` is not logged in to GitHub; run `gh auth login`".to_string(),
+                "`timeout_minutes` under [agent] must be at least 1".to_string(),
+                "`cargo`, run by the build command, was not found in the factory server's PATH \
+                 (/usr/bin:/bin)"
+                    .to_string(),
+                "playbook 'go-audit' not found; create go-audit.md in the playbooks directory \
+                 (~/.factory/playbooks, or $FACTORY_HOME/playbooks)"
+                    .to_string(),
+            ]
+        )
+    );
+}
+
+#[test]
+fn it_should_report_a_zero_timeout_of_each_agent_table_on_init_in_order() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+            timeout_minutes: Some(0),
+            ..PhaseAgentConfig::default()
+        }),
+        agent: AgentConfig {
+            timeout_minutes: 0,
+            ..AgentConfig::default()
+        },
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let ports = Ports {
+        pull_requests: Arc::new(FakePullRequestRepository::unreachable(
+            "`gh` is not logged in to GitHub; run `gh auth login`",
+        )),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        reinitialised(
+            &dir,
+            vec![
+                "`gh` is not logged in to GitHub; run `gh auth login`".to_string(),
+                "`timeout_minutes` under [agent] must be at least 1".to_string(),
+                "`timeout_minutes` under [building.agent] must be at least 1".to_string(),
+            ]
+        )
+    );
+}
+
+#[test]
+fn it_should_report_each_mcp_server_claude_code_does_not_define_on_init() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+            mcp_servers: Some(vec!["playwright".to_string(), "nope".to_string()]),
+            ..PhaseAgentConfig::default()
+        }),
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let ports = Ports {
+        mcp_servers: Arc::new(FakeMcpServerRepository::with(vec![McpServer {
+            name: "playwright".to_string(),
+            definition: serde_json::json!({"command": "npx"}),
+        }])),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        reinitialised(
+            &dir,
+            vec![
+                "MCP server `nope` in `mcp_servers` under [building.agent] is not in Claude \
+                 Code's MCP config; add it with `claude mcp add`, or remove it"
+                    .to_string()
+            ]
+        )
+    );
+}
+
+#[test]
+fn it_should_report_an_unreadable_mcp_config_once_on_init() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+            mcp_servers: Some(vec!["docs".to_string()]),
+            ..PhaseAgentConfig::default()
+        }),
+        publishing: PhaseConfig::with_playbook("pr-with-evidence").with_agent(PhaseAgentConfig {
+            mcp_servers: Some(vec!["playwright".to_string()]),
+            ..PhaseAgentConfig::default()
+        }),
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let ports = Ports {
+        mcp_servers: Arc::new(FakeMcpServerRepository::unreadable(
+            "/home/me/.claude.json is not JSON",
+        )),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        reinitialised(
+            &dir,
+            vec![
+                "could not read Claude Code's MCP config: /home/me/.claude.json is not JSON"
+                    .to_string()
+            ]
+        )
+    );
+}
+
+#[test]
+fn it_should_not_read_the_mcp_config_on_init_if_no_table_names_a_server() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+            mcp_servers: Some(vec![]),
+            ..PhaseAgentConfig::default()
+        }),
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let ports = Ports {
+        mcp_servers: Arc::new(FakeMcpServerRepository::unreadable(
+            "/home/me/.claude.json is not JSON",
+        )),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).execute(&here(&dir), Command::Init);
+
+    assert_eq!(response, reinitialised(&dir, vec![]));
+}
+
+#[test]
+fn it_should_report_a_missing_set_playbook_on_init_with_its_expected_file() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::with_playbook("typescript/build"),
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+
+    let response = api(&dir).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        reinitialised(
+            &dir,
+            vec![
+                "playbook 'typescript/build' not found; create typescript/build.md in the \
+                 playbooks directory (~/.factory/playbooks, or $FACTORY_HOME/playbooks)"
+                    .to_string()
+            ]
+        )
+    );
+}
+
+#[test]
+fn it_should_report_an_invalid_playbook_name_on_init_with_the_rule() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        verification: PhaseConfig::with_playbook("a/b/c"),
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+
+    let response = api(&dir).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        reinitialised(
+            &dir,
+            vec![
+                "playbook name must be <name> or <set>/<name>, each part kebab-case, starting \
+                 with a letter and at most 50 characters: 'a/b/c'"
+                    .to_string()
+            ]
+        )
+    );
+}
+
+#[test]
+fn it_should_report_on_init_the_check_that_needs_a_missing_program() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        planning: PhaseConfig::with_playbook("openspec-plan")
+            .with_check("plan validates", "openspec validate {task} --strict"),
+        ..declared()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let ports = Ports {
+        programs: Arc::new(FakeProgramFinder::without(&["openspec"])),
+        ..ports(&dir)
+    };
+
+    let response = api_over(&dir, ports).execute(&here(&dir), Command::Init);
+
+    assert_eq!(
+        response,
+        reinitialised(
+            &dir,
+            vec![
+                "`openspec`, run by the planning check 'plan validates', was not found in the \
+                 factory server's PATH (/usr/bin:/bin)"
+                    .to_string()
+            ]
+        )
     );
 }
 
@@ -4432,6 +4729,1160 @@ fn it_should_log_nothing_when_the_task_is_already_running() {
 }
 
 #[test]
+fn it_should_run_every_phase_until_the_pull_request_is_open() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+    ]));
+    let reviews = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        PullRequestReview {
+            checks: ChecksState::Pending,
+            ..some_review()
+        },
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..watching(&dir, reviews.clone())
+        },
+    );
+    let built = passed(
+        in_worktree(Phase::Building),
+        Phase::Building,
+        Phase::Verification,
+    );
+    let verified = passed(built.clone(), Phase::Verification, Phase::Publishing);
+    let published = Task {
+        pull_request_url: Some(PULL_REQUEST.to_string()),
+        ..passed(verified.clone(), Phase::Publishing, Phase::Review)
+    };
+    let watched = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        pull_request_status: Some(PullRequestStatus::of(&PullRequestReview {
+            checks: ChecksState::Pending,
+            ..some_review()
+        })),
+        ..published.clone().with_route(never_merges_alone(), now())
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![
+                phase_run(&dir, Phase::Building, AgentExit::Completed, &built),
+                phase_run(&dir, Phase::Verification, AgentExit::Completed, &verified),
+                phase_run(&dir, Phase::Publishing, AgentExit::Completed, &published),
+            ],
+            task: watched.clone(),
+        })
+    );
+    assert_eq!(
+        (tasks.list().unwrap(), reviews.labels()),
+        (
+            vec![watched],
+            vec![(some_review().pull_request, RouteKind::Human)]
+        )
+    );
+    assert_eq!(
+        started(&agents),
+        vec![
+            session(&dir, Phase::Building),
+            session(&dir, Phase::Verification),
+            session(&dir, Phase::Publishing),
+        ]
+    );
+}
+
+#[test]
+fn it_should_watch_a_task_in_review_and_run_its_revise_agent() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let reviewing = Task {
+        pull_request_url: Some(PULL_REQUEST.to_string()),
+        route: Some(auto_route()),
+        ..in_worktree(Phase::Review)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&reviewing));
+    let reviews = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        PullRequestReview {
+            comments: vec![alices_comment("r12")],
+            ..some_review()
+        },
+    ));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![revises(
+        &dir,
+        tasks.clone(),
+        reviews.clone(),
+    )]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..watching(&dir, reviews)
+        },
+    );
+
+    let response = run(&api, &dir).map(|run| {
+        let phases: Vec<(Phase, Option<AgentExit>)> = run
+            .phases
+            .iter()
+            .map(|phase| (phase.phase, phase.exit))
+            .collect();
+        (phases, run.task.phase, events_since(&reviewing, &run.task))
+    });
+
+    assert_eq!(
+        response,
+        Ok((
+            vec![(Phase::Revise, Some(AgentExit::Completed))],
+            Phase::Closed,
+            [
+                "revise",
+                "agent started",
+                "reported done",
+                "done",
+                "merged outside"
+            ]
+            .map(String::from)
+            .to_vec(),
+        ))
+    );
+    assert_eq!(
+        (tasks.list().unwrap()[0].phase, started(&agents)),
+        (Phase::Closed, vec![session(&dir, Phase::Revise)])
+    );
+}
+
+#[test]
+fn it_should_stop_a_run_where_a_human_judges_the_plan() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![reports_as_told(
+        tasks.clone(),
+        Outcome::Done,
+        None,
+    )]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents,
+            ..at_work(&dir)
+        },
+    );
+    let planned = passed(
+        in_worktree(Phase::Planning),
+        Phase::Planning,
+        Phase::ReadyToBuild,
+    );
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![phase_run(
+                &dir,
+                Phase::Planning,
+                AgentExit::Completed,
+                &planned
+            )],
+            task: planned.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![planned]);
+}
+
+#[test]
+fn it_should_block_a_task_whose_worktree_is_missing_instead_of_starting_its_agent() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]).without_worktree());
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+    let blocked = Task {
+        blocked: Some("the task's worktree is missing".to_string()),
+        ..after(
+            in_worktree(Phase::Planning),
+            "worktree missing",
+            Phase::Planning,
+            Phase::Planning,
+            None,
+        )
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![PhaseRun {
+                phase: Phase::Planning,
+                exit: None,
+                log: None,
+                task: blocked.clone(),
+            }],
+            task: blocked.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![blocked]);
+    assert_eq!(started(&agents), vec![]);
+}
+
+#[test]
+fn it_should_not_block_a_task_cancelled_between_two_phases_whose_worktree_went_with_it() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let agents = Arc::new(CancelledOnceASessionRan {
+        agents: InMemoryAgentRunner::with(vec![reports_as_told(
+            tasks.clone(),
+            Outcome::Done,
+            None,
+        )]),
+        tasks: tasks.clone(),
+    });
+    let api = api_over(
+        &dir,
+        Ports {
+            agents,
+            ..at_work(&dir)
+        },
+    );
+    let built = passed(
+        in_worktree(Phase::Building),
+        Phase::Building,
+        Phase::Verification,
+    );
+    let cancelled = built.clone().cancel(now()).unwrap();
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![phase_run(
+                &dir,
+                Phase::Building,
+                AgentExit::Completed,
+                &built
+            )],
+            task: built.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![cancelled]);
+}
+
+#[test]
+fn it_should_stop_a_run_if_the_agent_needs_a_human() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![reports_as_told(
+        tasks.clone(),
+        Outcome::NeedsHuman,
+        Some("2 question(s)"),
+    )]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+    let waiting = Task {
+        blocked: Some("2 question(s)".to_string()),
+        ..detailed(
+            after(
+                agent_started(in_worktree(Phase::Planning), Phase::Planning),
+                "needs-human",
+                Phase::Planning,
+                Phase::Planning,
+                Some("2 question(s)"),
+            ),
+            HistoryDetails::Waiting {
+                on: WaitingOn::Other,
+            },
+        )
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![phase_run(
+                &dir,
+                Phase::Planning,
+                AgentExit::Completed,
+                &waiting
+            )],
+            task: waiting.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![waiting]);
+    assert_eq!(started(&agents), vec![session(&dir, Phase::Planning)]);
+}
+
+#[test]
+fn it_should_run_the_phase_again_if_its_gate_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+    let ports = Ports {
+        checks: Arc::new(FakeCheckRunner::failing(&["ci green"])),
+        ..at_work(&dir)
+    };
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        advances_by_hand(&dir, tasks.clone(), ports.clone()),
+    ]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports
+        },
+    );
+    let failed_once = Task {
+        failed_gates: 1,
+        ..gate_failed(in_worktree(Phase::Publishing), Phase::Publishing)
+    };
+    let failed_twice = Task {
+        failed_gates: 2,
+        blocked: Some("round cap reached in publishing; gate failed: ci green".to_string()),
+        ..gate_failed(failed_once.clone(), Phase::Publishing)
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![
+                phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_once),
+                phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_twice),
+            ],
+            task: failed_twice.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![failed_twice]);
+}
+
+#[test]
+fn it_should_count_a_gate_the_agent_tried_by_hand_as_its_round() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+    let ports = Ports {
+        checks: Arc::new(FakeCheckRunner::failing(&["ci green"])),
+        ..at_work(&dir)
+    };
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        advances_by_hand(&dir, tasks.clone(), ports.clone()),
+        advances_by_hand(&dir, tasks.clone(), ports.clone()),
+    ]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports
+        },
+    );
+    let failed_once = Task {
+        failed_gates: 1,
+        ..gate_failed(in_worktree(Phase::Publishing), Phase::Publishing)
+    };
+    let failed_twice = Task {
+        failed_gates: 2,
+        blocked: Some("round cap reached in publishing; gate failed: ci green".to_string()),
+        ..gate_failed(failed_once.clone(), Phase::Publishing)
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![
+                phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_once),
+                phase_run(&dir, Phase::Publishing, AgentExit::Completed, &failed_twice),
+            ],
+            task: failed_twice.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![failed_twice]);
+}
+
+#[test]
+fn it_should_count_a_round_if_the_agent_reports_nothing() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        ends(AgentExit::TimedOut),
+        ends(AgentExit::Failed(Some(1))),
+    ]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents,
+            ..at_work(&dir)
+        },
+    );
+    let first = session_log(&dir, Phase::Publishing);
+    // Both sessions start in the same second: the second's log gets a name of its own.
+    let second = dir
+        .paths()
+        .agent_logs_dir(&slug())
+        .join("20260101T000000Z-publishing-2.jsonl");
+    let timed_out = format!(
+        "the agent ran out of time and was stopped without reporting an outcome; its log is {}",
+        first.display()
+    );
+    let failed = format!(
+        "the agent exited with status 1 without reporting an outcome; its log is {}",
+        second.display()
+    );
+    let stalled_once = Task {
+        failed_gates: 1,
+        ..detailed(
+            after(
+                agent_started(in_worktree(Phase::Publishing), Phase::Publishing),
+                "agent stalled",
+                Phase::Publishing,
+                Phase::Publishing,
+                Some(&timed_out),
+            ),
+            HistoryDetails::AgentStalled {
+                exit: StallExit::TimedOut,
+            },
+        )
+    };
+    let stalled_twice = Task {
+        failed_gates: 2,
+        blocked: Some(format!("round cap reached in publishing; {failed}")),
+        ..detailed(
+            after(
+                agent_started(stalled_once.clone(), Phase::Publishing),
+                "agent stalled",
+                Phase::Publishing,
+                Phase::Publishing,
+                Some(&failed),
+            ),
+            HistoryDetails::AgentStalled {
+                exit: StallExit::Failed,
+            },
+        )
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![
+                phase_run(&dir, Phase::Publishing, AgentExit::TimedOut, &stalled_once),
+                PhaseRun {
+                    log: Some(second),
+                    ..phase_run(
+                        &dir,
+                        Phase::Publishing,
+                        AgentExit::Failed(Some(1)),
+                        &stalled_twice,
+                    )
+                },
+            ],
+            task: stalled_twice.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![stalled_twice]);
+}
+
+#[test]
+fn it_should_leave_the_task_as_it_was_if_the_agent_hit_the_usage_limit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let twice_failed = Task {
+        failed_gates: 2,
+        ..in_worktree(Phase::Planning)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&twice_failed));
+    let limited = AgentExit::UsageLimited(Some(resets_at()));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(limited)]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+    let unchanged = agent_started(twice_failed, Phase::Planning);
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![phase_run(&dir, Phase::Planning, limited, &unchanged)],
+            task: unchanged.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![unchanged]);
+    assert_eq!(started(&agents), vec![session(&dir, Phase::Planning)]);
+}
+
+#[test]
+fn it_should_log_that_the_agent_hit_the_usage_limit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    task_repository(&dir, &[in_worktree(Phase::Planning)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(
+        AgentExit::UsageLimited(Some(resets_at())),
+    )]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents,
+            ..at_work(&dir)
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    assert_eq!(
+        task_log_repository(&dir).list(&slug()).unwrap(),
+        vec![TaskLogEntry {
+            at: now(),
+            phase: Phase::Planning,
+            event: TaskLogEvent::SessionEnded {
+                log: "20260101T000000Z-planning.jsonl".to_string(),
+                ended: "the agent hit the Claude usage limit, which resets at \
+                        2026-12-04T19:30:00Z"
+                    .to_string(),
+                seconds: 0,
+            },
+        }]
+    );
+}
+
+#[test]
+fn it_should_end_the_run_if_the_agent_hit_the_usage_limit_after_reporting() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let reports_then_hits_the_limit: AgentScript = {
+        let tasks = tasks.clone();
+        Box::new(move |session| {
+            outcome_reporter(&tasks, clock())
+                .report(&session.slug, Outcome::Done, None, None)
+                .unwrap();
+            AgentExit::UsageLimited(None)
+        })
+    };
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![reports_then_hits_the_limit]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+    let built = passed(
+        in_worktree(Phase::Building),
+        Phase::Building,
+        Phase::Verification,
+    );
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![phase_run(
+                &dir,
+                Phase::Building,
+                AgentExit::UsageLimited(None),
+                &built
+            )],
+            task: built.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![built]);
+    assert_eq!(started(&agents), vec![session(&dir, Phase::Building)]);
+}
+
+#[test]
+fn it_should_drop_the_comment_of_an_earlier_resume_if_the_agent_stalls_past_the_cap() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let stalled_once = Task {
+        failed_gates: 1,
+        comment: Some("keep it small".to_string()),
+        ..in_worktree(Phase::Publishing)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&stalled_once));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![ends(AgentExit::Failed(
+        Some(1),
+    ))]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents,
+            ..at_work(&dir)
+        },
+    );
+    let log = session_log(&dir, Phase::Publishing).display().to_string();
+    let failed =
+        format!("the agent exited with status 1 without reporting an outcome; its log is {log}");
+    let stalled_twice = Task {
+        failed_gates: 2,
+        comment: None,
+        blocked: Some(format!("round cap reached in publishing; {failed}")),
+        ..detailed(
+            after(
+                agent_started(stalled_once, Phase::Publishing),
+                "agent stalled",
+                Phase::Publishing,
+                Phase::Publishing,
+                Some(&failed),
+            ),
+            HistoryDetails::AgentStalled {
+                exit: StallExit::Failed,
+            },
+        )
+    };
+
+    run(&api, &dir).unwrap();
+
+    assert_eq!(tasks.list().unwrap(), vec![stalled_twice]);
+}
+
+#[test]
+fn it_should_refuse_to_run_when_an_earlier_phase_has_no_playbook() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            planning: PhaseConfig::default(),
+            ..ci_checked()
+        },
+    );
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::ProjectNotReady,
+            "project 'repository' is not ready: no playbook declared for planning; set \
+             `playbook` under [planning] in the config"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Publishing)]);
+    assert_eq!(started(&agents), vec![]);
+}
+
+#[test]
+fn it_should_check_the_project_is_ready_before_a_revise_agent_a_watch_asked_for() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            planning: PhaseConfig::default(),
+            ..ci_checked()
+        },
+    );
+    playbooks_for_every_phase(&dir);
+    task_repository(
+        &dir,
+        &[Task {
+            pull_request_url: Some(PULL_REQUEST.to_string()),
+            route: Some(auto_route()),
+            ..in_worktree(Phase::Review)
+        }],
+    );
+    let reviews = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        PullRequestReview {
+            comments: vec![alices_comment("r12")],
+            ..some_review()
+        },
+    ));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..watching(&dir, reviews)
+        },
+    );
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::ProjectNotReady,
+            "project 'repository' is not ready: no playbook declared for planning; set \
+             `playbook` under [planning] in the config"
+        ))
+    );
+    assert_eq!(started(&agents), vec![]);
+}
+
+#[test]
+fn it_should_run_a_phase_with_set_playbooks() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            planning: PhaseConfig::with_playbook("typescript/plan"),
+            building: PhaseConfig::with_playbook("typescript/build"),
+            verification: PhaseConfig::with_playbook("typescript/audit"),
+            publishing: PhaseConfig::with_playbook("typescript/publish"),
+            ..ci_checked()
+        },
+    );
+    playbook_repository(
+        &dir,
+        &[
+            playbook(&dir, "typescript/plan", Phase::Planning),
+            playbook(&dir, "typescript/build", Phase::Building),
+            playbook(&dir, "typescript/audit", Phase::Verification),
+            playbook(&dir, "typescript/publish", Phase::Publishing),
+            playbook(&dir, "pr-revise", Phase::Revise),
+        ],
+    );
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![reports_as_told(
+        tasks.clone(),
+        Outcome::NeedsHuman,
+        Some("1 question(s)"),
+    )]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+    let waiting = Task {
+        blocked: Some("1 question(s)".to_string()),
+        ..detailed(
+            after(
+                agent_started(in_worktree(Phase::Building), Phase::Building),
+                "needs-human",
+                Phase::Building,
+                Phase::Building,
+                Some("1 question(s)"),
+            ),
+            HistoryDetails::Waiting {
+                on: WaitingOn::Other,
+            },
+        )
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![phase_run(
+                &dir,
+                Phase::Building,
+                AgentExit::Completed,
+                &waiting
+            )],
+            task: waiting.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![waiting]);
+    assert_eq!(started(&agents), vec![session(&dir, Phase::Building)]);
+}
+
+#[test]
+fn it_should_log_a_session_to_its_own_file_when_one_started_in_the_same_second() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Planning)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![reports_as_told(
+        tasks,
+        Outcome::NeedsHuman,
+        Some("2 question(s)"),
+    )]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+    std::fs::create_dir_all(dir.paths().agent_logs_dir(&slug())).unwrap();
+    std::fs::write(session_log(&dir, Phase::Planning), "an earlier session\n").unwrap();
+
+    let response = run(&api, &dir).map(|run| run.phases[0].log.clone());
+
+    let second = dir
+        .paths()
+        .agent_logs_dir(&slug())
+        .join("20260101T000000Z-planning-2.jsonl");
+    let (phase, worktree, task_dir, tools, timeout, _) = session(&dir, Phase::Planning);
+    assert_eq!(response, Ok(Some(second.clone())));
+    assert_eq!(
+        started(&agents),
+        vec![(phase, worktree, task_dir, tools, timeout, second)]
+    );
+}
+
+#[test]
+fn it_should_act_on_a_report_nobody_acted_on_without_starting_an_agent() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let reported = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..reported_in(Phase::Publishing, Outcome::Done, None)
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&reported));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+    let published = Task {
+        phase: Phase::Review,
+        reported: None,
+        pull_request_url: Some(PULL_REQUEST.to_string()),
+        ..after(reported, "done", Phase::Publishing, Phase::Review, None)
+    };
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![PhaseRun {
+                phase: Phase::Publishing,
+                exit: None,
+                log: None,
+                task: published.clone(),
+            }],
+            task: published.clone(),
+        })
+    );
+    assert_eq!(tasks.list().unwrap(), vec![published]);
+    assert_eq!(started(&agents), vec![]);
+}
+
+#[test]
+fn it_should_run_nothing_if_the_next_move_is_not_an_agents() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::ReadyToBuild)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Ok(TaskRun {
+            phases: vec![],
+            task: in_worktree(Phase::ReadyToBuild),
+        })
+    );
+    assert_eq!(
+        tasks.list().unwrap(),
+        vec![in_worktree(Phase::ReadyToBuild)]
+    );
+    assert_eq!(started(&agents), vec![]);
+}
+
+#[test]
+fn it_should_fail_to_run_a_missing_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    task_repository(&dir, &[]);
+
+    let response = run(&api(&dir), &dir);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::NotFound,
+            "task 'add-due-dates' not found"
+        ))
+    );
+}
+
+#[test]
+fn it_should_start_every_agent_with_the_shared_settings_without_phase_tables() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        agent: AgentConfig {
+            model: Some("opus".to_string()),
+            ..AgentConfig::default()
+        },
+        ..ci_checked()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+    ]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let shared = settings(Some("opus"), None, 60, config.allowed_tools(), None);
+    assert_eq!(
+        settings_of(&agents),
+        vec![
+            (Phase::Building, shared.clone()),
+            (Phase::Verification, shared.clone()),
+            (Phase::Publishing, shared),
+        ]
+    );
+}
+
+#[test]
+fn it_should_start_each_phases_agent_with_its_own_settings() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::with_playbook("rust-build").with_agent(PhaseAgentConfig {
+            model: Some("sonnet".to_string()),
+            effort: Some("medium".to_string()),
+            timeout_minutes: Some(90),
+            mcp_servers: Some(vec![]),
+            ..PhaseAgentConfig::default()
+        }),
+        agent: AgentConfig {
+            model: Some("opus".to_string()),
+            ..AgentConfig::default()
+        },
+        ..ci_checked()
+    };
+    config_repository(&dir, &config);
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+    ]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    let shared = settings(Some("opus"), None, 60, config.allowed_tools(), None);
+    assert_eq!(
+        settings_of(&agents),
+        vec![
+            (
+                Phase::Building,
+                settings(
+                    Some("sonnet"),
+                    Some("medium"),
+                    90,
+                    config.allowed_tools(),
+                    Some(vec![])
+                )
+            ),
+            (Phase::Verification, shared.clone()),
+            (Phase::Publishing, shared),
+        ]
+    );
+}
+
+#[test]
+fn it_should_give_a_session_its_mcp_servers_in_the_order_written() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            publishing: ci_checked().publishing.with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["b".to_string(), "a".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..ci_checked()
+        },
+    );
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![reports_as_told(
+        tasks,
+        Outcome::Done,
+        None,
+    )]));
+    let (a, b) = (mcp_server("a"), mcp_server("b"));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            mcp_servers: Arc::new(FakeMcpServerRepository::with(vec![a.clone(), b.clone()])),
+            ..at_work(&dir)
+        },
+    );
+
+    run(&api, &dir).unwrap();
+
+    assert_eq!(
+        agents
+            .sessions()
+            .into_iter()
+            .map(|session| (session.phase, session.mcp_servers))
+            .collect::<Vec<_>>(),
+        vec![(Phase::Publishing, Some(vec![b, a]))]
+    );
+}
+
+#[test]
+fn it_should_fail_to_start_a_session_whose_mcp_server_is_gone_naming_its_table() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            publishing: ci_checked().publishing.with_agent(PhaseAgentConfig {
+                mcp_servers: Some(vec!["gone".to_string()]),
+                ..PhaseAgentConfig::default()
+            }),
+            ..ci_checked()
+        },
+    );
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Publishing)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            mcp_servers: Arc::new(GoneOnceSeen {
+                server: mcp_server("gone"),
+                seen: std::sync::atomic::AtomicBool::new(false),
+            }),
+            ..at_work(&dir)
+        },
+    );
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::Internal,
+            "MCP server `gone` in `mcp_servers` under [publishing.agent] is not in Claude \
+             Code's MCP config; add it with `claude mcp add`, or remove it"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Publishing)]);
+    assert_eq!(started(&agents), vec![]);
+}
+
+#[test]
+fn it_should_refuse_to_run_with_a_zero_timeout_in_a_phases_agent_table() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            verification: ci_checked().verification.with_agent(PhaseAgentConfig {
+                timeout_minutes: Some(0),
+                ..PhaseAgentConfig::default()
+            }),
+            ..ci_checked()
+        },
+    );
+    playbooks_for_every_phase(&dir);
+    let tasks = task_repository(&dir, &[in_worktree(Phase::Building)]);
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+
+    let response = run(&api, &dir);
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::ProjectNotReady,
+            "project 'repository' is not ready: `timeout_minutes` under \
+             [verification.agent] must be at least 1"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![in_worktree(Phase::Building)]);
+    assert_eq!(started(&agents), vec![]);
+}
+
+#[test]
 fn it_should_record_a_sessions_cost_and_time_on_its_task() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
@@ -6683,6 +8134,1935 @@ fn it_should_fail_to_read_an_attachment_the_task_does_not_list() {
     );
 }
 
+#[test]
+fn it_should_record_the_pull_request_status_a_watch_reads() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let waiting = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        pull_request_status: None,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Pending,
+            decisions: vec![approval("alice", false, REVIEW_HEAD)],
+            check_runs: vec![
+                ci_check("lint", CheckResult::Passed),
+                ci_check("test", CheckResult::Pending),
+            ],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        pull_request_status: Some(PullRequestStatus {
+            state: PullRequestState::Open,
+            review: ReviewState::Approved,
+            up_to_date: true,
+            checks: vec![
+                ci_check("lint", CheckResult::Passed),
+                ci_check("test", CheckResult::Pending),
+            ],
+        }),
+        ..waiting
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_record_changes_requested_if_a_reviewer_s_latest_decision_requests_them() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let waiting = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        pull_request_status: None,
+        ..human_reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&waiting));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            decisions: vec![
+                decision("alice", false, ReviewDecisionKind::Approved, REVIEW_HEAD, 1),
+                decision(
+                    "bob",
+                    false,
+                    ReviewDecisionKind::ChangesRequested,
+                    REVIEW_HEAD,
+                    2,
+                ),
+            ],
+            ..human_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        pull_request_status: Some(PullRequestStatus {
+            review: ReviewState::ChangesRequested,
+            ..open_status()
+        }),
+        ..waiting
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_record_the_pull_request_status_of_a_watch_that_changes_nothing_else() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let pending = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        pull_request_status: Some(PullRequestStatus {
+            checks: vec![ci_check("test", CheckResult::Pending)],
+            ..open_status()
+        }),
+        ..human_reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&pending));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            check_runs: vec![ci_check("test", CheckResult::Passed)],
+            ..human_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        pull_request_status: Some(PullRequestStatus {
+            checks: vec![ci_check("test", CheckResult::Passed)],
+            ..open_status()
+        }),
+        ..pending
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_leave_a_task_unchanged_while_ci_runs() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Pending,
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        ..reviewing()
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.labels()),
+        (vec![expected], vec![])
+    );
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_for_a_comment_waiting_for_an_outcome() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("r12", "alice")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(reviewing(), "comments", vec![ReviseReason::Comments]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), stored_comments(&dir)),
+        (vec![expected], vec![observed("r12", "alice").handed_to(1)])
+    );
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_for_changes_requested() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let summary = ReviewComment {
+        body: "split this up".to_string(),
+        ..observed("v31", "alice")
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![summary.clone()],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(reviewing(), "comments", vec![ReviseReason::Comments]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), stored_comments(&dir)),
+        (vec![expected], vec![summary.handed_to(1)])
+    );
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_for_conflicts() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            mergeability: Mergeability::Conflicting,
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(reviewing(), "rebase", vec![ReviseReason::Rebase]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_for_red_ci() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Failed(vec!["test".to_string()]),
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(reviewing(), "ci", vec![ReviseReason::Ci]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_once_for_several_reasons() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            mergeability: Mergeability::Conflicting,
+            checks: ChecksState::Failed(vec!["lint".to_string()]),
+            comments: vec![observed("r12", "alice"), observed("c7", "bob")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(
+        reviewing(),
+        "rebase, ci, comments",
+        vec![
+            ReviseReason::Rebase,
+            ReviseReason::Ci,
+            ReviseReason::Comments,
+        ],
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), stored_comments(&dir)),
+        (
+            vec![expected],
+            vec![
+                observed("r12", "alice").handed_to(1),
+                observed("c7", "bob").handed_to(1)
+            ]
+        )
+    );
+}
+
+#[test]
+fn it_should_rebase_and_push_a_task_that_is_only_behind() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        behind_pr().into(),
+    ));
+    let worktrees = clean_worktree();
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = after(
+        read_as(reviewing(), behind_pr()),
+        "rebased",
+        Phase::Review,
+        Phase::Review,
+        Some("onto main"),
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            worktrees.rebased(),
+            worktrees.pushed()
+        ),
+        (vec![expected], vec![slug()], vec![slug()])
+    );
+}
+
+#[test]
+fn it_should_send_a_task_to_revise_if_its_rebase_stops() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        behind_pr().into(),
+    ));
+    let worktrees = Arc::new(
+        InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
+            .failing_rebase("CONFLICT (content): src/todo.rs"),
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = revised(
+        read_as(reviewing(), behind_pr()),
+        "rebase",
+        vec![ReviseReason::Rebase],
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), worktrees.pushed()),
+        (vec![expected], vec![])
+    );
+}
+
+#[test]
+fn it_should_fail_the_watch_if_the_base_of_a_behind_task_cannot_be_fetched() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        behind_pr().into(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: Arc::new(
+                InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
+                    .failing_fetch("`git fetch origin main` failed: Could not resolve host"),
+            ),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::Internal,
+            "`git fetch origin main` failed: Could not resolve host"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![reviewing()]);
+}
+
+#[test]
+fn it_should_not_wait_on_a_comment_with_an_outcome_or_a_factory_reply() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let comments = FileCommentRepository::new(dir.paths());
+    let reply = ReviewComment {
+        from_factory: true,
+        ..observed("r14", "sergi")
+    };
+    comments.insert(&slug(), &answered("r12")).unwrap();
+    comments.insert(&slug(), &reply).unwrap();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("r12", "alice"), observed("r14", "sergi")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = merged(reviewing(), "route auto", "squash");
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), stored_comments(&dir)),
+        (vec![expected], vec![answered("r12"), reply])
+    );
+}
+
+#[test]
+fn it_should_wait_on_a_new_comment_in_an_answered_thread() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &answered("r12"))
+        .unwrap();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("r12", "alice"), observed("r13", "alice")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(reviewing(), "comments", vec![ReviseReason::Comments]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), stored_comments(&dir)),
+        (
+            vec![expected],
+            vec![answered("r12"), observed("r13", "alice").handed_to(1)]
+        )
+    );
+}
+
+#[test]
+fn it_should_decide_the_route_when_it_first_sees_the_task() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let unrouted = Task {
+        route: None,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&unrouted));
+    let review: PullRequestReview = ReviewPr {
+        checks: ChecksState::Pending,
+        labels: vec![],
+        ..auto_review()
+    }
+    .into();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        review.clone(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        route: Some(decided_auto()),
+        ..after(
+            unrouted,
+            "route auto",
+            Phase::Review,
+            Phase::Review,
+            Some(""),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.labels()),
+        (vec![expected], vec![(review.pull_request, RouteKind::Auto)])
+    );
+}
+
+#[test]
+fn it_should_decide_human_for_touched_human_paths_and_failing_human_checks() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            review: ReviewConfig {
+                human_paths: vec![HumanPath::new("migrations/**").unwrap()],
+                human_checks: [("coverage".to_string(), "cargo llvm-cov".to_string())]
+                    .into_iter()
+                    .collect(),
+                ..solo().review
+            },
+            ..solo()
+        },
+    );
+    let unrouted = Task {
+        route: None,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&unrouted));
+    let review: PullRequestReview = ReviewPr {
+        checks: ChecksState::Pending,
+        files: vec!["migrations/0003_due.sql".to_string()],
+        ..auto_review()
+    }
+    .into();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        review.clone(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            checks: Arc::new(FakeCheckRunner::failing(&["coverage"])),
+            ..watching(&dir, pull_requests.clone())
+        },
+    );
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![
+                RouteReason::HumanPath {
+                    file: "migrations/0003_due.sql".to_string(),
+                    glob: "migrations/**".to_string(),
+                },
+                RouteReason::HumanCheckFailed {
+                    check: "coverage".to_string(),
+                },
+            ],
+            set_by_person: false,
+            basis: basis(),
+        }),
+        ..after(
+            unrouted,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("touches migrations/0003_due.sql (migrations/**); human check 'coverage' failed"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.labels()),
+        (
+            vec![expected],
+            vec![(review.pull_request, RouteKind::Human)]
+        )
+    );
+}
+
+#[test]
+fn it_should_decide_human_for_a_task_stored_as_published_without_complexity() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let legacy = Task {
+        route: None,
+        reported_risks: vec![],
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&legacy));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Pending,
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::NoComplexity],
+            set_by_person: false,
+            basis: RouteBasis {
+                reports: 0,
+                ..basis()
+            },
+        }),
+        ..after(
+            legacy,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("no complexity reported"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_merge_a_ready_task_on_an_auto_route() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let review: PullRequestReview = auto_review().into();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        review.clone(),
+    ));
+    let worktrees = clean_worktree();
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let expected = merged(reviewing(), "route auto", "squash");
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            pull_requests.merges(),
+            worktrees.branches()
+        ),
+        (
+            vec![expected],
+            vec![(review.pull_request, MergeMethod::Squash)],
+            vec![]
+        )
+    );
+}
+
+#[test]
+fn it_should_merge_with_the_repository_s_method_if_none_is_set() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            merging: MergingConfig { method: None },
+            ..solo()
+        },
+    );
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let review: PullRequestReview = auto_review().into();
+    let pull_requests = Arc::new(
+        FakePullRequestRepository::with_review(&slug(), review.clone())
+            .allowing(MergeMethod::Merge),
+    );
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = merged(reviewing(), "route auto", "merge");
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.merges()),
+        (
+            vec![expected],
+            vec![(review.pull_request, MergeMethod::Merge)]
+        )
+    );
+}
+
+#[test]
+fn it_should_wait_for_approval_on_a_human_route() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[human_reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        human_review().into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        ..human_reviewing()
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            expected.waits_on(),
+            pull_requests.merges()
+        ),
+        (vec![expected.clone()], WaitingFor::Human, vec![])
+    );
+}
+
+#[test]
+fn it_should_merge_a_human_route_approved_on_github_after_the_last_push() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[human_reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        approved_pr().into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = merged(
+        read_as(human_reviewing(), approved_pr()),
+        "route human, approved by alice",
+        "squash",
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_merge_a_human_route_approved_with_an_approve_comment() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[human_reviewing()]);
+    let approve = ReviewComment {
+        body: "/approve\nlooks good".to_string(),
+        created_at: now() + chrono::Duration::minutes(5),
+        ..observed("c40", "sergi")
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![approve],
+            ..human_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = merged(
+        human_reviewing(),
+        "route human, approved by sergi",
+        "squash",
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_ignore_an_approval_before_the_last_push() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[human_reviewing()]);
+    let outdated = ReviewPr {
+        decisions: vec![approval("alice", false, "a1b2c3")],
+        ..human_review()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        outdated.clone().into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        ..read_as(human_reviewing(), outdated)
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_ignore_an_approval_from_a_bot() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[human_reviewing()]);
+    let by_a_bot = ReviewPr {
+        decisions: vec![approval("ci-bot[bot]", true, REVIEW_HEAD)],
+        ..human_review()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        by_a_bot.clone().into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        ..read_as(human_reviewing(), by_a_bot)
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_block_a_task_in_review_if_the_merge_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let review: PullRequestReview = auto_review().into();
+    let pull_requests = Arc::new(
+        FakePullRequestRepository::with_review(&slug(), review.clone())
+            .failing_merge("Head branch was modified"),
+    );
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = Task {
+        blocked: Some("merge failed: Head branch was modified".to_string()),
+        phase: Phase::Review,
+        ..after(
+            ready(reviewing(), "route auto"),
+            "merge failed",
+            Phase::Merging,
+            Phase::Review,
+            Some("Head branch was modified"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.merges()),
+        (
+            vec![expected],
+            vec![(review.pull_request, MergeMethod::Squash)]
+        )
+    );
+}
+
+#[test]
+fn it_should_postpone_the_merge_if_the_task_is_not_ready_any_more() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let merging = ready(reviewing(), "route auto");
+    let tasks = task_repository(&dir, std::slice::from_ref(&merging));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("c9", "bob")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = Task {
+        phase: Phase::Review,
+        ..after(
+            merging,
+            "merge postponed",
+            Phase::Merging,
+            Phase::Review,
+            Some("comments"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.merges()),
+        (vec![expected], vec![])
+    );
+}
+
+#[test]
+fn it_should_close_a_task_merged_outside_the_factory() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        merged_pr().into(),
+    ));
+    let worktrees = clean_worktree();
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = Task {
+        phase: Phase::Closed,
+        worktree_path: None,
+        ..after(
+            read_as(reviewing(), merged_pr()),
+            "merged outside",
+            Phase::Review,
+            Phase::Closed,
+            None,
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), worktrees.branches()),
+        (vec![expected], vec![])
+    );
+}
+
+#[test]
+fn it_should_close_a_task_whose_pull_request_was_closed_even_if_blocked() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let blocked = Task {
+        blocked: Some("round cap reached in review".to_string()),
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&blocked));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            state: PullRequestState::Closed,
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        phase: Phase::Closed,
+        blocked: None,
+        worktree_path: None,
+        ..after(
+            read_as(
+                blocked,
+                ReviewPr {
+                    state: PullRequestState::Closed,
+                    ..auto_review()
+                },
+            ),
+            "pull request closed",
+            Phase::Review,
+            Phase::Closed,
+            None,
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_block_a_merged_task_whose_worktree_has_uncommitted_files() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        auto_review().into(),
+    ));
+    let worktrees = Arc::new(InMemoryWorktreeRepository::with(
+        Worktree::for_task(&slug(), "main"),
+        1,
+        1,
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = Task {
+        blocked: Some(
+            "the task's worktree has 1 uncommitted file(s) that would be lost; commit or \
+             delete them, then close again"
+                .to_string(),
+        ),
+        ..ready(reviewing(), "route auto")
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), worktrees.branches()),
+        (vec![expected], vec![slug()])
+    );
+}
+
+#[test]
+fn it_should_block_a_task_in_review_at_the_round_cap() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let thrice = Task {
+        revise_rounds: 3,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&thrice));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("c9", "bob")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        blocked: Some("round cap reached in review: 3 revise round(s); comments".to_string()),
+        ..after(
+            thrice,
+            "round cap reached",
+            Phase::Review,
+            Phase::Review,
+            Some("comments"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            stored_comments(&dir),
+            expected.waits_on()
+        ),
+        (
+            vec![expected.clone()],
+            vec![observed("c9", "bob")],
+            WaitingFor::Human
+        )
+    );
+}
+
+#[test]
+fn it_should_start_a_round_again_once_a_capped_task_is_answered() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let capped = Task {
+        revise_rounds: 3,
+        blocked: Some("round cap reached in review: 3 revise round(s); comments".to_string()),
+        ..reviewing()
+    };
+    let answered = capped.answer(None, None, now()).unwrap();
+    let tasks = task_repository(&dir, std::slice::from_ref(&answered));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("c9", "bob")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(answered, "comments", vec![ReviseReason::Comments]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), expected.revise_rounds),
+        (vec![expected.clone()], 1)
+    );
+}
+
+#[test]
+fn it_should_stamp_comments_with_a_round_number_an_answer_does_not_reset() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let capped = Task {
+        revise_rounds: 3,
+        revise_round: 3,
+        blocked: Some("round cap reached in review: 3 revise round(s); comments".to_string()),
+        ..reviewing()
+    };
+    let answered_cap = capped.answer(None, None, now()).unwrap();
+    let tasks = task_repository(&dir, std::slice::from_ref(&answered_cap));
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &answered("r12"))
+        .unwrap();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("r12", "alice"), observed("c20", "bob")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(answered_cap, "comments", vec![ReviseReason::Comments]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            (expected.revise_rounds, expected.revise_round),
+            stored_comments(&dir)
+        ),
+        (
+            vec![expected.clone()],
+            (1, 4),
+            vec![answered("r12"), observed("c20", "bob").handed_to(4)]
+        )
+    );
+}
+
+#[test]
+fn it_should_decide_the_route_again_after_a_finding_outcome_without_a_push() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &answered_with_finding("r15", "F4"))
+        .unwrap();
+    finding_repository(
+        &dir,
+        &[Finding {
+            severity: Severity::Medium,
+            ..finding("F4", FindingStatus::Left)
+        }],
+    );
+    let review: PullRequestReview = auto_review().into();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        review.clone(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::RevisedFinding {
+                finding: FindingId::new("F4").unwrap(),
+                severity: Severity::Medium,
+            }],
+            set_by_person: false,
+            basis: RouteBasis {
+                revised_findings: vec![(FindingId::new("F4").unwrap(), Severity::Medium)],
+                ..basis()
+            },
+        }),
+        ..after(
+            reviewing(),
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("revise finding F4 is medium"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            pull_requests.merges(),
+            pull_requests.labels()
+        ),
+        (
+            vec![expected],
+            vec![],
+            vec![(review.pull_request, RouteKind::Human)]
+        )
+    );
+}
+
+#[test]
+fn it_should_merge_an_auto_route_whose_revise_finding_is_low() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    FileCommentRepository::new(dir.paths())
+        .insert(&slug(), &answered_with_finding("r15", "F4"))
+        .unwrap();
+    finding_repository(
+        &dir,
+        &[Finding {
+            severity: Severity::Low,
+            ..finding("F4", FindingStatus::Left)
+        }],
+    );
+    let review: PullRequestReview = auto_review().into();
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        review.clone(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = merged(reviewing(), "route auto", "squash");
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.merges()),
+        (
+            vec![expected],
+            vec![(review.pull_request, MergeMethod::Squash)]
+        )
+    );
+}
+
+#[test]
+fn it_should_decide_the_route_again_after_a_needs_decision_finding_without_a_push() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    finding_repository(
+        &dir,
+        &[Finding {
+            asked_human: true,
+            ..finding("F5", FindingStatus::Fixed)
+        }],
+    );
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        auto_review().into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::FindingDecided {
+                finding: FindingId::new("F5").unwrap(),
+            }],
+            set_by_person: false,
+            basis: RouteBasis {
+                decided_findings: vec![FindingId::new("F5").unwrap()],
+                ..basis()
+            },
+        }),
+        ..after(
+            reviewing(),
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("finding F5 needed a decision"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.merges()),
+        (vec![expected], vec![])
+    );
+}
+
+#[test]
+fn it_should_not_run_human_checks_again_if_the_basis_is_unchanged() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            review: ReviewConfig {
+                human_checks: [("coverage".to_string(), "cargo llvm-cov".to_string())]
+                    .into_iter()
+                    .collect(),
+                ..solo().review
+            },
+            ..solo()
+        },
+    );
+    let unrouted = Task {
+        route: None,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&unrouted));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Pending,
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let checks = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(
+        &dir,
+        Ports {
+            checks: checks.clone(),
+            ..watching(&dir, pull_requests)
+        },
+    );
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        route: Some(decided_auto()),
+        ..after(
+            unrouted,
+            "route auto",
+            Phase::Review,
+            Phase::Review,
+            Some(""),
+        )
+    };
+
+    let watches: Vec<_> = (0..2)
+        .map(|_| api.execute(&here(&dir), Command::Watch { task: task() }))
+        .collect();
+
+    assert_eq!(
+        watches,
+        vec![replied(expected.clone()), replied(expected.clone())]
+    );
+    assert_eq!((tasks.list().unwrap(), checks.runs()), (vec![expected], 1));
+}
+
+#[test]
+fn it_should_decide_the_route_again_before_merging_a_new_head() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            review: ReviewConfig {
+                human_paths: vec![HumanPath::new("migrations/**").unwrap()],
+                ..solo().review
+            },
+            ..solo()
+        },
+    );
+    let merging = ready(reviewing(), "route auto");
+    let tasks = task_repository(&dir, std::slice::from_ref(&merging));
+    let first: PullRequestReview = auto_review().into();
+    let pushed = PullRequestReview {
+        pull_request: PullRequest {
+            head: "b4d5e6f".to_string(),
+            ..first.pull_request.clone()
+        },
+        files: vec!["migrations/0003_due.sql".to_string()],
+        ..first.clone()
+    };
+    let pull_requests = Arc::new(
+        FakePullRequestRepository::with_review(&slug(), first)
+            .changing_after_the_first_read(&slug(), pushed),
+    );
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+    let rerouted = Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::HumanPath {
+                file: "migrations/0003_due.sql".to_string(),
+                glob: "migrations/**".to_string(),
+            }],
+            set_by_person: false,
+            basis: RouteBasis {
+                head: "b4d5e6f".to_string(),
+                ..basis()
+            },
+        }),
+        ..after(
+            merging,
+            "route human",
+            Phase::Merging,
+            Phase::Merging,
+            Some("touches migrations/0003_due.sql (migrations/**)"),
+        )
+    };
+    let expected = Task {
+        phase: Phase::Review,
+        ..after(
+            rerouted,
+            "merge postponed",
+            Phase::Merging,
+            Phase::Review,
+            Some("waiting for approval"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.merges()),
+        (vec![expected], vec![])
+    );
+}
+
+#[test]
+fn it_should_wait_for_approval_while_a_change_request_on_the_head_stands() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[human_reviewing()]);
+    let requested = ReviewPr {
+        decisions: vec![
+            decision("alice", false, ReviewDecisionKind::Approved, REVIEW_HEAD, 1),
+            decision(
+                "alice",
+                false,
+                ReviewDecisionKind::ChangesRequested,
+                REVIEW_HEAD,
+                2,
+            ),
+        ],
+        ..human_review()
+    };
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        pull_request_status: Some(PullRequestStatus {
+            review: ReviewState::ChangesRequested,
+            ..open_status()
+        }),
+        ..human_reviewing()
+    };
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        requested.into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests.clone()));
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), pull_requests.merges()),
+        (vec![expected], vec![])
+    );
+}
+
+#[test]
+fn it_should_fail_a_watch_if_gh_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(
+        FakePullRequestRepository::with_review(&slug(), auto_review().into())
+            .failing_lookup("gh pr view add-due-dates: HTTP 502: Bad Gateway"),
+    );
+    let api = api_over(&dir, watching(&dir, pull_requests));
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            ErrorCode::Internal,
+            "gh pr view add-due-dates: HTTP 502: Bad Gateway"
+        ))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![reviewing()]);
+}
+
+#[test]
+fn it_should_decide_human_only_for_the_human_checks_that_fail() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            review: ReviewConfig {
+                human_checks: [
+                    ("coverage".to_string(), "cargo llvm-cov".to_string()),
+                    (
+                        "migrations".to_string(),
+                        "scripts/migrations-safe".to_string(),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+                ..solo().review
+            },
+            ..solo()
+        },
+    );
+    let unrouted = Task {
+        route: None,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&unrouted));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Pending,
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            checks: Arc::new(FakeCheckRunner::failing(&["coverage"])),
+            ..watching(&dir, pull_requests)
+        },
+    );
+    let expected = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::HumanCheckFailed {
+                check: "coverage".to_string(),
+            }],
+            set_by_person: false,
+            basis: basis(),
+        }),
+        ..after(
+            unrouted,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("human check 'coverage' failed"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_record_a_human_route_whose_reasons_changed() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            review: ReviewConfig {
+                human_checks: [("coverage".to_string(), "cargo llvm-cov".to_string())]
+                    .into_iter()
+                    .collect(),
+                ..solo().review
+            },
+            ..solo()
+        },
+    );
+    let forced = Route {
+        kind: RouteKind::Human,
+        reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+        set_by_person: true,
+        basis: RouteBasis {
+            head: "an-older-head".to_string(),
+            reports: 1,
+            ..RouteBasis::default()
+        },
+    };
+    let human = Task {
+        route: Some(forced.clone()),
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&human));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Pending,
+            labels: vec!["route:human".to_string()],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            checks: Arc::new(FakeCheckRunner::failing(&["coverage"])),
+            ..watching(&dir, pull_requests)
+        },
+    );
+    let expected = Task {
+        route: Some(Route {
+            reasons: vec![
+                RouteReason::ForcedByPerson { reason: None },
+                RouteReason::HumanCheckFailed {
+                    check: "coverage".to_string(),
+                },
+            ],
+            basis: basis(),
+            ..forced
+        }),
+        waiting_for: Some(ReviewWait::Checks),
+        ..after(
+            human,
+            "route human",
+            Phase::Review,
+            Phase::Review,
+            Some("forced by a person; human check 'coverage' failed"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_keep_a_human_route_human_without_history_when_a_rule_stops_applying() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let checked = Route {
+        kind: RouteKind::Human,
+        reasons: vec![RouteReason::HumanCheckFailed {
+            check: "coverage".to_string(),
+        }],
+        set_by_person: false,
+        basis: RouteBasis {
+            head: "an-older-head".to_string(),
+            reports: 1,
+            ..RouteBasis::default()
+        },
+    };
+    let human = Task {
+        route: Some(checked.clone()),
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&human));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            checks: ChecksState::Pending,
+            labels: vec!["route:human".to_string()],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        route: Some(Route {
+            basis: basis(),
+            ..checked
+        }),
+        waiting_for: Some(ReviewWait::Checks),
+        ..human
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_hand_waiting_comments_to_the_task_s_next_round() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let once = Task {
+        revise_rounds: 1,
+        revise_round: 1,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&once));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("r12", "alice")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(once, "comments", vec![ReviseReason::Comments]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), stored_comments(&dir)),
+        (vec![expected], vec![observed("r12", "alice").handed_to(2)])
+    );
+}
+
+#[test]
+fn it_should_stop_waiting_for_checks_once_a_task_goes_to_revise() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let waiting = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, &[waiting]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("r12", "alice")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = revised(reviewing(), "comments", vec![ReviseReason::Comments]);
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_stop_waiting_for_checks_once_a_task_is_blocked_at_the_round_cap() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let thrice = Task {
+        revise_rounds: 3,
+        ..reviewing()
+    };
+    let waiting = Task {
+        waiting_for: Some(ReviewWait::Checks),
+        ..thrice.clone()
+    };
+    let tasks = task_repository(&dir, &[waiting]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        ReviewPr {
+            comments: vec![observed("c9", "bob")],
+            ..auto_review()
+        }
+        .into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = Task {
+        blocked: Some("round cap reached in review: 3 revise round(s); comments".to_string()),
+        ..after(
+            thrice,
+            "round cap reached",
+            Phase::Review,
+            Phase::Review,
+            Some("comments"),
+        )
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_stop_waiting_for_approval_once_a_human_route_is_approved() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let waiting = Task {
+        waiting_for: Some(ReviewWait::Approval),
+        ..human_reviewing()
+    };
+    let tasks = task_repository(&dir, &[waiting]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        approved_pr().into(),
+    ));
+    let api = api_over(&dir, watching(&dir, pull_requests));
+    let expected = merged(
+        read_as(human_reviewing(), approved_pr()),
+        "route human, approved by alice",
+        "squash",
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_close_a_task_in_merging_as_merged_if_its_pull_request_was_merged_meanwhile() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[ready(reviewing(), "route auto")]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        merged_pr().into(),
+    ));
+    let worktrees = clean_worktree();
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests: pull_requests.clone(),
+            ..ports(&dir)
+        },
+    );
+    let expected = merged(read_as(reviewing(), merged_pr()), "route auto", "squash");
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (
+            tasks.list().unwrap(),
+            pull_requests.merges(),
+            worktrees.branches()
+        ),
+        (vec![expected], vec![], vec![])
+    );
+}
+
+#[test]
+fn it_should_block_a_task_merged_outside_whose_worktree_has_uncommitted_files() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let earlier = Task {
+        updated_at: now() - chrono::Duration::hours(1),
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&earlier));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        merged_pr().into(),
+    ));
+    let worktrees = Arc::new(InMemoryWorktreeRepository::with(
+        Worktree::for_task(&slug(), "main"),
+        1,
+        1,
+    ));
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = Task {
+        blocked: Some(
+            "the task's worktree has 1 uncommitted file(s) that would be lost; commit or \
+             delete them, then close again"
+                .to_string(),
+        ),
+        updated_at: now(),
+        ..read_as(earlier, merged_pr())
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), worktrees.branches()),
+        (vec![expected], vec![slug()])
+    );
+}
+
+#[test]
+fn it_should_block_a_task_merged_outside_whose_branch_has_moved_past_the_pull_request() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let earlier = Task {
+        updated_at: now() - chrono::Duration::hours(1),
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&earlier));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        merged_pr().into(),
+    ));
+    let worktrees = Arc::new(
+        InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 2)
+            .at_head("9e8d7c6b5a4f"),
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = Task {
+        blocked: Some(
+            "the task's branch is at 9e8d7c6 but its pull request at 3f2a1c0: commits on \
+             it would be lost; push or drop them, then close again"
+                .to_string(),
+        ),
+        updated_at: now(),
+        ..read_as(earlier, merged_pr())
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), worktrees.branches()),
+        (vec![expected], vec![slug()])
+    );
+}
+
+#[test]
+fn it_should_leave_a_task_outside_review_and_merging_unwatched() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let revising = Task {
+        phase: Phase::Revise,
+        ..reviewing()
+    };
+    let tasks = task_repository(&dir, std::slice::from_ref(&revising));
+    let pull_requests = Arc::new(FakePullRequestRepository::with_review(
+        &slug(),
+        merged_pr().into(),
+    ));
+    let worktrees = clean_worktree();
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(revising.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), worktrees.branches()),
+        (vec![revising], vec![slug()])
+    );
+}
+
 /// The factory of the repository in `dir`, with nothing outside its files:
 /// no worktree, no pull request, and every check passes.
 fn api(dir: &TestFactoryDir) -> Api {
@@ -7234,5 +10614,690 @@ fn add_command() -> Command {
     Command::Add {
         description: "Add due dates".to_string(),
         slug: Some("new-one".to_string()),
+    }
+}
+
+/// A project with a playbook declared for every phase an agent works in.
+fn declared() -> FactoryConfig {
+    with_playbooks(some_config())
+}
+
+/// What `init` answers in a project already initialised with `declared`'s
+/// base branch, missing `missing` to run tasks.
+fn reinitialised(dir: &TestFactoryDir, missing: Vec<String>) -> Result<Reply, ApiError> {
+    Ok(Reply::Init(InitView {
+        created: false,
+        base_branch: "main".to_string(),
+        config_file: dir.paths().config_file().display().to_string(),
+        readiness: ReadinessView {
+            ready: missing.is_empty(),
+            missing,
+        },
+    }))
+}
+
+/// The pull request of the task every run test uses.
+const PULL_REQUEST: &str = "https://example.test/pr/1";
+
+/// `declared`, whose publishing gate also asks CI.
+fn ci_checked() -> FactoryConfig {
+    FactoryConfig {
+        publishing: PhaseConfig::with_playbook("pr-with-evidence")
+            .with_check("ci green", "gh pr checks {task}"),
+        ..declared()
+    }
+}
+
+/// A factory whose task's work is committed, a commit ahead of main, and
+/// whose pull request is open on it, so that only the declared checks
+/// decide a gate.
+fn at_work(dir: &TestFactoryDir) -> Ports {
+    Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            0,
+            1,
+        )),
+        pull_requests: Arc::new(FakePullRequestRepository::with(
+            &slug(),
+            PullRequest {
+                url: PULL_REQUEST.to_string(),
+                state: PullRequestState::Open,
+                head: FAKE_HEAD.to_string(),
+            },
+        )),
+        ..ports(dir)
+    }
+}
+
+/// A factory whose watches read the task's pull request from `reviews`,
+/// its worktree at the pull request's head.
+fn watching(dir: &TestFactoryDir, reviews: Arc<FakePullRequestRepository>) -> Ports {
+    Ports {
+        worktrees: Arc::new(
+            InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
+                .at_head(REVIEW_HEAD),
+        ),
+        pull_requests: reviews,
+        ..ports(dir)
+    }
+}
+
+/// An agent that reports an outcome and leaves acting on it to the
+/// factory, as the phase skills tell it to.
+fn reports_as_told(
+    tasks: Arc<FileTaskRepository>,
+    outcome: Outcome,
+    reason: Option<&'static str>,
+) -> AgentScript {
+    Box::new(move |session| {
+        outcome_reporter(&tasks, clock())
+            .report(&session.slug, outcome, reason.map(String::from), None)
+            .unwrap();
+        AgentExit::Completed
+    })
+}
+
+/// An agent that reports done and then advances the task by hand, with
+/// `factory advance` on the factory `ports` make, which leaves the factory
+/// nothing to act on.
+fn advances_by_hand(
+    dir: &TestFactoryDir,
+    tasks: Arc<FileTaskRepository>,
+    ports: Ports,
+) -> AgentScript {
+    let (api, here) = (api_over(dir, ports), here(dir));
+    Box::new(move |session| {
+        outcome_reporter(&tasks, clock())
+            .report(&session.slug, Outcome::Done, None, None)
+            .unwrap();
+        api.execute(
+            &here,
+            Command::Advance {
+                task: session.slug.to_string(),
+            },
+        )
+        .unwrap();
+        AgentExit::Completed
+    })
+}
+
+/// A revise agent that records an outcome for every comment of its
+/// round and reports done with a low risk; meanwhile its pull request
+/// is merged on GitHub.
+fn revises(
+    dir: &TestFactoryDir,
+    tasks: Arc<FileTaskRepository>,
+    reviews: Arc<FakePullRequestRepository>,
+) -> AgentScript {
+    let comments = FileCommentRepository::new(dir.paths());
+    Box::new(move |session| {
+        for comment in comments.list(&session.slug).unwrap() {
+            let answered = ReviewComment {
+                outcome: Some(CommentOutcome {
+                    kind: CommentOutcomeKind::Done,
+                    note: "renamed".to_string(),
+                    finding: None,
+                    question: None,
+                    follow_up: None,
+                    reply: None,
+                    at: now(),
+                }),
+                ..comment
+            };
+            comments.save(&session.slug, &answered).unwrap();
+        }
+        let risk = RiskReport {
+            complexity: Complexity::Low,
+            reason: "a rename".to_string(),
+            deploy_steps: false,
+            manual_rollback: false,
+        };
+        outcome_reporter(&tasks, clock())
+            .report(&session.slug, Outcome::Done, None, Some(risk))
+            .unwrap();
+        let merged = PullRequestReview {
+            pull_request: PullRequest {
+                state: PullRequestState::Merged,
+                ..some_review().pull_request
+            },
+            ..some_review()
+        };
+        reviews.change_review(&session.slug, merged);
+        AgentExit::Completed
+    })
+}
+
+/// A comment of alice on the pull request, waiting for an outcome.
+fn alices_comment(id: &str) -> ReviewComment {
+    ReviewComment {
+        id: CommentId::new(id).unwrap(),
+        author: CommentAuthor {
+            login: "alice".to_string(),
+            bot: false,
+        },
+        path: None,
+        line: None,
+        body: "rename this".to_string(),
+        created_at: now(),
+        from_factory: false,
+        round: None,
+        outcome: None,
+    }
+}
+
+/// The auto route a person set on the head of the task's pull request.
+fn auto_route() -> Route {
+    Route {
+        kind: RouteKind::Auto,
+        reasons: vec![],
+        set_by_person: true,
+        basis: RouteBasis {
+            head: REVIEW_HEAD.to_string(),
+            reports: 0,
+            ..RouteBasis::default()
+        },
+    }
+}
+
+/// The route the factory decides for a pull request in a project whose
+/// `auto_merge` is `never`, as the tests' is.
+fn never_merges_alone() -> Route {
+    Route {
+        kind: RouteKind::Human,
+        reasons: vec![RouteReason::AutoMergeNever],
+        set_by_person: false,
+        basis: RouteBasis {
+            head: REVIEW_HEAD.to_string(),
+            reports: 0,
+            ..RouteBasis::default()
+        },
+    }
+}
+
+/// The history events of `after` that `before` did not have.
+fn events_since(before: &Task, after: &Task) -> Vec<String> {
+    after.history[before.history.len()..]
+        .iter()
+        .map(|entry| entry.event.clone())
+        .collect()
+}
+
+/// When the usage limit of the tests resets.
+fn resets_at() -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339("2026-12-04T19:30:00Z")
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+fn agent_started(task: Task, phase: Phase) -> Task {
+    after(task, "agent started", phase, phase, None)
+}
+
+/// The task after an agent reported done in a phase and its gate passed.
+fn passed(task: Task, from: Phase, to: Phase) -> Task {
+    let reported = after(agent_started(task, from), "reported done", from, from, None);
+    Task {
+        phase: to,
+        ..after(reported, "done", from, to, None)
+    }
+}
+
+/// The task after an agent reported done in a phase and its gate failed
+/// on the declared check.
+fn gate_failed(task: Task, phase: Phase) -> Task {
+    let reported = after(
+        agent_started(task, phase),
+        "reported done",
+        phase,
+        phase,
+        None,
+    );
+    after(reported, "gate failed", phase, phase, Some("ci green"))
+}
+
+/// The log of the session a run starts in `phase` when the task was made.
+fn session_log(dir: &TestFactoryDir, phase: Phase) -> PathBuf {
+    dir.paths()
+        .agent_logs_dir(&slug())
+        .join(format!("20260101T000000Z-{phase}.jsonl"))
+}
+
+fn phase_run(dir: &TestFactoryDir, phase: Phase, exit: AgentExit, task: &Task) -> PhaseRun {
+    PhaseRun {
+        phase,
+        exit: Some(exit),
+        log: Some(session_log(dir, phase)),
+        task: task.clone(),
+    }
+}
+
+/// What identifies a session the factory started, without the text of
+/// its prompt.
+type Started = (Phase, PathBuf, PathBuf, Vec<String>, Duration, PathBuf);
+
+fn started(agents: &InMemoryAgentRunner) -> Vec<Started> {
+    agents
+        .sessions()
+        .into_iter()
+        .map(|session| {
+            (
+                session.phase,
+                session.worktree,
+                session.task_dir,
+                session.allowed_tools,
+                session.timeout,
+                session.log,
+            )
+        })
+        .collect()
+}
+
+fn session(dir: &TestFactoryDir, phase: Phase) -> Started {
+    let allowed = [
+        "Read",
+        "Edit",
+        "Write",
+        "Glob",
+        "Grep",
+        "Bash(git *)",
+        "Bash(gh *)",
+        "Bash(factory *)",
+        "Bash(openspec *)",
+        "Bash(cargo *)",
+    ];
+    (
+        phase,
+        PathBuf::from("/worktrees/add-due-dates"),
+        dir.paths().task_dir(&slug()),
+        allowed.map(String::from).to_vec(),
+        Duration::from_secs(3600),
+        session_log(dir, phase),
+    )
+}
+
+/// A server Claude Code defines under `name`.
+fn mcp_server(name: &str) -> McpServer {
+    McpServer {
+        name: name.to_string(),
+        definition: serde_json::json!({"command": "npx", "args": [name]}),
+    }
+}
+
+/// The settings a session ran with: model, effort, timeout, allowed
+/// tools, tools and MCP servers.
+type Settings = (
+    Option<String>,
+    Option<String>,
+    Duration,
+    Vec<String>,
+    Option<Vec<String>>,
+    Option<Vec<McpServer>>,
+);
+
+fn settings_of(agents: &InMemoryAgentRunner) -> Vec<(Phase, Settings)> {
+    agents
+        .sessions()
+        .into_iter()
+        .map(|session| {
+            (
+                session.phase,
+                (
+                    session.model,
+                    session.effort,
+                    session.timeout,
+                    session.allowed_tools,
+                    session.tools,
+                    session.mcp_servers,
+                ),
+            )
+        })
+        .collect()
+}
+
+/// The settings of a session that sets no tools.
+fn settings(
+    model: Option<&str>,
+    effort: Option<&str>,
+    minutes: u64,
+    allowed_tools: Vec<String>,
+    mcp_servers: Option<Vec<McpServer>>,
+) -> Settings {
+    (
+        model.map(String::from),
+        effort.map(String::from),
+        Duration::from_secs(minutes * 60),
+        allowed_tools,
+        None,
+        mcp_servers,
+    )
+}
+
+/// A machine where, once a session ran, the task is cancelled just as
+/// the run looks for its worktree for the next one, which the cancel
+/// detached.
+struct CancelledOnceASessionRan {
+    agents: InMemoryAgentRunner,
+    tasks: Arc<FileTaskRepository>,
+}
+
+impl AgentRunner for CancelledOnceASessionRan {
+    fn check(&self) -> anyhow::Result<()> {
+        self.agents.check()
+    }
+
+    fn run(&self, session: &AgentSession) -> anyhow::Result<AgentExit> {
+        self.agents.run(session)
+    }
+
+    fn finds_worktree(&self, session: &AgentSession) -> bool {
+        if self.agents.sessions().is_empty() {
+            return true;
+        }
+        let task = self.tasks.find(&session.slug).unwrap().unwrap();
+        self.tasks.save(&task.cancel(now()).unwrap()).unwrap();
+        false
+    }
+}
+
+/// A Claude Code MCP config where `server` is gone once it was first
+/// looked up, as when someone removes it while the factory gets ready.
+struct GoneOnceSeen {
+    server: McpServer,
+    seen: std::sync::atomic::AtomicBool,
+}
+
+impl McpServerRepository for GoneOnceSeen {
+    fn find(&self, name: &str) -> anyhow::Result<Option<McpServer>> {
+        let seen = self.seen.swap(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(Some(self.server.clone()).filter(|server| !seen && server.name == name))
+    }
+}
+
+/// The reply of a watch, a run or another command that shows the task as
+/// saved.
+fn replied(task: Task) -> Result<Reply, ApiError> {
+    Ok(Reply::Task(TaskView::from(task)))
+}
+
+/// What a watch test changes of the pull request every watch test reads.
+#[derive(Clone)]
+struct ReviewPr {
+    state: PullRequestState,
+    mergeability: Mergeability,
+    behind_base: u32,
+    checks: ChecksState,
+    files: Vec<String>,
+    labels: Vec<String>,
+    decisions: Vec<ReviewDecision>,
+    comments: Vec<ReviewComment>,
+    check_runs: Vec<CiCheck>,
+}
+
+impl From<ReviewPr> for PullRequestReview {
+    fn from(pr: ReviewPr) -> Self {
+        let review = some_review();
+        PullRequestReview {
+            pull_request: PullRequest {
+                state: pr.state,
+                ..review.pull_request
+            },
+            mergeability: pr.mergeability,
+            behind_base: pr.behind_base,
+            checks: pr.checks,
+            files: pr.files,
+            labels: pr.labels,
+            decisions: pr.decisions,
+            comments: pr.comments,
+            check_runs: pr.check_runs,
+            ..review
+        }
+    }
+}
+
+/// An open, green, mergeable pull request, labelled `route:auto`.
+fn auto_review() -> ReviewPr {
+    ReviewPr {
+        state: PullRequestState::Open,
+        mergeability: Mergeability::Mergeable,
+        behind_base: 0,
+        checks: ChecksState::Passed,
+        files: vec!["src/todo.rs".to_string()],
+        labels: vec!["route:auto".to_string()],
+        decisions: vec![],
+        comments: vec![],
+        check_runs: vec![],
+    }
+}
+
+fn human_review() -> ReviewPr {
+    ReviewPr {
+        labels: vec!["route:human".to_string()],
+        ..auto_review()
+    }
+}
+
+/// What a route decided on the pull request every watch test reads is
+/// based on, the task reported once.
+fn basis() -> RouteBasis {
+    RouteBasis {
+        head: REVIEW_HEAD.to_string(),
+        reports: 1,
+        ..RouteBasis::default()
+    }
+}
+
+/// The auto route the factory decides for the task every watch test uses.
+fn decided_auto() -> Route {
+    Route {
+        kind: RouteKind::Auto,
+        reasons: vec![],
+        set_by_person: false,
+        basis: basis(),
+    }
+}
+
+/// What a watch reads of `auto_review`: open, no decision, up to date, no
+/// check runs.
+fn open_status() -> PullRequestStatus {
+    PullRequestStatus::of(&auto_review().into())
+}
+
+fn ci_check(name: &str, result: CheckResult) -> CiCheck {
+    CiCheck {
+        name: name.to_string(),
+        result,
+    }
+}
+
+/// The task as a watch that read `pr` leaves its status.
+fn read_as(task: Task, pr: ReviewPr) -> Task {
+    Task {
+        pull_request_status: Some(PullRequestStatus::of(&pr.into())),
+        ..task
+    }
+}
+
+fn merged_pr() -> ReviewPr {
+    ReviewPr {
+        state: PullRequestState::Merged,
+        ..auto_review()
+    }
+}
+
+fn approved_pr() -> ReviewPr {
+    ReviewPr {
+        decisions: vec![approval("alice", false, REVIEW_HEAD)],
+        ..human_review()
+    }
+}
+
+fn behind_pr() -> ReviewPr {
+    ReviewPr {
+        behind_base: 2,
+        ..auto_review()
+    }
+}
+
+/// A task in review, in its worktree, reported low, on route auto
+/// decided on the pull request every watch test reads.
+fn reviewing() -> Task {
+    Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        reported_risks: vec![reported_risk(Complexity::Low)],
+        route: Some(decided_auto()),
+        pull_request_status: Some(open_status()),
+        ..task_in(Phase::Review)
+    }
+}
+
+fn human_reviewing() -> Task {
+    Task {
+        route: Some(Route {
+            kind: RouteKind::Human,
+            reasons: vec![RouteReason::ForcedByPerson { reason: None }],
+            set_by_person: true,
+            basis: basis(),
+        }),
+        ..reviewing()
+    }
+}
+
+/// A project whose pull requests merge alone, squashed.
+fn solo() -> FactoryConfig {
+    FactoryConfig {
+        review: ReviewConfig {
+            auto_merge: AutoMerge::High,
+            ..ReviewConfig::default()
+        },
+        merging: MergingConfig {
+            method: Some(MergeMethod::Squash),
+        },
+        ..some_config()
+    }
+}
+
+/// The task's clean worktree, its branch at the pull request's head.
+fn clean_worktree() -> Arc<InMemoryWorktreeRepository> {
+    Arc::new(
+        InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 1)
+            .at_head(REVIEW_HEAD),
+    )
+}
+
+fn stored_comments(dir: &TestFactoryDir) -> Vec<ReviewComment> {
+    FileCommentRepository::new(dir.paths())
+        .list(&slug())
+        .unwrap()
+}
+
+/// A comment as a watch reads it: no outcome, round or reply.
+fn observed(id: &str, login: &str) -> ReviewComment {
+    ReviewComment {
+        id: CommentId::new(id).unwrap(),
+        author: CommentAuthor {
+            login: login.to_string(),
+            bot: false,
+        },
+        path: None,
+        line: None,
+        body: "rename this".to_string(),
+        created_at: now(),
+        from_factory: false,
+        round: None,
+        outcome: None,
+    }
+}
+
+fn answered(id: &str) -> ReviewComment {
+    observed(id, "alice").handed_to(1).answered(CommentOutcome {
+        kind: CommentOutcomeKind::Done,
+        note: "renamed".to_string(),
+        finding: None,
+        question: None,
+        follow_up: None,
+        reply: None,
+        at: now(),
+    })
+}
+
+/// A comment answered in round 1 as a finding.
+fn answered_with_finding(id: &str, finding: &str) -> ReviewComment {
+    observed(id, "alice").handed_to(1).answered(CommentOutcome {
+        kind: CommentOutcomeKind::Finding,
+        note: "left to a person".to_string(),
+        finding: Some(FindingId::new(finding).unwrap()),
+        question: None,
+        follow_up: None,
+        reply: None,
+        at: now(),
+    })
+}
+
+fn approval(login: &str, bot: bool, commit: &str) -> ReviewDecision {
+    decision(login, bot, ReviewDecisionKind::Approved, commit, 0)
+}
+
+/// A submitted review `minutes` after the tasks were made.
+fn decision(
+    login: &str,
+    bot: bool,
+    kind: ReviewDecisionKind,
+    commit: &str,
+    minutes: i64,
+) -> ReviewDecision {
+    ReviewDecision {
+        author: CommentAuthor {
+            login: login.to_string(),
+            bot,
+        },
+        kind,
+        commit: commit.to_string(),
+        at: now() + chrono::Duration::minutes(minutes),
+    }
+}
+
+/// The task moved to revise for its next round.
+fn revised(task: Task, said: &str, reasons: Vec<ReviseReason>) -> Task {
+    let rounds = task.revise_rounds + 1;
+    let round = task.revise_round + 1;
+    Task {
+        phase: Phase::Revise,
+        revise_rounds: rounds,
+        revise_round: round,
+        revise_reasons: reasons,
+        note: Some(said.to_string()),
+        ..after(task, "revise", Phase::Review, Phase::Revise, Some(said))
+    }
+}
+
+/// The task moved to merging as ready.
+fn ready(task: Task, note: &str) -> Task {
+    Task {
+        phase: Phase::Merging,
+        ..after(
+            task,
+            "ready to merge",
+            Phase::Review,
+            Phase::Merging,
+            Some(note),
+        )
+    }
+}
+
+/// The task merged by the factory with `method`, its worktree gone.
+/// Merged by the factory: the task shows its pull request merged,
+/// whatever the watch read before merging.
+fn merged(task: Task, note: &str, method: &str) -> Task {
+    Task {
+        phase: Phase::Closed,
+        worktree_path: None,
+        ..after(
+            ready(task, note).with_pull_request_state(PullRequestState::Merged),
+            "merged",
+            Phase::Merging,
+            Phase::Closed,
+            Some(method),
+        )
     }
 }
