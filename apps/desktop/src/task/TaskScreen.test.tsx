@@ -1061,7 +1061,7 @@ function at(day: number, hours: number, minutes = 0): string {
   return new Date(2026, 11, day, hours, minutes).toISOString();
 }
 
-/** A task squashed into main on 7 December at 16:30, its plan read from the archive. */
+/** A task cancelled from `from` on 6 December at 10:00. */
 function aCancelledTask(kept: { kept_branch?: string }, from: "backlog" | "building"): FakeTask {
   return aFakeTask(
     { slug: "pin-todos", description: PINS, phase: "cancelled", updated_at: at(6, 10), ...kept },
@@ -1069,6 +1069,7 @@ function aCancelledTask(kept: { kept_branch?: string }, from: "backlog" | "build
   );
 }
 
+/** A task squashed into main on 7 December at 16:30, its plan read from the archive. */
 function aMergedTask(extra: Partial<Omit<FakeTask, "task">> = {}): FakeTask {
   return aFakeTask(
     { slug: "pin-todos", description: PINS, phase: "closed", plan: "openspec/changes/pin-todos", pull_request_url: "https://github.com/sample/todo-cli/pull/31", updated_at: at(7, 16, 30) },
