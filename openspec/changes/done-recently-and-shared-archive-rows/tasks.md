@@ -34,7 +34,7 @@ None: no adapter changes.
 - [x] 4.1 `scripts/run-tests.sh --lint --rust --web --web-ui` passes.
 - [x] 4.2 `scripts/run-tests.sh --e2e` passes (`archive.spec.js` and the board specs name "Done recently").
 - [x] 4.3 Manual (agent): with `npm run dev:fake`, the Playwright browser shows Done recently with tasks of today, yesterday and 2 days ago ("Merged yesterday at …", "Cancelled on Dec 6th at …"), and the Archive with day groups, no column headings and no agent time.
-- [ ] 4.4 Manual (human): the Archive and Done recently in the Tauri window look alike.
+- [x] 4.4 Manual (human): the Archive and Done recently in the Tauri window look alike.
 
 ## Workflow follow-up
 
