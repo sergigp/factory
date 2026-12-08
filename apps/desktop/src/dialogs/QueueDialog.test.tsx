@@ -81,9 +81,9 @@ it("should move a task where it is dropped", async () => {
   renderInApp(<QueueDialog projects={await allProjects()} onClose={() => undefined} />);
   const [first, , third] = within(await screen.findByRole("list", { name: "Waiting" })).getAllByRole("listitem");
 
-  fireEvent.dragStart(third);
-  fireEvent.dragOver(first);
-  fireEvent.drop(first);
+  fireEvent.dragStart(third!);
+  fireEvent.dragOver(first!);
+  fireEvent.drop(first!);
 
   await waitFor(() =>
     expect(rows(screen.getByRole("list", { name: "Waiting" }))).toEqual(["1 todo-cli · c-third", "2 todo-cli · a-first", "3 todo-cli · b-second"]),
@@ -119,7 +119,7 @@ it("should not move the first task up nor the last down", async () => {
 
   expect(
     ["Move a-first up", "Move a-first down", "Move c-third up", "Move c-third down"].map((name) =>
-      (screen.getByRole("button", { name }) as HTMLButtonElement).disabled,
+      screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
     ),
   ).toEqual([true, false, false, true]);
 });

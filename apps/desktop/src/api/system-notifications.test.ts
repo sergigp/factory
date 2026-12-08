@@ -123,10 +123,10 @@ function fakeShell({ granted, answer = "denied", notify }: ShellOptions) {
   };
   vi.stubGlobal("Notification", {
     permission: "default",
-    requestPermission: async () => {
+    requestPermission: () => {
       shell.asked += 1;
       granted = answer === "granted";
-      return answer;
+      return Promise.resolve(answer);
     },
   });
   mockIPC((command, args) => {

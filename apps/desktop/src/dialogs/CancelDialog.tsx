@@ -10,7 +10,7 @@ import { TextLink } from "../ui/TextLink";
 
 /** Cancels a task, stopping the agent at work on it first. If the factory refuses to protect uncommitted work, it
  * says so here and asks before discarding it. */
-export function CancelDialog({ task, onClose }: { task: Task; onClose(): void }) {
+export function CancelDialog({ task, onClose }: { task: Task; onClose: () => void }) {
   const app = useApp();
   const [workAtRisk, setWorkAtRisk] = useState(false);
   const [discard, setDiscard] = useState(false);
@@ -28,7 +28,9 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
         setWorkAtRisk(true);
       } else {
         onClose();
-        await app.act(() => Promise.reject(error));
+        await app.act(() => {
+          throw error;
+        });
       }
     } finally {
       setBusy(false);
@@ -46,7 +48,7 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
             <button
               type="button"
               className="button"
-              onClick={() => openInEditor(task.worktree ?? "").catch((error) => app.notify(messageOf(error)))}
+              onClick={() => void openInEditor(task.worktree ?? "").catch((error) => app.notify(messageOf(error)))}
             >
               Open worktree
             </button>
@@ -55,7 +57,7 @@ export function CancelDialog({ task, onClose }: { task: Task; onClose(): void })
           <TextLink onClick={onClose}>
             Keep the task
           </TextLink>
-          <button type="button" className="button danger" disabled={busy || (workAtRisk && !discard)} onClick={cancel}>
+          <button type="button" className="button danger" disabled={busy || (workAtRisk && !discard)} onClick={() => void cancel()}>
             Cancel task
           </button>
         </>

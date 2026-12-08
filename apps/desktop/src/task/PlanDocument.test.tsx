@@ -199,7 +199,7 @@ it("should draw diagrams with the strict security level", async () => {
 
 it("should not follow a link inside a diagram", async () => {
   const user = userEvent.setup();
-  const linked: DiagramRenderer = { draw: async () => '<svg><a href="https://example.com"><text>domain</text></a></svg>' };
+  const linked: DiagramRenderer = { draw: () => Promise.resolve('<svg><a href="https://example.com"><text>domain</text></a></svg>') };
   await renderMarkdown(MODULES_TOUCHED, linked);
   const figure = await screen.findByRole("figure", { name: "Modules touched" });
 

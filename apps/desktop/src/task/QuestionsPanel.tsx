@@ -10,7 +10,7 @@ const OWN = "__own__";
 
 /** The questions a task stopped on. The agent's recommendation is filled
  * in, so sending as it is accepts all of them. */
-export function QuestionsPanel({ task, questions, onShowAnswers, onDone }: { task: Task; questions: Question[]; onShowAnswers(): void; onDone(): void }) {
+export function QuestionsPanel({ task, questions, onShowAnswers, onDone }: { task: Task; questions: Question[]; onShowAnswers: () => void; onDone: () => void }) {
   const app = useApp();
   const open = questions.filter((question) => question.status === "open");
   const earlier = questions.filter((question) => question.status === "answered");

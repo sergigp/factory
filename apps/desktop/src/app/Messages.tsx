@@ -13,7 +13,7 @@ export function Messages() {
             {app.refusal.detail && <p className="mono small">{app.refusal.detail}</p>}
           </div>
           {app.refusal.detail && (
-            <button type="button" className="button compact" onClick={() => navigator.clipboard?.writeText(app.refusal?.detail ?? "")}>
+            <button type="button" className="button compact" onClick={() => void navigator.clipboard?.writeText(app.refusal?.detail ?? "")}>
               Copy
             </button>
           )}

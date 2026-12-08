@@ -16,7 +16,7 @@ import { ArchiveAside } from "./ArchiveAside";
 import { archiveGroups, archivedHeading, closedDate, groupHeading } from "./archive-groups";
 import { tookText } from "./archive-text";
 
-const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count(archive: Archive["counts"]): number }[] = [
+const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count: (archive: Archive["counts"]) => number }[] = [
   { name: "All", outcome: undefined, count: (counts) => counts.all },
   { name: "Merged", outcome: "merged", count: (counts) => counts.merged },
   { name: "Cancelled", outcome: "cancelled", count: (counts) => counts.cancelled },
@@ -38,7 +38,7 @@ const COLUMNS: readonly TableColumn[] = [
 ];
 
 /** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
-export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; onProject(name: string): void }) {
+export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; onProject: (name: string) => void }) {
   const app = useApp();
   const now = useNow();
   const scheduler = useScheduler();

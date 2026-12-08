@@ -434,7 +434,7 @@ function thumbnailNames(): string[] {
 }
 
 /** What a paste or a drop of these files carries, as a browser gives it. */
-function carrying(...files: File[]): { items: { kind: string; type: string; getAsFile(): File }[]; files: File[]; types: string[] } {
+function carrying(...files: File[]): { items: { kind: string; type: string; getAsFile: () => File }[]; files: File[]; types: string[] } {
   return { items: files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })), files, types: ["Files"] };
 }
 

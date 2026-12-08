@@ -15,7 +15,7 @@ interface Props {
   tasks: readonly Task[];
   readiness: Readiness;
   elsewhere: readonly { name: string; waiting: number }[];
-  onProject(name: string): void;
+  onProject: (name: string) => void;
 }
 
 /** Every task that waits on the human, one amber card each with its move; other projects' waiting tasks are announced. */
@@ -49,7 +49,7 @@ export function NeedsYouSection({ tasks, readiness, elsewhere, onProject }: Prop
   );
 }
 
-function ElsewherePill({ project, onProject }: { project: { name: string; waiting: number }; onProject(name: string): void }) {
+function ElsewherePill({ project, onProject }: { project: { name: string; waiting: number }; onProject: (name: string) => void }) {
   return (
     <button type="button" className="pill" onClick={() => onProject(project.name)}>
       {project.waiting} waiting in {project.name}

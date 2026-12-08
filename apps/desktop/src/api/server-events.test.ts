@@ -271,16 +271,16 @@ interface FakeStream extends EventStream {
   url: string;
   closed: boolean;
   readyState: number;
-  send(event: ServerEvent): void;
-  keepAlive(): void;
-  sendRaw(data: string): void;
-  connect(): void;
-  fail(readyState: number): void;
+  send: (event: ServerEvent) => void;
+  keepAlive: () => void;
+  sendRaw: (data: string) => void;
+  connect: () => void;
+  fail: (readyState: number) => void;
 }
 
 /** The browser's `EventSource`, as a list of the streams it opened, each
  * driven by the test. */
-function fakeBrowser(): { streams: FakeStream[]; open(url: string): EventStream } {
+function fakeBrowser(): { streams: FakeStream[]; open: (url: string) => EventStream } {
   const streams: FakeStream[] = [];
   return {
     streams,
@@ -317,7 +317,7 @@ function fakeBrowser(): { streams: FakeStream[]; open(url: string): EventStream 
 }
 
 /** The wake source of a test: `wake()` calls the handler it was given, if any. */
-function fakeWakes(): { wakes: Wakes; wake(): void; handlers(): number } {
+function fakeWakes(): { wakes: Wakes; wake: () => void; handlers: () => number } {
   const handlers = new Set<() => void>();
   return {
     wakes: (onWake) => {

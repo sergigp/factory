@@ -129,7 +129,7 @@ export function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier
 
 /** What stands in the board's place while there is none to show. The
  * settings stay within reach: a wrong server address is fixed there. */
-function NoBoard({ board, onSettings }: { board: Loaded<ProjectBoard[]>; onSettings(): void }) {
+function NoBoard({ board, onSettings }: { board: Loaded<ProjectBoard[]>; onSettings: () => void }) {
   if (board.status === "loading") {
     return <p className="pad muted">Loading…</p>;
   }

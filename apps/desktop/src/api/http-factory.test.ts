@@ -20,7 +20,7 @@ it("should fail a read the server does not answer in 20 seconds", async () => {
     (error: Error) => error.message,
   );
   await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS - 1);
-  const early = await Promise.race([failed, "still waiting"]);
+  const early = await Promise.race([failed, Promise.resolve("still waiting")]);
   await vi.advanceTimersByTimeAsync(1);
 
   expect([early, await failed]).toEqual([
@@ -601,14 +601,14 @@ function stubServer(answers: Answer[]) {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     requests.push({
       method: init?.method ?? "GET",
-      url: String(input),
+      url: input instanceof Request ? input.url : String(input),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : (init?.body ?? undefined),
     });
     headers.push(init?.headers);
     signals.push(init?.signal);
     const next = left.shift();
     if (!next) {
-      throw new Error(`no answer left for ${String(input)}`);
+      throw new Error(`no answer left for ${input instanceof Request ? input.url : String(input)}`);
     }
     if (next === "hangs") {
       return hangsUntilAborted(init?.signal);

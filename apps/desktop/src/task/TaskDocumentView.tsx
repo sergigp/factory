@@ -49,7 +49,7 @@ export function TaskDocumentView({
   timeline: Loaded<TimelineEntry[]>;
   request: Autosave | undefined;
   specFile: string | undefined;
-  onChooseSpecFile(path: string): void;
+  onChooseSpecFile: (path: string) => void;
 }) {
   const app = useApp();
   const { task, plan_files: files } = detail;

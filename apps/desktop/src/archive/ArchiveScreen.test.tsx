@@ -205,7 +205,7 @@ it("should load older tasks", async () => {
     counts: { all: 60, merged: 60, closed: 0, cancelled: 0 },
     more,
   });
-  const asked = vi.spyOn(theFake(), "archive").mockImplementation(async (_project, query) => (query?.offset === 50 ? page(51, 10, false) : page(1, 50, true)));
+  const asked = vi.spyOn(theFake(), "archive").mockImplementation((_project, query) => Promise.resolve(query?.offset === 50 ? page(51, 10, false) : page(1, 50, true)));
   const user = await openArchive();
   await user.selectOptions(screen.getByRole("combobox", { name: "Sort" }), "Most expensive");
   await screen.findByRole("button", { name: "Load older tasks" });
@@ -290,7 +290,7 @@ it("should say no archived task ended the way the chip asks", async () => {
     cost_usd: 0,
     agent_seconds: 0,
   };
-  vi.spyOn(theFake(), "archive").mockImplementation(async (_project, query) => ({
+  vi.spyOn(theFake(), "archive").mockImplementation((_project, query) => Promise.resolve({
     tasks: query?.outcome === "cancelled" ? [] : [merged],
     counts: { all: 1, merged: 1, closed: 0, cancelled: 0 },
     more: false,

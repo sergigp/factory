@@ -11,7 +11,7 @@ const ACTOR_LABELS: Record<Actor, string> = {
 
 /** The items under their day headings, groups collapsed, notes cut behind "more";
  * `limit` keeps the newest that many. */
-export function ActivityList({ items, limit, onOpenLog }: { items: readonly ActivityItem[]; limit?: number; onOpenLog(log: string): void }) {
+export function ActivityList({ items, limit, onOpenLog }: { items: readonly ActivityItem[]; limit?: number; onOpenLog: (log: string) => void }) {
   const now = useNow();
   return (
     <div className="activity">
@@ -30,7 +30,7 @@ export function ActivityList({ items, limit, onOpenLog }: { items: readonly Acti
 }
 
 /** One item: its time, who acted and what happened, with what it offers. */
-function Row({ item, now, onOpenLog }: { item: ActivityItem; now: Date; onOpenLog(log: string): void }) {
+function Row({ item, now, onOpenLog }: { item: ActivityItem; now: Date; onOpenLog: (log: string) => void }) {
   const actor = actorOf(item);
   const classes = ["activity-item", item.kind === "history" ? "activity-light" : "activity-agent", isFailed(item) ? "tone-danger" : ""];
   return (
@@ -49,7 +49,7 @@ function Row({ item, now, onOpenLog }: { item: ActivityItem; now: Date; onOpenLo
 }
 
 /** A history item's sentence, cut until "more" shows it whole, with the log its note names. */
-function HistoryText({ item, onOpenLog }: { item: HistoryItem; onOpenLog(log: string): void }) {
+function HistoryText({ item, onOpenLog }: { item: HistoryItem; onOpenLog: (log: string) => void }) {
   const [whole, setWhole] = useState(false);
   const { full, log } = item;
   return (
@@ -65,7 +65,7 @@ function HistoryText({ item, onOpenLog }: { item: HistoryItem; onOpenLog(log: st
   );
 }
 
-function SessionText({ item, now, onOpenLog }: { item: SessionEntry; now: Date; onOpenLog(log: string): void }) {
+function SessionText({ item, now, onOpenLog }: { item: SessionEntry; now: Date; onOpenLog: (log: string) => void }) {
   return (
     <>
       <span className="activity-text">{itemText(item, now)}</span>
@@ -75,7 +75,7 @@ function SessionText({ item, now, onOpenLog }: { item: SessionEntry; now: Date; 
 }
 
 /** A group of failed attempts, collapsed until asked, then each attempt as its own entry. */
-function GroupText({ group, now, onOpenLog }: { group: FailedGroup; now: Date; onOpenLog(log: string): void }) {
+function GroupText({ group, now, onOpenLog }: { group: FailedGroup; now: Date; onOpenLog: (log: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -94,7 +94,7 @@ function GroupText({ group, now, onOpenLog }: { group: FailedGroup; now: Date; o
   );
 }
 
-function OpenLog({ log, onOpenLog }: { log: string; onOpenLog(log: string): void }) {
+function OpenLog({ log, onOpenLog }: { log: string; onOpenLog: (log: string) => void }) {
   return (
     <TextLink onClick={() => onOpenLog(log)}>
       Open log

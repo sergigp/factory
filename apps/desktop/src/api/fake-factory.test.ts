@@ -153,12 +153,12 @@ it("should list the fake activity of a project newest first", async () => {
   const factory = createFakeFactory(() => NOW);
 
   const all = await settled(factory.activity("todo-cli"));
-  const newest = all[0].entry.at;
+  const newest = all[0]!.entry.at;
   const older = await settled(factory.activity("todo-cli", { before: newest, limit: 2 }));
 
   expect([
     all.length > 2,
-    all.map((each) => Date.parse(each.entry.at)).every((at, index, times) => index === 0 || times[index - 1] >= at),
+    all.map((each) => Date.parse(each.entry.at)).every((at, index, times) => index === 0 || (times[index - 1] ?? Infinity) >= at),
     new Set(all.map((each) => each.task)).size > 1,
     older.length,
     older.every((each) => Date.parse(each.entry.at) < Date.parse(newest)),

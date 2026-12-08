@@ -98,7 +98,7 @@ export function summaryLine(summary: SessionSummary): string {
 function parse(line: string): Line {
   try {
     const value: unknown = JSON.parse(line);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? { message: value as Message } : { raw: line };
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? { message: value } : { raw: line };
   } catch {
     return { raw: line };
   }

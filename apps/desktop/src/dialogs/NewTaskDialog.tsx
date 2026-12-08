@@ -18,7 +18,7 @@ const MISSED: Record<Missed, string> = {
 
 /** Captures a task: what is wanted. A task added whose images, references or
  * planning were refused stays here, added, to start planning it. */
-export function NewTaskDialog({ copy, onClose }: { copy?: { description: string; images: File[] }; onClose(): void }) {
+export function NewTaskDialog({ copy, onClose }: { copy?: { description: string; images: File[] }; onClose: () => void }) {
   const app = useApp();
   const [copied] = useState(() => copyForDialog(copy));
   const [description, setDescription] = useState(copied.description);
@@ -99,7 +99,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
             </button>
           ) : (
             <>
-              <button type="button" className="button" disabled={busy || empty} onClick={() => add(false)}>
+              <button type="button" className="button" disabled={busy || empty} onClick={() => void add(false)}>
                 Add to backlog
               </button>
               <button type="submit" form="new-task" className="button primary" disabled={busy || empty}>

@@ -24,12 +24,12 @@ export const fakeMermaid: FakeMermaid = {
     fakeMermaid.config = config;
     fakeMermaid.initializations += 1;
   },
-  parse: async (text) => {
+  parse: (text) => {
     const type = withoutFrontmatter(text).split("\n")[0]?.trim() ?? "";
     if (!KNOWN_TYPES.some((known) => type.startsWith(known))) {
-      throw new Error(`Parse error: no diagram type detected for: ${type}`);
+      return Promise.reject(new Error(`Parse error: no diagram type detected for: ${type}`));
     }
-    return {};
+    return Promise.resolve({});
   },
   render: async (id, text) => {
     if (rendering) {

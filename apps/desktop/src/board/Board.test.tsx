@@ -148,7 +148,7 @@ it("should open the settings dialog from its icon button", async () => {
 
 it("should not list the agents at work in the top bar", async () => {
   const todo = await boardProject("todo-cli");
-  const project: ProjectBoard = { ...todo, tasks: [await atWork(todo, "Queue fix", "building", 12)] };
+  const project: ProjectBoard = { ...todo, tasks: [atWork(todo, "Queue fix", "building", 12)] };
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const bar = screen.getByRole("banner");
@@ -363,7 +363,7 @@ async function sectionsShown(): Promise<HTMLElement[]> {
 }
 
 /** A task of `project`'s first task, with an agent at work in `phase` for `minutes`. */
-async function atWork(project: ProjectBoard, title: string, phase: Phase, minutes: number): Promise<Task> {
+function atWork(project: ProjectBoard, title: string, phase: Phase, minutes: number): Task {
   return {
     ...project.tasks[0]!,
     title,

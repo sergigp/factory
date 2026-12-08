@@ -14,7 +14,7 @@ import { askedLine, needsYouHeading } from "./state-card-text";
 import type { TaskDocument } from "./task-documents";
 
 /** The amber card of a task that waits on a human, with the form of its need. */
-export function NeedsYouCard({ detail, need, onShowDocument, onDone }: { detail: TaskDetail; need: Need; onShowDocument(document: TaskDocument): void; onDone(): void }) {
+export function NeedsYouCard({ detail, need, onShowDocument, onDone }: { detail: TaskDetail; need: Need; onShowDocument: (document: TaskDocument) => void; onDone: () => void }) {
   const now = useNow();
   const { task } = detail;
   const open = detail.questions.filter((question) => question.status === "open");
@@ -50,7 +50,7 @@ export function NeedsYouCard({ detail, need, onShowDocument, onDone }: { detail:
   );
 }
 
-function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
+function Verdict({ slug, onDone }: { slug: string; onDone: () => void }) {
   const app = useApp();
   const [text, setText] = useState("");
   const [images, setImages] = useState<File[]>([]);
@@ -70,7 +70,7 @@ function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
     <section className="field" aria-label="Your verdict">
       <h2>Your verdict</h2>
       <div className="actions">
-        <button type="button" className="button primary" disabled={busy} onClick={() => move(() => approvePlan(app.project, slug), "Plan approved. An agent started building.")}>
+        <button type="button" className="button primary" disabled={busy} onClick={() => void move(() => approvePlan(app.project, slug), "Plan approved. An agent started building.")}>
           Approve plan, start building
         </button>
       </div>
@@ -92,7 +92,7 @@ function Verdict({ slug, onDone }: { slug: string; onDone(): void }) {
           type="button"
           className="button"
           disabled={busy || text.trim() === ""}
-          onClick={() => move(() => sendFeedback(app.project, slug, text, images), "Feedback sent. The task is back in Planning.")}
+          onClick={() => void move(() => sendFeedback(app.project, slug, text, images), "Feedback sent. The task is back in Planning.")}
         >
           Send feedback, plan again
         </button>

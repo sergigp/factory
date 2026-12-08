@@ -10,7 +10,7 @@ type Gate = Extract<TimelineEntry, { kind: "gate" }>;
  * one with an end: another may have started since. */
 export function phaseEndedNotification(task: Task, timeline: TimelineEntry[]): string | null {
   const newest = newestEnded(timeline);
-  if (newest === undefined || timeline[timeline.length - 1].kind === "run-failed") {
+  if (newest === undefined || timeline.at(-1)?.kind === "run-failed") {
     return null;
   }
   const { at, session } = newest;

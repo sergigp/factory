@@ -31,7 +31,7 @@ export function TaskAside({
   readiness: Readiness;
   queued?: QueueEntry | null;
   activity: readonly ActivityItem[];
-  onShowDocument(document: TaskDocument): void;
+  onShowDocument: (document: TaskDocument) => void;
 }) {
   const now = useNow();
   const { task, history } = detail;
@@ -143,12 +143,14 @@ function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
       if (error instanceof Refusal && error.code === "human-route-required") {
         app.notify(error.message);
       } else {
-        await app.act(() => Promise.reject(error));
+        await app.act(() => {
+          throw error;
+        });
       }
     } finally {
       setBusy(false);
     }
   };
 
-  return <RouteSection task={task} onSetRoute={setRoute} busy={busy} readOnly={readOnly} />;
+  return <RouteSection task={task} onSetRoute={(kind) => void setRoute(kind)} busy={busy} readOnly={readOnly} />;
 }

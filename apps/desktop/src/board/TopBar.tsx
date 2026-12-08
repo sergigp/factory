@@ -9,7 +9,7 @@ interface Props {
   project: ProjectBoard;
   needYou: number;
   scheduler: SchedulerStatus | null;
-  onProject(name: string): void;
+  onProject: (name: string) => void;
 }
 
 /** The project menu and the screen tabs on the left; Settings and New task on the right. */

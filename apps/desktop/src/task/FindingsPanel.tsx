@@ -19,7 +19,7 @@ const STATUS_LABELS: Record<Finding["status"], string> = {
 };
 
 /** The findings of verification that wait for a decision. */
-export function FindingsPanel({ task, findings, onDone }: { task: Task; findings: Finding[]; onDone(): void }) {
+export function FindingsPanel({ task, findings, onDone }: { task: Task; findings: Finding[]; onDone: () => void }) {
   const app = useApp();
   const waiting = findings.filter((finding) => finding.status === "needs-decision");
   const [decisions, setDecisions] = useState<Record<string, Decision>>(() =>

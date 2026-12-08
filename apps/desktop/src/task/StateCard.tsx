@@ -22,8 +22,8 @@ export function StateCard({
   queued: QueueEntry | null;
   need: Need;
   request: Autosave | undefined;
-  onShowDocument(document: TaskDocument): void;
-  onDone(): void;
+  onShowDocument: (document: TaskDocument) => void;
+  onDone: () => void;
 }) {
   const standing = <StandingCard task={detail.task} readiness={readiness} queued={queued} need={need} />;
   if (detail.task.archived === true) {

@@ -9,7 +9,7 @@ import { Dialog } from "./Dialog";
 type Queued = SchedulerStatus["queue"][number];
 
 /** The scheduler's runs and queue, across every project; queued rows reorder by drag and drop or buttons. */
-export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; onClose(): void }) {
+export function QueueDialog({ projects, onClose }: { projects: ProjectBoard[]; onClose: () => void }) {
   const scheduler = useScheduler();
 
   return (
@@ -49,7 +49,7 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
 }
 
 /** The queued rows, each draggable onto another to take its place. */
-function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): string }) {
+function Waiting({ queue, heading }: { queue: Queued[]; heading: (entry: Queued) => string }) {
   const app = useApp();
   const [dragged, setDragged] = useState<Queued | null>(null);
   const move = (entry: Queued, position: number) => app.act(() => factory.moveInQueue(entry.project, entry.task, position));
@@ -77,10 +77,10 @@ function Waiting({ queue, heading }: { queue: Queued[]; heading(entry: Queued): 
         >
           <span className="queue-place">{place + 1}</span>
           <span className="queue-task">{[heading(entry), ...notes(entry)].join(" · ")}</span>
-          <button type="button" className="button compact" aria-label={`Move ${entry.task} up`} disabled={place === 0} onClick={() => move(entry, place - 1)}>
+          <button type="button" className="button compact" aria-label={`Move ${entry.task} up`} disabled={place === 0} onClick={() => void move(entry, place - 1)}>
             ↑
           </button>
-          <button type="button" className="button compact" aria-label={`Move ${entry.task} down`} disabled={place === queue.length - 1} onClick={() => move(entry, place + 1)}>
+          <button type="button" className="button compact" aria-label={`Move ${entry.task} down`} disabled={place === queue.length - 1} onClick={() => void move(entry, place + 1)}>
             ↓
           </button>
         </li>

@@ -252,7 +252,7 @@ it("should keep the comment and the images if an image is refused", async () => 
 
   expect(await screen.findByRole("alert")).toHaveTextContent("cannot attach images to a task in building");
   expect([
-    (screen.getByLabelText("Comment for the agent (optional)") as HTMLTextAreaElement).value,
+    screen.getByLabelText<HTMLTextAreaElement>("Comment for the agent (optional)").value,
     within(needsYou()).getAllByRole("img").map((thumbnail) => thumbnail.getAttribute("alt")),
     (await boardTask("shell-completions")).blocked,
   ]).toEqual(["See the error", ["error.png"], blocked]);
@@ -805,7 +805,7 @@ it("should fail to show a task the factory cannot read", async () => {
   expect(await screen.findByText("task 'add-due-dates' has a broken task.toml")).toBeInTheDocument();
 });
 
-it("should go back to the board", async () => {
+it("should go back to the board", () => {
   const { asked, getByRole } = renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
 
   getByRole("button", { name: "Board" }).click();

@@ -29,7 +29,7 @@ export function MarkdownEditor({
   images: readonly File[];
   locked: boolean;
   hint: string;
-  onChange(value: string, images: readonly File[]): void;
+  onChange: (value: string, images: readonly File[]) => void;
 }) {
   const [preview, setPreview] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);

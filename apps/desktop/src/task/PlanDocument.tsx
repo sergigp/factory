@@ -6,7 +6,7 @@ import { PlanMarkdown } from "./PlanMarkdown";
 import { planFileName } from "./plan-files";
 
 /** One plan file rendered, headed by its name; with several, a button to choose each. */
-export function PlanDocument({ task, files, chosen, onChoose }: { task: Task; files: readonly PlanFile[]; chosen?: string; onChoose?(path: string): void }) {
+export function PlanDocument({ task, files, chosen, onChoose }: { task: Task; files: readonly PlanFile[]; chosen?: string; onChoose?: (path: string) => void }) {
   const app = useApp();
   const file = files.find((candidate) => candidate.path === chosen) ?? files[0];
   if (!file) {
@@ -20,7 +20,7 @@ export function PlanDocument({ task, files, chosen, onChoose }: { task: Task; fi
         <button
           type="button"
           className="button compact"
-          onClick={() => openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
+          onClick={() => void openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
         >
           Open in VS Code
         </button>

@@ -10,7 +10,7 @@ import { messageOf } from "../app/error-message";
 export function OpenPullRequest({ task }: { task: Task }) {
   const app = useApp();
   return (
-    <button type="button" className="button compact" onClick={() => openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>
+    <button type="button" className="button compact" onClick={() => void openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>
       Open pull request
     </button>
   );
@@ -32,7 +32,9 @@ export function PublishedActions({ task }: { task: Task }) {
       if (error instanceof Refusal && error.code === "pull-request-not-merged") {
         app.notify("Not merged yet. Merge the pull request on GitHub, then close the task.");
       } else {
-        await app.act(() => Promise.reject(error));
+        await app.act(() => {
+          throw error;
+        });
       }
     } finally {
       setChecking(false);
@@ -42,7 +44,7 @@ export function PublishedActions({ task }: { task: Task }) {
   return (
     <>
       <OpenPullRequest task={task} />
-      <button type="button" className="button compact" disabled={checking} onClick={close}>
+      <button type="button" className="button compact" disabled={checking} onClick={() => void close()}>
         {checking ? "Checking the pull request…" : "Close if merged"}
       </button>
     </>

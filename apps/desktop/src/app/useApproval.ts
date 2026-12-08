@@ -12,7 +12,7 @@ const approvals = new Map<string, "sending" | "sent">();
 const listeners = new Set<() => void>();
 
 /** What happened to the approval of the task, and the move that sends it. */
-export function useApproval(task: Task): { state: "idle" | "sending" | "sent"; approve(): Promise<void> } {
+export function useApproval(task: Task): { state: "idle" | "sending" | "sent"; approve: () => Promise<void> } {
   const app = useApp();
   const key = `${app.project}/${task.slug}@${task.updated_at}`;
   const state = useSyncExternalStore(subscribe, () => approvals.get(key) ?? "idle");

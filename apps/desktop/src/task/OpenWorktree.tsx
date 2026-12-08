@@ -12,7 +12,7 @@ export function OpenWorktree({ task }: { task: Task }) {
   }
   return (
     <div className="actions">
-      <button type="button" className="button compact" onClick={() => openInEditor(worktree).catch((error) => app.notify(messageOf(error)))}>
+      <button type="button" className="button compact" onClick={() => void openInEditor(worktree).catch((error) => app.notify(messageOf(error)))}>
         Open worktree in VS Code
       </button>
     </div>

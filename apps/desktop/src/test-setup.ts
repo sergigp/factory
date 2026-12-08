@@ -15,12 +15,16 @@ configure({ asyncUtilTimeout: 3000 });
 
 /** jsdom has no modal dialogs (jsdom/jsdom#3294). Opened, a dialog shows its
  * content, as in a browser; nothing else of the top layer is needed. */
-HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-  this.setAttribute("open", "");
-};
-HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-  this.removeAttribute("open");
-};
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+}
+if (!HTMLDialogElement.prototype.close) {
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
+}
 
 /** jsdom cannot make a URL for a blob: an image's thumbnail gets one that
  * names it, and giving it back does nothing. */

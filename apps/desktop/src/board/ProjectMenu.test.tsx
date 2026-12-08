@@ -12,7 +12,7 @@ it("should show the current project, closed", async () => {
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });
 
-it("should show the project's first letter before its name", async () => {
+it("should show the project's first letter before its name", () => {
   const factory: ProjectBoard = { name: "factory", repository: "~/factory", tasks: [], error: null, readiness: READY };
   render(<ProjectMenu scheduler={null} projects={[factory]} current="factory" onSelect={() => undefined} />);
 

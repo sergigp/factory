@@ -5,9 +5,9 @@ export const AUTOSAVE_AFTER_MS = 2_000;
 export interface Autosave {
   readonly text: string;
   readonly state: "saved" | "saving" | "unsaved";
-  type(text: string): void;
+  type: (text: string) => void;
   /** Saves now if the text differs from `saved` and is not blank; resolves whether nothing is left unsaved. */
-  flush(): Promise<boolean>;
+  flush: () => Promise<boolean>;
 }
 
 /** Text being edited, saved through `save` `AUTOSAVE_AFTER_MS` after the last `type` and on unmount. */

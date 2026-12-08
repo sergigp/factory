@@ -7,7 +7,7 @@ import { messageOf } from "../app/error-message";
 import { Dialog } from "../dialogs/Dialog";
 
 /** The task's images; each opens at full size in a dialog, and with `onRemove` offers to remove it. */
-export function TaskImages({ slug, attachments, onRemove }: { slug: string; attachments: Attachment[]; onRemove?(name: string): void }) {
+export function TaskImages({ slug, attachments, onRemove }: { slug: string; attachments: Attachment[]; onRemove?: (name: string) => void }) {
   if (attachments.length === 0) {
     return null;
   }

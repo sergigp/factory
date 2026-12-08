@@ -15,7 +15,7 @@ const BOTTOM_SLACK_PX = 8;
 
 /** What one agent session wrote, as a transcript, followed as it is
  * written. */
-export function LogDialog({ slug, log, onClose }: { slug: string; log: string; onClose(): void }) {
+export function LogDialog({ slug, log, onClose }: { slug: string; log: string; onClose: () => void }) {
   const app = useApp();
   const [lines, setLines] = useState<string[]>([]);
   // Read as the lines come, so a long log is not read again for each line.

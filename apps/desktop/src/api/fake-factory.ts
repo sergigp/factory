@@ -125,7 +125,7 @@ export function createFakeFactory(now: () => Date = () => new Date()): FakeFacto
           }
           resolve(work());
         } catch (error) {
-          reject(error);
+          reject(error instanceof Error ? error : new Error(String(error)));
         }
       }, after),
     );

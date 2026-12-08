@@ -43,7 +43,7 @@ export function reviewStateText(status: PullRequestStatus | null | undefined): s
       return "approved";
     case "changes-requested":
       return "changes requested";
-    default:
+    case undefined:
       return undefined;
   }
 }

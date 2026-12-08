@@ -17,7 +17,7 @@ import { TopBar } from "./TopBar";
 interface Props {
   projects: ProjectBoard[];
   project: ProjectBoard;
-  onProject(name: string): void;
+  onProject: (name: string) => void;
 }
 
 /** A project's tasks in sections by what they need, and its activity beside them. */

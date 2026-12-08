@@ -12,7 +12,7 @@ export interface ActivityFeed {
   readonly loaded: Loaded<readonly ActivityEntry[]>;
   /** Whether the last page read was full. */
   readonly hasEarlier: boolean;
-  loadEarlier(): void;
+  loadEarlier: () => void;
 }
 
 interface Feed {

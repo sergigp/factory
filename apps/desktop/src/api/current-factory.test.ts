@@ -14,9 +14,9 @@ it("should run on the fake if asked to", async () => {
 
 it("should talk to the server at its address otherwise", async () => {
   const asked: string[] = [];
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
-    asked.push(String(input));
-    return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+    asked.push(input instanceof Request ? input.url : String(input));
+    return Promise.resolve(new Response("[]", { status: 200, headers: { "content-type": "application/json" } }));
   });
 
   const picked = pickFactory(undefined, "http://lab:7777");

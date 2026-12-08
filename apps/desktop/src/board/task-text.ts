@@ -111,7 +111,7 @@ export function phaseEnteredAt(
   const entered = (entry: HistoryEntry) =>
     entry.to === phase &&
     (entry.from !== entry.to || entry.event === "created");
-  return [...history].reverse().find(entered)?.at;
+  return history.findLast(entered)?.at;
 }
 
 /** The task's entry in the scheduler's queue, or null when it waits in
@@ -125,10 +125,11 @@ export function queueEntry(
     status?.queue.findIndex(
       (entry) => entry.project === project && entry.task === slug,
     ) ?? -1;
-  return status === null || place < 0
+  const entry = status?.queue[place];
+  return status === null || entry === undefined
     ? null
     : {
-        ...status.queue[place],
+        ...entry,
         place: place + 1,
         of: status.queue.length,
         usage_limit_resets_at: status.usage_limit_resets_at,

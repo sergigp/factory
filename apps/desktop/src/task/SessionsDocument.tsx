@@ -31,7 +31,7 @@ export function SessionsDocument({ task, timeline }: { task: Task; timeline: Loa
       <h2>Sessions and logs</h2>
       {line && <p className={line.danger ? "notice danger" : "muted"}>{line.text}</p>}
       <ul className="rows" aria-label="Timeline">
-        {[...timeline.value].reverse().map((entry, index) =>
+        {timeline.value.toReversed().map((entry, index) =>
           entry.kind === "gate" ? (
             <GateRound key={index} round={entry} now={now} />
           ) : (

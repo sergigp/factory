@@ -21,7 +21,7 @@ export function TasksDocument({ task, file }: { task: Task; file: PlanFile | und
         <button
           type="button"
           className="button compact"
-          onClick={() => openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
+          onClick={() => void openInEditor(planFilePath(task.worktree, task.plan, file.path)).catch((error) => app.notify(messageOf(error)))}
         >
           Open in VS Code
         </button>

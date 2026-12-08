@@ -20,16 +20,16 @@ export interface RefusalNotice {
 export interface AppActions {
   /** The project on screen. */
   project: string;
-  go(route: Route): void;
-  show(dialog: DialogRequest | null): void;
+  go: (route: Route) => void;
+  show: (dialog: DialogRequest | null) => void;
   /** Makes a move in the factory. A refusal goes to the banner, in the
    * factory's words. Resolves to whether the move went through. */
-  act(move: () => Promise<unknown>): Promise<boolean>;
+  act: (move: () => Promise<unknown>) => Promise<boolean>;
   /** Says something in passing, at the bottom of the window. */
-  notify(text: string): void;
+  notify: (text: string) => void;
   /** The last refusal, until it is dismissed or a move goes through. */
   refusal: RefusalNotice | null;
-  dismissRefusal(): void;
+  dismissRefusal: () => void;
   notice: string | null;
 }
 

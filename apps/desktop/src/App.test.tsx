@@ -140,7 +140,7 @@ it("should say what happened in passing, for a few seconds", async () => {
   await user.click(screen.getByRole("button", { name: "Close if merged" }));
   const notice = (await screen.findByText("Not merged yet. Merge the pull request on GitHub, then close the task.")).closest('[role="status"]')!;
   // The notice's timer starts in an effect, which may still be pending.
-  await act(async () => undefined);
+  await act(() => Promise.resolve());
   act(() => {
     vi.advanceTimersByTime(3800);
   });

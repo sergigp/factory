@@ -15,7 +15,7 @@ type Checks =
 
 /** Why a task stopped without a question: what failed last, the checks
  * themselves when asked for, and the human's answer to it. */
-export function ChecksPanel({ task, onDone }: { task: Task; onDone(): void }) {
+export function ChecksPanel({ task, onDone }: { task: Task; onDone: () => void }) {
   return (
     <div className="form">
       <div>
@@ -89,7 +89,7 @@ export function CheckList({ checks }: { checks: GateCheck[] }) {
 }
 
 /** The human's answer to a blocked task: an optional comment and images, sent to resume its phase. */
-function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDone(): void }) {
+function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDone: () => void }) {
   const app = useApp();
   const [comment, setComment] = useState("");
   const [images, setImages] = useState<File[]>([]);
@@ -115,7 +115,7 @@ function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDo
       <ImageDrop images={images} onAdd={(added) => setImages([...images, ...added])} onRemove={(removed) => setImages(images.filter((image) => image !== removed))} disabled={busy}>
         <textarea id="blocked-comment" className="input" rows={4} value={comment} onChange={(event) => setComment(event.target.value)} />
       </ImageDrop>
-      <button type="button" className="button primary" disabled={busy} onClick={send}>
+      <button type="button" className="button primary" disabled={busy} onClick={() => void send()}>
         {busy ? "Sending…" : `Answer and resume ${phase}`}
       </button>
     </section>

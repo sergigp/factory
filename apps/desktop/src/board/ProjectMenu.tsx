@@ -7,7 +7,7 @@ interface Props {
   current: string;
   /** What the scheduler does, or null when it is not known. */
   scheduler: SchedulerStatus | null;
-  onSelect(name: string): void;
+  onSelect: (name: string) => void;
 }
 
 /** Picks the project on screen. Each entry says how much waits there. */

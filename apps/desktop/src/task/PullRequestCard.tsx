@@ -30,7 +30,7 @@ export function PullRequestCard({ task }: { task: Task }) {
       )}
       {facts.review && <p className="small">{facts.review}</p>}
       {facts.branch && <p className="small muted">{facts.branch}</p>}
-      <TextLink onClick={() => openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>Open on GitHub ↗</TextLink>
+      <TextLink onClick={() => void openOutside(task.pull_request_url ?? "").catch((error) => app.notify(messageOf(error)))}>Open on GitHub ↗</TextLink>
     </section>
   );
 }

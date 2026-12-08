@@ -33,7 +33,7 @@ export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]
                 className="button compact"
                 disabled={!readiness.ready}
                 title={readiness.ready ? undefined : "The project is not ready"}
-                onClick={() => app.act(() => startPlanning(app.project, task.slug))}
+                onClick={() => void app.act(() => startPlanning(app.project, task.slug))}
               >
                 Plan
               </button>

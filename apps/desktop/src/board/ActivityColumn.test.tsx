@@ -31,7 +31,7 @@ it("should list the activity newest first whatever order it is read in", async (
     entry: { kind: "run-failed", at, phase: "planning", message: "no playbook" },
   });
   const read = [entry("middle", "2026-12-04T10:00:00Z"), entry("newest", "2026-12-04T11:00:00Z"), entry("oldest", "2026-12-04T09:00:00Z")];
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => (page?.before === undefined ? read : []));
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) => Promise.resolve(page?.before === undefined ? read : []));
   onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
 
@@ -131,8 +131,8 @@ it("should load earlier activity", async () => {
     title: `Task ${minute}`,
     entry: { kind: "run-failed" as const, at: at(minute), phase: "planning" as const, message: "no playbook" },
   }));
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) =>
-    all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50),
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
+    Promise.resolve(all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50)),
   );
   onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
@@ -156,8 +156,8 @@ it("should not lose the entries that share the oldest time when loading earlier 
       entry: { kind: "run-failed" as const, at: new Date(shared ? base - 29 * 60_000 : base - index * 60_000).toISOString(), phase: "planning" as const, message: "no playbook" },
     };
   });
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) =>
-    all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50),
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
+    Promise.resolve(all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50)),
   );
   onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
@@ -180,7 +180,7 @@ it("should show an entry once when it changes after it was shown", async () => {
   };
   const ended: ActivityEntry = { ...running, title: "Archive done todos", entry: { ...running.entry, ended: "2026-12-04T12:05:00Z", seconds: 300 } as ActivityEntry["entry"] };
   let read = [running];
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async () => read);
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation(() => Promise.resolve(read));
   onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("button", { description: "archive-done-todos" });
@@ -203,11 +203,11 @@ it("should offer earlier activity again after a reload that failed", async () =>
     entry: { kind: "run-failed" as const, at: at(minute), phase: "planning" as const, message: "no playbook" },
   }));
   let failing = false;
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => {
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) => {
     if (failing) {
-      throw new Refusal("the factory does not answer");
+      return Promise.reject(new Refusal("the factory does not answer"));
     }
-    return all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50);
+    return Promise.resolve(all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50));
   });
   onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
@@ -230,10 +230,10 @@ it("should offer earlier activity again after a reload that failed", async () =>
 });
 
 it("should open the task of an activity row", async () => {
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) =>
-    page?.before === undefined
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
+    Promise.resolve(page?.before === undefined
       ? [{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]
-      : [],
+      : []),
   );
   onTestFinished(() => spy.mockRestore());
   const { asked } = renderInApp(<ActivityColumn project="todo-cli" />);
@@ -245,10 +245,10 @@ it("should open the task of an activity row", async () => {
 
 it("should not show a long note in an activity row", async () => {
   const note = "the plan misses the retry rules ".repeat(30);
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) =>
-    page?.before === undefined
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
+    Promise.resolve(page?.before === undefined
       ? [{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:41:00Z", phase: "verification", event: "reported plan-gap", from: "verification", to: "verification", note } }]
-      : [],
+      : []),
   );
   onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
@@ -296,6 +296,6 @@ it("should open the task of an activity row with the keyboard", async () => {
 
 /** The factory's activity is `entries`, with nothing earlier. */
 function theActivity(entries: ActivityEntry[]): void {
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(async (_project, page) => (page?.before === undefined ? entries : []));
+  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) => Promise.resolve(page?.before === undefined ? entries : []));
   onTestFinished(() => spy.mockRestore());
 }

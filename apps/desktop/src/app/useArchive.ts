@@ -9,7 +9,7 @@ export const ARCHIVE_PAGE = 50;
 export interface ArchiveList {
   readonly loaded: Loaded<Archive>;
   readonly loadingMore: boolean;
-  loadMore(): void;
+  loadMore: () => void;
 }
 
 interface Read {

@@ -34,7 +34,7 @@ export interface DiagramRenderer {
 export function mermaidConfig(style: CSSStyleDeclaration): MermaidConfig {
   const themeVariables = Object.fromEntries(
     Object.entries(THEME_VARIABLES)
-      .map(([variable, property]) => [variable, style.getPropertyValue(property).trim()])
+      .map(([variable, property]): [string, string] => [variable, style.getPropertyValue(property).trim()])
       .filter(([, value]) => value !== ""),
   );
   return {

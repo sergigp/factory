@@ -13,8 +13,8 @@ export function ImageDrop({
   children,
 }: {
   images: readonly File[];
-  onAdd(images: File[]): void;
-  onRemove(image: File): void;
+  onAdd: (images: File[]) => void;
+  onRemove: (image: File) => void;
   disabled?: boolean;
   hint?: string;
   children: ReactNode;
