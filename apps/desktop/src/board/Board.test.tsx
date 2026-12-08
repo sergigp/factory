@@ -11,7 +11,7 @@ import { renderInApp } from "../test-support/render-in-app";
 import { aTask } from "../test-support/task-builder";
 import { Board } from "./Board";
 
-const REGIONS = ["Needs you", "Running", "Pull requests", "Queue", "Not started", "Done today"];
+const REGIONS = ["Needs you", "Running", "Pull requests", "Queue", "Not started", "Other", "Done today"];
 
 it("should show the sections in order with their hints", async () => {
   seedEverySection();
@@ -25,6 +25,7 @@ it("should show the sections in order with their hints", async () => {
     "the factory watches CI and reviews · no agent slot used",
     "waiting for a free agent slot · drag to change the order",
     "backlog",
+    "in a state this app does not know",
     undefined,
   ]);
 });
@@ -98,9 +99,9 @@ it("should show the board and archive tabs with the board current", async () => 
   ]);
 });
 
-it("should badge the board tab with the tasks that need you", () => {
+it("should badge the board tab with the tasks that need you, not those in a phase the app does not know", () => {
   seedTodoCli();
-  const project = todoCli(["a", "b", "c"].map((slug) => aTask({ slug, phase: "ready-to-build" })));
+  const project = todoCli([...["a", "b", "c"].map((slug) => aTask({ slug, phase: "ready-to-build" })), aTask({ slug: "triaged", phase: "unknown", waits_on: "human" })]);
   renderInApp(<Board projects={[project]} project={project} onProject={() => undefined} />);
 
   const board = within(screen.getByRole("banner")).queryByRole("button", { name: /^Board/ });
@@ -397,6 +398,7 @@ function seedEverySection(): Record<string, FakeTask[]> {
       aFakeTask({ slug: "archive-done-todos", number: 10, title: "Archive done todos", phase: "backlog", updated_at: ago(24 * 60) }),
       aFakeTask({ slug: "colour-output-by-priority", number: 11, title: "Colour output by priority", phase: "backlog", updated_at: ago(2 * 24 * 60) }),
     ],
+    Other: [aFakeTask({ slug: "triaged", number: 14, title: "Triaged by a newer server", phase: "unknown", waits_on: "human", blocked: "1 question(s) for you", updated_at: ago(3) })],
     "Done today": [
       aFakeTask({ slug: "pin-todos", number: 12, title: "Pin todos", phase: "closed", updated_at: ago(20) }),
       aFakeTask({ slug: "todo-reminders", number: 13, title: "Todo reminders", phase: "cancelled", updated_at: ago(40) }),

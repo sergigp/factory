@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { absentWhenNull } from "./absent-when-null";
+import { knownOr } from "./known-or";
 
 const KINDS = ["changed", "waits-on-human", "agent-started", "agent-finished", "run-failed"] as const;
 
@@ -9,6 +10,6 @@ const KINDS = ["changed", "waits-on-human", "agent-started", "agent-finished", "
 export const WireServerEvent = z.object({
   project: z.string(),
   task: absentWhenNull(z.string()),
-  kind: z.string().transform((kind) => KINDS.find((known) => known === kind) ?? "changed"),
+  kind: knownOr(KINDS, "changed"),
 });
 export type WireServerEvent = z.output<typeof WireServerEvent>;

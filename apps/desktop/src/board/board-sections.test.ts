@@ -36,6 +36,27 @@ it("should put a task whose agent runs in running whatever its phase", () => {
   expect(phases.map((phase) => sectionOf(aTask({ phase, waits_on: "agent", agent_running: true }), false, NOW))).toEqual(Array(5).fill("running"));
 });
 
+it("should put a task in a phase the app does not know in other, whatever it waits on", () => {
+  const tasks = [
+    aTask({ slug: "human", phase: "unknown", waits_on: "human", updated_at: "2026-12-04T08:00:00Z" }),
+    aTask({ slug: "agent", phase: "unknown", waits_on: "agent", updated_at: "2026-12-04T09:00:00Z" }),
+    aTask({ slug: "running", phase: "unknown", waits_on: "agent", agent_running: true, updated_at: "2026-12-04T10:00:00Z" }),
+    aTask({ slug: "nobody", phase: "unknown", waits_on: "nobody", updated_at: "2026-12-04T11:00:00Z" }),
+  ];
+  const queued = scheduler(tasks.map((task) => queueEntry("todo-cli", task.slug)));
+
+  expect([tasks.map((task) => sectionOf(task, true, NOW)), boardSections(tasks, "todo-cli", queued, NOW)]).toEqual([
+    ["other", "other", "other", "other"],
+    { needsYou: [], running: [], pullRequests: [], queue: [], notStarted: [], other: tasks.toReversed(), doneToday: [] },
+  ]);
+});
+
+it("should put a task that waits on what the app does not know with the others, unless its agent runs", () => {
+  const tasks = [aTask({ phase: "building", waits_on: "unknown" }), aTask({ phase: "building", waits_on: "unknown", agent_running: true })];
+
+  expect(tasks.map((task) => sectionOf(task, true, NOW))).toEqual(["other", "running"]);
+});
+
 it("should number queue rows by their place in the whole queue", () => {
   const tasks = [aTask({ slug: "first", phase: "building", waits_on: "agent" }), aTask({ slug: "second", phase: "planning", waits_on: "agent" })];
   const whole = scheduler([queueEntry("yarrtube", "other"), queueEntry("todo-cli", "second"), queueEntry("yarrtube", "another"), queueEntry("todo-cli", "first")]);
@@ -60,6 +81,7 @@ it("should put each task in the section that takes it", () => {
     ["agent's with no agent and no queue entry", aTask({ phase: "building", waits_on: "agent" }), false, "needs-you"],
     ["revise waiting for a slot", aTask({ phase: "revise", waits_on: "agent" }), true, "queue"],
     ["nobody's", aTask({ phase: "verification", waits_on: "nobody" }), false, undefined],
+    ["in a phase the app does not know", aTask({ phase: "unknown", waits_on: "human" }), false, "other"],
   ];
 
   expect(cases.map(([, task, queued]) => sectionOf(task, queued, NOW))).toEqual(cases.map(([, , , section]) => section));

@@ -34,7 +34,7 @@ export function checksSummary(status: PullRequestStatus | undefined): readonly s
   ].flatMap(({ n, say }) => (n > 0 ? [say(n)] : []));
 }
 
-/** "no review yet" | "approved" | "changes requested"; undefined without a status. */
+/** "no review yet" | "approved" | "changes requested" | "review unknown"; undefined without a status. */
 export function reviewStateText(status: PullRequestStatus | undefined): string | undefined {
   switch (status?.review) {
     case "none":
@@ -43,6 +43,8 @@ export function reviewStateText(status: PullRequestStatus | undefined): string |
       return "approved";
     case "changes-requested":
       return "changes requested";
+    case "unknown":
+      return "review unknown";
     case undefined:
       return undefined;
   }

@@ -143,8 +143,8 @@ it("should keep the entries each filter takes", () => {
   });
 });
 
-it("should read the earlier page from a millisecond after the oldest entry", () => {
-  expect(earlierPageBefore(entry({ kind: "run-failed", at: "2026-12-04T12:41:00.250Z", phase: "planning", message: "x" }))).toBe("2026-12-04T12:41:00.251Z");
+it("should read the earlier page from a millisecond after the oldest time read", () => {
+  expect(earlierPageBefore("2026-12-04T12:41:00.250Z")).toBe("2026-12-04T12:41:00.251Z");
 });
 
 it("should note a merge, a move by you, a plan waiting for you and a queued move", () => {

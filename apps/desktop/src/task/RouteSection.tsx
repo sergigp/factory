@@ -1,8 +1,8 @@
-import type { Route, Task } from "../api/factory";
+import type { RouteKind, Task } from "../api/factory";
 import { routeHeading, routeMove } from "./route-text";
 
-/** Whether the task's pull request merges alone or needs a person, and the move that switches it. */
-export function RouteSection({ task, onSetRoute, busy, readOnly = false }: { task: Task; onSetRoute: (kind: Route["kind"]) => void; busy: boolean; readOnly?: boolean }) {
+/** Whether the task's pull request merges alone or needs a person, and the move that switches it: none for a route the app does not know. */
+export function RouteSection({ task, onSetRoute, busy, readOnly = false }: { task: Task; onSetRoute: (kind: RouteKind) => void; busy: boolean; readOnly?: boolean }) {
   if (task.route === undefined) {
     return null;
   }
@@ -19,7 +19,7 @@ export function RouteSection({ task, onSetRoute, busy, readOnly = false }: { tas
         </ul>
       )}
       {task.complexity !== undefined && <p className="small muted">Complexity: {task.complexity}</p>}
-      {!readOnly && (
+      {!readOnly && move !== undefined && (
         <button type="button" className="button tiny" disabled={busy} onClick={() => onSetRoute(move.to)}>
           {move.label}
         </button>

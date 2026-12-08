@@ -8,6 +8,7 @@ import { DoneTodaySection } from "./DoneTodaySection";
 import { EmptyProject } from "./EmptyProject";
 import { NeedsYouSection } from "./NeedsYouSection";
 import { NotStartedSection } from "./NotStartedSection";
+import { OtherSection } from "./OtherSection";
 import { ProjectNotReady } from "./ProjectNotReady";
 import { PullRequestsSection } from "./PullRequestsSection";
 import { QueueSection } from "./QueueSection";
@@ -48,6 +49,7 @@ export function Board({ projects, project, onProject }: Props) {
             <PullRequestsSection tasks={sections.pullRequests} />
             <QueueSection rows={sections.queue} />
             <NotStartedSection tasks={sections.notStarted} readiness={project.readiness} />
+            <OtherSection tasks={sections.other} />
             <DoneTodaySection tasks={sections.doneToday} />
           </main>
           <aside className="board-sidebar">

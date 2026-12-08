@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type HistoryEntry, type Phase } from "../api/factory";
 import type { FakeTask } from "../api/fake-task";
+import { createHttpFactory } from "../api/http-factory";
 import { TEST_NOW, startNewFake, theFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
 import { aFakeProject } from "../test-support/fake-project-builder";
@@ -31,6 +32,19 @@ it("should list the project's activity newest first", async () => {
   expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Activity" })).toHaveTextContent("today");
   expect(within(feed()[0]!).getByRole("button")).toBeInTheDocument();
+});
+
+it("should leave out an entry of a kind the app does not know, and show a phase it does not know as unknown", async () => {
+  theTasks();
+  const entries = [
+    { task: "triaged", number: 9, title: null, entry: { kind: "note", at: today(11, 0), text: "a newer server's entry" } },
+    { task: "triaged", number: 9, title: null, entry: { kind: "run-failed", at: today(10, 0), phase: "triage", message: "exit 1" } },
+  ];
+  const server: typeof fetch = () => Promise.resolve(new Response(JSON.stringify({ entries }), { status: 200, headers: { "content-type": "application/json" } }));
+  renderInApp(<ActivityColumn project="todo-cli" />, "todo-cli", createHttpFactory("http://lab:7777", server, { subscribe: () => () => {} }));
+
+  await screen.findByRole("list", { name: "Activity feed" });
+  expect([texts(), within(feed()[0]!).getByText("Unknown").className]).toEqual([["10:00 #9 Couldn't run Unknown"], "badge badge-phase badge-unknown"]);
 });
 
 it("should list the activity newest first whatever order it is read in", async () => {

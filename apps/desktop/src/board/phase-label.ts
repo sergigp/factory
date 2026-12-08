@@ -12,6 +12,7 @@ const PHASE_LABELS: Record<Phase, string> = {
   merging: "Merging",
   closed: "Closed",
   cancelled: "Cancelled",
+  unknown: "Unknown",
 };
 
 export function phaseLabel(phase: Phase): string {

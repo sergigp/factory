@@ -31,6 +31,8 @@ export function outcomeWords(outcome: Outcome | undefined): string {
       return "reported a gap in the plan";
     case "needs-human":
       return "stopped for you";
+    case "unknown":
+      return "reported an outcome the app does not know";
     case undefined:
       return "reported nothing";
   }

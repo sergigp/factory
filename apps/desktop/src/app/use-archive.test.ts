@@ -125,7 +125,9 @@ it("should show the new search, not the next page of the one before", async () =
   act(() => result.current.loadMore());
 
   rerender({ search: "task-01", outcome: undefined, sort: "newest" });
-  act(() => theFake().release("archive"));
+  await act(aMoment);
+  // The new search is answered first, the next page of the one before last.
+  act(() => theFake().release("archive", "newest-first"));
   await waitFor(() => expect(result.current.loaded.status).toEqual("loaded"));
 
   expect(shown(result.current)).toEqual({
@@ -170,6 +172,11 @@ function slugOf(nth: number): string {
 /** `nth` hours before the day of the test began. */
 function closedAt(nth: number): string {
   return new Date(Date.UTC(2026, 11, 8, 0) - nth * 60 * 60_000).toISOString();
+}
+
+/** Lets the calls asked reach the fake, so `release` finds them held. */
+function aMoment(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function shown(list: ArchiveList): { loaded: Loaded<unknown>; loadingMore: boolean } {

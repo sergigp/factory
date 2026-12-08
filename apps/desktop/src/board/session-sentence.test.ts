@@ -56,6 +56,12 @@ it("should say a running session is running for its elapsed time", () => {
   ).toEqual("Building agent: running for 5 m");
 });
 
+it("should say a session of a phase and an outcome the app does not know as unknown", () => {
+  expect(sessionSentence(session({ phase: "unknown", ended: "the agent ended", seconds: 59, outcome: "unknown" }), false, NOW)).toEqual(
+    "Unknown agent: the agent ended, 0m 59s, reported an outcome the app does not know",
+  );
+});
+
 function session(overrides: Partial<AgentSession>): AgentSession {
   return {
     at: "2026-12-02T11:50:00+00:00",

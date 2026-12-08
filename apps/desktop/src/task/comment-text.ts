@@ -17,5 +17,7 @@ function outcomeName(outcome: CommentOutcome): string {
       return `Follow-up ${outcome.follow_up ?? ""}`.trimEnd();
     case "finding":
       return `Finding ${outcome.finding ?? ""}`.trimEnd();
+    case "unknown":
+      return "Unknown";
   }
 }

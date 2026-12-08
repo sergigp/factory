@@ -1,6 +1,9 @@
 /** What the app asks the factory for. The factory server answers, over
  * HTTP, or a fake in memory. The shapes are the server's JSON, but for
- * what it says is absent with `null`: here it is left out (`undefined`). */
+ * what it says is absent with `null`: here it is left out (`undefined`).
+ * Where a value the server says may be one the app does not know (a newer
+ * server's), its type has `"unknown"`: the app shows it as such and offers
+ * no move on it. */
 
 export const PHASES = [
   "backlog",
@@ -15,10 +18,12 @@ export const PHASES = [
   "closed",
 ] as const;
 
-export type Phase = (typeof PHASES)[number] | "cancelled";
+/** A task's phase; `unknown` for one the app does not know. */
+export type Phase = (typeof PHASES)[number] | "cancelled" | "unknown";
 
-/** Who makes a task's next move. Decided by the factory. */
-export type WaitsOn = "human" | "agent" | "pull-request" | "nobody";
+/** Who makes a task's next move. Decided by the factory; `unknown` for a
+ * value the app does not know. */
+export type WaitsOn = "human" | "agent" | "pull-request" | "nobody" | "unknown";
 
 /** The time a task has spent in its phase while not blocked. */
 export interface PhaseClock {
@@ -52,7 +57,8 @@ export interface ArchivedTask {
   number?: number;
   title?: string;
   description: string;
-  outcome: ArchiveOutcome;
+  /** `unknown` for an outcome the app does not know. */
+  outcome: ArchiveOutcome | "unknown";
   pull_request_url?: string;
   /** When it was closed or cancelled, as RFC 3339. */
   closed_at: string;
@@ -163,15 +169,19 @@ export interface Task {
   archived?: boolean;
 }
 
-/** Whether a task's pull request merges alone or needs a person, and why. */
-export type Route = { readonly kind: "auto" | "human"; readonly reasons: readonly string[]; readonly set_by_person: boolean };
+/** Whether a task's pull request merges alone or needs a person. */
+export type RouteKind = "auto" | "human";
+
+/** Whether a task's pull request merges alone or needs a person, and why;
+ * `unknown` for a route the app does not know, which it offers no switch of. */
+export type Route = { readonly kind: RouteKind | "unknown"; readonly reasons: readonly string[]; readonly set_by_person: boolean };
 
 /** What a task in review waits for. */
 export type ReviewWait = "checks" | "mergeability" | "approval";
 
-/** What the revise agent did with a review comment. */
+/** What the revise agent did with a review comment; `unknown` for what the app does not know. */
 export type CommentOutcome = {
-  readonly kind: "done" | "question" | "follow-up" | "finding";
+  readonly kind: "done" | "question" | "follow-up" | "finding" | "unknown";
   readonly note: string;
   readonly finding?: string;
   readonly question?: string;
@@ -181,7 +191,7 @@ export type CommentOutcome = {
 /** A review comment on a task's pull request. */
 export type Comment = {
   readonly id: string;
-  readonly kind: "inline" | "conversation" | "review";
+  readonly kind: "inline" | "conversation" | "review" | "unknown";
   readonly author: string;
   readonly bot: boolean;
   readonly path?: string;
@@ -229,19 +239,21 @@ export interface Question {
   options: QuestionOption[];
   /** An option's key, or words for an open-ended question. */
   recommendation: string;
-  /** `defaulted`: left to the recommendation by an older factory; only old tasks have it. */
-  status: "open" | "answered" | "defaulted";
+  /** `defaulted`: left to the recommendation by an older factory; only old tasks have it.
+   * `unknown`: a status the app does not know; such a question is not answered here. */
+  status: "open" | "answered" | "defaulted" | "unknown";
   answer?: string;
 }
 
 export type Decision = "fix" | "leave" | "plan";
 
-export type FindingStatus = "fixed" | "needs-decision" | "to-fix" | "plan-gap" | "left";
+/** `unknown`: a status the app does not know; such a finding is not decided here. */
+export type FindingStatus = "fixed" | "needs-decision" | "to-fix" | "plan-gap" | "left" | "unknown";
 
 export interface Finding {
   id: string;
-  severity: "critical" | "high" | "medium" | "low";
-  category: "plan" | "conventions" | "correctness" | "tests";
+  severity: "critical" | "high" | "medium" | "low" | "unknown";
+  category: "plan" | "conventions" | "correctness" | "tests" | "unknown";
   location: string;
   summary: string;
   status: FindingStatus;
@@ -263,8 +275,8 @@ export interface PlanFile {
   markdown: string;
 }
 
-/** What an agent reported at the end of its phase. */
-export type Outcome = "done" | "plan-gap" | "needs-human";
+/** What an agent reported at the end of its phase; `unknown` for a report the app does not know. */
+export type Outcome = "done" | "plan-gap" | "needs-human" | "unknown";
 
 /** One agent session: what was started for a phase. */
 export interface AgentSession {
@@ -302,12 +314,12 @@ export type TimelineEntry =
   | { kind: "run-failed"; at: string; phase: Phase; message: string };
 
 /** What a task's pull request checks say: one CI check and its result. */
-export type CheckResult = "passed" | "failed" | "pending" | "skipped";
+export type CheckResult = "passed" | "failed" | "pending" | "skipped" | "unknown";
 
-/** A task's pull request as the factory last read it. */
+/** A task's pull request as the factory last read it; `unknown` for a state or review the app does not know. */
 export interface PullRequestStatus {
-  state: "open" | "merged" | "closed";
-  review: "none" | "approved" | "changes-requested";
+  state: "open" | "merged" | "closed" | "unknown";
+  review: "none" | "approved" | "changes-requested" | "unknown";
   /** The branch has every commit of its base. */
   up_to_date: boolean;
   checks: { name: string; result: CheckResult }[];
@@ -328,6 +340,16 @@ export interface ActivityEntry {
   entry: TimelineEntry;
 }
 
+/** A page of a project's activity, newest first. */
+export interface ActivityPage {
+  /** The page's entries the app can read. */
+  entries: ActivityEntry[];
+  /** The time of the oldest entry the server sent, when it sent as many as
+   * asked for (`limit`): earlier entries may be left, from that time back.
+   * Undefined when the page was the last one, or no `limit` was asked. */
+  earlierFrom: string | undefined;
+}
+
 /** What the server's scheduler is doing: the tasks at work and the ones
  * that wait for an agent, in the order they will be started. */
 export interface SchedulerStatus {
@@ -343,7 +365,8 @@ export interface SchedulerStatus {
   claude_usage?: ClaudeUsage;
 }
 
-export type WindowStatus = "allowed" | "allowed_warning" | "rejected";
+/** `unknown`: a status the app does not know, shown as an allowed one. */
+export type WindowStatus = "allowed" | "allowed_warning" | "rejected" | "unknown";
 
 /** One of Claude's usage windows: how much of it is used, when it resets and whether it allows more. */
 export interface UsageWindow {
@@ -444,7 +467,7 @@ export interface Factory {
   followLog(project: string, slug: string, name: string, listener: LogListener, tail?: number): () => void;
   /** The project's activity, newest first: only entries before a time,
    * at most `limit` of them. */
-  activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityEntry[]>;
+  activity(project: string, page?: { before?: string; limit?: number }): Promise<ActivityPage>;
   /** The project's archived tasks, newest closed first, a page at a time. */
   archive(project: string, query?: ArchiveQuery): Promise<Archive>;
   /** The project's archive stats over the last 30 days. */
@@ -459,7 +482,7 @@ export interface Factory {
   /** The review comments of the task's pull request. */
   comments(project: string, slug: string): Promise<readonly Comment[]>;
   /** Sets whether the task's pull request merges alone or needs a person. */
-  setRoute(project: string, slug: string, route: Route["kind"]): Promise<Task>;
+  setRoute(project: string, slug: string, route: RouteKind): Promise<Task>;
   /** Approves the task's pull request for merging. */
   approve(project: string, slug: string): Promise<Task>;
   /** Calls `onChange` whenever something changed. Returns how to stop. */

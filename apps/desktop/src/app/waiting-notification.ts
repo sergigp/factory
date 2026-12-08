@@ -39,6 +39,7 @@ function reasonOf(task: Task): string {
     case "merging":
     case "closed":
     case "cancelled":
+    case "unknown":
       return WAITING;
     default: {
       const unknown: never = task.phase;

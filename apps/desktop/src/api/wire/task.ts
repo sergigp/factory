@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { absentWhenNull } from "./absent-when-null";
 import { WireAttachment } from "./attachment";
+import { knownOr } from "./known-or";
 import { WirePhase } from "./phase";
 
 const PhaseClock = z.object({
@@ -19,16 +20,16 @@ const PlanProgress = z.object({
 });
 
 const Route = z.object({
-  kind: z.enum(["auto", "human"]),
+  kind: knownOr(["auto", "human"], "unknown"),
   reasons: z.array(z.string()),
   set_by_person: z.boolean(),
 });
 
 const PullRequestStatus = z.object({
-  state: z.enum(["open", "merged", "closed"]),
-  review: z.enum(["none", "approved", "changes-requested"]),
+  state: knownOr(["open", "merged", "closed"], "unknown"),
+  review: knownOr(["none", "approved", "changes-requested"], "unknown"),
   up_to_date: z.boolean(),
-  checks: z.array(z.object({ name: z.string(), result: z.enum(["passed", "failed", "pending", "skipped"]) })),
+  checks: z.array(z.object({ name: z.string(), result: knownOr(["passed", "failed", "pending", "skipped"], "unknown") })),
 });
 
 const BranchChanges = z.object({
@@ -40,7 +41,9 @@ const BranchChanges = z.object({
 /** The server's JSON for a task (its `TaskView`), read as the app's
  * `Task`: what it says is absent with `null` is `undefined`, and the
  * fields it adds that the app does not read are dropped. A field older
- * servers leave out is optional. */
+ * servers leave out is optional. A value of an enum the app does not know
+ * (a newer server's) reads as `unknown`, but for `waiting_for`: one it does
+ * not know is left out, and the task in review waits for nothing named. */
 export const WireTask = z.object({
   slug: z.string(),
   number: absentWhenNull(z.number()),
@@ -55,7 +58,7 @@ export const WireTask = z.object({
   worktree: absentWhenNull(z.string()),
   branch: absentWhenNull(z.string()),
   plan: absentWhenNull(z.string()),
-  waits_on: z.enum(["human", "agent", "pull-request", "nobody"]),
+  waits_on: knownOr(["human", "agent", "pull-request", "nobody"], "unknown"),
   agent_running: z.boolean(),
   agent_started_at: absentWhenNull(z.string()),
   phase_clock: absentWhenNull(PhaseClock),
@@ -70,7 +73,7 @@ export const WireTask = z.object({
   attachment_names: z.array(z.string()).optional(),
   route: absentWhenNull(Route),
   complexity: absentWhenNull(z.string()),
-  waiting_for: absentWhenNull(z.enum(["checks", "mergeability", "approval"])),
+  waiting_for: absentWhenNull(knownOr(["checks", "mergeability", "approval"], undefined)),
   comments_waiting: z.number().optional(),
   follow_up_of: absentWhenNull(z.string()),
   pull_request_status: absentWhenNull(PullRequestStatus),

@@ -66,9 +66,9 @@ export function matchesFilter(activity: ActivityEntry, filter: ActivityFilter): 
   }
 }
 
-/** The `before` that reads the page after the oldest entry shown: a millisecond later, so entries sharing its time are read again, not lost. */
-export function earlierPageBefore(oldest: ActivityEntry): string {
-  return new Date(Date.parse(oldest.entry.at) + 1).toISOString();
+/** The `before` that reads the page after one whose oldest entry is at `oldestAt`: a millisecond later, so entries sharing its time are read again, not lost. */
+export function earlierPageBefore(oldestAt: string): string {
+  return new Date(Date.parse(oldestAt) + 1).toISOString();
 }
 
 /** What a history entry says in a row, as a short sentence: never its note. */

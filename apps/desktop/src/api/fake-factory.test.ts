@@ -107,6 +107,20 @@ it("should hold the answers of a verb until they are released", async () => {
   expect([before, answered, (await find(factory, "pin-todos", "todo-cli")).phase]).toEqual([[], ["plan"], "planning"]);
 });
 
+it("should answer the calls held newest first when so released", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject()], clock: fakeClock(NOW) });
+  const answered: string[] = [];
+  factory.hold("archive");
+
+  const older = factory.archive("todo-cli", { sort: "newest" }).then(() => answered.push("older"));
+  const newer = factory.archive("todo-cli", { sort: "cost" }).then(() => answered.push("newer"));
+  await settled(factory.board());
+  factory.release("archive", "newest-first");
+  await settled(Promise.all([older, newer]));
+
+  expect(answered).toEqual(["newer", "older"]);
+});
+
 it("should date what happens by its clock", async () => {
   const clock = fakeClock(NOW);
   const factory = createFakeFactory({ projects: [aFakeProject()], clock });
@@ -250,6 +264,64 @@ it("should send a task back to planning if a finding says the plan must change",
   expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("planning blocked");
 });
 
+it("should stop the phase clock while the task is blocked and start it again on the answer", async () => {
+  const clock = fakeClock(NOW);
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock });
+  const clocks: Task["phase_clock"][] = [];
+  const look = async () => clocks.push((await find(factory, "pin-todos", "todo-cli")).phase_clock);
+
+  await settled(factory.plan("todo-cli", "pin-todos"));
+  await look();
+  clock.set(new Date("2026-12-01T12:05:00.000Z"));
+  factory.finishAgent("todo-cli", "pin-todos");
+  await look();
+  clock.set(new Date("2026-12-01T13:00:00.000Z"));
+  await settled(factory.answer("todo-cli", "pin-todos", { questions: {}, findings: {}, comment: "" }));
+  await look();
+  clock.set(new Date("2026-12-01T13:02:00.000Z"));
+  factory.finishAgent("todo-cli", "pin-todos");
+  await look();
+  await settled(factory.build("todo-cli", "pin-todos"));
+  await look();
+
+  expect(clocks).toEqual([
+    { seconds: 0, since: "2026-12-01T12:00:00.000Z" },
+    { seconds: 300, since: undefined },
+    { seconds: 300, since: "2026-12-01T13:00:00.000Z" },
+    undefined,
+    { seconds: 0, since: "2026-12-01T13:02:00.000Z" },
+  ]);
+});
+
+it("should keep the phase clock stopped while a finding still waits for a decision", async () => {
+  const clock = fakeClock(new Date("2026-12-01T12:30:00.000Z"));
+  const blocked: HistoryEntry = { at: "2026-12-01T12:10:00.000Z", event: "needs-human", from: "verification", to: "verification", note: "2 findings need a decision" };
+  const task = withTwoFindingsToDecide();
+  const factory = createFakeFactory({ ...onABoardOf({ ...task, history: [moved(NOW.toISOString(), "done", "verification"), blocked] }), clock });
+
+  await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix" }, comment: "" }));
+
+  expect((await find(factory, "priority-levels", "todo-cli")).phase_clock).toEqual({ seconds: 600, since: undefined });
+});
+
+it("should not start the planning clock on a plan gap until the gap is answered", async () => {
+  const clock = fakeClock(NOW);
+  const factory = createFakeFactory({ ...onABoardOf(withTwoFindingsToDecide()), clock });
+  const clocks: Task["phase_clock"][] = [];
+  const look = async () => clocks.push((await find(factory, "priority-levels", "todo-cli")).phase_clock);
+
+  await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "plan" }, comment: "" }));
+  await look();
+  clock.set(new Date("2026-12-01T12:20:00.000Z"));
+  await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: {}, comment: "Cover it." }));
+  await look();
+
+  expect(clocks).toEqual([
+    { seconds: 0, since: undefined },
+    { seconds: 0, since: "2026-12-01T12:20:00.000Z" },
+  ]);
+});
+
 it("should fail to add if the name is taken", async () => {
   const factory = createFakeFactory(onABoardOf(aFakeTask({ slug: "add-due-dates" })));
 
@@ -308,7 +380,7 @@ it("should give a running fake task its current log", async () => {
   expect([before, working, after]).toEqual([undefined, expect.stringMatching(/-planning\.jsonl$/), undefined]);
 });
 
-it("should list the fake activity of a project newest first", async () => {
+it("should list the fake activity of a project newest first, from where a full page ends", async () => {
   const factory = createFakeFactory(
     onABoardOf(
       aFakeTask({ slug: "pin-todos" }, { history: [moved(daysAgo(4), "created", "backlog"), moved(daysAgo(1), "started", "planning")] }),
@@ -316,20 +388,30 @@ it("should list the fake activity of a project newest first", async () => {
     ),
   );
 
-  const all = await settled(factory.activity("todo-cli"));
-  const older = await settled(factory.activity("todo-cli", { before: daysAgo(1), limit: 2 }));
+  const pages = [
+    await settled(factory.activity("todo-cli")),
+    await settled(factory.activity("todo-cli", { before: daysAgo(1), limit: 2 })),
+    await settled(factory.activity("todo-cli", { before: daysAgo(3), limit: 2 })),
+  ];
 
-  expect([all.map((each) => [each.task, each.entry.at]), older.map((each) => [each.task, each.entry.at])]).toEqual([
-    [
-      ["pin-todos", daysAgo(1)],
-      ["tag-todos", daysAgo(2)],
-      ["tag-todos", daysAgo(3)],
-      ["pin-todos", daysAgo(4)],
-    ],
-    [
-      ["tag-todos", daysAgo(2)],
-      ["tag-todos", daysAgo(3)],
-    ],
+  expect(pages.map(({ entries, earlierFrom }) => ({ entries: entries.map((each) => [each.task, each.entry.at]), earlierFrom }))).toEqual([
+    {
+      entries: [
+        ["pin-todos", daysAgo(1)],
+        ["tag-todos", daysAgo(2)],
+        ["tag-todos", daysAgo(3)],
+        ["pin-todos", daysAgo(4)],
+      ],
+      earlierFrom: undefined,
+    },
+    {
+      entries: [
+        ["tag-todos", daysAgo(2)],
+        ["tag-todos", daysAgo(3)],
+      ],
+      earlierFrom: daysAgo(3),
+    },
+    { entries: [["pin-todos", daysAgo(4)]], earlierFrom: undefined },
   ]);
 });
 

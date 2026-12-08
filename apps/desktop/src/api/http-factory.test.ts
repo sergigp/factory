@@ -417,7 +417,10 @@ it("should read the activity of a project", async () => {
 
   const activity = await factory.activity("todo-cli");
 
-  expect(activity).toEqual([{ task: "add-tags", title: "Add tags", entry: { kind: "history", at: "2026-12-01T10:15:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog" } }]);
+  expect(activity).toEqual({
+    entries: [{ task: "add-tags", title: "Add tags", entry: { kind: "history", at: "2026-12-01T10:15:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog" } }],
+    earlierFrom: undefined,
+  });
   expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/activity", body: undefined }]);
 });
 
@@ -476,6 +479,162 @@ it("should read the archive stats of a project", async () => {
     cost_by_phase: { planning: 2.5, building: 10, verification: 0, publishing: 0, review: 0 },
   });
   expect(server.requests.map((request) => request.url)).toEqual(["http://lab:7777/api/v1/projects/todo-cli/archive/stats"]);
+});
+
+it("should read on the board what the app does not know as unknown, and a review wait it does not know as none", async () => {
+  const triaged = {
+    ...wireTask("add-tags"),
+    phase: "triage",
+    waits_on: "committee",
+    plan_gap: { from: "triage", reason: null },
+    route: { kind: "bot", reasons: [], set_by_person: false },
+    waiting_for: "coffee",
+    pull_request_status: { state: "draft", review: "commented", up_to_date: true, checks: [{ name: "lint", result: "neutral" }] },
+  };
+  const server = stubServer([answer(200, [wireBoard([triaged])])]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const listed = await factory.board();
+
+  expect(listed).toEqual([
+    board([
+      {
+        ...task("add-tags"),
+        phase: "unknown",
+        waits_on: "unknown",
+        plan_gap: { from: "unknown" },
+        route: { kind: "unknown", reasons: [], set_by_person: false },
+        pull_request_status: { state: "unknown", review: "unknown", up_to_date: true, checks: [{ name: "lint", result: "unknown" }] },
+      },
+    ]),
+  ]);
+});
+
+it("should read in a task what the app does not know as unknown, leave out a recommendation and a timeline entry it does not know", async () => {
+  const server = stubServer([
+    answer(200, wireTask("add-tags")),
+    answer(200, {
+      slug: "add-tags",
+      open: 0,
+      questions: [{ id: "q1", phase: "triage", question: "Which?", context: null, options: [], recommendation: "Both", status: "deferred", answer: null }],
+    }),
+    answer(200, {
+      slug: "add-tags",
+      open: 0,
+      findings: [{ id: "f1", severity: "info", category: "security", location: "src/a.rs", summary: "Odd", status: "snoozed", risk: null, recommendation: "ask" }],
+    }),
+    answer(200, [{ at: "2026-12-01T10:00:00+00:00", event: "triaged", from: "triage", to: "backlog", note: null }]),
+    answer(200, { slug: "add-tags", files: [] }),
+    answer(200, {
+      slug: "add-tags",
+      entries: [
+        { kind: "note", at: "2026-12-01T10:10:00+00:00", text: "a newer server's entry" },
+        { kind: "session", at: "2026-12-01T10:15:00+00:00", phase: "triage", log: "triage.jsonl", ended: "the agent ended", seconds: 75, outcome: "partial" },
+      ],
+    }),
+  ]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const detail = await factory.task("todo-cli", "add-tags");
+
+  expect(detail).toEqual({
+    task: task("add-tags"),
+    questions: [{ id: "q1", phase: "unknown", question: "Which?", options: [], recommendation: "Both", status: "unknown" }],
+    findings: [{ id: "f1", severity: "unknown", category: "unknown", location: "src/a.rs", summary: "Odd", status: "unknown" }],
+    history: [{ at: "2026-12-01T10:00:00+00:00", event: "triaged", from: "unknown", to: "backlog" }],
+    plan_files: [],
+    sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "unknown", log: "triage.jsonl", ended: "the agent ended", seconds: 75, outcome: "unknown" }],
+    attachments: [],
+  });
+});
+
+it("should leave out of the timeline and the activity the entries of a kind the app does not know", async () => {
+  const created = { kind: "history", at: "2026-12-01T10:00:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog", note: null };
+  const noted = { kind: "note", at: "2026-12-01T10:10:00Z", text: "a newer server's entry" };
+  const server = stubServer([
+    answer(200, { slug: "add-tags", entries: [created, noted] }),
+    answer(200, { entries: [{ task: "add-tags", title: null, entry: noted }, { task: "add-tags", title: null, entry: created }] }),
+  ]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const read = [await factory.timeline("todo-cli", "add-tags"), await factory.activity("todo-cli")];
+
+  const kept = { kind: "history", at: "2026-12-01T10:00:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog" };
+  expect(read).toEqual([[kept], { entries: [{ task: "add-tags", entry: kept }], earlierFrom: undefined }]);
+});
+
+it("should say where earlier activity starts from the page the server sent, an entry of a kind the app does not know included", async () => {
+  const edited = (minute: number) => ({
+    task: "add-tags",
+    title: null,
+    entry: { kind: "history", at: `2026-12-01T10:${String(59 - minute).padStart(2, "0")}:00Z`, phase: "backlog", event: "edited", from: "backlog", to: "backlog", note: null },
+  });
+  const noted = (at: string) => ({ task: "add-tags", title: null, entry: { kind: "note", at, text: "a newer server's entry" } });
+  const known = Array.from({ length: 29 }, (_, minute) => edited(minute));
+  const server = stubServer([answer(200, { entries: [...known.slice(0, 10), noted("2026-12-01T10:49:30Z"), ...known.slice(10)] }), answer(200, { entries: [...known, noted("2026-12-01T10:00:00Z")] })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const pages = [await factory.activity("todo-cli", { limit: 30 }), await factory.activity("todo-cli", { limit: 30 })];
+
+  const read = known.map((each) => ({ task: each.task, entry: { kind: "history", at: each.entry.at, phase: "backlog", event: "edited", from: "backlog", to: "backlog" } }));
+  expect(pages).toEqual([
+    { entries: read, earlierFrom: "2026-12-01T10:31:00Z" },
+    { entries: read, earlierFrom: "2026-12-01T10:00:00Z" },
+  ]);
+});
+
+it("should still fail a timeline entry of a known kind the app cannot read", async () => {
+  const server = stubServer([answer(200, { slug: "add-tags", entries: [{ kind: "gate", at: "2026-12-01T10:00:00Z", phase: "building", passed: "yes", checks: [] }] })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = await failure(factory.timeline("todo-cli", "add-tags"));
+
+  expect(failed).toEqual(
+    new Error(
+      "the factory server answered GET /api/v1/projects/todo-cli/tasks/add-tags/timeline with a body the app cannot read " +
+        "(entries[0].passed: Invalid input: expected boolean, received string). Is the app as recent as the server?",
+    ),
+  );
+});
+
+it("should read an archive outcome, a usage window status and comment kinds the app does not know as unknown", async () => {
+  const archived = {
+    slug: "add-tags",
+    number: 3,
+    title: null,
+    description: "Add tags",
+    outcome: "superseded",
+    pull_request_url: null,
+    closed_at: "2026-12-01T10:00:00Z",
+    cost_usd: 1,
+    agent_seconds: 60,
+  };
+  const comment = {
+    id: "c1",
+    kind: "suggestion",
+    author: "ana",
+    bot: false,
+    path: null,
+    line: null,
+    body: "Rename it",
+    created_at: "2026-12-01T10:00:00Z",
+    outcome: { kind: "deferred", note: "Later", finding: null, question: null, follow_up: null },
+  };
+  const window = { percent: 40, resets_at: "2026-12-01T15:00:00Z", status: "throttled" };
+  const server = stubServer([
+    answer(200, { tasks: [archived], counts: { all: 1, merged: 0, closed: 0, cancelled: 0 }, more: false }),
+    answer(200, { max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: { as_of: null, five_hour: window, seven_day: null } }),
+    answer(200, { comments: [comment] }),
+  ]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const read = [(await factory.archive("todo-cli")).tasks, await factory.scheduler(), await factory.comments("todo-cli", "add-tags")];
+
+  expect(read).toEqual([
+    [{ slug: "add-tags", number: 3, description: "Add tags", outcome: "unknown", closed_at: "2026-12-01T10:00:00Z", cost_usd: 1, agent_seconds: 60 }],
+    { max_agents: 2, running: [], queue: [], claude_usage: { five_hour: { percent: 40, resets_at: "2026-12-01T15:00:00Z", status: "unknown" } } },
+    [{ id: "c1", kind: "unknown", author: "ana", bot: false, body: "Rename it", created_at: "2026-12-01T10:00:00Z", outcome: { kind: "unknown", note: "Later" } }],
+  ]);
 });
 
 it("should fail and close when the log stream errors", async () => {
@@ -559,7 +718,7 @@ it("should fail if what answers well is not the factory server", async () => {
 });
 
 it("should fail with where the body is not what the server sends", async () => {
-  const parked: unknown = { ...wireTask("add-tags"), phase: "parked" };
+  const parked: unknown = { ...wireTask("add-tags"), phase: 7 };
   const ungated: unknown = { ...wireTask("add-due-dates"), failed_gates: null };
   const server = stubServer([answer(200, [{ ...wireBoard([]), tasks: [parked, ungated] }])]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
@@ -569,7 +728,7 @@ it("should fail with where the body is not what the server sends", async () => {
   expect(failed).toEqual(
     new Error(
       "the factory server answered GET /api/v1/tasks with a body the app cannot read " +
-        '([0].tasks[0].phase: Invalid option: expected one of "backlog"|"planning"|"ready-to-build"|"building"|"verification"|"publishing"|"review"|"revise"|"merging"|"closed"|"cancelled"; ' +
+        "([0].tasks[0].phase: Invalid input: expected string, received number; " +
         "[0].tasks[1].failed_gates: Invalid input: expected number, received null). Is the app as recent as the server?",
     ),
   );

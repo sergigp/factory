@@ -196,6 +196,18 @@ it("should show an archived task without any move", async () => {
   expect(screen.getByRole("region", { name: "Pull request #9" })).toBeInTheDocument();
 });
 
+it("should show a task in a phase and on a route the app does not know without any move", async () => {
+  onABoardWith(aFakeTask({ slug: "triaged", phase: "unknown", worktree: undefined, route: { kind: "unknown", reasons: ["a newer server's"], set_by_person: false } }));
+
+  renderAside(await theFake().task("todo-cli", "triaged"));
+
+  expect([
+    within(aside()).getByText("Unknown", { selector: ".badge" }) !== null,
+    routeLines(),
+    within(screen.getByRole("region", { name: "Actions" })).queryAllByRole("button"),
+  ]).toEqual([true, ["Route", "Unknown route", "a newer server's"], []]);
+});
+
 it("should show the route with its reasons and complexity", async () => {
   onABoardWith(aTaskInReview(), aFakeTask({ slug: "export-list-as-json", phase: "building", worktree: "~/.factory/worktrees/export-list-as-json" }));
   theFake().setTask("todo-cli", SORT, { route: { kind: "human", reasons: [MIGRATIONS], set_by_person: false }, complexity: "medium" });

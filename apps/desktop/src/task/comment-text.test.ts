@@ -19,3 +19,7 @@ it("should say each comment outcome", () => {
     "Finding F5: real bug",
   ]);
 });
+
+it("should say a comment outcome the app does not know as unknown, with its note", () => {
+  expect(commentOutcomeText({ kind: "unknown", note: "deferred" })).toEqual("Unknown: deferred");
+});
