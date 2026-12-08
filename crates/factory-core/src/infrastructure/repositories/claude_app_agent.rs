@@ -229,6 +229,7 @@ mod claude_contract_tests {
         FileTaskRepository, TaskRepository,
     };
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{now, slug};
 
     #[test]
@@ -245,10 +246,17 @@ mod claude_contract_tests {
         tasks
             .save(&Task::create(slug(), description, now()))
             .unwrap();
-        let titler = TaskTitler::new(tasks, Arc::new(ClaudeAppAgent::new("claude")));
+        let titler = TaskTitler::new(
+            tasks,
+            Arc::new(ClaudeAppAgent::new("claude")),
+            Arc::new(TaskLocks::new(dir.paths())),
+        );
 
-        let title = titler.make(&slug());
+        let titled = titler.title(&slug());
 
-        assert!(matches!(title, Ok(Some(_))), "{title:?}");
+        assert!(
+            matches!(titled, Ok(Task { title: Some(_), .. })),
+            "{titled:?}"
+        );
     }
 }

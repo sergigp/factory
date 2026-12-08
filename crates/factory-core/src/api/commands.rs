@@ -39,7 +39,6 @@ use crate::domain::services::task_closer::TaskCloserApi;
 use crate::domain::services::task_creator::TaskCreatorApi;
 use crate::domain::services::task_detacher::TaskDetacherApi;
 use crate::domain::services::task_editor::TaskEditorApi;
-use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::TaskListerApi;
 use crate::domain::services::task_numberer::TaskNumbererApi;
 use crate::domain::services::task_planner::TaskPlannerApi;
@@ -157,48 +156,25 @@ fn init(services: &Services) -> Result<Reply, ApiError> {
 }
 
 /// Creation is serialised on its own lock, since the slug may not exist
-/// yet.
+/// yet; the creator takes it.
 fn add(services: &Services, description: String, slug: Option<String>) -> Result<Reply, ApiError> {
-    let _lock = services.lock_creation()?;
-    number_unnumbered(services)?;
     let description = TaskDescription::new(description)?;
     let slug = match slug {
         Some(slug) => TaskSlug::new(slug)?,
         None => TaskSlug::from_description(&description)?,
     };
-    let task = services.creator.create(slug, description)?;
+    let task = services.creator.add(slug, description)?;
     Ok(shown(services, task)?.into())
 }
 
-/// Numbers the tasks stored without one, each under its own lock. The
-/// creation lock is held.
-fn number_unnumbered(services: &Services) -> Result<(), ApiError> {
-    for (slug, number) in services.numberer.unnumbered()? {
-        let _lock = services.lock(&slug)?;
-        services.numberer.number(&slug, number)?;
-    }
-    Ok(())
-}
-
 fn number_tasks(services: &Services) -> Result<Reply, ApiError> {
-    let _lock = services.lock_creation()?;
-    number_unnumbered(services)?;
+    services.numberer.number_all()?;
     Ok(TaskListView::all(services.lister.list()?).into())
 }
 
-/// Backfills each unrecorded task under its own lock; answers the task list.
-/// One that fails does not stop the others; the first failure is the error.
+/// Backfills each unrecorded task; answers the task list.
 fn backfill_usage(services: &Services) -> Result<Reply, ApiError> {
-    let mut failure = None;
-    for slug in services.usage_recorder.unrecorded()? {
-        let _lock = services.lock(&slug)?;
-        if let Err(error) = services.usage_recorder.backfill(&slug) {
-            failure.get_or_insert(error);
-        }
-    }
-    if let Some(error) = failure {
-        return Err(error.into());
-    }
+    services.usage_recorder.backfill_all()?;
     Ok(TaskListView::all(services.lister.list()?).into())
 }
 
@@ -370,17 +346,11 @@ fn mark_fixed(
     ))
 }
 
-/// Asks for the title with no lock held, then stores it under the task's lock.
+/// The titler asks for the title with no lock held, then stores it under
+/// the task's lock.
 fn title(services: &Services, task: String) -> Result<Reply, ApiError> {
     let slug = TaskSlug::new(task)?;
-    let task = match services.titler.make(&slug)? {
-        Some(made) => {
-            let _lock = services.lock(&slug)?;
-            services.titler.give(&slug, made)?
-        }
-        None => services.finder.find(&slug)?,
-    };
-    Ok(shown(services, task)?.into())
+    Ok(shown(services, services.titler.title(&slug)?)?.into())
 }
 
 /// The image is checked as typed, then stored next to the task's record.

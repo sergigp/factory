@@ -7,6 +7,7 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_title::TaskTitle;
 use crate::infrastructure::repositories::claude_app_agent::AppAgent;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 /// Asks for a title of at most 10 words, grammar optional, the title only on
 /// one line, followed by the description.
@@ -17,33 +18,53 @@ no markdown, no explanation.\n\nThe task:\n\n";
 
 /// A title the agent made, with the description it was made from.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MadeTitle {
-    pub title: TaskTitle,
-    pub from: TaskDescription,
+struct MadeTitle {
+    title: TaskTitle,
+    from: TaskDescription,
 }
 
 pub struct TaskTitler {
     tasks: Arc<dyn TaskRepository>,
     agent: Arc<dyn AppAgent>,
+    locks: Arc<dyn TaskLockRepository>,
 }
 
 impl TaskTitler {
-    pub fn new(tasks: Arc<dyn TaskRepository>, agent: Arc<dyn AppAgent>) -> Self {
-        Self { tasks, agent }
+    pub fn new(
+        tasks: Arc<dyn TaskRepository>,
+        agent: Arc<dyn AppAgent>,
+        locks: Arc<dyn TaskLockRepository>,
+    ) -> Self {
+        Self {
+            tasks,
+            agent,
+            locks,
+        }
     }
 }
 
 pub trait TaskTitlerApi: Send + Sync {
-    /// A title for the task from the title agent, or `None` if it has one
-    /// already (the agent is not asked). Takes seconds: hold no lock.
-    fn make(&self, slug: &TaskSlug) -> Result<Option<MadeTitle>, TaskError>;
-    /// Gives the task the title, unless it got one meanwhile or its
-    /// description is no longer the one the title was made from. The caller
-    /// holds the task's lock.
-    fn give(&self, slug: &TaskSlug, made: MadeTitle) -> Result<Task, TaskError>;
+    /// Gives the task a title from the title agent unless it has one; the
+    /// task as stored. The agent is asked with no lock held, since it takes
+    /// seconds; the title is stored under the task's lock.
+    fn title(&self, slug: &TaskSlug) -> Result<Task, TaskError>;
 }
 
 impl TaskTitlerApi for TaskTitler {
+    fn title(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+        match self.make(slug)? {
+            Some(made) => {
+                let _lock = self.locks.acquire(slug)?;
+                self.give(slug, made)
+            }
+            None => self.find(slug),
+        }
+    }
+}
+
+impl TaskTitler {
+    /// A title for the task from the title agent, or `None` if it has one
+    /// already (the agent is not asked).
     fn make(&self, slug: &TaskSlug) -> Result<Option<MadeTitle>, TaskError> {
         let task = self.find(slug)?;
         match task.title {
@@ -57,6 +78,8 @@ impl TaskTitlerApi for TaskTitler {
         }
     }
 
+    /// Gives the task the title, unless it got one meanwhile or its
+    /// description is no longer the one the title was made from.
     fn give(&self, slug: &TaskSlug, made: MadeTitle) -> Result<Task, TaskError> {
         let task = self.find(slug)?;
         if task.title.is_some() || task.description != made.from {
@@ -66,9 +89,7 @@ impl TaskTitlerApi for TaskTitler {
         self.tasks.save(&titled)?;
         Ok(titled)
     }
-}
 
-impl TaskTitler {
     fn find(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
         self.tasks
             .find(slug)?
@@ -95,6 +116,7 @@ mod tests {
     use super::*;
     use crate::infrastructure::repositories::claude_app_agent::InMemoryAppAgent;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{now, slug, some_task, task_repository};
 
     /// The race cannot be reached through `Title`: the description changes
@@ -106,6 +128,7 @@ mod tests {
         let titler = TaskTitler::new(
             tasks.clone(),
             Arc::new(InMemoryAppAgent::answering("Due dates")),
+            Arc::new(TaskLocks::new(dir.paths())),
         );
         let made = titler.make(&slug()).unwrap().unwrap();
         let edited = some_task()

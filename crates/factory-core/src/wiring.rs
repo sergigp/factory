@@ -238,7 +238,6 @@ impl Services {
                 clock.clone(),
             )
         };
-        let creator = || TaskCreator::new(tasks.clone(), configs.clone(), clock.clone());
         let timeline_finder = || {
             TimelineFinder::new(
                 TaskFinder::new(tasks.clone()),
@@ -269,6 +268,16 @@ impl Services {
             clock.clone(),
         );
         let locks: Arc<dyn TaskLockRepository> = Arc::new(TaskLocks::new(paths.clone()));
+        let numberer = || TaskNumberer::new(tasks.clone(), locks.clone());
+        let creator = || {
+            TaskCreator::new(
+                tasks.clone(),
+                configs.clone(),
+                numberer(),
+                locks.clone(),
+                clock.clone(),
+            )
+        };
         let lister = || {
             TaskLister::new(
                 tasks.clone(),
@@ -385,11 +394,11 @@ impl Services {
                 clock,
                 project_name(&paths),
             ),
-            usage_recorder: TaskUsageRecorder::new(tasks.clone(), timeline_finder()),
+            usage_recorder: TaskUsageRecorder::new(tasks.clone(), timeline_finder(), locks.clone()),
             activity: ActivityFinder::new(tasks.clone(), timeline_finder()),
             timeline: timeline_finder(),
-            numberer: TaskNumberer::new(tasks.clone()),
-            titler: TaskTitler::new(tasks.clone(), app_agent),
+            numberer: numberer(),
+            titler: TaskTitler::new(tasks.clone(), app_agent, locks.clone()),
             attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),
             detacher: TaskDetacher::new(tasks.clone(), attachments.clone()),
             attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),
