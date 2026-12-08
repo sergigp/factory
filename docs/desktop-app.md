@@ -65,7 +65,7 @@ The detailed requirements are in the specs: [desktop-board](../openspec/specs/de
 
 - **Reads:** the app asks the server's API and redraws on its events (`GET /events`), and each time the event stream connects again. It shows the core's views, the same ones the command line prints with `--json`.
 - **Writes:** each action is one request to the server, which calls the same service as the command line's verb. A refusal comes back with the core's message and its code. After a human move the app asks for nothing more: the scheduler starts the agent. "Start agent" is the one place it asks for a `run`.
-- **One interface:** the front end reaches the factory only through one `Factory` interface, answered by the server over HTTP, or by a fake in memory for work on the screens and in the tests.
+- **One interface:** the front end reaches the factory only through one `Factory` interface, answered by the server over HTTP, or by a fake in memory for work on the screens and in the tests. The app picks one when it starts; a build for the server carries no fake. The server's answers are checked against the shape the app expects, so a body that doesn't fit fails with the route and what is wrong in it.
 - **Settings:** two, kept on this machine in the window's `localStorage` (`factory.settings`) and changed in the app's Settings dialog.
   - **The server's address**, for where the front end does not come from the server: the desktop app's window carries its own copy and the development server is Vite, so they have to be told where the server is. Without one they talk to `http://127.0.0.1:7777` (`VITE_FACTORY_SERVER` at build time names another default). A page the server serves does not ask for it and talks to the server it came from, whatever was saved.
   - **The SSH host of the server's machine,** for opening a worktree in VS Code over SSH (`vscode://vscode-remote/ssh-remote+<host><path>`). Without one the worktree opens as a folder of this machine (`vscode://file<path>`), which is right when the server runs here.
@@ -108,4 +108,4 @@ It needs Node 24 (`nvm use`, from `.nvmrc`), npm and cargo, installs `apps/deskt
 
 `npm run dev` in `apps/desktop` serves the same front end to a browser, at `http://localhost:1420`, against the server on this machine; `VITE_FACTORY_SERVER=http://<address> npm run dev` against another.
 
-To work on the screens without a server, run `npm run dev:fake`: the fake answers with a sample board, and the verbs change it in memory. `npm test` runs the tests; `npm run build` builds the front end.
+To work on the screens without a server, run `npm run dev:fake`: the fake answers with a sample board, and the verbs change it in memory. `npm test` runs the tests: each seeds a fake with the board it needs, and a contract suite runs the same scenarios against the fake and, when `FACTORY_BIN` names a `factory` binary, against a real server (see [testing.md](testing.md)). `npm run build` builds the front end.

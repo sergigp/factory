@@ -40,7 +40,7 @@ cargo build --release --locked -p factory-cli --features web-ui    # or: cargo i
 | `e2e-tests/` | The end-to-end suite: the board in a browser (Playwright) against a real `factory serve`, with a scripted agent and a fake `gh`. See [docs/testing.md](docs/testing.md#end-to-end). |
 | `scripts/` | Scripts for working on the factory: `run-tests.sh` runs the test suites, the same way locally and in CI (see [docs/testing.md](docs/testing.md)); `update-factory.sh` builds it and (re)installs the service; `run-desktop.sh` runs the desktop app from the checkout (`tauri dev`); `cost-report.py` prints what the agents cost (see [Configuration](#configuration)). |
 | `.github/` | CI, on every push to `main` and every pull request: `scripts/run-tests.sh --ci`, and `openspec-archived`, which fails while `openspec/changes/` holds a change not archived. |
-| `skills/` | The agent skills, one per phase. |
+| `skills/` | The agent skills, one per phase, and the `factory-next` driver. |
 | `docs/` | What the factory is and how it is built. |
 | `openspec/` | The factory's own specs (`specs/`, what it does now) and the changes in flight (`changes/`), planned and archived with [OpenSpec](https://github.com/Fission-AI/OpenSpec). The `openspec-*` skills under `.claude/skills/` (linked to `.agents/skills/`) drive them. |
 | `playbooks/` | This repository's own playbooks, kept to be reviewed: `openspec-plan`, `rust-build`, `rust-audit` and `pr-with-evidence`, flat files with no revise playbook. The full sets (`rust/`, `typescript/`, `shared/`) are in the [factory-playbooks](https://github.com/sergigp/factory-playbooks) library. See [playbooks/README.md](playbooks/README.md). |
@@ -330,7 +330,7 @@ Nothing is written inside the repository. Everything is under `~/.factory/` (`FA
 
 ## Agent skills
 
-`skills/` holds the protocol of each of the five agent phases (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-revise`), followed around the project's playbook, plus `factory-next`, a driver for running a phase by hand in a Claude Code conversation (pause the scheduler for the project first). They are compiled into the binary, so nothing has to be installed. See [skills/README.md](skills/README.md).
+`skills/` holds the protocol of each of the five agent phases (`factory-plan`, `factory-build`, `factory-verify`, `factory-publish`, `factory-revise`), followed around the project's playbook, plus `factory-next`, a driver for running a phase by hand in a Claude Code conversation (pause the scheduler for the project first). The phase skills are compiled into the binary, so nothing has to be installed. See [skills/README.md](skills/README.md).
 
 ## Further reading
 
