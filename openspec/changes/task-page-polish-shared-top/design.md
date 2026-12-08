@@ -17,6 +17,7 @@
 - Decided in verification: the design now says `asideStatus` takes `merged`, the task-branch read needs no `git rev-parse` (a missing branch lists nothing), and "Open on GitHub" is a link through `openingOutside`, as the code does.
 - Left as is: `NewTaskDialog`'s `copy` input has no caller now (the dialog is out of scope). The running design's "Stop agent" button does not exist in the app and was not added.
 - Revised after verification: F1 (a just-merged task's plan read as "not found" without a fetch) and F2 (a cancelled task never said "branch kept") are the two items above on the fetch and `kept_branch`.
+- Decided while building: after rebasing on #68, one spec scenario says "Done recently", not "Done today" (the board section was renamed; behaviour unchanged).
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
