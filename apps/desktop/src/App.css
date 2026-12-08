@@ -2675,6 +2675,10 @@ textarea.input {
   overflow-y: auto;
 }
 
+.archive-main > .section-header {
+  margin-bottom: 0;
+}
+
 .archive-main > .actions {
   justify-content: center;
 }

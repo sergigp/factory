@@ -12,6 +12,7 @@ import { FilterChips } from "../ui/FilterChips";
 import { GroupedTable, type TableColumn } from "../ui/GroupedTable";
 import { OutcomeBadge } from "../ui/OutcomeBadge";
 import { SearchField } from "../ui/SearchField";
+import { SectionHeader } from "../ui/SectionHeader";
 import { TextLink } from "../ui/TextLink";
 import { ArchiveAside } from "./ArchiveAside";
 import { archiveGroups, archivedHeading, closedDate, groupHeading } from "./archive-groups";
@@ -75,6 +76,14 @@ export function ArchiveScreen({ projects, project, onProject }: { projects: Proj
       <TopBar projects={projects} project={project} needYou={needYou} scheduler={status} screen="archive" onProject={onProject} />
       <div className="archive">
         <main className="archive-main">
+          <SectionHeader
+            title="Archive"
+            hint={
+              <>
+                tasks closed or cancelled before today · today&apos;s are on the <TextLink onClick={() => app.go({ name: "board" })}>board</TextLink>
+              </>
+            }
+          />
           <div className="archive-controls">
             <SearchField label="Search the archive" placeholder="Search titles and requests" value={search} onChange={setSearch} />
             <FilterChips

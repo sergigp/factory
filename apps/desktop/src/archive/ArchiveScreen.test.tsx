@@ -119,6 +119,26 @@ it("should badge the board tab with the tasks that need you on the archive", asy
   expect(header.getByRole("button", { name: /^Board/ })).toHaveTextContent(/^Board$/);
 });
 
+it("should head the archive with what it holds and a link to the board", async () => {
+  onWednesdayWith();
+
+  await openArchive();
+
+  const main = within(screen.getByRole("main"));
+  const heading = main.getByRole("heading", { name: "Archive" });
+  expect(heading.parentElement).toHaveTextContent(/^Archivetasks closed or cancelled before today · today's are on the board$/);
+  expect(main.getByRole("button", { name: "board" })).toBeInTheDocument();
+});
+
+it("should go to the board from the heading's link", async () => {
+  onWednesdayWith();
+  const user = await openArchive();
+
+  await user.click(within(screen.getByRole("main")).getByRole("button", { name: "board" }));
+
+  expect(await screen.findByRole("button", { name: "Board" })).toHaveAttribute("aria-current", "page");
+});
+
 it("should show the archive of another project picked in the menu", async () => {
   onWednesdayWithProjects(aFakeProject(), yarrtube());
   const user = await openArchive();
@@ -127,7 +147,7 @@ it("should show the archive of another project picked in the menu", async () => 
   await user.click(screen.getByRole("menuitemradio", { name: /^yarrtube/ }));
 
   await waitFor(() => expect(lastArchiveAsked()).toEqual(["yarrtube", newest({})]));
-  expect(screen.getByRole("region", { name: "How it works" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Archive" })).toBeInTheDocument();
 });
 
 it("should not show the counts of the previous project while the next one's archive is read", async () => {
@@ -253,7 +273,7 @@ it("should open an archived task and come back to the archive", async () => {
   await screen.findByRole("heading", { name: "Activity" });
   await user.click(screen.getByRole("button", { name: "Archive" }));
 
-  expect(await screen.findByRole("region", { name: "How it works" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Archive" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Board/ })).not.toBeNull();
 });
 
@@ -368,6 +388,6 @@ async function tiles(): Promise<(string | undefined)[]> {
 async function openArchive(): Promise<ReturnType<typeof userEvent.setup>> {
   const user = await renderApp();
   await user.click(screen.getByRole("button", { name: "Archive" }));
-  await screen.findByRole("region", { name: "How it works" });
+  await screen.findByRole("heading", { name: "Archive" });
   return user;
 }
