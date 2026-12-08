@@ -165,94 +165,21 @@ impl PullRequestRepository for GithubPullRequestRepository {
         };
         let view: ReviewRow = parse(&json, "gh pr view")?;
         let pull_request = row_to_pull_request(&json)?;
-        let number = view.number;
-        let compare: CompareRow = parse(
-            &self.api(&format!(
-                "repos/{{owner}}/{{repo}}/compare/{}...{}",
-                view.base_ref_name, pull_request.head
-            ))?,
-            "gh api compare",
-        )?;
-        let pulls = format!("repos/{{owner}}/{{repo}}/pulls/{number}");
-        let reviews: Vec<ReviewSummaryRow> = (self.api_list(&format!("{pulls}/reviews"))?)
-            .into_iter()
-            .filter(|review: &ReviewSummaryRow| review.state != "PENDING")
-            .collect();
+        let behind_base = self.behind_by(&view.base_ref_name, &pull_request.head)?;
+        let pulls = format!("repos/{{owner}}/{{repo}}/pulls/{}", view.number);
+        let reviews = self.submitted_reviews(&pulls)?;
         let inline: Vec<InlineCommentRow> = self.api_list(&format!("{pulls}/comments"))?;
         let conversation: Vec<ConversationCommentRow> = self.api_list(&format!(
-            "repos/{{owner}}/{{repo}}/issues/{number}/comments"
+            "repos/{{owner}}/{{repo}}/issues/{}/comments",
+            view.number
         ))?;
         let files: Vec<PullFileRow> = self.api_list(&format!("{pulls}/files"))?;
-        let author = |user: &UserRow| CommentAuthor {
-            login: user.login.clone(),
-            bot: user.is_bot(bots),
-        };
-        let mut decisions: Vec<ReviewDecision> = (reviews.iter())
-            .filter_map(|review| {
-                let kind = match review.state.as_str() {
-                    "APPROVED" => ReviewDecisionKind::Approved,
-                    "CHANGES_REQUESTED" => ReviewDecisionKind::ChangesRequested,
-                    _ => return None,
-                };
-                Some(ReviewDecision {
-                    author: author(&review.user),
-                    kind,
-                    commit: review.commit_id.clone().unwrap_or_default(),
-                    at: review.submitted_at?,
-                })
-            })
-            .collect();
-        decisions.sort_by_key(|decision| decision.at);
-        let summaries = (reviews.iter())
-            .filter(|review| {
-                review.state == "CHANGES_REQUESTED"
-                    || (review.state == "COMMENTED" && !review.body.trim().is_empty())
-            })
-            .map(|review| {
-                observed(
-                    format!("v{}", review.id),
-                    author(&review.user),
-                    None,
-                    None,
-                    &review.body,
-                    review.submitted_at.unwrap_or_default(),
-                )
-            });
-        let inline = inline.iter().map(|comment| {
-            observed(
-                format!("r{}", comment.id),
-                author(&comment.user),
-                Some(comment.path.clone()),
-                comment.line.or(comment.original_line),
-                &comment.body,
-                comment.created_at,
-            )
-        });
-        let conversation = conversation.iter().map(|comment| {
-            observed(
-                format!("c{}", comment.id),
-                author(&comment.user),
-                None,
-                None,
-                &comment.body,
-                comment.created_at,
-            )
-        });
-        let mut comments: Vec<ReviewComment> = summaries
-            .chain(inline)
-            .chain(conversation)
-            .collect::<anyhow::Result<_>>()?;
-        comments.sort_by_key(|comment| comment.created_at);
+        let decisions = rows_to_decisions(&reviews, bots);
+        let comments = rows_to_comments(&reviews, &inline, &conversation, bots)?;
         Ok(Some(PullRequestReview {
-            head_committed_at: (view.commits.last())
-                .map(|commit| commit.committed_date)
-                .unwrap_or_default(),
-            mergeability: match view.mergeable.as_str() {
-                "MERGEABLE" => Mergeability::Mergeable,
-                "CONFLICTING" => Mergeability::Conflicting,
-                _ => Mergeability::Unknown,
-            },
-            behind_base: compare.behind_by,
+            head_committed_at: head_committed_at(&view.commits),
+            mergeability: mergeability_of(&view.mergeable),
+            behind_base,
             checks: checks_of(&view.status_check_rollup),
             check_runs: check_runs_of(&view.status_check_rollup),
             files: files.into_iter().map(|file| file.filename).collect(),
@@ -392,6 +319,23 @@ impl GithubPullRequestRepository {
             .collect()
     }
 
+    /// How many commits `head` is behind `base`.
+    fn behind_by(&self, base: &str, head: &str) -> anyhow::Result<u32> {
+        let compare: CompareRow = parse(
+            &self.api(&format!("repos/{{owner}}/{{repo}}/compare/{base}...{head}"))?,
+            "gh api compare",
+        )?;
+        Ok(compare.behind_by)
+    }
+
+    /// Every review of the pull request at `pulls` but a pending one.
+    fn submitted_reviews(&self, pulls: &str) -> anyhow::Result<Vec<ReviewSummaryRow>> {
+        Ok((self.api_list(&format!("{pulls}/reviews"))?)
+            .into_iter()
+            .filter(|review: &ReviewSummaryRow| review.state != "PENDING")
+            .collect())
+    }
+
     /// Runs `gh` in the repository; its output, or a failure naming the
     /// command and what `gh` said.
     fn gh(&self, args: &[&str]) -> anyhow::Result<String> {
@@ -497,6 +441,14 @@ impl UserRow {
     fn is_bot(&self, bots: &[String]) -> bool {
         self.kind == "Bot" || self.login.ends_with("[bot]") || bots.contains(&self.login)
     }
+
+    /// The comment author this user is, a bot as `is_bot` says.
+    fn author(&self, bots: &[String]) -> CommentAuthor {
+        CommentAuthor {
+            login: self.login.clone(),
+            bot: self.is_bot(bots),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -550,6 +502,94 @@ struct PostedRow {
 
 fn parse<T: serde::de::DeserializeOwned>(json: &str, command: &str) -> anyhow::Result<T> {
     serde_json::from_str(json).with_context(|| format!("could not parse the output of `{command}`"))
+}
+
+/// The approvals and change requests of `reviews`, oldest first; one not
+/// submitted yet decides nothing.
+fn rows_to_decisions(reviews: &[ReviewSummaryRow], bots: &[String]) -> Vec<ReviewDecision> {
+    let mut decisions: Vec<ReviewDecision> = (reviews.iter())
+        .filter_map(|review| {
+            let kind = match review.state.as_str() {
+                "APPROVED" => ReviewDecisionKind::Approved,
+                "CHANGES_REQUESTED" => ReviewDecisionKind::ChangesRequested,
+                _ => return None,
+            };
+            Some(ReviewDecision {
+                author: review.user.author(bots),
+                kind,
+                commit: review.commit_id.clone().unwrap_or_default(),
+                at: review.submitted_at?,
+            })
+        })
+        .collect();
+    decisions.sort_by_key(|decision| decision.at);
+    decisions
+}
+
+/// Every comment of the pull request, oldest first: the summaries of the
+/// reviews that say something, then the inline and conversation comments.
+fn rows_to_comments(
+    reviews: &[ReviewSummaryRow],
+    inline: &[InlineCommentRow],
+    conversation: &[ConversationCommentRow],
+    bots: &[String],
+) -> anyhow::Result<Vec<ReviewComment>> {
+    let summaries = (reviews.iter())
+        .filter(|review| {
+            review.state == "CHANGES_REQUESTED"
+                || (review.state == "COMMENTED" && !review.body.trim().is_empty())
+        })
+        .map(|review| {
+            observed(
+                format!("v{}", review.id),
+                review.user.author(bots),
+                None,
+                None,
+                &review.body,
+                review.submitted_at.unwrap_or_default(),
+            )
+        });
+    let inline = inline.iter().map(|comment| {
+        observed(
+            format!("r{}", comment.id),
+            comment.user.author(bots),
+            Some(comment.path.clone()),
+            comment.line.or(comment.original_line),
+            &comment.body,
+            comment.created_at,
+        )
+    });
+    let conversation = conversation.iter().map(|comment| {
+        observed(
+            format!("c{}", comment.id),
+            comment.user.author(bots),
+            None,
+            None,
+            &comment.body,
+            comment.created_at,
+        )
+    });
+    let mut comments: Vec<ReviewComment> = summaries
+        .chain(inline)
+        .chain(conversation)
+        .collect::<anyhow::Result<_>>()?;
+    comments.sort_by_key(|comment| comment.created_at);
+    Ok(comments)
+}
+
+/// When the last commit of the pull request was made.
+fn head_committed_at(commits: &[CommitRow]) -> DateTime<Utc> {
+    (commits.last())
+        .map(|commit| commit.committed_date)
+        .unwrap_or_default()
+}
+
+fn mergeability_of(mergeable: &str) -> Mergeability {
+    match mergeable {
+        "MERGEABLE" => Mergeability::Mergeable,
+        "CONFLICTING" => Mergeability::Conflicting,
+        _ => Mergeability::Unknown,
+    }
 }
 
 /// A comment as GitHub has it: no outcome, round, nor factory mark yet.
