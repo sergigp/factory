@@ -269,7 +269,12 @@ impl PullRequestWatcher {
         let method = self.merge_method(config)?;
         match self.pull_requests.merge(&review.pull_request, method) {
             Err(error) => Ok(task.fail_merge(format!("{error:#}"), now)),
-            Ok(()) => self.cleaned_up(task, &review, config, |task| task.merged(method, now)),
+            Ok(()) => {
+                // Merged now, whatever the watch read before: a blocked
+                // clean-up must not leave the task showing it open.
+                let merged = task.with_pull_request_state(PullRequestState::Merged);
+                self.cleaned_up(merged, &review, config, |task| task.merged(method, now))
+            }
         }
     }
 

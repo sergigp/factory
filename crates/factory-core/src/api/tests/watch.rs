@@ -714,7 +714,46 @@ fn it_should_block_a_merged_task_whose_worktree_has_uncommitted_files() {
              delete them, then close again"
                 .to_string(),
         ),
-        ..ready(reviewing(), "route auto")
+        ..ready(reviewing(), "route auto").with_pull_request_state(PullRequestState::Merged)
+    };
+
+    let response = api.execute(&here(&dir), Command::Watch { task: task() });
+
+    assert_eq!(response, replied(expected.clone()));
+    assert_eq!(
+        (tasks.list().unwrap(), worktrees.branches()),
+        (vec![expected], vec![slug()])
+    );
+}
+
+#[test]
+fn it_should_block_a_merged_task_whose_branch_has_moved_past_the_pull_request() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &solo());
+    let tasks = task_repository(&dir, &[reviewing()]);
+    let pull_requests = Arc::new(FakePullRequestRepository::with_activity(
+        &slug(),
+        auto_review().into(),
+    ));
+    let worktrees = Arc::new(
+        InMemoryWorktreeRepository::with(Worktree::for_task(&slug(), "main"), 0, 2)
+            .at_head("9e8d7c6b5a4f"),
+    );
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: worktrees.clone(),
+            pull_requests,
+            ..ports(&dir)
+        },
+    );
+    let expected = Task {
+        blocked: Some(
+            "the task's branch is at 9e8d7c6 but its pull request at 3f2a1c0: commits on \
+             it would be lost; push or drop them, then close again"
+                .to_string(),
+        ),
+        ..ready(reviewing(), "route auto").with_pull_request_state(PullRequestState::Merged)
     };
 
     let response = api.execute(&here(&dir), Command::Watch { task: task() });
