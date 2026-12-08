@@ -81,5 +81,6 @@ export const WireTask = z.object({
   current_log: absentWhenNull(z.string()),
   cost_usd: absentWhenNull(z.number()),
   archived: z.boolean().optional(),
+  kept_branch: absentWhenNull(z.string()),
 });
 export type WireTask = z.output<typeof WireTask>;

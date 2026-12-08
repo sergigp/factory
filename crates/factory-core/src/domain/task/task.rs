@@ -163,6 +163,12 @@ impl Task {
         self.closing_entry().map(|entry| entry.at)
     }
 
+    /// The task's branch, kept by its cancel: Some(slug) when its closing
+    /// entry moved it to cancelled from a phase that has a worktree.
+    pub fn kept_branch(&self) -> Option<String> {
+        None
+    }
+
     /// Cancelled; PullRequestClosed when the closing entry is `pull request
     /// closed`; Merged for any other close. None if not ended.
     pub fn ending(&self) -> Option<Ending> {

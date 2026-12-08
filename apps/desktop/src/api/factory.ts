@@ -167,6 +167,8 @@ export interface Task {
   readonly cost_usd?: number;
   /** Closed or cancelled before the last 3 days; absent from older servers. */
   archived?: boolean;
+  /** The branch a cancel kept; absent unless cancelled from a phase with a worktree. */
+  kept_branch?: string;
 }
 
 /** Whether a task's pull request merges alone or needs a person. */
