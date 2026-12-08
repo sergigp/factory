@@ -508,8 +508,28 @@ it("should list only the documents a task has with their counts", async () => {
   await openTask(user, JSON_FLAG);
 
   await waitFor(() =>
-    expect(documentRows()).toEqual(["Your request", "Proposal", "Design", "Specs 1", "Tasks 2 of 5", "Checks not run yet", expect.stringMatching(/^Cost and tokens /), "Sessions and logs 2", "Activity"]),
+    expect(documentRows()).toEqual(["Your request", "Proposal", "Design", "Specs 1", "Tasks 2 of 5", "Questions none", "Findings none yet", "Checks not run yet", expect.stringMatching(/^Cost and tokens /), "Sessions and logs 2", "Activity"]),
   );
+});
+
+it("should mark the selected document and grey placeholders", async () => {
+  onABoardWith(aTaskBeingBuilt(), aTaskWithOpenQuestions());
+  const user = await renderApp();
+  await openTask(user, JSON_FLAG);
+  const muted = ["Questions", "Findings"].map((label) => within(documents()).getByRole("button", { name: new RegExp(`^${label}`) }).lastElementChild?.className);
+
+  await select(user, "Tasks 2 of 5");
+  const selected = current();
+  await user.click(screen.getByRole("button", { name: "‹ Board" }));
+  await openTask(user, CONFIG);
+  const open = within(documents()).getByRole("button", { name: /^Questions/ }).lastElementChild;
+
+  expect([muted, selected, open?.textContent?.trim(), open?.className]).toEqual([
+    ["small document-count tone-muted", "small document-count tone-muted"],
+    "Tasks",
+    expect.stringMatching(/^\d+ open · \d+$/),
+    "small document-count tone-human",
+  ]);
 });
 
 it("should open on the proposal of a plan waiting for approval", async () => {
