@@ -20,7 +20,7 @@
 
 - [x] `GitCommittedPlanRepository` against real git in a temp repository (`git_committed_plan_repository.rs`): `it_should_find_the_archive_on_the_base_branch`, `it_should_prefer_the_remote_base_branch`, `it_should_pick_the_newest_archive_of_the_task`, `it_should_find_the_change_on_the_task_branch`, `it_should_find_nothing_if_no_branch_has_it`.
 - [x] `FilePlanRepository::find_archived` (`file_plan_repository.rs`): `it_should_find_the_archive_beside_the_plan_folder`, `it_should_not_find_an_archive_outside_the_worktree`.
-- [ ] `GitCommittedPlanRepository` fetches on a miss (F1): when neither `origin/<base>`, `<base>` nor the task branch has the plan, `git fetch --quiet origin <base>` in the main checkout (a failure is `Ok(None)`) and the archive on `origin/<base>` again. Tests: `it_should_fetch_the_base_branch_if_no_reference_has_the_plan`, `it_should_find_nothing_if_the_base_branch_cannot_be_fetched`; the five existing tests still pass.
+- [x] `GitCommittedPlanRepository` fetches on a miss (F1): when neither `origin/<base>`, `<base>` nor the task branch has the plan, `git fetch --quiet origin <base>` in the main checkout (a failure is `Ok(None)`) and the archive on `origin/<base>` again. Tests: `it_should_fetch_the_base_branch_if_no_reference_has_the_plan`, `it_should_find_nothing_if_the_base_branch_cannot_be_fetched`; the five existing tests still pass.
 
 ## End to end
 

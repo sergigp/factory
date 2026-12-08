@@ -12,10 +12,11 @@ use crate::infrastructure::shared::process;
 pub trait CommittedPlanRepository: Send + Sync {
     /// The task's change as committed in the main checkout: the newest
     /// `archive/<date>-<slug>/` beside the plan path on `origin/<base>`, else
-    /// on `<base>`, else the plan path on the branch named after the task.
-    /// `branch` is reported without a remote prefix. None when none has it,
-    /// or the project names no plan path. A ref that does not exist is None,
-    /// not an error.
+    /// on `<base>`, else the plan path on the branch named after the task;
+    /// when none has it, `git fetch origin <base>` and the archive on
+    /// `origin/<base>` again. `branch` is reported without a remote prefix.
+    /// None when none has it, or the project names no plan path. A ref that
+    /// does not exist, or a fetch that fails, is None, not an error.
     fn find(&self, task: &Task) -> anyhow::Result<Option<Plan>>;
 }
 
@@ -49,30 +50,53 @@ impl CommittedPlanRepository for GitCommittedPlanRepository {
             None => ARCHIVE_DIR.to_string(),
         };
         let base = config.base_branch.as_str();
-        for reference in [
-            format!("refs/remotes/origin/{base}"),
-            format!("refs/heads/{base}"),
-        ] {
-            let newest = self
-                .list_tree(&["--name-only", &reference, "--", &format!("{archive}/")])?
-                .into_iter()
-                .filter(|path| {
-                    let name = path.rsplit('/').next().unwrap_or(path);
-                    is_archive_of(name, &task.slug)
-                })
-                .max();
-            if let Some(folder) = newest
-                && let Some(plan) = self.read_folder(&reference, &folder, base)?
-            {
+        let remote = format!("refs/remotes/origin/{base}");
+        for reference in [&remote, &format!("refs/heads/{base}")] {
+            if let Some(plan) = self.read_archive(reference, &archive, task, base)? {
                 return Ok(Some(plan));
             }
         }
         let branch = task.slug.as_str();
-        self.read_folder(&format!("refs/heads/{branch}"), plan_path, branch)
+        if let Some(plan) = self.read_folder(&format!("refs/heads/{branch}"), plan_path, branch)? {
+            return Ok(Some(plan));
+        }
+        // A merge the main checkout has not fetched yet.
+        let fetched = process::run(
+            "git",
+            &["fetch", "--quiet", "origin", base],
+            self.paths.root(),
+        )?;
+        if !fetched.success {
+            return Ok(None);
+        }
+        self.read_archive(&remote, &archive, task, base)
     }
 }
 
 impl GitCommittedPlanRepository {
+    /// The task's newest folder under `archive` on `reference`, shown as read
+    /// on `branch`; None if it has none.
+    fn read_archive(
+        &self,
+        reference: &str,
+        archive: &str,
+        task: &Task,
+        branch: &str,
+    ) -> anyhow::Result<Option<Plan>> {
+        let newest = self
+            .list_tree(&["--name-only", reference, "--", &format!("{archive}/")])?
+            .into_iter()
+            .filter(|path| {
+                let name = path.rsplit('/').next().unwrap_or(path);
+                is_archive_of(name, &task.slug)
+            })
+            .max();
+        match newest {
+            Some(folder) => self.read_folder(reference, &folder, branch),
+            None => Ok(None),
+        }
+    }
+
     /// The files committed under `folder` on `reference`, shown as read on
     /// `branch`; None if it has none, or there is no such reference.
     fn read_folder(
@@ -298,6 +322,44 @@ mod tests {
         let found = repository(&dir).find(&some_task()).unwrap();
 
         assert_eq!(found, None);
+    }
+
+    #[test]
+    fn it_should_fetch_the_base_branch_if_no_reference_has_the_plan() {
+        let dir = repository_dir();
+        let root = dir.paths().root().to_path_buf();
+        let remote = tempfile::tempdir().unwrap();
+        git(
+            remote.path(),
+            &["clone", "--quiet", &root.display().to_string(), "."],
+        );
+        git(
+            &root,
+            &[
+                "remote",
+                "add",
+                "origin",
+                &remote.path().display().to_string(),
+            ],
+        );
+        git(&root, &["fetch", "--quiet", "origin"]);
+        commit_file(remote.path(), &format!("{ARCHIVE}/proposal.md"), "merged\n");
+
+        let found = repository(&dir).find(&some_task()).unwrap();
+
+        assert_eq!(
+            found,
+            Some(plan(ARCHIVE, "main", &[("proposal.md", "merged\n")]))
+        );
+    }
+
+    #[test]
+    fn it_should_find_nothing_if_the_base_branch_cannot_be_fetched() {
+        let dir = repository_dir();
+
+        let found = repository(&dir).find(&some_task());
+
+        assert_eq!(found.unwrap(), None);
     }
 
     fn repository(dir: &TestFactoryDir) -> GitCommittedPlanRepository {
