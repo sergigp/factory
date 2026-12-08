@@ -5,7 +5,7 @@ import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { approvePlan, sendFeedback } from "../app/moves";
 import { elapsed, useNow } from "../app/time";
-import type { Need } from "../board/task-text";
+import type { Need } from "../board/need";
 import { ChecksPanel } from "./ChecksPanel";
 import { FindingsPanel } from "./FindingsPanel";
 import { PlanGapPanel } from "./PlanGapPanel";

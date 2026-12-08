@@ -3,8 +3,8 @@ import { useFactory } from "./factory-context";
 import type { ActivityEntry } from "../api/factory";
 import { earlierPageBefore } from "../board/activity-rows";
 import { coalesced } from "./coalesced";
-import { messageOf } from "./error-message";
-import { type Loaded } from "./useBoard";
+import { messageOf } from "../shared/error-message";
+import type { Loaded } from "./loaded";
 
 export const ACTIVITY_PAGE = 30;
 

@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AUTOSAVE_AFTER_MS, useAutosave } from "./useAutosave";
+import { AUTOSAVE_AFTER_MS, useAutosave } from "./use-autosave";
 
 /** The save waits on a timer of its own: the test runs it. */
 beforeEach(() => void vi.useFakeTimers());

@@ -8,7 +8,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { spentText } from "./cost-text";
 import { LiveTail } from "./LiveTail";
 import { runningProgress } from "./running-progress";
-import { taskHeading } from "./task-text";
+import { taskHeading } from "./task-heading";
 import { TaskTitle } from "./TaskTitle";
 import { TextLink } from "../ui/TextLink";
 

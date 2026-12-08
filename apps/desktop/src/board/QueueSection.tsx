@@ -8,7 +8,7 @@ import type { QueueRow } from "./board-sections";
 import { costText } from "./cost-text";
 import { waited } from "./needs-you";
 import { dropLineSide, moveDownPosition, moveUpPosition } from "./queue-moves";
-import { taskHeading } from "./task-text";
+import { taskHeading } from "./task-heading";
 import { TaskTitle } from "./TaskTitle";
 import { TextLink } from "../ui/TextLink";
 

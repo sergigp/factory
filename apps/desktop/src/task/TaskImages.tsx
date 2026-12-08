@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import type { Attachment } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
-import { useObjectUrl } from "../app/useObjectUrl";
-import { messageOf } from "../app/error-message";
+import { useObjectUrl } from "../app/use-object-url";
+import { messageOf } from "../shared/error-message";
 import { Dialog } from "../dialogs/Dialog";
 
 /** The task's images; each opens at full size in a dialog, and with `onRemove` offers to remove it. */

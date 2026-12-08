@@ -1,7 +1,10 @@
 import type { PlanFile, TaskDetail, TimelineEntry } from "../api/factory";
-import { count, needWaitsOnYou, type Need } from "../board/task-text";
+import { count } from "../board/count";
+import type { Need } from "../board/need";
+import { needWaitsOnYou } from "../board/waiting-on-you";
 import type { ActivityItem } from "./activity";
-import { planFileName, planFilesInOrder, taskListProgress } from "./plan-files";
+import { planFileName, taskListProgress } from "../api/plan-files";
+import { planFilesInOrder } from "./plan-files";
 import { numberOf } from "./pull-request-facts";
 import { dollars, phaseUsage } from "./usage";
 

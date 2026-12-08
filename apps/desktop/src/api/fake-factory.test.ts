@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { needOf, type Need } from "../board/task-text";
+import { needOf, type Need } from "../board/need";
 import { fakeClock } from "../test-support/fake-clock";
 import { aFakeProject } from "../test-support/fake-project-builder";
 import { anArchivedFakeTask, aPaidSession } from "../test-support/archived-fake-task-builder";

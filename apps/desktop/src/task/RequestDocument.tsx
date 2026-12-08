@@ -5,8 +5,8 @@ import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { attachImages } from "../app/moves";
 import { shortDate } from "../app/time";
-import { messageOf } from "../app/error-message";
-import type { Autosave } from "../app/useAutosave";
+import { messageOf } from "../shared/error-message";
+import type { Autosave } from "../app/use-autosave";
 import { PlanMarkdown } from "./PlanMarkdown";
 import { TaskImages } from "./TaskImages";
 

@@ -1,4 +1,5 @@
-import type { PlanFile, PlanProgress } from "../api/factory";
+import type { PlanFile } from "../api/factory";
+import { planFileName, taskListProgress } from "../api/plan-files";
 
 /** The files a change is read by, first and in this order. */
 const READING_ORDER = ["proposal.md", "design.md", "tasks.md"];
@@ -15,25 +16,11 @@ export function planFilesInOrder(files: PlanFile[], folder: string | undefined):
     .map(({ file }) => file);
 }
 
-/** A file's path without the plan folder prefix. */
-export function planFileName(path: string, folder: string | undefined): string {
-  return path.replace(folder ? `${folder}/` : "", "");
-}
-
 /** Its tab label: the name, plus " · <done>/<total>" for a tasks.md with checkboxes. */
 export function planFileLabel(file: PlanFile, folder: string | undefined): string {
   const name = planFileName(file.path, folder);
   const progress = name === TASK_LIST ? taskListProgress(file.markdown) : undefined;
   return progress ? `${name} · ${progress.done}/${progress.total}` : name;
-}
-
-/** Same rule as the server's PlanProgress. */
-export function taskListProgress(markdown: string): PlanProgress | undefined {
-  const boxes = markdown.split("\n").flatMap((line) => {
-    const mark = /^\s*[-*] \[([ xX])\]/.exec(line)?.[1];
-    return mark === undefined ? [] : [mark !== " "];
-  });
-  return boxes.length === 0 ? undefined : { done: boxes.filter((done) => done).length, total: boxes.length };
 }
 
 /** Where a file goes among the ones read first; every other file after them. */

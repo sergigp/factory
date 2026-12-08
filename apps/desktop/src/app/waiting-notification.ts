@@ -1,5 +1,6 @@
 import type { Task } from "../api/factory";
-import { count, phaseLabel } from "../board/task-text";
+import { count } from "../board/count";
+import { phaseLabel } from "../board/phase-label";
 
 /** What the factory writes first in `blocked` when a phase used up its
  * rounds, and when the plan has a gap (`Task` in the core). */

@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
-import { useScheduler } from "../app/useBoard";
-import { queuedTaskHeading } from "../board/task-text";
+import { useScheduler } from "../app/use-scheduler";
+import { queuedTaskHeading } from "../board/task-heading";
 import { Dialog } from "./Dialog";
 
 type Queued = SchedulerStatus["queue"][number];

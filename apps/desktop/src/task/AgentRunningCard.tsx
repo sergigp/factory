@@ -3,7 +3,7 @@ import type { Finding, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { LiveTail } from "../board/LiveTail";
-import { taskHeading } from "../board/task-text";
+import { taskHeading } from "../board/task-heading";
 import { LogBox } from "../ui/LogBox";
 import { TextLink } from "../ui/TextLink";
 import { askedWhen, runningLine } from "./state-card-text";

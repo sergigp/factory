@@ -60,6 +60,38 @@ export default tseslint.config(
     },
   },
   {
+    // The port and its adapters depend only on `api/` and `shared/`, never
+    // on the app or its screens. A test may still speak the app's language
+    // (the demo seed is checked against the board's needs).
+    files: ["src/api/**/*.{ts,tsx}"],
+    ignores: ["src/api/**/*.test.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(\\.\\./)+(app|board|task|dialogs|archive|ui|test-support|App|main)(/|\\.tsx?$|$)",
+              message: "src/api may import only from src/api and src/shared.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // What every folder shares depends on nothing of the app's.
+    files: ["src/shared/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [{ regex: "^\\.\\./", message: "src/shared may import only from src/shared." }],
+        },
+      ],
+    },
+  },
+  {
     // Absence is `undefined`, never `null`. Null stays at the HTTP boundary:
     // the server's JSON shapes (`api/wire/`) and the adapters that read them.
     // React's own APIs keep theirs: a component returns `null` to render

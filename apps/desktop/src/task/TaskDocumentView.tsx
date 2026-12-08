@@ -1,14 +1,14 @@
 import type { TaskDetail, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
-import type { Loaded } from "../app/useBoard";
-import type { Autosave } from "../app/useAutosave";
+import type { Loaded } from "../app/loaded";
+import type { Autosave } from "../app/use-autosave";
 import type { ActivityItem } from "./activity";
 import { ActivityList } from "./ActivityList";
 import { ChangesDocument } from "./ChangesDocument";
 import { ChecksDocument } from "./ChecksDocument";
 import { FindingsTable } from "./FindingsPanel";
 import { PlanDocument } from "./PlanDocument";
-import { planFileName } from "./plan-files";
+import { planFileName } from "../api/plan-files";
 import { PullRequestDocument } from "./PullRequestDocument";
 import { QuestionsDocument } from "./QuestionsDocument";
 import { RequestDocument } from "./RequestDocument";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { messageOf } from "../app/error-message";
+import { messageOf } from "../shared/error-message";
 import { useDiagramRenderer } from "../app/mermaid-diagram-renderer";
 import { DiagramDialog } from "../dialogs/DiagramDialog";
 import { diagramTitle } from "./diagram-title";

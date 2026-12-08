@@ -1,7 +1,7 @@
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openOutside } from "../app/open-outside";
-import { messageOf } from "../app/error-message";
+import { messageOf } from "../shared/error-message";
 import { TextLink } from "../ui/TextLink";
 import { pullRequestFacts } from "./pull-request-facts";
 

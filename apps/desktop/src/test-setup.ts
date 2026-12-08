@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
-import { forgetApprovals } from "./app/useApproval";
+import { forgetApprovals } from "./app/use-approval";
 import { startNewFake } from "./test-support/fake-board";
 
 /** jsdom has no modal dialogs (jsdom/jsdom#3294). Opened, a dialog shows its

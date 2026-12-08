@@ -9,7 +9,7 @@ import { aFakeProject } from "../test-support/fake-project-builder";
 import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { useApp } from "../app/app-context";
-import { useTimeline } from "../app/useBoard";
+import { useTimeline } from "../app/use-timeline";
 import type { Task } from "../api/factory";
 import { SessionsDocument } from "./SessionsDocument";
 

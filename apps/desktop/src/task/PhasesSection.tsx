@@ -1,6 +1,6 @@
 import type { HistoryEntry, Phase } from "../api/factory";
 import { useNow } from "../app/time";
-import { phaseLabel } from "../board/task-text";
+import { phaseLabel } from "../board/phase-label";
 import { phaseDuration, phaseTimes } from "./phase-times";
 
 /** Where the task has been and for how long, and where it is. */

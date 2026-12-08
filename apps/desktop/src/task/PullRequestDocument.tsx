@@ -1,6 +1,6 @@
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { useComments } from "../app/useBoard";
+import { useComments } from "../app/use-comments";
 import { CommentsPanel } from "./CommentsPanel";
 import { PullRequestCard } from "./PullRequestCard";
 

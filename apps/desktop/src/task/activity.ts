@@ -1,6 +1,9 @@
 import type { AgentSession, HistoryEntry, Phase, TaskDetail } from "../api/factory";
 import { dayHeading, elapsed, timeOfDay } from "../app/time";
-import { duration, historySentence, outcomeWords, phaseLabel } from "../board/task-text";
+import { duration } from "../app/time";
+import { historySentence } from "../board/history-sentence";
+import { phaseLabel } from "../board/phase-label";
+import { outcomeWords } from "../board/session-sentence";
 
 export const NOTE_LIMIT = 140;
 

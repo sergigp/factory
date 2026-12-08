@@ -3,7 +3,7 @@ import type { Decision, Finding, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
 import { sendAnswer } from "../app/moves";
-import { count } from "../board/task-text";
+import { count } from "../board/count";
 
 const DECISIONS: { value: Decision; label: string }[] = [
   { value: "fix", label: "Fix it" },

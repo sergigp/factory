@@ -1,6 +1,6 @@
 import type { ProjectBoard } from "../api/factory";
 import { useNow } from "../app/time";
-import { useScheduler } from "../app/useBoard";
+import { useScheduler } from "../app/use-scheduler";
 import { ActivityColumn } from "./ActivityColumn";
 import { ClaudeUsageWidget } from "./ClaudeUsageWidget";
 import { boardSections, waitingElsewhere } from "./board-sections";

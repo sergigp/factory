@@ -1,5 +1,5 @@
 import type { ArchiveOutcome, ArchivedTask } from "../api/factory";
-import { count } from "../board/task-text";
+import { count } from "../board/count";
 import { wholeDollars } from "./archive-text";
 
 export interface ArchiveGroup {

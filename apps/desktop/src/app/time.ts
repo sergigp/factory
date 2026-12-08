@@ -111,6 +111,13 @@ export function lasted(seconds: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
 }
 
+/** "1m 15s", or undefined when not known. */
+export function duration(seconds: number | undefined): string | undefined {
+  return seconds === undefined
+    ? undefined
+    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
 /** "Wed 22:00": the weekday and the time of day, 24-hour, en-GB. */
 export function weekdayTime(iso: string): string {
   const at = new Date(iso);

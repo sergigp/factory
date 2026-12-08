@@ -1,5 +1,5 @@
 import type { ArchiveStats } from "../api/factory";
-import { useArchiveStats } from "../app/useArchiveStats";
+import { useArchiveStats } from "../app/use-archive-stats";
 import { CostBar } from "../ui/CostBar";
 import { StatTile } from "../ui/StatTile";
 import { tookText, wholeDollars } from "./archive-text";

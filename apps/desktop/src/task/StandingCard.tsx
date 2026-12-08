@@ -4,7 +4,10 @@ import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
 import { clock, useNow } from "../app/time";
 import { MissingItems } from "../board/ProjectNotReady";
-import { phaseLabel, reviewStatus, statusOf, type Need, type QueueEntry } from "../board/task-text";
+import type { Need } from "../board/need";
+import { phaseLabel } from "../board/phase-label";
+import type { QueueEntry } from "../board/queue-entry";
+import { reviewStatus, statusOf } from "../board/task-status";
 import { OpenPullRequest } from "./PullRequestActions";
 
 /** The neutral card: where a task stands when it asks for no form, and the one move there may be. */

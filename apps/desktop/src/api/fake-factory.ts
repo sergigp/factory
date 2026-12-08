@@ -1,4 +1,5 @@
-import { planFileName, taskListProgress } from "../task/plan-files";
+import { planFileName, taskListProgress } from "./plan-files";
+import { messageOf } from "../shared/error-message";
 import type { Clock } from "./clock";
 import { type Attachment, type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task } from "./factory";
 import { WRITES, type FactoryCall, type Verb } from "./factory-call";
@@ -389,7 +390,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
           const sofar = [...lines, ...(written.get(key) ?? [])];
           send(tail === undefined ? sofar : sofar.slice(Math.max(0, sofar.length - tail)));
         } catch (error) {
-          listener.fail(error instanceof Error ? error.message : String(error));
+          listener.fail(messageOf(error));
         }
       };
       timer = setTimeout(() => (held.has("followLog") ? waiting.push({ verb: "followLog", answer: start }) : start()), delays.answer);

@@ -27,6 +27,7 @@ import type { WireSchedulerStatus } from "./wire/scheduler";
 import type { WireProjectBoard, WireTask } from "./wire/task";
 import type { WireActivityEntry, WireHistoryEntry, WireTimelineEntry } from "./wire/timeline";
 import { withoutNulls } from "./without-nulls";
+import { messageOf } from "../shared/error-message";
 
 const API_ROOT = "/api/v1";
 /** What stands in a route for a name that travels in the query instead. */
@@ -175,7 +176,7 @@ export function createHttpFactory(
         stop();
         readLog(project, slug, name).then(
           () => listener.fail(`the factory server at ${address} stopped sending the log`),
-          (error: unknown) => listener.fail(error instanceof Error ? error.message : String(error)),
+          (error: unknown) => listener.fail(messageOf(error)),
         );
       };
       return () => {

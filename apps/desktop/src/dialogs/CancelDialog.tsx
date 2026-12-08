@@ -3,8 +3,9 @@ import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
 import { openInEditor } from "../app/open-outside";
-import { messageOf } from "../app/error-message";
-import { phaseLabel, taskHeading } from "../board/task-text";
+import { messageOf } from "../shared/error-message";
+import { phaseLabel } from "../board/phase-label";
+import { taskHeading } from "../board/task-heading";
 import { Dialog } from "./Dialog";
 import { TextLink } from "../ui/TextLink";
 

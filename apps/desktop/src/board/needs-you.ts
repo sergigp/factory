@@ -1,6 +1,8 @@
 import type { Phase, Readiness, Task } from "../api/factory";
 import { ago, elapsed } from "../app/time";
-import { count, needOf, phaseLabel } from "./task-text";
+import { count } from "./count";
+import { needOf } from "./need";
+import { phaseLabel } from "./phase-label";
 
 export type NeedsYouMove =
   | "answer"

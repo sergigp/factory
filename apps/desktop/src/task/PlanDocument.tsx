@@ -1,9 +1,9 @@
 import type { PlanFile, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { openInEditor, planFilePath } from "../app/open-outside";
-import { messageOf } from "../app/error-message";
+import { messageOf } from "../shared/error-message";
 import { PlanMarkdown } from "./PlanMarkdown";
-import { planFileName } from "./plan-files";
+import { planFileName } from "../api/plan-files";
 
 /** One plan file rendered, headed by its name; with several, a button to choose each. */
 export function PlanDocument({ task, files, chosen, onChoose }: { task: Task; files: readonly PlanFile[]; chosen?: string; onChoose?: (path: string) => void }) {

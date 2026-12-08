@@ -1,6 +1,6 @@
 import { Refusal, type RefusalCode } from "../api/factory";
 import type { RefusalNotice } from "./app-context";
-import { messageOf } from "./error-message";
+import { messageOf } from "../shared/error-message";
 
 const OWN_WORDS: Record<RefusalCode, string> = {
   "work-would-be-lost": "The task's worktree has uncommitted work that would be lost.",

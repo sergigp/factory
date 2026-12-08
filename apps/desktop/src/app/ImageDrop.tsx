@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { filesOf, IMAGE_TYPES, imageProblem } from "./images";
-import { useObjectUrl } from "./useObjectUrl";
+import { useObjectUrl } from "./use-object-url";
 
 /** Wraps a text box: takes pasted and dropped images, and "Add images";
  * shows them with "Remove <name>", and says why a file is refused. */

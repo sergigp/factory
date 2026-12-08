@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Refusal } from "../api/factory";
 import type { FakeTask } from "../api/fake-task";
-import { AUTOSAVE_AFTER_MS } from "../app/useAutosave";
+import { AUTOSAVE_AFTER_MS } from "../app/use-autosave";
 import { READY, TEST_NOW, startNewFake, theFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
 import { aFakeProject } from "../test-support/fake-project-builder";

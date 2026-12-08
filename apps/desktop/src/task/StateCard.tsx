@@ -1,6 +1,7 @@
 import type { Readiness, TaskDetail } from "../api/factory";
-import type { Autosave } from "../app/useAutosave";
-import type { Need, QueueEntry } from "../board/task-text";
+import type { Autosave } from "../app/use-autosave";
+import type { Need } from "../board/need";
+import type { QueueEntry } from "../board/queue-entry";
 import { AgentRunningCard } from "./AgentRunningCard";
 import { NeedsYouCard } from "./NeedsYouCard";
 import { NotStartedCard } from "./NotStartedCard";

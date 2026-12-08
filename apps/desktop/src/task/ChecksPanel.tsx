@@ -4,8 +4,8 @@ import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
-import { messageOf } from "../app/error-message";
-import { phaseLabel } from "../board/task-text";
+import { messageOf } from "../shared/error-message";
+import { phaseLabel } from "../board/phase-label";
 
 type Checks =
   | { status: "not-run" }

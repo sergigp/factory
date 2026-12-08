@@ -4,7 +4,8 @@ import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
-import { count, phaseLabel } from "../board/task-text";
+import { count } from "../board/count";
+import { phaseLabel } from "../board/phase-label";
 import { TextLink } from "../ui/TextLink";
 
 const OWN = "__own__";

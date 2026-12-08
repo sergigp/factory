@@ -6,7 +6,7 @@ import { addedAgo, useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import { TaskTitle } from "./TaskTitle";
-import { isTitlePending } from "./task-text";
+import { isTitlePending } from "./task-heading";
 
 /** The backlog: each task with when it was added and a "Plan" button. */
 export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]; readiness: Readiness }) {

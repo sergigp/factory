@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
-import { count, isWaitingOnYou } from "./task-text";
+import { count } from "./count";
+import { isWaitingOnYou } from "./waiting-on-you";
 
 interface Props {
   projects: ProjectBoard[];

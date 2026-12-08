@@ -1,5 +1,6 @@
 import type { Task, TimelineEntry } from "../api/factory";
-import { duration, phaseLabel } from "../board/task-text";
+import { phaseLabel } from "../board/phase-label";
+import { duration } from "./time";
 
 type Session = Extract<TimelineEntry, { kind: "session" }>;
 type Gate = Extract<TimelineEntry, { kind: "gate" }>;
