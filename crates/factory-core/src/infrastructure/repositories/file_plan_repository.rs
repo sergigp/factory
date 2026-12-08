@@ -4,7 +4,9 @@ use std::sync::Arc;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::task::plan::Plan;
 use crate::domain::task::plan_file::PlanFile;
+use crate::domain::task::plan_source::PlanSource;
 use crate::domain::task::task::Task;
+use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::text_files;
@@ -65,8 +67,41 @@ impl PlanRepository for FilePlanRepository {
             }))
     }
 
-    fn find_archived(&self, _task: &Task) -> anyhow::Result<Option<Plan>> {
-        Ok(None)
+    fn find_archived(&self, task: &Task) -> anyhow::Result<Option<Plan>> {
+        let Some((worktree, plan)) = self.plan_folder(task) else {
+            return Ok(None);
+        };
+        let Some(changes) = plan.parent() else {
+            return Ok(None);
+        };
+        let archive = changes.join(ARCHIVE_DIR);
+        let Ok(entries) = std::fs::read_dir(&archive) else {
+            return Ok(None);
+        };
+        let newest = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| is_archive_of(name, &task.slug))
+            .max();
+        let Some(name) = newest else {
+            return Ok(None);
+        };
+        let folder = archive.join(name);
+        let files: Vec<PlanFile> = text_files::read_within(&worktree, &folder)?
+            .into_iter()
+            .map(|read| PlanFile {
+                path: read.path,
+                content: read.content,
+            })
+            .collect();
+        let shown = folder.strip_prefix(&worktree).unwrap_or(&folder);
+        Ok((!files.is_empty()).then(|| Plan {
+            source: PlanSource::Folder {
+                folder: shown.display().to_string(),
+                branch: None,
+            },
+            files,
+        }))
     }
 }
 
@@ -87,4 +122,15 @@ impl FilePlanRepository {
                 .is_ok()
         })
     }
+}
+
+/// The folder, beside the plan folders, that holds the finished changes.
+pub(crate) const ARCHIVE_DIR: &str = "archive";
+
+/// Whether `name` is `<yyyy>-<mm>-<dd>-<slug>`: the dated folder of the
+/// task's archived change, and not another task's whose slug ends alike.
+pub(crate) fn is_archive_of(name: &str, slug: &TaskSlug) -> bool {
+    name.strip_suffix(slug.as_str())
+        .and_then(|prefix| prefix.strip_suffix('-'))
+        .is_some_and(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok())
 }

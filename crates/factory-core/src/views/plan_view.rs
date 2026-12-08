@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::task::plan::Plan;
+use crate::domain::task::plan_source::PlanSource;
 use crate::domain::task::task_slug::TaskSlug;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +38,10 @@ impl PlanView {
     pub fn new(slug: &TaskSlug, plan: Plan) -> Self {
         Self {
             slug: slug.to_string(),
-            source: None,
+            source: match plan.source {
+                PlanSource::Worktree => None,
+                PlanSource::Folder { folder, branch } => Some(PlanSourceView { folder, branch }),
+            },
             files: plan
                 .files
                 .into_iter()
