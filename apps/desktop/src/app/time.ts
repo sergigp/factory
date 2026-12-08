@@ -147,8 +147,18 @@ export function endedDay(iso: string, now: Date): string {
   if (at.toDateString() === yesterday.toDateString()) {
     return "yesterday";
   }
-  const day = `${at.toLocaleDateString("en-US", { month: "short" })} ${ordinal(at.getDate())}`;
+  const day = monthDay(at);
   return at.getFullYear() === now.getFullYear() ? `on ${day}` : `on ${day}, ${at.getFullYear()}`;
+}
+
+/** "Fri, Dec 5th": the weekday, the month and the day, as the ended text says a day. */
+export function weekdayMonthDay(at: Date): string {
+  return `${at.toLocaleDateString("en-US", { weekday: "short" })}, ${monthDay(at)}`;
+}
+
+/** "Dec 5th". */
+function monthDay(at: Date): string {
+  return `${at.toLocaleDateString("en-US", { month: "short" })} ${ordinal(at.getDate())}`;
 }
 
 /** "1st", "2nd", "3rd", "4th", "11th", "22nd". */

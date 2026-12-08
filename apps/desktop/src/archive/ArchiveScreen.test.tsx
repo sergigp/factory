@@ -49,7 +49,7 @@ it("should head each group with its count and cost", async () => {
   await openArchive();
 
   await archiveList();
-  expect(groupHeaders()).toEqual(["Last week · 2 tasks · $50", "November · 1 task · $6", "October 2025 · 1 task · $1"]);
+  expect(groupHeaders()).toEqual(["Sun, Dec 6th · 1 task · $31", "Wed, Dec 2nd · 1 task · $19", "November · 1 task · $6", "October 2025 · 1 task · $1"]);
 });
 
 it("should show the last 30 days", async () => {
@@ -251,7 +251,7 @@ it("should sort the archive by cost and by agent time", async () => {
 
   await user.selectOptions(sort, "Newest first");
 
-  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^Last week · /));
+  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^Fri, Dec 4th · /));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({})]);
 });
 

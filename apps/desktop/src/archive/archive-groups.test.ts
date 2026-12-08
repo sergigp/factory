@@ -5,51 +5,25 @@ import { archiveGroups, archivedHeading, outcomeText } from "./archive-groups";
 /** Wednesday 9 December 2026, noon. */
 const NOW = new Date(2026, 11, 9, 12, 0);
 
-it("should group by yesterday, this week, last week and month", () => {
-  const tasks = [closedOn("a", 2026, 12, 8), closedOn("b", 2026, 12, 7), closedOn("c", 2026, 12, 2), closedOn("d", 2026, 10, 20), closedOn("e", 2026, 10, 3)];
+it("should group the last two weeks by day and older tasks by month", () => {
+  const tasks = [closedOn("a", 2026, 12, 6), closedOn("b", 2026, 12, 6), closedOn("c", 2026, 12, 2), closedOn("d", 2026, 11, 26), closedOn("e", 2026, 11, 25), closedOn("f", 2026, 10, 3)];
 
   const groups = archiveGroups(tasks, NOW);
 
   expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
-    ["Yesterday", ["a"]],
-    ["This week", ["b"]],
-    ["Last week", ["c"]],
-    ["October", ["d", "e"]],
-  ]);
-});
-
-it("should put yesterday in its own group on a monday", () => {
-  const groups = archiveGroups([closedOn("sunday", 2026, 12, 6), closedOn("friday", 2026, 12, 4)], new Date(2026, 11, 7, 12, 0));
-
-  expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
-    ["Yesterday", ["sunday"]],
-    ["Last week", ["friday"]],
-  ]);
-});
-
-it("should leave out this week if only yesterday is in it", () => {
-  const groups = archiveGroups([closedOn("monday", 2026, 12, 7)], new Date(2026, 11, 8, 12, 0));
-
-  expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([["Yesterday", ["monday"]]]);
-});
-
-it("should start the week on monday", () => {
-  const tasks = [closedOn("monday", 2026, 12, 7), closedOn("sunday", 2026, 12, 6), closedOn("last-monday", 2026, 11, 30), closedOn("before", 2026, 11, 29)];
-
-  const groups = archiveGroups(tasks, NOW);
-
-  expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
-    ["This week", ["monday"]],
-    ["Last week", ["sunday", "last-monday"]],
-    ["November", ["before"]],
+    ["Sun, Dec 6th", ["a", "b"]],
+    ["Wed, Dec 2nd", ["c"]],
+    ["Thu, Nov 26th", ["d"]],
+    ["November", ["e"]],
+    ["October", ["f"]],
   ]);
 });
 
 it("should total the cost of each group", () => {
   const tasks = [
-    { ...closedOn("a", 2026, 12, 8), cost_usd: 31.2 },
-    { ...closedOn("b", 2026, 12, 2), cost_usd: 18.75 },
-    { ...closedOn("c", 2026, 12, 1), cost_usd: 6.3 },
+    { ...closedOn("a", 2026, 12, 6), cost_usd: 31.2 },
+    { ...closedOn("b", 2026, 11, 2), cost_usd: 18.75 },
+    { ...closedOn("c", 2026, 11, 1), cost_usd: 6.3 },
   ];
 
   expect(archiveGroups(tasks, NOW).map((group) => group.costUsd)).toEqual([31.2, 25.05]);
