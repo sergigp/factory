@@ -1,0 +1,12 @@
+# A test waits for what must happen with `eventually` (factory-core's
+# test_support), never with a sleep of its own: a sleep is either too short on
+# a slow machine or a waste on a fast one. Convention:
+# crates/factory-core/src/test_support.rs (`eventually`).
+# Production code that polls a process or a lock allows it where it sleeps,
+# with its reason. Tests that already slept when this arrived carry
+# `#[expect(clippy::disallowed_methods)]`: the baseline, which only shrinks
+# (an `expect` that no longer fires fails the lint).
+disallowed-methods = [
+    { path = "std::thread::sleep", reason = "wait with `factory_core::test_support::eventually(LONG, || …)` instead (crates/factory-core/src/test_support.rs)" },
+    { path = "std::thread::yield_now", reason = "wait with `factory_core::test_support::eventually(LONG, || …)` instead of spinning (crates/factory-core/src/test_support.rs)" },
+]

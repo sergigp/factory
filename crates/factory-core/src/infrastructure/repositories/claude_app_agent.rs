@@ -203,6 +203,10 @@ mod tests {
     /// inherits the script's open file until it execs, and running the
     /// script meanwhile fails with "Text file busy". Once it ran, nothing
     /// holds it open any more. The probe runs the script without its body.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn wait_until_runnable(script: &Path) {
         const TEXT_FILE_BUSY: i32 = 26;
         while let Err(error) = std::process::Command::new(script)

@@ -182,6 +182,10 @@ impl Factory {
 
     /// Waits for the agent to say it started: its process, the process it
     /// started itself, and the server it was told of.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn agent_started(&self) -> (String, String, String) {
         let waiting = Instant::now();
         while !self.started().exists() {
@@ -220,6 +224,10 @@ impl Served {
     /// Sends the server a signal that asks it to end, as a service manager
     /// or a terminal that closes does, and waits for it: the status it
     /// exited with.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn stop_with(&mut self, signal: &str) -> Option<i32> {
         let asked = Command::new("kill")
             .args([&format!("-{signal}"), &self.process.id().to_string()])
@@ -255,6 +263,10 @@ fn is_alive(process: &str) -> bool {
 
 /// Waits for a process nobody collects here to be gone: once killed it
 /// still counts, for a moment, until whoever adopted it collects it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+)]
 fn is_gone(process: &str) -> bool {
     let waiting = Instant::now();
     while is_alive(process) {
@@ -311,6 +323,10 @@ fn script(path: &Path, body: &str) {
 /// The other test of this binary may fork while a script is being written:
 /// its child holds the script open until it execs, and running the script
 /// meanwhile fails with "Text file busy". The probe runs it without its body.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+)]
 fn wait_until_runnable(script: &Path) {
     const TEXT_FILE_BUSY: i32 = 26;
     while let Err(error) = Command::new(script).env("FACTORY_TEST_PROBE", "1").output() {

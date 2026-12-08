@@ -4,7 +4,7 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use chrono::Duration as Ago;
 use factory_core::domain::agent::agent_exit::AgentExit;
@@ -20,6 +20,7 @@ use factory_core::infrastructure::repositories::claude_agent_runner::{
 use factory_core::infrastructure::repositories::file_task_repository::FileTaskRepository;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+pub use factory_core::test_support::eventually;
 use factory_core::test_support::{
     clock, now, outcome_reporter, ready_for_agents, task_in, task_repository,
 };
@@ -83,22 +84,6 @@ pub fn started(agents: &InMemoryAgentRunner) -> Vec<String> {
 
 /// How long a test waits for what must happen before it fails.
 pub const LONG: Duration = Duration::from_secs(10);
-
-/// Asks `condition` every few milliseconds until it holds or `timeout`
-/// passed; whether it held. A test that gives up lets its assertion say
-/// what it found.
-pub fn eventually(timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
-    let waited = Instant::now();
-    loop {
-        if condition() {
-            return true;
-        }
-        if waited.elapsed() >= timeout {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
 
 /// Keeps agents at work until a test lets them go on. An agent whose test
 /// ended goes on by itself.

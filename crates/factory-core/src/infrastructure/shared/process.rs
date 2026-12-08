@@ -39,6 +39,10 @@ const POLL: Duration = Duration::from_millis(20);
 /// Like `run`, but gives up once `timeout` is over: the process is killed
 /// and the answer is `None`. Meant for commands that print little, since
 /// their output is only read once they end.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "polls a process or a lock, not a test's wait"
+)]
 pub fn run_within(
     program: &str,
     args: &[&str],

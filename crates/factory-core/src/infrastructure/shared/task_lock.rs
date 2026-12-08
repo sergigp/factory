@@ -165,6 +165,10 @@ fn runs_here() -> MutexGuard<'static, HashSet<PathBuf>> {
 /// had open, until it becomes its own program, so a lock nobody holds any
 /// more, or only asked about, can refuse for an instant. One that still
 /// refuses after that is held.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "polls a process or a lock, not a test's wait"
+)]
 fn lasting(attempt: impl Fn() -> Result<(), TryLockError>) -> std::io::Result<bool> {
     let asked = Instant::now();
     loop {
@@ -210,6 +214,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn it_should_never_take_someone_asking_for_a_run() {
         let dir = TestFactoryDir::new();
         let locks = TaskLocks::new(dir.paths());

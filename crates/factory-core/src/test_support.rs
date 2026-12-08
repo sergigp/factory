@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 
@@ -465,4 +466,24 @@ pub fn detailed(task: Task, details: crate::domain::task::history_details::Histo
         last.details = Some(details);
     }
     Task { history, ..task }
+}
+
+/// Asks `condition` every few milliseconds until it holds or `timeout`
+/// passed; whether it held. A test that gives up lets its assertion say
+/// what it found.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the one place a test polls: everything else waits through it"
+)]
+pub fn eventually(timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let waited = Instant::now();
+    loop {
+        if condition() {
+            return true;
+        }
+        if waited.elapsed() >= timeout {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }

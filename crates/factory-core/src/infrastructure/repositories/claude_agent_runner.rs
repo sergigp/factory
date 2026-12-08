@@ -280,6 +280,10 @@ fn usage_limit_reset(lines: &[serde_json::Value]) -> Option<DateTime<Utc>> {
         .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "polls a process or a lock, not a test's wait"
+)]
 fn wait(mut child: Child, session: &AgentSession, host: &AgentHost) -> anyhow::Result<AgentExit> {
     let timeout = session.timeout;
     let started = Instant::now();
@@ -312,6 +316,10 @@ fn wait(mut child: Child, session: &AgentSession, host: &AgentHost) -> anyhow::R
 /// Asks the agent and what it started to end, waits until all of them
 /// have or the grace is over, and kills whatever is left of them: one that
 /// ignores the request does not outlive it.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "polls a process or a lock, not a test's wait"
+)]
 fn stop(child: &mut Child, grace: Duration) -> anyhow::Result<()> {
     let group = child.id();
     signal_group(group, libc::SIGTERM);
@@ -751,6 +759,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn it_should_stop_the_agent_and_what_it_started_if_its_host_stops() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(dir.path(), "echo started; sleep 30 & wait");
@@ -779,6 +791,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn it_should_kill_what_the_agent_started_if_it_ignores_being_asked_to_end() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(
@@ -821,6 +837,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn it_should_say_nothing_of_an_agent_that_ends_by_itself_while_its_host_stops() {
         let dir = tempfile::tempdir().unwrap();
         let go = dir.path().join("go");
@@ -873,6 +893,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn it_should_stop_the_agent_and_what_it_started_if_its_task_is_cancelled() {
         let dir = tempfile::tempdir().unwrap();
         let agent = script(
@@ -915,6 +939,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn it_should_leave_an_agent_alone_if_another_task_is_cancelled() {
         let dir = tempfile::tempdir().unwrap();
         let go = dir.path().join("go");
@@ -1114,6 +1142,10 @@ mod tests {
     /// inherits the script's open file until it execs, and running the
     /// script meanwhile fails with "Text file busy". Once it ran, nothing
     /// holds it open any more. The probe runs the script without its body.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn wait_until_runnable(script: &Path) {
         const TEXT_FILE_BUSY: i32 = 26;
         while let Err(error) = std::process::Command::new(script)
