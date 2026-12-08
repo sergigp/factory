@@ -13,6 +13,7 @@
 - Decided while building: `asideStatus` takes a `merged` flag, so the side and the closed card agree on a merge.
 - Decided while building: "Open on GitHub" lives in `PlanDocument.tsx` and "Open in VS Code" in `OpenWorktree.tsx`, so no new module calls the system's opener (the lint rule landed after planning).
 - Decided while building: the current Board tab now goes to the board (it did nothing, which on the task screen left the tab dead); Checks stays listed on an ended task that has gate rounds; Sessions and logs is left out only for a task never started.
+- Decided in verification: the design now says `asideStatus` takes `merged`, the task-branch read needs no `git rev-parse` (a missing branch lists nothing), and "Open on GitHub" is a link through `openingOutside`, as the code does.
 - Left as is: `NewTaskDialog`'s `copy` input has no caller now (the dialog is out of scope). The running design's "Stop agent" button does not exist in the app and was not added.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
@@ -304,8 +305,8 @@ export interface PhaseTime {
 ```
 
 ```ts
-// apps/desktop/src/task/state-card-text.ts (signature unchanged; tone gains "done", closed/cancelled get "✓ merged 7 Dec" / "closed 7 Dec" / "✕ cancelled 6 Dec")
-export function asideStatus(task: Task, need: Need, created: string | undefined, now: Date, readiness?: Readiness, queued?: QueueEntry): { text: string; tone: "human" | "running" | "done" | "muted" };
+// apps/desktop/src/task/state-card-text.ts (gains `merged`; tone gains "done", closed/cancelled get "✓ merged 7 Dec" / "closed 7 Dec" / "✕ cancelled 6 Dec")
+export function asideStatus(task: Task, need: Need, created: string | undefined, now: Date, readiness?: Readiness, queued?: QueueEntry, merged?: boolean): { text: string; tone: "human" | "running" | "done" | "muted" };
 ```
 
 ```css
@@ -335,7 +336,7 @@ Plan read (`GET …/plan`):
 - `GitCommittedPlanRepository::find(task)`
   - `configs.find()` → `plan_path(&task.slug)` (e.g. `openspec/changes/<slug>`), `base_branch`; parent `openspec/changes`
   - for `reference` in [`origin/<base>`, `<base>`]: `git ls-tree --name-only <reference> <parent>/archive/` in `paths.root()` → newest name ending `-<slug>` → `read_folder(reference, folder)` → `Plan { source: Folder { folder, branch: Some(<base>) }, files }`
-  - else `git rev-parse --verify --quiet refs/heads/<slug>` → `read_folder(<slug>, plan_path)` → `Folder { folder: plan_path, branch: Some(<slug>) }`
+  - else `read_folder(refs/heads/<slug>, plan_path)` (a missing branch lists nothing) → `Folder { folder: plan_path, branch: Some(<slug>) }`
   - `read_folder`: `git ls-tree -r --name-only <ref> -- <folder>/` → per file `git show <ref>:<folder>/<file>` → `PlanFile { path: <file>, content }`
 - Wiring: `MachineWiring::ports` → `committed_plans: Arc::new(GitCommittedPlanRepository::new(configs, paths))`; `Ports::fake` → `InMemoryCommittedPlanRepository::empty()`; `Services` → `PlanFinder::new(TaskFinder::new(tasks), plans, ports.committed_plans)`
 
@@ -348,7 +349,7 @@ Task detail on the desktop:
 - `StateCard` → `task.phase` is `closed` | `cancelled` → `ClosedCard({ detail, source: detail.plan_source })` → `closedOutcome`, `closedFigures`, `PullRequestButton`/`OpenPullRequest` "Open PR"
 - `documentsOf(detail, activity, gates)` → placeholder rows (`selectable: false`): Proposal "after planning" (backlog, planning, no plan file); Proposal/Design/Specs/Tasks "not found" (closed/cancelled, history left planning, no plan file); `route` row when `task.route`
 - `TaskDocumentView` → `"route"` → `RouteDocument({ task })` → `RouteSection` + `factory.setRoute(...)` (moved from `TaskAside`)
-- `PlanDocument`/`TasksDocument({ task, files, source })` → `planSourceLine(source)` when `source`; `task.worktree` ? "Open in VS Code" : `planFileUrl(task, source, path)` ? "Open on GitHub" → `openOutside(url)`
+- `PlanDocument`/`TasksDocument({ task, files, source })` → `planSourceLine(source)` when `source`; `task.worktree` ? "Open in VS Code" : `planFileUrl(task, source, path)` ? "Open on GitHub", a link → `openingOutside(app, url)`
 - `TaskActions({ task })` → `taskActions(task)` → "Open in VS Code" → `openInEditor(task.worktree)`; "Cancel task" → `app.show({ name: "cancel", slug })`; "Delete task" → `factory.remove` → `app.go({ name: "board" })`
 
 ## Test Plan
