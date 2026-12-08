@@ -44,12 +44,46 @@ it("should leave out the run time of a session still at work", () => {
   ]);
 });
 
-it("should leave out the cancelled phase, which is not in the pipeline", () => {
-  const sessions = [paid("cancelled", 60, { cost_usd: 1, output_tokens: 100, cache_write_tokens: 1 })];
+it("should put the cancelled phase, which is not in the pipeline, after the pipeline phases", () => {
+  const sessions = [
+    paid("cancelled", 60, { cost_usd: 1, output_tokens: 100, cache_write_tokens: 1 }),
+    paid("closed", 30, { cost_usd: 0.25, output_tokens: 50, cache_write_tokens: 2 }),
+  ];
 
   expect(phaseUsage(sessions)).toEqual<PhaseUsage[]>([
-    { phase: "total", seconds: 60, costUsd: 1, outputTokens: 100, cacheWriteTokens: 1, withoutCost: 0 },
+    { phase: "closed", seconds: 30, costUsd: 0.25, outputTokens: 50, cacheWriteTokens: 2, withoutCost: 0 },
+    { phase: "cancelled", seconds: 60, costUsd: 1, outputTokens: 100, cacheWriteTokens: 1, withoutCost: 0 },
+    { phase: "total", seconds: 90, costUsd: 1.25, outputTokens: 150, cacheWriteTokens: 3, withoutCost: 0 },
   ]);
+});
+
+it("should have phase rows that add up to the total", () => {
+  const sessions = [
+    paid("planning", 300, { cost_usd: 1.25, output_tokens: 20_000, cache_write_tokens: 400 }),
+    paid("cancelled", 60, { cost_usd: 0.5, output_tokens: 1_000, cache_write_tokens: 10 }),
+    aSession({ phase: "building", seconds: 120, usage: undefined }),
+    paid("building", 600, { cost_usd: 2, output_tokens: 3_000, cache_write_tokens: 30 }),
+  ];
+
+  const rows = phaseUsage(sessions);
+  const phases = rows.filter((row) => row.phase !== "total");
+  const sum = (amount: (row: PhaseUsage) => number) => phases.reduce((total, row) => total + amount(row), 0);
+
+  expect({
+    seconds: sum((row) => row.seconds),
+    costUsd: sum((row) => row.costUsd),
+    outputTokens: sum((row) => row.outputTokens),
+    cacheWriteTokens: sum((row) => row.cacheWriteTokens),
+    withoutCost: sum((row) => row.withoutCost),
+  }).toEqual({ seconds: 1_080, costUsd: 3.75, outputTokens: 24_000, cacheWriteTokens: 440, withoutCost: 1 });
+  expect(rows[rows.length - 1]).toEqual<PhaseUsage>({
+    phase: "total",
+    seconds: 1_080,
+    costUsd: 3.75,
+    outputTokens: 24_000,
+    cacheWriteTokens: 440,
+    withoutCost: 1,
+  });
 });
 
 it("should say a token count in units, thousands or millions", () => {

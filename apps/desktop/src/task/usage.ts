@@ -12,13 +12,16 @@ export interface PhaseUsage {
   withoutCost: number;
 }
 
-/** One row per phase an agent worked in, in pipeline order, then the
- * total; none without sessions. */
+/** One row per phase an agent worked in, in pipeline order, then those
+ * outside the pipeline ("cancelled"), then the total; none without
+ * sessions. The rows add up to the total. */
 export function phaseUsage(sessions: AgentSession[]): PhaseUsage[] {
   if (sessions.length === 0) {
     return [];
   }
-  const phases = PHASES.filter((phase) => sessions.some((session) => session.phase === phase));
+  const pipeline: readonly Phase[] = PHASES;
+  const outside = [...new Set(sessions.map((session) => session.phase).filter((phase) => !pipeline.includes(phase)))];
+  const phases = [...pipeline, ...outside].filter((phase) => sessions.some((session) => session.phase === phase));
   const rows = phases.map((phase) => summed(phase, sessions.filter((session) => session.phase === phase)));
   return [...rows, summed("total", sessions)];
 }
