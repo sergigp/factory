@@ -7,6 +7,8 @@ import { boardSections, sectionOf, waitingElsewhere } from "./board-sections";
 const NOW = new Date(2026, 11, 4, 12, 0);
 const EARLIER_TODAY = new Date(2026, 11, 4, 9, 30).toISOString();
 const YESTERDAY = new Date(2026, 11, 3, 18, 0).toISOString();
+const TWO_DAYS_AGO_AT_MIDNIGHT = new Date(2026, 11, 2).toISOString();
+const JUST_BEFORE_TWO_DAYS_AGO = new Date(2026, 11, 1, 23, 59).toISOString();
 
 const queueEntry = (project: string, task: string, extra: Partial<SchedulerStatus["queue"][number]> = {}) => ({
   project,
@@ -18,16 +20,16 @@ const queueEntry = (project: string, task: string, extra: Partial<SchedulerStatu
 });
 const scheduler = (queue: SchedulerStatus["queue"]): SchedulerStatus => ({ max_agents: 2, running: [], queue, usage_limit_resets_at: undefined });
 
-it("should take only the tasks closed or cancelled today in done today", () => {
+it("should take only the tasks closed or cancelled in the last three days in done recently", () => {
   const tasks = [
     aTask({ slug: "closed-today", phase: "closed", waits_on: "nobody", updated_at: EARLIER_TODAY }),
-    aTask({ slug: "cancelled-today", phase: "cancelled", waits_on: "nobody", updated_at: EARLIER_TODAY }),
-    aTask({ slug: "closed-yesterday", phase: "closed", waits_on: "nobody", updated_at: YESTERDAY }),
     aTask({ slug: "cancelled-yesterday", phase: "cancelled", waits_on: "nobody", updated_at: YESTERDAY }),
+    aTask({ slug: "closed-two-days-ago", phase: "closed", waits_on: "nobody", updated_at: TWO_DAYS_AGO_AT_MIDNIGHT }),
+    aTask({ slug: "cancelled-before", phase: "cancelled", waits_on: "nobody", updated_at: JUST_BEFORE_TWO_DAYS_AGO }),
   ];
 
-  expect(boardSections(tasks, "todo-cli", undefined, NOW).doneToday.map((task) => task.slug)).toEqual(["closed-today", "cancelled-today"]);
-  expect(tasks.map((task) => sectionOf(task, false, NOW))).toEqual(["done-today", "done-today", undefined, undefined]);
+  expect(boardSections(tasks, "todo-cli", undefined, NOW).doneRecently.map((task) => task.slug)).toEqual(["closed-today", "cancelled-yesterday", "closed-two-days-ago"]);
+  expect(tasks.map((task) => sectionOf(task, false, NOW))).toEqual(["done-recently", "done-recently", "done-recently", undefined]);
 });
 
 it("should put a task whose agent runs in running whatever its phase", () => {
@@ -47,7 +49,7 @@ it("should put a task in a phase the app does not know in other, whatever it wai
 
   expect([tasks.map((task) => sectionOf(task, true, NOW)), boardSections(tasks, "todo-cli", queued, NOW)]).toEqual([
     ["other", "other", "other", "other"],
-    { needsYou: [], running: [], pullRequests: [], queue: [], notStarted: [], other: tasks.toReversed(), doneToday: [] },
+    { needsYou: [], running: [], pullRequests: [], queue: [], notStarted: [], other: tasks.toReversed(), doneRecently: [] },
   ]);
 });
 

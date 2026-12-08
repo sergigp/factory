@@ -21,13 +21,13 @@ test('the record of a task cancelled today is removed from its screen', async ({
   factory.cli('add', 'Sync todos with a remote server', '--slug', 'remote-sync')
   factory.cli('cancel', 'add-due-dates')
   await page.goto('/')
-  await page.getByRole('region', { name: 'Done today' }).getByRole('button', { name: /Add due dates/ }).click()
+  await page.getByRole('region', { name: 'Done recently' }).getByRole('button', { name: /Add due dates/ }).click()
 
   const removed = page.waitForRequest((request) => request.method() === 'DELETE' && request.url().endsWith('/tasks/add-due-dates'))
   await page.getByRole('button', { name: 'Remove record' }).click()
   await removed
 
   await expect(page.getByRole('region', { name: 'Not started' }).getByRole('button', { name: /Sync todos with a remote server/ })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Done today' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Done recently' })).toHaveCount(0)
   expect(() => factory.status('add-due-dates')).toThrow(/add-due-dates/)
 })

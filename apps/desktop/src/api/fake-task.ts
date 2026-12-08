@@ -23,6 +23,7 @@ import {
   type TaskDetail,
   type TimelineEntry,
 } from "./factory";
+import { boardStart } from "../shared/board-days";
 
 /** A run the factory could not make, as its factory log keeps it. */
 export interface RunFailure {
@@ -408,11 +409,10 @@ export function settle(fake: FakeTask): FakeTask {
   };
 }
 
-/** Closed or cancelled before the local day of `now` began. */
+/** Closed or cancelled before the board's days began. */
 export function isArchived(fake: FakeTask, now: Date): boolean {
   const ended = endedEntry(fake);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return ended !== undefined && Date.parse(ended.at) < startOfToday;
+  return ended !== undefined && Date.parse(ended.at) < boardStart(now).getTime();
 }
 
 /** Cost and agent seconds by bucket, summed from the fake's sessions; revise counts as review. */

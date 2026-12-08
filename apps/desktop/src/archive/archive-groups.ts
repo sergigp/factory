@@ -46,20 +46,9 @@ export function outcomeText(outcome: ArchivedTask["outcome"]): string {
   }
 }
 
-/** "#12 Pin todos": the number, then the title, or the request while there is no title. */
+/** "Pin todos": the title, or the request while there is no title. */
 export function archivedHeading(task: ArchivedTask): string {
-  const heading = (task.title ?? task.description).replace(/[\s,:;]+$/, "");
-  return task.number === undefined ? heading : `#${task.number} ${heading}`;
-}
-
-/** The local day a task was closed: "Thu 4 Dec" this week and last (yesterday is in one of them), "18 Nov" before, "4 Nov 2025" another year. */
-export function closedDate(closedAt: string, now: Date): string {
-  const closed = new Date(closedAt);
-  const day = closed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  if (localDay(closed) >= mondayOf(now) - WEEK_MS) {
-    return `${closed.toLocaleDateString("en-GB", { weekday: "short" })} ${day}`;
-  }
-  return closed.getFullYear() === now.getFullYear() ? day : `${day} ${closed.getFullYear()}`;
+  return (task.title ?? task.description).replace(/[\s,:;]+$/, "");
 }
 
 /** The local midnight starting the Monday of the week `day` is in, as a UTC-day number scaled to milliseconds. */

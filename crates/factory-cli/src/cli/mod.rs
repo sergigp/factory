@@ -106,7 +106,7 @@ pub enum Commands {
         /// from any directory; cannot be combined with `--project`.
         #[arg(long)]
         all: bool,
-        /// The tasks closed or cancelled before today, newest first, a
+        /// The tasks closed or cancelled before the last 3 days, newest first, a
         /// page at a time.
         #[arg(long, conflicts_with_all = ["waiting", "all"])]
         archived: bool,

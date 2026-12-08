@@ -285,6 +285,7 @@ function backlogTask(slug: string, description: string): Task {
     updated_at: "<time>",
     comments_waiting: 0,
     cost_usd: 0,
+    agent_seconds: 0,
     archived: false,
   };
 }

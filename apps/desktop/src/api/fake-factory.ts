@@ -524,7 +524,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
 }
 
 /** The task as the server shows it: with what it works out from the rest
- * (its build's progress, whether it is archived, its cost) and the names
+ * (its build's progress, whether it is archived, its cost and agent time) and the names
  * of its images. */
 function viewOf(fake: FakeTask, now: Date): Task {
   return {
@@ -533,6 +533,7 @@ function viewOf(fake: FakeTask, now: Date): Task {
     archived: fakeTask.isArchived(fake, now),
     comments_waiting: fake.task.comments_waiting ?? 0,
     cost_usd: fakeTask.usageOf(fake).costUsd,
+    agent_seconds: fakeTask.usageOf(fake).agentSeconds,
     ...(fake.attachments.length > 0 && { attachment_names: fake.attachments.map((attachment) => attachment.name) }),
   };
 }

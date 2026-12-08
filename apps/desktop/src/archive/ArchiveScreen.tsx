@@ -4,19 +4,15 @@ import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useArchive } from "../app/use-archive";
 import { useScheduler } from "../app/use-scheduler";
-import { PullRequestButton } from "../board/PullRequestButton";
+import { DoneRow } from "../board/DoneRow";
 import { TopBar } from "../board/TopBar";
 import { boardSections } from "../board/board-sections";
-import { dollars } from "../task/usage";
 import { FilterChips } from "../ui/FilterChips";
-import { GroupedTable, type TableColumn } from "../ui/GroupedTable";
-import { OutcomeBadge } from "../ui/OutcomeBadge";
 import { SearchField } from "../ui/SearchField";
 import { SectionHeader } from "../ui/SectionHeader";
 import { TextLink } from "../ui/TextLink";
 import { ArchiveAside } from "./ArchiveAside";
-import { archiveGroups, archivedHeading, closedDate, groupHeading } from "./archive-groups";
-import { tookText } from "./archive-text";
+import { archiveGroups, archivedHeading, groupHeading } from "./archive-groups";
 
 const CHIPS: readonly { name: string; outcome: ArchiveOutcome | undefined; count: (archive: Archive["counts"]) => number }[] = [
   { name: "All", outcome: undefined, count: (counts) => counts.all },
@@ -30,18 +26,7 @@ const SORTS: readonly { name: string; sort: ArchiveSort }[] = [
   { name: "Longest", sort: "longest" },
 ];
 
-const COLUMNS: readonly TableColumn[] = [
-  { name: "Task" },
-  { name: "Outcome", width: "120px" },
-  { name: "PR", width: "96px" },
-  { name: "Agent time", width: "112px", hint: "Time agents spent on the task" },
-  { name: "Cost", width: "88px", align: "end" },
-  { name: "Closed", width: "112px", align: "end" },
-  // The "›" of the row under the pointer.
-  { name: "", width: "32px" },
-];
-
-/** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
+/** The project's archived tasks: search, chips, sort, groups and "Load older tasks". */
 export function ArchiveScreen({ projects, project, onProject }: { projects: ProjectBoard[]; project: ProjectBoard; onProject: (name: string) => void }) {
   const app = useApp();
   const now = useNow();
@@ -59,34 +44,39 @@ export function ArchiveScreen({ projects, project, onProject }: { projects: Proj
   }
   const counts = lastCounts?.project === app.project ? lastCounts.counts : undefined;
 
-  const row = (task: ArchivedTask) => ({
-    key: task.slug,
-    muted: task.outcome === "cancelled",
-    onOpen: () => app.go({ name: "task", slug: task.slug, from: "archive" }),
-    cells: [
-      <span title={task.description}>{archivedHeading(task)}</span>,
-      <OutcomeBadge outcome={task.outcome} />,
-      task.pull_request_url === undefined ? "—" : <PullRequestButton url={task.pull_request_url} size="row" />,
-      tookText(task.agent_seconds),
-      dollars(task.cost_usd),
-      closedDate(task.closed_at, now),
-      "",
-    ],
-  });
+  const row = (task: ArchivedTask) => (
+    <DoneRow
+      key={task.slug}
+      phase={task.outcome === "cancelled" ? "cancelled" : "closed"}
+      title={<ArchivedTitle task={task} onOpen={() => app.go({ name: "task", slug: task.slug, from: "archive" })} />}
+      agentSeconds={task.agent_seconds}
+      costUsd={task.cost_usd}
+      outcome={task.outcome}
+      endedAt={task.closed_at}
+      pullRequestUrl={task.pull_request_url}
+      now={now}
+    />
+  );
+  const groups =
+    sort === "newest"
+      ? archiveGroups(loaded.status === "loaded" ? loaded.value.tasks : [], now).map((group) => ({
+          key: group.heading,
+          heading: (
+            <>
+              <strong>{group.heading}</strong>
+              {groupHeading(group).slice(group.heading.length)}
+            </>
+          ),
+          tasks: group.tasks,
+        }))
+      : [{ key: sort, heading: undefined, tasks: loaded.status === "loaded" ? loaded.value.tasks : [] }];
 
   return (
     <div className="screen">
       <TopBar projects={projects} project={project} needYou={needYou} scheduler={status} screen="archive" onProject={onProject} />
       <div className="archive">
         <main className="archive-main">
-          <SectionHeader
-            title="Archive"
-            hint={
-              <>
-                tasks closed or cancelled before today · today&apos;s are on the <TextLink onClick={() => app.go({ name: "board" })}>board</TextLink>
-              </>
-            }
-          />
+          <SectionHeader title="Archive" />
           <div className="archive-controls">
             <SearchField label="Search the archive" placeholder="Search titles and requests" value={search} onChange={setSearch} />
             <FilterChips
@@ -95,9 +85,9 @@ export function ArchiveScreen({ projects, project, onProject }: { projects: Proj
               selected={outcome}
               onSelect={setOutcome}
             />
-            <label className="archive-sort muted">
-              Sort
-              <select className="input" value={sort} onChange={(event) => setSort(sortOf(event.target.value))}>
+            <label className="archive-sort">
+              <span className="muted">Sort</span>
+              <select className="button compact select" value={sort} onChange={(event) => setSort(sortOf(event.target.value))}>
                 {SORTS.map((option) => (
                   <option key={option.sort} value={option.sort}>
                     {option.name}
@@ -112,24 +102,14 @@ export function ArchiveScreen({ projects, project, onProject }: { projects: Proj
             <>
               {loaded.value.tasks.length === 0 && <p className="muted">{emptyText(search.trim(), outcome, loaded.value)}</p>}
               {loaded.value.tasks.length > 0 && (
-                <GroupedTable
-                  label="Archived tasks"
-                  columns={COLUMNS}
-                  groups={
-                    sort === "newest"
-                      ? archiveGroups(loaded.value.tasks, now).map((group) => ({
-                          key: group.heading,
-                          heading: (
-                            <>
-                              <strong>{group.heading}</strong>
-                              {groupHeading(group).slice(group.heading.length)}
-                            </>
-                          ),
-                          rows: group.tasks.map(row),
-                        }))
-                      : [{ key: sort, rows: loaded.value.tasks.map(row) }]
-                  }
-                />
+                <section className="card done-groups" aria-label="Archived tasks">
+                  {groups.map((group) => (
+                    <section key={group.key} className="done-group" aria-label={group.heading === undefined ? undefined : group.key}>
+                      {group.heading !== undefined && <h3 className="done-group-heading">{group.heading}</h3>}
+                      <ul className="rows done-rows">{group.tasks.map(row)}</ul>
+                    </section>
+                  ))}
+                </section>
               )}
               {loaded.value.more && (
                 <div className="actions">
@@ -147,6 +127,20 @@ export function ArchiveScreen({ projects, project, onProject }: { projects: Proj
   );
 }
 
+/** "#12 Pin todos" as the board writes a title: the number muted, the title underlined under the pointer; opens the task. */
+function ArchivedTitle({ task, onOpen }: { task: ArchivedTask; onOpen: () => void }) {
+  return (
+    <button type="button" className="card-title" title={task.description} onClick={onOpen}>
+      {task.number !== undefined && (
+        <>
+          <span className="muted">#{task.number}</span>{" "}
+        </>
+      )}
+      {archivedHeading(task)}
+    </button>
+  );
+}
+
 function sortOf(value: string): ArchiveSort {
   return SORTS.find((option) => option.sort === value)?.sort ?? "newest";
 }
@@ -156,7 +150,7 @@ function emptyText(search: string, outcome: ArchiveOutcome | undefined, archive:
     return `No archived task matches “${search}”.`;
   }
   if (outcome === undefined || archive.counts.all === 0) {
-    return "No archived tasks yet. Tasks closed or cancelled before today show here.";
+    return "No archived tasks yet. Tasks closed or cancelled more than 3 days ago show here.";
   }
   return "No archived task ended this way.";
 }

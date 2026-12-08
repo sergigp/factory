@@ -86,7 +86,7 @@ pub struct TaskView {
     /// Checklist tasks done in the plan's `tasks.md`; null unless building.
     #[serde(default)]
     pub plan_progress: Option<PlanProgressView>,
-    /// Closed or cancelled before today.
+    /// Closed or cancelled before the last 3 days.
     #[serde(default)]
     pub archived: bool,
     pub note: Option<String>,
@@ -136,6 +136,9 @@ pub struct TaskView {
     /// The task's cost in dollars; null while its record has no usage.
     #[serde(default, with = "micro_dollars::option")]
     pub cost_usd: Option<u64>,
+    /// Seconds its agents spent on it; null while its record has no usage.
+    #[serde(default)]
+    pub agent_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +176,7 @@ impl From<Task> for TaskView {
             changes: None,
             current_log: None,
             cost_usd: task.usage.map(|usage| usage.cost_micros()),
+            agent_seconds: task.usage.map(|usage| usage.seconds()),
             next_steps: next_step_commands(&task.next_steps()),
             failed_checks: task.failed_checks(),
             problem: None,

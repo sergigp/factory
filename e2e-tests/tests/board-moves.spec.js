@@ -16,7 +16,7 @@ test('Build on the board starts building the task whose plan waits', async ({ pa
   await built
 
   // Built, verified, published and merged alone.
-  const done = page.getByRole('region', { name: 'Done today' })
+  const done = page.getByRole('region', { name: 'Done recently' })
   await expect(done.getByRole('button', { name: /Add due dates/ })).toBeVisible({ timeout: 30_000 })
   expect(factory.status('add-due-dates').phase).toBe('closed')
 })
@@ -35,7 +35,7 @@ test('Approve and merge on the board merges a pull request that needs a person',
   await waiting.getByRole('button', { name: 'Approve and merge' }).click()
   await approved
 
-  const done = page.getByRole('region', { name: 'Done today' })
+  const done = page.getByRole('region', { name: 'Done recently' })
   await expect(done.getByRole('button', { name: /Add due dates/ })).toBeVisible({ timeout: 30_000 })
   expect(factory.pullRequest('add-due-dates')).toMatchObject({ state: 'MERGED', labels: ['route:human'] })
 })

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ArchivedTask } from "../api/factory";
-import { archiveGroups, archivedHeading, closedDate, outcomeText } from "./archive-groups";
+import { archiveGroups, archivedHeading, outcomeText } from "./archive-groups";
 
 /** Wednesday 9 December 2026, noon. */
 const NOW = new Date(2026, 11, 9, 12, 0);
@@ -75,24 +75,10 @@ it("should say an outcome the app does not know as unknown", () => {
   expect(outcomeText("unknown")).toEqual("Unknown");
 });
 
-it("should head a row with its number and title, or its request", () => {
+it("should head a row with its title, or its request", () => {
   const task = closedOn("pin", 2026, 12, 8);
 
-  expect([archivedHeading({ ...task, number: 12, title: "Pin todos" }), archivedHeading({ ...task, description: "Pin it, " })]).toEqual(["#12 Pin todos", "Pin it"]);
-});
-
-it("should date a row of this week or last with its weekday", () => {
-  const rows = [closedOn("a", 2026, 12, 8), closedOn("b", 2026, 11, 30), closedOn("c", 2026, 11, 29)];
-
-  expect(rows.map((task) => closedDate(task.closed_at, NOW))).toEqual(["Tue 8 Dec", "Mon 30 Nov", "29 Nov"]);
-});
-
-it("should date a row of yesterday with its weekday", () => {
-  expect(closedDate(closedOn("a", 2026, 12, 6).closed_at, new Date(2026, 11, 7, 12, 0))).toEqual("Sun 6 Dec");
-});
-
-it("should date a task with its year only when it is not this year's", () => {
-  expect([closedDate(closedOn("a", 2026, 11, 28).closed_at, NOW), closedDate(closedOn("b", 2025, 11, 4).closed_at, NOW)]).toEqual(["28 Nov", "4 Nov 2025"]);
+  expect([archivedHeading({ ...task, number: 12, title: "Pin todos" }), archivedHeading({ ...task, description: "Pin it, " })]).toEqual(["Pin todos", "Pin it"]);
 });
 
 function closedOn(slug: string, year: number, month: number, day: number): ArchivedTask {

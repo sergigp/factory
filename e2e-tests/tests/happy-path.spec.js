@@ -53,7 +53,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
 
   // Building, verification and publishing run by themselves; the pull
   // request is low, so it merges alone once the factory sees it green.
-  const closed = page.getByRole('region', { name: 'Done today' })
+  const closed = page.getByRole('region', { name: 'Done recently' })
   await expect(closed.getByRole('button', { name: 'Add due dates to tasks' })).toBeVisible()
   await expect(closed.getByRole('listitem').getByText(/^✓ Merged at \d\d:\d\d$/)).toBeVisible()
   await expect(closed.getByRole('link', { name: 'PR ↗' })).toBeVisible()

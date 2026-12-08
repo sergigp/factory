@@ -28,12 +28,12 @@ fn it_should_list_the_archived_tasks_newest_first() {
         number: Some(TaskNumber::new(12).unwrap()),
         title: Some(TaskTitle::new("Pin todos").unwrap()),
         pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
-        ..ended("pin-todos", Phase::Closed, "merged", 2)
+        ..ended("pin-todos", Phase::Closed, "merged", 4)
     };
     task_repository(
         &dir,
         &[
-            ended("remote-sync", Phase::Cancelled, "cancelled", 3),
+            ended("remote-sync", Phase::Cancelled, "cancelled", 5),
             merged,
             some_task(),
             ended("today-done", Phase::Closed, "closed", 0),
@@ -53,7 +53,7 @@ fn it_should_list_the_archived_tasks_newest_first() {
                     description: "Add due dates".to_string(),
                     outcome: "merged".to_string(),
                     pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
-                    closed_at: "2025-12-30T00:00:00+00:00".to_string(),
+                    closed_at: "2025-12-28T00:00:00+00:00".to_string(),
                     cost_usd: 0,
                     agent_seconds: 0,
                 },
@@ -64,7 +64,7 @@ fn it_should_list_the_archived_tasks_newest_first() {
                     description: "Add due dates".to_string(),
                     outcome: "cancelled".to_string(),
                     pull_request_url: None,
-                    closed_at: "2025-12-29T00:00:00+00:00".to_string(),
+                    closed_at: "2025-12-27T00:00:00+00:00".to_string(),
                     cost_usd: 0,
                     agent_seconds: 0,
                 },
@@ -91,11 +91,11 @@ fn it_should_list_the_archived_tasks_with_their_cost_and_agent_time() {
             building: spent(30_000_000, 11_100),
             ..TaskUsage::default()
         }),
-        ..ended("pin-todos", Phase::Closed, "merged", 2)
+        ..ended("pin-todos", Phase::Closed, "merged", 4)
     };
     let unrecorded = Task {
         usage: None,
-        ..ended("remote-sync", Phase::Cancelled, "cancelled", 3)
+        ..ended("remote-sync", Phase::Cancelled, "cancelled", 5)
     };
     task_repository(&dir, &[spent_in_two, unrecorded]);
 
@@ -116,10 +116,10 @@ fn it_should_sort_the_archive_by_cost() {
     task_repository(
         &dir,
         &[
-            costing("cheap", 5, 0, 2),
-            costing("dear", 40, 0, 3),
-            costing("older-middle", 12, 0, 5),
-            costing("middle", 12, 0, 4),
+            costing("cheap", 5, 0, 4),
+            costing("dear", 40, 0, 5),
+            costing("older-middle", 12, 0, 7),
+            costing("middle", 12, 0, 6),
         ],
     );
 
@@ -137,9 +137,9 @@ fn it_should_sort_the_archive_by_agent_time() {
     task_repository(
         &dir,
         &[
-            costing("short", 0, 600, 2),
-            costing("long", 0, 11_400, 3),
-            costing("middle", 0, 3_000, 4),
+            costing("short", 0, 600, 4),
+            costing("long", 0, 11_400, 5),
+            costing("middle", 0, 3_000, 6),
         ],
     );
 
@@ -287,7 +287,7 @@ fn it_should_list_a_task_whose_pull_request_was_closed_as_closed() {
     let dir = TestFactoryDir::new();
     task_repository(
         &dir,
-        &[ended("dropped", Phase::Closed, "pull request closed", 2)],
+        &[ended("dropped", Phase::Closed, "pull request closed", 4)],
     );
 
     let response = api(&dir).query(&here(&dir), archive(None, None, None, None));
@@ -295,7 +295,7 @@ fn it_should_list_a_task_whose_pull_request_was_closed_as_closed() {
     assert_eq!(
         response,
         Ok(Reply::Archive(ArchiveView {
-            tasks: vec![archived_task("dropped", "closed", 2)],
+            tasks: vec![archived_task("dropped", "closed", 4)],
             counts: ArchiveCountsView {
                 all: 1,
                 merged: 0,
@@ -313,7 +313,7 @@ fn it_should_keep_an_archived_task_ended_as_it_was_if_its_route_changes() {
     config_repository(&dir, &some_config());
     task_repository(
         &dir,
-        &[ended(SLUG, Phase::Closed, "pull request closed", 2)],
+        &[ended(SLUG, Phase::Closed, "pull request closed", 4)],
     );
     let api = api(&dir);
     api.execute(
@@ -331,7 +331,7 @@ fn it_should_keep_an_archived_task_ended_as_it_was_if_its_route_changes() {
     assert_eq!(
         response,
         Ok(Reply::Archive(ArchiveView {
-            tasks: vec![archived_task(SLUG, "closed", 2)],
+            tasks: vec![archived_task(SLUG, "closed", 4)],
             counts: ArchiveCountsView {
                 all: 1,
                 merged: 0,
@@ -349,16 +349,16 @@ fn it_should_list_only_the_archived_tasks_that_match_the_search() {
     let titled_due = Task {
         title: Some(TaskTitle::new("Due dates").unwrap()),
         description: TaskDescription::new("Something else").unwrap(),
-        ..ended("by-title", Phase::Closed, "closed", 3)
+        ..ended("by-title", Phase::Closed, "closed", 5)
     };
     let unrelated = Task {
         description: TaskDescription::new("Remote sync").unwrap(),
-        ..ended("unrelated", Phase::Cancelled, "cancelled", 3)
+        ..ended("unrelated", Phase::Cancelled, "cancelled", 5)
     };
     task_repository(
         &dir,
         &[
-            ended("by-description", Phase::Cancelled, "cancelled", 2),
+            ended("by-description", Phase::Cancelled, "cancelled", 4),
             titled_due,
             unrelated,
         ],
@@ -370,11 +370,11 @@ fn it_should_list_only_the_archived_tasks_that_match_the_search() {
         response,
         Ok(Reply::Archive(ArchiveView {
             tasks: vec![
-                archived_task("by-description", "cancelled", 2),
+                archived_task("by-description", "cancelled", 4),
                 ArchivedTaskView {
                     title: Some("Due dates".to_string()),
                     description: "Something else".to_string(),
-                    ..archived_task("by-title", "merged", 3)
+                    ..archived_task("by-title", "merged", 5)
                 },
             ],
             counts: ArchiveCountsView {
@@ -394,9 +394,9 @@ fn it_should_list_only_the_archived_tasks_of_an_outcome() {
     task_repository(
         &dir,
         &[
-            ended("one", Phase::Cancelled, "cancelled", 2),
-            ended("two", Phase::Closed, "closed", 2),
-            ended("three", Phase::Closed, "closed", 3),
+            ended("one", Phase::Cancelled, "cancelled", 4),
+            ended("two", Phase::Closed, "closed", 4),
+            ended("three", Phase::Closed, "closed", 5),
         ],
     );
 
@@ -405,7 +405,7 @@ fn it_should_list_only_the_archived_tasks_of_an_outcome() {
     assert_eq!(
         response,
         Ok(Reply::Archive(ArchiveView {
-            tasks: vec![archived_task("one", "cancelled", 2)],
+            tasks: vec![archived_task("one", "cancelled", 4)],
             counts: ArchiveCountsView {
                 all: 3,
                 merged: 2,
@@ -423,9 +423,9 @@ fn it_should_page_the_archived_tasks() {
     task_repository(
         &dir,
         &[
-            ended("newest", Phase::Closed, "closed", 1),
-            ended("middle", Phase::Closed, "closed", 2),
-            ended("oldest", Phase::Closed, "closed", 3),
+            ended("newest", Phase::Closed, "closed", 3),
+            ended("middle", Phase::Closed, "closed", 4),
+            ended("oldest", Phase::Closed, "closed", 5),
         ],
     );
     let page = |offset| api(&dir).query(&here(&dir), archive(None, None, Some(offset), Some(1)));
@@ -440,14 +440,14 @@ fn it_should_page_the_archived_tasks() {
         [page(1), page(2)],
         [
             Ok(Reply::Archive(ArchiveView {
-                tasks: vec![archived_task("middle", "merged", 2)],
+                tasks: vec![archived_task("middle", "merged", 4)],
                 counts,
                 more: true,
                 offset: 1,
                 ..no_archive()
             })),
             Ok(Reply::Archive(ArchiveView {
-                tasks: vec![archived_task("oldest", "merged", 3)],
+                tasks: vec![archived_task("oldest", "merged", 5)],
                 counts,
                 more: false,
                 offset: 2,
@@ -493,10 +493,12 @@ fn it_should_fail_to_list_the_archive_if_outcome_is_unknown() {
 fn it_should_leave_archived_tasks_out_of_the_list() {
     let dir = TestFactoryDir::new();
     let today = ended("today-done", Phase::Closed, "closed", 0);
+    let two_days_ago = ended("two-days-ago", Phase::Closed, "closed", 2);
     task_repository(
         &dir,
         &[
-            ended("yesterday-cancel", Phase::Cancelled, "cancelled", 1),
+            ended("three-days-ago", Phase::Cancelled, "cancelled", 3),
+            two_days_ago.clone(),
             today.clone(),
         ],
     );
@@ -505,7 +507,10 @@ fn it_should_leave_archived_tasks_out_of_the_list() {
 
     assert_eq!(
         response,
-        Ok(Reply::Tasks(TaskListView::all(vec![idle(today)])))
+        Ok(Reply::Tasks(TaskListView::all(vec![
+            idle(today),
+            idle(two_days_ago)
+        ])))
     );
 }
 

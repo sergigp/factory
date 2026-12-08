@@ -136,3 +136,24 @@ export function untilText(iso: string, now: Date): string {
   }
   return `${Math.floor(minutes / (24 * 60))} d ${Math.floor(minutes / 60) % 24} h`;
 }
+
+/** When, by local day, something ended: "today", "yesterday", "on Dec 7th", "on Nov 4th, 2025". */
+export function endedDay(iso: string, now: Date): string {
+  const at = new Date(iso);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (at.toDateString() === now.toDateString()) {
+    return "today";
+  }
+  if (at.toDateString() === yesterday.toDateString()) {
+    return "yesterday";
+  }
+  const day = `${at.toLocaleDateString("en-US", { month: "short" })} ${ordinal(at.getDate())}`;
+  return at.getFullYear() === now.getFullYear() ? `on ${day}` : `on ${day}, ${at.getFullYear()}`;
+}
+
+/** "1st", "2nd", "3rd", "4th", "11th", "22nd". */
+function ordinal(day: number): string {
+  const teen = day % 100 >= 11 && day % 100 <= 13;
+  const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
+  return `${day}${suffix}`;
+}

@@ -20,36 +20,36 @@ it("should list each archived task with what it took and cost", async () => {
 
   await openArchive();
 
-  const table = within(await screen.findByRole("table", { name: "Archived tasks" }));
-  expect(table.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Task", "Outcome", "PR", "Agent time", "Cost", "Closed", ""]);
+  const list = within(await archiveList());
+  expect(list.queryByRole("columnheader")).toBeNull();
   expect(taskRows()).toEqual([
-    ["#12 Pin todos", "✓ Merged", "PR ↗", "3 h 10 m", "$31.20", "Thu 3 Dec", ""],
-    ["#7 Remote sync", "✕ Cancelled", "—", "—", "$0.00", "18 Nov", ""],
+    ["Closed", "#12 Pin todos", "3 h 10 m", "$31.20", "✓ Merged on Dec 3rd at 12:00", "PR ↗"],
+    ["Cancelled", "#7 Remote sync", "", "", "✕ Cancelled on Nov 18th at 12:00", ""],
   ]);
-  expect(table.getByRole("link", { name: "PR ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
+  expect(list.getByRole("link", { name: "PR ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
 });
 
-it("should describe the agent time column", async () => {
-  onWednesdayWith(remoteSync());
+it("should name the agent time and the cost of a row under the pointer", async () => {
+  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 3), cost_usd: 31.2, agent_seconds: 11400 }));
 
   await openArchive();
 
-  expect(await screen.findByRole("columnheader", { name: "Agent time" })).toHaveAccessibleDescription("Time agents spent on the task");
+  const list = within(await archiveList());
+  expect([list.getByText("3 h 10 m").title, list.getByText("$31.20").title]).toEqual(["Agent time", "Cost"]);
 });
 
 it("should head each group with its count and cost", async () => {
   onWednesdayWith(
-    archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 8), cost_usd: 31.2 }),
-    archivedTask({ slug: "e", closed_at: closedOn(2026, 11, 7), cost_usd: 4 }),
+    archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 6), cost_usd: 31.2 }),
     archivedTask({ slug: "b", closed_at: closedOn(2026, 11, 2), cost_usd: 18.75 }),
-    archivedTask({ slug: "c", closed_at: closedOn(2026, 11, 2), cost_usd: 6.3 }),
+    archivedTask({ slug: "c", closed_at: closedOn(2026, 10, 20), cost_usd: 6.3 }),
     archivedTask({ slug: "d", closed_at: closedOn(2025, 9, 20), cost_usd: 1.1 }),
   );
 
   await openArchive();
 
-  await screen.findByRole("table");
-  expect(groupHeaders()).toEqual(["Yesterday · 1 task · $31", "This week · 1 task · $4", "Last week · 2 tasks · $25", "October 2025 · 1 task · $1"]);
+  await archiveList();
+  expect(groupHeaders()).toEqual(["Last week · 2 tasks · $50", "November · 1 task · $6", "October 2025 · 1 task · $1"]);
 });
 
 it("should show the last 30 days", async () => {
@@ -63,10 +63,7 @@ it("should show the last 30 days", async () => {
   await openArchive();
 
   expect(await tiles()).toEqual(["34 tasks merged", "$897 spent", "2 h 40 m median agent time", "$26 median per task"]);
-  expect(screen.getByRole("region", { name: "How it works" })).toHaveTextContent(
-    "Tasks move here the day after they're closed or cancelled. Open one to read its request, plan, decisions and cost.",
-  );
-  expect(screen.getByRole("region", { name: "How it works" })).not.toHaveTextContent("copied");
+  expect(screen.queryByRole("region", { name: "How it works" })).toBeNull();
 });
 
 it("should show no medians if no task ended in 30 days", async () => {
@@ -85,7 +82,7 @@ it("should say the last 30 days could not be read", async () => {
   await openArchive();
 
   expect(await screen.findByText("Could not read the last 30 days: boom")).toBeInTheDocument();
-  expect(await screen.findByRole("table")).toBeInTheDocument();
+  expect(await archiveList()).toBeInTheDocument();
 });
 
 it("should show where the money went by phase", async () => {
@@ -142,24 +139,22 @@ it("should badge the board tab with the tasks that need you on the archive", asy
   expect(header.getByRole("button", { name: /^Board/ })).toHaveTextContent(/^Board$/);
 });
 
-it("should head the archive with what it holds and a link to the board", async () => {
+it("should head the archive with its title only", async () => {
   onWednesdayWith();
 
   await openArchive();
 
-  const main = within(screen.getByRole("main"));
-  const heading = main.getByRole("heading", { name: "Archive" });
-  expect(heading.parentElement).toHaveTextContent(/^Archivetasks closed or cancelled before today · today's are on the board$/);
-  expect(main.getByRole("button", { name: "board" })).toBeInTheDocument();
+  const heading = within(screen.getByRole("main")).getByRole("heading", { name: "Archive" });
+  expect(heading.parentElement).toHaveTextContent(/^Archive$/);
 });
 
-it("should go to the board from the heading's link", async () => {
-  onWednesdayWith();
-  const user = await openArchive();
+it("should write a row's title as the board does, its number muted", async () => {
+  onWednesdayWith(archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", closed_at: closedOn(2026, 11, 3) }));
 
-  await user.click(within(screen.getByRole("main")).getByRole("button", { name: "board" }));
+  await openArchive();
 
-  expect(await screen.findByRole("button", { name: "Board" })).toHaveAttribute("aria-current", "page");
+  const number = await screen.findByText("#12");
+  expect([number.className, number.parentElement?.className, number.parentElement?.textContent]).toEqual(["muted", "card-title", "#12 Pin todos"]);
 });
 
 it("should show the archive of another project picked in the menu", async () => {
@@ -176,7 +171,7 @@ it("should show the archive of another project picked in the menu", async () => 
 it("should not show the counts of the previous project while the next one's archive is read", async () => {
   onWednesdayWithProjects(aFakeProject([archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) })]), yarrtube());
   const user = await openArchive();
-  await screen.findByRole("table");
+  await archiveList();
   theFake().hold("archive");
 
   const header = within(screen.getByRole("banner"));
@@ -191,7 +186,7 @@ it("should not show the counts of the previous project while the next one's arch
 it("should search the archive", async () => {
   onWednesdayWith(remoteSync(), archivedTask({ slug: "pin-todos", title: "Pin todos", closed_at: closedOn(2026, 11, 1) }));
   const user = await openArchive();
-  await screen.findByRole("table");
+  await archiveList();
 
   await user.type(screen.getByRole("searchbox", { name: "Search the archive" }), "sync");
 
@@ -207,14 +202,14 @@ it("should search the archive", async () => {
 
 it("should filter the archive by outcome", async () => {
   onWednesdayWith(
-    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 8) }),
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 4) }),
     archivedTask({ slug: "tag-todos", closed_at: closedOn(2026, 11, 2) }),
     archivedTask({ slug: "rewrite-in-go", outcome: "closed", closed_at: closedOn(2026, 10, 20) }),
     archivedTask({ slug: "remote-sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
     archivedTask({ slug: "web-dashboard", outcome: "cancelled", closed_at: closedOn(2026, 9, 1) }),
   );
   const user = await openArchive();
-  await screen.findByRole("table");
+  await archiveList();
   const chips = within(screen.getByRole("group", { name: "Filter the archive" }));
   expect(chips.getAllByRole("button").map((chip) => [chip.textContent, chip.getAttribute("aria-pressed")])).toEqual([
     ["All 5", "true"],
@@ -224,7 +219,7 @@ it("should filter the archive by outcome", async () => {
 
   await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
 
-  await waitFor(() => expect(taskRows().map((cells) => cells[1])).toEqual(Array(2).fill("✕ Cancelled")));
+  await waitFor(() => expect(taskRows().map((cells) => cells[4])).toEqual(["✕ Cancelled on Nov 18th at 12:00", "✕ Cancelled on Oct 1st at 12:00"]));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ outcome: "cancelled" })]);
   expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 5", "Merged 2", "Cancelled 2"]);
   expect(chips.getByRole("button", { name: /^Cancelled/ })).toHaveAttribute("aria-pressed", "true");
@@ -232,16 +227,16 @@ it("should filter the archive by outcome", async () => {
 
 it("should sort the archive by cost and by agent time", async () => {
   onWednesdayWith(
-    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 8), cost_usd: 12, agent_seconds: 600 }),
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 4), cost_usd: 12, agent_seconds: 600 }),
     archivedTask({ slug: "sort-by-priority", closed_at: closedOn(2026, 10, 30), cost_usd: 48, agent_seconds: 9000 }),
     archivedTask({ slug: "first-release", closed_at: closedOn(2025, 10, 30), cost_usd: 58, agent_seconds: 19800 }),
     archivedTask({ slug: "rewrite-in-go", closed_at: closedOn(2026, 9, 20), cost_usd: 46, agent_seconds: 14100 }),
   );
   const user = await openArchive();
-  await screen.findByRole("table");
+  await archiveList();
   const sort = screen.getByRole("combobox", { name: "Sort" });
   expect(within(sort).getAllByRole("option").map((option) => option.textContent)).toEqual(["Newest first", "Most expensive", "Longest"]);
-  const costs = () => taskRows().map((cells) => cells[4]);
+  const costs = () => taskRows().map((cells) => cells[3]);
 
   await user.selectOptions(sort, "Most expensive");
 
@@ -251,12 +246,12 @@ it("should sort the archive by cost and by agent time", async () => {
 
   await user.selectOptions(sort, "Longest");
 
-  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[3])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 30 m"]));
+  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[2])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 30 m"]));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ sort: "longest" })]);
 
   await user.selectOptions(sort, "Newest first");
 
-  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^Yesterday · /));
+  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^Last week · /));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({})]);
 });
 
@@ -288,24 +283,24 @@ it("should load older tasks again after a filter changed while they were read", 
   expect(await screen.findByRole("button", { name: "Load older tasks" })).toBeEnabled();
 });
 
-it("should open an archived task from anywhere on its row", async () => {
-  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1), cost_usd: 31.2 }));
+it("should open an archived task from its title", async () => {
+  onWednesdayWith(archivedTask({ slug: "pin-todos", title: "Pin todos", closed_at: closedOn(2026, 11, 1) }));
   const user = await openArchive();
 
-  await user.click(await screen.findByRole("cell", { name: "$31.20" }));
+  await user.click(await screen.findByRole("button", { name: /Pin todos/ }));
 
   expect(await screen.findByRole("heading", { name: "Activity" })).toBeInTheDocument();
 });
 
-it("should open an archived task from its row with the keyboard", async () => {
+it("should open an archived task from its title with the keyboard", async () => {
   onWednesdayWith(remoteSync());
   const user = await openArchive();
-  await screen.findByRole("table");
+  await archiveList();
   screen.getByRole("combobox", { name: "Sort" }).focus();
 
   await user.tab();
 
-  expect(screen.getByRole("row", { name: /Sync todos with a remote server/ })).toHaveFocus();
+  expect(screen.getByRole("button", { name: /Sync todos with a remote server/ })).toHaveFocus();
 
   await user.keyboard("{Enter}");
 
@@ -328,7 +323,7 @@ it("should open an archived task and come back to the archive", async () => {
   onWednesdayWith(remoteSync());
   const user = await openArchive();
 
-  await user.click(await screen.findByRole("row", { name: /Sync todos with a remote server/ }));
+  await user.click(await screen.findByRole("button", { name: /Sync todos with a remote server/ }));
   await screen.findByRole("heading", { name: "Activity" });
   await user.click(screen.getByRole("button", { name: "Archive" }));
 
@@ -351,7 +346,7 @@ it("should say the archive is empty", async () => {
 
   await openArchive();
 
-  expect(await screen.findByText("No archived tasks yet. Tasks closed or cancelled before today show here.")).toBeInTheDocument();
+  expect(await screen.findByText("No archived tasks yet. Tasks closed or cancelled more than 3 days ago show here.")).toBeInTheDocument();
 });
 
 it("should say no archived task ended the way the chip asks", async () => {
@@ -371,7 +366,7 @@ it("should say the archive could not be read", async () => {
   await openArchive();
 
   expect(await screen.findByText("Could not read the archive: boom")).toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "How it works" })).toBeInTheDocument();
+  expect(screen.getByRole("complementary", { name: "Archive summary" })).toBeInTheDocument();
 });
 
 /** Wednesday 9 December 2026, noon. */
@@ -423,17 +418,26 @@ function archivedTask(task: Partial<ArchivedTask> & Pick<ArchivedTask, "slug" | 
   return anArchivedFakeTask(task);
 }
 
-/** The cells of each task row, group headers left out. */
-function taskRows(): (string | undefined)[][] {
-  return screen
-    .queryAllByRole("row")
-    .map((row) => within(row).queryAllByRole("cell").map((cell) => cell.textContent))
-    .filter((cells) => cells.length > 0);
+/** The list of archived tasks, once read. */
+function archiveList(): Promise<HTMLElement> {
+  return screen.findByRole("region", { name: "Archived tasks" });
 }
 
-/** The heading of each group of the table, in order. */
+/** The text of each column of each task row: phase, title, agent time, cost, how it ended, pull request. */
+function taskRows(): string[][] {
+  const list = screen.queryByRole("region", { name: "Archived tasks" });
+  if (list === null) {
+    return [];
+  }
+  return within(list)
+    .queryAllByRole("listitem")
+    .map((row) => [...row.children].map((cell) => cell.textContent ?? ""));
+}
+
+/** The heading of each group of the list, in order. */
 function groupHeaders(): (string | undefined)[] {
-  return screen.queryAllByRole("rowheader").map((header) => header.textContent);
+  const list = screen.queryByRole("region", { name: "Archived tasks" });
+  return list === null ? [] : within(list).queryAllByRole("heading").map((heading) => heading.textContent ?? undefined);
 }
 
 /** The text of each "Last 30 days" tile, once read. */
