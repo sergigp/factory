@@ -6,7 +6,7 @@ The task screen of the factory's front end (desktop window and web board alike):
 ## Requirements
 
 ### Requirement: Task screen frame
-The task screen's top bar SHALL show "‹ Board" back to the board, the project name, and on the right where the task stands among the ones waiting on the human (see "Walking through what waits"). The top bar SHALL NOT show the task's title: the side does. While loading it SHALL show "Loading…"; if the task cannot be read it SHALL show the factory's message as a danger notice. The screen SHALL be read again whenever the factory changes (see `desktop-shell`).
+The task screen SHALL show the board's top bar (project menu, Board and Archive tabs with the Board tab current and its needs-you badge, Settings, New task; see `desktop-board`). At the top of the main column it SHALL show the breadcrumb "‹ Board / #<number>" ("#<number>" left out while the task has none), "‹ Board" going back to the board. Neither the top bar nor the breadcrumb SHALL show the task's title or where it stands. While loading it SHALL show "Loading…"; if the task cannot be read it SHALL show the factory's message as a danger notice. The screen SHALL be read again whenever the factory changes (see `desktop-shell`).
 
 #### Scenario: Task cannot be read
 - **WHEN** the task screen opens on a task the factory does not have
@@ -14,30 +14,15 @@ The task screen's top bar SHALL show "‹ Board" back to the board, the project 
 
 #### Scenario: Titled task
 - **WHEN** the task screen opens on task number 12 titled "Due dates for todos"
-- **THEN** the top bar reads "‹ Board" and the project, and the side's heading reads "#12 Due dates for todos"
+- **THEN** the top bar's "Board" tab is current, the breadcrumb reads "‹ Board / #12", and the side reads "#12" and the title "Due dates for todos"
+
+#### Scenario: Back to the board
+- **WHEN** the user clicks "‹ Board" in the breadcrumb
+- **THEN** the board is shown
 
 #### Scenario: Status said once
 - **WHEN** a task queued "2 of 2" for an agent, or one an agent is building, is opened
-- **THEN** the top bar shows neither "Waiting for an agent: 2 of 2 in the queue", "Agent is building" nor "Waiting on you"
-
-### Requirement: Walking through what waits
-The top bar SHALL show "<i> of <n> waiting on you" when the task waits on the human, counting the project's waiting tasks in board order, followed by "Next ›", which opens the next waiting task after this one, wrapping to the first, shown only when another task waits. On a task that does not wait, "Next task ›" SHALL open the first waiting task, shown only when one waits.
-
-#### Scenario: Wrap around
-- **WHEN** the user presses "Next ›" from "4 of 4 waiting on you"
-- **THEN** the first waiting task opens with "1 of 4 waiting on you"
-
-#### Scenario: Only this task waits
-- **WHEN** the task on screen is the only one of the project that waits on the human
-- **THEN** the top bar reads "1 of 1 waiting on you" with no "Next ›"
-
-#### Scenario: Task that does not wait
-- **WHEN** a task an agent is building is opened and two tasks wait on the human
-- **THEN** the top bar offers "Next task ›", which opens the first of them
-
-#### Scenario: Nothing waits
-- **WHEN** no task of the project waits on the human
-- **THEN** neither "Next ›" nor "Next task ›" is shown
+- **THEN** the top bar shows neither "Waiting for an agent: 2 of 2 in the queue", "Agent is building", "Waiting on you" nor "Next ›"
 
 ### Requirement: After a move, back to the board
 After a successful verdict, answer or decisions sent from the task screen, the app SHALL go back to the board and show a passing notice. A refused move SHALL stay on the task with the input kept and the refusal in the banner.
@@ -116,15 +101,15 @@ For a task whose need is blocked (blocked without questions, findings or a plan 
 - **THEN** the board is shown with "Answer sent. An agent resumed building."
 
 ### Requirement: Task details beside the task
-The side SHALL start with the task's "#<number>" (left out while it has none) then its title, or its description while it has none, without a trailing ",", ":" or ";", as a level 1 heading with the full description as its tooltip; under it, small, its slug, followed by " · branch <branch>" only when the branch is named differently from the slug. The side SHALL NOT show the description: Your request does.
+The side SHALL start with the task's "#<number>" in muted text on its own line (left out while it has none), then its title, or its description while it has none, without a trailing ",", ":" or ";", as a level 1 heading (18px, line height 1.3) with the full description as its tooltip. The side SHALL NOT show the task's slug, its branch nor its description: Your request shows the description.
 
 #### Scenario: Details
-- **WHEN** a task with slug `add-due-dates` on branch `add-due-dates` is opened
-- **THEN** the side reads its heading and "add-due-dates", with no "· branch add-due-dates"
+- **WHEN** a task number 32 with slug `add-due-dates` titled "Due dates" is opened
+- **THEN** the side reads "#32" then the heading "Due dates", and nowhere "add-due-dates"
 
 #### Scenario: Branch named otherwise
 - **WHEN** a task with slug `add-due-dates` on branch `feature/due-dates` is opened
-- **THEN** the side reads "add-due-dates · branch feature/due-dates"
+- **THEN** the side reads neither "add-due-dates" nor "feature/due-dates"
 
 #### Scenario: Untitled task
 - **WHEN** a task with no title, described "Add due dates to todos, and a filter:", is opened
@@ -161,19 +146,19 @@ The Needs you card's "Approve" SHALL be disabled and read "Approving…" while t
 - **THEN** the factory is asked to approve the task (`POST …/approve`); a refusal goes to the banner
 
 ### Requirement: Cancel and remove
-The side's Actions SHALL offer "Cancel task" for any task not in the backlog, closed or cancelled; "Delete task" for a task in the backlog, which removes it; and "Remove record" for tasks closed or cancelled that are not archived. Deleting and removing SHALL need no confirmation, go back to the board on success and stay on the task with the refusal otherwise.
+The side's Actions SHALL offer "Cancel task" for any task not in the backlog, closed or cancelled, which opens the cancel dialog, and "Delete task" for a task in the backlog, which removes it. Neither SHALL be offered for a closed or cancelled task, nor for an archived one. Deleting SHALL need no confirmation, go back to the board on success and stay on the task with the refusal otherwise.
 
 #### Scenario: Task in progress
 - **WHEN** a building task is opened
-- **THEN** "Cancel task" is offered, and neither "Delete task" nor "Remove record"
+- **THEN** "Cancel task" is offered, and not "Delete task"
 
 #### Scenario: Backlog task
 - **WHEN** a backlog task is opened and the user clicks "Delete task"
 - **THEN** the factory is asked to remove the task (`DELETE …/tasks/<slug>`) and the board is shown
 
 #### Scenario: Closed task
-- **WHEN** a closed task is opened
-- **THEN** only "Remove record" is offered
+- **WHEN** a task closed today is opened
+- **THEN** neither "Cancel task", "Delete task" nor "Remove record" is offered
 
 #### Scenario: Archived task
 - **WHEN** a task cancelled last week is opened
@@ -414,14 +399,14 @@ The log dialog, titled "Agent session" with the log name as subtitle, SHALL show
 - **THEN** the dialog shows the factory's message as a danger notice
 
 ### Requirement: Route beside the task
-For a task with a `route`, the side's Actions SHALL show a "Route" part first: "Merges alone" or "Needs a person", "(set by you)" when a person set it, the route's reasons as a list, and its complexity when reported ("Complexity: <level>"). It SHALL offer "Needs a person" when the route is `auto` and "Can merge alone" when it is `human`, each asking the factory to set the route (`POST …/route` with `{route}`), disabled while it asks; a refusal coded `human-route-required` SHALL be shown as a passing notice with its message, any other in the banner.
+For a task with a `route`, the Route document SHALL show "Merges alone" or "Needs a person", "(set by you)" when a person set it, the route's reasons as a list, and its complexity when reported ("Complexity: <level>"). Except on a closed, cancelled, archived or unknown-phase task, it SHALL offer "Needs a person" when the route is `auto` and "Can merge alone" when it is `human`, each asking the factory to set the route (`POST …/route` with `{route}`), disabled while it asks; a refusal coded `human-route-required` SHALL be shown as a passing notice with its message, any other in the banner. The route SHALL NOT be shown under Actions.
 
 #### Scenario: Human route with reasons
-- **WHEN** a task in review has route `human` for `touches migrations/0003_due.sql (migrations/**)` and complexity `medium`
-- **THEN** the side's Actions read "Needs a person", that reason, "Complexity: medium", and offer "Can merge alone"
+- **WHEN** the user selects Route on a task in review with route `human` for `touches migrations/0003_due.sql (migrations/**)` and complexity `medium`
+- **THEN** the document reads "Needs a person", that reason, "Complexity: medium", and offers "Can merge alone"
 
 #### Scenario: Force a person
-- **WHEN** the user clicks "Needs a person" on a task whose route is `auto`
+- **WHEN** the user clicks "Needs a person" in the Route document of a task whose route is `auto`
 - **THEN** the app posts `{"route": "human"}` to the task's `route`, and the route reads "Needs a person (set by you)" once the task updates
 
 #### Scenario: Auto refused
@@ -430,7 +415,7 @@ For a task with a `route`, the side's Actions SHALL show a "Route" part first: "
 
 #### Scenario: No route yet
 - **WHEN** a task in building is opened
-- **THEN** the side shows no route
+- **THEN** the list has no Route row and the side shows no route
 
 ### Requirement: Comments panel
 The comments of a task's pull request (`GET …/comments`) SHALL be listed oldest first, each with its author, a "bot" tag for a bot, its file and line when inline, its text, and its outcome: "Waiting for the agent" with no outcome, or "Done", "Question <id>", "Follow-up <slug>" or "Finding <id>" with the outcome's note. A follow-up SHALL link to its backlog task's screen.
@@ -440,64 +425,37 @@ The comments of a task's pull request (`GET …/comments`) SHALL be listed oldes
 - **THEN** the panel lists "alice", "src/todo.rs:42", the text and "Done: renamed"; "coderabbit" with a "bot" tag and "Follow-up export-todos-csv" linking to that task; "bob" and "Waiting for the agent"
 
 ### Requirement: Archived task is read-only
-A task whose view says `archived` SHALL open in the normal task screen with every document and detail, and without any control that moves or changes it: no button in the state card, no "Cancel task", "Delete task" or "Remove record", no route switch, no request editing, no image attach or removal. Links that only open something (the pull request, a log, a diagram, a file in VS Code) SHALL stay.
+A task whose view says `archived` SHALL open in the normal task screen with every document and detail, and without any control that moves or changes it: no button in the state card but "Open PR", no Actions, no route switch, no request editing, no image attach or removal. Links that only open something (the pull request, a log, a diagram, a plan file on GitHub) SHALL stay.
 
 #### Scenario: Merged last week
 - **WHEN** a task merged last week with a human route is opened from the Archive
-- **THEN** its documents and its pull request card with "Open on GitHub ↗" are shown, and no button switches its route or removes it
+- **THEN** its documents and the closed card with "Open PR" are shown, and no button switches its route or removes it
 
 #### Scenario: Closed today
 - **WHEN** a task closed today is opened from Done recently
-- **THEN** "Remove record" is offered as before
+- **THEN** it has no Actions and no "Remove record", as any closed task
 
 ### Requirement: Back to the Archive
-A task opened from the Archive SHALL have "‹ Archive" in place of "‹ Board" in its top bar, going back to the Archive.
+A task opened from the Archive SHALL read "‹ Archive / #<number>" in its breadcrumb, "‹ Archive" going back to the Archive; the top bar's Board tab SHALL still go to the board.
 
 #### Scenario: Back
 - **WHEN** the user opens an archived task from the Archive and clicks "‹ Archive"
 - **THEN** the Archive screen is shown again
 
-### Requirement: Copy a cancelled task
-The side of a cancelled task, archived or not, SHALL offer "Copy into a new task". It SHALL open the New task dialog with "What do you want?" filled with the task's description and the task's images in the dialog. Each image SHALL enter the dialog without the number the factory put in front of its name (`01-sketch.png` enters as `sketch.png`, named uniquely like any image the dialog takes), and the description's references to it SHALL point at that name, so that the new task stores it under a single number (`01-sketch.png`, not `01-01-sketch.png`); each image the description does not reference SHALL get its reference appended to the description, on a line of its own, in the order the task's images were attached, so that it is attached with the new task. The dialog then works as for any new task: the new task's name is derived from the description's words, not its image references and not the cancelled task's name, and when that name is taken the next free one is used. An image that cannot be read SHALL be left out, with the notice "Not every image could be copied.".
-
-#### Scenario: Copy with images
-- **WHEN** the user clicks "Copy into a new task" on a cancelled task `remote-sync` described "Sync todos with a remote server." with one image `01-sketch.png` it does not reference
-- **THEN** the New task dialog opens with "Sync todos with a remote server.", a blank line and `![sketch](sketch.png)`, and `sketch.png` shown as a thumbnail
-
-#### Scenario: Copy named from its words
-- **WHEN** the user copies the cancelled task `remote-sync` (named by hand) described "Sync todos with a remote server." with the image `01-sketch.png`, and clicks "Add to backlog" without changing anything
-- **THEN** a new task `sync-todos-remote-server` is added, with the image attached as `01-sketch.png` and its description ending in `![sketch](01-sketch.png)`
-
-#### Scenario: Copy of a task named from the same words
-- **WHEN** the cancelled task copied is itself named `sync-todos-remote-server`, and the user adds the copy without changing anything
-- **THEN** the new task is added as `sync-todos-remote-server-2`
-
-#### Scenario: Image already referenced
-- **WHEN** the cancelled task's description already references `01-sketch.png`, one of its images, as `![the sketch](01-sketch.png)`
-- **THEN** the dialog opens with the description where that reference reads `![the sketch](sketch.png)`, no reference appended, and `sketch.png` shown as a thumbnail
-
-#### Scenario: Two copied images of the same name
-- **WHEN** the cancelled task has the images `01-image.png` and `02-image.png`
-- **THEN** they enter the dialog as `image.png` and `image-2.png`
-
-#### Scenario: Image gone
-- **WHEN** one of the task's images cannot be read
-- **THEN** the dialog opens with the description and the other images, and "Not every image could be copied." is shown
-
-#### Scenario: Not offered elsewhere
-- **WHEN** a closed or a building task is opened
-- **THEN** "Copy into a new task" is not offered
-
 ### Requirement: Task screen layout
-The task screen SHALL show, under its top bar, the state card on top of the middle, the documents under it, and the fact side, 340 px wide, on the right. A task in the backlog SHALL show its request in place of the documents, at their full width, with no document list. The screen SHALL draw only with the design library's colours and blocks: amber only for a human's move, green only for a live agent, red only for failures and for "Cancel task", "Delete task" and "Remove record", a phase's colours for where the task is, greys for the rest, and an ink primary button.
+The task screen SHALL show, under its top bar, the breadcrumb, the state card and the documents in the main column, and the fact side on the right, in every state, the backlog included. The main column SHALL have 20px padding on top, 32px on the sides and 48px at the bottom, with 16px between breadcrumb, state card and documents. The documents SHALL be a 208px list, a 24px gap, then the document card. The side SHALL be 340px wide with 24px padding and 24px between its sections. The screen SHALL draw only with the design library's colours and blocks: amber only for a human's move, green only for a live agent or something done, red only for failures and for "Cancel task" and "Delete task", a phase's colours for where the task is, greys for the rest, and an ink primary button.
 
 #### Scenario: Task at work
 - **WHEN** a task an agent is building is opened
-- **THEN** the screen shows the state card, the document list with the selected document beside it, and the fact side
+- **THEN** the screen shows the breadcrumb, the state card, the document list with the selected document beside it, and the fact side
 
 #### Scenario: Backlog task
 - **WHEN** a backlog task is opened
-- **THEN** the screen shows the "Not started" card and the request under it, with no document list
+- **THEN** the screen shows the "Not started" card, the document list with Your request selected, and the request beside it
+
+#### Scenario: Same spacing in every state
+- **WHEN** a running, a needs-you, a closed and a backlog task are opened in turn at the same window size
+- **THEN** the document list starts at the same x and is 208px wide in each, and the side is 340px wide in each
 
 ### Requirement: State card by need
 The state card SHALL be chosen by the task's need (see `desktop-board`): questions, findings, plan-gap, blocked, plan and approve → the Needs you card; agent → the Agent running card; start → the Not started card; every other need → the card for every other need. A task whose view says `archived` SHALL get the card for every other need. The card's inputs SHALL start fresh whenever the task's need changes.
@@ -568,7 +526,7 @@ For needs agent-idle, not-ready, review, merging, queued, paused, limited and no
 - paused: "Waiting for the scheduler" and "The scheduler is paused: no agent starts until it resumes.";
 - limited: "Waiting for the usage limit" and "No agent starts until the Claude usage limit resets at <time>." (the time as the app's clock times say it);
 - nothing: where the task stands, as the board's status line says it.
-An archived task's card SHALL offer no button.
+A closed or cancelled task SHALL show the closed card instead (see "Closed state card"). An archived task's card SHALL offer no button but "Open PR".
 
 #### Scenario: Start agent
 - **WHEN** the user clicks "Start agent" on an idle task
@@ -592,25 +550,29 @@ An archived task's card SHALL offer no button.
 
 #### Scenario: Closed task
 - **WHEN** a closed task is opened
-- **THEN** the card's sentence starts with "Closed"
+- **THEN** the card is the closed card and the word "Closed" appears in it at most once
 
 ### Requirement: Documents
-Beside the selected document the screen SHALL show the list "Documents", 220 px wide, its rows under the headings Request, Plan, Decisions, Proof, Usage and Agents, in this order: Your request; Proposal, Design, Specs, Tasks; Questions, Findings; Checks, Changes, Pull request; Cost and tokens; Sessions and logs, Activity. A row SHALL be left out while its document has nothing (see "Document counts"), and a heading with no row left SHALL be left out. Clicking a row SHALL select it (`aria-current`) and show its document in a white card beside the list.
+Beside the selected document the screen SHALL show the list "Documents", its rows under the headings Request, Plan, Decisions, Proof, Usage and Agents (11px, uppercase, weight 700, grey `#8a8a92`), in this order: Your request; Proposal, Design, Specs, Tasks; Questions, Findings, Route; Checks, Changes, Pull request; Cost and tokens; Sessions and logs, Activity. A row SHALL be left out while its document has nothing and no placeholder applies (see "Document counts"), and a heading with no row left SHALL be left out. Rows SHALL be 32px tall with radius 6, the name on the left and the count on the right in tabular figures. Clicking a row SHALL select it (`aria-current`) and show its document in a white card beside the list; the selected row SHALL be a white card with a 1px border, a light shadow and weight 600. A placeholder row ("after planning", "not found") SHALL be greyed and not selectable.
 
 #### Scenario: Task at work
-- **WHEN** a building task with proposal, design, two spec files and tasks, two answered questions, a worktree with changes, no pull request, sessions and activity is opened
-- **THEN** the list reads Your request, Proposal, Design, Specs, Tasks, Questions, Checks, Changes, Cost and tokens, Sessions and logs, Activity under their headings, with no Findings and no Pull request
+- **WHEN** a building task with proposal, design, two spec files and tasks, two answered questions, no finding, a worktree with changes, no pull request, sessions and activity is opened
+- **THEN** the list reads Your request, Proposal, Design, Specs, Tasks, Questions, Findings, Checks, Changes, Cost and tokens, Sessions and logs, Activity under their headings, with no Route and no Pull request
+
+#### Scenario: Backlog task
+- **WHEN** a backlog task with two images is opened
+- **THEN** the list reads Your request "2 images" (selected), Proposal "after planning" greyed, and Activity
 
 #### Scenario: Select a document
 - **WHEN** the user clicks "Tasks"
 - **THEN** "Tasks" is the current row and the Tasks document is shown
 
 ### Requirement: Document counts
-Each row SHALL say on its right: Your request "<n> image(s)" (nothing without images); Specs the number of its files; Tasks "<done> of <total>", green when all are done; Questions "<k> open · <n>" amber while any is open, else "<n> answered"; Findings "<n> · <k> to decide" amber while any awaits a decision, "<n> · live" while the task is in verification, else "<n> · all decided"; Checks "<k> failing" red, "passed", or "not run yet" grey; Changes "<n> file(s)"; Pull request "#<number>"; Cost and tokens the total cost (see "Cost and tokens document"); Sessions and logs the number of sessions; Activity nothing.
+Each row SHALL say on its right, muted unless said otherwise: Your request "<n> image(s)" (nothing without images); Proposal "after planning" grey before the task has a plan, in the backlog and in planning; Specs the number of its files; Tasks "<done> of <total>", green when all are done; Questions "<k> open · <n>" amber while any is open, "<n> answered", or "none" once the task left the backlog without a question; Findings "<n> · <k> to decide" amber while any awaits a decision, "<n> · live" while the task is in verification, "<n> · all decided", or "none yet" without a finding before the task is closed or cancelled, "none" after; Route "needs a person" or "merges alone"; Checks "<k> failing" red, "passed" green, or "not run yet" grey; Changes "<n> file(s)"; Pull request "merged" green when merged, else "#<number>"; Cost and tokens the total cost; Sessions and logs the number of sessions; Activity nothing.
 
 #### Scenario: Open question
-- **WHEN** a task asked 7 questions, one of them open
-- **THEN** the Questions row reads "1 open · 7" in amber
+- **WHEN** a task asked 10 questions, one of them open
+- **THEN** the Questions row reads "1 open · 10" in amber
 
 #### Scenario: Build done
 - **WHEN** the plan's `tasks.md` has 12 checkbox lines, all ticked
@@ -619,6 +581,14 @@ Each row SHALL say on its right: Your request "<n> image(s)" (nothing without im
 #### Scenario: Last round failed
 - **WHEN** the task's latest gate round failed on one check
 - **THEN** the Checks row reads "1 failing" in red
+
+#### Scenario: Nothing decided yet
+- **WHEN** a building task with no question and no finding is opened
+- **THEN** the Questions row reads "none" and the Findings row "none yet", both muted
+
+#### Scenario: Merged pull request
+- **WHEN** a closed task whose pull request merged is opened
+- **THEN** the Pull request row reads "merged" in green
 
 ### Requirement: Document that opens
 When the task screen opens, Proposal SHALL be selected when the task's plan waits for approval and the plan has a proposal (else its first plan document), and Your request otherwise.
@@ -691,7 +661,7 @@ While editing the request of a backlog task, each image SHALL offer "Remove <nam
 - **THEN** `sketch.png` is attached to the task
 
 ### Requirement: Plan documents
-Proposal, Design and Specs SHALL render, as GitHub-flavoured markdown with diagrams, the plan's `proposal.md`, `design.md`, and every other plan file but `tasks.md` (the files under `specs/` and any other, by path), each headed by its file name and offering "Open in VS Code" on the shown file (path under the task's worktree unless the factory gave an absolute path; a failure said as a passing notice). Specs with more than one file SHALL offer one button per file, labelled by its path without the plan folder, the first selected; the file chosen SHALL stay chosen while the task is read again.
+Proposal, Design and Specs SHALL render, as GitHub-flavoured markdown with diagrams, the plan's `proposal.md`, `design.md`, and every other plan file but `tasks.md` (the files under `specs/` and any other, by path), each headed by its file name. While the task has a worktree they SHALL offer "Open in VS Code" on the shown file (path under the task's worktree unless the factory gave an absolute path; a failure said as a passing notice); a plan read from a branch of a task with a pull request SHALL offer "Open on GitHub" on the file instead. A plan read from elsewhere than the task's worktree plan folder SHALL say where in one muted line (see "Plan of an ended task"). Specs with more than one file SHALL offer one button per file, labelled by its path without the plan folder, the first selected; the file chosen SHALL stay chosen while the task is read again.
 
 #### Scenario: Two spec files
 - **WHEN** the plan has `specs/a/spec.md` and `specs/b/spec.md` and the user selects Specs
@@ -701,12 +671,16 @@ Proposal, Design and Specs SHALL render, as GitHub-flavoured markdown with diagr
 - **WHEN** the user shows `specs/b/spec.md` and the task is read again
 - **THEN** `specs/b/spec.md` is still the file shown
 
+#### Scenario: Archived proposal on GitHub
+- **WHEN** a merged task with pull request `https://github.com/acme/todo/pull/31` has its plan read from `openspec/changes/archive/2026-12-07-board-polish` on `main`, and the user clicks "Open on GitHub" on Proposal
+- **THEN** `https://github.com/acme/todo/blob/main/openspec/changes/archive/2026-12-07-board-polish/proposal.md` is opened
+
 ### Requirement: Tasks document
-The Tasks document SHALL be headed "Tasks" with "tasks.md", show a progress bar of the ticked checkbox lines of the plan's `tasks.md`, then its checklist grouped under its level 2 headings, each item a checkbox that cannot be changed, ticked ones in green, and offer "Open in VS Code".
+The Tasks document SHALL be headed "Tasks" with muted "tasks.md · <done> of <total> done", show a progress bar of the ticked checkbox lines of the plan's `tasks.md`, green when all are done, then its checklist grouped under its level 2 headings, each item a checkbox that cannot be changed, ticked ones in green, and offer "Open in VS Code" or "Open on GitHub" as the plan documents do.
 
 #### Scenario: Grouped checklist
 - **WHEN** `tasks.md` has "## Walking skeleton" with one ticked item and "## Behaviour" with one ticked and one open item
-- **THEN** the document lists the group "Walking skeleton" with its item checked, and "Behaviour" with one checked and one unchecked item, and the progress bar is at 2 of 3
+- **THEN** the document reads "tasks.md · 2 of 3 done", lists the group "Walking skeleton" with its item checked, and "Behaviour" with one checked and one unchecked item, and the progress bar is at 2 of 3
 
 ### Requirement: Questions document
 The Questions document SHALL list every question the task asked, open and answered, in the order asked, each with its id, its text, and the chosen option's text or the answer as written, or "Not answered yet" when open. When a question was answered SHALL NOT be shown: the app does not receive it.
@@ -765,7 +739,7 @@ The Activity document SHALL list the task's whole activity (see `desktop-task-ac
 - **THEN** it shows the group "3 failed attempts in Building · …" collapsed, in the danger colour
 
 ### Requirement: Phase and status beside the task
-Under the title, the side SHALL show the task's phase badge and its status: "● waiting on you · <elapsed since updated_at>" in amber when its need waits on the human; "● agent running · <elapsed since agent_started_at>" in green when an agent runs it (the time left out when unknown); "not started · added <when>" in the backlog ("added yesterday", "added 3 d ago"); and where the task stands, as the board's status line says it, in grey otherwise.
+Under the title, the side SHALL show the task's phase badge and its status: "● waiting on you · <elapsed since updated_at>" in amber when its need waits on the human; "● agent running · <elapsed since agent_started_at>" in green when an agent runs it (the time left out when unknown); "not started · added <when>" in the backlog ("added yesterday", "added 3 d ago"); "✓ merged <day month>" in green for a closed task whose pull request merged, "closed <day month>" muted for another closed task, "✕ cancelled <day month>" muted for a cancelled task, the date being when the task entered its phase; and where the task stands, as the board's status line says it, in grey otherwise.
 
 #### Scenario: Waiting on you
 - **WHEN** a task blocked with a question for 18 minutes is opened
@@ -775,44 +749,72 @@ Under the title, the side SHALL show the task's phase badge and its status: "●
 - **WHEN** a backlog task added yesterday is opened
 - **THEN** the side reads "Backlog" and "not started · added yesterday"
 
+#### Scenario: Merged
+- **WHEN** a task whose pull request merged on 7 December is opened
+- **THEN** the side reads "Closed" and "✓ merged 7 Dec" in green, and "Closed" nowhere else in the side but the Phases list
+
+#### Scenario: Cancelled
+- **WHEN** a task cancelled on 6 December is opened
+- **THEN** the side reads "Cancelled" and "✕ cancelled 6 Dec" muted
+
 ### Requirement: Pull request beside the task
-For a task with a pull request, the side SHALL show a card "Pull request #<number>" with a badge "Open", "Merged" or "Closed" from its `pull_request_status`, each CI check as "✓ <name>", "✕ <name>" or "○ <name>" (passed, failed, pending or skipped), the review ("No review yet", "Approved", "Changes requested"), "branch up to date" or "branch behind its base", and "Open on GitHub ↗". Without a known status it SHALL show only the title and "Open on GitHub ↗". Without a pull request there SHALL be no card.
+For a task with a pull request that is neither closed nor cancelled, the side SHALL show, right under its header, a card "Pull request #<number>" with a badge "Open", "Merged" or "Closed" from its `pull_request_status`, each CI check as "✓ <name>", "✕ <name>" or "○ <name>" (passed, failed, pending or skipped), the review ("No review yet", "Approved", "Changes requested"), "branch up to date" or "branch behind its base", and "Open on GitHub ↗". Without a known status it SHALL show only the title and "Open on GitHub ↗". Without a pull request, and on a closed or cancelled task (whose closed card has "Open PR"), there SHALL be no card.
 
 #### Scenario: Open with a failing check
 - **WHEN** a task's pull request #48 is open, its checks `tests` passed and `ci green` failed, with no review and its branch up to date
 - **THEN** the card reads "Pull request #48", "Open", "✓ tests", "✕ ci green", "No review yet" and "branch up to date"
 
+#### Scenario: Closed task
+- **WHEN** a closed task with a merged pull request is opened
+- **THEN** the side has no pull request card
+
 ### Requirement: Phases beside the task
-The side SHALL show the list "Phases": backlog, planning, ready-to-build, building, verification and publishing, then review, revise and merging once the task entered them, then closed or cancelled when it is there; each with a dot in its phase's colour and its label. Each phase the task was in SHALL show the time it spent there, summed over each stay from the history (the current stay up to now), as whole days, hours and minutes with the zero parts left out ("1 d", "26 m", "1 h 12 m"), "<1 m" under a minute. The current phase SHALL be bold, with a halo, and `aria-current="step"`; phases not reached SHALL be greyed with no time.
+The side SHALL show the list "Phases": backlog, planning, ready-to-build, building, verification and publishing, then review, revise and merging once the task entered them, then closed or cancelled when it is there; each with a dot in its phase's colour and its label. Each phase the task was in SHALL show the time it spent there, summed over each stay from the history (the current stay up to now), as whole days, hours and minutes with the zero parts left out ("1 d", "26 m", "1 h 12 m"), "<1 m" under a minute. The current phase of a live task SHALL be bold, with a halo, and `aria-current="step"`; phases not reached SHALL be greyed with no time. On a closed or cancelled task, only the phases it was in SHALL be listed, all as done, with no current phase; its Closed or Cancelled row SHALL show the date and time it got there ("7 Dec 16:30") instead of a duration, not bold.
 
 #### Scenario: Back in planning
 - **WHEN** a task spent 1 day in the backlog, 20 minutes in planning, 10 minutes in ready-to-build, was sent back and has been in planning again for 6 minutes
 - **THEN** "Phases" reads Backlog "1 d", Planning "26 m" (current), Ready to build "10 m", then Building, Verification and Publishing greyed
 
 #### Scenario: Merged
-- **WHEN** a closed task went through review and merging
-- **THEN** "Phases" lists Review and Merging with their times, then Closed as current, and no Revise
+- **WHEN** a task closed on 7 December at 16:30 went through review and merging
+- **THEN** "Phases" lists every phase through Merging with its time, then Closed with "7 Dec 16:30", none bold nor `aria-current`, and no Revise
+
+#### Scenario: Cancelled while building
+- **WHEN** a task cancelled on 6 December at 10:05 while building is opened
+- **THEN** "Phases" lists Backlog, Planning, Ready to build and Building with their times, then Cancelled with "6 Dec 10:05", and no Verification nor Publishing
 
 ### Requirement: Cost beside the task
-While the task has a session, the side SHALL show "Cost" with the total cost and "so far", ending with "+" when a session has no cost yet, and "Detail ▸", which selects Cost and tokens.
+While the task has a session, the side SHALL show "Cost" with the total cost and "so far", or "total" on a closed or cancelled task, ending with "+" when a session has no cost yet, and "Detail ▸", which selects Cost and tokens.
 
 #### Scenario: Detail
 - **WHEN** the user clicks "Detail ▸" beside a task that cost $38.32
 - **THEN** the Cost and tokens document is selected
 
+#### Scenario: Ended task
+- **WHEN** a closed task that cost $11.45 is opened
+- **THEN** the side's Cost reads "$11.45 total"
+
 ### Requirement: Actions beside the task
-At the bottom of the side, "Actions" SHALL hold, in order: the route (see "Route beside the task"); "Open worktree in VS Code" when the task has a worktree; "Copy into a new task" on a cancelled task; then "Delete task" for a task in the backlog, "Cancel task" for any other task not closed or cancelled, or "Remove record" for a task closed or cancelled today (see "Cancel and remove").
+At the bottom of the side, under a top border, "Actions" SHALL hold 34px buttons of one style in a two-column grid: "Open in VS Code" (opening the task's worktree) when the task has a worktree, then "Cancel task", for any task neither in the backlog, closed nor cancelled; "Delete task" alone for a task in the backlog. A single button SHALL take the full width. "Cancel task" and "Delete task" SHALL be outlined in red. A closed, cancelled, archived or unknown-phase task SHALL have no Actions.
 
 #### Scenario: Task at work
 - **WHEN** a building task with a worktree is opened
-- **THEN** Actions offers "Open worktree in VS Code" and "Cancel task"
+- **THEN** Actions offers "Open in VS Code" and "Cancel task" side by side at equal width
 
 #### Scenario: Backlog
 - **WHEN** a backlog task is opened
-- **THEN** Actions offers only "Delete task"
+- **THEN** Actions offers only "Delete task", at full width
+
+#### Scenario: No worktree
+- **WHEN** a task queued for planning without a worktree is opened
+- **THEN** Actions offers only "Cancel task", at full width
+
+#### Scenario: Closed or cancelled
+- **WHEN** a closed or a cancelled task is opened
+- **THEN** the side has no Actions section
 
 ### Requirement: Latest activity beside the task
-The side SHALL show an "Activity" section with the latest 4 activity entries in their short form (see `desktop-task-activity`), each with its time, and "All activity ▸", which selects the Activity document. It SHALL be left out while the task has no activity entry.
+The side SHALL show an "Activity" section with the latest 4 activity entries in their short form (see `desktop-task-activity`), each with its time, a phase move showing both phase labels as "<from> → <to>", and "All activity ▸", which selects the Activity document. It SHALL be left out while the task has no activity entry.
 
 #### Scenario: All activity
 - **WHEN** the user clicks "All activity ▸" beside a task
@@ -821,3 +823,55 @@ The side SHALL show an "Activity" section with the latest 4 activity entries in 
 #### Scenario: Latest four
 - **WHEN** a task has 6 activity entries
 - **THEN** the side's Activity section lists the 4 newest
+
+#### Scenario: Phase move
+- **WHEN** the latest entry moved the task from planning to ready-to-build
+- **THEN** its row shows the "Planning" and "Ready to build" labels with "→" between them
+
+### Requirement: Closed state card
+A closed or cancelled task SHALL show the closed card, with a 4px top border in its phase's colour, its outcome line on top and, under a divider, its figures: agent time (the sum of its sessions), cost, and "<n> findings" with "all decided" (left out without a finding).
+
+#### Scenario: Merged task
+- **WHEN** a task merged with `squash` on 7 December at 16:30, its plan read from `main`, with 1 h 16 m of sessions costing $11.45 and 9 decided findings, is opened
+- **THEN** the card reads "✓ Merged", "7 Dec 16:30 · squashed into main · worktree and branch removed", "Open PR", then "1 h 16 m" agent time, "$11.45" cost and "9 findings" "all decided"
+
+### Requirement: Outcome line of a closed task
+The closed card's first line SHALL read "✓ Merged" (15px, 700, green) when the pull request merged, else "Closed"; then muted "<day month> <time> · <squashed|merged|rebased> into <branch> · worktree and branch removed", " into <branch>" only when the plan's source branch is known; then "Open PR" on the right when there is a pull request. A cancelled task's SHALL read "✕ Cancelled" muted, then "by you · <day month>", plus " · branch kept" when the task says its cancel kept its branch (`kept_branch`, see `http-api`).
+
+#### Scenario: Merge base unknown
+- **WHEN** a task merged with `squash` on 7 December at 16:30 whose plan was not found is opened
+- **THEN** the line reads "7 Dec 16:30 · squashed · worktree and branch removed"
+
+#### Scenario: Cancelled task
+- **WHEN** a task cancelled from building on 6 December (`kept_branch` set), with no pull request, is opened
+- **THEN** the card reads "✕ Cancelled", "by you · 6 Dec · branch kept", no "Open PR", and its agent time and cost
+
+#### Scenario: Cancelled in the backlog
+- **WHEN** a task cancelled in the backlog on 6 December (no `kept_branch`) is opened
+- **THEN** the card reads "by you · 6 Dec", without "branch kept"
+
+#### Scenario: Open PR
+- **WHEN** the user clicks "Open PR" on the closed card
+- **THEN** the pull request's URL is opened outside the app
+
+### Requirement: Route document
+A task with a `route` SHALL list "Route" under Decisions, opening the Route document (see "Route beside the task").
+
+#### Scenario: Route row
+- **WHEN** a task in review with route `auto` is opened
+- **THEN** the list has "Route" reading "merges alone" under Decisions, and selecting it shows the route with "Needs a person"
+
+### Requirement: Plan of an ended task
+A plan read from elsewhere than the task's worktree plan folder (the plan's `source`, see `http-api`) SHALL be said at the top of Proposal, Design, Specs and Tasks in one muted line: "Read from <folder>/ on <branch>." or "Read from <folder>/ in the worktree." A closed or cancelled task that had been planned (its history left planning) and whose plan has no file SHALL list Proposal, Design, Specs and Tasks greyed with "not found", not selectable.
+
+#### Scenario: Merged task read from the archive
+- **WHEN** a merged task's plan comes with source folder `openspec/changes/archive/2026-12-07-board-polish` on branch `main`, and the user selects Tasks
+- **THEN** the Tasks document says "Read from openspec/changes/archive/2026-12-07-board-polish/ on main." and lists its checklist
+
+#### Scenario: Plan not found
+- **WHEN** a merged task whose plan has no file is opened
+- **THEN** Proposal, Design, Specs and Tasks are listed greyed with "not found", and clicking one changes nothing
+
+#### Scenario: Never planned
+- **WHEN** a task cancelled in the backlog is opened
+- **THEN** the list has no Plan heading
