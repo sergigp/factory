@@ -1,10 +1,18 @@
 import { screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
-import { Refusal } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { beforeEach, expect, it } from "vitest";
+import { Refusal, type HistoryEntry, type Question } from "../api/factory";
+import type { FakeTask } from "../api/fake-task";
+import { TEST_NOW, boardTask, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { openTask, renderApp } from "../test-support/render-app";
 
 const CONFIG = "Read defaults from a config file in the home directory.";
+
+beforeEach(() => {
+  startNewFake({ projects: [aFakeProject([aTaskWithOpenQuestions()])], clock: fakeClock(TEST_NOW) });
+});
 
 it("should ask the open questions, with the recommendations chosen", async () => {
   const user = await renderApp();
@@ -103,3 +111,66 @@ it("should fail to send the answers if the factory refuses, and stay on them", a
   expect(screen.getByRole("button", { name: "Send answers, resume planning" })).toBeEnabled();
   expect((await boardTask("config-file-support")).open_questions).toEqual(3);
 });
+
+/** A task whose planner asked Q1, answered, then Q2 to Q4, open. */
+function aTaskWithOpenQuestions(): FakeTask {
+  return aFakeTask(
+    { slug: "config-file-support", description: CONFIG, phase: "planning", blocked: "the planner has questions", worktree: "~/.factory/worktrees/config-file-support" },
+    { asked: true, questions: QUESTIONS, history: [CREATED] },
+  );
+}
+
+const QUESTIONS: Question[] = [
+  {
+    id: "Q1",
+    phase: "planning",
+    question: "Where should the file live?",
+    context: undefined,
+    options: [
+      { key: "a", text: "In ~/.config/todo/, following XDG." },
+      { key: "b", text: "In ~/.todorc." },
+    ],
+    recommendation: "a",
+    status: "answered",
+    answer: "a",
+  },
+  {
+    id: "Q2",
+    phase: "planning",
+    question: "Which format should the config file use?",
+    context: "The repo already depends on a TOML parser for its storage file.",
+    options: [
+      { key: "a", text: "TOML. No new dependency." },
+      { key: "b", text: "YAML. Adds one dependency." },
+      { key: "c", text: "JSON. No comments in the file." },
+    ],
+    recommendation: "a",
+    status: "open",
+    answer: undefined,
+  },
+  {
+    id: "Q3",
+    phase: "planning",
+    question: "What wins when a flag and the config file disagree?",
+    context: "Decides whether the config holds defaults or hard settings.",
+    options: [
+      { key: "a", text: "The flag. The config only sets defaults." },
+      { key: "b", text: "The config file." },
+    ],
+    recommendation: "a",
+    status: "open",
+    answer: undefined,
+  },
+  {
+    id: "Q4",
+    phase: "planning",
+    question: "Which settings should the first version support?",
+    context: "Open question. Sets the size of the first version.",
+    options: [],
+    recommendation: "Only the default sort order and the storage path.",
+    status: "open",
+    answer: undefined,
+  },
+];
+
+const CREATED: HistoryEntry = { at: "2026-12-08T10:00:00.000Z", event: "created", from: "backlog", to: "backlog", note: undefined };

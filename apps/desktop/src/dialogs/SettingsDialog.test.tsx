@@ -1,9 +1,16 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { readSettings, saveSettings, type Surroundings } from "../api/settings";
+import { startNewFake, TEST_NOW } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { renderInApp } from "../test-support/render-in-app";
 import { SettingsDialog } from "./SettingsDialog";
+
+/** The dialog reads nothing of the factory: it opens on an empty board. */
+beforeEach(() => {
+  startNewFake({ projects: [], clock: fakeClock(TEST_NOW) });
+});
 
 it("should show the default server if none is saved", () => {
   renderInApp(<SettingsDialog onClose={() => undefined} />);
@@ -54,7 +61,7 @@ it("should save an emptied setting as the default", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Save and reload" }));
 
-  expect(readSettings()).toEqual({ serverAddress: "lab:7777", sshHost: null });
+  expect(readSettings()).toEqual({ serverAddress: "lab:7777", sshHost: undefined });
 });
 
 it("should close without saving", async () => {
@@ -67,7 +74,7 @@ it("should close without saving", async () => {
 
   expect([closed, readSettings()]).toEqual([
     ["closed"],
-    { serverAddress: null, sshHost: null },
+    { serverAddress: undefined, sshHost: undefined },
   ]);
 });
 
@@ -94,11 +101,11 @@ it("should keep the SSH host on a page the server serves", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Save and reload" }));
 
-  expect(readSettings()).toEqual({ serverAddress: null, sshHost: "lab" });
+  expect(readSettings()).toEqual({ serverAddress: undefined, sshHost: "lab" });
 });
 
 function servedByLab(): Surroundings {
-  return { named: null, tauri: false, dev: false, origin: "http://lab:7777" };
+  return { named: undefined, tauri: false, dev: false, origin: "http://lab:7777" };
 }
 
 function fields() {

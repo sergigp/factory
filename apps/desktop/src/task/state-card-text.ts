@@ -1,6 +1,11 @@
 import type { Finding, Phase, Question, Readiness, Task } from "../api/factory";
 import { addedAgo, elapsed } from "../app/time";
-import { count, needWaitsOnYou, phaseLabel, statusOf, type Need, type QueueEntry } from "../board/task-text";
+import { count } from "../board/count";
+import type { Need } from "../board/need";
+import { phaseLabel } from "../board/phase-label";
+import type { QueueEntry } from "../board/queue-entry";
+import { statusOf } from "../board/task-status";
+import { needWaitsOnYou } from "../board/waiting-on-you";
 import { runningProgress } from "../board/running-progress";
 
 const ASKED_WHEN: Partial<Record<Phase, string>> = {
@@ -49,7 +54,7 @@ export function asideStatus(
   created: string | undefined,
   now: Date,
   readiness: Readiness = { ready: true, missing: [] },
-  queued: QueueEntry | null = null,
+  queued?: QueueEntry,
 ): { text: string; tone: "human" | "running" | "muted" } {
   if (needWaitsOnYou(need)) {
     return { text: `● waiting on you · ${elapsed(task.updated_at, now)}`, tone: "human" };

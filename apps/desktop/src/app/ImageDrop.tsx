@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { filesOf, IMAGE_TYPES, imageProblem } from "./images";
-import { useObjectUrl } from "./useObjectUrl";
+import { useObjectUrl } from "./use-object-url";
 
 /** Wraps a text box: takes pasted and dropped images, and "Add images";
  * shows them with "Remove <name>", and says why a file is refused. */
@@ -13,8 +13,8 @@ export function ImageDrop({
   children,
 }: {
   images: readonly File[];
-  onAdd(images: File[]): void;
-  onRemove(image: File): void;
+  onAdd: (images: File[]) => void;
+  onRemove: (image: File) => void;
   disabled?: boolean;
   hint?: string;
   children: ReactNode;
@@ -34,7 +34,7 @@ export function ImageDrop({
     <div
       className="image-drop"
       onPaste={(event) => {
-        const files = filesOf(event.clipboardData);
+        const files = filesOf(event.clipboardData ?? undefined);
         if (disabled || files.length === 0) {
           return;
         }
@@ -51,7 +51,7 @@ export function ImageDrop({
           return;
         }
         event.preventDefault();
-        take(filesOf(event.dataTransfer));
+        take(filesOf(event.dataTransfer ?? undefined));
       }}
     >
       {children}

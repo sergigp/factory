@@ -10,9 +10,9 @@ it("should say a refusal it knows in the app's words", () => {
   ].map(refusalNotice);
 
   expect(notices).toEqual([
-    { title: "The task's worktree has uncommitted work that would be lost.", detail: null },
-    { title: "The pull request is not merged yet. Merge it on GitHub, then close the task.", detail: null },
-    { title: "A task with that short name already exists. Pick another name.", detail: null },
+    { title: "The task's worktree has uncommitted work that would be lost.", detail: undefined },
+    { title: "The pull request is not merged yet. Merge it on GitHub, then close the task.", detail: undefined },
+    { title: "A task with that short name already exists. Pick another name.", detail: undefined },
   ]);
 });
 

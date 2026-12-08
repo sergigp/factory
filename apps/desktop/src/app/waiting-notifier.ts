@@ -30,7 +30,7 @@ export function createWaitingNotifier(
   const notify = async (target: TaskTarget) => {
     const read = await readTask(factory, target);
     if (read.status === "unreadable" || (read.status === "read" && read.task.waits_on === "human")) {
-      const task = read.status === "read" ? read.task : null;
+      const task = read.status === "read" ? read.task : undefined;
       await notifications.show({ ...waitingNotification(target.project, target.task, task), target });
     }
   };
@@ -41,7 +41,7 @@ export function createWaitingNotifier(
       return;
     }
     const body = phaseEndedNotification(read.task, await factory.timeline(target.project, target.task));
-    if (body !== null) {
+    if (body !== undefined) {
       await notifications.show({ title: `${target.project}: ${target.task}`, body, target });
     }
   };
@@ -51,8 +51,8 @@ export function createWaitingNotifier(
     if (read.status === "gone") {
       return;
     }
-    const problem = read.status === "read" ? read.task.problem : null;
-    const body = problem === null ? "No agent started." : `No agent started: ${problem}`;
+    const problem = read.status === "read" ? read.task.problem : undefined;
+    const body = problem === undefined ? "No agent started." : `No agent started: ${problem}`;
     await notifications.show({ title: `${target.project}: ${target.task}`, body, target });
   };
 
@@ -66,9 +66,9 @@ export function createWaitingNotifier(
     const board = await factory.board();
     remember(board);
     const after = board.find((candidate) => candidate.name === project)?.readiness;
-    const body = before && after ? readinessNotification(before, after) : null;
-    if (body !== null) {
-      await notifications.show({ title: project, body, target: { project, task: null } });
+    const body = before && after ? readinessNotification(before, after) : undefined;
+    if (body !== undefined) {
+      await notifications.show({ title: project, body, target: { project, task: undefined } });
     }
   };
 
@@ -87,7 +87,7 @@ export function createWaitingNotifier(
       const stopNotifying = events.subscribe({
         onConnect: readReadiness,
         onEvent: (event) => {
-          if (event.task === null) {
+          if (event.task === undefined) {
             if (event.kind === "changed") {
               void notifyReadiness(event.project).catch(() => undefined);
             }
@@ -121,7 +121,7 @@ async function readTask(factory: Pick<Factory, "board" | "timeline">, target: Ta
     if (task) {
       return { status: "read", task };
     }
-    return project && project.error !== null ? { status: "unreadable" } : { status: "gone" };
+    return project && project.error !== undefined ? { status: "unreadable" } : { status: "gone" };
   } catch {
     return { status: "unreadable" };
   }

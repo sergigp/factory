@@ -1,13 +1,9 @@
 import type { Comment, Finding, HistoryEntry, Phase, PlanFile, Question, Task } from "./factory";
+import type { FakeProject } from "./fake-project";
 import { settle, type FakeTask } from "./fake-task";
 
-export interface FakeProject {
-  name: string;
-  repository: string;
-  tasks: FakeTask[];
-}
-
-/** The sample factory the app shows until it talks to the real one. */
+/** The sample factory the app shows until it talks to the real one, as it
+ * stands at `now`: demo mode runs on it, and tests that want a full board. */
 export function seedProjects(now: Date): FakeProject[] {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
   const days = (count: number) => ago(count * 24 * 60);
@@ -61,7 +57,7 @@ export function seedProjects(now: Date): FakeProject[] {
             id: "Q1",
             phase: "planning",
             question: "Which date formats should --due accept?",
-            context: null,
+            context: undefined,
             options: [
               { key: "a", text: "ISO dates only (2026-12-24)." },
               { key: "b", text: "ISO dates and words like tomorrow." },
@@ -86,8 +82,8 @@ export function seedProjects(now: Date): FakeProject[] {
         ]),
         history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(90), "started", "backlog", "planning"), entry(ago(15), "approved", "ready-to-build", "building")],
         sessions: [
-          { at: ago(88), phase: "planning", log: "logs/20261201T103200-planning.jsonl", ended: null, seconds: null, outcome: null, usage: null },
-          { at: ago(14), phase: "building", log: "logs/20261201T114600-building.jsonl", ended: null, seconds: null, outcome: null, usage: null },
+          { at: ago(88), phase: "planning", log: "logs/20261201T103200-planning.jsonl", ended: undefined, seconds: undefined, outcome: undefined, usage: undefined },
+          { at: ago(14), phase: "building", log: "logs/20261201T114600-building.jsonl", ended: undefined, seconds: undefined, outcome: undefined, usage: undefined },
         ],
       },
     ),
@@ -110,9 +106,9 @@ export function seedProjects(now: Date): FakeProject[] {
           ["Install notes", false],
         ]),
         sessions: [
-          { at: ago(44), phase: "building", log: "logs/20261201T112100-building.jsonl", ended: "the agent ended", seconds: 1680, outcome: "done", usage: null },
-          { at: ago(16), phase: "building", log: "logs/20261201T114900-building.jsonl", ended: "the agent ended", seconds: 540, outcome: "done", usage: null },
-          { at: ago(4), phase: "building", log: "20261201T115800Z-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: null, usage: null },
+          { at: ago(44), phase: "building", log: "logs/20261201T112100-building.jsonl", ended: "the agent ended", seconds: 1680, outcome: "done", usage: undefined },
+          { at: ago(16), phase: "building", log: "logs/20261201T114900-building.jsonl", ended: "the agent ended", seconds: 540, outcome: "done", usage: undefined },
+          { at: ago(4), phase: "building", log: "20261201T115800Z-building.jsonl", ended: "the agent exited with status 1", seconds: 75, outcome: undefined, usage: undefined },
         ],
         history: [
           entry(days(2), "created", "backlog", "backlog"),
@@ -139,7 +135,7 @@ export function seedProjects(now: Date): FakeProject[] {
           ["CSV row to todo", false],
           ["import command", false],
         ]),
-        sessions: failedRuns.map((at) => ({ at, phase: "building" as const, log: logOf(at), ended: "the agent exited with status 1", seconds: 60, outcome: null, usage: null })),
+        sessions: failedRuns.map((at) => ({ at, phase: "building" as const, log: logOf(at), ended: "the agent exited with status 1", seconds: 60, outcome: undefined, usage: undefined })),
         history: [
           entry(days(1), "created", "backlog", "backlog"),
           entry(ago(120), "started", "backlog", "planning"),
@@ -208,7 +204,7 @@ export function seedProjects(now: Date): FakeProject[] {
       },
       {
         history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(5), "started", "backlog", "planning")],
-        sessions: [{ at: ago(5), phase: "planning", log: logOf(ago(5)).replace("building", "planning"), ended: null, seconds: null, outcome: null, usage: null }],
+        sessions: [{ at: ago(5), phase: "planning", log: logOf(ago(5)).replace("building", "planning"), ended: undefined, seconds: undefined, outcome: undefined, usage: undefined }],
       },
     ),
     seeded(
@@ -340,7 +336,7 @@ export function seedProjects(now: Date): FakeProject[] {
           plan_files: planOf("archive-by-month", "Old todos are found by when they were done.", [["Month heading", true]]),
           history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(60), "done", "verification", "publishing"), entry(ago(18), "needs-human", "publishing", "publishing", "publishing has a question")],
           questions: [
-            { id: "Q1", phase: "planning", question: "Which date groups a todo?", context: null, options: [{ key: "a", text: "The day it was done." }], recommendation: "a", status: "answered", answer: "a" },
+            { id: "Q1", phase: "planning", question: "Which date groups a todo?", context: undefined, options: [{ key: "a", text: "The day it was done." }], recommendation: "a", status: "answered", answer: "a" },
             {
               id: "Q2",
               phase: "publishing",
@@ -352,7 +348,7 @@ export function seedProjects(now: Date): FakeProject[] {
               ],
               recommendation: "a",
               status: "open",
-              answer: null,
+              answer: undefined,
             },
           ],
         },
@@ -384,25 +380,21 @@ export function seedProjects(now: Date): FakeProject[] {
   /** The tasks numbered 1, 2, 3… in the order given, as a project's server numbers them. */
   const numbered = (tasks: FakeTask[]): FakeTask[] => tasks.map((fake, index) => ({ ...fake, task: { ...fake.task, number: index + 1 } }));
   return [
-    { name: "todo-cli", repository: "~/dev/personal/todo-cli", tasks: numbered(todoCli) },
+    { name: "todo-cli", repository: "~/dev/personal/todo-cli", tasks: numbered(todoCli), comments: sampleComments() },
     { name: "yarrtube", repository: "~/dev/personal/yarrtube", tasks: numbered(yarrtube) },
     { name: "dotfiles", repository: "~/dotfiles", tasks: [] },
   ];
 }
 
-/** The review comments of the sample's pull requests. */
-export function seedComments(): { project: string; slug: string; said: readonly Comment[] }[] {
+/** The review comments of the sample's pull requests, by task slug. */
+function sampleComments(): Record<string, readonly Comment[]> {
   const at = new Date(0).toISOString();
-  return [
-    {
-      project: "todo-cli",
-      slug: "tag-todos",
-      said: [
-        { id: "C1", kind: "inline", author: "alex", bot: false, path: "src/cli/list.rs", line: 12, body: "Should the tag filter ignore case?", created_at: at },
-        { id: "C2", kind: "conversation", author: "ci-bot", bot: true, body: "The job `ci green` failed.", created_at: at },
-      ],
-    },
-  ];
+  return {
+    "tag-todos": [
+      { id: "C1", kind: "inline", author: "alex", bot: false, path: "src/cli/list.rs", line: 12, body: "Should the tag filter ignore case?", created_at: at },
+      { id: "C2", kind: "conversation", author: "ci-bot", bot: true, body: "The job `ci green` failed.", created_at: at },
+    ],
+  };
 }
 
 /** A one-pixel PNG, the bytes of the sample's images. */
@@ -414,7 +406,7 @@ const configQuestions: Question[] = [
     id: "Q1",
     phase: "planning",
     question: "Where should the file live?",
-    context: null,
+    context: undefined,
     options: [
       { key: "a", text: "In ~/.config/todo/, following XDG." },
       { key: "b", text: "In ~/.todorc." },
@@ -435,7 +427,7 @@ const configQuestions: Question[] = [
     ],
     recommendation: "a",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
   {
     id: "Q3",
@@ -448,7 +440,7 @@ const configQuestions: Question[] = [
     ],
     recommendation: "a",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
   {
     id: "Q4",
@@ -458,12 +450,12 @@ const configQuestions: Question[] = [
     options: [],
     recommendation: "Only the default sort order and the storage path.",
     status: "open",
-    answer: null,
+    answer: undefined,
   },
 ];
 
 const priorityFindings: Finding[] = [
-  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: null, recommendation: null },
+  { id: "F1", severity: "medium", category: "tests", location: "tests/sort.rs:8", summary: "No test for an empty list", status: "fixed", risk: undefined, recommendation: undefined },
   {
     id: "F2",
     severity: "high",
@@ -474,7 +466,7 @@ const priorityFindings: Finding[] = [
     risk: "Left as it is, the list looks shuffled each time. Fixing it adds a second sort key, which the plan does not mention.",
     recommendation: "fix",
   },
-  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: null, recommendation: null },
+  { id: "F3", severity: "low", category: "conventions", location: "src/todo.rs:12", summary: "Public field should be a method", status: "fixed", risk: undefined, recommendation: undefined },
   {
     id: "F4",
     severity: "medium",
@@ -485,7 +477,7 @@ const priorityFindings: Finding[] = [
     risk: "The code follows the name the repo uses elsewhere. Fixing it would make this flag the odd one out.",
     recommendation: "plan",
   },
-  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: null, recommendation: null },
+  { id: "F5", severity: "low", category: "conventions", location: "src/cli/list.rs:30", summary: "Magic number for column width", status: "left", risk: undefined, recommendation: undefined },
 ];
 
 const dueDatesPlan: PlanFile[] = [
@@ -562,25 +554,25 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
     audited: false,
     ...extra,
     task: {
-      number: null,
-      title: null,
+      number: undefined,
+      title: undefined,
       title_pending: false,
-      blocked: null,
+      blocked: undefined,
       failed_gates: 0,
-      failed_checks: null,
-      problem: null,
-      pull_request_url: null,
-      worktree: started ? `~/.factory/worktrees/${task.slug}` : null,
-      branch: started ? task.slug : null,
-      plan: null,
+      failed_checks: undefined,
+      problem: undefined,
+      pull_request_url: undefined,
+      worktree: started ? `~/.factory/worktrees/${task.slug}` : undefined,
+      branch: started ? task.slug : undefined,
+      plan: undefined,
       waits_on: "nobody",
       agent_running: false,
-      agent_started_at: null,
-      phase_clock: null,
-      round_cap: null,
+      agent_started_at: undefined,
+      phase_clock: undefined,
+      round_cap: undefined,
       open_questions: 0,
       findings_awaiting_decision: 0,
-      plan_progress: null,
+      plan_progress: undefined,
       ...task,
     },
   });
@@ -611,6 +603,6 @@ function cancelledAt(slug: string, description: string, at: string): FakeTask {
   return seeded({ slug, description, phase: "cancelled", updated_at: at }, { history: [entry(at, "cancelled", "planning", "cancelled")] });
 }
 
-function entry(at: string, event: string, from: Phase, to: Phase, note: string | null = null): HistoryEntry {
+function entry(at: string, event: string, from: Phase, to: Phase, note?: string): HistoryEntry {
   return { at, event, from, to, note };
 }

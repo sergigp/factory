@@ -1,25 +1,31 @@
+import type { z } from "zod";
 import {
-  type Attachment,
   REFUSAL_CODES,
   Refusal,
-  type ActivityEntry,
   type AgentSession,
-  type Archive,
-  type ArchiveStats,
   type Answer,
-  type Comment,
   type Factory,
-  type Finding,
-  type GateCheck,
-  type HistoryEntry,
-  type ProjectBoard,
-  type Question,
   type RefusalCode,
-  type SchedulerStatus,
-  type Task,
   type TimelineEntry,
 } from "./factory";
 import type { ServerEvents } from "./server-events";
+import { WireActivity } from "./wire/activity-entry";
+import { WireArchive } from "./wire/archive";
+import { WireArchiveStats } from "./wire/archive-stats";
+import { WireAttachment } from "./wire/attachment";
+import { WireCommentList } from "./wire/comment";
+import { WireFindingList } from "./wire/finding";
+import { WireGate } from "./wire/gate-check";
+import { WireHistory } from "./wire/history-entry";
+import { WireLog } from "./wire/log";
+import { WirePlan } from "./wire/plan";
+import { WireBoard } from "./wire/project-board";
+import { WireQuestionList } from "./wire/question";
+import { WireRefusal } from "./wire/refusal";
+import { WireSchedulerStatus } from "./wire/scheduler-status";
+import { WireTask } from "./wire/task";
+import { WireTimeline } from "./wire/timeline-entry";
+import { messageOf } from "../shared/error-message";
 
 const API_ROOT = "/api/v1";
 /** What stands in a route for a name that travels in the query instead. */
@@ -56,49 +62,54 @@ export function createHttpFactory(
   events: ServerEvents,
   openLog: (url: string) => LogStream = (url) => new EventSource(url) as LogStream,
 ): Factory {
-  const ask = async <T>(method: string, route: Route, body?: unknown, signal?: AbortSignal): Promise<T> => {
+  /** Sends a request and answers its body as JSON, or throws what the
+   * server refused. */
+  const answer = async (method: string, route: Route, body?: unknown, signal?: AbortSignal): Promise<unknown> => {
     const response = await reach(address, send, method, route, body, signal);
     if (!response.ok) {
       throw await refusal(response);
     }
     try {
-      return (await response.json()) as T;
+      return await response.json();
     } catch {
       throw new Error(`what answers at ${address} is not a factory server. Its address is in Settings.`);
     }
   };
-  const get = <T>(route: Route) =>
-    withinDeadline(address, (signal) => ask<T>("GET", route, undefined, signal));
+  /** A request whose answer is read with `schema`. */
+  const ask = async <S extends z.ZodType>(method: string, route: Route, schema: S, body?: unknown, signal?: AbortSignal): Promise<z.output<S>> =>
+    bodyOf(schema, await answer(method, route, body, signal), `${method} ${API_ROOT}${route.path}`);
+  const get = <S extends z.ZodType>(route: Route, schema: S) =>
+    withinDeadline(address, (signal) => ask("GET", route, schema, undefined, signal));
   const act = async (project: string, slug: string, verb: string, body?: unknown): Promise<void> => {
-    await ask("POST", ofTask(project, slug, `/${verb}`), body);
+    await answer("POST", ofTask(project, slug, `/${verb}`), body);
   };
   const readLog = async (project: string, slug: string, name: string): Promise<string> => {
     const route = ofTask(project, slug, "/logs");
-    return (await get<{ content: string }>({ ...route, query: { ...route.query, name } })).content;
+    return (await get({ ...route, query: { ...route.query, name } }, WireLog)).content;
   };
 
   return {
-    board: () => get<ProjectBoard[]>({ path: "/tasks", query: {} }),
+    board: () => get({ path: "/tasks", query: {} }, WireBoard),
     task: async (project, slug) => {
-      const [task, questions, findings, history, plan, timeline] = await Promise.all([
-        get<Task>(ofTask(project, slug)),
-        get<{ questions: Question[] }>(ofTask(project, slug, "/questions")),
-        get<{ findings: Finding[] }>(ofTask(project, slug, "/findings")),
-        get<HistoryEntry[]>(ofTask(project, slug, "/history")),
-        get<{ files: { path: string; content: string }[] }>(ofTask(project, slug, "/plan")),
-        get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline")),
+      const [task, { questions }, { findings }, history, plan, { entries }] = await Promise.all([
+        get(ofTask(project, slug), WireTask),
+        get(ofTask(project, slug, "/questions"), WireQuestionList),
+        get(ofTask(project, slug, "/findings"), WireFindingList),
+        get(ofTask(project, slug, "/history"), WireHistory),
+        get(ofTask(project, slug, "/plan"), WirePlan),
+        get(ofTask(project, slug, "/timeline"), WireTimeline),
       ]);
       return {
         task,
-        questions: questions.questions,
-        findings: findings.findings,
+        questions,
+        findings,
         history,
         plan_files: plan.files.map((file) => ({ path: file.path, markdown: file.content })),
-        sessions: timeline.entries.flatMap(sessionOf),
+        sessions: entries.flatMap(sessionOf),
         attachments: task.attachments ?? [],
       };
     },
-    add: (project, description, slug) => ask<Task>("POST", ofProject(project, "/tasks"), { description, slug }),
+    add: (project, description, slug) => ask("POST", ofProject(project, "/tasks"), WireTask, { description, slug: slug ?? null }),
     edit: (project, slug, description) => act(project, slug, "edit", { description }),
     plan: (project, slug) => act(project, slug, "plan"),
     build: (project, slug) => act(project, slug, "build"),
@@ -107,7 +118,7 @@ export function createHttpFactory(
     close: (project, slug) => act(project, slug, "close"),
     cancel: (project, slug, discardWork) => act(project, slug, "cancel", { force: discardWork }),
     remove: async (project, slug) => {
-      await ask("DELETE", ofTask(project, slug));
+      await answer("DELETE", ofTask(project, slug));
     },
     attach: async (project, slug, image) => {
       const route = ofTask(project, slug, "/attachments");
@@ -119,10 +130,10 @@ export function createHttpFactory(
       if (!response.ok) {
         throw await refusal(response);
       }
-      return (await response.json()) as Attachment;
+      return bodyOf(WireAttachment, await response.json(), `POST ${API_ROOT}${route.path}`);
     },
     detach: async (project, slug, name) => {
-      await ask("DELETE", ofTask(project, slug, `/attachments/${encodeURIComponent(name)}`));
+      await answer("DELETE", ofTask(project, slug, `/attachments/${encodeURIComponent(name)}`));
     },
     attachment: (project, slug, name) =>
       withinDeadline(address, async (signal) => {
@@ -136,7 +147,7 @@ export function createHttpFactory(
         return response.blob();
       }),
     run: (project, slug) => act(project, slug, "run"),
-    gate: async (project, slug) => (await get<{ checks: GateCheck[] }>(ofTask(project, slug, "/gate"))).checks,
+    gate: async (project, slug) => (await get(ofTask(project, slug, "/gate"), WireGate)).checks,
     log: readLog,
     followLog: (project, slug, name, listener, tail) => {
       const route = ofTask(project, slug, "/logs");
@@ -157,7 +168,7 @@ export function createHttpFactory(
         stop();
         readLog(project, slug, name).then(
           () => listener.fail(`the factory server at ${address} stopped sending the log`),
-          (error: unknown) => listener.fail(error instanceof Error ? error.message : String(error)),
+          (error: unknown) => listener.fail(messageOf(error)),
         );
       };
       return () => {
@@ -173,9 +184,9 @@ export function createHttpFactory(
         ...(page?.before === undefined ? {} : { before: page.before }),
         ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
       };
-      return (await get<{ entries: ActivityEntry[] }>({ ...route, query })).entries;
+      return (await get({ ...route, query }, WireActivity)).entries;
     },
-    archive: (project, page) => {
+    archive: async (project, page) => {
       const route = ofProject(project, "/archive");
       const query = {
         ...route.query,
@@ -185,19 +196,17 @@ export function createHttpFactory(
         ...(page?.offset === undefined ? {} : { offset: String(page.offset) }),
         ...(page?.limit === undefined ? {} : { limit: String(page.limit) }),
       };
-      return get<Archive>({ ...route, query });
+      return get({ ...route, query }, WireArchive);
     },
-    archiveStats: (project) => get<ArchiveStats>(ofProject(project, "/archive/stats")),
-    timeline: async (project, slug) =>
-      (await get<{ entries: TimelineEntry[] }>(ofTask(project, slug, "/timeline"))).entries,
-    scheduler: () => get<SchedulerStatus>({ path: "/scheduler", query: {} }),
+    archiveStats: (project) => get(ofProject(project, "/archive/stats"), WireArchiveStats),
+    timeline: async (project, slug) => (await get(ofTask(project, slug, "/timeline"), WireTimeline)).entries,
+    scheduler: () => get({ path: "/scheduler", query: {} }, WireSchedulerStatus),
     moveInQueue: async (project, task, position) => {
-      await ask("POST", { path: "/scheduler/queue/move", query: {} }, { project, task, position });
+      await answer("POST", { path: "/scheduler/queue/move", query: {} }, { project, task, position });
     },
-    comments: async (project, slug) =>
-      (await get<{ slug: string; waiting: number; comments: Comment[] }>(ofTask(project, slug, "/comments"))).comments,
-    setRoute: (project, slug, route) => ask<Task>("POST", ofTask(project, slug, "/route"), { route }),
-    approve: (project, slug) => ask<Task>("POST", ofTask(project, slug, "/approve")),
+    comments: async (project, slug) => (await get(ofTask(project, slug, "/comments"), WireCommentList)).comments,
+    setRoute: (project, slug, route) => ask("POST", ofTask(project, slug, "/route"), WireTask, { route }),
+    approve: (project, slug) => ask("POST", ofTask(project, slug, "/approve"), WireTask),
     onChange: (onChange) => events.subscribe({ onEvent: onChange, onConnect: onChange }),
   };
 }
@@ -235,16 +244,32 @@ function urlOf(address: string, route: Route): string {
 /** What the server refused: `{ error, code }`. Whatever else answers in
  * the server's place (a proxy, another program on its port) is told apart. */
 async function refusal(response: Response): Promise<Error> {
-  const body: unknown = await response.json().catch(() => null);
-  const said = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
-  if (typeof said.error !== "string") {
+  const said = WireRefusal.safeParse(await response.json().catch(() => undefined));
+  if (!said.success) {
     return new Error(`the factory server answered ${response.status} without saying why`);
   }
-  return new Refusal(said.error, known(said.code));
+  return new Refusal(said.data.error, known(said.data.code));
 }
 
-function known(code: unknown): RefusalCode | null {
-  return REFUSAL_CODES.find((candidate) => candidate === code) ?? null;
+/** `body` read with `schema`, or an error that says which answer and
+ * where in its body the app could not read it. */
+function bodyOf<S extends z.ZodType>(schema: S, body: unknown, answering: string): z.output<S> {
+  const read = schema.safeParse(body);
+  if (read.success) {
+    return read.data;
+  }
+  const where = read.error.issues.map((issue) => `${pathOf(issue.path)}: ${issue.message}`).join("; ");
+  throw new Error(`the factory server answered ${answering} with a body the app cannot read (${where}). Is the app as recent as the server?`);
+}
+
+/** A path in a body as `tasks[0].phase`; the whole body as `the body`. */
+function pathOf(path: readonly PropertyKey[]): string {
+  const written = path.map((key) => (typeof key === "number" ? `[${key}]` : `.${String(key)}`)).join("").replace(/^\./, "");
+  return written === "" ? "the body" : written;
+}
+
+function known(code: unknown): RefusalCode | undefined {
+  return REFUSAL_CODES.find((candidate) => candidate === code);
 }
 
 function ofProject(project: string, rest = ""): Route {
@@ -280,7 +305,7 @@ function sessionOf(entry: TimelineEntry): AgentSession[] {
     return [];
   }
   const { at, phase, log, ended, seconds, outcome, usage } = entry;
-  return [{ at, phase, log, ended, seconds, outcome, usage: usage ?? null }];
+  return [{ at, phase, log, ended, seconds, outcome, usage }];
 }
 
 /** Runs `read` with a signal aborted after `READ_DEADLINE_MS`; whatever

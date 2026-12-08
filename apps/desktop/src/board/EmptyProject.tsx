@@ -1,6 +1,7 @@
 import { PHASES } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { phaseLabel, type Tone } from "./task-text";
+import type { Tone } from "./need";
+import { phaseLabel } from "./phase-label";
 
 const WHO: Record<(typeof PHASES)[number], { text: string; tone: Tone }> = {
   backlog: { text: "You", tone: "human" },

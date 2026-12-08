@@ -3,16 +3,16 @@ import { useNow } from "../app/time";
 import { claudeUsageWidget } from "./claude-usage-widget";
 
 /** Claude's two usage windows with their reset times, above the activity; the last known values while no agent runs. */
-export function ClaudeUsageWidget({ scheduler }: { scheduler: SchedulerStatus | null }) {
+export function ClaudeUsageWidget({ scheduler }: { scheduler: SchedulerStatus | undefined }) {
   const now = useNow();
-  const widget = claudeUsageWidget(scheduler?.claude_usage ?? null, scheduler?.queue.length ?? 0, now);
+  const widget = claudeUsageWidget(scheduler?.claude_usage, scheduler?.queue.length ?? 0, now);
   return (
     <section className="usage-widget" aria-label="Claude usage">
       <div className="usage-head">
         <h2>Claude usage</h2>
         {widget.asOf !== undefined && <span className="hint">as of {widget.asOf}</span>}
       </div>
-      {scheduler !== null && (
+      {scheduler !== undefined && (
         <>
           {widget.rows.map((row) => (
             <div key={row.label} className={`usage-row usage-${row.state}`}>

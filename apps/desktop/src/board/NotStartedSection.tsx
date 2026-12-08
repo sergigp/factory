@@ -1,15 +1,17 @@
 import type { Readiness, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { startPlanning } from "../app/moves";
 import { addedAgo, useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
 import { TaskTitle } from "./TaskTitle";
-import { isTitlePending } from "./task-text";
+import { isTitlePending } from "./task-heading";
 
 /** The backlog: each task with when it was added and a "Plan" button. */
 export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]; readiness: Readiness }) {
   const app = useApp();
+  const factory = useFactory();
   const now = useNow();
   if (tasks.length === 0) {
     return null;
@@ -33,7 +35,7 @@ export function NotStartedSection({ tasks, readiness }: { tasks: readonly Task[]
                 className="button compact"
                 disabled={!readiness.ready}
                 title={readiness.ready ? undefined : "The project is not ready"}
-                onClick={() => app.act(() => startPlanning(app.project, task.slug))}
+                onClick={() => void app.act(() => startPlanning(factory, app.project, task.slug))}
               >
                 Plan
               </button>

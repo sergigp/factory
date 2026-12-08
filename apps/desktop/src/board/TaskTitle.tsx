@@ -1,7 +1,7 @@
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { TaskImage } from "../task/TaskImages";
-import { isTitlePending, taskHeading } from "./task-text";
+import { isTitlePending, taskHeading } from "./task-heading";
 
 /** The title button opening the task, then a thumbnail of each of its images; or the "Naming the task…" skeleton. */
 export function TaskTitle({ task }: { task: Task }) {
@@ -16,7 +16,7 @@ export function TaskTitle({ task }: { task: Task }) {
   }
   const title = (
     <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug })}>
-      {task.number !== null && (
+      {task.number !== undefined && (
         <>
           <span className="muted">#{task.number}</span>{" "}
         </>

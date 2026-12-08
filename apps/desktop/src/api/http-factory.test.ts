@@ -3,6 +3,9 @@ import { Refusal, type ProjectBoard, type Task } from "./factory";
 import { READ_DEADLINE_MS, createHttpFactory, type LogStream } from "./http-factory";
 import { createServerEvents, type EventStream, type ServerEvents } from "./server-events";
 import { READY } from "../test-support/fake-board";
+import type { z } from "zod";
+import type { WireProjectBoard } from "./wire/project-board";
+import type { WireTask } from "./wire/task";
 
 const SERVER = "http://lab:7777";
 
@@ -20,7 +23,7 @@ it("should fail a read the server does not answer in 20 seconds", async () => {
     (error: Error) => error.message,
   );
   await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS - 1);
-  const early = await Promise.race([failed, "still waiting"]);
+  const early = await Promise.race([failed, Promise.resolve("still waiting")]);
   await vi.advanceTimersByTimeAsync(1);
 
   expect([early, await failed]).toEqual([
@@ -31,7 +34,7 @@ it("should fail a read the server does not answer in 20 seconds", async () => {
 
 it("should send the next read after one timed out", async () => {
   vi.useFakeTimers();
-  const server = stubServer(["hangs", answer(200, [board([task("add-tags")])])]);
+  const server = stubServer(["hangs", answer(200, [wireBoard([wireTask("add-tags")])])]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
   const first = factory.board().catch(() => undefined);
@@ -76,7 +79,7 @@ it("should fail an attachment the server does not send in 20 seconds", async () 
 
 it("should wait for a write however long it takes", async () => {
   vi.useFakeTimers();
-  const slow = () => new Promise<Response>((resolve) => setTimeout(() => resolve(answer(200, task("add-tags"))), 60_000));
+  const slow = () => new Promise<Response>((resolve) => setTimeout(() => resolve(answer(200, wireTask("add-tags"))), 60_000));
   const server = stubServer([slow]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
@@ -88,7 +91,7 @@ it("should wait for a write however long it takes", async () => {
 });
 
 it("should list every project with its tasks", async () => {
-  const server = stubServer([answer(200, [board([task("add-tags")])])]);
+  const server = stubServer([answer(200, [wireBoard([wireTask("add-tags")])])]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
   const listed = await factory.board();
@@ -99,7 +102,7 @@ it("should list every project with its tasks", async () => {
 
 it("should show a task with its questions, findings, history, plan and sessions", async () => {
   const server = stubServer([
-    answer(200, task("add-tags")),
+    answer(200, wireTask("add-tags")),
     answer(200, { slug: "add-tags", open: 0, questions: [] }),
     answer(200, { slug: "add-tags", open: 0, findings: [] }),
     answer(200, [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }]),
@@ -127,9 +130,9 @@ it("should show a task with its questions, findings, history, plan and sessions"
     task: task("add-tags"),
     questions: [],
     findings: [],
-    history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog", note: null }],
+    history: [{ at: "2026-12-01T10:00:00+00:00", event: "created", from: "backlog", to: "backlog" }],
     plan_files: [{ path: "proposal.md", markdown: "## Why\n" }],
-    sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ended: null, seconds: null, outcome: null, usage: null }],
+    sessions: [{ at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl" }],
     attachments: [],
   });
   expect(server.requests.map((request) => request.url)).toEqual([
@@ -144,7 +147,7 @@ it("should show a task with its questions, findings, history, plan and sessions"
 
 it("should read the sessions from the timeline", async () => {
   const server = stubServer([
-    answer(200, task("add-tags")),
+    answer(200, wireTask("add-tags")),
     answer(200, { slug: "add-tags", open: 0, questions: [] }),
     answer(200, { slug: "add-tags", open: 0, findings: [] }),
     answer(200, []),
@@ -179,7 +182,6 @@ it("should read the sessions from the timeline", async () => {
         ended: "the agent ended",
         seconds: 75,
         outcome: "done",
-        usage: null,
       },
     ],
     "http://lab:7777/api/v1/projects/todo-cli/tasks/add-tags/timeline",
@@ -190,7 +192,7 @@ it("should read the usage of each session from the timeline", async () => {
   const usage = { cost_usd: 1.04, output_tokens: 9982, cache_write_tokens: 59690 };
   const ended = { ended: "the agent ended", seconds: 75, outcome: "done" };
   const server = stubServer([
-    answer(200, task("add-tags")),
+    answer(200, wireTask("add-tags")),
     answer(200, { slug: "add-tags", open: 0, questions: [] }),
     answer(200, { slug: "add-tags", open: 0, findings: [] }),
     answer(200, []),
@@ -209,15 +211,15 @@ it("should read the usage of each session from the timeline", async () => {
 
   expect(detail.sessions).toEqual([
     { at: "2026-12-01T10:15:00+00:00", phase: "planning", log: "20261201T101500Z-planning.jsonl", ...ended, usage },
-    { at: "2026-12-01T10:30:00+00:00", phase: "building", log: "20261201T103000Z-building.jsonl", ...ended, usage: null },
+    { at: "2026-12-01T10:30:00+00:00", phase: "building", log: "20261201T103000Z-building.jsonl", ...ended },
   ]);
 });
 
 it("should add a task", async () => {
-  const server = stubServer([answer(200, task("add-tags"))]);
+  const server = stubServer([answer(200, wireTask("add-tags"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
-  const added = await factory.add("todo-cli", "Add tags", null);
+  const added = await factory.add("todo-cli", "Add tags", undefined);
 
   expect(added).toEqual(task("add-tags"));
   expect(server.requests).toEqual([
@@ -230,7 +232,7 @@ it("should add a task", async () => {
 });
 
 it("should edit a task", async () => {
-  const server = stubServer([answer(200, task("archive-done-todos"))]);
+  const server = stubServer([answer(200, wireTask("archive-done-todos"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
   await factory.edit("todo-cli", "archive-done-todos", "Move finished todos into an archive file, one per month.");
@@ -245,7 +247,7 @@ it("should edit a task", async () => {
 });
 
 it("should answer a blocked task", async () => {
-  const server = stubServer([answer(200, task("add-tags"))]);
+  const server = stubServer([answer(200, wireTask("add-tags"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
   await factory.answer("todo-cli", "add-tags", { questions: { Q1: "b" }, findings: { F2: "fix" }, comment: " " });
@@ -314,7 +316,7 @@ it("should give a task detail the attachments of its status", async () => {
     { name: "01-bug.png", media_type: "image/png", bytes: 4, path: "/srv/tasks/add-tags/attachments/01-bug.png" },
     { name: "02-mockup.jpg", media_type: "image/jpeg", bytes: 7, path: "/srv/tasks/add-tags/attachments/02-mockup.jpg" },
   ];
-  const parts = (status: Task) => [
+  const parts = (status: WireJson<typeof WireTask>) => [
     answer(200, status),
     answer(200, { slug: "add-tags", open: 0, questions: [] }),
     answer(200, { slug: "add-tags", open: 0, findings: [] }),
@@ -322,7 +324,7 @@ it("should give a task detail the attachments of its status", async () => {
     answer(200, { slug: "add-tags", files: [] }),
     answer(200, { slug: "add-tags", entries: [] }),
   ];
-  const server = stubServer([...parts({ ...task("add-tags"), attachments }), ...parts(task("add-tags"))]);
+  const server = stubServer([...parts({ ...wireTask("add-tags"), attachments }), ...parts(wireTask("add-tags"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
   const withImages = await factory.task("todo-cli", "add-tags");
@@ -332,7 +334,7 @@ it("should give a task detail the attachments of its status", async () => {
 });
 
 it("should cancel and discard the work if told to", async () => {
-  const server = stubServer([answer(200, task("add-tags"))]);
+  const server = stubServer([answer(200, wireTask("add-tags"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
   await factory.cancel("todo-cli", "add-tags", true);
@@ -415,7 +417,7 @@ it("should read the activity of a project", async () => {
 
   const activity = await factory.activity("todo-cli");
 
-  expect(activity).toEqual([entry]);
+  expect(activity).toEqual([{ task: "add-tags", title: "Add tags", entry: { kind: "history", at: "2026-12-01T10:15:00Z", phase: "backlog", event: "created", from: "backlog", to: "backlog" } }]);
   expect(server.requests).toEqual([{ method: "GET", url: "http://lab:7777/api/v1/projects/todo-cli/activity", body: undefined }]);
 });
 
@@ -467,7 +469,12 @@ it("should read the archive stats of a project", async () => {
 
   const read = await factory.archiveStats("todo-cli");
 
-  expect(read).toEqual(stats);
+  expect(read).toEqual({
+    tasks_merged: 2,
+    spent_usd: 12.5,
+    median_agent_seconds: 600,
+    cost_by_phase: { planning: 2.5, building: 10, verification: 0, publishing: 0, review: 0 },
+  });
   expect(server.requests.map((request) => request.url)).toEqual(["http://lab:7777/api/v1/projects/todo-cli/archive/stats"]);
 });
 
@@ -519,8 +526,8 @@ it("should fail with the server's words alone if the app has none for the refusa
 
   const refused = await failure(factory.build("todo-cli", "add-tags"));
 
-  expect(refused).toEqual(new Refusal("`build` is not legal for a task in backlog", null));
-  expect((refused as Refusal).code).toEqual(null);
+  expect(refused).toEqual(new Refusal("`build` is not legal for a task in backlog"));
+  expect((refused as Refusal).code).toEqual(undefined);
 });
 
 it("should fail if the server does not answer", async () => {
@@ -551,8 +558,34 @@ it("should fail if what answers well is not the factory server", async () => {
   expect(failed).toEqual(new Error("what answers at http://lab:7777 is not a factory server. Its address is in Settings."));
 });
 
+it("should fail with where the body is not what the server sends", async () => {
+  const parked: unknown = { ...wireTask("add-tags"), phase: "parked" };
+  const ungated: unknown = { ...wireTask("add-due-dates"), failed_gates: null };
+  const server = stubServer([answer(200, [{ ...wireBoard([]), tasks: [parked, ungated] }])]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = await failure(factory.board());
+
+  expect(failed).toEqual(
+    new Error(
+      "the factory server answered GET /api/v1/tasks with a body the app cannot read " +
+        '([0].tasks[0].phase: Invalid option: expected one of "backlog"|"planning"|"ready-to-build"|"building"|"verification"|"publishing"|"review"|"revise"|"merging"|"closed"|"cancelled"; ' +
+        "[0].tasks[1].failed_gates: Invalid input: expected number, received null). Is the app as recent as the server?",
+    ),
+  );
+});
+
+it("should fail with the server's status if its refusal is not what the server sends", async () => {
+  const server = stubServer([answer(409, { error: 42, code: "illegal-move" })]);
+  const factory = createHttpFactory(SERVER, server.fetch, noEvents());
+
+  const failed = await failure(factory.build("todo-cli", "add-tags"));
+
+  expect(failed).toEqual(new Error("the factory server answered 409 without saying why"));
+});
+
 it("should reload the board when the server says something changed", async () => {
-  const server = stubServer([answer(200, [board([])]), answer(200, [board([task("add-tags")])])]);
+  const server = stubServer([answer(200, [wireBoard([])]), answer(200, [wireBoard([wireTask("add-tags")])])]);
   const stream = fakeStream();
   const factory = createHttpFactory(SERVER, server.fetch, createServerEvents(SERVER, stream.open));
   const seen: ProjectBoard[][] = [];
@@ -601,14 +634,14 @@ function stubServer(answers: Answer[]) {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     requests.push({
       method: init?.method ?? "GET",
-      url: String(input),
+      url: input instanceof Request ? input.url : String(input),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : (init?.body ?? undefined),
     });
     headers.push(init?.headers);
     signals.push(init?.signal);
     const next = left.shift();
     if (!next) {
-      throw new Error(`no answer left for ${String(input)}`);
+      throw new Error(`no answer left for ${input instanceof Request ? input.url : String(input)}`);
     }
     if (next === "hangs") {
       return hangsUntilAborted(init?.signal);
@@ -712,33 +745,76 @@ async function failure(work: Promise<unknown>): Promise<unknown> {
   );
 }
 
-function board(tasks: Task[]): ProjectBoard {
-  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, error: null, readiness: READY };
+/** What the server sends for `schema`, with the fields the app does not read. */
+type WireJson<S extends z.ZodType> = z.input<S> & Record<string, unknown>;
+
+/** A project as the server sends it. */
+function wireBoard(tasks: WireJson<typeof WireTask>[]): WireJson<typeof WireProjectBoard> {
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", readiness: READY, tasks, error: null };
 }
 
-function task(slug: string): Task {
+/** The same project as the app reads it. */
+function board(tasks: Task[]): ProjectBoard {
+  return { name: "todo-cli", repository: "/home/lab/todo-cli", tasks, readiness: READY };
+}
+
+/** A task in backlog as the server sends it, word for word: what it does
+ * not know yet is null, and it says more than the app reads. */
+function wireTask(slug: string): WireJson<typeof WireTask> {
   return {
     slug,
     number: null,
     title: null,
+    title_pending: false,
     description: "Add tags",
     phase: "backlog",
     blocked: null,
     failed_gates: 0,
-    failed_checks: null,
-    problem: null,
+    round_cap: null,
+    reported: null,
     pull_request_url: null,
     worktree: null,
     branch: null,
-    plan: null,
     waits_on: "human",
     agent_running: false,
     agent_started_at: null,
     phase_clock: null,
-    round_cap: null,
+    plan_gap: null,
     open_questions: 0,
     findings_awaiting_decision: 0,
     plan_progress: null,
+    archived: false,
+    note: null,
+    comment: null,
+    failed_checks: null,
+    problem: null,
+    next_steps: [`factory plan ${slug}`],
     updated_at: "2026-12-01T10:00:00+00:00",
+    revise_rounds: 0,
+    comments_waiting: 0,
+    pull_request_status: null,
+    changes: null,
+    current_log: null,
+    cost_usd: 0.0,
+  };
+}
+
+/** The same task as the app reads it: what the server sent null is left
+ * out, and so is what the app does not read. */
+function task(slug: string): Task {
+  return {
+    slug,
+    title_pending: false,
+    description: "Add tags",
+    phase: "backlog",
+    failed_gates: 0,
+    waits_on: "human",
+    agent_running: false,
+    open_questions: 0,
+    findings_awaiting_decision: 0,
+    archived: false,
+    updated_at: "2026-12-01T10:00:00+00:00",
+    comments_waiting: 0,
+    cost_usd: 0,
   };
 }

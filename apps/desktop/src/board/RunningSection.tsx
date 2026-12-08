@@ -8,16 +8,16 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { spentText } from "./cost-text";
 import { LiveTail } from "./LiveTail";
 import { runningProgress } from "./running-progress";
-import { taskHeading } from "./task-text";
+import { taskHeading } from "./task-heading";
 import { TaskTitle } from "./TaskTitle";
 import { TextLink } from "../ui/TextLink";
 
 /** A card per task with an agent running, two to a row, each with the live tail of its log. */
-export function RunningSection({ tasks, scheduler }: { tasks: readonly Task[]; scheduler: SchedulerStatus | null }) {
+export function RunningSection({ tasks, scheduler }: { tasks: readonly Task[]; scheduler: SchedulerStatus | undefined }) {
   if (tasks.length === 0) {
     return null;
   }
-  const hint = scheduler === null ? "agent slots busy" : `${scheduler.running.length} of ${scheduler.max_agents} agent slots busy`;
+  const hint = scheduler === undefined ? "agent slots busy" : `${scheduler.running.length} of ${scheduler.max_agents} agent slots busy`;
   return (
     <section aria-label="Running">
       <SectionHeader title="Running" hint={hint} />

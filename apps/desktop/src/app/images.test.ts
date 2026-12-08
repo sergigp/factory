@@ -31,10 +31,10 @@ it("should take only the files of a paste or a drop", () => {
   const bug = image("bug.png", "image/png");
   const notes = image("notes.pdf", "application/pdf");
   const transfer = {
-    items: [fileItem(bug), { kind: "string", getAsFile: () => null }, fileItem(notes)],
+    items: [fileItem(bug), { kind: "string", getAsFile: () => undefined }, fileItem(notes)],
   } as unknown as DataTransfer;
 
-  expect([filesOf(transfer), filesOf(null)]).toEqual([[bug, notes], []]);
+  expect([filesOf(transfer), filesOf(undefined)]).toEqual([[bug, notes], []]);
 });
 
 function image(name: string, type: string, size = 4): File {

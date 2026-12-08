@@ -8,10 +8,10 @@ it("should read assistant text and tool calls in order", () => {
   ]);
 
   expect(transcript).toEqual({
-    summary: null,
+    summary: undefined,
     entries: [
       { kind: "text", text: "Reading the plan." },
-      { kind: "tool", id: "t1", name: "Read", summary: "tasks.md", input: { file_path: "tasks.md" }, result: null },
+      { kind: "tool", id: "t1", name: "Read", summary: "tasks.md", input: { file_path: "tasks.md" }, result: undefined },
       { kind: "text", text: "Now the tests." },
     ],
   });
@@ -36,7 +36,7 @@ it("should mark a failed tool result", () => {
     user({ type: "tool_result", tool_use_id: "t1", content: "exit code 101", is_error: true }),
   ]);
 
-  expect(transcript.entries.map((entry) => (entry.kind === "tool" ? entry.result : null))).toEqual([{ text: "exit code 101", error: true }]);
+  expect(transcript.entries.map((entry) => (entry.kind === "tool" ? entry.result : undefined))).toEqual([{ text: "exit code 101", error: true }]);
 });
 
 it("should leave out system messages and unknown blocks", () => {
@@ -47,7 +47,7 @@ it("should leave out system messages and unknown blocks", () => {
     JSON.stringify({ type: "rate_limit_event" }),
   ]);
 
-  expect(transcript).toEqual({ summary: null, entries: [{ kind: "text", text: "Done." }] });
+  expect(transcript).toEqual({ summary: undefined, entries: [{ kind: "text", text: "Done." }] });
 });
 
 it("should keep a line that is not JSON as raw", () => {
@@ -74,7 +74,7 @@ it("should summarise a tool call by what it works on", () => {
     ),
   ]);
 
-  expect(transcript.entries.map((entry) => (entry.kind === "tool" ? entry.summary : null))).toEqual([
+  expect(transcript.entries.map((entry) => (entry.kind === "tool" ? entry.summary : undefined))).toEqual([
     "cargo test -p factory-core",
     "/repo/tasks.md",
     "fn main",

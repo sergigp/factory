@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import { Refusal, type Readiness, type Route, type Task, type TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { copyOfTask } from "../app/moves";
 import { clock, fullTime, useNow } from "../app/time";
-import { needOf, numberedHeading, slugAndBranch, type QueueEntry } from "../board/task-text";
+import { needOf } from "../board/need";
+import type { QueueEntry } from "../board/queue-entry";
+import { numberedHeading, slugAndBranch } from "../board/task-heading";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { TextLink } from "../ui/TextLink";
 import { isFailed, shortText, type ActivityItem } from "./activity";
@@ -23,15 +25,15 @@ const LATEST = 4;
 export function TaskAside({
   detail,
   readiness,
-  queued = null,
+  queued,
   activity,
   onShowDocument,
 }: {
   detail: TaskDetail;
   readiness: Readiness;
-  queued?: QueueEntry | null;
+  queued?: QueueEntry;
   activity: readonly ActivityItem[];
-  onShowDocument(document: TaskDocument): void;
+  onShowDocument: (document: TaskDocument) => void;
 }) {
   const now = useNow();
   const { task, history } = detail;
@@ -85,6 +87,7 @@ export function TaskAside({
 /** The route, the worktree, a copy, and the one way to end or drop the task. */
 function Actions({ detail }: { detail: TaskDetail }) {
   const app = useApp();
+  const factory = useFactory();
   const { task } = detail;
   const readOnly = task.archived === true;
   const ended = task.phase === "closed" || task.phase === "cancelled";
@@ -96,7 +99,7 @@ function Actions({ detail }: { detail: TaskDetail }) {
     }
   };
   const copy = async () => {
-    const copied = await copyOfTask(app.project, detail);
+    const copied = await copyOfTask(factory, app.project, detail);
     if (copied.missed) {
       app.notify("Not every image could be copied.");
     }
@@ -133,6 +136,7 @@ function Actions({ detail }: { detail: TaskDetail }) {
  * factory keeps human is an answer, said in passing, not an error. */
 function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
   const app = useApp();
+  const factory = useFactory();
   const [busy, setBusy] = useState(false);
 
   const setRoute = async (kind: Route["kind"]) => {
@@ -143,12 +147,14 @@ function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
       if (error instanceof Refusal && error.code === "human-route-required") {
         app.notify(error.message);
       } else {
-        await app.act(() => Promise.reject(error));
+        await app.act(() => {
+          throw error;
+        });
       }
     } finally {
       setBusy(false);
     }
   };
 
-  return <RouteSection task={task} onSetRoute={setRoute} busy={busy} readOnly={readOnly} />;
+  return <RouteSection task={task} onSetRoute={(kind) => void setRoute(kind)} busy={busy} readOnly={readOnly} />;
 }

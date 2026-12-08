@@ -144,6 +144,16 @@ class Factory {
     appendFileSync(file, `\n[${phase}.agent]\n${keys.join('\n')}\n`)
   }
 
+  /**
+   * Sets how often the factory watches a pull request on its own, as a
+   * user editing `[review] poll_secs` would: a long one leaves the watch to
+   * the user's moves.
+   */
+  setReviewPollSecs(secs) {
+    const file = join(this.paths.home, PROJECT, 'config.toml')
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^poll_secs = \d+$/m, `poll_secs = ${secs}`))
+  }
+
   /** The arguments the last session of the phase was started with. */
   agentArguments(phase) {
     return JSON.parse(readFileSync(join(this.paths.state, 'arguments', `${phase}.json`), 'utf8'))

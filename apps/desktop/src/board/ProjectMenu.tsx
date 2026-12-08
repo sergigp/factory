@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
-import { count, isWaitingOnYou } from "./task-text";
+import { count } from "./count";
+import { isWaitingOnYou } from "./waiting-on-you";
 
 interface Props {
   projects: ProjectBoard[];
   current: string;
-  /** What the scheduler does, or null when it is not known. */
-  scheduler: SchedulerStatus | null;
-  onSelect(name: string): void;
+  /** What the scheduler does, or undefined when it is not known. */
+  scheduler: SchedulerStatus | undefined;
+  onSelect: (name: string) => void;
 }
 
 /** Picks the project on screen. Each entry says how much waits there. */
@@ -68,7 +69,7 @@ export function ProjectMenu({ projects, current, scheduler, onSelect }: Props) {
   );
 }
 
-function summary(project: ProjectBoard, scheduler: SchedulerStatus | null): string {
+function summary(project: ProjectBoard, scheduler: SchedulerStatus | undefined): string {
   const waiting = project.tasks.filter((task) => isWaitingOnYou(task, scheduler, project.name)).length;
   if (waiting > 0) {
     return `${waiting} waiting on you`;
@@ -77,6 +78,6 @@ function summary(project: ProjectBoard, scheduler: SchedulerStatus | null): stri
   return open > 0 ? count(open, "open task") : "No open tasks";
 }
 
-function summaryTone(project: ProjectBoard, scheduler: SchedulerStatus | null): string {
+function summaryTone(project: ProjectBoard, scheduler: SchedulerStatus | undefined): string {
   return project.tasks.some((task) => isWaitingOnYou(task, scheduler, project.name)) ? "tone-human strong" : "muted";
 }

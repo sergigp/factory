@@ -44,5 +44,5 @@ it("should say durations in days hours and minutes", () => {
 });
 
 function entry(minutes: number, from: Phase, to: Phase): HistoryEntry {
-  return { at: at(minutes).toISOString(), event: "done", from, to, note: null };
+  return { at: at(minutes).toISOString(), event: "done", from, to, note: undefined };
 }

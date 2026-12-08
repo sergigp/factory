@@ -1,5 +1,5 @@
 import type { Question } from "../api/factory";
-import { answerText } from "../board/task-text";
+import { answerText } from "../board/answer-text";
 
 /** Every question the task asked, in the order asked, with its answer or "Not answered yet". */
 export function QuestionsDocument({ questions }: { questions: readonly Question[] }) {

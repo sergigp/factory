@@ -1,18 +1,26 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import type { PlanFile, Task } from "../api/factory";
+import type { FakeTask } from "../api/fake-task";
 import { saveSettings } from "../api/settings";
-import { createMermaidDiagramRenderer, DiagramRendererContext, type DiagramRenderer } from "../app/mermaid-diagram-renderer";
-import { theFake } from "../test-support/fake-board";
-import { fakeMermaid } from "../test-support/fake-mermaid";
+import { DiagramRendererContext, type DiagramRenderer } from "../app/mermaid-diagram-renderer";
+import { TEST_NOW, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { createFakeMermaid, fakeDiagramRenderer } from "../test-support/fake-mermaid";
+import { aFakeProject } from "../test-support/fake-project-builder";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { aFakeTask } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { PlanDocument } from "./PlanDocument";
 
 const MODULES_TOUCHED = "```mermaid\n---\ntitle: Modules touched\n---\nflowchart LR\n  domain --> server\n```\n";
 const BROKEN = "```mermaid\nflowchat LR\n  a --> b\n```\n";
+
+beforeEach(() => {
+  startNewFake({ projects: [aFakeProject([aPlannedTask()])], clock: fakeClock(TEST_NOW) });
+});
 
 it("should render the proposal and design", async () => {
   const detail = await theFake().task("todo-cli", "add-due-dates");
@@ -59,7 +67,7 @@ it("should open the shown file in vs code", async () => {
 });
 
 it("should open the file over SSH if the server's host is set", async () => {
-  saveSettings({ serverAddress: null, sshHost: "lab" });
+  saveSettings({ serverAddress: undefined, sshHost: "lab" });
   const window = fakeDesktopWindow();
   const user = userEvent.setup();
   await renderPlan();
@@ -183,10 +191,11 @@ it("should draw diagrams with the strict security level", async () => {
   document.documentElement.style.setProperty("--text", "#111111");
   document.documentElement.style.setProperty("--border-strong", "#222222");
   document.documentElement.style.setProperty("font-family", "Inter");
-  await renderMarkdown(MODULES_TOUCHED, createMermaidDiagramRenderer(() => import("mermaid")));
+  const mermaid = createFakeMermaid();
+  await renderMarkdown(MODULES_TOUCHED, fakeDiagramRenderer(mermaid));
 
   await screen.findByRole("figure", { name: "Modules touched" });
-  expect(fakeMermaid.config).toEqual({
+  expect(mermaid.config).toEqual({
     startOnLoad: false,
     securityLevel: "strict",
     htmlLabels: false,
@@ -199,7 +208,7 @@ it("should draw diagrams with the strict security level", async () => {
 
 it("should not follow a link inside a diagram", async () => {
   const user = userEvent.setup();
-  const linked: DiagramRenderer = { draw: async () => '<svg><a href="https://example.com"><text>domain</text></a></svg>' };
+  const linked: DiagramRenderer = { draw: () => Promise.resolve('<svg><a href="https://example.com"><text>domain</text></a></svg>') };
   await renderMarkdown(MODULES_TOUCHED, linked);
   const figure = await screen.findByRole("figure", { name: "Modules touched" });
 
@@ -211,25 +220,40 @@ it("should not follow a link inside a diagram", async () => {
 });
 
 it("should not load the diagram library for a plan without diagrams", async () => {
-  await renderMarkdown("```rust\npub fn apply() {}\n```\n", createMermaidDiagramRenderer(() => import("mermaid")));
+  const mermaid = createFakeMermaid();
+  await renderMarkdown("```rust\npub fn apply() {}\n```\n", fakeDiagramRenderer(mermaid));
 
   await waitFor(() => expect(rendered().querySelector("pre code")).toBeInTheDocument());
-  expect(fakeMermaid.initializations).toBe(0);
+  expect(mermaid.initializations).toBe(0);
 });
 
 it("should load the diagram library once for several diagrams", async () => {
-  await renderMarkdown(MODULES_TOUCHED + "\n```mermaid\nsequenceDiagram\n  app ->> server: GET\n```\n", createMermaidDiagramRenderer(() => import("mermaid")));
+  const mermaid = createFakeMermaid();
+  await renderMarkdown(MODULES_TOUCHED + "\n```mermaid\nsequenceDiagram\n  app ->> server: GET\n```\n", fakeDiagramRenderer(mermaid));
 
   expect(await screen.findByRole("figure", { name: "Modules touched" })).toBeInTheDocument();
   expect(await screen.findByRole("figure", { name: "Diagram" })).toBeInTheDocument();
-  expect(fakeMermaid.initializations).toBe(1);
+  expect(mermaid.initializations).toBe(1);
 });
+
+/** A task planned in its worktree: a proposal and a design. */
+function aPlannedTask(): FakeTask {
+  return aFakeTask(
+    { slug: "add-due-dates", phase: "ready-to-build", plan: "openspec/changes/add-due-dates", worktree: "~/.factory/worktrees/add-due-dates" },
+    {
+      asked: true,
+      plan_files: [
+        file("proposal.md", "## Why\n\nTodos have no notion of time.\n"),
+        file("design.md", "## Approach\n\nThe due date is an optional value object on the todo.\n"),
+      ],
+    },
+  );
+}
 
 async function renderPlan() {
   const detail = await theFake().task("todo-cli", "add-due-dates");
   return renderInApp(<Plan task={detail.task} files={[detail.plan_files[0]!]} />);
 }
-
 
 /** A file of the plan of add-due-dates, by its path in the plan folder. */
 function file(name: string, markdown: string): PlanFile {

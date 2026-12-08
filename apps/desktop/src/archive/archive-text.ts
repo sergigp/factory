@@ -1,6 +1,6 @@
 /** "—", "<1 m", "40 m", "3 h 10 m", "4 h 05 m". */
-export function tookText(seconds: number | null): string {
-  if (seconds === null || seconds === 0) {
+export function tookText(seconds: number | undefined): string {
+  if (seconds === undefined || seconds === 0) {
     return "—";
   }
   if (seconds < 60) {

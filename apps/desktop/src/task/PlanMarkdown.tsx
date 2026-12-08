@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { useObjectUrl } from "../app/useObjectUrl";
+import { useObjectUrl } from "../app/use-object-url";
 import { DiagramBlock } from "./DiagramBlock";
 
 const PLUGINS = [remarkGfm];

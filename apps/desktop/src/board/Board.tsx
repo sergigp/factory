@@ -1,6 +1,6 @@
 import type { ProjectBoard } from "../api/factory";
 import { useNow } from "../app/time";
-import { useScheduler } from "../app/useBoard";
+import { useScheduler } from "../app/use-scheduler";
 import { ActivityColumn } from "./ActivityColumn";
 import { ClaudeUsageWidget } from "./ClaudeUsageWidget";
 import { boardSections, waitingElsewhere } from "./board-sections";
@@ -17,14 +17,14 @@ import { TopBar } from "./TopBar";
 interface Props {
   projects: ProjectBoard[];
   project: ProjectBoard;
-  onProject(name: string): void;
+  onProject: (name: string) => void;
 }
 
 /** A project's tasks in sections by what they need, and its activity beside them. */
 export function Board({ projects, project, onProject }: Props) {
   const scheduler = useScheduler();
   const now = useNow();
-  const status = scheduler.status === "loaded" ? scheduler.value : null;
+  const status = scheduler.status === "loaded" ? scheduler.value : undefined;
   const { tasks } = project;
   const sections = boardSections(tasks, project.name, status, now);
 

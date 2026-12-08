@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import type { ProjectBoard, SchedulerStatus, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
-import { useAutosave } from "../app/useAutosave";
-import { useScheduler, useTaskDetail, useTimeline } from "../app/useBoard";
-import { isWaitingOnYou, needOf, nextWaiting, queueEntry, type Need } from "../board/task-text";
+import { useFactory } from "../app/factory-context";
+import { useAutosave } from "../app/use-autosave";
+import { useScheduler } from "../app/use-scheduler";
+import { useTaskDetail } from "../app/use-task-detail";
+import { useTimeline } from "../app/use-timeline";
+import { needOf, type Need } from "../board/need";
+import { queueEntry } from "../board/queue-entry";
+import { isWaitingOnYou, nextWaiting } from "../board/waiting-on-you";
 import { TextLink } from "../ui/TextLink";
 import { activityItems } from "./activity";
 import { DocumentList } from "./DocumentList";
@@ -32,10 +36,11 @@ interface Shown {
 /** One task: the card of what it needs, its documents, and its facts on the side. */
 export function TaskScreen({ slug, project, from }: Props) {
   const app = useApp();
+  const factory = useFactory();
   const detail = useTaskDetail(app.project, slug);
   const timeline = useTimeline(app.project, slug);
   const scheduler = useScheduler();
-  const status: SchedulerStatus | null = scheduler.status === "loaded" ? scheduler.value : null;
+  const status: SchedulerStatus | undefined = scheduler.status === "loaded" ? scheduler.value : undefined;
   const queued = queueEntry(status, app.project, slug);
   const waiting = project.tasks.filter((task) => isWaitingOnYou(task, status, app.project));
   const position = waiting.findIndex((task) => task.slug === slug);
@@ -44,7 +49,7 @@ export function TaskScreen({ slug, project, from }: Props) {
   /** Held here, so the request is saved however the screen is left. */
   const request = useAutosave(loaded?.task.description ?? "", (text) => app.act(() => factory.edit(app.project, slug, text)));
   /** The document and the spec file chosen live here, so a failed read of the task does not reset them. */
-  const [shown, setShown] = useState<Shown | null>(null);
+  const [shown, setShown] = useState<Shown>();
   const [specFile, setSpecFile] = useState<string | undefined>(undefined);
 
   const need = loaded && needOf(loaded.task, project.readiness, queued);
@@ -84,7 +89,7 @@ export function TaskScreen({ slug, project, from }: Props) {
           <p className="notice danger">{detail.message}</p>
         </div>
       )}
-      {loaded && need !== undefined && current !== null && (
+      {loaded && need !== undefined && current !== undefined && (
         <div className="split">
           <main className="split-main">
             {/* Keyed by need, so a form starts fresh when the need changes. After a move here
@@ -134,9 +139,9 @@ function idsOf(rows: readonly DocumentRow[]): string {
 }
 
 /** `shown` after a read: the opening document on the first read, `documentAfterUpdate` when the need or the documents changed, `shown` itself otherwise. */
-function shownAfterRead(shown: Shown | null, need: Need, rows: readonly DocumentRow[]): Shown {
+function shownAfterRead(shown: Shown | undefined, need: Need, rows: readonly DocumentRow[]): Shown {
   const ids = idsOf(rows);
-  if (shown === null) {
+  if (shown === undefined) {
     return { document: openingDocument(need, rows), need, ids };
   }
   if (shown.need !== need || shown.ids !== ids) {

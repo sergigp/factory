@@ -1,5 +1,6 @@
 import type { Task } from "../api/factory";
-import { count, phaseLabel } from "../board/task-text";
+import { count } from "../board/count";
+import { phaseLabel } from "../board/phase-label";
 
 /** What the factory writes first in `blocked` when a phase used up its
  * rounds, and when the plan has a gap (`Task` in the core). */
@@ -13,15 +14,15 @@ export interface NotificationText {
 
 /** What the system notification says when a task starts waiting on the
  * human: the project and the task, then why. `task` is the task as it is
- * after the event; null when the app could not read it. */
-export function waitingNotification(project: string, slug: string, task: Task | null): NotificationText {
+ * after the event; undefined when the app could not read it. */
+export function waitingNotification(project: string, slug: string, task: Task | undefined): NotificationText {
   return { title: `${project}: ${slug}`, body: task ? reasonOf(task) : WAITING };
 }
 
 const WAITING = "Waiting on you.";
 
 function reasonOf(task: Task): string {
-  if (task.blocked !== null) {
+  if (task.blocked !== undefined) {
     return blockedReason(task, task.blocked);
   }
   switch (task.phase) {

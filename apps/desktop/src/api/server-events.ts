@@ -1,8 +1,10 @@
+import { WireServerEvent } from "./wire/server-event";
+
 /** What the server says happened, as it happens. */
 export interface ServerEvent {
   project: string;
-  /** Null for what is about a project and no task of it. */
-  task: string | null;
+  /** Absent for what is about a project and no task of it. */
+  task?: string;
   kind: "changed" | "waits-on-human" | "agent-started" | "agent-finished" | "run-failed";
 }
 
@@ -128,10 +130,12 @@ export function createServerEvents(
   };
 }
 
+/** The event a message says; none for a message that is not one, which
+ * a listener could do nothing with. */
 function parse(data: string): ServerEvent | undefined {
   try {
-    const event = JSON.parse(data) as ServerEvent;
-    return typeof event.kind === "string" ? event : undefined;
+    const read = WireServerEvent.safeParse(JSON.parse(data));
+    return read.success ? read.data : undefined;
   } catch {
     return undefined;
   }

@@ -1,6 +1,7 @@
-import { fakeFactory } from "../api/current-factory";
+import type { Clock } from "../api/clock";
 import type { ProjectBoard, Readiness, Task } from "../api/factory";
-import type { FakeFactory } from "../api/fake-factory";
+import { createFakeFactory, type FakeFactory, type FakeFactoryOptions } from "../api/fake-factory";
+import { fakeClock } from "./fake-clock";
 
 /** The readiness of a project that misses nothing. */
 export const READY: Readiness = { ready: true, missing: [] };
@@ -13,12 +14,40 @@ export const WITHOUT_PLAYBOOKS: Readiness = {
   ),
 };
 
+/** When the tests run, unless one says otherwise: Wednesday 9 December
+ * 2026, noon, local time. */
+export const TEST_NOW = new Date(2026, 11, 9, 12, 0);
+
+/** The fake of the test running, and the clock it and the app read: new
+ * ones for each test. */
+let current: { fake: FakeFactory; clock: Clock } = started(onAnEmptyBoard());
+
 /** The fake the app runs on in the tests. */
 export function theFake(): FakeFactory {
-  if (!fakeFactory) {
-    throw new Error("the tests run on the fake factory: VITE_FACTORY=fake");
-  }
-  return fakeFactory;
+  return current.fake;
+}
+
+/** The clock of the test running: the fake's and the app's. */
+export function theClock(): Clock {
+  return current.clock;
+}
+
+/** Starts the test on a new fake made with `options`: a board with no
+ * projects, answering at once, at `TEST_NOW`, unless told otherwise. The
+ * app reads the time on the same clock as the fake. */
+export function startNewFake(options: FakeFactoryOptions = onAnEmptyBoard()): FakeFactory {
+  current = started(options);
+  return current.fake;
+}
+
+/** The fake's options for a board with no projects, at `TEST_NOW`: each
+ * test seeds the board it needs. */
+export function onAnEmptyBoard(): FakeFactoryOptions {
+  return { projects: [], clock: fakeClock(TEST_NOW) };
+}
+
+function started(options: FakeFactoryOptions): { fake: FakeFactory; clock: Clock } {
+  return { fake: createFakeFactory(options), clock: options.clock };
 }
 
 /** A project of the fake's board as it is now. */

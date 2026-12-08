@@ -1,22 +1,19 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
-import { Refusal, type Archive, type ArchiveStats, type ArchivedTask } from "../api/factory";
-import { theFake } from "../test-support/fake-board";
+import { expect, it } from "vitest";
+import { Refusal, type ArchiveQuery, type ArchivedTask } from "../api/factory";
+import type { FakeProject } from "../api/fake-project";
+import type { FakeTask } from "../api/fake-task";
+import { anArchivedFakeTask, aPaidSession } from "../test-support/archived-fake-task-builder";
+import { startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
+import { aFakeProject } from "../test-support/fake-project-builder";
 import { renderApp, titled } from "../test-support/render-app";
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.useRealTimers();
-});
-
 it("should list each archived task with what it took and cost", async () => {
-  onWednesday();
-  vi.spyOn(theFake(), "archive").mockResolvedValue(
-    listed(
-      archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", pull_request_url: "https://github.com/o/r/pull/41", closed_at: closedOn(2026, 11, 3), cost_usd: 31.2, agent_seconds: 11400 }),
-      archivedTask({ slug: "remote-sync", number: 7, title: "Remote sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
-    ),
+  onWednesdayWith(
+    archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", pull_request_url: "https://github.com/o/r/pull/41", closed_at: closedOn(2026, 11, 3), cost_usd: 31.2, agent_seconds: 11400 }),
+    archivedTask({ slug: "remote-sync", number: 7, title: "Remote sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
   );
 
   await openArchive();
@@ -31,14 +28,11 @@ it("should list each archived task with what it took and cost", async () => {
 });
 
 it("should head each group with its count and cost", async () => {
-  onWednesday();
-  vi.spyOn(theFake(), "archive").mockResolvedValue(
-    listed(
-      archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 8), cost_usd: 31.2 }),
-      archivedTask({ slug: "b", closed_at: closedOn(2026, 11, 2), cost_usd: 18.75 }),
-      archivedTask({ slug: "c", closed_at: closedOn(2026, 11, 2), cost_usd: 6.3 }),
-      archivedTask({ slug: "d", closed_at: closedOn(2025, 9, 20), cost_usd: 1.1 }),
-    ),
+  onWednesdayWith(
+    archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 8), cost_usd: 31.2 }),
+    archivedTask({ slug: "b", closed_at: closedOn(2026, 11, 2), cost_usd: 18.75 }),
+    archivedTask({ slug: "c", closed_at: closedOn(2026, 11, 2), cost_usd: 6.3 }),
+    archivedTask({ slug: "d", closed_at: closedOn(2025, 9, 20), cost_usd: 1.1 }),
   );
 
   await openArchive();
@@ -48,8 +42,11 @@ it("should head each group with its count and cost", async () => {
 });
 
 it("should show the last 30 days", async () => {
-  vi.spyOn(theFake(), "archiveStats").mockResolvedValue(
-    stats({ tasks_merged: 34, spent_usd: 897.4, median_agent_seconds: 9600, median_cost_usd: 26.2 }),
+  // 34 merged, $897.40 in all: 33 of them at the median $26.20, one at $32.80; each 2 h 40 m.
+  onWednesdayWith(
+    ...Array.from({ length: 34 }, (_, index) =>
+      archivedTask({ slug: `task-${index}`, closed_at: closedOn(2026, 11, 1), cost_usd: index === 0 ? 32.8 : 26.2, agent_seconds: 9600 }),
+    ),
   );
 
   await openArchive();
@@ -61,7 +58,7 @@ it("should show the last 30 days", async () => {
 });
 
 it("should show no medians if no task ended in 30 days", async () => {
-  vi.spyOn(theFake(), "archiveStats").mockResolvedValue(stats({}));
+  onWednesdayWith(archivedTask({ slug: "long-ago", closed_at: closedOn(2026, 9, 1), cost_usd: 12, agent_seconds: 600 }));
 
   await openArchive();
 
@@ -70,7 +67,8 @@ it("should show no medians if no task ended in 30 days", async () => {
 });
 
 it("should say the last 30 days could not be read", async () => {
-  vi.spyOn(theFake(), "archiveStats").mockRejectedValue(new Refusal("boom"));
+  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) }));
+  theFake().refuse("archiveStats", new Refusal("boom"));
 
   await openArchive();
 
@@ -79,8 +77,13 @@ it("should say the last 30 days could not be read", async () => {
 });
 
 it("should show where the money went by phase", async () => {
-  vi.spyOn(theFake(), "archiveStats").mockResolvedValue(
-    stats({ spent_usd: 897.3, cost_by_phase: { planning: 215.4, building: 466.5, verification: 143.6, publishing: 71.8, review: 0 } }),
+  onWednesdayWith(
+    anArchivedFakeTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) }, [
+      aPaidSession("planning", 215.4),
+      aPaidSession("building", 466.5),
+      aPaidSession("verification", 143.6),
+      aPaidSession("publishing", 71.8),
+    ]),
   );
 
   await openArchive();
@@ -91,8 +94,7 @@ it("should show where the money went by phase", async () => {
 });
 
 it("should show the archive header like the board's", async () => {
-  const asked = vi.spyOn(theFake(), "archive");
-
+  onWednesdayWithProjects(aFakeProject(), yarrtube());
   const user = await openArchive();
 
   const header = within(screen.getByRole("banner"));
@@ -103,16 +105,15 @@ it("should show the archive header like the board's", async () => {
   await user.click(header.getByRole("button", { name: "todo-cli" }));
   await user.click(screen.getByRole("menuitemradio", { name: /^yarrtube/ }));
 
-  await waitFor(() => expect(asked).toHaveBeenLastCalledWith("yarrtube", expect.anything()));
+  await waitFor(() => expect(lastArchiveAsked()).toEqual(["yarrtube", newest({})]));
   expect(screen.getByRole("heading", { name: "Archive" })).toBeInTheDocument();
 });
 
 it("should not show the counts of the previous project while the next one's archive is read", async () => {
-  onWednesday();
+  onWednesdayWithProjects(aFakeProject([archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) })]), yarrtube());
   const user = await openArchive();
   await screen.findByRole("table");
-  const read = theFake().archive.bind(theFake());
-  vi.spyOn(theFake(), "archive").mockImplementation((project, query) => (project === "yarrtube" ? new Promise(() => {}) : read(project, query)));
+  theFake().hold("archive");
 
   const header = within(screen.getByRole("banner"));
   await user.click(header.getByRole("button", { name: "todo-cli" }));
@@ -124,15 +125,14 @@ it("should not show the counts of the previous project while the next one's arch
 });
 
 it("should search the archive", async () => {
-  onWednesday();
-  const asked = vi.spyOn(theFake(), "archive");
+  onWednesdayWith(remoteSync(), archivedTask({ slug: "pin-todos", title: "Pin todos", closed_at: closedOn(2026, 11, 1) }));
   const user = await openArchive();
   await screen.findByRole("table");
 
   await user.type(screen.getByRole("searchbox", { name: "Search the archive" }), "sync");
 
   await waitFor(() => expect(taskRows()).toHaveLength(1));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: "sync", outcome: undefined, sort: "newest", offset: 0, limit: 50 });
+  expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ search: "sync" })]);
   expect(screen.getByRole("button", { name: titled("Sync todos with a remote server.") })).toBeInTheDocument();
 
   await user.clear(screen.getByRole("searchbox", { name: "Search the archive" }));
@@ -142,28 +142,37 @@ it("should search the archive", async () => {
 });
 
 it("should filter the archive by outcome", async () => {
-  onWednesday();
-  const asked = vi.spyOn(theFake(), "archive");
+  onWednesdayWith(
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 8) }),
+    archivedTask({ slug: "tag-todos", closed_at: closedOn(2026, 11, 2) }),
+    archivedTask({ slug: "rewrite-in-go", outcome: "closed", closed_at: closedOn(2026, 10, 20) }),
+    archivedTask({ slug: "remote-sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
+    archivedTask({ slug: "web-dashboard", outcome: "cancelled", closed_at: closedOn(2026, 9, 1) }),
+  );
   const user = await openArchive();
   await screen.findByRole("table");
   const chips = within(screen.getByRole("group", { name: "Filter the archive" }));
   expect(chips.getAllByRole("button").map((chip) => [chip.textContent, chip.getAttribute("aria-pressed")])).toEqual([
-    ["All 13", "true"],
-    ["Merged 7", "false"],
-    ["Cancelled 5", "false"],
+    ["All 5", "true"],
+    ["Merged 2", "false"],
+    ["Cancelled 2", "false"],
   ]);
 
   await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
 
-  await waitFor(() => expect(taskRows().map((cells) => cells[1])).toEqual(Array(5).fill("✕ Cancelled")));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: "cancelled", sort: "newest", offset: 0, limit: 50 });
-  expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 13", "Merged 7", "Cancelled 5"]);
+  await waitFor(() => expect(taskRows().map((cells) => cells[1])).toEqual(Array(2).fill("✕ Cancelled")));
+  expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ outcome: "cancelled" })]);
+  expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["All 5", "Merged 2", "Cancelled 2"]);
   expect(chips.getByRole("button", { name: /^Cancelled/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("should sort the archive by cost and by agent time", async () => {
-  onWednesday();
-  const asked = vi.spyOn(theFake(), "archive");
+  onWednesdayWith(
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 8), cost_usd: 12, agent_seconds: 600 }),
+    archivedTask({ slug: "sort-by-priority", closed_at: closedOn(2026, 10, 30), cost_usd: 48, agent_seconds: 9000 }),
+    archivedTask({ slug: "first-release", closed_at: closedOn(2025, 10, 30), cost_usd: 58, agent_seconds: 19800 }),
+    archivedTask({ slug: "rewrite-in-go", closed_at: closedOn(2026, 9, 20), cost_usd: 46, agent_seconds: 14100 }),
+  );
   const user = await openArchive();
   await screen.findByRole("table");
   const sort = screen.getByRole("combobox", { name: "Sort" });
@@ -173,39 +182,22 @@ it("should sort the archive by cost and by agent time", async () => {
   await user.selectOptions(sort, "Most expensive");
 
   await waitFor(() => expect(costs().slice(0, 3)).toEqual(["$58.00", "$48.00", "$46.00"]));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "cost", offset: 0, limit: 50 });
+  expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ sort: "cost" })]);
   expect(groupHeaders()).toEqual([]);
 
   await user.selectOptions(sort, "Longest");
 
-  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[3])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 50 m"]));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "longest", offset: 0, limit: 50 });
+  await waitFor(() => expect(taskRows().slice(0, 3).map((cells) => cells[3])).toEqual(["5 h 30 m", "3 h 55 m", "2 h 30 m"]));
+  expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ sort: "longest" })]);
 
   await user.selectOptions(sort, "Newest first");
 
   await waitFor(() => expect(groupHeaders()[0]).toMatch(/^This week · /));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "newest", offset: 0, limit: 50 });
+  expect(lastArchiveAsked()).toEqual(["todo-cli", newest({})]);
 });
 
 it("should load older tasks", async () => {
-  onWednesday();
-  const row = (index: number): ArchivedTask => ({
-    slug: `task-${index}`,
-    number: index,
-    title: `Task ${index}`,
-    description: "d",
-    outcome: "merged",
-    pull_request_url: null,
-    closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
-    cost_usd: 0,
-    agent_seconds: 0,
-  });
-  const page = (from: number, count: number, more: boolean): Archive => ({
-    tasks: Array.from({ length: count }, (_, index) => row(from + index)),
-    counts: { all: 60, merged: 60, closed: 0, cancelled: 0 },
-    more,
-  });
-  const asked = vi.spyOn(theFake(), "archive").mockImplementation(async (_project, query) => (query?.offset === 50 ? page(51, 10, false) : page(1, 50, true)));
+  onWednesdayWith(...sixtyMerged());
   const user = await openArchive();
   await user.selectOptions(screen.getByRole("combobox", { name: "Sort" }), "Most expensive");
   await screen.findByRole("button", { name: "Load older tasks" });
@@ -213,37 +205,19 @@ it("should load older tasks", async () => {
   await user.click(screen.getByRole("button", { name: "Load older tasks" }));
 
   await waitFor(() => expect(taskRows()).toHaveLength(60));
-  expect(asked).toHaveBeenLastCalledWith("todo-cli", { search: undefined, outcome: undefined, sort: "cost", offset: 50, limit: 50 });
+  expect(lastArchiveAsked()).toEqual(["todo-cli", newest({ sort: "cost", offset: 50 })]);
   expect(screen.queryByRole("button", { name: "Load older tasks" })).toBeNull();
 });
 
 it("should load older tasks again after a filter changed while they were read", async () => {
-  onWednesday();
-  const row = (index: number): ArchivedTask => ({
-    slug: `task-${index}`,
-    number: index,
-    title: `Task ${index}`,
-    description: "d",
-    outcome: "merged",
-    pull_request_url: null,
-    closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
-    cost_usd: 0,
-    agent_seconds: 0,
-  });
-  const page = (from: number, count: number, more: boolean): Archive => ({
-    tasks: Array.from({ length: count }, (_, index) => row(from + index)),
-    counts: { all: 60, merged: 60, closed: 0, cancelled: 0 },
-    more,
-  });
-  let answerOlder: (archive: Archive) => void = () => undefined;
-  vi.spyOn(theFake(), "archive").mockImplementation((_project, query) =>
-    query?.offset === 50 ? new Promise<Archive>((resolve) => (answerOlder = resolve)) : Promise.resolve(page(1, 50, true)),
-  );
+  onWednesdayWith(...sixtyMerged());
   const user = await openArchive();
   const chips = within(screen.getByRole("group", { name: "Filter the archive" }));
-  await user.click(await screen.findByRole("button", { name: "Load older tasks" }));
+  const older = await screen.findByRole("button", { name: "Load older tasks" });
+  theFake().hold("archive");
+  await user.click(older);
   await user.click(chips.getByRole("button", { name: /^Cancelled/ }));
-  answerOlder(page(51, 10, false));
+  act(() => theFake().release("archive"));
 
   await user.click(chips.getByRole("button", { name: /^All/ }));
 
@@ -251,7 +225,7 @@ it("should load older tasks again after a filter changed while they were read", 
 });
 
 it("should open an archived task and come back to the archive", async () => {
-  onWednesday();
+  onWednesdayWith(remoteSync());
   const user = await openArchive();
 
   await user.click(await screen.findByRole("button", { name: titled("Sync todos with a remote server.") }));
@@ -263,6 +237,7 @@ it("should open an archived task and come back to the archive", async () => {
 });
 
 it("should go back to the board from the archive", async () => {
+  onWednesdayWith();
   const user = await openArchive();
 
   await user.click(screen.getByRole("button", { name: "Board" }));
@@ -271,7 +246,7 @@ it("should go back to the board from the archive", async () => {
 });
 
 it("should say the archive is empty", async () => {
-  vi.spyOn(theFake(), "archive").mockResolvedValue({ tasks: [], counts: { all: 0, merged: 0, closed: 0, cancelled: 0 }, more: false });
+  onWednesdayWith();
 
   await openArchive();
 
@@ -279,22 +254,7 @@ it("should say the archive is empty", async () => {
 });
 
 it("should say no archived task ended the way the chip asks", async () => {
-  const merged: ArchivedTask = {
-    slug: "pin-todos",
-    number: 1,
-    title: "Pin todos",
-    description: "d",
-    outcome: "merged",
-    pull_request_url: null,
-    closed_at: new Date(2026, 10, 20, 12, 0).toISOString(),
-    cost_usd: 0,
-    agent_seconds: 0,
-  };
-  vi.spyOn(theFake(), "archive").mockImplementation(async (_project, query) => ({
-    tasks: query?.outcome === "cancelled" ? [] : [merged],
-    counts: { all: 1, merged: 1, closed: 0, cancelled: 0 },
-    more: false,
-  }));
+  onWednesdayWith(archivedTask({ slug: "pin-todos", title: "Pin todos", closed_at: closedOn(2026, 10, 20) }));
   const user = await openArchive();
   await screen.findByRole("button", { name: titled("Pin todos") });
 
@@ -304,7 +264,8 @@ it("should say no archived task ended the way the chip asks", async () => {
 });
 
 it("should say the archive could not be read", async () => {
-  vi.spyOn(theFake(), "archive").mockRejectedValue(new Refusal("boom"));
+  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 1) }));
+  theFake().refuse("archive", new Refusal("boom"));
 
   await openArchive();
 
@@ -312,10 +273,43 @@ it("should say the archive could not be read", async () => {
   expect(screen.getByRole("region", { name: "How it works" })).toBeInTheDocument();
 });
 
-/** Wednesday 9 December 2026, noon, before the fake's sample data is made. */
-function onWednesday(): void {
-  vi.useFakeTimers({ now: new Date(2026, 11, 9, 12, 0), toFake: ["Date"] });
-  theFake().reset();
+/** Wednesday 9 December 2026, noon. */
+const WEDNESDAY = new Date(2026, 11, 9, 12, 0);
+
+/** A new fake at noon on Wednesday 9 December 2026, whose project todo-cli
+ * holds only `tasks`. */
+function onWednesdayWith(...tasks: FakeTask[]): void {
+  onWednesdayWithProjects(aFakeProject(tasks));
+}
+
+/** A new fake at noon on Wednesday 9 December 2026, whose board holds only `projects`. */
+function onWednesdayWithProjects(...projects: FakeProject[]): void {
+  startNewFake({ projects, clock: fakeClock(WEDNESDAY) });
+}
+
+/** The project yarrtube, with nothing archived. */
+function yarrtube(): FakeProject {
+  return aFakeProject([], { name: "yarrtube", repository: "~/dev/personal/yarrtube" });
+}
+
+/** A task cancelled on 18 November, untitled, named by its description. */
+function remoteSync(): FakeTask {
+  return archivedTask({ slug: "remote-sync", title: undefined, description: "Sync todos with a remote server.", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) });
+}
+
+/** Sixty tasks merged on 20 November, #1 to #60, that cost nothing. */
+function sixtyMerged(): FakeTask[] {
+  return Array.from({ length: 60 }, (_, index) => archivedTask({ slug: `task-${index + 1}`, number: index + 1, title: `Task ${index + 1}`, closed_at: closedOn(2026, 10, 20) }));
+}
+
+/** What the archive was last asked: the project and the query. */
+function lastArchiveAsked() {
+  return theFake().calls("archive").at(-1)?.args;
+}
+
+/** The query of the first page of the archive, newest first, unless `query` says otherwise. */
+function newest(query: ArchiveQuery): ArchiveQuery {
+  return { search: undefined, outcome: undefined, sort: "newest", offset: 0, limit: 50, ...query };
 }
 
 /** Noon of a local day; `month` is 0-based. */
@@ -323,26 +317,13 @@ function closedOn(year: number, month: number, day: number): string {
   return new Date(year, month, day, 12, 0).toISOString();
 }
 
-function archivedTask(task: Partial<ArchivedTask> & Pick<ArchivedTask, "slug">): ArchivedTask {
-  return {
-    number: 1,
-    title: task.slug,
-    description: "d",
-    outcome: "merged",
-    pull_request_url: null,
-    closed_at: closedOn(2026, 10, 20),
-    cost_usd: 0,
-    agent_seconds: 0,
-    ...task,
-  };
-}
-
-function listed(...tasks: ArchivedTask[]): Archive {
-  return { tasks, counts: { all: tasks.length, merged: tasks.length, closed: 0, cancelled: 0 }, more: false };
+/** A task of the fake's archive, listed as `task` says. */
+function archivedTask(task: Partial<ArchivedTask> & Pick<ArchivedTask, "slug" | "closed_at">): FakeTask {
+  return anArchivedFakeTask(task);
 }
 
 /** The cells of each task row, group headers left out. */
-function taskRows(): (string | null)[][] {
+function taskRows(): (string | undefined)[][] {
   return screen
     .queryAllByRole("row")
     .map((row) => within(row).queryAllByRole("cell").map((cell) => cell.textContent))
@@ -350,23 +331,12 @@ function taskRows(): (string | null)[][] {
 }
 
 /** The heading of each group of the table, in order. */
-function groupHeaders(): (string | null)[] {
+function groupHeaders(): (string | undefined)[] {
   return screen.queryAllByRole("rowheader").map((header) => header.textContent);
 }
 
-function stats(over: Partial<ArchiveStats>): ArchiveStats {
-  return {
-    tasks_merged: 0,
-    spent_usd: 0,
-    median_agent_seconds: null,
-    median_cost_usd: null,
-    cost_by_phase: { planning: 0, building: 0, verification: 0, publishing: 0, review: 0 },
-    ...over,
-  };
-}
-
 /** The text of each "Last 30 days" tile, once read. */
-async function tiles(): Promise<(string | null)[]> {
+async function tiles(): Promise<(string | undefined)[]> {
   const list = await screen.findByRole("list", { name: "Last 30 days" });
   return within(list)
     .getAllByRole("listitem")

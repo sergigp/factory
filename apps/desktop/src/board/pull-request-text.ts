@@ -22,7 +22,7 @@ export function pullRequestWaitLine(task: Task): string {
 }
 
 /** ["✓ 2", "1 running", "1 failed"], zeros left out; [] without a status. */
-export function checksSummary(status: PullRequestStatus | null | undefined): readonly string[] {
+export function checksSummary(status: PullRequestStatus | undefined): readonly string[] {
   if (!status) {
     return [];
   }
@@ -35,7 +35,7 @@ export function checksSummary(status: PullRequestStatus | null | undefined): rea
 }
 
 /** "no review yet" | "approved" | "changes requested"; undefined without a status. */
-export function reviewStateText(status: PullRequestStatus | null | undefined): string | undefined {
+export function reviewStateText(status: PullRequestStatus | undefined): string | undefined {
   switch (status?.review) {
     case "none":
       return "no review yet";
@@ -43,7 +43,7 @@ export function reviewStateText(status: PullRequestStatus | null | undefined): s
       return "approved";
     case "changes-requested":
       return "changes requested";
-    default:
+    case undefined:
       return undefined;
   }
 }

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
+import { useClock } from "./clock-context";
 
-/** The current time, refreshed often enough for "5 m ago" to stay true. */
+/** The current time on the app's clock, refreshed often enough for "5 m ago" to stay true. */
 export function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
+  const clock = useClock();
+  const [now, setNow] = useState(() => clock.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30_000);
+    const timer = setInterval(() => setNow(clock.now()), 30_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [clock]);
   return now;
 }
 
@@ -107,6 +109,13 @@ export function lasted(seconds: number): string {
     return `${minutes} m`;
   }
   return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
+}
+
+/** "1m 15s", or undefined when not known. */
+export function duration(seconds: number | undefined): string | undefined {
+  return seconds === undefined
+    ? undefined
+    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 /** "Wed 22:00": the weekday and the time of day, 24-hour, en-GB. */

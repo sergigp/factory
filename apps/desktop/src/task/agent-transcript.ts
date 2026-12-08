@@ -51,7 +51,7 @@ export interface ToolCall {
   /** What the call works on, in one line. */
   summary: string;
   input: unknown;
-  result: { text: string; error: boolean } | null;
+  result: { text: string; error: boolean } | undefined;
 }
 
 /** One thing of the transcript: the agent's text, a tool call, or a line
@@ -60,21 +60,21 @@ export type TranscriptEntry = { kind: "text"; text: string } | ToolCall | { kind
 
 /** How the session ended, as its last line says. */
 export interface SessionSummary {
-  seconds: number | null;
-  turns: number | null;
-  cost: number | null;
+  seconds: number | undefined;
+  turns: number | undefined;
+  cost: number | undefined;
   error: boolean;
 }
 
 export interface Transcript {
   /** Null while the session has not ended. */
-  summary: SessionSummary | null;
+  summary: SessionSummary | undefined;
   entries: TranscriptEntry[];
 }
 
 /** The transcript of a session's log, line by line. */
 export function readTranscript(lines: string[]): Transcript {
-  return readMore({ summary: null, entries: [] }, lines);
+  return readMore({ summary: undefined, entries: [] }, lines);
 }
 
 /** `transcript` with `lines` that came after it read into it: only these
@@ -87,39 +87,41 @@ export function readMore(transcript: Transcript, lines: string[]): Transcript {
 /** "1m 15s · 52 turns · $1.84". */
 export function summaryLine(summary: SessionSummary): string {
   const parts = [
-    summary.seconds === null ? null : `${Math.floor(summary.seconds / 60)}m ${summary.seconds % 60}s`,
-    summary.turns === null ? null : `${summary.turns} turns`,
-    summary.cost === null ? null : `$${summary.cost.toFixed(2)}`,
-    summary.error ? "ended in an error" : null,
+    summary.seconds === undefined ? undefined : `${Math.floor(summary.seconds / 60)}m ${summary.seconds % 60}s`,
+    summary.turns === undefined ? undefined : `${summary.turns} turns`,
+    summary.cost === undefined ? undefined : `$${summary.cost.toFixed(2)}`,
+    summary.error ? "ended in an error" : undefined,
   ];
-  return parts.filter((part) => part !== null).join(" · ");
+  return parts.filter((part) => part !== undefined).join(" · ");
 }
 
 function parse(line: string): Line {
   try {
     const value: unknown = JSON.parse(line);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? { message: value as Message } : { raw: line };
+    // A line that says `null` is JSON, but no message.
+    // eslint-disable-next-line no-restricted-syntax
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? { message: value } : { raw: line };
   } catch {
     return { raw: line };
   }
 }
 
 /** How the session ended, from its last `result` message. */
-function summaryOf(lines: Line[]): SessionSummary | null {
+function summaryOf(lines: Line[]): SessionSummary | undefined {
   const result = lines.flatMap((line) => ("message" in line && line.message.type === "result" ? [line.message] : [])).pop();
   if (result === undefined) {
-    return null;
+    return undefined;
   }
   return {
-    seconds: typeof result.duration_ms === "number" ? Math.round(result.duration_ms / 1000) : null,
+    seconds: typeof result.duration_ms === "number" ? Math.round(result.duration_ms / 1000) : undefined,
     turns: numberOr(result.num_turns),
     cost: numberOr(result.total_cost_usd),
     error: result.is_error === true,
   };
 }
 
-function numberOr(value: unknown): number | null {
-  return typeof value === "number" ? value : null;
+function numberOr(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
 }
 
 /** The entries so far, with what one more line adds to them. */
@@ -167,7 +169,7 @@ function assistantEntry(block: Block): TranscriptEntry[] {
   }
   if (block.type === "tool_use") {
     const name = String(block.name);
-    return [{ kind: "tool", id: String(block.id), name, summary: toolSummary(name, block.input), input: block.input, result: null }];
+    return [{ kind: "tool", id: String(block.id), name, summary: toolSummary(name, block.input), input: block.input, result: undefined }];
   }
   return [];
 }

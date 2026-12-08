@@ -112,8 +112,8 @@ function historyWhat(entry: HistoryTimelineEntry, phase: ActivityPart, said: Sai
     case "cancelled":
       return said(["Cancelled"]);
   }
-  const comment = /^comment \S+ (\S+)$/.exec(entry.event);
-  return said([comment === null ? capitalised(entry.event) : `Comment ${comment[1]}`]);
+  const comment = /^comment \S+ (\S+)$/.exec(entry.event) ?? undefined;
+  return said([comment === undefined ? capitalised(entry.event) : `Comment ${comment[1]}`]);
 }
 
 function capitalised(text: string): string {
@@ -121,7 +121,7 @@ function capitalised(text: string): string {
 }
 
 /** How a stalled agent ended. */
-function stalledText(details: HistoryDetails | null | undefined): string {
+function stalledText(details: HistoryDetails | undefined): string {
   const exit = details?.kind === "agent-stalled" ? details.exit : "ended";
   switch (exit) {
     case "failed":

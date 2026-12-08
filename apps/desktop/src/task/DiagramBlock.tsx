@@ -1,6 +1,6 @@
-import { useContext, useEffect, useState } from "react";
-import { messageOf } from "../app/error-message";
-import { DiagramRendererContext } from "../app/mermaid-diagram-renderer";
+import { useEffect, useState } from "react";
+import { messageOf } from "../shared/error-message";
+import { useDiagramRenderer } from "../app/mermaid-diagram-renderer";
 import { DiagramDialog } from "../dialogs/DiagramDialog";
 import { diagramTitle } from "./diagram-title";
 import { cancelLinkClicks } from "./inert-links";
@@ -9,7 +9,7 @@ type Drawing = { state: "drawing" } | { state: "drawn"; svg: string } | { state:
 
 /** A mermaid block: source while drawing, the figure once drawn, the source and reason if it failed. */
 export function DiagramBlock({ source }: { source: string }) {
-  const renderer = useContext(DiagramRendererContext);
+  const renderer = useDiagramRenderer();
   const [drawing, setDrawing] = useState<Drawing>({ state: "drawing" });
   const label = diagramTitle(source) ?? "Diagram";
 

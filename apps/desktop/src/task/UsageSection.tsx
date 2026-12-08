@@ -1,6 +1,6 @@
 import type { AgentSession } from "../api/factory";
 import { lasted } from "../app/time";
-import { phaseLabel } from "../board/task-text";
+import { phaseLabel } from "../board/phase-label";
 import { dollars, phaseUsage, tokenCount, type PhaseUsage } from "./usage";
 
 /** The document "Cost and tokens": what the task's agents used, per phase and in total; nothing without sessions. */

@@ -3,9 +3,9 @@ import { GitHubMark } from "../ui/GitHubMark";
 import { openingOutside } from "./opening-outside";
 
 /** The pull request as a button-look link, without its number; nothing for a task with no pull request. */
-export function PullRequestButton({ url, size }: { url: string | null; size: "row" | "card" }) {
+export function PullRequestButton({ url, size }: { url: string | undefined; size: "row" | "card" }) {
   const app = useApp();
-  if (url === null) {
+  if (url === undefined) {
     return null;
   }
   return (

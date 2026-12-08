@@ -48,12 +48,12 @@ export function sectionOf(task: Task, queued: boolean, now: Date): SectionName |
   return undefined;
 }
 
-export function boardSections(tasks: readonly Task[], project: string, scheduler: SchedulerStatus | null, now: Date): BoardSections {
+export function boardSections(tasks: readonly Task[], project: string, scheduler: SchedulerStatus | undefined, now: Date): BoardSections {
   const queue = scheduler?.queue ?? [];
   const placeOf = (task: Task) => queue.findIndex((entry) => entry.project === project && entry.task === task.slug);
   const sectioned = tasks.map((task) => ({ task, section: sectionOf(task, placeOf(task) >= 0, now) }));
   const inSection = (name: SectionName) => sectioned.filter(({ section }) => section === name).map(({ task }) => task);
-  const latestFirst = (list: readonly Task[]) => [...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const latestFirst = (list: readonly Task[]) => list.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at));
 
   const queued = new Set(inSection("queue").map((task) => task.slug));
   const rows = queue.flatMap((entry, position): QueueRow[] => {
@@ -63,7 +63,7 @@ export function boardSections(tasks: readonly Task[], project: string, scheduler
 
   return {
     needsYou: inSection("needs-you"),
-    running: [...inSection("running")].sort((a, b) => startedAt(a) - startedAt(b)),
+    running: inSection("running").toSorted((a, b) => startedAt(a) - startedAt(b)),
     pullRequests: latestFirst(inSection("pull-requests")),
     queue: rows,
     notStarted: latestFirst(inSection("not-started")),
@@ -75,7 +75,7 @@ export function boardSections(tasks: readonly Task[], project: string, scheduler
 export function waitingElsewhere(
   projects: readonly ProjectBoard[],
   current: string,
-  scheduler: SchedulerStatus | null,
+  scheduler: SchedulerStatus | undefined,
   now: Date,
 ): readonly { name: string; waiting: number }[] {
   return projects

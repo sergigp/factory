@@ -1,5 +1,5 @@
 import type { Task } from "../api/factory";
-import { count } from "../board/task-text";
+import { count } from "../board/count";
 import { OpenWorktree } from "./OpenWorktree";
 
 /** What the task's branch changes against its base, as counts. */
