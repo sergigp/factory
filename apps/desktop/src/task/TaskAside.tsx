@@ -1,8 +1,4 @@
-import { useState } from "react";
-import { Refusal, type Readiness, type RouteKind, type Task, type TaskDetail } from "../api/factory";
-import { useApp } from "../app/app-context";
-import { useFactory } from "../app/factory-context";
-import { copyOfTask } from "../app/moves";
+import type { Readiness, TaskDetail } from "../api/factory";
 import { clock, fullTime, useNow } from "../app/time";
 import { needOf } from "../board/need";
 import type { QueueEntry } from "../board/queue-entry";
@@ -12,10 +8,9 @@ import { PhaseMove } from "../ui/PhaseMove";
 import { TextLink } from "../ui/TextLink";
 import { isFailed, shortText, type ActivityItem } from "./activity";
 import { endEntry, isMerged } from "./closed-card-text";
-import { OpenWorktree } from "./OpenWorktree";
 import { PhasesSection } from "./PhasesSection";
 import { PullRequestCard } from "./PullRequestCard";
-import { RouteSection } from "./RouteSection";
+import { TaskActions } from "./TaskActions";
 import { asideStatus } from "./state-card-text";
 import type { TaskDocument } from "./task-documents";
 import { dollars, phaseUsage } from "./usage";
@@ -89,83 +84,7 @@ export function TaskAside({
           <TextLink onClick={() => onShowDocument("activity")}>All activity ▸</TextLink>
         </section>
       )}
-      <Actions detail={detail} />
+      <TaskActions task={task} />
     </aside>
   );
-}
-
-/** The route, the worktree, a copy, and the one way to end or drop the task. None of the moves
- * for a task in a phase the app does not know: it cannot tell which the factory takes. */
-function Actions({ detail }: { detail: TaskDetail }) {
-  const app = useApp();
-  const factory = useFactory();
-  const { task } = detail;
-  const readOnly = task.archived === true || task.phase === "unknown";
-  const ended = task.phase === "closed" || task.phase === "cancelled";
-  const backlog = task.phase === "backlog";
-
-  const remove = async () => {
-    if (await app.act(() => factory.remove(app.project, task.slug))) {
-      app.go({ name: "board" });
-    }
-  };
-  const copy = async () => {
-    const copied = await copyOfTask(factory, app.project, detail);
-    if (copied.missed) {
-      app.notify("Not every image could be copied.");
-    }
-    app.show({ name: "new-task", copy: { description: copied.description, images: copied.images } });
-  };
-
-  return (
-    <section className="field aside-actions" aria-label="Actions">
-      <h2 className="label">Actions</h2>
-      {!backlog && <Routing task={task} readOnly={readOnly} />}
-      <OpenWorktree task={task} />
-      {task.phase === "cancelled" && (
-        <div className="actions">
-          <button type="button" className="button compact" onClick={() => void copy()}>
-            Copy into a new task
-          </button>
-        </div>
-      )}
-      {!readOnly && (backlog || ended) && (
-        <TextLink tone="danger" onClick={() => void remove()}>
-          {backlog ? "Delete task" : "Remove record"}
-        </TextLink>
-      )}
-      {!readOnly && !backlog && !ended && (
-        <TextLink tone="danger" onClick={() => app.show({ name: "cancel", slug: task.slug })}>
-          Cancel task
-        </TextLink>
-      )}
-    </section>
-  );
-}
-
-/** The route of the task, and the move that switches it. A route the
- * factory keeps human is an answer, said in passing, not an error. */
-function Routing({ task, readOnly }: { task: Task; readOnly: boolean }) {
-  const app = useApp();
-  const factory = useFactory();
-  const [busy, setBusy] = useState(false);
-
-  const setRoute = async (kind: RouteKind) => {
-    setBusy(true);
-    try {
-      await factory.setRoute(app.project, task.slug, kind);
-    } catch (error) {
-      if (error instanceof Refusal && error.code === "human-route-required") {
-        app.notify(error.message);
-      } else {
-        await app.act(() => {
-          throw error;
-        });
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return <RouteSection task={task} onSetRoute={(kind) => void setRoute(kind)} busy={busy} readOnly={readOnly} />;
 }

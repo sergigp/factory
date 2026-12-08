@@ -14,7 +14,9 @@ export function ChangesDocument({ task }: { task: Task }) {
       <p>
         {count(files, "file")} changed, +{insertions} −{deletions}
       </p>
-      <OpenWorktree task={task} />
+      <div className="actions">
+        <OpenWorktree task={task} />
+      </div>
     </>
   );
 }

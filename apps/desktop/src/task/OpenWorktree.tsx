@@ -3,18 +3,16 @@ import { useApp } from "../app/app-context";
 import { openInEditor } from "../app/open-outside";
 import { messageOf } from "../shared/error-message";
 
-/** "Open worktree in VS Code"; nothing for a task without a worktree. */
-export function OpenWorktree({ task }: { task: Task }) {
+/** The button that opens the worktree in VS Code; nothing for a task without one. */
+export function OpenWorktree({ task, label = "Open worktree in VS Code", className = "button compact" }: { task: Task; label?: string; className?: string }) {
   const app = useApp();
   const { worktree } = task;
   if (!worktree) {
     return null;
   }
   return (
-    <div className="actions">
-      <button type="button" className="button compact" onClick={() => void openInEditor(worktree).catch((error) => app.notify(messageOf(error)))}>
-        Open worktree in VS Code
-      </button>
-    </div>
+    <button type="button" className={className} onClick={() => void openInEditor(worktree).catch((error) => app.notify(messageOf(error)))}>
+      {label}
+    </button>
   );
 }

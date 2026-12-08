@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type HistoryEntry, type Phase, type TaskDetail } from "../api/factory";
 import type { FakeTask } from "../api/fake-task";
@@ -191,16 +191,23 @@ it("should date an activity entry from another day", async () => {
   expect(within(activitySection()).getAllByRole("listitem")[0]?.firstElementChild?.textContent).toEqual("3 Dec 14:50");
 });
 
-it("should offer cancel and the worktree on a task at work", async () => {
+it("should offer open in vs code and cancel on a task at work", async () => {
   onABoardWith(aTaskStoppedByLint());
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
-  const actions = screen.getByRole("region", { name: "Actions" });
-  const offered = ["Open worktree in VS Code", "Cancel task", "Remove record"].map((name) => within(actions).queryByRole("button", { name }) !== null);
+  const offered = actionNames();
 
-  await user.click(within(actions).getByRole("button", { name: "Cancel task" }));
+  await user.click(within(actions()).getByRole("button", { name: "Cancel task" }));
 
-  expect([offered, screen.getByRole("dialog", { name: "Cancel this task?" }) !== null]).toEqual([[true, true, false], true]);
+  expect([offered, screen.getByRole("dialog", { name: "Cancel this task?" }) !== null]).toEqual([["Open in VS Code", "Cancel task"], true]);
+});
+
+it("should offer cancel alone on a task without a worktree", async () => {
+  onABoardWith(aFakeTask({ slug: "queued-plan", phase: "planning" }));
+
+  renderAside(await theFake().task("todo-cli", "queued-plan"));
+
+  expect(actionNames()).toEqual(["Cancel task"]);
 });
 
 it("should offer only delete on a backlog task", async () => {
@@ -228,54 +235,50 @@ it("should fail to delete if the factory refuses, and stay on the task", async (
   expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
 });
 
-it("should still offer remove record on a task closed today", async () => {
-  onABoardWith(
-    aFakeTask(
-      { slug: "pin-todos", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", updated_at: ago(20) },
-      { history: [entry(ago(20), "closed", "review", "closed")], pull_request_merged: true },
-    ),
-  );
-  const detail = await theFake().task("todo-cli", "pin-todos");
+it("should offer no actions on a closed or cancelled task", async () => {
+  onABoardWith(aMergedTask(), aCancelledTask());
+  const shown = [];
+  for (const slug of ["pin-todos", "drop-colours"]) {
+    const rendered = renderAside(await theFake().task("todo-cli", slug));
+    shown.push(screen.queryByRole("region", { name: "Actions" }));
+    rendered.unmount();
+  }
 
-  renderInApp(<TaskAside detail={detail} readiness={READY} activity={[]} onShowDocument={() => {}} />);
-
-  expect(within(aside()).getByRole("button", { name: "Remove record" })).toBeInTheDocument();
+  expect(shown).toEqual([null, null]);
 });
 
 it("should show an archived task without any move", async () => {
-  onABoardWith(aFakeTask({ slug: "add-done-command", phase: "closed", updated_at: days(3) }, { history: [entry(days(3), "closed", "review", "closed")] }));
-  const detail = await theFake().task("todo-cli", "add-done-command");
-  const human = { kind: "human" as const, reasons: ["touches migrations"], set_by_person: false };
-  const archived = { ...detail, task: { ...detail.task, archived: true, route: human, pull_request_url: "https://github.com/sample/todo-cli/pull/9" } };
+  onABoardWith(aMergedTask());
+  const detail = await theFake().task("todo-cli", "pin-todos");
 
-  renderInApp(<TaskAside detail={archived} readiness={READY} activity={[]} onShowDocument={() => {}} />);
+  renderAside({ ...detail, task: { ...detail.task, archived: true } });
 
-  expect(within(screen.getByRole("region", { name: "Actions" })).queryAllByRole("button")).toEqual([]);
-  expect(within(route()).getByText("Needs a person")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Actions" })).toBeNull();
 });
 
 it("should show a task in a phase and on a route the app does not know without any move", async () => {
-  onABoardWith(aFakeTask({ slug: "triaged", phase: "unknown", worktree: undefined, route: { kind: "unknown", reasons: ["a newer server's"], set_by_person: false } }));
+  onABoardWith(aFakeTask({ slug: "triaged", description: "Triage.", phase: "unknown", worktree: undefined, route: { kind: "unknown", reasons: ["a newer server's"], set_by_person: false } }, { history: [entry(days(1), "created", "backlog", "backlog")] }));
+  const user = await renderApp();
+  await openTask(user, "Triage.");
 
-  renderAside(await theFake().task("todo-cli", "triaged"));
+  await openRoute(user);
 
   expect([
     within(aside()).getByText("Unknown", { selector: ".badge" }) !== null,
     routeLines(),
-    within(screen.getByRole("region", { name: "Actions" })).queryAllByRole("button"),
-  ]).toEqual([true, ["Route", "Unknown route", "a newer server's"], []]);
+    screen.queryByRole("region", { name: "Actions" }),
+  ]).toEqual([true, ["Route", "Unknown route", "a newer server's"], null]);
 });
 
 it("should show the route with its reasons and complexity", async () => {
-  onABoardWith(aTaskInReview(), aFakeTask({ slug: "export-list-as-json", phase: "building", worktree: "~/.factory/worktrees/export-list-as-json" }));
+  onABoardWith(aTaskInReview());
   theFake().setTask("todo-cli", SORT, { route: { kind: "human", reasons: [MIGRATIONS], set_by_person: false }, complexity: "medium" });
-  const routed = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onShowDocument={() => {}} />);
-  const lines = routeLines();
-  routed.unmount();
+  const user = await renderApp();
+  await openTask(user, SORT_DESCRIPTION);
 
-  renderInApp(<TaskAside detail={await theFake().task("todo-cli", "export-list-as-json")} readiness={READY} activity={[]} onShowDocument={() => {}} />);
+  await openRoute(user);
 
-  expect([lines, screen.queryByRole("region", { name: "Route" })]).toEqual([["Route", "Needs a person", MIGRATIONS, "Complexity: medium", "Can merge alone"], null]);
+  expect([routeLines(), within(aside()).queryByText("Needs a person")]).toEqual([["Route", "Needs a person", MIGRATIONS, "Complexity: medium", "Can merge alone"], null]);
 });
 
 it("should force a person on an auto route", async () => {
@@ -283,6 +286,7 @@ it("should force a person on an auto route", async () => {
   theFake().setTask("todo-cli", SORT, { route: { kind: "auto", reasons: [], set_by_person: false } });
   const user = await renderApp();
   await openTask(user, SORT_DESCRIPTION);
+  await openRoute(user);
 
   await user.click(within(route()).getByRole("button", { name: "Needs a person" }));
 
@@ -295,12 +299,14 @@ it("should show a refused auto route as a notice", async () => {
   const refusal = `the route stays human: ${MIGRATIONS}`;
   theFake().setTask("todo-cli", SORT, { route: { kind: "human", reasons: [MIGRATIONS], set_by_person: false } });
   theFake().refuse("setRoute", new Refusal(refusal, "human-route-required"));
-  const { asked } = renderInApp(<TaskAside detail={await theFake().task("todo-cli", SORT)} readiness={READY} activity={[]} onShowDocument={() => {}} />);
+  const user = await renderApp();
+  await openTask(user, SORT_DESCRIPTION);
+  await openRoute(user);
 
-  await userEvent.click(within(route()).getByRole("button", { name: "Can merge alone" }));
+  await user.click(within(route()).getByRole("button", { name: "Can merge alone" }));
 
-  await waitFor(() => expect(asked.notices).toEqual([refusal]));
-  expect([asked.refusals, within(route()).getByRole("button", { name: "Can merge alone" })]).toEqual([[], expect.anything()]);
+  expect(await screen.findByText(refusal)).toHaveRole("status");
+  expect([screen.queryByRole("alert"), within(route()).getByRole("button", { name: "Can merge alone" })]).toEqual([null, expect.anything()]);
 });
 
 it("should open the worktree in VS Code", async () => {
@@ -309,7 +315,7 @@ it("should open the worktree in VS Code", async () => {
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
 
-  await user.click(screen.getByRole("button", { name: "Open worktree in VS Code" }));
+  await user.click(screen.getByRole("button", { name: "Open in VS Code" }));
 
   await waitFor(() => expect(window.opened).toEqual(["vscode://file/~/.factory/worktrees/shell-completions"]));
 });
@@ -321,7 +327,7 @@ it("should open the worktree over SSH if the server's host is set", async () => 
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
 
-  await user.click(screen.getByRole("button", { name: "Open worktree in VS Code" }));
+  await user.click(screen.getByRole("button", { name: "Open in VS Code" }));
 
   await waitFor(() => expect(window.opened).toEqual(["vscode://vscode-remote/ssh-remote+lab/~/.factory/worktrees/shell-completions"]));
 });
@@ -332,91 +338,9 @@ it("should say if the system fails to open the worktree", async () => {
   const user = await renderApp();
   await openTask(user, COMPLETIONS);
 
-  await user.click(screen.getByRole("button", { name: "Open worktree in VS Code" }));
+  await user.click(screen.getByRole("button", { name: "Open in VS Code" }));
 
   expect(await screen.findByText("no application handles vscode: links")).toHaveRole("status");
-});
-
-it("should copy a cancelled task into a new task with its images", async () => {
-  onABoardWith(aBacklogTask());
-  await theFake().attach("todo-cli", "archive-done-todos", image("sketch.png"));
-  await theFake().cancel("todo-cli", "archive-done-todos", false);
-  const user = await renderApp();
-  await openTask(user, ARCHIVE);
-
-  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
-
-  const dialog = await screen.findByRole("dialog", { name: "New task" });
-  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n\n![sketch](sketch.png)`);
-  expect(within(dialog).getByRole("button", { name: "Remove sketch.png" })).toBeInTheDocument();
-  await user.click(within(dialog).getByRole("button", { name: "Add to backlog" }));
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
-  const copy = await theFake().task("todo-cli", "move-finished-todos-out-main-list");
-  expect([copy.task.description, copy.attachments.map((attachment) => [attachment.name, attachment.media_type])]).toEqual([`${ARCHIVE}\n\n![sketch](01-sketch.png)`, [["01-sketch.png", "image/png"]]]);
-});
-
-it("should copy a cancelled task under the next free name if its words name a task that exists", async () => {
-  onABoardWith(aBacklogTask());
-  await theFake().add("todo-cli", "Keep the archive small.", "move-finished-todos-out-main-list");
-  await theFake().cancel("todo-cli", "archive-done-todos", false);
-  const user = await renderApp();
-  await openTask(user, ARCHIVE);
-
-  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
-  const dialog = await screen.findByRole("dialog", { name: "New task" });
-  await user.click(within(dialog).getByRole("button", { name: "Add to backlog" }));
-
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
-  expect((await theFake().task("todo-cli", "move-finished-todos-out-main-list-2")).task.description).toEqual(ARCHIVE);
-});
-
-it("should copy a cancelled task without appending references it already has", async () => {
-  onABoardWith(aBacklogTask());
-  await theFake().edit("todo-cli", "archive-done-todos", `${ARCHIVE}\n![the sketch](01-sketch.png)`);
-  theFake().setTitle("todo-cli", "archive-done-todos", ARCHIVE);
-  await theFake().attach("todo-cli", "archive-done-todos", image("sketch.png"));
-  await theFake().cancel("todo-cli", "archive-done-todos", false);
-  const user = await renderApp();
-  await openTask(user, ARCHIVE);
-
-  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
-
-  const dialog = await screen.findByRole("dialog", { name: "New task" });
-  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n![the sketch](sketch.png)`);
-  expect(within(dialog).getByRole("button", { name: "Remove sketch.png" })).toBeInTheDocument();
-});
-
-it("should copy two images of the same name under names of their own", async () => {
-  onABoardWith(aBacklogTask());
-  await theFake().attach("todo-cli", "archive-done-todos", image("image.png"));
-  await theFake().attach("todo-cli", "archive-done-todos", image("image.png"));
-  await theFake().cancel("todo-cli", "archive-done-todos", false);
-  const user = await renderApp();
-  await openTask(user, ARCHIVE);
-
-  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
-
-  const dialog = await screen.findByRole("dialog", { name: "New task" });
-  expect(within(dialog).getByRole("textbox", { name: "What do you want?" })).toHaveValue(`${ARCHIVE}\n\n![image](image.png)\n![image-2](image-2.png)`);
-  expect(within(dialog).getByRole("button", { name: "Remove image.png" })).toBeInTheDocument();
-  expect(within(dialog).getByRole("button", { name: "Remove image-2.png" })).toBeInTheDocument();
-});
-
-it("should copy a cancelled task without the images it cannot read", async () => {
-  onABoardWith(aBacklogTask());
-  await theFake().attach("todo-cli", "archive-done-todos", image("one.png"));
-  const two = await theFake().attach("todo-cli", "archive-done-todos", image("two.png"));
-  await theFake().cancel("todo-cli", "archive-done-todos", false);
-  theFake().setDetail("todo-cli", "archive-done-todos", { images: { [two.name]: image("two.png") } });
-  const user = await renderApp();
-  await openTask(user, ARCHIVE);
-
-  await user.click(within(aside()).getByRole("button", { name: "Copy into a new task" }));
-
-  const dialog = await screen.findByRole("dialog", { name: "New task" });
-  expect(within(dialog).getByText("Not every image could be copied.")).toBeInTheDocument();
-  expect(within(dialog).queryByRole("button", { name: "Remove one.png" })).toBeNull();
-  expect(within(dialog).getByRole("button", { name: "Remove two.png" })).toBeInTheDocument();
 });
 
 function onABoardWith(...tasks: FakeTask[]): void {
@@ -549,16 +473,26 @@ function renderAside(detail: TaskDetail, onShowDocument: (document: TaskDocument
   return renderInApp(<TaskAside detail={detail} readiness={READY} activity={activityItems(detail)} onShowDocument={onShowDocument} />);
 }
 
-function image(name: string): File {
-  return new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+function actions(): HTMLElement {
+  return screen.getByRole("region", { name: "Actions" });
 }
 
-/** The side's "Route" section. */
+function actionNames(): string[] {
+  return within(actions())
+    .getAllByRole("button")
+    .map((button) => button.textContent ?? "");
+}
+
+async function openRoute(user: UserEvent): Promise<void> {
+  await user.click(within(screen.getByRole("navigation", { name: "Documents" })).getByRole("button", { name: /^Route/ }));
+}
+
+/** The Route document's section. */
 function route(): HTMLElement {
   return screen.getByRole("region", { name: "Route" });
 }
 
-/** What the side's "Route" section says, line by line. */
+/** What the Route document says, line by line. */
 function routeLines(): string[] {
   return Array.from(route().children).map((line) => line.textContent ?? "");
 }
