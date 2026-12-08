@@ -69,6 +69,7 @@
   --backdrop: rgba(26, 26, 29, 0.45);
 
   /* Radii and spacing */
+  --radius-xs: 2px;
   --radius-s: 4px;
   --radius-m: 8px;
   --radius-l: 12px;

@@ -3,12 +3,25 @@ import type { ReactNode } from "react";
 export interface TableColumn {
   readonly name: string;
   readonly align?: "start" | "end";
+  /** Fixed width, a CSS length; the column without one takes the rest. */
+  readonly width?: string;
+  /** The header's tooltip. */
+  readonly hint?: string;
+}
+
+export interface TableRow {
+  readonly key: string;
+  readonly cells: readonly ReactNode[];
+  /** Opens what the row stands for: the row is focusable, a click or Enter on it calls this. */
+  readonly onOpen?: () => void;
+  /** Muted title, for a row that ended without its outcome. */
+  readonly muted?: boolean;
 }
 
 export interface TableGroup {
   readonly key: string;
   readonly heading?: ReactNode;
-  readonly rows: readonly { key: string; cells: readonly ReactNode[] }[];
+  readonly rows: readonly TableRow[];
 }
 
 /** A card table: column headers, then each group as a row group under its heading row (none when `heading` is absent). */

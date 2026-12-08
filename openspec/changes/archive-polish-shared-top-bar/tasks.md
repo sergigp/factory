@@ -1,6 +1,6 @@
 ## Walking skeleton
 
-- [ ] Create every type and signature of design.md's `## Types & Signatures` in the files it names, with trivial bodies: `TopBar` taking `screen` and `BoardTabs` taking `current` (Board passes `"board"`; the current tab still the Board for now); `TableColumn.width`/`hint` and `TableRow.onOpen`/`muted` accepted but not yet drawn; `SectionHeader.hint` as `ReactNode`; `ArchiveScreen` taking `project` (App passes it) and still rendering its old header; `--radius-xs: 2px` in `:root`. Keep `TopBarLinks` until the top bar task replaces it. Done when `scripts/run-tests.sh --web` passes with the existing tests unchanged.
+- [x] Create every type and signature of design.md's `## Types & Signatures` in the files it names, with trivial bodies: `TopBar` taking `screen` and `BoardTabs` taking `current` (Board passes `"board"`; the current tab still the Board for now); `TableColumn.width`/`hint` and `TableRow.onOpen`/`muted` accepted but not yet drawn; `SectionHeader.hint` as `ReactNode`; `ArchiveScreen` taking `project` (App passes it) and still rendering its old header; `--radius-xs: 2px` in `:root`. Keep `TopBarLinks` until the top bar task replaces it. Done when `scripts/run-tests.sh --web` passes with the existing tests unchanged.
 
 ## Behaviour
 

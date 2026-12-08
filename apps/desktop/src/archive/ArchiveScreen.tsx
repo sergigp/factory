@@ -38,7 +38,7 @@ const COLUMNS: readonly TableColumn[] = [
 ];
 
 /** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
-export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; onProject: (name: string) => void }) {
+export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; project: ProjectBoard; onProject: (name: string) => void }) {
   const app = useApp();
   const now = useNow();
   const scheduler = useScheduler();

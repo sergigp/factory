@@ -1,7 +1,7 @@
 import { useApp } from "../app/app-context";
 
 /** The "Board" and "Archive" tabs, the board current, with how many tasks need you. */
-export function BoardTabs({ needYou }: { needYou: number }) {
+export function BoardTabs({ needYou }: { needYou: number; current: "board" | "archive" }) {
   const app = useApp();
   return (
     <nav className="screen-tabs" aria-label="Screens">

@@ -31,7 +31,7 @@ export function Board({ projects, project, onProject }: Props) {
 
   return (
     <div className="screen">
-      <TopBar projects={projects} project={project} needYou={sections.needsYou.length} scheduler={status} onProject={onProject} />
+      <TopBar projects={projects} project={project} needYou={sections.needsYou.length} scheduler={status} screen="board" onProject={onProject} />
       {project.error && <p className="notice danger">Could not read this project: {project.error}</p>}
       <ProjectNotReady readiness={project.readiness} />
       {tasks.length === 0 ? (
