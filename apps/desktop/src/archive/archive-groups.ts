@@ -10,16 +10,18 @@ export interface ArchiveGroup {
 }
 
 /** The local day is a calendar one: a week is not always 7 × 24 hours long, so days are counted on dates. */
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
 
-/** "This week" (since Monday), "Last week", then "<Month>" this year and "<Month> <year>" before, by local `closed_at`, newest first, empty ones left out. */
+/** "Yesterday", "This week" (since Monday), "Last week", then "<Month>" this year and "<Month> <year>" before, by local `closed_at`, newest first, empty ones left out. */
 export function archiveGroups(tasks: readonly ArchivedTask[], now: Date): readonly ArchiveGroup[] {
+  const yesterday = localDay(now) - DAY_MS;
   const thisWeek = mondayOf(now);
   const lastWeek = thisWeek - WEEK_MS;
   const groups = [...tasks]
     .sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at))
     .reduce((byHeading, task) => {
-      const heading = headingOf(new Date(task.closed_at), now, thisWeek, lastWeek);
+      const heading = headingOf(new Date(task.closed_at), now, yesterday, thisWeek, lastWeek);
       return byHeading.set(heading, [...(byHeading.get(heading) ?? []), task]);
     }, new Map<string, ArchivedTask[]>());
   return [...groups].map(([heading, grouped]) => ({ heading, tasks: grouped, costUsd: summedCost(grouped) }));
@@ -50,7 +52,7 @@ export function archivedHeading(task: ArchivedTask): string {
   return task.number === undefined ? heading : `#${task.number} ${heading}`;
 }
 
-/** The local day a task was closed: "Thu 4 Dec" this week and last, "18 Nov" before, "4 Nov 2025" another year. */
+/** The local day a task was closed: "Thu 4 Dec" this week and last (yesterday is in one of them), "18 Nov" before, "4 Nov 2025" another year. */
 export function closedDate(closedAt: string, now: Date): string {
   const closed = new Date(closedAt);
   const day = closed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
@@ -76,8 +78,11 @@ function summedCost(tasks: readonly ArchivedTask[]): number {
   return tasks.reduce((cents, task) => cents + Math.round(task.cost_usd * 100), 0) / 100;
 }
 
-function headingOf(closed: Date, now: Date, thisWeek: number, lastWeek: number): string {
+function headingOf(closed: Date, now: Date, yesterday: number, thisWeek: number, lastWeek: number): string {
   const day = localDay(closed);
+  if (day === yesterday) {
+    return "Yesterday";
+  }
   if (day >= thisWeek) {
     return "This week";
   }

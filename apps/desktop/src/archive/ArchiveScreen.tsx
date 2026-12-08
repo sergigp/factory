@@ -5,12 +5,14 @@ import { useNow } from "../app/time";
 import { useArchive } from "../app/use-archive";
 import { useScheduler } from "../app/use-scheduler";
 import { PullRequestButton } from "../board/PullRequestButton";
-import { TopBarLinks } from "../board/TopBarLinks";
+import { TopBar } from "../board/TopBar";
+import { boardSections } from "../board/board-sections";
 import { dollars } from "../task/usage";
 import { FilterChips } from "../ui/FilterChips";
 import { GroupedTable, type TableColumn } from "../ui/GroupedTable";
 import { OutcomeBadge } from "../ui/OutcomeBadge";
 import { SearchField } from "../ui/SearchField";
+import { SectionHeader } from "../ui/SectionHeader";
 import { TextLink } from "../ui/TextLink";
 import { ArchiveAside } from "./ArchiveAside";
 import { archiveGroups, archivedHeading, closedDate, groupHeading } from "./archive-groups";
@@ -30,18 +32,22 @@ const SORTS: readonly { name: string; sort: ArchiveSort }[] = [
 
 const COLUMNS: readonly TableColumn[] = [
   { name: "Task" },
-  { name: "Outcome" },
-  { name: "PR" },
-  { name: "Took" },
-  { name: "Cost", align: "end" },
-  { name: "Closed", align: "end" },
+  { name: "Outcome", width: "120px" },
+  { name: "PR", width: "96px" },
+  { name: "Agent time", width: "112px", hint: "Time agents spent on the task" },
+  { name: "Cost", width: "88px", align: "end" },
+  { name: "Closed", width: "112px", align: "end" },
+  // The "›" of the row under the pointer.
+  { name: "", width: "32px" },
 ];
 
 /** The project's archived tasks: search, chips, sort, groups, "Load older tasks" and the "How it works" note. */
-export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[]; onProject: (name: string) => void }) {
+export function ArchiveScreen({ projects, project, onProject }: { projects: ProjectBoard[]; project: ProjectBoard; onProject: (name: string) => void }) {
   const app = useApp();
   const now = useNow();
   const scheduler = useScheduler();
+  const status = scheduler.status === "loaded" ? scheduler.value : undefined;
+  const needYou = boardSections(project.tasks, project.name, status, now).needsYou.length;
   const [search, setSearch] = useState("");
   const [outcome, setOutcome] = useState<ArchiveOutcome | undefined>(undefined);
   const [sort, setSort] = useState<ArchiveSort>("newest");
@@ -55,34 +61,32 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
 
   const row = (task: ArchivedTask) => ({
     key: task.slug,
+    muted: task.outcome === "cancelled",
+    onOpen: () => app.go({ name: "task", slug: task.slug, from: "archive" }),
     cells: [
-      <button type="button" className="card-title" title={task.description} onClick={() => app.go({ name: "task", slug: task.slug, from: "archive" })}>
-        {archivedHeading(task)}
-      </button>,
+      <span title={task.description}>{archivedHeading(task)}</span>,
       <OutcomeBadge outcome={task.outcome} />,
       task.pull_request_url === undefined ? "—" : <PullRequestButton url={task.pull_request_url} size="row" />,
       tookText(task.agent_seconds),
       dollars(task.cost_usd),
       closedDate(task.closed_at, now),
+      "",
     ],
   });
 
   return (
     <div className="screen">
-      <header className="topbar">
-        <button type="button" className="button" onClick={() => app.go({ name: "board" })}>
-          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <path d="M6.5 2l-3 3 3 3" />
-          </svg>
-          Board
-        </button>
-        <h1 className="title">Archive</h1>
-        <span className="muted">tasks closed or cancelled before today</span>
-        <span className="grow" />
-        <TopBarLinks projects={projects} current={app.project} scheduler={scheduler.status === "loaded" ? scheduler.value : undefined} onProject={onProject} />
-      </header>
+      <TopBar projects={projects} project={project} needYou={needYou} scheduler={status} screen="archive" onProject={onProject} />
       <div className="archive">
         <main className="archive-main">
+          <SectionHeader
+            title="Archive"
+            hint={
+              <>
+                tasks closed or cancelled before today · today&apos;s are on the <TextLink onClick={() => app.go({ name: "board" })}>board</TextLink>
+              </>
+            }
+          />
           <div className="archive-controls">
             <SearchField label="Search the archive" placeholder="Search titles and requests" value={search} onChange={setSearch} />
             <FilterChips

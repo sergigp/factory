@@ -17,11 +17,11 @@ const PHASES: readonly Pick<CostShare, "phase" | "label">[] = [
   { phase: "review", label: "Review" },
 ];
 
-/** Pipeline order, phases with no cost left out; [] when nothing was spent. */
+/** Pipeline order, phases whose share rounds to 0% left out; [] when nothing was spent. */
 export function costShares(byPhase: CostByPhase): readonly CostShare[] {
   const total = PHASES.reduce((sum, { phase }) => sum + byPhase[phase], 0);
-  return PHASES.filter(({ phase }) => byPhase[phase] > 0).map(({ phase, label }) => {
-    const fraction = byPhase[phase] / total;
+  return PHASES.map(({ phase, label }) => {
+    const fraction = total === 0 ? 0 : byPhase[phase] / total;
     return { phase, label, fraction, percent: Math.round(fraction * 100) };
-  });
+  }).filter(({ percent }) => percent > 0);
 }

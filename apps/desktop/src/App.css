@@ -69,6 +69,7 @@
   --backdrop: rgba(26, 26, 29, 0.45);
 
   /* Radii and spacing */
+  --radius-xs: 2px;
   --radius-s: 4px;
   --radius-m: 8px;
   --radius-l: 12px;
@@ -2537,6 +2538,9 @@ textarea.input {
 
 .grouped-table table {
   width: 100%;
+  /* Narrower than this, the table scrolls instead of squeezing the title away. */
+  min-width: 800px;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 
@@ -2549,12 +2553,37 @@ textarea.input {
 }
 
 .grouped-table td:first-child {
-  width: 100%;
+  font-weight: var(--weight-medium);
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.grouped-table td:first-child .card-title {
-  font-weight: var(--weight-medium);
+/* The narrow column of the "›". */
+.grouped-table thead th:last-child,
+.grouped-table td:last-child {
+  padding-right: var(--space-3);
+  padding-left: 0;
+}
+
+.grouped-table tr.openable {
+  cursor: pointer;
+}
+
+.grouped-table tr.openable:hover {
+  background: var(--ground);
+}
+
+.grouped-table tr.openable:focus-visible {
+  outline-offset: -2px;
+}
+
+.grouped-table tr.openable:hover td:last-child::after {
+  content: "›";
+  color: var(--text-muted);
+}
+
+.grouped-table tr.muted-row td:first-child {
+  color: var(--text-muted);
 }
 
 .grouped-table thead th {
@@ -2652,7 +2681,7 @@ textarea.input {
 .cost-bar-swatch {
   width: var(--space-2);
   height: var(--space-2);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
 }
 
 /* Archive: layout only */
@@ -2672,6 +2701,10 @@ textarea.input {
   min-width: 0;
   padding: var(--space-6) var(--space-6);
   overflow-y: auto;
+}
+
+.archive-main > .section-header {
+  margin-bottom: 0;
 }
 
 .archive-main > .actions {

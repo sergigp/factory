@@ -5,16 +5,32 @@ import { archiveGroups, archivedHeading, closedDate, outcomeText } from "./archi
 /** Wednesday 9 December 2026, noon. */
 const NOW = new Date(2026, 11, 9, 12, 0);
 
-it("should group by this week, last week and month", () => {
-  const tasks = [closedOn("a", 2026, 12, 8), closedOn("b", 2026, 12, 2), closedOn("c", 2026, 10, 20), closedOn("d", 2026, 10, 3)];
+it("should group by yesterday, this week, last week and month", () => {
+  const tasks = [closedOn("a", 2026, 12, 8), closedOn("b", 2026, 12, 7), closedOn("c", 2026, 12, 2), closedOn("d", 2026, 10, 20), closedOn("e", 2026, 10, 3)];
 
   const groups = archiveGroups(tasks, NOW);
 
   expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
-    ["This week", ["a"]],
-    ["Last week", ["b"]],
-    ["October", ["c", "d"]],
+    ["Yesterday", ["a"]],
+    ["This week", ["b"]],
+    ["Last week", ["c"]],
+    ["October", ["d", "e"]],
   ]);
+});
+
+it("should put yesterday in its own group on a monday", () => {
+  const groups = archiveGroups([closedOn("sunday", 2026, 12, 6), closedOn("friday", 2026, 12, 4)], new Date(2026, 11, 7, 12, 0));
+
+  expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([
+    ["Yesterday", ["sunday"]],
+    ["Last week", ["friday"]],
+  ]);
+});
+
+it("should leave out this week if only yesterday is in it", () => {
+  const groups = archiveGroups([closedOn("monday", 2026, 12, 7)], new Date(2026, 11, 8, 12, 0));
+
+  expect(groups.map((group) => [group.heading, group.tasks.map((task) => task.slug)])).toEqual([["Yesterday", ["monday"]]]);
 });
 
 it("should start the week on monday", () => {
@@ -69,6 +85,10 @@ it("should date a row of this week or last with its weekday", () => {
   const rows = [closedOn("a", 2026, 12, 8), closedOn("b", 2026, 11, 30), closedOn("c", 2026, 11, 29)];
 
   expect(rows.map((task) => closedDate(task.closed_at, NOW))).toEqual(["Tue 8 Dec", "Mon 30 Nov", "29 Nov"]);
+});
+
+it("should date a row of yesterday with its weekday", () => {
+  expect(closedDate(closedOn("a", 2026, 12, 6).closed_at, new Date(2026, 11, 7, 12, 0))).toEqual("Sun 6 Dec");
 });
 
 it("should date a task with its year only when it is not this year's", () => {
