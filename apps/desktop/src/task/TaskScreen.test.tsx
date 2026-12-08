@@ -7,6 +7,8 @@ import type { FakeTask } from "../api/fake-task";
 import { anArchivedFakeTask } from "../test-support/archived-fake-task-builder";
 import { READY, TEST_NOW, WITHOUT_PLAYBOOKS, boardProject, boardTask, startNewFake, theFake } from "../test-support/fake-board";
 import { fakeClock } from "../test-support/fake-clock";
+import { fakeDesktopWindow } from "../test-support/fake-shell";
+import { aPaidSession } from "../test-support/archived-fake-task-builder";
 import { aFakeProject } from "../test-support/fake-project-builder";
 import { aFakeTask } from "../test-support/fake-task-builder";
 import { openTask, renderApp } from "../test-support/render-app";
@@ -469,25 +471,79 @@ it("should check a task in review now", async () => {
   await waitFor(() => expect(theFake().calls()).toEqual([{ verb: "run", args: ["todo-cli", "sort-by-created-date"] }]));
 });
 
-it("should say where a closed task stands", async () => {
-  onABoardWith(
+it("should show a merged task's outcome and figures", async () => {
+  onTheDay(7, aMergedTask());
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  const card = outcome();
+  expect([
+    ["✓ Merged", "7 Dec 16:30 · squashed into main · worktree and branch removed", "1 h 16 m", "$11.45", "9 findings", "all decided"].map((text) => within(card).queryByText(text) !== null),
+    within(card).queryByRole("link", { name: /^Open PR/ }) !== null,
+    screen.getByRole("main").textContent?.match(/Closed/g)?.length ?? 0,
+  ]).toEqual([[true, true, true, true, true, true], true, 0]);
+});
+
+it("should show a cancelled task's outcome", async () => {
+  onTheDay(
+    6,
     aFakeTask(
-      { slug: "pin-todos", description: PINS, phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", updated_at: ago(20) },
-      { history: [entry(ago(20), "closed", "review", "closed")], pull_request_merged: true },
+      { slug: "pin-todos", description: PINS, phase: "cancelled", branch: "pin-todos", updated_at: at(6, 10) },
+      { history: [entry(at(6, 9), "created", "backlog", "backlog"), entry(at(6, 10), "cancelled", "building", "cancelled")] },
     ),
   );
   const user = await renderApp();
 
   await openTask(user, PINS);
 
-  expect(standing().querySelector("p")?.textContent).toMatch(/^Closed/);
+  const card = outcome();
+  expect([within(card).queryByText("✕ Cancelled") !== null, within(card).queryByText("by you · 6 Dec · branch kept") !== null, within(card).queryByRole("link")]).toEqual([true, true, null]);
+});
+
+it("should open the pull request from the closed card", async () => {
+  onTheDay(7, aMergedTask());
+  const window = fakeDesktopWindow();
+  const user = await renderApp();
+  await openTask(user, PINS);
+
+  await user.click(within(outcome()).getByRole("link", { name: /^Open PR/ }));
+
+  await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/pull/31"]));
+});
+
+it("should read a merged task's tasks from the archive", async () => {
+  onTheDay(7, aMergedTask());
+  const window = fakeDesktopWindow();
+  const user = await renderApp();
+  await openTask(user, PINS);
+
+  await select(user, "Tasks 2 of 2");
+
+  const shown = shownDocument("Tasks");
+  expect([
+    within(shown).queryByText("Read from openspec/changes/archive/2026-12-07-pin-todos/ on main.") !== null,
+    within(shown).queryByText("tasks.md · 2 of 2 done") !== null,
+  ]).toEqual([true, true]);
+  await user.click(within(shown).getByRole("link", { name: "Open on GitHub" }));
+  await waitFor(() => expect(window.opened).toEqual(["https://github.com/sample/todo-cli/blob/main/openspec/changes/archive/2026-12-07-pin-todos/tasks.md"]));
+});
+
+it("should list the plan as not found if a merged task has none", async () => {
+  onTheDay(7, aMergedTask({ plan_files: [], plan_source: undefined }));
+  const user = await renderApp();
+
+  await openTask(user, PINS);
+
+  const rows = ["Proposal", "Design", "Specs", "Tasks"].map((label) => within(documents()).getByRole("button", { name: new RegExp(`^${label}`) }));
+  expect(rows.map((row) => [row.textContent, row.hasAttribute("disabled")])).toEqual(["Proposal", "Design", "Specs", "Tasks"].map((label) => [`${label} not found`, true]));
 });
 
 it("should offer no move on an archived task", async () => {
   onABoardWith(anArchivedTask());
   renderInApp(<TaskScreen slug="add-done-command" projects={[]} project={emptyProject()} onProject={() => {}} />);
 
-  const card = await screen.findByRole("region", { name: "Where it stands" });
+  const card = await screen.findByRole("region", { name: "Outcome" });
 
   expect(within(card).queryAllByRole("button")).toEqual([]);
 });
@@ -966,6 +1022,36 @@ function newestLog(sessions: readonly AgentSession[]): string {
 
 function image(name: string): File {
   return new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+}
+
+function outcome(): HTMLElement {
+  return screen.getByRole("region", { name: "Outcome" });
+}
+
+/** A day of December 2026 at `hours`, local time. */
+function at(day: number, hours: number, minutes = 0): string {
+  return new Date(2026, 11, day, hours, minutes).toISOString();
+}
+
+/** A task squashed into main on 7 December at 16:30, its plan read from the archive. */
+function aMergedTask(extra: Partial<Omit<FakeTask, "task">> = {}): FakeTask {
+  return aFakeTask(
+    { slug: "pin-todos", description: PINS, phase: "closed", plan: "openspec/changes/pin-todos", pull_request_url: "https://github.com/sample/todo-cli/pull/31", updated_at: at(7, 16, 30) },
+    {
+      history: [entry(at(7, 14), "created", "backlog", "backlog"), entry(at(7, 15), "done", "planning", "ready-to-build"), entry(at(7, 16, 30), "merged", "merging", "closed", "squash")],
+      sessions: [{ ...aPaidSession("building", 11.45), seconds: 4560 }],
+      findings: Array.from({ length: 9 }, (_, index) => ({ id: `F${index + 1}`, status: "fixed", category: "tests", summary: "A finding.", detail: "", risk: "" }) as unknown as Finding),
+      plan_files: [{ path: "tasks.md", markdown: "- [x] one\n- [x] two" }],
+      plan_source: { folder: "openspec/changes/archive/2026-12-07-pin-todos", branch: "main" },
+      pull_request_merged: true,
+      ...extra,
+    },
+  );
+}
+
+/** The board on the evening of a day of December 2026. */
+function onTheDay(day: number, ...tasks: FakeTask[]): void {
+  startNewFake({ projects: [aFakeProject(tasks)], clock: fakeClock(new Date(2026, 11, day, 18, 0)) });
 }
 
 function emptyProject(): ProjectBoard {

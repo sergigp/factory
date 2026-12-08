@@ -54,20 +54,20 @@ export function TaskDocumentView({
   onChooseSpecFile: (path: string) => void;
 }) {
   const app = useApp();
-  const { task, plan_files: files } = detail;
+  const { task, plan_files: files, plan_source: source } = detail;
   const named = (name: string) => files.filter((file) => planFileName(file.path, task.plan) === name);
   const body = () => {
     switch (document) {
       case "request":
         return <RequestDocument detail={detail} request={request} />;
       case "proposal":
-        return <PlanDocument task={task} files={named("proposal.md")} />;
+        return <PlanDocument task={task} source={source} files={named("proposal.md")} />;
       case "design":
-        return <PlanDocument task={task} files={named("design.md")} />;
+        return <PlanDocument task={task} source={source} files={named("design.md")} />;
       case "specs":
-        return <PlanDocument task={task} files={specFiles(files, task.plan)} chosen={specFile} onChoose={onChooseSpecFile} />;
+        return <PlanDocument task={task} source={source} files={specFiles(files, task.plan)} chosen={specFile} onChoose={onChooseSpecFile} />;
       case "tasks":
-        return <TasksDocument task={task} file={named("tasks.md")[0]} />;
+        return <TasksDocument task={task} source={source} file={named("tasks.md")[0]} />;
       case "questions":
         return <QuestionsDocument questions={detail.questions} />;
       case "findings":

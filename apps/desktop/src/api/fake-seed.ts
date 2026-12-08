@@ -250,8 +250,19 @@ export function seedProjects(now: Date): FakeProject[] {
       { asked: true, audited: true, history: [entry(days(2), "created", "backlog", "backlog"), entry(ago(30), "ready to merge", "review", "merging")] },
     ),
     seeded(
-      { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, updated_at: today(20) },
-      { history: [entry(today(20), "closed", "review", "closed")] },
+      { slug: "pin-todos", description: "Pin a todo to the top of the list.", phase: "closed", pull_request_url: "https://github.com/sample/todo-cli/pull/41", pull_request_status: { state: "merged", review: "approved", up_to_date: true, checks: [] }, plan: "openspec/changes/pin-todos", updated_at: today(20) },
+      {
+        history: [
+          entry(days(1), "created", "backlog", "backlog"),
+          entry(today(300), "started", "backlog", "planning"),
+          entry(today(280), "done", "planning", "ready-to-build"),
+          entry(today(275), "approved", "ready-to-build", "building"),
+          entry(today(60), "done", "publishing", "review"),
+          entry(today(20), "merged", "merging", "closed", "squash"),
+        ],
+        plan_files: planOf("pin-todos", "Some todos stay on top.", [["Pin flag", true], ["list order", true]]).map((file) => ({ ...file, path: file.path.replace("openspec/changes/pin-todos/", "") })),
+        plan_source: { folder: "openspec/changes/archive/2026-12-07-pin-todos", branch: "main" },
+      },
     ),
     worked(seeded(
       { slug: "todo-reminders", description: "Remind me of what is due.", phase: "cancelled", branch: "todo-reminders", updated_at: today(40) },

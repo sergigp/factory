@@ -1677,7 +1677,44 @@ textarea.input {
 
 .task-progress {
   width: 100%;
+  accent-color: var(--phase-building-text);
+}
+
+.task-progress.done {
   accent-color: var(--running);
+}
+
+a.button {
+  text-decoration: none;
+}
+
+.outcome-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.outcome-title {
+  font-size: var(--font-size-l);
+}
+
+.outcome-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-page-x);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.outcome-figures dd {
+  margin: 0;
+}
+
+.outcome-value {
+  font-size: var(--font-size-l);
+  font-weight: var(--weight-bold);
 }
 
 .checklist li.done {

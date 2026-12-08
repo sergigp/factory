@@ -3,6 +3,7 @@ import type { Autosave } from "../app/use-autosave";
 import type { Need } from "../board/need";
 import type { QueueEntry } from "../board/queue-entry";
 import { AgentRunningCard } from "./AgentRunningCard";
+import { ClosedCard } from "./ClosedCard";
 import { NeedsYouCard } from "./NeedsYouCard";
 import { NotStartedCard } from "./NotStartedCard";
 import { StandingCard } from "./StandingCard";
@@ -27,6 +28,9 @@ export function StateCard({
   onDone: () => void;
 }) {
   const standing = <StandingCard task={detail.task} readiness={readiness} queued={queued} need={need} />;
+  if (detail.task.phase === "closed" || detail.task.phase === "cancelled") {
+    return <ClosedCard detail={detail} source={detail.plan_source} />;
+  }
   if (detail.task.archived === true) {
     return standing;
   }
