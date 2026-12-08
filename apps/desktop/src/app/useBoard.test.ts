@@ -67,13 +67,13 @@ it("should fail to load a task that is not there", async () => {
 
 it("should read the board again every 5 seconds while an agent builds", async () => {
   onFakeTime();
-  const reads = spied("board");
+  const reads = readsFromNow("board");
   renderHook(() => useBoard(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
 
-  expect(reads).toHaveBeenCalledTimes(3);
+  expect(reads()).toEqual(Array(3).fill({ verb: "board", args: [] }));
 });
 
 it("should stop reading the board on a timer once no agent builds", async () => {
@@ -83,11 +83,11 @@ it("should stop reading the board on a timer once no agent builds", async () => 
   const cancelled = theFake().cancel("todo-cli", "export-list-as-json", true);
   await vi.advanceTimersByTimeAsync(2 * ANSWERED);
   await cancelled;
-  const reads = spied("board");
+  const reads = readsFromNow("board");
 
   await vi.advanceTimersByTimeAsync(3 * (WATCH_EVERY_MS + ANSWERED));
 
-  expect(reads).not.toHaveBeenCalled();
+  expect(reads()).toEqual([]);
 });
 
 it("should keep reading the board every 5 seconds after one read fails while an agent builds", async () => {
@@ -95,50 +95,51 @@ it("should keep reading the board every 5 seconds after one read fails while an 
   renderHook(() => useBoard(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
   theFake().refuse("board", new Error("the factory server at http://lab:7777 does not answer"));
-  const reads = spied("board");
+  const reads = readsFromNow("board");
 
   await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
 
-  expect(reads).toHaveBeenCalledTimes(2);
+  expect(reads()).toEqual(Array(2).fill({ verb: "board", args: [] }));
 });
 
 it("should read a task again every 5 seconds while its agent runs", async () => {
   onFakeTime();
-  const reads = spied("task");
+  const reads = readsFromNow("task");
   renderHook(() => useTaskDetail("todo-cli", "export-list-as-json"), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
 
-  expect(reads).toHaveBeenCalledTimes(3);
+  expect(reads()).toEqual(Array(3).fill({ verb: "task", args: ["todo-cli", "export-list-as-json"] }));
 });
 
 it("should read the scheduler again every 5 seconds while an agent is at work", async () => {
   onFakeTime();
   theFake().setScheduler({ max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }], queue: [], usage_limit_resets_at: null, claude_usage: null });
-  const reads = spied("scheduler");
+  const reads = readsFromNow("scheduler");
   renderHook(() => useScheduler(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
 
-  expect(reads).toHaveBeenCalledTimes(3);
+  expect(reads()).toEqual(Array(3).fill({ verb: "scheduler", args: [] }));
 });
 
 it("should not read the scheduler on a timer while no agent is at work", async () => {
   onFakeTime();
   theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: null });
-  const reads = spied("scheduler");
+  const reads = readsFromNow("scheduler");
   renderHook(() => useScheduler(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(3 * (WATCH_EVERY_MS + ANSWERED));
 
-  expect(reads).toHaveBeenCalledTimes(1);
+  expect(reads()).toEqual([{ verb: "scheduler", args: [] }]);
 });
 
-/** Time is the test's own until it ends; what is mounted is unmounted
- * first, so no timer it set outlives the test. */
+/** The timers are the test's own until it ends (the reads are on
+ * intervals); what is mounted is unmounted first, so no timer it set
+ * outlives the test. */
 function onFakeTime() {
   vi.useFakeTimers();
   onTestFinished(() => {
@@ -147,13 +148,10 @@ function onFakeTime() {
   });
 }
 
-/** Counts the fake's answers to `verb`, until the test ends. */
-function spied(verb: "board" | "task" | "scheduler") {
-  const spy = vi.spyOn(theFake(), verb);
-  onTestFinished(() => {
-    spy.mockRestore();
-  });
-  return spy;
+/** The calls of `verb` the fake receives from now on, as they stand when asked. */
+function readsFromNow(verb: "board" | "task" | "scheduler") {
+  const before = theFake().calls(verb).length;
+  return () => theFake().calls(verb).slice(before);
 }
 
 function projectNames(board: Loaded<ProjectBoard[]>): string[] {

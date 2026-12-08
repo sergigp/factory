@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type Readiness, type Task } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardTask, theFake } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardTask, theClock, theFake } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { titled } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
@@ -56,7 +56,7 @@ it("should approve a pull request waiting for approval", async () => {
   expect(screen.getByText(/^Pull request #42 waits for your approval · waiting/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
 
-  await waitFor(async () => expect((await boardTask("todo-templates")).waits_on).toEqual("pull-request"));
+  await waitFor(() => expect(theFake().calls()).toEqual([{ verb: "approve", args: ["todo-cli", "todo-templates"] }]));
   expect(asked.refusals).toEqual([]);
 });
 
@@ -84,7 +84,7 @@ it("should let approve be clicked again once the task changed", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
   await screen.findByRole("button", { name: "Approved, merging soon" });
 
-  rerender(<NeedsYouSection tasks={[{ ...task, updated_at: new Date().toISOString() }]} readiness={READY} elsewhere={[]} onProject={() => undefined} />);
+  rerender(<NeedsYouSection tasks={[{ ...task, updated_at: theClock().now().toISOString() }]} readiness={READY} elsewhere={[]} onProject={() => undefined} />);
 
   expect(screen.getByRole("button", { name: "Approve and merge" })).toBeEnabled();
 });
@@ -154,7 +154,7 @@ it("should show a refused move in the refusal banner", async () => {
 
 it("should warn on a task waiting longer than usual", async () => {
   const fresh = await boardTask("config-file-support");
-  const stale = { ...fresh, updated_at: new Date(Date.now() - 6 * 3_600_000).toISOString() };
+  const stale = { ...fresh, updated_at: new Date(theClock().now().getTime() - 6 * 3_600_000).toISOString() };
   renderInApp(<NeedsYouSection tasks={[stale]} readiness={READY} elsewhere={[]} onProject={() => undefined} />);
 
   expect(card("Read defaults from a config file in the home directory.")).toHaveClass("long-wait");

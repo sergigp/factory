@@ -1,15 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import type { Phase, ProjectBoard, Task } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, theFake } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, onTheSampleBoard, startNewFake, theClock, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { renderInApp } from "../test-support/render-in-app";
 import { aTask } from "../test-support/task-builder";
 import { Board } from "./Board";
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 const REGIONS = ["Needs you", "Running", "Pull requests", "Queue", "Not started", "Done today"];
 
@@ -68,7 +65,7 @@ it("should put each task in the section that takes it", async () => {
 it("should put a revise task in Running while its agent runs and in Queue while it waits", async () => {
   const todo = await boardProject("todo-cli");
   const revise = (running: boolean) => ({ ...todo, tasks: [{ ...todo.tasks[0]!, slug: "revising", title: "Revising", phase: "revise" as Phase, blocked: null, waits_on: "agent" as const, agent_running: running, current_log: running ? "log" : null }] });
-  theFake().setScheduler({ max_agents: 2, running: [], queue: [{ project: "todo-cli", task: "revising", waiting_since: new Date().toISOString(), paused: false, problem: null }], usage_limit_resets_at: null });
+  theFake().setScheduler({ max_agents: 2, running: [], queue: [{ project: "todo-cli", task: "revising", waiting_since: theClock().now().toISOString(), paused: false, problem: null }], usage_limit_resets_at: null });
 
   const working = revise(true);
   const { rerender } = renderInApp(<Board projects={[working]} project={working} onProject={() => undefined} />);
@@ -158,21 +155,18 @@ it("should not list the agents at work in the top bar", async () => {
 });
 
 it("should not show the claude usage in the top bar", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 11, 6, 14, 0));
+  onSundayAfternoon();
   theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: { as_of: at(6, 13, 56), five_hour: { percent: 64, resets_at: at(6, 18), status: "allowed" }, seven_day: null } });
   const todo = await boardProject("todo-cli");
   renderInApp(<Board projects={[todo]} project={todo} onProject={() => undefined} />);
 
   await screen.findByRole("region", { name: "Claude usage" });
-  vi.useRealTimers();
 
   expect(within(screen.getByRole("banner")).queryByText(/Claude usage/)).toBeNull();
 });
 
 it("should show both claude usage windows above the activity", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 11, 6, 14, 0));
+  onSundayAfternoon();
   theFake().setScheduler({
     max_agents: 2,
     running: [],
@@ -189,7 +183,6 @@ it("should show both claude usage windows above the activity", async () => {
 
   const usage = await screen.findByRole("region", { name: "Claude usage" });
   await waitFor(() => expect(usage).toHaveTextContent("26%"));
-  vi.useRealTimers();
 
   expect(usage).toHaveTextContent("as of 13:56");
   expect(usage).toHaveTextContent("5-hour window26%resets 18:00 · in 4 h 0 m");
@@ -200,8 +193,7 @@ it("should show both claude usage windows above the activity", async () => {
 });
 
 it("should say agents are paused when a window is at its limit", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 11, 6, 14, 0));
+  onSundayAfternoon();
   theFake().setScheduler({
     max_agents: 2,
     running: [],
@@ -214,7 +206,6 @@ it("should say agents are paused when a window is at its limit", async () => {
 
   const usage = await screen.findByRole("region", { name: "Claude usage" });
   await waitFor(() => expect(usage).toHaveTextContent("100%"));
-  vi.useRealTimers();
 
   expect(usage).toHaveTextContent("5-hour limit reached. Agents paused until 19:30 · 1 queued task waits");
   expect(usage.querySelector(".usage-limited")).not.toBeNull();
@@ -362,6 +353,11 @@ async function sectionsShown(): Promise<HTMLElement[]> {
   return within(screen.getByRole("main")).getAllByRole("region");
 }
 
+/** Sunday 6 December 2026, 14:00 local, then a new fake on the sample board as it stands then. */
+function onSundayAfternoon(): void {
+  startNewFake(onTheSampleBoard(fakeClock(new Date(2026, 11, 6, 14, 0))));
+}
+
 /** A task of `project`'s first task, with an agent at work in `phase` for `minutes`. */
 function atWork(project: ProjectBoard, title: string, phase: Phase, minutes: number): Task {
   return {
@@ -371,7 +367,7 @@ function atWork(project: ProjectBoard, title: string, phase: Phase, minutes: num
     blocked: null,
     waits_on: "agent",
     agent_running: true,
-    agent_started_at: new Date(Date.now() - minutes * 60_000 - 5_000).toISOString(),
+    agent_started_at: new Date(theClock().now().getTime() - minutes * 60_000 - 5_000).toISOString(),
   };
 }
 

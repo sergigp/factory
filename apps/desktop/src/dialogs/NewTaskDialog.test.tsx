@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
 import { boardProject, boardTask, theFake } from "../test-support/fake-board";
 import { renderApp } from "../test-support/render-app";
@@ -177,8 +177,6 @@ it("should add the task under the next name still free", async () => {
 
 it("should fail to add if the factory refuses it for another reason, in its words", async () => {
   theFake().refuse("add", new Refusal("project 'todo-cli' is not ready"));
-  const add = vi.spyOn(theFake(), "add");
-  onTestFinished(() => add.mockRestore());
   const user = await renderApp();
 
   await describeTask(user, "Sort by priority");
@@ -186,7 +184,7 @@ it("should fail to add if the factory refuses it for another reason, in its word
 
   const dialog = screen.getByRole("dialog", { name: "New task" });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("project 'todo-cli' is not ready");
-  expect(add.mock.calls).toEqual([["todo-cli", "Sort by priority", null]]);
+  expect(theFake().calls()).toEqual([{ verb: "add", args: ["todo-cli", "Sort by priority", null] }]);
 });
 
 it("should keep the dialog busy while the task is added", async () => {
@@ -269,14 +267,12 @@ it("should add and start planning on Ctrl+Enter", async () => {
 });
 
 it("should not add on Ctrl+Enter if the description is blank", async () => {
-  const add = vi.spyOn(theFake(), "add");
-  onTestFinished(() => add.mockRestore());
   const user = await renderApp();
   await describeTask(user, "   ");
 
   await user.keyboard("{Control>}{Enter}{/Control}");
 
-  expect([add.mock.calls, screen.queryByRole("dialog", { name: "New task" })]).toEqual([[], expect.any(HTMLElement)]);
+  expect([theFake().calls(), screen.queryByRole("dialog", { name: "New task" })]).toEqual([[], expect.any(HTMLElement)]);
 });
 
 it("should keep the dialog busy while planning the task added starts", async () => {

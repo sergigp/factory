@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { SILENT_FOR_MS, createServerEvents, type EventStream, type ServerEvent, type Wakes } from "./server-events";
 
 const SERVER = "http://lab:7777";
@@ -256,7 +256,7 @@ it("should hear wakes when the page becomes visible or goes online", () => {
   const browser = fakeBrowser();
   const stop = createServerEvents(SERVER, browser.open).subscribe(listener([]));
 
-  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  pageVisible();
   document.dispatchEvent(new Event("visibilitychange"));
   const afterVisible = browser.streams.length;
   window.dispatchEvent(new Event("online"));
@@ -266,6 +266,14 @@ it("should hear wakes when the page becomes visible or goes online", () => {
 
   expect([afterVisible, afterOnline, browser.streams.length]).toEqual([2, 3, 3]);
 });
+
+/** The page reads as visible (jsdom's is hidden) until the test ends. */
+function pageVisible(): void {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  onTestFinished(() => {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+}
 
 interface FakeStream extends EventStream {
   url: string;

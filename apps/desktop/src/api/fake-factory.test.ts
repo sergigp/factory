@@ -141,6 +141,36 @@ it("should close a task once told its pull request is merged, without a merge de
   expect([refused.code, (await settled(factory.task("todo-cli", "pin-todos"))).task.phase]).toEqual(["pull-request-not-merged", "closed"]);
 });
 
+it("should post an approval on the pull request and move the task on at its next check", async () => {
+  const review = aFakeTask({ slug: "pin-todos", phase: "review", waiting_for: "approval", pull_request_url: "https://github.com/o/r/pull/1" });
+  const factory = createFakeFactory({ projects: [aFakeProject([review])], clock: fakeClock(NOW) });
+
+  const answered = await settled(factory.approve("todo-cli", "pin-todos"));
+  const before = await settled(factory.task("todo-cli", "pin-todos"));
+  factory.checkPullRequest("todo-cli", "pin-todos");
+  const after = await settled(factory.task("todo-cli", "pin-todos"));
+
+  expect({
+    answered: answered.waits_on,
+    before: before.task.waits_on,
+    comments: await settled(factory.comments("todo-cli", "pin-todos")),
+    after: [after.task.waits_on, after.task.waiting_for, after.history.at(-1)?.event],
+  }).toEqual({
+    answered: "human",
+    before: "human",
+    comments: [{ id: "C1", kind: "conversation", author: "you", bot: false, body: "/approve", created_at: NOW.toISOString() }],
+    after: ["pull-request", undefined, "approved"],
+  });
+});
+
+it("should fail to approve a task that is not in review", async () => {
+  const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock: fakeClock(NOW) });
+
+  const refused = await failure(factory.approve("todo-cli", "pin-todos"));
+
+  expect([refused.message, await settled(factory.comments("todo-cli", "pin-todos"))]).toEqual(["cannot approve a task in backlog", []]);
+});
+
 it("should take a new task to an open pull request, stopping for the human on the way", async () => {
   const factory = createFakeFactory(onTheSampleBoard());
   const seen: string[] = [];

@@ -4,9 +4,9 @@ import { useState } from "react";
 import { expect, it } from "vitest";
 import type { PlanFile, Task } from "../api/factory";
 import { saveSettings } from "../api/settings";
-import { createMermaidDiagramRenderer, DiagramRendererContext, type DiagramRenderer } from "../app/mermaid-diagram-renderer";
+import { DiagramRendererContext, type DiagramRenderer } from "../app/mermaid-diagram-renderer";
 import { theFake } from "../test-support/fake-board";
-import { fakeMermaid } from "../test-support/fake-mermaid";
+import { createFakeMermaid, fakeDiagramRenderer } from "../test-support/fake-mermaid";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { PlanDocument } from "./PlanDocument";
@@ -183,10 +183,11 @@ it("should draw diagrams with the strict security level", async () => {
   document.documentElement.style.setProperty("--text", "#111111");
   document.documentElement.style.setProperty("--border-strong", "#222222");
   document.documentElement.style.setProperty("font-family", "Inter");
-  await renderMarkdown(MODULES_TOUCHED, createMermaidDiagramRenderer(() => import("mermaid")));
+  const mermaid = createFakeMermaid();
+  await renderMarkdown(MODULES_TOUCHED, fakeDiagramRenderer(mermaid));
 
   await screen.findByRole("figure", { name: "Modules touched" });
-  expect(fakeMermaid.config).toEqual({
+  expect(mermaid.config).toEqual({
     startOnLoad: false,
     securityLevel: "strict",
     htmlLabels: false,
@@ -211,18 +212,20 @@ it("should not follow a link inside a diagram", async () => {
 });
 
 it("should not load the diagram library for a plan without diagrams", async () => {
-  await renderMarkdown("```rust\npub fn apply() {}\n```\n", createMermaidDiagramRenderer(() => import("mermaid")));
+  const mermaid = createFakeMermaid();
+  await renderMarkdown("```rust\npub fn apply() {}\n```\n", fakeDiagramRenderer(mermaid));
 
   await waitFor(() => expect(rendered().querySelector("pre code")).toBeInTheDocument());
-  expect(fakeMermaid.initializations).toBe(0);
+  expect(mermaid.initializations).toBe(0);
 });
 
 it("should load the diagram library once for several diagrams", async () => {
-  await renderMarkdown(MODULES_TOUCHED + "\n```mermaid\nsequenceDiagram\n  app ->> server: GET\n```\n", createMermaidDiagramRenderer(() => import("mermaid")));
+  const mermaid = createFakeMermaid();
+  await renderMarkdown(MODULES_TOUCHED + "\n```mermaid\nsequenceDiagram\n  app ->> server: GET\n```\n", fakeDiagramRenderer(mermaid));
 
   expect(await screen.findByRole("figure", { name: "Modules touched" })).toBeInTheDocument();
   expect(await screen.findByRole("figure", { name: "Diagram" })).toBeInTheDocument();
-  expect(fakeMermaid.initializations).toBe(1);
+  expect(mermaid.initializations).toBe(1);
 });
 
 async function renderPlan() {

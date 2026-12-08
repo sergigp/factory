@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type SchedulerStatus } from "../api/factory";
-import { boardProject, theFake } from "../test-support/fake-board";
+import { boardProject, theClock, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { boardSections } from "./board-sections";
 import { QueueSection } from "./QueueSection";
@@ -126,7 +126,7 @@ it("should show a queued task's cost", async () => {
   expect(rowsShown()[0]).toHaveTextContent("$3.80");
 });
 
-const entry = (project: string, task: string, extra: Partial<Entry> = {}): Entry => ({ project, task, waiting_since: new Date(Date.now() - 12 * 60_000).toISOString(), paused: false, problem: null, ...extra });
+const entry = (project: string, task: string, extra: Partial<Entry> = {}): Entry => ({ project, task, waiting_since: new Date(theClock().now().getTime() - 12 * 60_000).toISOString(), paused: false, problem: null, ...extra });
 
 /** Three of todo-cli's tasks wait for an agent, with a yarrtube one between the first two and the last. */
 async function queueOf(queue: Entry[]) {
@@ -138,7 +138,7 @@ async function queueOf(queue: Entry[]) {
 
 async function readRows() {
   const project = await boardProject("todo-cli");
-  return boardSections(project.tasks, "todo-cli", await theFake().scheduler(), new Date()).queue;
+  return boardSections(project.tasks, "todo-cli", await theFake().scheduler(), theClock().now()).queue;
 }
 
 const THREE = () => [

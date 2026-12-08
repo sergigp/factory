@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { boardTask } from "../test-support/fake-board";
+import { boardTask, theClock } from "../test-support/fake-board";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { renderInApp } from "../test-support/render-in-app";
 import { PullRequestsSection } from "./PullRequestsSection";
@@ -57,7 +57,7 @@ it("should show the pull request button without its number", async () => {
 });
 
 it("should show a pull request's cost before its time", async () => {
-  const updated = new Date(Date.now() - 12 * 60_000 - 5_000).toISOString();
+  const updated = new Date(theClock().now().getTime() - 12 * 60_000 - 5_000).toISOString();
   renderInApp(<PullRequestsSection tasks={[{ ...(await boardTask("sort-by-created-date")), cost_usd: 25.24, updated_at: updated }]} />);
 
   expect(screen.getByRole("listitem")).toHaveTextContent(/\$25\.24.*12 m/);

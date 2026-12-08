@@ -1,10 +1,13 @@
 import { planFileName, taskListProgress } from "../task/plan-files";
 import type { Clock } from "./clock";
-import { type Attachment, type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task, type TaskDetail } from "./factory";
+import { type Attachment, type Comment, type Factory, type GateCheck, type LogListener, type PlanProgress, type ProjectBoard, type Readiness, Refusal, type SchedulerStatus, type Task } from "./factory";
 import { WRITES, type FactoryCall, type Verb } from "./factory-call";
 import type { FakeProject } from "./fake-project";
 import * as fakeTask from "./fake-task";
 import type { FakeTask } from "./fake-task";
+
+/** The comment that approves a pull request, as the factory posts it. */
+const APPROVE = "/approve";
 
 /** How many agents the fake's scheduler starts at once. */
 const MAX_AGENTS = 2;
@@ -24,6 +27,9 @@ export interface FakeDelays {
    * when `mergePullRequest` says so. Closing the task before that is
    * refused, as the real factory does. */
   merge: number | undefined;
+  /** Until the factory's next check of a pull request sees an approval;
+   * undefined: only when `checkPullRequest` says so. */
+  check: number | undefined;
 }
 
 /** What the fake starts with. */
@@ -62,6 +68,9 @@ export interface FakeFactory extends Factory {
   finishAgent(project: string, slug: string): void;
   /** Somebody merges the task's pull request on GitHub. */
   mergePullRequest(project: string, slug: string): void;
+  /** The factory checks the task's pull request, as it does every minute:
+   * an `/approve` posted on it while it waited for approval moves it on. */
+  checkPullRequest(project: string, slug: string): void;
   /** The project reads as `readiness` from now on, as when its setup
    * changes on the server. */
   setReadiness(project: string, readiness: Readiness): void;
@@ -72,8 +81,9 @@ export interface FakeFactory extends Factory {
   setTitle(project: string, slug: string, title: string): void;
   /** The task carries `task`'s fields, as when the server moved it on by itself. */
   setTask(project: string, slug: string, task: Partial<Task>): void;
-  /** The task's detail carries `detail`'s fields (plan files, sessions…). */
-  setDetail(project: string, slug: string, detail: Partial<Omit<TaskDetail, "task">>): void;
+  /** The task's detail carries `detail`'s fields (plan files, sessions…),
+   * and what only the fake keeps (the images' bytes…). */
+  setDetail(project: string, slug: string, detail: Partial<Omit<FakeTask, "task">>): void;
   /** The task's pull request has `comments`, as the server reads them. */
   setComments(project: string, slug: string, comments: readonly Comment[]): void;
   /** The scheduler says `status` from now on, whatever the tasks are, as
@@ -95,7 +105,7 @@ export interface FakeFactory extends Factory {
 export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
   const { clock } = options;
   const now = () => clock.now();
-  const delays: FakeDelays = { answer: 0, checks: 0, line: 0, agent: undefined, merge: undefined, ...options.delays };
+  const delays: FakeDelays = { answer: 0, checks: 0, line: 0, agent: undefined, merge: undefined, check: undefined, ...options.delays };
   let projects: FakeProject[] = [...options.projects];
   const refusals = new Map<Verb, Error>(Object.entries(options.failing ?? {}) as [Verb, Error][]);
   const readiness = new Map<string, Readiness>(
@@ -203,6 +213,14 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
     }
     if (after.phase === "review" && delays.merge !== undefined) {
       setTimeout(() => exists(project, slug) && change(project, slug, fakeTask.mergePullRequest), delays.merge);
+    }
+  };
+
+  const checkPullRequest = (project: string, slug: string) => {
+    const { task } = find(project, slug);
+    const approved = (comments.get(commentsKey(project, slug)) ?? []).some((comment) => comment.body.trim() === APPROVE);
+    if (task.phase === "review" && task.waiting_for === "approval" && approved) {
+      change(project, slug, (current) => fakeTask.approve(current, now()));
     }
   };
 
@@ -420,8 +438,18 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
       }),
     approve: (project, slug) =>
       answerLater({ verb: "approve", args: [project, slug] }, () => {
-        change(project, slug, (current) => fakeTask.approve(current, now()));
-        return find(project, slug).task;
+        // As the factory does: it posts `/approve` on the pull request and
+        // answers the task as it is; its next check moves the task on.
+        const approving = find(project, slug);
+        fakeTask.ensureApprovable(approving);
+        const key = commentsKey(project, slug);
+        const said = comments.get(key) ?? [];
+        comments.set(key, [...said, { id: `C${said.length + 1}`, kind: "conversation", author: "you", bot: false, body: APPROVE, created_at: now().toISOString() }]);
+        changed();
+        if (delays.check !== undefined) {
+          setTimeout(() => exists(project, slug) && checkPullRequest(project, slug), delays.check);
+        }
+        return approving.task;
       }),
     onChange: (onChange) => {
       listeners.add(onChange);
@@ -450,6 +478,7 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
     mergePullRequest: (project, slug) => {
       change(project, slug, fakeTask.mergePullRequest);
     },
+    checkPullRequest,
     setProblem: (project, slug, problem) => {
       change(project, slug, (task) => ({ ...task, task: { ...task.task, problem } }));
     },

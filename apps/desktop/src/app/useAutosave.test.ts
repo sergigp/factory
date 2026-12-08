@@ -2,10 +2,18 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AUTOSAVE_AFTER_MS, useAutosave } from "./useAutosave";
 
+/** The save waits on a timer of its own: the test runs it. */
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const saving = () => vi.fn<(text: string) => Promise<boolean>>(() => Promise.resolve(true));
+/** A save that goes through, and the texts it was given, in order. */
+function saving(): ((text: string) => Promise<boolean>) & { saved: string[] } {
+  const saved: string[] = [];
+  return Object.assign((text: string) => {
+    saved.push(text);
+    return Promise.resolve(true);
+  }, { saved });
+}
 
 it("should save once after the pause", async () => {
   const save = saving();
@@ -16,7 +24,7 @@ it("should save once after the pause", async () => {
   act(() => result.current.type("newer"));
   await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_AFTER_MS));
 
-  expect([save.mock.calls, result.current.state]).toEqual([[["newer"]], "saved"]);
+  expect([save.saved, result.current.state]).toEqual([["newer"], "saved"]);
 });
 
 it("should save on unmount", () => {
@@ -26,7 +34,7 @@ it("should save on unmount", () => {
   act(() => result.current.type("new"));
   unmount();
 
-  expect(save.mock.calls).toEqual([["new"]]);
+  expect(save.saved).toEqual(["new"]);
 });
 
 it("should not save blank or unchanged text", async () => {
@@ -39,7 +47,7 @@ it("should not save blank or unchanged text", async () => {
   act(() => result.current.type("old"));
   await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_AFTER_MS));
 
-  expect([save.mock.calls, blank, result.current.state]).toEqual([[], "unsaved", "saved"]);
+  expect([save.saved, blank, result.current.state]).toEqual([[], "unsaved", "saved"]);
 });
 
 it("should not send its own text back over a description changed elsewhere", async () => {
@@ -55,5 +63,5 @@ it("should not send its own text back over a description changed elsewhere", asy
   const shown = result.current.text;
   unmount();
 
-  expect([save.mock.calls, shown]).toEqual([[["mine"]], "theirs"]);
+  expect([save.saved, shown]).toEqual([["mine"], "theirs"]);
 });

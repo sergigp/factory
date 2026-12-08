@@ -1,0 +1,34 @@
+import type { AgentSession, ArchivedTask, HistoryEntry, Phase } from "../api/factory";
+import type { FakeTask } from "../api/fake-task";
+import { aFakeTask, aSession } from "./fake-task-builder";
+
+/** What ends a task the way the archive says it ended. */
+const ENDINGS: Record<ArchivedTask["outcome"], { event: string; to: Phase }> = {
+  merged: { event: "closed", to: "closed" },
+  closed: { event: "pull request closed", to: "closed" },
+  cancelled: { event: "cancelled", to: "cancelled" },
+};
+
+/** A task of the fake factory that ended at `archived.closed_at` the way
+ * `archived.outcome` says (merged unless given), so the fake's archive
+ * lists it as `archived` says: its cost and agent time are one building
+ * session's, unless `sessions` are given. */
+export function anArchivedFakeTask(archived: Partial<ArchivedTask> & Pick<ArchivedTask, "slug" | "closed_at">, sessions?: AgentSession[]): FakeTask {
+  const { slug, number = 1, title = slug, description = "d", outcome = "merged", pull_request_url = null, closed_at, cost_usd = 0, agent_seconds = 0 } = archived;
+  const { event, to } = ENDINGS[outcome];
+  const ended: HistoryEntry = { at: closed_at, event, from: "review", to, note: null };
+  const worked = cost_usd > 0 || agent_seconds > 0 ? [aBuildingSession(closed_at, cost_usd, agent_seconds)] : [];
+  return aFakeTask(
+    { slug, number, title, description, pull_request_url, phase: to, updated_at: closed_at },
+    { history: [ended], sessions: sessions ?? worked, pull_request_merged: outcome === "merged" },
+  );
+}
+
+/** An ended session of `phase` that cost `cost_usd` and ran `seconds`. */
+export function aPaidSession(phase: Phase, cost_usd: number, seconds = 0, at = "2026-11-20T10:00:00.000Z"): AgentSession {
+  return aSession({ at, phase, log: `logs/${phase}-${cost_usd}.jsonl`, seconds, usage: { cost_usd, output_tokens: 0, cache_write_tokens: 0 } });
+}
+
+function aBuildingSession(at: string, cost_usd: number, seconds: number): AgentSession {
+  return aPaidSession("building", cost_usd, seconds, at);
+}

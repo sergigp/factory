@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import { Refusal, type TaskDetail } from "../api/factory";
 import { saveSettings } from "../api/settings";
-import { READY, boardProject, theFake } from "../test-support/fake-board";
+import { READY, boardProject, onTheSampleBoard, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
@@ -98,10 +99,7 @@ it("should list the latest four activity entries and open all", async () => {
 });
 
 it("should date an activity entry from another day", async () => {
-  vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  startNewFake(onTheSampleBoard(fakeClock(new Date(2026, 11, 4, 12, 0))));
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: null };
   const dated = { ...detail, history: [...detail.history.map((entry) => ({ ...entry, at: new Date(2026, 11, 3, 9, 0).toISOString() })), yesterday] };
@@ -178,15 +176,13 @@ it("should show the route with its reasons and complexity", async () => {
 
 it("should force a person on an auto route", async () => {
   theFake().setTask("todo-cli", SORT, { route: { kind: "auto", reasons: [], set_by_person: false } });
-  const setRoute = vi.spyOn(theFake(), "setRoute");
-  onTestFinished(() => setRoute.mockRestore());
   const user = await renderApp();
   await openTask(user, SORT_DESCRIPTION);
 
   await user.click(within(route()).getByRole("button", { name: "Needs a person" }));
 
   await waitFor(() => expect(routeLines()[1]).toEqual("Needs a person (set by you)"));
-  expect(setRoute.mock.calls).toEqual([["todo-cli", SORT, "human"]]);
+  expect(theFake().calls("setRoute")).toEqual([{ verb: "setRoute", args: ["todo-cli", SORT, "human"] }]);
 });
 
 it("should show a refused auto route as a notice", async () => {
@@ -295,13 +291,9 @@ it("should copy two images of the same name under names of their own", async () 
 
 it("should copy a cancelled task without the images it cannot read", async () => {
   await theFake().attach("todo-cli", "archive-done-todos", image("one.png"));
-  await theFake().attach("todo-cli", "archive-done-todos", image("two.png"));
+  const two = await theFake().attach("todo-cli", "archive-done-todos", image("two.png"));
   await theFake().cancel("todo-cli", "archive-done-todos", false);
-  const read = theFake().attachment.bind(theFake());
-  onTestFinished(() => {
-    vi.restoreAllMocks();
-  });
-  vi.spyOn(theFake(), "attachment").mockImplementation((project, slug, name) => (name.includes("one") ? Promise.reject(new Refusal("gone")) : read(project, slug, name)));
+  theFake().setDetail("todo-cli", "archive-done-todos", { images: { [two.name]: image("two.png") } });
   const user = await renderApp();
   await openTask(user, ARCHIVE);
 

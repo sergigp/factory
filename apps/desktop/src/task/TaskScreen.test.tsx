@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import { Refusal, type AgentSession, type Comment, type ProjectBoard } from "../api/factory";
-import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, startNewFake, theFake } from "../test-support/fake-board";
+import { READY, WITHOUT_PLAYBOOKS, boardProject, boardTask, onTheSampleBoard, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
 import { TaskScreen } from "./TaskScreen";
@@ -190,15 +191,13 @@ it("should fail to approve the plan if the factory refuses", async () => {
 });
 
 it("should approve a pull request from the needs you card", async () => {
-  const approve = vi.spyOn(theFake(), "approve").mockResolvedValue(await boardTask("todo-templates"));
-  onTestFinished(() => approve.mockRestore());
   const user = await renderApp();
   await openTask(user, "Start a todo from a saved template.");
 
   await user.click(within(needsYou()).getByRole("button", { name: "Approve" }));
 
   expect(await within(needsYou()).findByRole("button", { name: "Approved, merging soon" })).toBeDisabled();
-  expect(approve.mock.calls).toEqual([["todo-cli", "todo-templates"]]);
+  expect(theFake().calls()).toEqual([{ verb: "approve", args: ["todo-cli", "todo-templates"] }]);
 });
 
 it("should close a task blocked in merging if merged", async () => {
@@ -341,11 +340,8 @@ it("should stop following the log once the agent ends", async () => {
   const log = (await boardTask("export-list-as-json")).current_log ?? "";
   const following = () => theFake().following("todo-cli", "export-list-as-json", log);
   await waitFor(() => expect(following()).toBe(1));
-  const detail = await theFake().task("todo-cli", "export-list-as-json");
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, task: { ...detail.task, agent_running: false, current_log: null } });
-  onTestFinished(() => read.mockRestore());
 
-  theFake().setTitle("todo-cli", "export-list-as-json", "JSON");
+  theFake().setTask("todo-cli", "export-list-as-json", { agent_running: false, current_log: null });
 
   await waitFor(() => expect(screen.queryByRole("region", { name: "Agent running" })).not.toBeInTheDocument());
   expect(following()).toBe(0);
@@ -423,13 +419,11 @@ it("should say where a queued task waits", async () => {
 });
 
 it("should check a task in review now", async () => {
-  const run = vi.spyOn(theFake(), "run");
-  onTestFinished(() => run.mockRestore());
   renderInApp(<TaskScreen slug="sort-by-created-date" project={await boardProject("todo-cli")} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Check now" }));
 
-  await waitFor(() => expect(run.mock.calls).toEqual([["todo-cli", "sort-by-created-date"]]));
+  await waitFor(() => expect(theFake().calls()).toEqual([{ verb: "run", args: ["todo-cli", "sort-by-created-date"] }]));
 });
 
 it("should say where a closed task stands", async () => {
@@ -501,18 +495,12 @@ it("should keep the selected document if a read of the task fails", async () => 
 });
 
 it("should select the proposal when the plan is written", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
   await theFake().feedback("todo-cli", "add-due-dates", "Accept words like tomorrow");
-  const user = await renderApp(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+  const user = await renderApp();
   await openTask(user, DUE_DATES);
   await select(user, "Sessions and logs");
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(6000);
-  });
+  act(() => theFake().finishAgent("todo-cli", "add-due-dates"));
 
   await waitFor(() => expect(current()).toBe("Proposal"));
 });
@@ -521,11 +509,8 @@ it("should fall back to your request when the document goes", async () => {
   const user = await renderApp();
   await openTask(user, PRIORITY);
   await select(user, "Design");
-  const detail = await theFake().task("todo-cli", "priority-levels");
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, plan_files: [] });
-  onTestFinished(() => read.mockRestore());
 
-  theFake().setTitle("todo-cli", "priority-levels", "Priorities");
+  theFake().setDetail("todo-cli", "priority-levels", { plan_files: [] });
 
   await waitFor(() => expect(current()).toBe("Your request"));
 });
@@ -549,10 +534,8 @@ it("should follow ticks while the agent builds", async () => {
   await select(user, "Tasks");
   const detail = await theFake().task("todo-cli", "export-list-as-json");
   const plan_files = detail.plan_files.map((file) => ({ ...file, markdown: file.markdown.split("- [ ]").join("- [x]") }));
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, plan_files });
-  onTestFinished(() => read.mockRestore());
 
-  theFake().setTitle("todo-cli", "export-list-as-json", "JSON");
+  theFake().setDetail("todo-cli", "export-list-as-json", { plan_files });
 
   await waitFor(() => expect(documentRows()).toContain("Tasks 5 of 5"));
   expect(within(shownDocument("Tasks")).getByRole("progressbar").getAttribute("value")).toBe("5");
@@ -643,7 +626,6 @@ it("should open the follow-up task of a comment", async () => {
 });
 
 it("should show cost and tokens per phase", async () => {
-  const detail = await theFake().task("todo-cli", "add-due-dates");
   const session = (phase: "planning" | "building", seconds: number, cost: number | null): AgentSession => ({
     at: "2026-12-01T10:00:00+00:00",
     phase,
@@ -653,8 +635,7 @@ it("should show cost and tokens per phase", async () => {
     outcome: "done",
     usage: cost === null ? null : { cost_usd: cost, output_tokens: 60_000, cache_write_tokens: 1_250_000 },
   });
-  const read = vi.spyOn(theFake(), "task").mockResolvedValue({ ...detail, sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, null)] });
-  onTestFinished(() => read.mockRestore());
+  theFake().setDetail("todo-cli", "add-due-dates", { sessions: [session("planning", 300, 1.5), session("building", 3900, 7.4), session("planning", 420, 2.73), session("building", 0, null)] });
   renderInApp(<TaskScreen slug="add-due-dates" project={emptyProject()} />);
 
   await userEvent.click(await screen.findByRole("button", { name: "Cost and tokens $11.63+" }));
@@ -676,11 +657,7 @@ it("should list the timeline in sessions and logs", async () => {
 });
 
 it("should list the activity by day", async () => {
-  vi.useFakeTimers({ now: new Date(2026, 11, 4, 12, 0), toFake: ["Date"] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  startNewFake();
+  startNewFake(onTheSampleBoard(fakeClock(new Date(2026, 11, 4, 12, 0))));
   await theFake().build("todo-cli", "add-due-dates");
   const user = await renderApp();
   await openTask(user, DUE_DATES);

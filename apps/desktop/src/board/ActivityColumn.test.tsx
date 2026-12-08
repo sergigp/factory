@@ -1,8 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, onTestFinished, vi } from "vitest";
-import { Refusal, type ActivityEntry } from "../api/factory";
-import { theFake } from "../test-support/fake-board";
+import { expect, it } from "vitest";
+import { Refusal, type HistoryEntry, type Phase } from "../api/factory";
+import type { FakeTask } from "../api/fake-task";
+import { startNewFake, theClock, theFake } from "../test-support/fake-board";
+import { aFakeProject } from "../test-support/fake-project-builder";
+import { aFakeTask, aSession } from "../test-support/fake-task-builder";
 import { renderInApp } from "../test-support/render-in-app";
 import { ActivityColumn } from "./ActivityColumn";
 
@@ -24,15 +27,8 @@ it("should list the project's activity newest first", async () => {
 });
 
 it("should list the activity newest first whatever order it is read in", async () => {
-  const entry = (task: string, at: string): ActivityEntry => ({
-    task,
-    number: null,
-    title: task,
-    entry: { kind: "run-failed", at, phase: "planning", message: "no playbook" },
-  });
-  const read = [entry("middle", "2026-12-04T10:00:00Z"), entry("newest", "2026-12-04T11:00:00Z"), entry("oldest", "2026-12-04T09:00:00Z")];
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) => Promise.resolve(page?.before === undefined ? read : []));
-  onTestFinished(() => spy.mockRestore());
+  const entry = (task: string, at: string) => aFailedRun({ slug: task, title: task, at, phase: "planning", message: "no playbook" });
+  theTasks(entry("middle", "2026-12-04T10:00:00Z"), entry("newest", "2026-12-04T11:00:00Z"), entry("oldest", "2026-12-04T09:00:00Z"));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -54,7 +50,7 @@ it("should show a new entry when the factory changes", async () => {
 });
 
 it("should show the number and what happened without the title", async () => {
-  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]);
+  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" }));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -65,8 +61,8 @@ it("should show the number and what happened without the title", async () => {
 });
 
 it("should show the task's title as the row's tooltip", async () => {
-  const entry = (task: string, title: string | null, at: string): ActivityEntry => ({ task, number: null, title, entry: { kind: "run-failed", at, phase: "planning", message: "x" } });
-  theActivity([entry("attachments", "Attachments", "2026-12-04T12:41:00Z"), entry("dark-theme", null, "2026-12-04T12:00:00Z")]);
+  const entry = (task: string, title: string | null, at: string) => aFailedRun({ slug: task, title, at, phase: "planning", message: "x" });
+  theTasks(entry("attachments", "Attachments", "2026-12-04T12:41:00Z"), entry("dark-theme", null, "2026-12-04T12:00:00Z"));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -124,17 +120,7 @@ it("should show only history entries if filtered by phase moves", async () => {
 });
 
 it("should load earlier activity", async () => {
-  const at = (minute: number) => new Date(Date.UTC(2026, 11, 4, 12, 0) - minute * 60_000).toISOString();
-  const all: ActivityEntry[] = Array.from({ length: 45 }, (_, minute) => ({
-    task: `task-${minute}`,
-    number: null,
-    title: `Task ${minute}`,
-    entry: { kind: "run-failed" as const, at: at(minute), phase: "planning" as const, message: "no playbook" },
-  }));
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
-    Promise.resolve(all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50)),
-  );
-  onTestFinished(() => spy.mockRestore());
+  theTasks(...failedRunsEachMinute(45));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -147,47 +133,33 @@ it("should load earlier activity", async () => {
 
 it("should not lose the entries that share the oldest time when loading earlier activity", async () => {
   const base = Date.UTC(2026, 11, 4, 12, 0);
-  const all: ActivityEntry[] = Array.from({ length: 40 }, (_, index) => {
-    const shared = index >= 29 && index <= 32;
-    return {
-      task: `task-${index}`,
-      number: null,
-      title: `Task ${index}`,
-      entry: { kind: "run-failed" as const, at: new Date(shared ? base - 29 * 60_000 : base - index * 60_000).toISOString(), phase: "planning" as const, message: "no playbook" },
-    };
-  });
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
-    Promise.resolve(all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50)),
+  theTasks(
+    ...Array.from({ length: 40 }, (_, index) => {
+      const shared = index >= 29 && index <= 32;
+      const at = new Date(shared ? base - 29 * 60_000 : base - index * 60_000).toISOString();
+      return aFailedRun({ slug: `task-${index}`, title: `Task ${index}`, at, phase: "planning", message: "no playbook" });
+    }),
   );
-  onTestFinished(() => spy.mockRestore());
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
   await userEvent.click(screen.getByRole("button", { name: "Earlier activity ▸" }));
 
   await waitFor(() => expect(feed()).toHaveLength(40));
-  expect(spy).toHaveBeenLastCalledWith("todo-cli", { before: new Date(base - 29 * 60_000 + 1).toISOString(), limit: 30 });
+  expect(theFake().calls("activity").at(-1)?.args).toEqual(["todo-cli", { before: new Date(base - 29 * 60_000 + 1).toISOString(), limit: 30 }]);
   expect(new Set(tooltips()).size).toBe(40);
   expect(screen.queryByRole("button", { name: "Earlier activity ▸" })).not.toBeInTheDocument();
 });
 
 it("should show an entry once when it changes after it was shown", async () => {
-  const running: ActivityEntry = {
-    task: "archive-done-todos",
-    number: null,
-    title: null,
-    entry: { kind: "session", at: "2026-12-04T12:00:00Z", phase: "planning", log: "planning-1.log", ended: null, seconds: null, outcome: null, usage: null },
-  };
-  const ended: ActivityEntry = { ...running, title: "Archive done todos", entry: { ...running.entry, ended: "2026-12-04T12:05:00Z", seconds: 300 } as ActivityEntry["entry"] };
-  let read = [running];
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation(() => Promise.resolve(read));
-  onTestFinished(() => spy.mockRestore());
+  const running = aSession({ at: "2026-12-04T12:00:00Z", phase: "planning", log: "planning-1.log", ended: null, seconds: null, outcome: null });
+  theTasks(aFakeTask({ slug: "archive-done-todos", phase: "planning", agent_running: true }, { sessions: [running] }));
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("button", { description: "archive-done-todos" });
 
-  read = [ended];
-  await act(async () => {
-    await theFake().plan("todo-cli", "archive-done-todos");
+  act(() => {
+    theFake().setDetail("todo-cli", "archive-done-todos", { sessions: [{ ...running, ended: "2026-12-04T12:05:00Z", seconds: 300 }] });
+    theFake().setTitle("todo-cli", "archive-done-todos", "Archive done todos");
   });
 
   await screen.findByRole("button", { description: "Archive done todos" });
@@ -195,47 +167,24 @@ it("should show an entry once when it changes after it was shown", async () => {
 });
 
 it("should offer earlier activity again after a reload that failed", async () => {
-  const at = (minute: number) => new Date(Date.UTC(2026, 11, 4, 12, 0) - minute * 60_000).toISOString();
-  const all: ActivityEntry[] = Array.from({ length: 45 }, (_, minute) => ({
-    task: `task-${minute}`,
-    number: null,
-    title: `Task ${minute}`,
-    entry: { kind: "run-failed" as const, at: at(minute), phase: "planning" as const, message: "no playbook" },
-  }));
-  let failing = false;
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) => {
-    if (failing) {
-      return Promise.reject(new Refusal("the factory does not answer"));
-    }
-    return Promise.resolve(all.filter((each) => page?.before === undefined || Date.parse(each.entry.at) < Date.parse(page.before)).slice(0, page?.limit ?? 50));
-  });
-  onTestFinished(() => spy.mockRestore());
+  theTasks(...failedRunsEachMinute(45));
   renderInApp(<ActivityColumn project="todo-cli" />);
   await screen.findByRole("list", { name: "Activity feed" });
   await userEvent.click(screen.getByRole("button", { name: "Earlier activity ▸" }));
   await waitFor(() => expect(feed()).toHaveLength(45));
 
-  failing = true;
-  await act(async () => {
-    await theFake().plan("todo-cli", "archive-done-todos");
-  });
+  theFake().refuse("activity", new Refusal("the factory does not answer"));
+  act(() => theFake().setTitle("todo-cli", "task-0", "Task zero"));
   await screen.findByText("Could not read the activity: the factory does not answer");
-  failing = false;
-  await act(async () => {
-    await theFake().plan("todo-cli", "colour-output-by-priority");
-  });
+  theFake().allow("activity");
+  act(() => theFake().setTitle("todo-cli", "task-1", "Task one"));
 
   expect(await screen.findByRole("button", { name: "Earlier activity ▸" })).toBeInTheDocument();
   expect(feed()).toHaveLength(30);
 });
 
 it("should open the task of an activity row", async () => {
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
-    Promise.resolve(page?.before === undefined
-      ? [{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]
-      : []),
-  );
-  onTestFinished(() => spy.mockRestore());
+  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" }));
   const { asked } = renderInApp(<ActivityColumn project="todo-cli" />);
 
   await userEvent.click(await screen.findByRole("button", { name: /#14/ }));
@@ -245,12 +194,7 @@ it("should open the task of an activity row", async () => {
 
 it("should not show a long note in an activity row", async () => {
   const note = "the plan misses the retry rules ".repeat(30);
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) =>
-    Promise.resolve(page?.before === undefined
-      ? [{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:41:00Z", phase: "verification", event: "reported plan-gap", from: "verification", to: "verification", note } }]
-      : []),
-  );
-  onTestFinished(() => spy.mockRestore());
+  theTasks(aMovedTask({ at: "2026-12-04T12:41:00Z", event: "reported plan-gap", from: "verification", to: "verification", note }));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -260,7 +204,7 @@ it("should not show a long note in an activity row", async () => {
 });
 
 it("should show a phase move as two phase badges and its note", async () => {
-  theActivity([{ task: "board", number: 12, title: "Board", entry: { kind: "history", at: "2026-12-04T12:33:00Z", phase: "verification", event: "done", from: "verification", to: "publishing", note: "checks passed" } }]);
+  theTasks(aMovedTask({ at: "2026-12-04T12:33:00Z", event: "done", from: "verification", to: "publishing", note: "checks passed" }));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -271,18 +215,18 @@ it("should show a phase move as two phase badges and its note", async () => {
 });
 
 it("should show the phase badge before the words of a text row", async () => {
-  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "gate", at: "2026-12-04T12:41:00Z", phase: "verification", passed: true, checks: [] } }]);
+  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: "2026-12-04T12:41:00Z", phase: "verification", message: "exit 1" }));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
 
   const row = within(feed()[0]!);
-  expect(texts()[0]).toMatch(/#14 Checks passed on Verification$/);
+  expect(texts()[0]).toMatch(/#14 Couldn't run Verification$/);
   expect(row.getByText("Verification").classList.contains("badge-verification")).toBe(true);
 });
 
 it("should open the task of an activity row with the keyboard", async () => {
-  theActivity([{ task: "attachments", number: 14, title: "Attachments", entry: { kind: "run-failed", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" } }]);
+  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" }));
   const { asked } = renderInApp(<ActivityColumn project="todo-cli" />);
   const row = await screen.findByRole("button", { name: /#14/ });
 
@@ -294,8 +238,24 @@ it("should open the task of an activity row with the keyboard", async () => {
   expect(asked.routes).toEqual([{ name: "task", slug: "attachments" }]);
 });
 
-/** The factory's activity is `entries`, with nothing earlier. */
-function theActivity(entries: ActivityEntry[]): void {
-  const spy = vi.spyOn(theFake(), "activity").mockImplementation((_project, page) => Promise.resolve(page?.before === undefined ? entries : []));
-  onTestFinished(() => spy.mockRestore());
+/** A new fake whose project todo-cli holds only `tasks`: its activity is theirs. */
+function theTasks(...tasks: FakeTask[]): void {
+  startNewFake({ projects: [aFakeProject(tasks)], clock: theClock() });
+}
+
+/** A task whose only activity is a run the factory could not make. */
+function aFailedRun(run: { slug: string; number?: number; title: string | null; at: string; phase: Phase; message: string }): FakeTask {
+  const { slug, number = null, title, at, phase, message } = run;
+  return aFakeTask({ slug, number, title }, { run_failures: [{ at, phase, message }] });
+}
+
+/** Task #12 "Board", whose only activity is the history entry `entry`. */
+function aMovedTask(entry: HistoryEntry): FakeTask {
+  return aFakeTask({ slug: "board", number: 12, title: "Board", phase: entry.to }, { history: [entry] });
+}
+
+/** `count` tasks, task-0 "Task 0" to the last, whose runs failed a minute apart from noon UTC on 4 December 2026 back. */
+function failedRunsEachMinute(count: number): FakeTask[] {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 4, 12, 0) - minute * 60_000).toISOString();
+  return Array.from({ length: count }, (_, minute) => aFailedRun({ slug: `task-${minute}`, title: `Task ${minute}`, at: at(minute), phase: "planning", message: "no playbook" }));
 }

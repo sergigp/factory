@@ -1,8 +1,9 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import { Refusal } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { boardTask, onTheSampleBoard, startNewFake, theFake } from "../test-support/fake-board";
+import { fakeClock } from "../test-support/fake-clock";
 import { renderInApp } from "../test-support/render-in-app";
 import { useApp } from "../app/app-context";
 import { useTimeline } from "../app/useBoard";
@@ -37,10 +38,7 @@ it("should say why no agent started", async () => {
 });
 
 it("should say for how long an agent has been at work in sessions and logs", async () => {
-  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  startNewFake(onTheSampleBoard(fakeClock(NOW)));
   const started = new Date(NOW.getTime() - 23 * 60_000).toISOString();
   renderInApp(<Sessions task={{ ...(await boardTask("export-list-as-json")), agent_started_at: started }} />);
 

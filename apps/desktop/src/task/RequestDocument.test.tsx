@@ -10,7 +10,6 @@ import { TaskScreen } from "./TaskScreen";
 const PROJECT = { name: "todo-cli", repository: "~/todo-cli", readiness: READY, tasks: [], error: null };
 
 afterEach(() => {
-  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -55,46 +54,40 @@ it("should preview the request as it is typed", async () => {
 });
 
 it("should save the request two seconds after typing stops", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
   await editing();
 
   type("Share it by link");
   await pass(AUTOSAVE_AFTER_MS + 500);
 
-  expect([edit.mock.calls, screen.getByRole("status").textContent]).toEqual([[["todo-cli", "share-a-list", "Share it by link"]], "● Saved"]);
+  expect([theFake().calls(), screen.getByRole("status").textContent]).toEqual([[{ verb: "edit", args: ["todo-cli", "share-a-list", "Share it by link"] }], "● Saved"]);
 });
 
 it("should save at once when going back to read", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
   await editing();
 
   type("Share it by link");
   fireEvent.click(screen.getByRole("button", { name: "Read" }));
 
-  expect(edit.mock.calls).toEqual([["todo-cli", "share-a-list", "Share it by link"]]);
+  expect(theFake().calls()).toEqual([{ verb: "edit", args: ["todo-cli", "share-a-list", "Share it by link"] }]);
 });
 
 it("should save before starting planning", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
-  const plan = vi.spyOn(theFake(), "plan");
   await editing();
 
   type("Share it by link");
   fireEvent.click(screen.getByRole("button", { name: "Start planning" }));
   await pass(1000);
 
-  expect([edit.mock.calls.length, plan.mock.calls.length]).toEqual([1, 1]);
-  expect(edit.mock.invocationCallOrder[0]).toBeLessThan(plan.mock.invocationCallOrder[0]!);
+  expect(theFake().calls()).toEqual([{ verb: "edit", args: ["todo-cli", "share-a-list", "Share it by link"] }, { verb: "plan", args: ["todo-cli", "share-a-list"] }]);
 });
 
 it("should not save a blank request", async () => {
-  const edit = vi.spyOn(theFake(), "edit");
   await editing();
 
   type("  ");
   await pass(AUTOSAVE_AFTER_MS + 500);
 
-  expect([edit.mock.calls, screen.getByRole("status").textContent]).toEqual([[], "Unsaved changes"]);
+  expect([theFake().calls(), screen.getByRole("status").textContent]).toEqual([[], "Unsaved changes"]);
 });
 
 it("should keep the text if saving is refused", async () => {
@@ -113,14 +106,13 @@ it("should keep the text if saving is refused", async () => {
 
 it("should remove an image of the backlog request", async () => {
   const user = userEvent.setup();
-  const detach = vi.spyOn(theFake(), "detach");
   await open("share-a-list");
   await user.click(screen.getByRole("button", { name: "Edit" }));
 
   await user.click(screen.getByRole("button", { name: "Remove 01-sketch.png" }));
 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Open 01-sketch.png" })).not.toBeInTheDocument());
-  expect(detach.mock.calls).toEqual([["todo-cli", "share-a-list", "01-sketch.png"]]);
+  expect(theFake().calls()).toEqual([{ verb: "detach", args: ["todo-cli", "share-a-list", "01-sketch.png"] }]);
 });
 
 it("should add images to the backlog request", async () => {

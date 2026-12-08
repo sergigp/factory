@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 import type { MermaidConfig } from "mermaid";
 
 /** Mermaid's theme variables, from the app's CSS custom properties. */
@@ -69,11 +69,22 @@ export function createMermaidDiagramRenderer(load: () => Promise<{ default: Merm
   };
 }
 
-/** The renderer of the page: loads `mermaid` on its first diagram. */
-export const diagramRenderer: DiagramRenderer = createMermaidDiagramRenderer(() => import("mermaid"));
+/** The renderer of the page: loads `mermaid`, in a chunk of its own, on its first diagram. */
+export function createPageDiagramRenderer(): DiagramRenderer {
+  return createMermaidDiagramRenderer(() => import("mermaid"));
+}
 
-/** The renderer the diagrams of a plan are drawn with. */
-export const DiagramRendererContext = createContext<DiagramRenderer>(diagramRenderer);
+/** The renderer the diagrams of a plan are drawn with. Chosen once, by
+ * whoever starts the app: the page's, or a test's. */
+export const DiagramRendererContext = createContext<DiagramRenderer | undefined>(undefined);
+
+export function useDiagramRenderer(): DiagramRenderer {
+  const renderer = useContext(DiagramRendererContext);
+  if (!renderer) {
+    throw new Error("useDiagramRenderer is used outside a DiagramRendererContext");
+  }
+  return renderer;
+}
 
 async function initialized(load: () => Promise<{ default: MermaidLibrary }>): Promise<MermaidLibrary> {
   const { default: mermaid } = await load();

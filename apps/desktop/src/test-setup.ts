@@ -1,13 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup } from "@testing-library/react";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import { forgetApprovals } from "./app/useApproval";
 import { startNewFake } from "./test-support/fake-board";
-import { resetFakeMermaid } from "./test-support/fake-mermaid";
-
-/** jsdom cannot lay out a diagram: the tests draw with a stand-in for `mermaid`. */
-vi.mock("mermaid", async () => ({ default: (await import("./test-support/fake-mermaid")).fakeMermaid }));
 
 /** jsdom has no modal dialogs (jsdom/jsdom#3294). Opened, a dialog shows its
  * content, as in a browser; nothing else of the top layer is needed. */
@@ -32,7 +28,6 @@ URL.revokeObjectURL = () => {};
  * outside the desktop app's window and with no settings saved. */
 beforeEach(() => {
   startNewFake();
-  resetFakeMermaid();
   forgetApprovals();
   localStorage.clear();
 });

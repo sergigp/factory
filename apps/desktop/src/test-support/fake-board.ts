@@ -1,7 +1,8 @@
+import type { Clock } from "../api/clock";
 import type { ProjectBoard, Readiness, Task } from "../api/factory";
-import { systemClock } from "../api/clock";
 import { createFakeFactory, type FakeFactory, type FakeFactoryOptions } from "../api/fake-factory";
 import { seedProjects } from "../api/fake-seed";
+import { fakeClock } from "./fake-clock";
 
 /** The readiness of a project that misses nothing. */
 export const READY: Readiness = { ready: true, missing: [] };
@@ -14,26 +15,42 @@ export const WITHOUT_PLAYBOOKS: Readiness = {
   ),
 };
 
-/** The fake of the test running: a new one for each test. */
-let current: FakeFactory = createFakeFactory(onTheSampleBoard());
+/** When the tests run, unless one says otherwise: Wednesday 9 December
+ * 2026, noon, local time. */
+export const TEST_NOW = new Date(2026, 11, 9, 12, 0);
+
+/** The fake of the test running, and the clock it and the app read: new
+ * ones for each test. */
+let current: { fake: FakeFactory; clock: Clock } = started(onTheSampleBoard());
 
 /** The fake the app runs on in the tests. */
 export function theFake(): FakeFactory {
-  return current;
+  return current.fake;
+}
+
+/** The clock of the test running: the fake's and the app's. */
+export function theClock(): Clock {
+  return current.clock;
 }
 
 /** Starts the test on a new fake made with `options`: the sample board,
- * answering at once, unless told otherwise. */
+ * answering at once, at `TEST_NOW`, unless told otherwise. The app reads
+ * the time on the same clock as the fake. */
 export function startNewFake(options: FakeFactoryOptions = onTheSampleBoard()): FakeFactory {
-  current = createFakeFactory(options);
-  return current;
+  current = started(options);
+  return current.fake;
 }
 
 /** The fake's options for the sample board demo mode shows, as it stands
- * now, on the machine's clock (which a test may fake). Answers and checks
- * come at once; agents finish and pull requests merge on their demo timers. */
-export function onTheSampleBoard(): FakeFactoryOptions {
-  return { projects: seedProjects(systemClock.now()), clock: systemClock, delays: { agent: 6000, merge: 15_000 } };
+ * at the clock's time (a new clock stopped at `TEST_NOW` unless given).
+ * Answers and checks come at once; agents finish and pull requests merge
+ * on their demo timers. */
+export function onTheSampleBoard(clock: Clock = fakeClock(TEST_NOW)): FakeFactoryOptions {
+  return { projects: seedProjects(clock.now()), clock, delays: { agent: 6000, merge: 15_000 } };
+}
+
+function started(options: FakeFactoryOptions): { fake: FakeFactory; clock: Clock } {
+  return { fake: createFakeFactory(options), clock: options.clock };
 }
 
 /** A project of the fake's board as it is now. */

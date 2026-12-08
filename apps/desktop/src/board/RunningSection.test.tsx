@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type SchedulerStatus, type Task } from "../api/factory";
-import { boardTask, theFake } from "../test-support/fake-board";
+import { boardTask, theClock, theFake } from "../test-support/fake-board";
 import { renderInApp } from "../test-support/render-in-app";
 import { RunningSection } from "./RunningSection";
 
@@ -107,7 +107,7 @@ it("should show the cost beside the agent's time", async () => {
 });
 
 it("should show only the time if the cost is not known", async () => {
-  const started = new Date(Date.now() - 5 * 60_000 - 5_000).toISOString();
+  const started = new Date(theClock().now().getTime() - 5 * 60_000 - 5_000).toISOString();
   renderInApp(<RunningSection tasks={[await runningTask({ cost_usd: null, agent_started_at: started })]} scheduler={SCHEDULER} />);
 
   const card = within(screen.getByRole("article"));
@@ -116,7 +116,7 @@ it("should show only the time if the cost is not known", async () => {
 });
 
 async function runningTask(overrides: Partial<Task> = {}): Promise<Task> {
-  return { ...(await boardTask("export-list-as-json")), agent_started_at: new Date(Date.now() - 21 * 60_000 - 5_000).toISOString(), ...overrides };
+  return { ...(await boardTask("export-list-as-json")), agent_started_at: new Date(theClock().now().getTime() - 21 * 60_000 - 5_000).toISOString(), ...overrides };
 }
 
 const liveTail = () => screen.queryAllByRole("listitem").map((line) => line.textContent ?? "");

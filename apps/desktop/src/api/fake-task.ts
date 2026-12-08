@@ -201,7 +201,13 @@ export function setRoute(fake: FakeTask, kind: Route["kind"], now: Date): FakeTa
   return record(routed, `route ${kind}`, fake.task.phase, null, now);
 }
 
-/** A person approves the pull request: it waits for the factory to merge it. */
+/** Refused unless the task is in review: only its pull request can be approved. */
+export function ensureApprovable(fake: FakeTask): void {
+  requirePhase(fake, "approve", ["review"]);
+}
+
+/** The factory's check of the pull request sees a person's `/approve`: it
+ * waits for the factory to merge it. */
 export function approve(fake: FakeTask, now: Date): FakeTask {
   requirePhase(fake, "approve", ["review"]);
   const approved = { ...fake, task: { ...fake.task, waits_on: "pull-request" as const, waiting_for: undefined } };
